@@ -253,11 +253,14 @@ export class ExternalTurnRunner {
     const external = this.agent.config.external;
     const row = external && this.host.row?.(external.cli);
     if (!row?.spentAsAnswer || !external || !this.host.useNow || accountsOf(external).length < 2) return null;
+    // An agent whose pack names no model runs on the CLI's own pick, and a maker's limits are by its models' names:
+    // the one its session said it runs on is the one whose window counts (seen live: the orchestrator named none).
+    const ranOn = model === OWN_MODEL ? (this.host.models?.runsOn(this.agent.config.id) ?? model) : model;
     const known = this.host.useKnownOf?.(row, this.agent.config.id) ?? null;
-    if (known && fullestFor(known, model, Date.now()) < NEAR_ITS_END) return null;
+    if (known && fullestFor(known, ranOn, Date.now()) < NEAR_ITS_END) return null;
     const use = await this.host.useNow(row, this.agent.config.id).catch(() => null);
     try {
-      return this.host.rotation?.refusedAt(row, { id: this.agent.config.id, name: this.agent.config.displayName, external }, use, model) ?? null;
+      return this.host.rotation?.refusedAt(row, { id: this.agent.config.id, name: this.agent.config.displayName, external }, use, model, ranOn) ?? null;
     } catch {
       return null;
     }

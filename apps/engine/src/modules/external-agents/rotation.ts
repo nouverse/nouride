@@ -338,14 +338,15 @@ export class AccountRotation {
    * starts again where its maker says nothing is left beyond it; for an hour where it does not say, as a plan may go on
    * past its limit on credits, and holding it to the window's end would leave it unused for weeks on a failure of
    * another kind. Null where its maker says credits are left, or no window for the model is used up: another failure.
-   * A limit of named models is never the CLI's own model's, which is whichever it picks.
+   * A limit of named models is never the CLI's own model's, which is whichever it picks: unless `ranOn` says which it
+   * picked, as its session named it. The mark stays under the turn's `model`, which is what the next turn asks by.
    */
-  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, use: CliUse | null, model: string): string | null {
+  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, use: CliUse | null, model: string, ranOn: string = model): string | null {
     if (!use || use.creditsLeft === true) return null;
     const now = this.now();
     const full: (number | null)[] = [];
     for (const limit of use.limits) {
-      if (limit.models?.length && !limit.models.some((named) => named === model || namesModel(named, model))) continue;
+      if (limit.models?.length && !limit.models.some((named) => named === ranOn || namesModel(named, ranOn))) continue;
       for (const window of limit.windows) {
         if (window.usedPercent >= 100 && (window.resetsAt === null || window.resetsAt > now)) full.push(window.resetsAt);
       }
