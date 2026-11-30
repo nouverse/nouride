@@ -240,6 +240,11 @@ describe("what a session let go for other instructions does not cost (0.8.8, Nox
     await turn(service, tiered({ model: "opus" }), "555", "four", undefined, tools("delegate", "ask_agent"));
     expect(instructionFile(dir)).not.toContain("model tiers");
 
+    // An agent with a model of Nouride's too: its own helpers run on that model's tiers, so the CLI's are not called its.
+    const withModel = { ...tiered({ smallModel: "haiku" }), config: { ...tiered({ smallModel: "haiku" }).config, llm: { provider: "main", model: "m-default" } } } as unknown as LoadedAgent;
+    await turn(service, withModel, "555", "five", undefined, tools("delegate", "ask_agent"));
+    expect(instructionFile(dir)).not.toContain("model tiers");
+
     // And a lighter model picked on its page is no change of who the agent is: the chat's session was kept throughout.
     const cli = await service.connection(agent(dir));
     expect(cli.sessionOf("telegram:coder|555")).toBe("s1");

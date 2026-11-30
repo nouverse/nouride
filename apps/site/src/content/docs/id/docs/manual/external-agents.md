@@ -327,9 +327,9 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
   [tingkat](/id/docs/reference/config/#tiga-tingkat-model). Agent lain yang bertanya ke agent ini lewat `ask_agent`
   dengan `tier = "small"` atau `"high"` dijawab di model itu, dan kalau CLI itu satu-satunya model agent, begitu juga
   helper yang dimulainya lewat `delegate` di tingkat itu. Kalau kosong, tingkat itu jalan di **Model**, seperti semuanya
-  dulu. Begitu salah satunya diisi, agent diberi tahu ketiga tingkatnya di file instruksinya, dengan kata-kata yang
-  sama seperti yang dibaca agent di model; percakapan yang sedang jalan tetap di sesinya dan membacanya saat sesi
-  berikutnya dibuka.
+  dulu. Kalau CLI itu satu-satunya modelnya, begitu salah satunya diisi agent diberi tahu ketiga tingkatnya di file
+  instruksinya, dengan kata-kata yang sama seperti yang dibaca agent di model; percakapan yang sedang jalan tetap di
+  sesinya dan membacanya saat sesi berikutnya dibuka.
 - **Apa yang boleh dilakukan tanpa nanya**: salah satu dari tiga preset, masing-masing adalah mode CLI itu sendiri:
 
 | Preset | `permissions` | Mode Claude Code | Mode Codex | Mode Antigravity |

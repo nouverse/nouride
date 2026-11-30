@@ -308,9 +308,9 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 - **Lighter model** and **Stronger model** (0.8.52): two more models of the same CLI, for work on a
   [tier](/en/docs/reference/config/#three-model-tiers). Another agent that asks this one with `ask_agent` and
   `tier = "small"` or `"high"` is answered on that model, and where the CLI is the agent's only model, so is a helper
-  it starts with `delegate` on that tier. Empty, that tier runs on **Model**, as everything did before. The agent is
-  told its three in its instruction file once one is named, in the words an agent on a model reads; a conversation
-  already going keeps its session and reads them when its next one opens.
+  it starts with `delegate` on that tier. Empty, that tier runs on **Model**, as everything did before. Where the CLI
+  is its only model, the agent is told its three in its instruction file once one is named, in the words an agent on
+  a model reads; a conversation already going keeps its session and reads them when its next one opens.
 - **What it may do without asking**: one of three presets, each the CLI's own mode:
 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |

@@ -107,10 +107,14 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
  * nothing told it what a tier is for, nor that it had three. Each named by what its CLI is asked for; a tier with no
  * model of its own is the one the agent runs on, by its name or as the CLI's own default. Nothing where its three are
  * one model, as before.
+ *
+ * Only where the CLI is the agent's only model. With a model of Nouride's too, its own helpers run on that model's
+ * tiers (`tiersOf`), and the CLI's two answer only what another agent asks of it: naming them as "your tiers" there
+ * would say a helper runs on a model it does not.
  */
 function tiersOfCli(agent: LoadedAgent, cliName: string, tools: { delegates: boolean; asks: boolean }): string[] | null {
   const external = agent.config.external;
-  if (!(external?.smallModel || external?.highModel) || (!tools.delegates && !tools.asks)) return null;
+  if (!(external?.smallModel || external?.highModel) || agent.config.llm?.provider || (!tools.delegates && !tools.asks)) return null;
   const itsOwn = `${cliName}'s own default`;
   return tiersSaid({ small: cliTierModel(external, "small") ?? itsOwn, default: external.model ?? itsOwn, high: cliTierModel(external, "high") ?? itsOwn }, tools);
 }
