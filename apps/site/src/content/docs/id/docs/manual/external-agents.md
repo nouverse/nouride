@@ -29,6 +29,24 @@ tapi belum ada yang menjawab satu giliran pun di akun sungguhan. Dashboard menye
 CLI dan di tempat CLI sebuah agent dipilih. Mereka bisa saja gak menjawab, atau menjawab sebagian; laporkan lewat issue
 kalau ada yang gak jalan.
 
+## Di model, atau di coding app
+
+Yang bisa dilakukan agent hampir sama di dua-duanya. Bedanya ada di sini, di satu tempat; tiap baris dijelaskan lengkap
+di bagian bawah halaman ini.
+
+| | Agent di model | Agent di coding app |
+|---|---|---|
+| Yang menjawab | Model yang kamu pilih, lewat provider dan key-nya | App-nya, dengan modelnya sendiri, login pakai langganan kamu |
+| Tool Nouride: memory, plan, notes, jadwal, misi, pesan, skill, connector | Yang dinyalakan untuknya | Sama, dipinjamkan selama satu giliran jalan, di Claude Code, Codex dan Antigravity; di Cursor CLI dan Grok Build kalau mereka menerimanya |
+| File, shell, web | Tool Nouride, tiap panggilan lewat tingkat approval agent | Tool milik app-nya. Satu dari tiga pilihan menentukan seberapa sering ia bertanya: Free in its folder, Ask when risky, Ask for everything |
+| Helper, proses memori malam, belajar skill | Di modelnya, atau di tier yang kamu atur untuk kerjaan ringan | Lewat app-nya, di satu model yang dijalankannya. Model lebih kecil untuk kerjaan ringan belum ada |
+| Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
+| Biayanya | Dihitung per token, di dalam batas harian kamu | Dibayar dari paketnya. Token chat di luar batas harian dan gak ada harga yang ditampilkan; yang dipakai kerjaan malam ikut dihitung |
+| Misi | Dibatasi jam, giliran dan token | Dibatasi jam dan token |
+| Restart atau update Nouride | Tool `update` dan command line, kalau dinyalakan | Cuma orchestrator yang memegang command line, dan restart menunggu gilirannya selesai |
+| Pencarian memory | Dengan kata kunci, dan dengan makna kalau model embedding diatur | Sama. Coding app gak menyediakan model embedding, jadi pencarian dengan makna butuh provider untuk itu |
+| Di server | Nouride saja | Ditambah memori app-nya sendiri: saat diam, sekitar 330 MB untuk Claude Code dan 190 MB untuk Codex |
+
 ## Meng-install CLI
 
 Nouride gak ikut membawa CLI apa pun. Masing-masing di-install lewat npm, sebagai adapter-nya, yang sudah membawa CLI
@@ -478,6 +496,11 @@ adalah model yang dijalankan coding CLI agent itu, yang kamu pilih untuknya.
   dijawab tidak.
 - **Helper yang dimulai lewat `delegate`** jalan lewat CLI yang sama sebagai giliran tersendiri, di sesi di samping
   sesi chat-nya, dengan tool yang dipinjamkan Nouride ke helper dan approval yang sama.
+- **Semua itu jalan di satu model yang dijalankan CLI-nya.** Agent di model bisa punya model lebih kecil untuk kerjaan
+  ringan; agent di coding CLI belum bisa, jadi helper dan proses malam biayanya sama dengan gilirannya sendiri.
+- **Memory dicari dengan kata kunci.** Pencarian dengan makna butuh model embedding, dan coding CLI gak menyediakannya.
+  Tambahkan provider untuk itu (model kecil di mesin kamu sendiri cukup) lalu
+  [nyalakan](/id/docs/architecture/memory/): agent-nya tetap di coding CLI masing-masing.
 - **Semuanya dibayar dari paket akunnya.** Jumlah yang dilaporkan CLI untuk satu prompt ikut dihitung, ke batas malam
   proses memori dan batas harian kamu; kalau CLI gak menyebut angka, perkiraan Nouride yang dipakai, ditandai sebagai
   perkiraan.
