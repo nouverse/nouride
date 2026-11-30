@@ -14,6 +14,7 @@ import { TurnLanes } from "@/modules/pipeline/lanes.ts";
 import { busyNotice, whileBusy } from "@/modules/pipeline/steering.ts";
 import { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { envelope, sleep } from "../helpers.ts";
+import { eventually } from "../wait.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 /** A brief with nothing in it but its goal — what these helpers do is not the question here. */
@@ -207,19 +208,43 @@ describe("through the pipeline", () => {
     expect(roomy.peak()).toBe(3);
   });
 
-  test("an agent at work for another is not asked again in that chat until it is done", async () => {
+  test("a second ask to an agent at work for another waits its turn in that chat, and starts when the first ends", async () => {
+    // It was refused with "ask again once it is done", and the asking agent had to: seen live, two things asked of
+    // one agent a minute apart.
     const d = await daemon(8);
     const open = d.hold();
     const first = d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "check the build", ctx: d.asking() });
-    await sleep(10);
+    await eventually(() => d.peak() === 1, 2_000, "nox at its model on the first ask");
 
-    const second = await d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "and the tests", ctx: d.asking() });
-    expect(second.status).toBe("failed");
-    expect(second.reason).toContain("nox is already working in this chat");
+    const second = d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "and the tests", ctx: d.asking() });
+    const third = d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "and the lint", ctx: d.asking() });
+    // Not refused: a refusal is an answer at once, and neither has one a step later.
+    const answered: string[] = [];
+    void second.then(() => answered.push("second"));
+    void third.then(() => answered.push("third"));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(answered).toEqual([]);
 
     open();
     expect((await first).status).toBe("success");
-    const third = await d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "and the tests", ctx: d.asking() });
-    expect(third.status).toBe("success");
+    expect((await second).status).toBe("success");
+    expect((await third).status).toBe("success");
+    // Each in its turn, in the order asked, and never two of them at nox's model at once.
+    expect(answered).toEqual(["second", "third"]);
+    expect(d.peak()).toBe(1);
+  });
+
+  test("a waiting ask ends with the turn that asked: stopped, it never starts", async () => {
+    const d = await daemon(8);
+    const open = d.hold();
+    const first = d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "check the build", ctx: d.asking() });
+    await eventually(() => d.peak() === 1, 2_000, "nox at its model on the first ask");
+    const asker = new AbortController();
+    const second = d.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "and the tests", ctx: d.asking(asker.signal) });
+    asker.abort();
+    expect(await second).toMatchObject({ status: "incomplete", reason: "it was stopped before it finished" });
+    open();
+    expect((await first).status).toBe("success");
+    expect(d.peak()).toBe(1);
   });
 });

@@ -113,8 +113,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   // is still answering, so it declines here rather than quietly running while the operator believes it
   // is stopped.
   if (ctx.deps.registry.isPaused(peer.config.id)) return refuse(`${peer.config.id} is asleep and takes no work until a person wakes it`);
-  // At work here already — its own turn, or another ask: two turns of one agent in one chat write over each other.
-  if (ctx.isBusy(peer.config.id, request.ctx.chatId, request.ctx.gatewayId)) return refuse(busy(ctx, request, peer.config.id));
+  // At work here already: two turns of one agent in one chat write over each other. On another ask, this one waits its
+  // turn (`afterItsTurn`); on a turn of its own, it is refused, as that turn may itself be waiting on the asker.
+  if (ctx.isBusy(peer.config.id, request.ctx.chatId, request.ctx.gatewayId)) return atWork(ctx, request, options, startedAt, peer.config.id);
 
   const workspace = ctx.workspaceFor(peer.config.id);
   const sessionId = childSessionId(request.ctx.sessionId, "peer");
@@ -444,15 +445,83 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   };
 }
 
+/** Why it cannot be asked here now: it is answering in this chat itself, a turn of its own. */
+function busy(peer: string): string {
+  return `${peer} is already working in this chat, on a turn of its own. Ask again once it is done`;
+}
+
+/** Asked while at work in this chat: behind another ask it waits its turn, behind a turn of its own it is refused. */
+function atWork(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean }, startedAt: number, peer: string): MovableTurn {
+  if (ctx.turnIn(peer, request.ctx.chatId, request.ctx.gatewayId)?.asked) return afterItsTurn(ctx, request, options, startedAt, peer);
+  return endedAlready(startedAt, buildHandoff({ agentId: request.to, startedAt, error: busy(peer) }));
+}
+
+/** What a waiting ask's job says first, in its log: nothing of it has run, and why. */
+const WAITS_ITS_TURN = "waiting its turn";
+
 /**
- * Why it cannot be asked here now: it is at work in this chat. When that work is what the asking agent asked it before
- * — in the background, its answer still to come — that is said, with where the answer will come from.
+ * An ask to an agent at work in this chat on another ask: it waits its turn, and starts when that one ends.
+ *
+ * It was refused, with "ask again once it is done", and the asking agent did: two things asked a minute apart cost a
+ * refusal, a wait for the first answer and the second ask over again, or were never asked again at all. The first
+ * ask's turn has no `ask_agent` and waits on no agent, so it ends by itself and nothing can wait in a ring.
+ *
+ * To the turn that asked it is an ask like any other: waited on for the tool's wait, then a job of the asking agent's
+ * (`detach`), which here may come before anything of it has run. The job is then what stops it, and its log says it
+ * waits. Several wait in the order they asked: each looks again when the agent is free, and the first to look takes
+ * it (`holdPeer`, in the same step).
  */
-function busy(ctx: TurnContext, request: PeerTurnRequest, peer: string): string {
-  const asked = ctx.deps.jobs?.backgroundTurns(request.from).find((job) => job.ask?.agent === peer && job.chatId === request.ctx.chatId && job.gatewayId === request.ctx.gatewayId);
-  return asked
-    ? `${peer} is still working in the background on what you asked earlier (${asked.id}). Its answer comes to you as a message when it is done; ask again after that, with anything more`
-    : `${peer} is already working in this chat. Ask again once it is done, or put both in one ask`;
+function afterItsTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean }, startedAt: number, peer: string): MovableTurn {
+  let turn: MovableTurn | undefined;
+  let job: RunningHelper | undefined;
+  let waitedOn = false;
+  let settled = false;
+  // What stops the wait: the asking turn, until the ask is a job; then the job.
+  const stop = new AbortController();
+  const follow = () => stop.abort(request.ctx.signal.reason);
+  if (request.ctx.signal.aborted) follow();
+  else request.ctx.signal.addEventListener("abort", follow, { once: true });
+  const stopping = new Promise<true>((resolve) => stop.signal.addEventListener("abort", () => resolve(true), { once: true }));
+
+  const ended = (async (): Promise<HelperOutcome> => {
+    for (;;) {
+      if (stop.signal.aborted) return { report: stopped(peer, startedAt, stop.signal.reason) };
+      const held = ctx.turnIn(peer, request.ctx.chatId, request.ctx.gatewayId);
+      if (!held) break;
+      // A turn of its own began there meanwhile: refused as it would have been then.
+      if (!held.asked) return { report: buildHandoff({ agentId: request.to, startedAt, error: busy(peer) }) };
+      await Promise.race([ctx.waitUntilFree(peer, request.ctx.chatId, request.ctx.gatewayId), stopping]);
+    }
+    // Free, and taken in this same step. As a job already, it starts under the job's stop: the turn that asked is over.
+    turn = startPeerTurn(ctx, job ? { ...request, ctx: { ...request.ctx, signal: job.signal } } : request, options);
+    if (job) turn.detach(job);
+    else if (waitedOn) turn.stay();
+    return turn.ended;
+  })().finally(() => {
+    settled = true;
+    request.ctx.signal.removeEventListener("abort", follow);
+  });
+
+  return {
+    startedAt,
+    ended,
+    done: () => settled,
+    detach: (to) => {
+      if (settled) return false;
+      if (turn) return turn.detach(to);
+      job = to;
+      request.ctx.signal.removeEventListener("abort", follow);
+      const stopIt = () => stop.abort(to.signal.reason);
+      if (to.signal.aborted) stopIt();
+      else to.signal.addEventListener("abort", stopIt, { once: true });
+      to.log(`${WAITS_ITS_TURN}: ${peer} is at work in this chat on an earlier ask, and starts this one when that ends`);
+      return true;
+    },
+    stay: () => {
+      waitedOn = true;
+      turn?.stay();
+    },
+  };
 }
 
 /** What an asked agent is told where the room reads its answer too: the words that carry the rule, asserted by a test. */
