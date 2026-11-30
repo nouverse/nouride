@@ -216,6 +216,11 @@ export interface TurnRequest {
    * sent (0.8.17).
    */
   effort?: LlmEffort;
+  /**
+   * `/effort` in this chat where the level is one its coding CLI names itself (Codex's `ultra`): set on the CLI's
+   * session, and never sent to a model of Nouride's, which is why it is not `effort`.
+   */
+  cliEffort?: string;
   /** A mission's folder (`TurnShape.workdir`): where an external agent's CLI works this turn. Absent: its own folder. */
   workdir?: string;
   /**

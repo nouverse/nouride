@@ -191,3 +191,43 @@ describe("an agent a coding CLI answers, asked by another agent on a tier", () =
     b.dispose();
   });
 });
+
+describe("a level its coding CLI names itself, chosen in a chat", () => {
+  /** What each turn's request carried of an effort, as its runner read it. */
+  const carried: Pick<TurnRequest, "effort" | "cliEffort">[] = [];
+  const seeing = {
+    ...cli,
+    offeredEfforts: () => ["low", "high", "ultra"],
+    runnerFor: (agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
+      run: async (req) => {
+        carried.push({ ...(req.effort ? { effort: req.effort } : {}), ...(req.cliEffort ? { cliEffort: req.cliEffort } : {}) });
+        return cli.runnerFor(agent, d).run(req);
+      },
+    }),
+  };
+  const say = async (b: Awaited<ReturnType<typeof pipelineBench>>, id: string, text: string, replies: number) => {
+    b.gateway.receive(envelope({ id, text, timestamp: Date.now() }));
+    await eventually(() => b.gateway.sent.length === replies, 4_000, `the reply to ${text}`);
+    await b.pipeline.idle();
+    return b.gateway.sent.at(-1)?.text;
+  };
+
+  test("reaches its turn as the CLI's own, apart from what a model would be sent; a level of Nouride's is the one for both", async () => {
+    // Codex offered `ultra` for one of its models: `/effort ultra` was refused as no level at all.
+    carried.length = 0;
+    const b = await pipelineBench({
+      config: { providers: {}, llm: { defaults: { provider: "", model: "" } } },
+      agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }],
+      deps: { externalAgents: seeing },
+    });
+    b.pipeline.attach();
+    expect(await say(b, "m1", "/effort ultra", 1)).toBe("Effort for this chat is now `ultra`, from the next message.");
+    await say(b, "m2", "halo", 2);
+    expect(await say(b, "m3", "/effort high", 3)).toBe("Effort for this chat is now `high`, from the next message.");
+    await say(b, "m4", "halo again", 4);
+    expect(await say(b, "m5", "/effort default", 5)).toBe("Back to the CLI's own effort.");
+    await say(b, "m6", "and again", 6);
+    expect(carried).toEqual([{ cliEffort: "ultra" }, { effort: "high" }, {}]);
+    b.dispose();
+  });
+});

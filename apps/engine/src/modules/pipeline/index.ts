@@ -446,14 +446,15 @@ export class Pipeline {
 
   // The chats the daemon knows, as the dashboard asks — `chat-directory.ts`.
   /** What a conversation chose over its agent's own (`/model`, `/effort`), for the picker on its page. */
-  chatChoice(sessionId: string): { model?: string; effort?: LlmEffort; refused?: { effort: LlmEffort; model: string } } {
+  chatChoice(sessionId: string, onCli = false): { model?: string; effort?: string; refused?: { effort: LlmEffort; model: string } } {
     const model = this.modelOverrides.get(sessionId);
-    const effort = this.modelOverrides.effortOf(sessionId);
+    // As chosen where a coding CLI answers (`onCli`): a level it names itself too, which the picker shows as picked.
+    const effort = onCli ? this.modelOverrides.cliEffortOf(sessionId) : this.modelOverrides.effortOf(sessionId);
     const refused = this.modelOverrides.refusalOf(sessionId);
     return { ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(refused ? { refused } : {}) };
   }
   /** The picker's choice, kept as the commands keep theirs: a value, or null for the agent's own back. Absent: as it is. */
-  chooseInChat(key: SessionKey, choice: { model?: string | null; effort?: LlmEffort | null }): void {
+  chooseInChat(key: SessionKey, choice: { model?: string | null; effort?: string | null }): void {
     const sessionId = sessionIdFor(key);
     if (choice.model === null) this.modelOverrides.clear(sessionId);
     else if (choice.model !== undefined) this.modelOverrides.set(key, choice.model);

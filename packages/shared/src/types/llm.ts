@@ -215,10 +215,27 @@ export function isLlmEffort(value: unknown): value is LlmEffort {
  * Why a level asked for a conversation is not kept, for `/effort` and the page's picker alike: no level at all, or one
  * the agent's coding CLI does not offer for the model it is on (`offered`, empty where no CLI answers or it has listed
  * none yet). Null: it is kept.
+ *
+ * A level its CLI offers is one, by whatever name the CLI gives it: Codex offers `ultra` for one of its models, which
+ * was listed in the panel and refused as no level at all when picked.
  */
 export function effortRefusal(level: string, offered: readonly string[]): "no-level" | "not-offered" | null {
+  if (offered.includes(level)) return null;
   if (!isLlmEffort(level)) return "no-level";
-  return offered.length > 0 && !offered.includes(level) ? "not-offered" : null;
+  return offered.length > 0 ? "not-offered" : null;
+}
+
+/** A level as a coding CLI may name one of its own: one short word. What it means is the CLI's to say. */
+export function isCliEffortName(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(value);
+}
+
+/**
+ * The effort an agent's coding CLI is set to: the level of its own the pack names (`external.effort`), else the one
+ * its model would be sent. An agent no CLI answers has only the second.
+ */
+export function effortOnCli(config: { llm?: { effort?: LlmEffort }; external?: { effort?: string } }): string | undefined {
+  return config.external?.effort ?? config.llm?.effort;
 }
 
 export interface ChatParams {

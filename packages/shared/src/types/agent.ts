@@ -438,6 +438,11 @@ export interface ExternalAgentConfig {
    */
   smallModel?: string;
   highModel?: string;
+  /**
+   * Its effort as its CLI names it, where the pack's `[llm] effort` is none of Nouride's own levels (Codex's `ultra`):
+   * set on its session, and sent to no provider. Absent: `[llm] effort` is a level of Nouride's, or there is none.
+   */
+  effort?: string;
   /** Absent: `folder` where each agent is its own user, `risky` where it is not (Docker, macOS). */
   permissions?: ExternalPermissions;
 }

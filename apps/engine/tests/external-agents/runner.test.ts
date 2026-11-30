@@ -342,6 +342,21 @@ describe("a turn of an external agent", () => {
       expect(kept([...own.steps, ...pack.steps])).toEqual([]);
     });
 
+    test("a level the CLI names itself is set on its session: this chat's over the pack's, the pack's over a level of Nouride's", async () => {
+      // Codex offered `ultra` for one of its models. Such a level is the CLI's alone, so it comes apart from `effort`.
+      const levels = { small: ["low", "high", "ultra", "deep"] };
+      const chat = setup({ efforts: levels, effort: "high" });
+      await chat.runner.run(chat.req("one", { cliEffort: "ultra" }));
+      await chat.runner.run(chat.req("two"));
+      expect(await efforts(await chat.service.connection(chat.agent), 2)).toEqual(["reasoning:ultra", "reasoning:high"]);
+      // The pack's own, where `[llm] effort` names one of the CLI's: over what its model would be sent.
+      const pack = setup({ efforts: levels, effort: "high", external: { effort: "deep" } });
+      await pack.runner.run(pack.req("one"));
+      await pack.runner.run(pack.req("two", { cliEffort: "ultra" }));
+      expect(await efforts(await pack.service.connection(pack.agent), 2)).toEqual(["reasoning:deep", "reasoning:ultra"]);
+      expect(kept([...chat.steps, ...pack.steps])).toEqual([]);
+    });
+
     test("a chat's model and level taken back together: the CLI's own level is back too, where the CLI keeps a level over a model's change", async () => {
       // Seen on a real Codex session: it keeps a session's level when its model changes. Nouride forgot the level was
       // its own doing as it set the model back, so the session stayed at the level the chat had picked.

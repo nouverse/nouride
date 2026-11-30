@@ -96,10 +96,16 @@ describe("/effort … lock", () => {
 
   test("a level that is not one, or one its CLI does not offer, is refused before the admin is asked or anything written", async () => {
     const { say, written, asked } = await chat({ external: true, offered: ["low", "high"] });
-    expect(await say("loud", "lock")).toBe("`loud` is not a level: low, medium, high, xhigh, max.");
+    expect(await say("loud", "lock")).toBe("`loud` is not a level: low, medium, high, xhigh, max. It offers: low, high.");
     expect(await say("max", "lock")).toBe("Its CLI does not offer `max` for the model it is on. It offers: low, high.");
     expect(written).toEqual([]);
     expect(asked).toEqual([]);
+  });
+
+  test("a level its CLI names itself is locked as the agent's own, as any it offers is", async () => {
+    const { say, written } = await chat({ external: true, offered: ["low", "high", "ultra"] });
+    expect(await say("ultra", "lock")).toBe("`ultra` is now Nix's own effort, for every chat and mission, and kept across a restart. `/effort <level>` still sets one chat's.");
+    expect(written.map((one) => one.effort)).toEqual(["ultra"]);
   });
 
   test("a write that fails says why, and this chat keeps its own level", async () => {

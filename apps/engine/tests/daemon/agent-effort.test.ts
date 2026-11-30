@@ -11,13 +11,13 @@ import type { AgentRegistry } from "@nouride/persona";
 import { setEffort, withEffort } from "@/modules/setup/agent-effort.ts";
 import { tempDir } from "../helpers.ts";
 
-function pack(text: string) {
+function pack(text: string, external = false) {
   const dir = join(tempDir("agent-effort"), "nix");
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, "config.toml"), text);
   const reloaded: string[] = [];
   const audited: { action: string; details?: unknown }[] = [];
-  const registry = { get: (id: string) => (id === "nix" ? { dir, config: { id: "nix" } } : undefined), reload: async (id: string) => void reloaded.push(id) } as unknown as AgentRegistry;
+  const registry = { get: (id: string) => (id === "nix" ? { dir, config: { id: "nix", ...(external ? { external: { cli: "codex" } } : {}) } } : undefined), reload: async (id: string) => void reloaded.push(id) } as unknown as AgentRegistry;
   return { path: join(dir, "config.toml"), deps: { registry, audit: { record: (entry: { action: string; details?: unknown }) => void audited.push(entry) } as never }, reloaded, audited };
 }
 
@@ -42,5 +42,15 @@ describe("an agent's effort", () => {
     expect(await setEffort(deps, { agentId: "ghost", effort: "low", actor: "admin" })).toEqual({ ok: false, error: 'no agent "ghost"' });
     expect(readFileSync(path, "utf8")).toBe('[llm]\nprovider = "local"\n');
     expect(reloaded).toEqual([]);
+  });
+
+  test("an agent a coding CLI answers takes a level of the CLI's own naming, one word; an agent on a model does not", async () => {
+    const cli = pack('[external]\ncli = "codex"\n', true);
+    expect(await setEffort(cli.deps, { agentId: "nix", effort: "ultra", actor: "admin" })).toEqual({ ok: true });
+    expect(readFileSync(cli.path, "utf8")).toContain('[llm]\neffort = "ultra"');
+    expect(await setEffort(cli.deps, { agentId: "nix", effort: "very high", actor: "admin" })).toMatchObject({ ok: false, error: expect.stringContaining("or one word its coding CLI names a level by") });
+    const own = pack('[llm]\nprovider = "local"\n');
+    expect(await setEffort(own.deps, { agentId: "nix", effort: "ultra", actor: "admin" })).toMatchObject({ ok: false, error: "effort is one of low, medium, high, xhigh, max, default" });
+    expect(readFileSync(own.path, "utf8")).toBe('[llm]\nprovider = "local"\n');
   });
 });

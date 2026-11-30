@@ -50,7 +50,8 @@ function accountsOf(raw: unknown, where: string, text: (value: unknown, key: str
   return names;
 }
 
-export function externalOf(raw: unknown, where: string, knownClis: readonly string[] | undefined): { external?: ExternalAgentConfig } {
+/** `effort`: the pack's `[llm] effort` where it is a level of the CLI's own naming, kept for its session (`ExternalAgentConfig.effort`). */
+export function externalOf(raw: unknown, where: string, knownClis: readonly string[] | undefined, effort?: string): { external?: ExternalAgentConfig } {
   if (raw === undefined) return {};
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new ConfigError(`${where} [external] must be a table`);
   const table = raw as RawExternal;
@@ -86,6 +87,7 @@ export function externalOf(raw: unknown, where: string, knownClis: readonly stri
       ...(model ? { model } : {}),
       ...(smallModel ? { smallModel } : {}),
       ...(highModel ? { highModel } : {}),
+      ...(effort ? { effort } : {}),
       ...(permissions !== undefined ? { permissions: permissions as ExternalPermissions } : {}),
     },
   };

@@ -59,7 +59,16 @@ export class ModelOverrides {
     return stored !== null && isLlmEffort(stored) ? stored : undefined;
   }
 
-  setEffort(session: SessionKey, effort: LlmEffort): void {
+  /**
+   * The chat's level as it was chosen, which a coding CLI's session is set to: one of Nouride's, or one its CLI names
+   * itself (Codex's `ultra`). `effortOf` is what a model of Nouride's is sent, and holds only the first kind.
+   */
+  cliEffortOf(sessionId: string): string | undefined {
+    return this.store.choices(sessionId).effort ?? undefined;
+  }
+
+  /** `effort`: a level of Nouride's, or one the agent's coding CLI offers by a name of its own: the caller's to check. */
+  setEffort(session: SessionKey, effort: string): void {
     this.store.keepEffort(session, effort);
     this.refusals.delete(sessionIdFor(session));
   }

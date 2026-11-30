@@ -47,8 +47,27 @@ describe("/effort", () => {
     expect(await say("high")).toBe("Effort for this chat is now `high`, from the next message.");
     expect(overrides.effortOf(ID)).toBe("high");
     expect(await say("max")).toBe("Its CLI does not offer `max` for the model it is on. It offers: low, medium, high.");
-    expect(await say("loud")).toBe("`loud` is not a level: low, medium, high, xhigh, max, or default.");
+    expect(await say("loud")).toBe("`loud` is not a level: low, medium, high, xhigh, max, or default. It offers: low, medium, high.");
     expect(overrides.effortOf(ID)).toBe("high");
+  });
+
+  test("a level its CLI names itself is taken as the CLI writes it, kept for the CLI and sent to no model", async () => {
+    // Codex offered `ultra` for one of its models: refused here as no level at all.
+    const { say, overrides } = await chat({ offered: ["low", "high", "Ultra"] });
+    expect(await say("ultra")).toBe("Effort for this chat is now `Ultra`, from the next message.");
+    expect(overrides.cliEffortOf(ID)).toBe("Ultra");
+    // What a model of Nouride's is sent holds none of it: no provider knows the word.
+    expect(overrides.effortOf(ID)).toBeUndefined();
+    expect(await say()).toBe("Effort for this chat: `Ultra`, set in this chat. It offers: low, high, Ultra.");
+    // A level of Nouride's is both.
+    await say("high");
+    expect([overrides.cliEffortOf(ID), overrides.effortOf(ID)]).toEqual(["high", "high"]);
+    // An agent its own model answers has no CLI to name one: the word stays no level.
+    const own = await chat({ external: false });
+    expect(await own.say("ultra")).toBe("`ultra` is not a level: low, medium, high, xhigh, max, or default.");
+    // Nor has a CLI that has not said what it offers yet.
+    const bare = await chat();
+    expect(await bare.say("ultra")).toBe("`ultra` is not a level: low, medium, high, xhigh, max, or default. Its CLI says which levels it offers once a session has opened.");
   });
 
   test("says what it is now and where it came from; default puts the agent's, else the CLI's own, back", async () => {

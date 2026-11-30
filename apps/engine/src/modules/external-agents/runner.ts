@@ -10,7 +10,7 @@
  */
 
 import { modesOf, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
-import { contained, createLogger, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
+import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -615,7 +615,8 @@ export class ExternalTurnRunner {
       ...(offered.length > 0 ? { model: req.model ?? external.model ?? offered.find((model) => model.current)?.value, own: req.model === undefined && external.model === undefined } : {}),
       // `/effort` in this chat, else the one effort an API agent's model thinks with too: `[llm] effort`, else
       // `[llm.defaults] effort`. None at all puts back the CLI's own, where this chat had set another.
-      effort: req.effort ?? this.agent.config.llm?.effort,
+      // A level the CLI names itself, this chat's or the pack's, is the CLI's alone and comes first.
+      effort: req.cliEffort ?? req.effort ?? effortOnCli(this.agent.config),
       note: (line) => this.deps.onActivity?.("note", line),
     });
     this.host.efforts?.keep(agentId, offeredEfforts(cli.optionsOf(sessionId)));

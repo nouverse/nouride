@@ -16,11 +16,13 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 const TOKEN = "control-token-for-tests-0000000000";
 
 /** `wayBack`: the version its CLI's update check offers back, where a new version failed it (0.8.24). */
-function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string }; tiers?: { smallModel?: string; highModel?: string } }) {
+function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string }; tiers?: { smallModel?: string; highModel?: string }; namedEffort?: string }) {
   const seen: string[] = [];
+  /** What its CLI offers as efforts for the model it is on: a test adds to it. */
+  const offered: { value: string; current?: string }[] = [{ value: "low" }, { value: "high", current: "high" }];
   const audits: { action: string; actor?: string; details?: Record<string, unknown> }[] = [];
   const agents: Record<string, LoadedAgent> = {
-    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}), ...moved?.tiers }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
+    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}), ...moved?.tiers, ...(moved?.namedEffort ? { effort: moved.namedEffort } : {}) }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
     nouva: { config: { id: "nouva" } } as unknown as LoadedAgent,
   };
   const login = { running: true, output: "Open https://x.test", links: ["https://x.test"], exitCode: null };
@@ -31,7 +33,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
     unavailable: () => (wayBack ? "Codex 2.6.0 did not pass Nouride's check: it no longer offers steering" : "Codex is not signed in"),
     updates: { wayBack: () => wayBack },
     models: { of: () => [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }] },
-    efforts: { of: () => [{ value: "low" }, { value: "high", current: "high" }] },
+    efforts: { of: () => offered },
     // As the service answers: the orchestrator's CLI never free in its folder, whatever its pack says.
     preset: (chosen?: string) => chosen ?? (moved?.sharesUser ? "risky" : "folder"),
     sharesUser: () => moved?.sharesUser === true,
@@ -81,7 +83,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
   } as unknown as ControlDeps);
   const call = (method: string, path: string, body?: unknown) =>
     scoped.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { clientAddress: "203.0.113.10" });
-  return { call, seen, audits };
+  return { offered, call, seen, audits };
 }
 
 describe("an external agent's CLI routes", () => {
@@ -152,6 +154,30 @@ describe("an external agent's CLI routes", () => {
     expect((await call("POST", "/agents/coder/cli", { effort: "default" })).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli", { effort: "huge", model: "x" })).status).toBe(400);
     expect(seen).toEqual(["set coder {}", "effort coder xhigh", "set coder {}", "effort coder default"]);
+  });
+
+  test("a level its CLI names itself is one of the choices once the CLI offers it, and is saved as any other", async () => {
+    const { call, seen, offered } = app();
+    // Not offered: refused before anything is written, with what the CLI offers.
+    const refused = await call("POST", "/agents/coder/cli", { effort: "ultra" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe("effort is one of low, medium, high, xhigh, max, default, or a level its coding CLI offers (it offers: low, high)");
+    // Codex offered `ultra` for one of its models.
+    offered.push({ value: "ultra" });
+    const shown = (await (await call("GET", "/agents/coder/cli")).json()) as { effortChoices: string[] };
+    expect(shown.effortChoices).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect((await call("POST", "/agents/coder/cli", { effort: "ultra" })).status).toBe(200);
+    expect(seen).toEqual(["set coder {}", "effort coder ultra"]);
+  });
+
+  test("the level its pack holds by the CLI's own name is shown as its effort and stays a choice, offered for this model or not", async () => {
+    // Its CLI offers a level for one model and not another: the one the pack names is not lost from the tab meanwhile.
+    const { call, seen } = app(null, { namedEffort: "deep" });
+    const shown = (await (await call("GET", "/agents/coder/cli")).json()) as { effort: string; effortChoices: string[] };
+    expect(shown.effort).toBe("deep");
+    expect(shown.effortChoices).toEqual(["low", "medium", "high", "xhigh", "max", "deep"]);
+    expect((await call("POST", "/agents/coder/cli", { effort: "deep" })).status).toBe(200);
+    expect(seen).toEqual(["set coder {}", "effort coder deep"]);
   });
 
   test("the orchestrator's is shown as its pack says, as any other's is, with the word that an admin answers", async () => {

@@ -11,7 +11,7 @@
 
 import type { AgentCli, CliAccountUse, CliAccountsView, CliLoginView, CliProfile, CliRoom, ScannedCli } from "@nouride/wire";
 import { PROFILE_NAME } from "@nouride/persona";
-import { EXTERNAL_PERMISSIONS, LLM_EFFORTS, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { effortOnCli, EXTERNAL_PERMISSIONS, LLM_EFFORTS, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import type { ExternalSettings } from "@/modules/setup/external-agent.ts";
 import { EFFORT_CHOICES, isEffortChoice } from "@/modules/setup/agent-effort.ts";
 import { atLeast } from "@/modules/users/auth.ts";
@@ -61,6 +61,26 @@ function settingsOf(body: Record<string, unknown>): ExternalSettings | { error: 
     settings.permissions = body.permissions as ExternalSettings["permissions"];
   }
   return settings;
+}
+
+
+/**
+ * What an agent's effort can be set to on its Brain tab: Nouride's levels, then the ones its CLI names itself (Codex
+ * offered `ultra` for a model): those it offers for the model it is on, and the one its pack holds, offered now or not.
+ */
+function effortChoices(deps: ControlDeps, agent: LoadedAgent): string[] {
+  const offered = deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? [];
+  const named = agent.config.external?.effort;
+  return [...new Set([...LLM_EFFORTS, ...offered, ...(named ? [named] : [])])];
+}
+
+/** Why an effort sent to be saved is not one for this agent, in the route's words; null where it is. */
+function effortRefused(deps: ControlDeps, agentId: string, effort: unknown): string | null {
+  if (isEffortChoice(effort)) return null;
+  const agent = deps.registry.get(agentId);
+  if (agent && typeof effort === "string" && effortChoices(deps, agent).includes(effort)) return null;
+  const offered = deps.externalAgents?.efforts.of(agentId).map((entry) => entry.value) ?? [];
+  return `effort is one of ${EFFORT_CHOICES.join(", ")}, or a level its coding CLI offers${offered.length > 0 ? ` (it offers: ${offered.join(", ")})` : ""}`;
 }
 
 /**
@@ -208,10 +228,11 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
       models: ops.models.of(agent.config.id),
       // The agent's one effort, `[llm] effort` or `[llm.defaults] effort`, and what its CLI offered for the model its
       // last session was on — the one it is set to marked; none before its first, or where it offers none.
-      effort: agent.config.llm?.effort ?? null,
+      effort: effortOnCli(agent.config) ?? null,
       efforts: ops.efforts.of(agent.config.id),
       // What it can be set to here, and what "default" means on this install (0.8.7): the tab sets it, not only shows it.
-      effortChoices: [...LLM_EFFORTS],
+      // Nouride's levels, then the ones its CLI names itself: those it offers now, and the one the pack holds.
+      effortChoices: effortChoices(deps, agent),
       effortDefault: deps.ctx.config.llm.defaults.effort ?? null,
       unavailable,
       // Why it cannot answer is its CLI's own words (an install command, a process's error): the page says it in its own
@@ -237,7 +258,8 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
     const settings = settingsOf(body);
     if ("error" in settings) return c.json({ error: settings.error }, 400);
     // Its effort is `[llm]`, not `[external]`: the one setting its model and its CLI share (`setup/agent-effort.ts`).
-    if (body.effort !== undefined && !isEffortChoice(body.effort)) return c.json({ error: `effort is one of ${EFFORT_CHOICES.join(", ")}` }, 400);
+    const refused = body.effort === undefined ? null : effortRefused(deps, c.req.param("id"), body.effort);
+    if (refused) return c.json({ error: refused }, 400);
     const result = await deps.setup.setExternal({ agentId: c.req.param("id"), settings, actor: principal.actor });
     if (!result.ok) return c.json({ error: result.error, plain: NOT_SAVED }, 400);
     if (body.effort !== undefined) {
