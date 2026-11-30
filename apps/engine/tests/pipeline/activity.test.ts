@@ -21,6 +21,18 @@ describe("describeToolCall", () => {
     expect(describeToolCall(name, args)).toBe(expected);
   });
 
+  test("a list sent empty names nothing: the line says what the call does, as with the list left out", () => {
+    // A model that fills every field of the schema. The page was fetched and the line said "web_fetch 0 pages:"; a
+    // search lost its query, and a schedule that says one thing read "schedule cleared".
+    expect(describeToolCall("web_fetch", { url: "https://a.example/docs", urls: [], format: "" })).toBe("web_fetch https://a.example/docs");
+    expect(describeToolCall("web_search", { query: "rate limits", queries: [], sources: [], lang: "" })).toBe("web_search rate limits");
+    expect(describeToolCall("read", { path: "src/a.ts", paths: [] })).toBe("read src/a.ts");
+    expect(describeToolCall("grep", { pattern: "timeout", patterns: [] })).toBe("grep timeout");
+    expect(describeToolCall("schedule", { name: "Morning check", text: "Good morning.", steps: [] })).not.toContain("cleared");
+    // A plan sent with no steps is a plan cleared, and still says so.
+    expect(describeToolCall("plan", { steps: [] })).toBe("plan cleared");
+  });
+
   test("an unfamiliar tool still shows something", () => {
     expect(describeToolCall("mystery", { alpha: 1 })).toContain("alpha");
   });
