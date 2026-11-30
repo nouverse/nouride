@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and a first message's model and effort, live, transcripts, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 684,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and letting them go, lent tools and which are lent, parts, versions, installs, use",
+    lines: 688,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and letting them go, lent tools, parts, versions, installs, use read and last known",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 459,
-    why: "one turn of a CLI from its session (the chat's, or a helper's own) to its answer: each prompt, steering, usage, lent calls and its question on one, a limit, its sign-in kept, the orchestrator's asks",
+    lines: 480,
+    why: "one turn of a CLI from its session (the chat's, or a helper's own) to its answer: each prompt, steering, usage, lent calls, a limit refused or said as its answer, sign-in kept, the orchestrator's asks",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -123,8 +123,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_161,
-    why: "a CLI's turns against the fake CLI, every case on the one `setup` that starts it: accounts, limits by refusal or use, sign-in kept, preset with or without its own user, the orchestrator, skills",
+    lines: 1_191,
+    why: "a CLI's turns against the fake CLI, every case on the one `setup` that starts it: accounts, limits by refusal, use or a spent account said as the answer, sign-in kept, preset, the orchestrator, skills",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_849,

@@ -91,6 +91,16 @@ function at(data: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => (value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined), data);
 }
 
+/** How much of an account's fullest window for `model` is used, in percent, among those not started again; 0 where none is said. */
+export function fullestFor(use: CliUse | null, model: string, now: number): number {
+  let most = 0;
+  for (const limit of use?.limits ?? []) {
+    if (limit.models?.length && !limit.models.some((named) => named === model || namesModel(named, model))) continue;
+    for (const window of limit.windows) if (window.resetsAt === null || window.resetsAt > now) most = Math.max(most, window.usedPercent);
+  }
+  return most;
+}
+
 /**
  * A refusal that is a limit of the account, as the row says its connector marks one, with when it ends; null for any
  * other failure, and for a CLI whose row says nothing of limits. Only of a message the CLI had taken: a start that

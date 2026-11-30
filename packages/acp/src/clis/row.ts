@@ -142,6 +142,13 @@ export interface CliRow {
    */
   limit?: { key: string; value: string; resets?: string };
   /**
+   * It says a spent account as its answer: the prompt ends as any other, with the maker's sentence where the reply
+   * would be, and nothing is refused. So nothing above ever marks it, and an agent with a second account signed in
+   * stayed on the spent one. Where this is set, a turn that ended on an account whose maker then says a window of it
+   * is used up is taken for a refused one (`external-agents/runner.ts`). Needs `readUse`: the use is what tells.
+   */
+  spentAsAnswer?: true;
+  /**
    * What its connector says of the account's use in a session update while it works, read into the one shape
    * (`CliUse`): so an agent that asked to (`[external] move_at`) moves to its next account before a message is refused,
    * and the account's card shows it between reads. Null: the update says none. Absent: it says nothing of the kind.

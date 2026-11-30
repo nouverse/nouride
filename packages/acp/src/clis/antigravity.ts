@@ -90,6 +90,9 @@ export const antigravity: CliRow = {
   // What its sign-in wrote that is the sign-in (seen on the live box, 1.5.18, with no keyring): the Google token, and
   // which sign-in it is. Beside them it wrote its log, which names the Google account, and its conversations' database.
   signInFiles: [".gemini/antigravity-cli/antigravity-oauth-token", ".gemini/antigravity-cli/cache/acp-auth-state.json"],
+  // An account out of quota is said as the reply (seen on the live box, 1.5.18: "Individual quota reached", the
+  // prompt ended as done, the weekly window read 100 a moment later), so the use is asked when a turn ends.
+  spentAsAnswer: true,
   // Its own usage command, which makes no call to a model: the limits of each group of models, and what is left.
   readUse: { kind: "command", args: ["--print", "/usage", "--output-format", "json"], parse: antigravityUse },
 };

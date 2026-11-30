@@ -1320,6 +1320,44 @@ describe("an account at its limit, and the agent's next one", () => {
     expect(asked).toEqual(["first"]);
   });
 
+  test("a CLI that says a spent account as its answer: the turn that ended there goes again on the next account", async () => {
+    // Seen live on Antigravity: "Individual quota reached" came as the reply of a prompt that ended as done, with a
+    // second and a third account signed in and never moved to.
+    const asked: string[] = [];
+    const reads = { kind: "http" as const, method: "GET" as const, url: "https://maker.example.test/usage", token: [{ env: "FAKE_TOKEN" }], parse: (answer: unknown) => answer as CliUse };
+    const ends = Date.now() + 3_600_000;
+    const useOf = (percent: number) => ({ limits: [{ id: "weekly", label: "Weekly", windows: [{ usedPercent: percent, minutes: 10_080, resetsAt: ends }] }] });
+    let first = 100;
+    const fetchUse = (async (_url: string, init: RequestInit) => {
+      const token = (init.headers as Record<string, string>).authorization;
+      asked.push(token === "Bearer tok-first" ? "first" : "second");
+      return new Response(JSON.stringify(useOf(token === "Bearer tok-first" ? first : 5)));
+    }) as unknown as typeof fetch;
+    const { limit: _none, ...unmarked } = SHARED;
+    const spoken = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads, spentAsAnswer: true }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    const answer = await spoken.runner.run(spoken.req("push the fix"));
+    expect(answer.text).toStartWith("_Account first reached its limit");
+    expect(answer.text).toContain("Coder goes on with second.");
+    // The fake CLI had done a step, so it is told to go on from where it stopped, not handed the message again.
+    expect(answer.text).toContain("go on from where you stopped");
+    expect(spoken.service.rotation.accountOf("coder")).toBe("second");
+    expect(spoken.audits).toContain("cli_account_moved");
+    expect(asked).toContain("first");
+
+    // An account with room: the answer is an answer, and once its use is known to be far from its end nothing is asked.
+    first = 20;
+    asked.length = 0;
+    const roomy = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads, spentAsAnswer: true }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    expect((await roomy.runner.run(roomy.req("push the fix"))).text).not.toContain("reached its limit");
+    expect(roomy.service.rotation.accountOf("coder")).toBe("first");
+
+    // A row that does not say so is left as it was: a prompt that ended is an answer.
+    first = 100;
+    const plain = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    expect((await plain.runner.run(plain.req("push the fix"))).text).not.toContain("reached its limit");
+    expect(plain.service.rotation.accountOf("coder")).toBe("first");
+  });
+
   test("a refusal that said when its limit ends, with no account to move to, is thrown with that end, the first of every account's", async () => {
     const ends = Math.floor(Date.now() / 1000) + 3_600;
     const saysEnd = (tokens: string) => ({ ...SHARED, limit: { ...SHARED.limit, resets: "rateLimit.resetsAt" }, env: { FAKE_MODE: "", FAKE_LIMITED: tokens, FAKE_LIMIT_RESETS: String(ends) } });
