@@ -153,6 +153,14 @@ describe("which sources a search asks, as the model says", () => {
     for (const host of ["html.duckduckgo", "bing.com", "news.google.com", "en.wikipedia.org", "site%3Areddit.com"]) expect(dialled).toContain(host);
   });
 
+  test("empty sources and lang are the defaults, not a refusal", async () => {
+    const plain = await dialledFor({ query: "bun sqlite wal error" });
+    const empty = await dialledFor({ query: "bun sqlite wal error", sources: [], lang: "", recent: false });
+    expect(empty.result.isError).toBe(false);
+    expect(empty.dialled.split("\n").sort()).toEqual(plain.dialled.split("\n").sort());
+    expect((await dialledFor({ query: "q", sources: null, lang: null })).result.isError).toBe(false);
+  });
+
   test('"code" adds the developer sources, "papers" adds arXiv with every word required', async () => {
     const code = await dialledFor({ query: "bun sqlite wal error", sources: ["web", "code"] });
     for (const host of DEV) expect(code.dialled).toContain(host);

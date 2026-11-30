@@ -81,6 +81,13 @@ describe("what it accepts", () => {
     expect(parseQueries("  ", undefined)).toContain("non-empty string");
   });
 
+  test("an empty value sent for the other field counts as left out", () => {
+    expect(parseQueries("bun", [])).toEqual({ queries: ["bun"], batch: false });
+    expect(parseQueries("bun", null)).toEqual({ queries: ["bun"], batch: false });
+    expect(parseQueries("", ["bun", "deno"])).toEqual({ queries: ["bun", "deno"], batch: true });
+    expect(parseQueries("", [])).toContain("Pass `query`");
+  });
+
   test("a query asked twice is searched once", () => {
     expect(parseQueries(undefined, ["bun", " bun ", "deno"])).toEqual({ queries: ["bun", "deno"], batch: true });
   });

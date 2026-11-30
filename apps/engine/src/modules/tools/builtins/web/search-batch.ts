@@ -18,10 +18,19 @@ export type QueryOutcome =
   | { ok: true; text: string; metadata: Record<string, unknown> }
   | { ok: false; error: string };
 
+/**
+ * Whether an optional argument was given. Some models fill every property of the schema and send
+ * the ones they did not mean as `""`, `[]` or `null`: those count as left out.
+ */
+export function given(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return false;
+  return !(Array.isArray(value) && value.length === 0);
+}
+
 /** `query` or `queries`, as a list with duplicates dropped, or the sentence explaining what is wrong. */
 export function parseQueries(query: unknown, queries: unknown): { queries: string[]; batch: boolean } | string {
-  const hasOne = query !== undefined && query !== null && query !== "";
-  const hasMany = queries !== undefined && queries !== null;
+  const hasOne = given(query);
+  const hasMany = given(queries);
   if (hasOne && hasMany) return "Pass `query` or `queries`, not both.";
   if (hasOne) {
     return typeof query === "string" && query.trim()
@@ -33,7 +42,6 @@ export function parseQueries(query: unknown, queries: unknown): { queries: strin
     return "`queries` must be a list of non-empty strings.";
   }
   const unique = [...new Set((queries as string[]).map((item) => item.trim()))];
-  if (unique.length === 0) return "`queries` is empty.";
   if (unique.length > MAX_BATCH_QUERIES) {
     return `\`queries\` takes at most ${MAX_BATCH_QUERIES}; put the rest in a second web_search in the same reply.`;
   }
