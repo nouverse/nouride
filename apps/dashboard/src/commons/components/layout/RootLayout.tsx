@@ -124,7 +124,9 @@ export function RootLayout() {
   // The page drawn and its tab, where its address names one: what else an address holds (a search, a row opened) is
   // the same place.
   const drawnTab = useRouterState({ select: (s) => String(((s.resolvedLocation ?? s.location).search as { tab?: unknown }).tab ?? "") });
-  useTopOnChange(scroller, `${drawnPath}?${drawnTab}`);
+  // The history's own name for the visit drawn: a page gone back to is shown where it was left, one opened new from its top.
+  const drawnVisit = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).state.__TSR_key ?? "" });
+  useTopOnChange(scroller, `${drawnPath}?${drawnTab}`, drawnVisit);
   /** The menu expanded beside Chats, where it is folded to icons unless this browser chose otherwise (`CompactSidebar`). */
   const [menuOpen, setMenuOpen] = useKept(CHAT_MENU_KEY, false, isBoolean);
   const { total } = useNeedsYou();

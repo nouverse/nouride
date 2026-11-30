@@ -44,6 +44,105 @@ describe("the page's scroll, as the place changes", () => {
   });
 });
 
+describe("a page gone back to", () => {
+  /** The scroller moved as a person moves it: to a depth, and saying so. */
+  const scrollTo = (scroller: HTMLElement, depth: number) => {
+    scroller.scrollTop = depth;
+    scroller.dispatchEvent(new dom.Event("scroll") as unknown as Event);
+  };
+
+  test("is shown where it was left, Back and Forward alike; the same address opened new is shown from its top", async () => {
+    await renderPage("/skills", async (host, app) => {
+      scrollTo(scrollerOf(host), 640);
+      link(host, "/dashboard/agents").click();
+      await eventually(() => app.location() === "/agents" && scrollerOf(host).scrollTop === 0, 3_000, "the Agents page, from its top");
+      scrollTo(scrollerOf(host), 180);
+
+      app.back();
+      await eventually(() => app.location() === "/skills" && scrollerOf(host).scrollTop === 640, 3_000, "Skills, where it was left");
+      app.forward();
+      await eventually(() => app.location() === "/agents" && scrollerOf(host).scrollTop === 180, 3_000, "Agents, where it was left");
+
+      // The same address by a link is another visit, never seen: from its top, though Skills was left at a depth.
+      link(host, "/dashboard/skills").click();
+      await eventually(() => app.location() === "/skills" && scrollerOf(host).scrollTop === 0, 3_000, "Skills opened new, from its top");
+      // And the visit before it still has its own depth.
+      app.back();
+      await eventually(() => app.location() === "/agents" && scrollerOf(host).scrollTop === 180, 3_000, "Agents again, where it was left");
+    });
+  });
+
+  test("a depth the page is not yet long enough for is tried again as it grows, until it stands there or the person moves the page", async () => {
+    // A scroller that stands no deeper than its page is long, as a browser's does: the page gone back to draws short first.
+    let longest = 2_000;
+    let depth = 0;
+    // The frames asked for, run when the test says one has passed.
+    const due = new Map<number, () => void>();
+    let asked = 0;
+    const globals = globalThis as unknown as { requestAnimationFrame: (run: () => void) => number; cancelAnimationFrame: (id: number) => void };
+    const real = [globals.requestAnimationFrame, globals.cancelAnimationFrame] as const;
+    globals.requestAnimationFrame = (run) => {
+      asked += 1;
+      due.set(asked, run);
+      return asked;
+    };
+    globals.cancelAnimationFrame = (id) => void due.delete(id);
+    const frame = () => {
+      const runs = [...due.values()];
+      due.clear();
+      for (const run of runs) run();
+    };
+    try {
+      await renderPage("/skills", async (host, app) => {
+        const scroller = scrollerOf(host);
+        Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => depth, set: (next: number) => void (depth = Math.min(next, longest)) });
+        const leaveAt = async (left: number) => {
+          scrollTo(scroller, left);
+          link(host, "/dashboard/agents").click();
+          await eventually(() => app.location() === "/agents" && depth === 0, 3_000, "the Agents page, from its top");
+        };
+
+        await leaveAt(640);
+        longest = 200;
+        app.back();
+        await eventually(() => app.location() === "/skills" && depth === 200, 3_000, "Skills, as deep as it is long yet");
+        // Its list arrives: the next frame stands it where it was left.
+        longest = 2_000;
+        frame();
+        expect(depth).toBe(640);
+        // And there it is let go of: the person scrolls on, and no later frame takes the page back.
+        scrollTo(scroller, 100);
+        frame();
+        frame();
+        expect(depth).toBe(100);
+
+        // Gone back to short again, and the person takes the page before it has grown: it is theirs.
+        await leaveAt(900);
+        longest = 200;
+        app.back();
+        await eventually(() => app.location() === "/skills" && depth === 200, 3_000, "Skills, short again");
+        dom.dispatchEvent(new dom.Event("wheel"));
+        longest = 2_000;
+        frame();
+        expect(depth).toBe(200);
+
+        // Left again while it was still being tried: the page gone on to is not taken to the depth of the one left.
+        await leaveAt(900);
+        longest = 200;
+        app.back();
+        await eventually(() => app.location() === "/skills" && depth === 200, 3_000, "Skills, short once more");
+        link(host, "/dashboard/agents").click();
+        await eventually(() => app.location() === "/agents" && depth === 0, 3_000, "Agents, opened new");
+        longest = 2_000;
+        frame();
+        expect(depth).toBe(0);
+      });
+    } finally {
+      [globals.requestAnimationFrame, globals.cancelAnimationFrame] = real;
+    }
+  });
+});
+
 describe("the setup's scroll, as its step changes", () => {
 
   test("the subscription step, and the agent step after it, are each shown from the top", async () => {
