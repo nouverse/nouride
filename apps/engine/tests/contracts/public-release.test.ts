@@ -130,6 +130,57 @@ describe("tarball-test.sh", () => {
   });
 });
 
+describe("smoke.sh, the tarball started and stopped", () => {
+  let dir: string;
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "nr-smoke-"));
+    // A stand-in for the binary: its version, a daemon that answers /health and says where it runs, a status.
+    const fake = [
+      `#!${process.execPath}`,
+      'const [command] = process.argv.slice(2);',
+      'if (command === "--version") { console.log("nouride 0.8.52"); process.exit(0); }',
+      'if (command === "status") { console.log("nouride ready"); process.exit(0); }',
+      'import { writeFileSync } from "node:fs";',
+      'import { createServer } from "node:http";',
+      'writeFileSync(process.env.FAKE_PID_FILE, String(process.pid));',
+      'createServer((_request, answer) => answer.end(JSON.stringify({ status: "ok", version: "0.8.52", edition: "basic" }))).listen(Number(process.env.PORT), "127.0.0.1");',
+      'process.on("SIGTERM", () => process.exit(0));',
+      "",
+    ].join("\n");
+    mkdirSync(join(dir, "tree", "dashboard"), { recursive: true });
+    mkdirSync(join(dir, "tree", "skills"));
+    writeFileSync(join(dir, "tree", "config.example.toml"), "");
+    writeFileSync(join(dir, "tree", "nouride"), fake, { mode: 0o755 });
+    expect(spawnSync("tar", ["-czf", join(dir, "nouride-test.tar.gz"), "-C", join(dir, "tree"), "."], { encoding: "utf8" }).status).toBe(0);
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const alive = (pid: number) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  // The daemon was started inside a subshell and the subshell's pid was the one stopped: the daemon stayed up on the
+  // smoke's port after the script said "ok", and "gone within the drain" was said of the shell, never of the daemon.
+  test("the daemon it started is the process it stops: none is left when it says ok", () => {
+    const pidFile = join(dir, "daemon.pid");
+    const port = 18700 + Math.floor(Math.random() * 200);
+    const run = spawnSync("sh", [join(ROOT, "scripts/release/smoke.sh"), join(dir, "nouride-test.tar.gz"), "0.8.52", "basic"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", SMOKE_PORT: String(port), FAKE_PID_FILE: pidFile, TMPDIR: dir },
+      timeout: 60_000,
+    });
+    const pid = existsSync(pidFile) ? Number(readFileSync(pidFile, "utf8")) : 0;
+    const left = pid > 0 && alive(pid);
+    if (left) process.kill(pid, "SIGKILL");
+    expect([run.status, run.stdout.includes("smoke: "), pid > 0, left]).toEqual([0, true, true, false]);
+  });
+});
+
 describe("image-smoke.sh", () => {
   let dir: string;
   beforeAll(() => {

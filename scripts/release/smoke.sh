@@ -24,8 +24,10 @@ said="$("$dir/nouride" --version)"
 echo "--version: $said"
 case "$said" in *"$version"*) ;; *) echo "--version says '$said', not $version" >&2; exit 1 ;; esac
 
-# Its own install root beside the binary, as install.sh lays it out; no config, so a first boot.
-(cd "$dir" && HOST=127.0.0.1 PORT="$port" LOG_LEVEL=info ./nouride start > "$dir/daemon.log" 2>&1) &
+# Its own install root beside the binary, as install.sh lays it out; no config, so a first boot. `exec`, so the pid
+# kept is the daemon's own: without it the pid was the subshell's, the stop below ended the subshell and found it
+# gone, and the daemon stayed up on the port.
+(cd "$dir" && exec env HOST=127.0.0.1 PORT="$port" LOG_LEVEL=info ./nouride start > "$dir/daemon.log" 2>&1) &
 pid=$!
 health=""
 for _ in $(seq 1 60); do
