@@ -1,0 +1,40 @@
+---
+/**
+ * The page's title, and under it the way to the same page as plain Markdown.
+ *
+ * Under the title and not in the footer: what turns a page into text for a model drops the footer, and what cuts a
+ * long page short keeps its top. Kept out of the search index, where it would be a result on every page.
+ */
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+import { agentCopy, INDEX_PATH, markdownPath } from '../i18n/agents.mjs';
+
+const { id, lang } = Astro.locals.starlightRoute;
+const markdown = markdownPath(id);
+const t = agentCopy[lang === 'id' ? 'id' : 'en'];
+---
+
+<Default><slot /></Default>
+{
+  markdown && (
+    <p class="as-agent" data-pagefind-ignore>
+      <a href={markdown}>{t.view}</a>{t.page} {t.all} <a href={INDEX_PATH}>llms.txt</a>
+    </p>
+  )
+}
+
+<style>
+  .as-agent {
+    margin-top: 0.5rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+  .as-agent a {
+    color: var(--sl-color-gray-2);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+  }
+  .as-agent a:hover {
+    color: var(--sl-color-accent-high);
+  }
+</style>

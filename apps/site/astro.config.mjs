@@ -295,6 +295,8 @@ export default defineConfig({
       customCss: ['./src/styles/custom.css'],
       components: {
         Footer: './src/components/DocsFooter.astro',
+        Head: './src/components/DocsHead.astro',
+        PageTitle: './src/components/DocsPageTitle.astro',
       },
       // Every page in both languages, so a reader who switches locale mid-way lands on the same
       // page rather than back at the index.

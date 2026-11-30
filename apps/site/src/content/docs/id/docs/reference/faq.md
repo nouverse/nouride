@@ -164,7 +164,8 @@ Berikan alamat itu ke asisten atau coding app yang kamu tanyai soal Nouride. Age
 cara menyiapkan sesuatu atau apa guna sebuah fitur, agent yang bisa membaca web mulai dari sana, dan mencocokkan
 perintahnya dengan versinya sendiri sebelum memberikannya. Indeks dan file teks per bagiannya berbahasa Inggris.
 Tiap halaman juga tersedia sebagai Markdown polos, di alamatnya sendiri dengan `.md` menggantikan `/` terakhir:
-halaman ini ada di [`faq.md`](@@SITE_URL@@/id/docs/reference/faq.md).
+halaman ini ada di [`faq.md`](@@SITE_URL@@/id/docs/reference/faq.md). **Lihat sebagai agent**, di bawah judul tiap
+halaman, mengarah ke sana.
 
 ## Mengoperasikannya
 
