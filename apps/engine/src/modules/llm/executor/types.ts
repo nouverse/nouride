@@ -481,6 +481,8 @@ export interface ExecutorDeps {
    * (`llm/catalog.ts`). Read before the table of model families and after the pack's own `context_window`.
    */
   windowOf?: (model: string) => number | null;
+  /** The most one reply of `model` may be, as its endpoint states it now (`ModelCatalog.outputNow`); null where it states none. */
+  outputOf?: (model: string) => number | null;
   approvals: ApprovalGate;
   timezone: string;
   /** Slash commands the harness intercepts, so the prompt can tell the agent they exist. */

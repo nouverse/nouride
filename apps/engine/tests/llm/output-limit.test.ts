@@ -46,6 +46,14 @@ describe("outputCap", () => {
     expect(outputCap(64_000, "claude-sonnet-5-5", 32_000)).toBe(32_000);
   });
 
+  test("what the model's own endpoint states is the model's figure, before the table's guess; a number written still wins", () => {
+    // Issue #48: a model the table does not know was cut at the flat 8192 while its listing said 384,000.
+    expect(outputCap(0, "some-unknown-model", 32_000, 384_000)).toBe(32_000);
+    expect(outputCap(0, "some-unknown-model", 32_000, 4_096)).toBe(4_096);
+    expect(outputCap(0, "some-unknown-model", 32_000, null)).toBe(8192);
+    expect(outputCap(2_048, "some-unknown-model", 32_000, 384_000)).toBe(2_048);
+  });
+
   test("the shipped defaults: by model, under a ceiling that does not cut the model's figure short", () => {
     expect(DEFAULT_CONFIG.llm.defaults.maxTokens).toBe(0);
     expect(DEFAULT_CONFIG.llm.limits.maxTokensPerTurn).toBe(32_000);
@@ -56,7 +64,7 @@ describe("outputCap", () => {
 const PARAMETERS = { type: "object", properties: { path: { type: "string" }, content: { type: "string" }, command: { type: "string" } } };
 
 /** A turn whose first reply is `first`, then "done" — what the second request carried, and every `tool_done` row. */
-async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0) {
+async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0, stated: number | null = null) {
   const requests: ChatParams[] = [];
   const ran: Record<string, unknown>[] = [];
   const rows: Array<Record<string, unknown> | undefined> = [];
@@ -97,6 +105,7 @@ async function turn(first: Omit<ChatResponse, "usage" | "model">, maxTokens = 0)
     approvals: new AutoApprovalGate(),
     timezone: "UTC",
     commands: [],
+    ...(stated === null ? {} : { outputOf: () => stated }),
     onActivity: (kind, _text, detail) => {
       if (kind === "tool_done") rows.push(detail?.audit as Record<string, unknown> | undefined);
     },
@@ -130,6 +139,13 @@ describe("a reply cut at the output limit", () => {
   test("and the agent's own when it set one", async () => {
     const { requests } = await turn({ text: "", toolCalls: [], stopReason: "stop" }, 4096);
     expect(requests[0]?.maxTokens).toBe(4096);
+  });
+
+  test("what the model's endpoint states is the request's cap where the agent set none, and never over a number it set", async () => {
+    // Issue #48: the listing's own figure was not read at all.
+    expect((await turn({ text: "", toolCalls: [], stopReason: "stop" }, 0, 6_000)).requests[0]?.maxTokens).toBe(6_000);
+    expect((await turn({ text: "", toolCalls: [], stopReason: "stop" }, 0, 384_000)).requests[0]?.maxTokens).toBe(32_000);
+    expect((await turn({ text: "", toolCalls: [], stopReason: "stop" }, 4096, 384_000)).requests[0]?.maxTokens).toBe(4096);
   });
 
   test("a call it left broken is told the reply was cut at that limit, and to send big content in parts", async () => {

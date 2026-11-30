@@ -8,6 +8,7 @@
  * produces lands where the parent will look for it.
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { readOnlyToolset } from "@/modules/tools/read-only.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
@@ -373,7 +374,7 @@ export function helperExecutor(
     fitImages: ctx.fitImages,
     // A helper runs as its parent, on the parent's model and fallback.
     onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, parent),
-    windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(parent.config.llm.provider, model) ?? null,
+    ...statedBy(ctx.deps.providers?.catalog, parent.config.llm.provider),
     llm: ctx.deps.config.llm,
     approvals: run.approvals ?? ctx.deps.approvals,
     approvalLevel: level,

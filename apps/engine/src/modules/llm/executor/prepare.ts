@@ -372,7 +372,7 @@ export async function prepareTurn(
     // (`plannedOutputTokens`). Planning for the whole 32k cap took a quarter of a Claude conversation's room and
     // cleared tool results the agent had only just read (live, 0.7.25's first run); the request still asks for the
     // whole cap, and the compaction limit keeps it inside the window (`output-limit.test.ts`).
-    maxOutputTokens: plannedOutputTokens(outputCap(agent.config.llm.maxTokens, requested, deps.llm.limits.maxTokensPerTurn)),
+    maxOutputTokens: plannedOutputTokens(outputCap(agent.config.llm.maxTokens, requested, deps.llm.limits.maxTokensPerTurn, deps.outputOf?.(requested) ?? null)),
     compactAtRatio: deps.llm.context.compactAtRatio,
     totalLimit: resolveCompactionLimit(agent.config.llm.compactAtTokens, deps.llm.context.compactAtTokens, requested),
     summaryModel,

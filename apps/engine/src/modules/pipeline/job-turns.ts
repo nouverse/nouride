@@ -12,6 +12,7 @@
  * pipeline holds everything the pipeline can do, and this one runs with nobody watching.
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { dirname, join } from "@nouride/runtime";
 import {
@@ -230,7 +231,7 @@ export class JobTurns {
       fitImages: this.ctx.fitImages,
       onFallback: alertOnFallback(this.ctx.outages, this.ctx.deps.notifier, agent),
       fallbackHolds: this.ctx.fallbackHolds,
-      windowOf: (model) => this.ctx.deps.providers?.catalog?.windowNow(agent.config.llm.provider, model) ?? null,
+      ...statedBy(this.ctx.deps.providers?.catalog, agent.config.llm.provider),
       ...(this.ctx.deps.spill ? { spill: this.ctx.deps.spill } : {}),
       // The conversation's scale: a job kept in a chat's history runs on that history.
       tokenScales: this.ctx.tokenScales,

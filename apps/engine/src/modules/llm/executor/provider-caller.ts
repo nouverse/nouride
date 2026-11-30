@@ -379,7 +379,7 @@ export class ProviderCaller {
       ...(toolset.definitions.length > 0 ? { tools: foldDefinitions(toolset.definitions) } : {}),
       temperature: agent.config.llm.temperature,
       ...this.effortOf(req),
-      maxTokens: outputCap(agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn),
+      maxTokens: outputCap(agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn, this.deps.outputOf?.(this.modelFor(req)) ?? null),
       ...(req.signal ? { signal: req.signal } : {}),
       onRetry: this.retrying,
     };
@@ -560,7 +560,7 @@ export class ProviderCaller {
         ...tailOf(prompt, req),
         temperature: req.agent.config.llm.temperature,
         ...this.effortOf(req),
-        maxTokens: outputCap(req.agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn),
+        maxTokens: outputCap(req.agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn, this.deps.outputOf?.(this.modelFor(req)) ?? null),
         ...(req.signal ? { signal: req.signal } : {}),
         onRetry: this.retrying,
       });

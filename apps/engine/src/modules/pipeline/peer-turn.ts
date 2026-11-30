@@ -36,6 +36,7 @@
  * Still pointed at the chat, still held there as at work, still Nox.
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
@@ -222,7 +223,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     fitImages: ctx.fitImages,
     onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, peer),
     fallbackHolds: ctx.fallbackHolds,
-    windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(peer.config.llm.provider, model) ?? null,
+    ...statedBy(ctx.deps.providers?.catalog, peer.config.llm.provider),
     llm: ctx.deps.config.llm,
     // In the background it says whose work a question is for: the asking turn is over, and a question from an agent
     // the person is not talking to, with nothing to say what it is for, reads as coming from nowhere.

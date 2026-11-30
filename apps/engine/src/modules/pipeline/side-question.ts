@@ -19,6 +19,7 @@
  *   are logged with its numbers (invariant 16).
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { dirname, join } from "@nouride/runtime";
 import { childSessionId, createLogger, sessionIdFor, toUserMessage, TOOL_ITERATIONS_MIN, type GateDecision, type LlmEffort, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
@@ -186,7 +187,7 @@ export class SideQuestions {
       ...(ctx.deps.spill ? { spill: ctx.deps.spill } : {}),
       fitImages: ctx.fitImages,
       onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, agent),
-      windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(agent.config.llm.provider, model) ?? null,
+      ...statedBy(ctx.deps.providers?.catalog, agent.config.llm.provider),
       llm: ctx.deps.config.llm,
       approvals: ctx.deps.approvals,
       approvalLevel: () => ctx.approvalLevel(agent),

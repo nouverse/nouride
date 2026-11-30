@@ -32,6 +32,31 @@ describe("listModels", () => {
     expect(f.asked[0]!.headers).toMatchObject({ authorization: "Bearer sk-o", "x-gateway": "g" });
   });
 
+  test("a listing in OpenCode's shape: the window is `limit.context` and the most a reply may be is `limit.output`", async () => {
+    // Issue #48: a gateway whose models each said a million under `limit.context` was read as stating nothing, and its
+    // DeepSeek was budgeted at the family table's 128,000.
+    const f = answering(200, {
+      data: [
+        { id: "deepseek-v4.1-flash", limit: { context: 1_000_000, output: 384_000 } },
+        { id: "flat-wins", context_window: 200_000, limit: { context: 1_000_000 } },
+        { id: "window-only", limit: { context: 262_144 } },
+        { id: "not-numbers", limit: { context: "1M", output: 0 } },
+        { id: "not-an-object", limit: 1_000_000 },
+        { id: "a-list", limit: [1_000_000, 384_000] },
+      ],
+    });
+    const listing = await listModels({ kind: "openai", baseUrl: "https://gw.test/v1", apiKey: "k", timeoutMs: 1_000, fetchImpl: f.fetchImpl });
+    const said = listing.ok ? Object.fromEntries(listing.models.map((model) => [model.id, [model.contextWindow ?? null, model.maxOutput ?? null]])) : {};
+    expect(said).toEqual({
+      "deepseek-v4.1-flash": [1_000_000, 384_000],
+      "flat-wins": [200_000, null],
+      "window-only": [262_144, null],
+      "not-numbers": [null, null],
+      "not-an-object": [null, null],
+      "a-list": [null, null],
+    });
+  });
+
   test("reads the context window an endpoint states, under each name it is given, and nothing that is not one (G2)", async () => {
     const f = answering(200, {
       data: [

@@ -87,6 +87,16 @@ export class ModelCatalog {
     return windowIn(new Map(Object.entries(kept.windows)), model);
   }
 
+  /**
+   * The most one reply of `model` may be, as the profile's endpoint states it in this boot's listing; null where it
+   * states none, or nothing was read yet: then the cap is the family table's figure, as it was (`output-cap.ts`). Not
+   * kept across a boot: a turn before the first listing is sized by the table, and no reply is cut for it.
+   */
+  outputNow(profile: string, model: string): number | null {
+    const models = this.entries.get(profile)?.models;
+    return models ? windowIn(new Map([...models].map(([name, listed]) => [name, listed.maxOutput ?? null])), model) : null;
+  }
+
   /** Drop what a profile's endpoint said: its URL or credential changed, and the old answer is not about the new one. */
   forget(profile: string): void {
     this.entries.delete(profile);
@@ -162,6 +172,14 @@ export class ModelCatalog {
     this.kept[profile] = { address, windows };
     this.deps.remembered.save(this.kept);
   }
+}
+
+/**
+ * What a profile's endpoint states of a model now, as a turn's executor is given it: its window, and the most one
+ * reply may be. One spread where a turn is built, so the two cannot be handed over apart.
+ */
+export function statedBy(catalog: ModelCatalog | undefined, profile: string): { windowOf: (model: string) => number | null; outputOf: (model: string) => number | null } {
+  return { windowOf: (model) => catalog?.windowNow(profile, model) ?? null, outputOf: (model) => catalog?.outputNow(profile, model) ?? null };
 }
 
 /**

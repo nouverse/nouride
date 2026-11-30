@@ -34,6 +34,24 @@ describe("the window a gateway states", () => {
     await eventually(() => c.windowNow("nougate", "kiro:claude-opus-5.5") === 1_000_000, 2_000, "the window to be known");
   });
 
+  test("a listing in OpenCode's shape is read too, and the most a reply may be with it: by a bare id as the window is", async () => {
+    const gw = gateway([
+      { id: "deepseek-v4.1-flash", limit: { context: 1_000_000, output: 384_000 } },
+      { id: "a:m", limit: { context: 200_000, output: 64_000 } },
+      { id: "b:m", limit: { context: 128_000, output: 8_000 } },
+      { id: "a:quiet", limit: { context: 128_000, output: 8_000 } },
+      { id: "b:quiet", context_window: 128_000 },
+    ]);
+    const { catalog: c } = catalog(gw.fetchImpl);
+    // Nothing read yet: no figure, so the table's is used and no reply is cut by a guess of this.
+    expect(c.outputNow("gw", "deepseek-v4.1-flash")).toBeNull();
+    await eventually(() => c.windowNow("gw", "deepseek-v4.1-flash") === 1_000_000, 2_000, "the window, from `limit.context`");
+    expect(c.outputNow("gw", "deepseek-v4.1-flash")).toBe(384_000);
+    expect([c.windowNow("gw", "m"), c.outputNow("gw", "m")]).toEqual([128_000, 8_000]);
+    // One route states none: which route answers is the gateway's choice, so none is said.
+    expect(c.outputNow("gw", "quiet")).toBeNull();
+  });
+
   test("for a bare id, is the smallest of every route that serves it — and none when one of them states none", async () => {
     const gw = gateway([
       { id: "kiro:claude-opus-5.5", context_window: 1_000_000 },

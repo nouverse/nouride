@@ -4,6 +4,7 @@
  * opening line and the typing indicator. A phase of `TurnRunner.runTurn` (`turn.ts`).
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { dirname, join } from "@nouride/runtime";
 import { createLogger, type LoadedAgent } from "@nouride/shared";
@@ -59,7 +60,7 @@ export function turnBrain(
     onAudioRefused: () => with_.hearing.recordRejection(agent.config.llm.provider, with_.modelOverrides.get(session.id) ?? agent.config.llm.model),
     onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, agent),
     fallbackHolds: ctx.fallbackHolds,
-    windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(agent.config.llm.provider, model) ?? null,
+    ...statedBy(ctx.deps.providers?.catalog, agent.config.llm.provider),
     ...(ctx.deps.spill ? { spill: ctx.deps.spill } : {}),
     tokenScales: ctx.tokenScales,
     llm: ctx.deps.config.llm,
