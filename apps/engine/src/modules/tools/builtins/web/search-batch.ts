@@ -9,6 +9,7 @@
  */
 
 import type { ToolResult } from "@nouride/shared";
+import { given } from "@/modules/tools/arguments.ts";
 import { SNIPPETS_ARE_NOT_PAGES, UNTRUSTED_PREFIX } from "@/modules/tools/builtins/web/shared.ts";
 
 /** Three: a comparison or a question from three sides. Past it, the results stop being read. */
@@ -20,8 +21,8 @@ export type QueryOutcome =
 
 /** `query` or `queries`, as a list with duplicates dropped, or the sentence explaining what is wrong. */
 export function parseQueries(query: unknown, queries: unknown): { queries: string[]; batch: boolean } | string {
-  const hasOne = query !== undefined && query !== null && query !== "";
-  const hasMany = queries !== undefined && queries !== null;
+  const hasOne = given(query);
+  const hasMany = given(queries);
   if (hasOne && hasMany) return "Pass `query` or `queries`, not both.";
   if (hasOne) {
     return typeof query === "string" && query.trim()
@@ -33,7 +34,6 @@ export function parseQueries(query: unknown, queries: unknown): { queries: strin
     return "`queries` must be a list of non-empty strings.";
   }
   const unique = [...new Set((queries as string[]).map((item) => item.trim()))];
-  if (unique.length === 0) return "`queries` is empty.";
   if (unique.length > MAX_BATCH_QUERIES) {
     return `\`queries\` takes at most ${MAX_BATCH_QUERIES}; put the rest in a second web_search in the same reply.`;
   }

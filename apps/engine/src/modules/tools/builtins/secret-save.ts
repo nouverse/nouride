@@ -19,6 +19,7 @@
  * the fields.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { assertSecretName, envNamesFor, type TransientSecrets } from "@nouride/secrets";
 import type { GateDecision } from "@nouride/shared";
 import type { Tool } from "@nouride/shared";
@@ -55,7 +56,7 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
 
     gate(args, ctx): GateDecision {
       const name = String(args.name ?? "");
-      if (args.from === undefined) {
+      if (!given(args.from)) {
         // Only what is said about it: nothing revealed, so nothing asks, unless this turn read outside content first,
         // for every later prompt reads the fields.
         if (ctx.untrustedRead?.length) {

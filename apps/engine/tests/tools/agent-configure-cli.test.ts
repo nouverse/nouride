@@ -97,6 +97,13 @@ describe("agent_configure on a coding CLI's agent: `model` is its CLI's (0.8.8)"
     expect(readFileSync(path, "utf8")).toBe(PACK);
   });
 
+  test("an `effort` sent empty is one left out: the model is set, where the call was refused for the effort", async () => {
+    const { tool, toml } = nox();
+    const result = await tool.execute({ model: "haiku", effort: "" }, ctx);
+    expect(result.isError).toBe(false);
+    expect(toml().external?.model).toBe("haiku");
+  });
+
   test("its provider stays the dashboard's; with effort, both are written in the one change", async () => {
     const { tool, path, toml } = nox();
     const provider = await tool.execute({ provider: "local", model: "opus" }, ctx);

@@ -184,6 +184,10 @@ export function extractMetadata(root: ElementNode, options: MetadataOptions = {}
 
   add("canonical", absolutize(links.canonical ?? meta["og:url"], baseUrl), LIMITS.url);
 
+  // The same page as plain Markdown, where the site keeps one: nothing in it to strip, and nothing lost to a tab the
+  // page was not showing. Said here so the model can ask for that and not read the page a second way.
+  add("markdown", absolutize(markdownLink(root), baseUrl), LIMITS.url);
+
   // Discovery, not description: how to follow this site rather than what this page says. Both are
   // one `<link>` away in the markup and were being thrown out with the favicons.
   const feeds = feedLinks(root, baseUrl);
@@ -305,6 +309,15 @@ function contentImages(content: ElementNode, baseUrl: string | undefined, card: 
 
   walk(content);
   return found;
+}
+
+/** `<link rel="alternate" type="text/markdown">`: how a page names itself as Markdown. The type decides, as for a feed. */
+function markdownLink(root: ElementNode): string | undefined {
+  for (const tag of collect(root, "link")) {
+    const rel = (tag.attrs.rel ?? "").trim().toLowerCase().split(/\s+/);
+    if (rel.includes("alternate") && (tag.attrs.type ?? "").trim().toLowerCase() === "text/markdown" && tag.attrs.href) return tag.attrs.href;
+  }
+  return undefined;
 }
 
 function splitKeywords(value: string | undefined): string[] {

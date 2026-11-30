@@ -63,6 +63,12 @@ describe("markdown is what you get without asking", () => {
     expect(result.metadata?.format).toBe("markdown");
   });
 
+  test("a `format` sent empty is one left out, where it was refused as no format at all", async () => {
+    const result = await toolServing(PAGE).execute({ url: "https://example.com/", format: "" }, ctx);
+    expect(result.isError).toBe(false);
+    expect(result.metadata?.format).toBe("markdown");
+  });
+
   test("an explicit markdown is the same thing", async () => {
     const result = await toolServing(PAGE).execute({ url: "https://example.com/", format: "markdown" }, ctx);
     expect(result.content).toContain("# Rate limits");

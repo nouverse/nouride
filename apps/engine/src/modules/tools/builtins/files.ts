@@ -6,6 +6,7 @@
  * that resolves outside it is refused rather than clamped.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { agentCommandsHaveOwnUsers, basename, dirname, expandHome, fileExists, join, readHeadBytes, readTextFile, realPath, resolveWithin, statFile } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
@@ -365,7 +366,7 @@ async function readMany(
   ctx: ToolContext,
   images?: ReadImages,
 ): Promise<ToolResult> {
-  if (args.offset !== undefined || args.limit !== undefined) {
+  if ((given(args.offset) && args.offset !== 0) || (given(args.limit) && args.limit !== 0)) {
     return fail(
       "`offset` and `limit` describe one file. Read the slice with `path`, or drop them and pass `paths`.",
     );

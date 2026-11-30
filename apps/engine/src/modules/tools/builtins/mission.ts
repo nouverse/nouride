@@ -8,6 +8,7 @@
  * turn goes on.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { resolveWithin, statFile } from "@nouride/runtime";
 import { clip, createLogger, MISSION_TITLE_MAX, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
@@ -201,7 +202,7 @@ function askOptions(value: unknown): string[] | null {
  * number sent as text, which some models do with every number. None named: undefined, and the settings hold.
  */
 function limitsOf(args: Record<string, unknown>): StartRequest["limits"] {
-  const named = LIMIT_KEYS.filter((key) => args[LIMIT_FIELDS[key]] !== undefined && args[LIMIT_FIELDS[key]] !== null);
+  const named = LIMIT_KEYS.filter((key) => given(args[LIMIT_FIELDS[key]]) && args[LIMIT_FIELDS[key]] !== 0 && args[LIMIT_FIELDS[key]] !== "0");
   if (named.length === 0) return undefined;
   const number = (value: unknown): unknown => (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : value);
   return Object.fromEntries(named.map((key) => [key, number(args[LIMIT_FIELDS[key]])])) as StartRequest["limits"];

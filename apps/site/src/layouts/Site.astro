@@ -32,6 +32,7 @@ import '../styles/custom.css';
 import favicon from '@brand/favicon.png';
 import loaderMark from '@brand/mascot/standing/12-head.webp';
 import { SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from '../consts.mjs';
+import { INDEX_PATH } from '../i18n/agents.mjs';
 
 interface Props {
   locale?: string;
@@ -59,6 +60,7 @@ const ogLocale = locale === 'id' ? 'id_ID' : 'en_US';
     <link rel="icon" href={favicon.src} />
     <link rel="apple-touch-icon" href={favicon.src} />
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" type="text/markdown" href={new URL(INDEX_PATH, SITE_URL).href} />
 
     {/* Open Graph / Facebook / WhatsApp / Discord */}
     <meta property="og:type" content="website" />

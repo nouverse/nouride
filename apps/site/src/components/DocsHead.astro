@@ -1,0 +1,15 @@
+---
+/**
+ * The head of a page of the manual, with where the same page is as plain Markdown.
+ *
+ * `rel="alternate"` with the Markdown media type is how a page names another form of itself: a reader that looks at
+ * a page's links before its text is told there, and Nouride's own `web_fetch` writes it at the top of what it returns.
+ */
+import Default from '@astrojs/starlight/components/Head.astro';
+import { markdownPath } from '../i18n/agents.mjs';
+
+const markdown = markdownPath(Astro.locals.starlightRoute.id);
+---
+
+<Default><slot /></Default>
+{markdown && <link rel="alternate" type="text/markdown" href={new URL(markdown, Astro.site).href} />}

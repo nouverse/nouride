@@ -141,10 +141,17 @@ describe("what it accepts", () => {
     expect(result.content).not.toContain("=== [");
   });
 
+  test("an optional one sent empty is one left out: a model that fills every field sends `urls: []` beside its `url`", () => {
+    expect(parseTargets("https://a", [])).toEqual({ urls: ["https://a"], batch: false });
+    expect(parseTargets("https://a", null)).toEqual({ urls: ["https://a"], batch: false });
+    expect(parseTargets("", ["https://b"])).toEqual({ urls: ["https://b"], batch: true });
+  });
+
   test("refuses both, neither, too many, and non-strings — each with a sentence that says why", () => {
     expect(parseTargets("https://a", ["https://b"])).toContain("not both");
     expect(parseTargets(undefined, undefined)).toContain("Pass `url`");
-    expect(parseTargets(undefined, [])).toContain("empty");
+    // An empty list is nothing given: beside a `url` the url is fetched, alone it is as neither.
+    expect(parseTargets(undefined, [])).toContain("Pass `url`");
     expect(parseTargets(undefined, Array.from({ length: 6 }, (_, i) => `https://x/${i}`))).toContain("at most 5");
     expect(parseTargets(undefined, ["https://a", 3])).toContain("list of URL strings");
   });

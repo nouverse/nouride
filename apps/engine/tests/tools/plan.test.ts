@@ -37,6 +37,13 @@ function kept() {
 }
 
 describe("plan", () => {
+  test("a step's `state` sent empty is a step not begun, as one with no state", async () => {
+    const result = await planTool.execute({ steps: [{ text: "drain the node", state: "" }, { text: "verify", state: "done" }] }, ctx());
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain("1. [ ] drain the node");
+    expect(result.content).toContain("1/2 done");
+  });
+
   test("accepts bare strings and renders the list back", async () => {
     // Rendered back on every call so the model is never asked to remember what it wrote — which is
     // the entire reason for keeping the plan outside the model.

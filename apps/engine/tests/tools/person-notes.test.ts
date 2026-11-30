@@ -177,6 +177,11 @@ describe("only theirs", () => {
     expect(people[0]?.notes).toBe(PAGE);
   });
 
+  test("a `change` sent empty reads the notes, as one left out", async () => {
+    const result = await tool().execute({ change: "", content: "", section: "" }, as("sam"));
+    expect([result.isError, result.content]).toEqual([false, "Sam's notes:\n\nAlex's sister."]);
+  });
+
   test("reading gives the speaker's own and nobody else's", async () => {
     const result = await tool().execute({}, as("sam"));
     expect(result.content).toBe("Sam's notes:\n\nAlex's sister.");

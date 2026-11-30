@@ -137,6 +137,12 @@ describe("a proposed job's prompt and mission", () => {
 
   const propose = (args: Record<string, unknown>) => tool.execute({ name: "Morning check", when: "cron 0 7 * * *", ...args }, DM);
 
+  test("`steps` sent empty beside the one thing it does is no list: the one thing is proposed, not refused", async () => {
+    const result = await propose({ text: "Good morning.", steps: [] });
+    expect(String(result.content)).not.toContain("at least one step");
+    expect(result.isError).toBe(false);
+  });
+
   test("a prompt, a mission goal or a review not in English is refused, and nothing is proposed", async () => {
     for (const [key, what] of [["prompt", "The `prompt`"], ["mission", "The `mission` goal"]] as const) {
       const result = await propose({ [key]: "Cek disk server dan kirim laporan kalau penuh." });

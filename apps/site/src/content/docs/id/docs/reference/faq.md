@@ -157,6 +157,16 @@ di-install satu agent masuk ke `~/.local` miliknya sendiri, dan program untuk se
 Bisa, lewat Model Context Protocol, dideklarasikan per agent.
 [Server MCP →](/id/docs/architecture/agents/#server-mcp)
 
+**Bisa asisten AI saya membaca panduan ini?**
+Bisa. [`@@SITE_URL@@/llms.txt`](@@SITE_URL@@/llms.txt) adalah indeks panduan ini yang ditulis untuk model: tiap
+halaman dengan namanya dan satu baris penjelasan, satu file teks per bagian, dan satu file berisi seluruh panduan.
+Berikan alamat itu ke asisten atau coding app yang kamu tanyai soal Nouride. Agent kamu sendiri juga tahu: ditanya
+cara menyiapkan sesuatu atau apa guna sebuah fitur, agent yang bisa membaca web mulai dari sana, dan mencocokkan
+perintahnya dengan versinya sendiri sebelum memberikannya. Indeks dan file teks per bagiannya berbahasa Inggris.
+Tiap halaman juga tersedia sebagai Markdown polos, di alamatnya sendiri dengan `.md` menggantikan `/` terakhir:
+halaman ini ada di [`faq.md`](@@SITE_URL@@/id/docs/reference/faq.md). **Lihat sebagai agent**, di bawah judul tiap
+halaman, mengarah ke sana.
+
 ## Mengoperasikannya
 
 **Bagaimana cara backup?**

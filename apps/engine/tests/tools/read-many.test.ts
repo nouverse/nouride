@@ -108,6 +108,12 @@ describe("what a batch refuses", () => {
     expect(result.content).toContain("glob");
   });
 
+  test("a line range sent as zeroes is no range: several files are read, not refused", async () => {
+    const result = await read.execute({ paths: ["a.ts", "b.ts"], offset: 0, limit: 0 }, ctx());
+    expect(result.isError).toBe(false);
+    expect(result.content).not.toContain("describe one file");
+  });
+
   test("a line range, because that describes one file", async () => {
     const result = await read.execute({ paths: ["a.ts", "b.ts"], limit: 5 }, ctx());
     expect(result.isError).toBe(true);

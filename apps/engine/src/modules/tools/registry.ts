@@ -532,6 +532,13 @@ function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, T
   return [...new Set(enabled.flatMap((name) => [name, ...(IMPLIED_TOOLS[name] ?? []).filter((implied) => registry.has(implied))]))];
 }
 
+/**
+ * The tools `resolveToolset` gives an agent itself, by the turn, and that the registry therefore does not hold. A pack
+ * may name one, as it names any tool it reads of in its prompt: named, each was reported as a tool that does not exist,
+ * on every turn, though the agent had it.
+ */
+const DAEMON_HANDED: ReadonlySet<string> = new Set(["ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"]);
+
 export function resolveToolset(
   agent: LoadedAgent,
   registry: Map<string, Tool>,
@@ -548,6 +555,8 @@ export function resolveToolset(
   for (const name of withImplied(enabled, registry)) {
     const tool = registry.get(name);
     if (!tool) {
+      // One the daemon hands the agent itself, below: a pack that names it names a tool that is there.
+      if (DAEMON_HANDED.has(name)) continue;
       // `"*"` names every built-in, and a build may lack one (`update`, where it cannot update itself):
       // nothing the operator wrote is wrong.
       if (!agent.config.tools.everyTool || !BUILTIN_TOOLS.includes(name)) unknown.push(name);
@@ -677,9 +686,8 @@ export function resolveToolset(
   else resolved.delete("skill_root");
 
   if (unknown.length > 0) {
-    // `ask_agent`, `attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona` and `skill_root` are never in this list: all are daemon-resolved above, and
-    // reporting a pack's own default as a mistake in its config would send the operator looking for a
-    // typo that is not there.
+    // The tools the daemon hands out itself (`DAEMON_HANDED`) are never in this list: reporting one a pack names as a
+    // mistake in its config would send the operator looking for a typo that is not there.
     log.warn("agent enables tools that do not exist", { agent_id: agent.config.id, unknown });
   }
 

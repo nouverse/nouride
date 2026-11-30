@@ -36,6 +36,7 @@
  */
 
 import Site from '../layouts/Site.astro';
+import { agentCopy, INDEX_PATH } from '../i18n/agents.mjs';
 import Tour from './landing/Tour.astro';
 import HeroRiding from './landing/HeroRiding.astro';
 import Rider from './landing/Rider.astro';
@@ -101,6 +102,7 @@ const { locale, t } = Astro.props;
 /** Docs links are locale-first, matching the routing rule in `astro.config.mjs`. */
 const href = (slug: string) => `/${locale}/${slug}/`;
 const year = new Date().getFullYear();
+const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
 ---
 
 <Site locale={locale} title={t.meta.title} description={t.meta.description}>
@@ -406,6 +408,10 @@ const year = new Date().getFullYear();
     </svg>
     <span class="close-fit" style={`--fit:${t.close.fit}`}><span class:list={['close-word', { descends: t.close.descends }]}>{t.close.word}</span></span>
   </a>
+
+  <!-- For a reader that is a model. In the page and not in the footer below, which a reader that turns a page into
+       text for a model leaves out. -->
+  <p class="for-agents"><a href={INDEX_PATH}>{agents.view}</a>{agents.site}</p>
 
   <footer class="site-footer">
     <span class="f-cat" aria-hidden="true" style={`--strip:url(${idle.src});--frames:${IDLE_FRAMES};--cell:${idle.width / IDLE_FRAMES / idle.height}`}></span>
@@ -1622,6 +1628,19 @@ const year = new Date().getFullYear();
   }
 
   /* ── Footer: one quiet line ───────────────────────────────────────────────────────────────────────────────────── */
+  .for-agents {
+    padding: 1.5rem var(--m) 0;
+    font-size: 0.875rem;
+    color: var(--nr-soft);
+  }
+  .for-agents a {
+    color: var(--nr-ink);
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .for-agents a:hover {
+    text-decoration: underline;
+  }
   .site-footer {
     display: grid;
     grid-template-columns: 1fr auto 1fr;

@@ -30,6 +30,13 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 const START = "# MEMORY\n\n## Hardware\n\n- Home PC: Ryzen 7.\n- Phone: Redmi 12.\n- Server: Geekom A5.\n\n## Projects\n\n- LedgerLab: commit aaa111.\n";
 
 describe("a section sent whole, heading and all", () => {
+  test("an `about` sent empty is one left out: the write goes where one with no `about` goes, not refused", async () => {
+    writeFileSync(file(), START);
+    const result = await write({ about: "", mode: "replace_section", section: "Projects", content: "- LedgerLab: commit ccc333." });
+    expect(result.isError).toBe(false);
+    expect(read()).toContain("ccc333");
+  });
+
   test("replaces the section rather than nesting a second copy of its heading", async () => {
     writeFileSync(file(), START);
     const result = await write({ mode: "replace_section", section: "Projects", content: "## Projects\n\n- LedgerLab: commit bbb222." });

@@ -604,3 +604,21 @@ describe("the fallback chain honours every name in it", () => {
     expect(braveEmpty).toBeDefined();
   });
 });
+
+describe("arguments a model filled in without meaning them", () => {
+  test("a search with every optional field sent empty reaches Brave", async () => {
+    // Live: a model sent each optional property as an empty value, and every web_search was refused
+    // locally ("Pass `query` or `queries`, not both.") before Brave was asked.
+    const asked: string[] = [];
+    const tool = createWebSearchTool({ searchApiKey: "k", fetchImpl: fetchReturning(BRAVE_BODY, 200, (url) => asked.push(url)) });
+    const result = await tool!.execute(
+      { query: "bun runtime", queries: [], sources: [], lang: "", recent: false, kind: "web" },
+      ctx,
+    );
+
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain("https://bun.sh");
+    expect(asked).toHaveLength(1);
+    expect(new URL(asked[0]!).searchParams.get("q")).toBe("bun runtime");
+  });
+});

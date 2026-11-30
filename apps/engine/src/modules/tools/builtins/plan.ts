@@ -22,6 +22,7 @@
  * shown the current state each time, which is the whole point of it existing outside the model.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { createLogger, rootSessionOf, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import type { StepState } from "@nouride/wire";
 import { NotesRefused, type NotesKey, type NotesPort, type PlanStep } from "@/modules/notes/store.ts";
@@ -118,7 +119,7 @@ function parseSteps(raw: unknown, maxSteps: number): PlanStep[] | { error: strin
     const record = entry as Record<string, unknown>;
     const text = typeof record.text === "string" ? record.text.trim() : "";
     if (!text) return { error: "Each step needs a non-empty `text`." };
-    const state = record.state;
+    const state = given(record.state) ? record.state : undefined;
     if (state !== undefined && !STATES.includes(state as StepState)) {
       return { error: '`state` must be "pending", "active", "done" or "skipped".' };
     }

@@ -7,6 +7,7 @@
  * than prose, it is more.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import type { Tool } from "@nouride/shared";
 import { checkUrl, judgedFetch, type JudgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 import { htmlToMarkdown } from "@/modules/tools/builtins/html/index.ts";
@@ -252,7 +253,7 @@ export function createWebFetchTool(options: WebToolOptions = {}): Tool {
  * optional argument they are choosing not to set.
  */
 function parseFormat(value: unknown): FetchFormat | null {
-  if (value === undefined || value === null) return "markdown";
+  if (!given(value)) return "markdown";
   if (typeof value !== "string") return null;
   const normalized = value.trim().toLowerCase();
   return (FETCH_FORMATS as readonly string[]).includes(normalized) ? (normalized as FetchFormat) : null;

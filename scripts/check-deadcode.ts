@@ -160,9 +160,12 @@ export function barrelVerdict(
   };
 }
 
-/** Whose exports are checked: shipped source — not tests, the root scripts, generated files or a framework's config. */
+/** The site's pages: Astro finds each by its place in the folder and reads its exports (`GET`, `getStaticPaths`, `prerender`) by name. */
+const isSitePage = (rel: string): boolean => rel.startsWith("apps/site/src/pages/");
+
+/** Whose exports are checked: shipped source — not tests, the root scripts, generated files, a framework's config or its pages. */
 function isChecked(rel: string): boolean {
-  return !isTest(rel) && !rel.startsWith("scripts/") && !rel.endsWith(".gen.ts") && !rel.includes(".config.") && !rel.endsWith(".d.ts");
+  return !isTest(rel) && !rel.startsWith("scripts/") && !rel.endsWith(".gen.ts") && !rel.includes(".config.") && !rel.endsWith(".d.ts") && !isSitePage(rel);
 }
 
 /**
@@ -222,6 +225,7 @@ function isReachedWithoutImport(rel: string): boolean {
     rel.endsWith(".gen.ts") ||
     // TanStack Router discovers these by directory, not by import.
     rel.includes("/src/routes/") ||
+    isSitePage(rel) ||
     // A standalone script is run by name.
     rel.includes("/scripts/") ||
     RUN_BY_SCRIPT.has(rel)

@@ -22,6 +22,7 @@ import { searchKeyless } from "@/modules/tools/builtins/web/keyless-search.ts";
 import { untilAborted } from "@/commons/abort.ts";
 import { log, SNIPPETS_ARE_NOT_PAGES, UNTRUSTED_PREFIX, type WebToolOptions } from "@/modules/tools/builtins/web/shared.ts";
 import { combineSearches, MAX_BATCH_QUERIES, parseQueries, type QueryOutcome } from "@/modules/tools/builtins/web/search-batch.ts";
+import { given } from "@/modules/tools/arguments.ts";
 
 const MAX_SEARCH_RESULTS = 8;
 
@@ -492,14 +493,15 @@ function stripTags(text: string): string {
 /** `sources`, `lang` and `recent`, or a sentence saying what is wrong with them. */
 function parseIntent(sources: unknown, lang: unknown, recent: unknown): SearchIntent | string {
   let groups = DEFAULT_SEARCH_INTENT.groups;
-  if (sources !== undefined) {
-    if (!Array.isArray(sources) || sources.some((s) => !SEARCH_GROUPS.includes(s as SearchGroup)) || sources.length === 0) {
-      return `\`sources\` takes a non-empty list of: ${SEARCH_GROUPS.join(", ")}.`;
+  if (given(sources)) {
+    if (!Array.isArray(sources) || sources.some((s) => !SEARCH_GROUPS.includes(s as SearchGroup))) {
+      return `\`sources\` takes a list of: ${SEARCH_GROUPS.join(", ")}.`;
     }
     groups = [...new Set(sources as SearchGroup[])];
   }
-  if (lang !== undefined && (typeof lang !== "string" || !/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(lang))) {
+  if (!given(lang)) return { groups, lang: DEFAULT_SEARCH_INTENT.lang, recent: recent === true };
+  if (typeof lang !== "string" || !/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(lang)) {
     return '`lang` is a language tag such as "en", "id", "ja" or "pt-BR".';
   }
-  return { groups, lang: (lang as string | undefined) ?? DEFAULT_SEARCH_INTENT.lang, recent: recent === true };
+  return { groups, lang, recent: recent === true };
 }

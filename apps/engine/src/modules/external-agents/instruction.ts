@@ -18,6 +18,7 @@ import type { LoadedAgent, PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
 import { DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import type { CliConnection } from "./connection.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
@@ -80,6 +81,8 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     "Nouride's own tools are the `nouride` MCP server's: other agents (`ask_agent`), what the household remembers, this conversation's plan and notes, schedules, sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (`exec`, `read`, `write`, `edit`, `web_fetch`), use your own that does it.",
     // The harness's rule, word for word: a CLI's own prompt sets no working language, and the persona pack is the person's.
     WORKING_LANGUAGE,
+    // The harness's line: every coding CLI reads the web with a tool of its own.
+    manual("Fetch that with your own tool"),
     ...(input.runs ? [input.runs] : []),
     ...(input.admin ? [ORCHESTRATORS_TOOL] : []),
     ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),

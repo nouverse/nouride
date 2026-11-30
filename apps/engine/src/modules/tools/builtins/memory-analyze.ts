@@ -5,6 +5,7 @@
  * one only asks the memory module a question and returns its answer.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import type { Tool, ToolResult } from "@nouride/shared";
 import type { AnalyzeField, AnalyzeRequest, Period } from "@/modules/memory/index.ts";
 import { speakerOf, type MemoryToolsDeps } from "./memory.ts";
@@ -17,7 +18,7 @@ const PERIODS: readonly Period[] = ["day", "week", "month"];
 function requestOf(args: Record<string, unknown>): AnalyzeRequest | string {
   const field = typeof args.field === "string" && FIELDS.includes(args.field as AnalyzeField) ? (args.field as AnalyzeField) : undefined;
   const value = typeof args.value === "string" && args.value.trim() ? args.value.trim() : undefined;
-  if (args.field !== undefined && !field) return "`field` is tags or people.";
+  if (given(args.field) && !field) return "`field` is tags or people.";
   if (value && !field) return "`value` needs a `field`: tags or people.";
   switch (args.intent) {
     case "top":

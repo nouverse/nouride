@@ -28,6 +28,24 @@ and xAI's **Grok Build** (`grok`). Antigravity has been tried on a real account.
 answered a turn on a real account yet. The dashboard says so beside them, where CLIs are listed and where an agent's
 CLI is picked. They may not answer, or answer only in part; say so in an issue if one does not.
 
+## On a model, or on a coding app
+
+What an agent can do is close to the same either way. What differs, in one place; each row is said in full further
+down this page.
+
+| | An agent on a model | An agent on a coding app |
+|---|---|---|
+| What answers | The model you picked, through a provider and its key | The app, on its own model, signed in with your subscription |
+| Nouride's tools: memory, plans, notes, schedules, missions, messages, skills, connectors | Those its switches give it | The same, lent while a turn runs, on Claude Code, Codex and Antigravity; on Cursor CLI and Grok Build where they take them |
+| Files, the shell, the web | Nouride's tools, each call through the agent's approval level | The app's own tools. One of three settings says how much it asks: Free in its folder, Ask when risky, Ask for everything |
+| Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app, on the one model it runs. A smaller model for lighter work is not there yet |
+| When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
+| What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
+| A mission | Held to its hours, turns and tokens | Held to its hours and tokens |
+| Restarting or updating Nouride | The `update` tool and the command line, where switched on | The orchestrator alone holds the command line, and a restart waits for its turn to end |
+| Memory search | By keywords, and by meaning where an embedding model is set | The same. A coding app serves no embedding model, so by meaning needs a provider for one |
+| On the server | Nouride alone | The app's own memory on top: idle, about 330 MB for Claude Code and 190 MB for Codex |
+
 ## Installing a CLI
 
 Nouride ships no CLI. Each installs with npm, as its adapter, which carries the CLI itself:
@@ -455,6 +473,11 @@ the one the agent's coding CLI runs, the one you picked for it.
   CLI's answered no.
 - **A helper started with `delegate`** runs through the same CLI as a turn of its own, in a session beside the chat's,
   with the tools Nouride lends a helper and the same approvals.
+- **All of that runs on the one model the CLI runs.** An agent on a model can keep a smaller one for lighter work; an
+  agent on a coding CLI cannot yet, so a helper and the nightly pass cost what its own turns cost.
+- **Memory is searched by keywords.** Search by meaning needs an embedding model, and a coding CLI serves none. Add a
+  provider for one (a small model on your own machine will do) and
+  [switch it on](/en/docs/architecture/memory/): the agents stay on their coding CLIs.
 - **All of it is paid from the account's plan.** What the CLI says a prompt took is counted, toward the memory pass's
   nightly limit and your daily caps; where a CLI says no number, Nouride's own estimate is, marked as one.
 - **Nothing answers while the CLI cannot.** Signed out, or at its plan's limit, the agent says what its CLI said and
@@ -466,9 +489,8 @@ the one the agent's coding CLI runs, the one you picked for it.
 
 **One subscription answers everyone.** The orchestrator takes every message that names no agent, a group's and a
 room's among them, so whoever you let reach it is answered from the plan of the one account its CLI is signed in with,
-and counts against its limits. **Access** and **Models → Coding CLIs** say so while the orchestrator is on a coding
-CLI, with a link to the maker's terms: what a subscription may be used for is theirs to say, and worth reading before
-you pair a second person or add the bot to a group.
+and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
+reading before you pair a second person or add the bot to a group.
 
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command

@@ -27,6 +27,9 @@ const DETAIL_MAX = 120;
  * for when they want precision instead.
  */
 export function describeToolCall(name: string, args: Record<string, unknown>): string {
+  // A list with nothing in it names nothing: a model that fills every field sends `urls: []` beside its `url`, and the
+  // line read "web_fetch 0 pages:" for a page that was fetched, or lost the query of a search.
+  const listed = (value: unknown): unknown[] | null => (Array.isArray(value) && value.length > 0 ? value : null);
   const summary = (): string => {
     if (Array.isArray(args.command)) return args.command.map(String).join(" ");
     if (typeof args.command === "string") return args.command;
@@ -41,13 +44,16 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
      * step log unreadable, or the next person to look at a slow turn cannot see what it did.
      */
     // Several grep patterns read as one line: `grep error, timeout, refused`.
-    if (Array.isArray(args.patterns)) return elide(args.patterns.map(String).join(", "), DETAIL_MAX);
+    const patterns = listed(args.patterns);
+    if (patterns) return elide(patterns.map(String).join(", "), DETAIL_MAX);
     // A batched `web_search`: the queries themselves, which are what a reader skims for.
-    if (Array.isArray(args.queries)) return elide(args.queries.map(String).join(" · "), DETAIL_MAX);
+    const queries = listed(args.queries);
+    if (queries) return elide(queries.map(String).join(" · "), DETAIL_MAX);
     // A batched `web_fetch`: the hosts, which is what says whose pages were read. The JSON fallback
     // cut this off after the first URL, so a two-page batch read like a one-page fetch.
-    if (Array.isArray(args.urls)) {
-      const hosts = args.urls.map((entry) => {
+    const urls = listed(args.urls);
+    if (urls) {
+      const hosts = urls.map((entry) => {
         try {
           return new URL(String(entry)).host;
         } catch {
@@ -56,14 +62,16 @@ export function describeToolCall(name: string, args: Record<string, unknown>): s
       });
       return `${hosts.length} pages: ${hosts.join(", ")}`;
     }
-    if (Array.isArray(args.paths)) {
-      const names = args.paths.map((entry) => String(entry).split("/").pop() || String(entry));
+    const paths = listed(args.paths);
+    if (paths) {
+      const names = paths.map((entry) => String(entry).split("/").pop() || String(entry));
       const shown = names.slice(0, 4).join(", ");
       return names.length > 4 ? `${shown} +${names.length - 4} more` : shown;
     }
     // A plan, as where it stands: "step 3 of 8: check documents 31–52" is what a person waiting on the work wants to
     // know, and the JSON of eight steps said nothing (0.7.26).
-    if (Array.isArray(args.steps)) return stepsSaid(args.steps);
+    // An empty list clears a plan, which is said; beside another tool's own fields it is a field left out.
+    if (Array.isArray(args.steps) && (args.steps.length > 0 || name === "plan")) return stepsSaid(args.steps);
     // `notes`: what was done to which task.
     if (typeof args.action === "string" && typeof args.title === "string") return `${args.action} "${args.title}"`;
     if (typeof args.path === "string") return args.path;

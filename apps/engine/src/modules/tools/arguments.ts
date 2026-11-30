@@ -22,6 +22,22 @@
 
 type Json = Record<string, unknown>;
 
+/**
+ * Whether an optional argument was given.
+ *
+ * Some models fill every property of a tool's schema and send the ones they did not mean as empty values: `""`, `[]`,
+ * `{}`, `null`. Read as given, each met the check for a real value and the call was refused before the tool did
+ * anything: a search with `queries: []` beside its `query` was told "not both", and every search failed.
+ *
+ * For an argument whose empty value could mean nothing else. Where empty is a meaning of its own (the text an edit
+ * puts in, a list set to none), the tool reads the value itself.
+ */
+export function given(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return false;
+  if (Array.isArray(value)) return value.length > 0;
+  return !(typeof value === "object" && Object.keys(value as object).length === 0);
+}
+
 function isObject(value: unknown): value is Json {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

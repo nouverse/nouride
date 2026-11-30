@@ -34,6 +34,7 @@
  * before they are written (`Tool.keepsInPrompt`) — unless the approval level is `trusted`.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { createLogger, oneLine, type Person, type Tool, type ToolResult } from "@nouride/shared";
 import { savePerson, updatePersonNotes, type PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import { canonicalPersonId, idFormsFor, idsOf } from "@/modules/people/match.ts";
@@ -210,7 +211,7 @@ export function createPersonNotesTool(options: PeopleToolOptions): Tool {
   return {
     requiresApproval: false,
     // Said to the agent on every turn with them: changed after outside content, a person says yes first. Read freely.
-    keepsInPrompt: (args) => args.change !== undefined,
+    keepsInPrompt: (args) => given(args.change),
     definition: {
       name: "person_notes",
       description:
@@ -254,7 +255,7 @@ export function createPersonNotesTool(options: PeopleToolOptions): Tool {
       }
 
       const notes = speaker.notes?.trim() ?? "";
-      if (args.change === undefined) {
+      if (!given(args.change)) {
         return { content: notes ? `${speaker.name}'s notes:\n\n${notes}` : `${speaker.name} has no notes yet.`, isError: false };
       }
       const change = toChange(args);
