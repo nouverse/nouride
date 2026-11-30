@@ -13,4 +13,4 @@ import { grok } from "./grok.ts";
 
 export const BUILT_IN_CLIS: readonly CliRow[] = [claudeCode, codex, antigravity, cursor, grok];
 
-export { helpersUpdate, type CliPreset, type CliRow, type CliUse, type UseLimit, type UseReader, type UseToken, type UseWindow } from "./row.ts";
+export { helpersUpdate, modeIn, modesOf, type CliPreset, type CliRow, type CliUse, type UseLimit, type UseReader, type UseToken, type UseWindow } from "./row.ts";

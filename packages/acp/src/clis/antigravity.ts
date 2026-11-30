@@ -75,7 +75,9 @@ export const antigravity: CliRow = {
   // The modes its sessions offer (seen on the live box, 1.5.18): `default` asks before edits and commands, `accept-edits`
   // makes edits in the workspace unasked, `auto` makes edits and safe commands unasked and asks before what it cannot
   // undo, which Free in its folder answers itself. Its unasked-for-everything is a start flag, not a mode.
-  modes: { folder: "auto", risky: "accept-edits", all: "default" },
+  // Not every install's sessions offer `auto` (1.5.14 and 1.5.20 elsewhere offered `default`, `accept-edits`, `plan`):
+  // there Free in its folder is `accept-edits`, and what it still asks is answered by the preset as it is under `auto`.
+  modes: { folder: ["auto", "accept-edits"], risky: "accept-edits", all: "default" },
   // A message sent while it works goes in as a second prompt (seen on the live box, 1.5.18): it answers the running
   // prompt and goes on in the new one; refused while it waits on a permission. It offers no `_session/steering`.
   steerByPrompt: { since: "1.5.0" },

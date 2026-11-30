@@ -9,7 +9,7 @@
  * a model. `/stop` and a shutdown are a `session/cancel`.
  */
 
-import { type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
+import { modesOf, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
 import { contained, createLogger, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
@@ -609,7 +609,7 @@ export class ExternalTurnRunner {
     // Each turn, not only a session's first: a preset or model changed on the Brain tab reaches a chat already going.
     const offered = this.host.models?.of(agentId) ?? [];
     await cli.settle(sessionId, {
-      mode: cli.row.modes?.[preset],
+      mode: modesOf(cli.row, preset),
       // This chat's choice (`/model`, the page's picker), else the agent's own; a session is one chat's, so the choice
       // reaches no other. Only where the CLI offers models; its own default back where nothing names one any more.
       ...(offered.length > 0 ? { model: req.model ?? external.model ?? offered.find((model) => model.current)?.value, own: req.model === undefined && external.model === undefined } : {}),

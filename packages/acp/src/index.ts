@@ -19,6 +19,8 @@
 export {
   BUILT_IN_CLIS,
   helpersUpdate,
+  modeIn,
+  modesOf,
   type CliPreset,
   type CliRow,
   type CliUse,

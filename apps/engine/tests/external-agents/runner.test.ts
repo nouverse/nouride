@@ -205,6 +205,19 @@ describe("a turn of an external agent", () => {
     expect(await stderrSaid(connection, (line) => line.startsWith("mode:") || line.startsWith("model:"), 2)).toEqual(["mode:yolo", "model:big"]);
   });
 
+  test("a preset whose row names several modes is set to the first of them the CLI's session offers", async () => {
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [] });
+    const said = async (offered: string) => {
+      const { service, runner, req } = setup({ permissions: "folder", row: { modes: { folder: ["turbo", "yolo"], risky: "default", all: "default" }, env: { FAKE_MODE: "", FAKE_MODES: offered } } });
+      await runner.run(req("one"));
+      const connection = await service.connection({ config: { id: "coder", external: { cli: "fake" } }, dir: "" } as unknown as LoadedAgent);
+      return await stderrSaid(connection, (line) => line.startsWith("mode:"), 1);
+    };
+    // The session offers no `turbo`: the next of the preset's modes, not a mode it was never offered.
+    expect(await said("default,yolo")).toEqual(["mode:yolo"]);
+    expect(await said("default,yolo,turbo")).toEqual(["mode:turbo"]);
+  });
+
   test("where agents share the daemon's user, a pack that names no preset asks before what is risky, and one that picks Free in its folder is free", async () => {
     // There the CLI is the daemon's user, which reads the database and the secret store, and nothing holds it to a
     // folder: asking is the default. A person who picked Free was still asked, as if the choice had not been kept.

@@ -61,8 +61,14 @@ export interface CliRow {
   profileFiles?: Readonly<Record<string, string>>;
   /** Set on every start. */
   env?: Readonly<Record<string, string>>;
-  /** Each preset as the CLI's session mode (`session/set_mode`). A preset it has no mode for leaves its default. */
-  modes?: Partial<Record<CliPreset, string>>;
+  /**
+   * Each preset as the CLI's session mode (`session/set_mode`). A preset it has no mode for leaves its default. A
+   * list is the modes in the order Nouride would rather have them: a session is set to the first of them it offers
+   * (`modeIn`). Which modes a CLI's sessions offer is the CLI's to say and differs between installs of one version:
+   * Antigravity offered `auto` on one machine and not on another, and a row that named the one mode failed its check
+   * and left every agent on it unavailable where the mode was not offered.
+   */
+  modes?: Partial<Record<CliPreset, string | readonly string[]>>;
   /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
@@ -258,3 +264,17 @@ export type UseReader =
       /** What it printed, parsed. */
       parse: (printed: string, now: number) => CliUse | null;
     };
+
+/** A preset's modes in the order Nouride would rather have them: the row's one, or its list; none where it names none. */
+export function modesOf(row: Pick<CliRow, "modes">, preset: CliPreset): readonly string[] {
+  const wanted = row.modes?.[preset];
+  return wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
+}
+
+/**
+ * The mode a session is set to for a preset: the first of the preset's modes it offers. Where it offers none of them,
+ * or did not say what it offers, the preset's first, asked for as it always was: the CLI then says what it makes of it.
+ */
+export function modeIn(wanted: readonly string[], offered: readonly string[] | undefined): string | undefined {
+  return wanted.find((mode) => offered?.includes(mode)) ?? wanted[0];
+}

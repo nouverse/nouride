@@ -11,6 +11,7 @@
  * answer, null where it says nothing, for a job that counts what it spends.
  */
 
+import { modesOf } from "@nouride/acp";
 import type { CliConnection } from "./connection.ts";
 import { chosen } from "./permission.ts";
 
@@ -28,7 +29,7 @@ export interface HelperAnswer {
 
 export async function promptOnce(cli: CliConnection, text: string): Promise<HelperAnswer> {
   const key = `helper|${(asked += 1)}`;
-  const mode = cli.row.modes?.all ?? cli.row.modes?.risky;
+  const mode = modesOf(cli.row, cli.row.modes?.all ? "all" : "risky");
   const sessionId = await cli.session(key, cli.launch.cwd, undefined, [], async (id) => cli.settle(id, { mode, note: () => {} }));
   const done = cli.use(sessionId);
   let said = "";

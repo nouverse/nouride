@@ -7,7 +7,7 @@
  * for every agent, and the CLI's first real turn shows the same.
  */
 
-import type { CliRow } from "./clis/row.ts";
+import { modesOf, type CliPreset, type CliRow } from "./clis/row.ts";
 import { steeringOffered, type InitializeResult } from "./protocol.ts";
 
 /**
@@ -16,8 +16,9 @@ import { steeringOffered, type InitializeResult } from "./protocol.ts";
  */
 export function handshakeProblem(row: Pick<CliRow, "steering" | "modes">, info: Pick<InitializeResult, "_meta"> | null | undefined, modes: readonly string[] | null): string | null {
   if (row.steering && !steeringOffered(info)) return "it no longer offers steering, which a message sent while it works goes through";
-  const wanted = [...new Set(Object.values(row.modes ?? {}))];
-  const missing = modes === null ? [] : wanted.filter((mode) => !modes.includes(mode));
+  // A preset is held where its sessions offer one of its modes: which one is the session's to say (`modeIn`).
+  const presets = modes === null ? [] : (Object.keys(row.modes ?? {}) as CliPreset[]).map((preset) => modesOf(row, preset));
+  const missing = [...new Set(presets.filter((wanted) => wanted.length > 0 && !wanted.some((mode) => modes!.includes(mode))).map((wanted) => wanted.join(" or ")))];
   if (missing.length > 0) return `its sessions no longer offer the modes Nouride's presets set (${missing.join(", ")})`;
   return null;
 }

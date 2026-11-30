@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { BUILT_IN_CLIS, handshakeProblem } from "@nouride/acp";
+import { BUILT_IN_CLIS, handshakeProblem, modeIn, modesOf } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import type { Client } from "@nouride/cli-kit";
 import type { CliJobView } from "@nouride/wire";
@@ -27,6 +27,26 @@ describe("a new version's handshake, read for what Nouride uses", () => {
   test("steering gone, or a preset's mode gone: said by what is gone", () => {
     expect(handshakeProblem(CLAUDE, {}, MODES)).toBe("it no longer offers steering, which a message sent while it works goes through");
     expect(handshakeProblem(CLAUDE, STEERS, ["default", "plan"])).toBe("its sessions no longer offer the modes Nouride's presets set (bypassPermissions, acceptEdits)");
+  });
+
+  test("a preset that names several modes is held where a session offers one of them, and set to the first it offers", () => {
+    // Issue #48: Antigravity's sessions offer `auto` on one install and not on another, of the same versions. The row
+    // named the one mode, and where it was not offered the check failed and every agent on it was unavailable.
+    const AGY = BUILT_IN_CLIS.find((row) => row.id === "antigravity")!;
+    const here = ["default", "accept-edits", "auto"];
+    const there = ["default", "accept-edits", "plan"];
+    expect(handshakeProblem(AGY, {}, here)).toBeNull();
+    expect(handshakeProblem(AGY, {}, there)).toBeNull();
+    expect(modeIn(modesOf(AGY, "folder"), here)).toBe("auto");
+    expect(modeIn(modesOf(AGY, "folder"), there)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "risky"), there)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "all"), there)).toBe("default");
+    // None of a preset's modes offered: still said, by every one it could have been.
+    expect(handshakeProblem(AGY, {}, ["default", "plan"])).toBe("its sessions no longer offer the modes Nouride's presets set (auto or accept-edits, accept-edits)");
+    // A session that did not say what it offers, or offers none of them, is asked for the first, as it always was.
+    expect(modeIn(modesOf(AGY, "folder"), undefined)).toBe("auto");
+    expect(modeIn(modesOf(AGY, "folder"), ["plan"])).toBe("auto");
+    expect(modeIn(modesOf({}, "folder"), here)).toBeUndefined();
   });
 
   test("signed out its modes are no verdict, and a person's own CLI is held only to what its row says", () => {
