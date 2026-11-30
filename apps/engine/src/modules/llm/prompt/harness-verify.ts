@@ -11,10 +11,23 @@
 
 import type { HarnessView } from "./types.ts";
 
+/** The site's index written for a model: the pages by name, a line on each, and how to read them for an install. */
+const MANUAL_INDEX = "https://nouride.com/llms.txt";
+
+/**
+ * Where the guide around the commands is, for an agent that can read the web.
+ *
+ * The daemon's own help has its commands and not the guide: how a chat app is connected, what a mission is. Asked
+ * those, an agent wrote the guide from memory. The site has it, of the latest release, which the line says since an
+ * install can be older. `fetchIt` names the agent's way to a page: the harness's tool, or a coding CLI's own.
+ */
+export const manual = (fetchIt: string): string =>
+  `How to set something up in Nouride, or what a feature of it does: the manual is indexed at ${MANUAL_INDEX}. ${fetchIt}, then the page it names. It describes the latest release and this daemon may be older, so a command or a setting from it is confirmed on this daemon first, or given as the manual's.`;
+
 export function renderVerify({ toolNames }: HarnessView): string[] {
   const has = (tool: string) => toolNames.includes(tool);
   const canLook = has("nouride") || has("exec") || has("read");
-  if (!canLook && !has("web_search")) return [];
+  if (!canLook && !has("web_search") && !has("web_fetch")) return [];
 
   const lines = ["", "CHECK BEFORE YOU ANSWER"];
   if (canLook) {
@@ -26,6 +39,7 @@ export function renderVerify({ toolNames }: HarnessView): string[] {
       "- What you remember about this system is out of date: your training, MEMORY.md, RECALL's summaries and past conversations all describe older versions. Use them to know where to look, never as the answer.",
     );
   }
+  if (has("web_fetch")) lines.push(`- ${manual("`web_fetch` that")}`);
   if (canLook) {
     // Live: an agent told the person "updated" when copying the edited workbook back to a Windows laptop had failed
     // silently — a quote in the path. The copy's exit code said nothing; reading the far side would have.

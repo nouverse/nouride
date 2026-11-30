@@ -43,6 +43,12 @@ Reach for them in this order:
 Never copy (3) into (1) or (2). A written-down flag list is correct until the release that changes
 it, and this daemon upgrades itself.
 
+A fourth place has the guide around the commands: how a chat app is connected, what a mission or an
+automation is, what a page of the dashboard is for. It is the manual on the site, indexed for you at
+`https://nouride.com/llms.txt`: fetch that, then the page it names. It describes the latest release
+and this daemon may be older, so a command or a setting you read there is confirmed with (3) before
+you give it.
+
 ## Scope, and what my silence means
 
 This skill is a short operating guide, not the whole truth about Nouride. If a command, flag or

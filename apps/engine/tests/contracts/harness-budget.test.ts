@@ -38,9 +38,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * four things said under MEMORY (~390): what someone told it in private is theirs alone in a group, what one person
  * asks for each time is a fact of theirs and not a line of MEMORY.md, a file handed over goes to the knowledge base
  * and never a folder of its own, and a kept file comes back with `send_file`. Unsaid, an agent kept a person's photo
- * in its own folder and their standing request in the file every chat reads.
+ * in its own folder and their standing request in the file every chat reads. 36,144 with one line under CHECK BEFORE
+ * YOU ANSWER (~330) for an agent that can read the web: the manual's index on the site, and that it may be ahead of
+ * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory.
  */
-const HARNESS = 35_900;
+const HARNESS = 36_200;
 /**
  * The eighteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
