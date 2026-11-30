@@ -15,6 +15,7 @@ import { findContent } from "@/modules/tools/builtins/html/extract.ts";
 import { pageHeading, renderMarkdown } from "@/modules/tools/builtins/html/markdown.ts";
 import { extractMetadata, renderFrontmatter } from "@/modules/tools/builtins/html/metadata.ts";
 import { parseHtml } from "@/modules/tools/builtins/html/parse.ts";
+import { nameTabPanels } from "@/modules/tools/builtins/html/tabs.ts";
 
 export { decodeEntities } from "@/modules/tools/builtins/html/entities.ts";
 export { extractMetadata, renderFrontmatter, type MetadataField } from "@/modules/tools/builtins/html/metadata.ts";
@@ -49,6 +50,7 @@ export interface MarkdownOptions {
 
 export function htmlToMarkdown(html: string, options: MarkdownOptions = {}): string {
   const root = parseHtml(html);
+  nameTabPanels(root);
   const content = findContent(root);
 
   const body = renderMarkdown(content, options.baseUrl);

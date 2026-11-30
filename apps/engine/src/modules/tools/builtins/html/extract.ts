@@ -9,6 +9,7 @@
  */
 
 import { collect, findFirst, type ElementNode, type Node } from "@/modules/tools/builtins/html/parse.ts";
+import { isTabPanel } from "@/modules/tools/builtins/html/tabs.ts";
 
 /**
  * Dropped outright, with everything inside them.
@@ -116,7 +117,8 @@ function textLength(node: Node): number {
 /** Furniture, by tag or by what the page called it. */
 export function isNoise(node: ElementNode): boolean {
   if (DROPPED_ELEMENTS.has(node.name)) return true;
-  if (node.attrs.hidden !== undefined) return true;
+  // A tab's panel is hidden by which tab is picked: it is the page's content (`tabs.ts`).
+  if (node.attrs.hidden !== undefined && !isTabPanel(node)) return true;
   if (node.attrs["aria-hidden"] === "true") return true;
 
   const role = node.attrs.role;
