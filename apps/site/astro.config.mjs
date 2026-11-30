@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import starlightLlmsTxt from 'starlight-llms-txt';
 import { unified } from '@astrojs/markdown-remark';
 import { remarkConsts } from './src/plugins/remark-consts.mjs';
+import { llmsOptions } from './src/llms.mjs';
 import { GITHUB_REPO, SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './src/consts.mjs';
 
 /**
@@ -152,6 +154,24 @@ const languageless = Object.fromEntries(
     .map((item) => [`/${item.slug}`, `/en/${item.slug}`]),
 );
 
+/**
+ * A page's own description, read from its front matter, for the line `/llms.txt` gives it.
+ *
+ * A page the sidebar names and the folder does not hold stops the build here, by its name, not as a line that says
+ * "undefined" to every model that reads the file.
+ */
+function describePage(slug) {
+  for (const extension of ['md', 'mdx']) {
+    const file = new URL(`./src/content/docs/en/${slug}.${extension}`, import.meta.url);
+    if (!existsSync(file)) continue;
+    const line = readFileSync(file, 'utf8').split('\n').find((text) => text.startsWith('description:'));
+    if (!line) break;
+    const value = line.slice('description:'.length).trim();
+    return value.startsWith('"') ? JSON.parse(value) : value;
+  }
+  throw new Error(`llms.txt: the page ${slug} has no description to list it by.`);
+}
+
 export default defineConfig({
   site: SITE_URL,
   vite: {
@@ -279,6 +299,7 @@ export default defineConfig({
       // Every page in both languages, so a reader who switches locale mid-way lands on the same
       // page rather than back at the index.
       sidebar,
+      plugins: [starlightLlmsTxt(llmsOptions(sidebar, describePage))],
     }),
   ],
 });
