@@ -29,7 +29,21 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 export const GET: APIRoute<Props> = async (context) => {
   const { page } = context.props;
   const body = await entryToSimpleMarkdown(page, context, false);
-  const text = [`# ${page.data.title}`, ...(page.data.description ? [`> ${page.data.description}`] : []), body].join('\n\n');
-  // A link to another page is written from the site's root: with the site's address, it leads somewhere from a file.
-  return new Response(`${text.replaceAll('](/', `](${SITE_URL}/`)}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
+  const text = [`# ${page.data.title}`, ...(page.data.description ? [`> ${page.data.description}`] : []), body, INDEX].join('\n\n');
+  return new Response(`${linked(text)}\n`, { headers: { 'Content-Type': 'text/markdown; charset=utf-8' } });
 };
+
+/** Each file's last line: a reader handed one page finds the rest from it. */
+const INDEX = `---\n\nEvery page of this manual, by name: ${SITE_URL}/llms.txt`;
+
+/** A link to another page of the manual, with the part of the page it names: `…/docs/start/install/#docker`. */
+const TO_A_PAGE = new RegExp(`\\]\\((${SITE_URL}/[a-z]{2}/docs/[^)#\\s]+?)/(#[^)\\s]*)?\\)`, 'g');
+
+/**
+ * The page's links, made to lead somewhere from a file. One written from the site's root gets the site's address,
+ * and one to another page of the manual goes to that page's Markdown: a reader that came for text stays in text,
+ * where following a link to the page itself brought back the sidebar and the tabs this file is here to spare it.
+ */
+function linked(text: string): string {
+  return text.replaceAll('](/', `](${SITE_URL}/`).replace(TO_A_PAGE, (_link, page: string, part = '') => `](${page}.md${part})`);
+}
