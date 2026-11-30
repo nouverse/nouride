@@ -32,7 +32,6 @@ import { BlockedTab } from "./blocked.tab";
 import { DeniedTab } from "./denied.tab";
 import { HistoryTab } from "./history.tab";
 import { OpenAgents } from "./open-agents";
-import { SharedPlan } from "@/commons/components/agents/SharedPlan";
 import { PendingTab } from "./pending.tab";
 import type { AccessSearch, AccessTab } from "./search";
 import { SenderQuery } from "./sender-line";
@@ -121,7 +120,6 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
           </p>
 
           <OpenAgents />
-          <SharedPlan />
 
           {/* The tabs, the agent and the filter stay at the top of the window while the list scrolls under them. */}
           <StickyBar

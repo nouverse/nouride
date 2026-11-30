@@ -489,9 +489,8 @@ the one the agent's coding CLI runs, the one you picked for it.
 
 **One subscription answers everyone.** The orchestrator takes every message that names no agent, a group's and a
 room's among them, so whoever you let reach it is answered from the plan of the one account its CLI is signed in with,
-and counts against its limits. **Access** and **Models → Coding CLIs** say so while the orchestrator is on a coding
-CLI, with a link to the maker's terms: what a subscription may be used for is theirs to say, and worth reading before
-you pair a second person or add the bot to a group.
+and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
+reading before you pair a second person or add the bot to a group.
 
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command

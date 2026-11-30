@@ -514,9 +514,8 @@ menjawab saat CLI-nya gak bisa.
 
 **Satu langganan menjawab semua orang.** Orchestrator mengambil setiap pesan yang gak menyebut agent, termasuk dari
 grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket satu akun tempat CLI-nya login, dan
-ikut memakai limitnya. Halaman **Access** dan **Models → Coding CLIs** bilang begitu selama orchestrator ada di
-coding CLI, dengan link ke ketentuan pembuatnya: boleh dipakai untuk apa sebuah langganan itu urusan mereka, dan
-layak dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
+ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembuatnya: ketentuan mereka layak
+dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not

@@ -23,7 +23,6 @@ import { StickyBar } from "@/commons/components/ui/StickyBar";
 import { ModelTiersButton } from "./components/ModelTiers";
 import { OpenNougate, ProfileBadge } from "./components/ProviderState";
 import { CodingClis } from "./components/CodingClis";
-import { SharedPlan } from "@/commons/components/agents/SharedPlan";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { KeyHints } from "@/commons/components/providers/KeyHints";
@@ -116,12 +115,7 @@ export default function ModelsPage({ tab, cli, onWhere }: { tab?: "clis" | undef
         />
       </StickyBar>
 
-      {source === "clis" ? (
-        <div className="space-y-4">
-          <SharedPlan />
-          <CodingClis open={cli} onOpen={(open) => onWhere?.(open ? { tab: "clis", cli: open } : { tab: "clis" })} />
-        </div>
-      ) : null}
+      {source === "clis" ? <CodingClis open={cli} onOpen={(open) => onWhere?.(open ? { tab: "clis", cli: open } : { tab: "clis" })} /> : null}
 
       {source === "providers" && adding && (
         <ProviderForm
