@@ -23,11 +23,12 @@ const GUIDANCE = [
   `- Install on Linux with \`${INSTALL_COMMAND}\`, on a Mac with \`${MAC_INSTALL_COMMAND}\`. Docker, a homelab box and a phone are under Deployment.`,
   '- When something does not work, run `nouride doctor` first: it names what is wrong and what to do. After a change to the configuration, `nouride config check` says whether it would start, with the file and the field.',
   '- A key or a token is never typed into a chat or onto a command line. `nouride secret set <name> --stdin` reads it, and the dashboard has a field for it.',
-  '- A page with a tab per platform (Install, First run) may reach you with its first tab alone. Its section\'s text file, under Documentation Sets, has every tab.',
+  '- Each page below is plain Markdown, the whole page with every tab of it. The same page for a person is that address without `.md`, ending in `/`.',
   '- Every page is also in Indonesian: put `/id/` in place of `/en/` in its address.',
 ].join('\n');
 
-const address = (slug) => `${SITE_URL}/en/${slug}/`;
+/** A page as plain Markdown (`pages/[...slug].md.ts`): what a model reads, with nothing of the site around it. */
+const address = (slug) => `${SITE_URL}/en/${slug}.md`;
 
 /**
  * The plugin's options for this site.
@@ -46,6 +47,8 @@ export function llmsOptions(sidebar, describe) {
     // A section's file is where a reader goes for what a page did not give it, so it keeps the notes and the folded
     // parts the plugin takes out of a compact file by default.
     minify: { note: false, tip: false, details: false },
+    // The link beside each heading, whose text for a screen reader ("Section titled …") came out as a line of its own.
+    customSelectors: { all: ['.sl-anchor-link'] },
     // One file per sidebar group, for a reader that wants a whole subject and not the whole site.
     customSets: sidebar.map((group) => ({
       label: group.label,

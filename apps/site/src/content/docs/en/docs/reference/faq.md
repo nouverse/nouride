@@ -156,6 +156,8 @@ Yes. [`@@SITE_URL@@/llms.txt`](@@SITE_URL@@/llms.txt) is this manual's index wri
 name with a line on each, one text file per section, and one of the whole manual. Give that address to the assistant
 or the coding app you ask about Nouride. Your own agents know it too: asked how something is set up or what a feature
 does, an agent that can read the web starts there, and checks a command against its own version before giving it.
+Every page is also there as plain Markdown, at its own address with `.md` in place of the last `/`: this one is
+[`faq.md`](@@SITE_URL@@/en/docs/reference/faq.md).
 
 ## Operating it
 
