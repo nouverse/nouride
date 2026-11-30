@@ -60,6 +60,13 @@ describe("what a release waits on", () => {
     // Nothing needs it, so a Mac runner that never comes holds nothing.
     expect([...WORKFLOW.matchAll(/^\s+needs: (.+)$/gm)].map((match) => match[1]).filter((needs) => needs!.includes("tarball-mac"))).toEqual([]);
   });
+
+  // A rehearsal: no Mac runner came in the job's fifteen minutes, it was cancelled, and the run ended as failed with
+  // everything a release publishes done fourteen minutes before.
+  test("the Mac tarball's test does not decide the run's result, and it is the only job that does not", () => {
+    expect(job("tarball-mac")).toContain("continue-on-error: true");
+    expect(WORKFLOW.match(/^\s+continue-on-error:/gm)).toHaveLength(1);
+  });
 });
 
 describe("tarball-test.sh", () => {

@@ -10,7 +10,10 @@
 #                for the musl builds — and asked /health, --version and `nouride status`
 #   tarball-mac  the darwin tarball, the same on a Mac. A job of its own that `publish` does not wait on: GitHub's Mac
 #                runners are few, and a job that sat in their queue to its time limit held a whole release that had
-#                nothing wrong with it. It still runs and says so in red when the Mac build does not start.
+#                nothing wrong with it. Nor does it decide the run's result (`continue-on-error`): with no Mac runner
+#                in its time it is cancelled, and a release published a quarter of an hour before read as failed.
+#                Its own line still says how it ended, and the Mac tarball is started again after the tag, on a
+#                maintainer's Mac.
 #   images       `nouride`, from the signed image kit, natively per architecture (no emulation), pushed as
 #                `<version>-amd64` and `<version>-arm64`; the image's bundle must be the kit's, byte for byte
 #   manifest     one multi-arch tag — `<version>`, `<major>.<minor>`, and `latest` unless the release is quiet or a
@@ -95,6 +98,7 @@ jobs:
       contents: write
     runs-on: macos-15
     timeout-minutes: 15
+    continue-on-error: true
     name: tarball (darwin-arm64)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
