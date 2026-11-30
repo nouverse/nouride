@@ -16,6 +16,7 @@
  * sees a half-file), and the previous version is kept as a rotating backup before every write.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import { join, readTextFileIfExists, writeTextFileAtomic } from "@nouride/runtime";
 import { rotateBackups } from "@/commons/backups.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
@@ -329,7 +330,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
       },
     },
     async execute(args, ctx): Promise<ToolResult> {
-      if (args.about !== undefined && args.about !== "agent" && args.about !== "person" && args.about !== "knowledge") return { content: '`about` must be "agent", "person" or "knowledge".', isError: true };
+      if (given(args.about) && args.about !== "agent" && args.about !== "person" && args.about !== "knowledge") return { content: '`about` must be "agent", "person" or "knowledge".', isError: true };
       // A document goes to the knowledge base or nowhere: never into MEMORY.md, which a harness without one would reach.
       if (args.about === "knowledge") return memory?.knowledge ? await keepDocument(memory.knowledge, args, ctx, speakerOf(ctx), files) : { content: "Documents cannot be kept here: this Nouride has no knowledge base.", isError: true };
       if (args.about !== "person" || !memory) return await writeAgentMemory(args, ctx);

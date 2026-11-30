@@ -13,6 +13,7 @@
  * is made and no card posted: there is nothing to turn on.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import type { AutomationChange, Job, JobPayload, JobTrigger, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { CronValidationError } from "@/modules/cron/validate.ts";
 import { carried, readOpen, sameStart, type OpenAutomation } from "@/modules/cron/open-automation.ts";
@@ -181,7 +182,10 @@ const EXITS = [["then", "then"], ["if_failed", "whenFailed"], ["if_empty", "when
  * changed or not, and keeps its id; an id nobody has, or one written twice, is a new step's and is named by its place.
  */
 function payloadOf(args: Record<string, unknown>, agentExists: (agentId: string) => boolean, kept?: ReadonlySet<string>): JobPayload | string {
-  if (args.steps === undefined) {
+  // A list sent empty beside the one thing it does is no list: a model that fills every field sends `steps: []`. Sent
+  // alone it is still a list with nothing in it, and is told so.
+  const names = DOES.some((key) => typeof args[key] === "string" && String(args[key]).trim());
+  if (args.steps === undefined || (!given(args.steps) && names)) {
     const one = doesOf(args);
     if (typeof one === "string" || args.only_changed !== true) return one;
     if (one.kind === "systemEvent") return "A `text` is the same words every run, so there is nothing that could change: watch with a `script`, a `command` or a `prompt` that looks at something.";
@@ -191,7 +195,7 @@ function payloadOf(args: Record<string, unknown>, agentExists: (agentId: string)
     return { kind: "steps", steps: stepsFrom([step]) };
   }
   if (!Array.isArray(args.steps) || args.steps.length === 0) return "`steps` is a list of at least one step.";
-  if (DOES.some((key) => typeof args[key] === "string" && String(args[key]).trim())) {
+  if (names) {
     return "Give `steps`, or one of `text`, `command`, `script`, `prompt` and `mission`: not both.";
   }
   const written: Record<string, unknown>[] = [];

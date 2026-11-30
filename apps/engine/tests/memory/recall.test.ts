@@ -256,6 +256,12 @@ describe("memory_write", () => {
 describe("memory_analyze", () => {
   const analyze = () => createMemoryAnalyzeTool(h.memory);
 
+  test("a `field` sent empty is one left out, where every question without a field was refused for it", async () => {
+    const result = await analyze().execute({ intent: "count", field: "", value: "" }, toolCtx(SAM_DM, "nix"));
+    expect(String(result.content)).not.toContain("`field` is tags or people");
+    expect(result.isError).toBe(false);
+  });
+
   test("counts over what this chat may see", async () => {
     const sam = await analyze().execute({ intent: "top", field: "tags" }, toolCtx(SAM_DM, "nix"));
     expect(sam.content).toContain("- keluarga: 1");

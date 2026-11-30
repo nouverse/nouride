@@ -13,6 +13,7 @@
  */
 
 import type { ToolResult } from "@nouride/shared";
+import { given } from "@/modules/tools/arguments.ts";
 import { UNTRUSTED_PREFIX } from "@/modules/tools/builtins/web/shared.ts";
 
 /** Five: past it, the share each page gets of one result stops being worth reading. */
@@ -35,8 +36,8 @@ export type FetchedPage =
  * call into another, and guessing which it meant fetches pages nobody asked for.
  */
 export function parseTargets(url: unknown, urls: unknown): { urls: string[]; batch: boolean } | string {
-  const hasUrl = url !== undefined && url !== null && url !== "";
-  const hasUrls = urls !== undefined && urls !== null;
+  const hasUrl = given(url);
+  const hasUrls = given(urls);
   if (hasUrl && hasUrls) return "Pass `url` or `urls`, not both.";
   if (hasUrl) {
     return typeof url === "string" ? { urls: [url], batch: false } : "`url` must be a string.";

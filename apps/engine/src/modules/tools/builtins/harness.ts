@@ -12,6 +12,7 @@
  * `@nouride/persona`): they change what the daemon will do after the conversation ends.
  */
 
+import { given } from "@/modules/tools/arguments.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
 import { cleanHeadline, HEADLINE_MAX } from "@/modules/setup/identity-headline.ts";
 import { join, listDir, removePath, writeTextFileAtomic } from "@nouride/runtime";
@@ -62,7 +63,8 @@ const LOOK_KEYS: readonly string[] = Object.values(LOOK_PARTS).map((part) => par
 
 /** `external` as given: the CLI, the account and the CLI's model, or what is wrong with it. */
 function externalArg(raw: unknown): { cli: string; profile?: string; model?: string } | { error: string } | undefined {
-  if (raw === undefined || raw === null) return undefined;
+  // Nothing in it is not an external agent asked for: `{}`, or its three fields each sent empty.
+  if (!given(raw) || (typeof raw === "object" && !Array.isArray(raw) && !Object.values(raw as object).some(given))) return undefined;
   const table = raw as { cli?: unknown; profile?: unknown; model?: unknown };
   if (typeof raw !== "object" || typeof table.cli !== "string" || !table.cli.trim()) return { error: "`external` takes the CLI's id as `cli`. `nouride agents scan` lists them." };
   const profile = typeof table.profile === "string" && table.profile.trim() ? table.profile.trim() : undefined;
@@ -74,7 +76,7 @@ function externalArg(raw: unknown): { cli: string; profile?: string; model?: str
 function lookArg(raw: unknown): Record<string, string> | { error: string } | undefined {
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== "object" || Array.isArray(raw)) return { error: `\`look\` is a table of parts: ${LOOK_KEYS.join(", ")}.` };
-  const parts = Object.entries(raw as Record<string, unknown>);
+  const parts = Object.entries(raw as Record<string, unknown>).filter(([, value]) => given(value));
   const unknown = parts.find(([key]) => !LOOK_KEYS.includes(key));
   if (unknown) return { error: `"${unknown[0]}" is not a part of a look: ${LOOK_KEYS.join(", ")}.` };
   // Each word checked here, before anything is written: the loader's refusal came after, one part a try (0.8.1).
@@ -332,7 +334,7 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
     async execute(args, ctx) {
       const provider = typeof args.provider === "string" ? args.provider : undefined;
       const model = typeof args.model === "string" ? args.model : undefined;
-      const effort = args.effort === undefined ? undefined : isEffortChoice(args.effort) ? args.effort : null;
+      const effort = !given(args.effort) ? undefined : isEffortChoice(args.effort) ? args.effort : null;
       if (effort === null) return fail(`\`effort\` is one of ${EFFORT_CHOICES.join(", ")}.`);
       if (!provider && !model && !effort) return fail("Give at least one of `provider`, `model` or `effort`.");
       // A coding CLI's model is its CLI's (`[external]`); `[llm]`'s is the one Nouride answers its reviews and memory

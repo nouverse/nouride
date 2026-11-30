@@ -21,7 +21,8 @@ import { DEFAULT_SEARCH_INTENT, SEARCH_GROUPS, type SearchGroup, type SearchInte
 import { searchKeyless } from "@/modules/tools/builtins/web/keyless-search.ts";
 import { untilAborted } from "@/commons/abort.ts";
 import { log, SNIPPETS_ARE_NOT_PAGES, UNTRUSTED_PREFIX, type WebToolOptions } from "@/modules/tools/builtins/web/shared.ts";
-import { combineSearches, given, MAX_BATCH_QUERIES, parseQueries, type QueryOutcome } from "@/modules/tools/builtins/web/search-batch.ts";
+import { combineSearches, MAX_BATCH_QUERIES, parseQueries, type QueryOutcome } from "@/modules/tools/builtins/web/search-batch.ts";
+import { given } from "@/modules/tools/arguments.ts";
 
 const MAX_SEARCH_RESULTS = 8;
 

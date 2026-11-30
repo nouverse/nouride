@@ -213,6 +213,15 @@ describe("agent_create, an external agent or a look (0.8.1)", () => {
     expect(existsSync(join(agentsDir, "helper"))).toBe(false);
   });
 
+  test("an `external` with nothing in it asks for no coding CLI, and a look's part sent empty is a part left out", async () => {
+    // A model that fills every field of the schema: `external: { cli: "" }` was refused as a CLI with no id, and
+    // `pattern: ""` as a word not on the list.
+    const made = await make().execute({ ...args, external: { cli: "", profile: "", model: "" }, look: { fur: "black", pattern: "" } }, ctx);
+    expect([made.isError, String(made.content).includes("takes the CLI's id"), String(made.content).includes("look's")]).toEqual([false, false, false]);
+    expect(config().external).toBeUndefined();
+    expect(config().look).toEqual({ fur: "black" });
+  });
+
   test("a look's word not on its part's list is refused with the list, and nothing written (0.8.1)", async () => {
     // The loader refused "solid", then "yellow", one part a try, after each pack was written and removed again.
     const refused = await make().execute({ ...args, look: { fur: "black", pattern: "solid" } }, ctx);

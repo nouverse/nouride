@@ -9,6 +9,7 @@
  */
 
 import type { ToolResult } from "@nouride/shared";
+import { given } from "@/modules/tools/arguments.ts";
 import { SNIPPETS_ARE_NOT_PAGES, UNTRUSTED_PREFIX } from "@/modules/tools/builtins/web/shared.ts";
 
 /** Three: a comparison or a question from three sides. Past it, the results stop being read. */
@@ -17,15 +18,6 @@ export const MAX_BATCH_QUERIES = 3;
 export type QueryOutcome =
   | { ok: true; text: string; metadata: Record<string, unknown> }
   | { ok: false; error: string };
-
-/**
- * Whether an optional argument was given. Some models fill every property of the schema and send
- * the ones they did not mean as `""`, `[]` or `null`: those count as left out.
- */
-export function given(value: unknown): boolean {
-  if (value === undefined || value === null || value === "") return false;
-  return !(Array.isArray(value) && value.length === 0);
-}
 
 /** `query` or `queries`, as a list with duplicates dropped, or the sentence explaining what is wrong. */
 export function parseQueries(query: unknown, queries: unknown): { queries: string[]; batch: boolean } | string {
