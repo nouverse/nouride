@@ -11,10 +11,11 @@
  * always the one guarding something.
  */
 
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { forgetLastSession, keepLastSession, lastSession } from "./last-session";
+import { forgetPerson } from "./forget-person";
 import type { Principal, SetupState } from "@nouride/wire";
 import { ApiError } from "./api.client";
 
@@ -102,6 +103,18 @@ export function useGate(pathname: string, search = ""): Gate {
     if (!principal) forgetLastSession();
     else if (setup.data) keepLastSession(principal, setup.data);
   }, [answered, offline, principal, setup.data]);
+
+  // Somebody was signed in here and the daemon now says nobody is, or somebody else: what the tab held of them goes
+  // (`forget-person.ts`). By the account, so the same person asked again forgets nothing; nor does a daemon not
+  // answering, whose silence leaves the principal last seen standing (`sessionFrom`).
+  const queryClient = useQueryClient();
+  const who = principal?.actor ?? null;
+  const was = useRef<string | null>(null);
+  useEffect(() => {
+    if (!answered) return;
+    if (was.current !== null && was.current !== who) forgetPerson(queryClient);
+    was.current = who;
+  }, [answered, who, queryClient]);
 
   if (!answered) {
     if (kept && !chromelessPath(pathname)) {

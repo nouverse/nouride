@@ -81,7 +81,10 @@ export function endLiveEdit(kind: string, target: string | null): void {
   if (offer && offer.kind === kind && offer.target === target) dropLiveEdit(offer.id);
 }
 
-/** Nothing waits and nothing is remembered as answered: the page's tests begin each case as a browser just opened does. */
+/**
+ * Nothing waits and nothing is remembered as answered, as in a browser just opened: what a session that ends takes
+ * with it (`forget-person.ts`), since the change waiting was written for the person who was signed in.
+ */
 export function forgetLiveEdits(): void {
   offer = null;
   answered.clear();
