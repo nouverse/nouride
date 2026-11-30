@@ -13,7 +13,7 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import type { LinkFor } from "@/modules/web/links.ts";
+import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { cleanHeadline, HEADLINE_MAX } from "@/modules/setup/identity-headline.ts";
 import { join, listDir, removePath, writeTextFileAtomic } from "@nouride/runtime";
 import { editPackFile } from "@/modules/config/config-file.ts";
@@ -87,12 +87,26 @@ function lookArg(raw: unknown): Record<string, string> | { error: string } | und
   return Object.fromEntries(parts.map(([key, value]) => [key, String(value)]));
 }
 
-function ok(content: string, metadata?: Record<string, unknown>): ToolResult {
-  return { content, isError: false, ...(metadata ? { metadata } : {}) };
+/** `page`: the dashboard page of what the call made or changed (`ToolResult.page`), which a chat there opens and reads again. */
+function ok(content: string, metadata?: Record<string, unknown>, page?: string): ToolResult {
+  return { content, isError: false, ...(metadata ? { metadata } : {}), ...(page ? { page } : {}) };
 }
 
 function fail(content: string): ToolResult {
   return { content, isError: true };
+}
+
+/**
+ * What the maker of an agent on a coding CLI is told of its sign-in: it answers nothing until its CLI is signed in, on
+ * its Brain tab (`link`, or the way there in words), so the code never passes a chat.
+ */
+function signInWords(agent: { id: string; displayName: string }, external: { cli: string; profile?: string }, cli: { name: string; experimental?: true } | undefined, link: string | null | undefined): string {
+  return (
+    ` It answers with ${cli?.name ?? external.cli} on the account "${external.profile ?? "default"}", and cannot until that is signed in. Sign in at ` +
+    `${link ?? `the dashboard, Agents → ${agent.displayName} → Brain`} and finish it there; never ask for the code in a chat.` +
+    // Built in, not yet run on a real account: the person is told, as the dashboard tells them.
+    (cli?.experimental ? ` ${cli.name} is marked Experimental: it was not yet run on a real account, so it may not answer, or answer only in part. Tell the person so.` : "")
+  );
 }
 
 /**
@@ -285,17 +299,12 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
       });
       log.info("agent created", { by: ctx.agentId, created: id });
 
-      // An external agent answers nothing until its CLI is signed in — on its Brain tab, so the code never passes a chat.
-      const signIn = external
-        ? ` It answers with ${cli?.name ?? external.cli} on the account "${external.profile ?? "default"}", and cannot until that is signed in. Sign in at ` +
-          `${options.linkFor?.(ctx, { kind: "agent-cli", agentId: id }) ?? `the dashboard, Agents → ${displayName} → Brain`} and finish it there; never ask for the code in a chat.` +
-          // Built in, not yet run on a real account: the person is told, as the dashboard tells them.
-          (cli?.experimental ? ` ${cli.name} is marked Experimental: it was not yet run on a real account, so it may not answer, or answer only in part. Tell the person so.` : "")
-        : "";
+      const signIn = external ? signInWords({ id, displayName }, external, cli, options.linkFor?.(ctx, { kind: "agent-cli", agentId: id })) : "";
       return ok(
         `Created agent "${id}" (${displayName})${args.enable === true ? " and enabled it" : `, disabled. Turn it on with the \`nouride\` tool: {"args": ["agent", "enable", "${id}"]}`}. ` +
           `Its files are at agents/${id}/.${signIn}`,
         { created: id },
+        pagePath({ kind: "agent", agentId: id }),
       );
     },
   };
@@ -390,6 +399,8 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
         return ok(
           `Your ${cli.cli} model is now ${cli.to} (it was ${cli.from}), on the account "${cli.account}": kept in your pack, and set in this session from your next turn. Your [llm] is unchanged.` +
             `${effort ? ` Effort: ${effort}.` : ""} ${told ? "The person here was told." : "This chat could not be told; the audit log has it."}`,
+          undefined,
+          pagePath({ kind: "agent-cli", agentId: ctx.agentId }),
         );
       }
 
@@ -397,6 +408,9 @@ export function createAgentConfigureTool(options: HarnessToolOptions): Tool {
         `Updated your config: ${[provider && `provider=${provider}`, model && `model=${model}`, effort && `effort=${effort}`]
           .filter(Boolean)
           .join(", ")}. Reloaded: it takes effect on your next message.`,
+        undefined,
+        // Its Brain tab where a coding CLI answers it, which holds the effort too; else its Model tab.
+        pagePath(external ? { kind: "agent-cli", agentId: ctx.agentId } : { kind: "agent", agentId: ctx.agentId, tab: "model" }),
       );
     },
   };

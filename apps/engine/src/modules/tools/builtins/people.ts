@@ -39,6 +39,7 @@ import { createLogger, oneLine, type Person, type Tool, type ToolResult } from "
 import { savePerson, updatePersonNotes, type PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import { canonicalPersonId, idFormsFor, idsOf } from "@/modules/people/match.ts";
 import { editNotes, type NotesChange, type NotesEdit } from "@/modules/people/notes.ts";
+import { pagePath } from "@/modules/web/links.ts";
 
 const log = createLogger("tools.people");
 
@@ -173,6 +174,7 @@ export function createPersonRecordTool(options: PeopleToolOptions): Tool {
             : ""),
         isError: false,
         metadata: { person: id, name, ...(skipped ? { noteSkipped: true } : {}) },
+        page: pagePath({ kind: "people" }),
       };
     },
   };

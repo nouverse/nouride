@@ -110,6 +110,8 @@ describe("an agent's request for a project's skills", () => {
   test("approved: written as the Files tab writes, audited with its reason, reloaded, and the next turn's list holds its skills", async () => {
     const { result } = await request(ADD());
     expect(result.isError).toBe(false);
+    // Its own Skills tab, which a chat in the dashboard opens and reads again.
+    expect(result.page).toBe("/agents/nix/skills");
     expect(result.content).toBe(
       `${project} is one of your skill roots, as approved: its skills (android-contributing, android-ui) are in your list from your next turn. ` +
         "A coding CLI lists them when its next conversation opens (/new in a chat already going).",
@@ -163,6 +165,7 @@ describe("an agent's request for a project's skills", () => {
     const removed = await request({ action: "remove", path: project, reason: "That work is done." });
     expect(removed.asks[0]?.reason).toBe(`nix asks to stop taking the skills in ${project}, a change to its persona, which an admin alone answers. Its reason: That work is done`);
     expect(removed.result.content).toBe(`${project} is no longer one of your skill roots, as approved: its skills leave your list from your next turn.`);
+    expect(removed.result.page).toBe("/agents/nix/skills");
     expect(registry.get("nix")?.config.skillRoots).toEqual([]);
     const other = await request({ action: "remove", path: join(root, "elsewhere"), reason: "Tidy." });
     expect(other.asks).toEqual([]);

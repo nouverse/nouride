@@ -106,7 +106,7 @@ export const DAILY: NavItem[] = [
 ];
 
 /** Now and then. */
-const OCCASIONAL: NavItem[] = [
+export const OCCASIONAL: NavItem[] = [
   { to: "/skills", label: "Skills", icon: Wrench, badge: SkillsBadge },
   // Under Skills, the same shape: one library of outside tools, switched on per agent.
   { to: "/mcp", label: "Connectors", icon: Plug },

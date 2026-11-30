@@ -23,6 +23,7 @@ import type { DiffLine, GateDecision, Tool, ToolContext, ToolResult } from "@nou
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import { PERSONA_FILES, type PersonaFile } from "@/modules/tools/persona-files.ts";
+import { pagePath } from "@/modules/web/links.ts";
 import { replaceSection } from "./memory-markdown.ts";
 import { personaChange, personaPreview } from "./persona-diff.ts";
 
@@ -168,6 +169,8 @@ export function createPersonaTool(options: { files: Pick<FileService, "read" | "
           `${proposal.file} changed${proposal.section ? ` (its "${proposal.section}" section)` : ""}, as approved, and your persona reloaded. ` +
           `The version before is kept as ${proposal.file}.bak.1. Your next turn reads it; a coding CLI, when its next session opens.`,
         isError: false,
+        // Its Files tab, which shows the file as it now reads.
+        page: pagePath({ kind: "agent", agentId: ctx.agentId }),
       };
     },
   };

@@ -162,6 +162,8 @@ describe("a proposal", () => {
     const { result } = await propose({ file: "SOUL.md", section: "Behavior", content: "- Casual tone.\n- Ask before a push or a deploy.", reason: "Asking before every change slowed the owner down." });
     expect(result.isError).toBe(false);
     expect(result.content).toContain("SOUL.md changed (its \"Behavior\" section), as approved, and your persona reloaded");
+    // Its Files tab, where the file is read as it now stands.
+    expect(result.page).toBe("/agents/nix");
     expect(soul()).toContain("- Ask before a push or a deploy.");
     expect(soul()).toBe(SOUL.replace("- Ask before every state change.", "- Ask before a push or a deploy."));
     expect(readFileSync(join(pack, "SOUL.md.bak.1"), "utf8")).toBe(SOUL);

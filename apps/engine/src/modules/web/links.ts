@@ -13,6 +13,10 @@ export type DashboardPage =
   | { kind: "schedule"; job?: string }
   | { kind: "overview" }
   | { kind: "agent-cli"; agentId: string }
+  /** An agent's own pages: its files (its persona), or one of its tabs. */
+  | { kind: "agent"; agentId: string; tab?: "model" | "skills" }
+  | { kind: "skills" }
+  | { kind: "people" }
   | { kind: "mcp-install"; name: string; agent: string }
   /** A file of the workspace in the Workspace tab that shows it: an agent's own, or the Agents menu's. `path` as a files view writes one. */
   | { kind: "workspace-file"; agentId: string | null; path: string };
@@ -45,6 +49,12 @@ function pathOf(page: DashboardPage): string {
       return "/";
     case "agent-cli":
       return `/agents/${at(page.agentId)}/cli`;
+    case "agent":
+      return `/agents/${at(page.agentId)}${page.tab ? `/${page.tab}` : ""}`;
+    case "skills":
+      return "/skills";
+    case "people":
+      return "/people";
     case "mcp-install":
       return `/mcp?install=${at(page.name)}&agent=${at(page.agent)}`;
     case "workspace-file":

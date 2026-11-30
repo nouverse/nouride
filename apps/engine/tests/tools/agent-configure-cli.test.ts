@@ -70,6 +70,8 @@ describe("agent_configure on a coding CLI's agent: `model` is its CLI's (0.8.8)"
     const { tool, toml, reloaded, audited, told } = nox();
     const result = await tool.execute({ model: "opus" }, ctx);
     expect(result.isError).toBe(false);
+    // Its Brain tab, where a coding CLI's model is.
+    expect(result.page).toBe("/agents/nox/cli");
     expect(toml().external).toEqual({ cli: "claude-code", profile: "work", model: "opus" });
     expect(toml().llm).toEqual({ provider: "local", model: "m-1" });
     expect(reloaded).toEqual(["nox"]);
