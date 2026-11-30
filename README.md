@@ -11,6 +11,9 @@ Chat with them on Telegram, Discord, WhatsApp or right in your browser.
 
 [**Website**](https://nouride.com) · [**Docs**](https://nouride.com/en/docs/start/what-is-nouride/) · [**Getting started**](https://nouride.com/en/docs/start/first-run/) · [**Releases**](https://github.com/nouverse/nouride/releases) · [**Nouride Home**](https://github.com/nouverse/nouride-home)
 
+Asking an AI assistant about Nouride? Give it [nouride.com/llms.txt](https://nouride.com/llms.txt): the manual as plain
+Markdown, every page by name.
+
 [![License: FSL-1.1-ALv2](https://img.shields.io/badge/License-FSL--1.1--ALv2-blue.svg?style=flat-square)](#licence)
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/gadingnst)
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-29abe0?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/gadingnst)
