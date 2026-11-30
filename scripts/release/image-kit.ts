@@ -5,8 +5,7 @@
  *   bun run build:binary --bundle-only --require-gateway     dist/nouride.bundle.js and its private map, first
  *   bun run scripts/release/image-kit.ts --edition basic     dist/nouride-image-kit.tar.gz
  *
- * One kit. Router had its own until it became part of the free build; its image is the free one's now, with a line
- * added after it is built (`scripts/release/router-image.Dockerfile`), and needs no kit.
+ * One kit. Router had its own until it became part of the free build, and no image is pushed under its name any more.
  *
  * The public images were built here, on the one build runner, under emulation for arm64 — the longest part of a
  * release (2026-10-19: 19 of the 37 minutes of work). They are built now in `nouverse/nouride`, on GitHub's

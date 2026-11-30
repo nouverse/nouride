@@ -52,9 +52,9 @@ export const ALL_TARGETS = ["linux-x64", "linux-arm64", "linux-x64-musl", "linux
  * `[nougate] in_process = true`, so a Box and a pod run one edition, and `--pro-router` is refused by name
  * (`scripts/build/core.ts`).
  *
- * The build makes two of them since Router became part of Community: `router` is a name, no longer a build. It stays
- * for what still carries it — Community's tarballs published again under Router's names for the Router installs out
- * there (`scripts/release/router-alias.ts`), and an older Router build's crash maps (`bun run symbolize`). 0.9.0
+ * The build makes two of them since Router became part of Community: `router` is a name, no longer a build, and since
+ * 0.8.52 no release is published under it (0.8.51 was the last to carry Router's tarballs and image). It stays for
+ * what still reads it: a Router build of old naming its own files, and its crash maps (`bun run symbolize`). 0.9.0
  * drops it.
  */
 export const EDITIONS = ["basic", "router", "pro"] as const;

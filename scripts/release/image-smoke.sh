@@ -4,8 +4,7 @@
 #
 #   sh scripts/release/image-smoke.sh <image> <version> <edition>    e.g. ghcr.io/nouverse/nouride:0.8.28-amd64 0.8.28 basic
 #
-# `public-release.yml` runs it on each image it built before it pushes it: the free image, and the same image under
-# Router's name, which must answer `basic` too.
+# `public-release.yml` runs it on the image it built before it pushes it.
 set -eu
 image="${1:?usage: image-smoke.sh <image> <version> <edition>}"
 version="${2:?}"

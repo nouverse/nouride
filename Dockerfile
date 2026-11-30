@@ -28,10 +28,9 @@
 # the same edition a Nouride Box runs from a tarball; in a pod it has no
 # appliance identity, so pairing stays inert.
 #
-# `ghcr.io/nouverse/nouride-router` is not built here any more: Router became part
-# of the free build (v0.8.28_RFC), and that package is the `basic` image again
-# with `NOURIDE_IMAGE_MOVED_TO` set (`scripts/release/router-image.Dockerfile`),
-# pushed by the public half of a release until 0.9.0 removes it.
+# `ghcr.io/nouverse/nouride-router` is not built here, nor pushed any more: Router
+# became part of the free build (v0.8.28_RFC), and that package was the `basic`
+# image again with `NOURIDE_IMAGE_MOVED_TO` set, for as long as it got releases.
 #
 # **The public image carries no Pro plugin.** It has no
 # `internals/pro/packages/oauth`, which is the difference between a feature switched off

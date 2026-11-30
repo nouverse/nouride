@@ -571,8 +571,8 @@ being told which:
 | `ghcr.io/nouverse/nouride` | `basic` | in this process, off until asked | **absent** | yes |
 | `ghcr.io/nouverse/nouride-pro` | `pro` | in this process, off until asked | in this process | no |
 
-Until 0.9, `ghcr.io/nouverse/nouride-router` is `nouride` pushed a second time with `NOURIDE_IMAGE_MOVED_TO` set,
-so a Router container keeps updating and its dashboard asks for the new name.
+`ghcr.io/nouverse/nouride-router` was `nouride` pushed a second time with `NOURIDE_IMAGE_MOVED_TO` set, from 0.8.28
+to 0.8.51, its last release: a Router container stays there, and its dashboard asks for the new name.
 
 **`nouride` is the one to deploy.** `nouride-pro` is the licensed
 edition, and Nouverse's managed pods are where its "Continue with Nouverse" button has an issuer to

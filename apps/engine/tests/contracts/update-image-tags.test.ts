@@ -70,14 +70,14 @@ describe("the image a container's update names", () => {
     }
   });
 
-  test("a Router container's names `nouride-router`, which the public half still pushes, with the free image's tags", () => {
-    // No row builds it: it is the free image under Router's name, tagged by the public workflow's manifest job the way
-    // the free image is — the version without its v, and its minor.
+  test("a Router build of old still names `nouride-router`, which no release pushes any more", () => {
+    // What a Router container of old is told by its own binary, which this code still reads as it did. The free image
+    // was pushed under that name with each release for a while, and is not any more (`public-release.test.ts`).
     const named = containerPlan("router", "v0.8.28").flatMap((line) => [...line.matchAll(/ghcr\.io\/nouverse\/[\w-]+:\S+/g)].map((m) => m[0]));
     expect(named).toEqual(["ghcr.io/nouverse/nouride-router:0.8.28", "ghcr.io/nouverse/nouride-router:0.8.28", "ghcr.io/nouverse/nouride-router:0.8.28"]);
     const pub = readFileSync(join(import.meta.dir, "../../../../.github/workflows/public-release.yml"), "utf8");
     const manifest = pub.slice(pub.indexOf("\n  manifest:"), pub.indexOf("\n  publish:"));
-    expect(manifest).toContain("edition: [basic, router]");
+    expect(manifest).not.toContain("nouride-router");
     expect(manifest).toContain('tags="-t ${base}:${version} -t ${base}:${version%.*}"');
   });
 });

@@ -169,11 +169,14 @@ services:
 
 ### Pindah dari nouride-router
 
-Image Router, yaitu Community dengan Nougate menyala, sudah menjadi bagian dari image ini sejak 0.8.28. Sampai 0.9,
-`@@DOCKER_IMAGE@@-router` masih menerima setiap rilis: isinya image ini, jadi start pertamanya menjaga Nougate tetap
-menyala dan akun-akunnya tetap ada, dan dashboard memintamu mengganti namanya. Ganti kapan saja, asal sebelum 0.9,
-saat nama lama berhenti menerima rilis: ubah `image:` menjadi `@@DOCKER_IMAGE@@` lalu jalankan
-`docker compose up -d`. Selain itu gak ada yang berubah.
+Image Router, yaitu Community dengan Nougate menyala, sudah menjadi bagian dari image ini sejak 0.8.28.
+`@@DOCKER_IMAGE@@-router` mendapat rilis terakhirnya di 0.8.51: mulai 0.8.52 gak ada lagi yang di-push dengan nama
+itu, dan container yang memakainya tetap di versinya, dengan dashboard yang memintamu mengganti namanya. Ubah `image:`
+menjadi `@@DOCKER_IMAGE@@` lalu jalankan `docker compose up -d`: image-nya sama, jadi start pertamanya menjaga
+Nougate tetap menyala dan akun-akunnya tetap ada. Selain itu gak ada yang berubah.
+
+Instalasi dari tarball Router gak perlu apa-apa: yang sudah di 0.8.28 atau lebih baru sudah update sebagai Community,
+dan yang lebih lama update ke 0.8.51 dulu, rilis terakhir dengan nama Router, lalu lanjut sendiri dari sana.
 
 ## Registry
 
