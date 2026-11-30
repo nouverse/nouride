@@ -63,16 +63,16 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' wiring: every port of the service bound to the daemon's parts, in the one place to read what a mission reaches: learning, a coding CLI's leftovers, its report and brief sent as files",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 458,
-    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; three lines hand an open agent the daemon's list instead",
+    lines: 460,
+    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; and the names the daemon hands out itself, no pack's mistake",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
     lines: 429,
     why: "the exec tool's gate and run: each check a command passes before it starts, in its order and rechecked in `execute`; the checks live beside it; three lines hand over what a command left running",
   },
   "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 428,
-    why: "the file tools (`read`, `write`, `edit`, `multi_edit`) with what each declares to the executor, and the one `resolve` every path goes through, so the path guards are read in one place",
+    lines: 429,
+    why: "the file tools (`read`, `write`, `edit`, `multi_edit`) with what each declares to the executor, and the one `resolve` every path goes through, so the path guards are read in one place; one import",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 523,
