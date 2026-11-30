@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { helperModel, isModelTier, MODEL_TIERS, tierModel } from "../src/index.ts";
+import { cliTierModel, helperModel, isModelTier, MODEL_TIERS, tierModel, tiersOf } from "../src/index.ts";
 
 const install = { provider: "main", smallModel: "m-small", highModel: "m-high" };
 const agent = { provider: "main", model: "m-default" };
@@ -32,6 +32,40 @@ describe("a tier's model for an agent", () => {
 
   test("unset everywhere, every tier is the agent's model — an install that never wrote one changes nothing", () => {
     for (const tier of MODEL_TIERS) expect(tierModel(agent, { provider: "main", smallModel: "", highModel: "" }, tier)).toBe("m-default");
+  });
+});
+
+describe("the tiers of an agent a coding CLI answers", () => {
+  const cli = { cli: "codex", model: "gpt-5.5-codex", smallModel: "gpt-5.5-mini", highModel: "gpt-5.5-pro" };
+
+  test("a tier is the CLI's own lighter or stronger model, else the one the agent runs on, else nothing: the CLI's default", () => {
+    expect(MODEL_TIERS.map((tier) => cliTierModel(cli, tier))).toEqual(["gpt-5.5-mini", "gpt-5.5-codex", "gpt-5.5-pro"]);
+    expect(MODEL_TIERS.map((tier) => cliTierModel({ model: "gpt-5.5-codex" }, tier))).toEqual(["gpt-5.5-codex", "gpt-5.5-codex", "gpt-5.5-codex"]);
+    expect(MODEL_TIERS.map((tier) => cliTierModel({ smallModel: "gpt-5.5-mini" }, tier))).toEqual(["gpt-5.5-mini", undefined, undefined]);
+    expect(MODEL_TIERS.map((tier) => cliTierModel({}, tier))).toEqual([undefined, undefined, undefined]);
+  });
+
+  test("with no provider its tiers are its CLI's: nothing of `[llm]`, which names another endpoint's models", () => {
+    const llm = { provider: "", model: "left-over", smallModel: "left-small" };
+    expect(tiersOf({ llm, external: cli })).toEqual({ provider: "", model: "gpt-5.5-codex", smallModel: "gpt-5.5-mini", highModel: "gpt-5.5-pro" });
+    // One that names no model of its CLI has none to name: the CLI's own default, said as empty.
+    expect(tiersOf({ llm, external: { smallModel: "gpt-5.5-mini" } })).toEqual({ provider: "", model: "", smallModel: "gpt-5.5-mini" });
+    expect(helperModel("small", tiersOf({ llm, external: cli }), install)).toBe("gpt-5.5-mini");
+    expect(helperModel("high", tiersOf({ llm, external: { model: "gpt-5.5-codex" } }), install)).toBe("gpt-5.5-codex");
+  });
+
+  test("with a provider of its own, or no CLI, its tiers stay its `[llm]`'s: that work runs on Nouride's own loop", () => {
+    const llm = { provider: "main", model: "m-default", smallModel: "own-small" };
+    expect(tiersOf({ llm, external: cli })).toBe(llm);
+    expect(tiersOf({ llm })).toBe(llm);
+    expect(tiersOf({ llm: { provider: "", model: "" } })).toEqual({ provider: "", model: "" });
+  });
+
+  test("an agent with no provider takes no tier of the install's, even where the install names no provider either", () => {
+    // A subscription-alone install that kept `small_model` from the provider it once had.
+    const left = { provider: "", smallModel: "m-small", highModel: "m-high" };
+    expect(tierModel(tiersOf({ llm: { provider: "", model: "" }, external: { model: "gpt-5.5-codex" } }), left, "small")).toBe("gpt-5.5-codex");
+    expect(tierModel(tiersOf({ llm: { provider: "", model: "" }, external: {} }), left, "high")).toBe("");
   });
 });
 

@@ -13,15 +13,15 @@ import { GADING_DM, at, household } from "./fixture.ts";
 
 const FILED = JSON.stringify({ summary: "Said hello.", tags: [], importance: 2 });
 
-async function night(options: { agent: Record<string, unknown>; cli?: (text: string) => Promise<string>; passProvider?: string; tokens?: number | null }) {
+async function night(options: { agent: Record<string, unknown>; cli?: (text: string) => Promise<string>; passProvider?: string; passModel?: string; tokens?: number | null }) {
   const h = await household();
-  const asked = { cli: [] as string[], provider: [] as string[] };
+  const asked = { cli: [] as string[], provider: [] as string[], models: [] as (string | undefined)[] };
   const warned: string[] = [];
   addLogSink((entry) => {
     if (entry.level === "warn" && entry.component === "memory.pass") warned.push(entry.message);
   });
   try {
-    const config = { ...structuredClone(DEFAULT_CONFIG), memory: { ...h.config.memory, passProvider: options.passProvider ?? "", passModel: options.passProvider ? "m-pass" : "" }, daemon: h.config.daemon };
+    const config = { ...structuredClone(DEFAULT_CONFIG), memory: { ...h.config.memory, passProvider: options.passProvider ?? "", passModel: options.passModel ?? (options.passProvider ? "m-pass" : "") }, daemon: h.config.daemon };
     h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
     const pass = startMemoryPass({
       config,
@@ -35,7 +35,7 @@ async function night(options: { agent: Record<string, unknown>; cli?: (text: str
       },
       memory: h.memory,
       now: () => h.clock.now,
-      ...(options.cli ? { cli: async (_agent, text) => (asked.cli.push(text), { text: await options.cli!(text), tokens: options.tokens ?? null }) } : {}),
+      ...(options.cli ? { cli: async (_agent, text, model) => (asked.cli.push(text), asked.models.push(model), { text: await options.cli!(text), tokens: options.tokens ?? null }) } : {}),
     });
     try {
       const ran = await pass.run();
@@ -60,6 +60,16 @@ describe("the nightly pass for an agent with no model of Nouride's", () => {
     expect(asked.cli[0]).toContain("halo");
     expect(asked.cli[0]!.indexOf("summary")).toBeGreaterThan(-1);
     expect(warned.filter((message) => message === PASS_CALL_FAILED)).toEqual([]);
+  });
+
+  // `pass_model = "small"` was resolved from `[llm]`, whose models are a provider's, and then not handed on at all.
+  test("the tier `pass_model` names is its CLI's own lighter model, handed to the CLI; with none named, nothing is, and the CLI runs the agent's model", async () => {
+    const tiered = { external: { cli: "claude-code", model: "opus", smallModel: "haiku" }, llm: { provider: "", model: "left-over", smallModel: "left-small" } };
+    expect((await night({ agent: tiered, cli: async () => FILED, passModel: "small" })).asked.models).toEqual(["haiku"]);
+    // A tier it names no model for is the one it runs on.
+    expect((await night({ agent: tiered, cli: async () => FILED, passModel: "high" })).asked.models).toEqual(["opus"]);
+    expect((await night({ agent: tiered, cli: async () => FILED })).asked.models).toEqual([undefined]);
+    expect((await night({ agent: ON_CLI, cli: async () => FILED, passModel: "small" })).asked.models).toEqual([undefined]);
   });
 
   test("what the CLI says a call took is counted as the run's, and a CLI that says nothing adds nothing: never a guess", async () => {

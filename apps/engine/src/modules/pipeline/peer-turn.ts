@@ -40,7 +40,7 @@ import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
-import { childSessionId, clipTrimmed, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type Tool } from "@nouride/shared";
+import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier, type Tool } from "@nouride/shared";
 import { brainFor } from "./brain.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
@@ -97,6 +97,25 @@ export async function runPeerTurn(ctx: TurnContext, request: PeerTurnRequest): P
 }
 
 /**
+ * The model an asked agent answers on, for the tier it was asked on: its own model of that tier, on its own provider.
+ * `model` is what the turn's record says it ran on; `asked` what the turn names, where that is not the model the agent
+ * is on already.
+ *
+ * One a coding CLI answers takes the tier from its CLI's models (`[external]`), never from `[llm]`: those are a
+ * provider's, and asked on `small` it was handed the install's small model's name for its CLI to switch to. A tier it
+ * names no model for is the one it runs on, which its CLI is on already, so nothing is named.
+ */
+function peerModel(peer: LoadedAgent, install: InstallTiers, tier: ModelTier): { model: string; asked?: string } {
+  const external = peer.config.external;
+  if (!external) {
+    const model = tierModel(peer.config.llm, install, tier);
+    return { model, ...(model !== peer.config.llm.model ? { asked: model } : {}) };
+  }
+  const own = cliTierModel(external, tier);
+  return { model: own ?? "", ...(own !== undefined && own !== external.model ? { asked: own } : {}) };
+}
+
+/**
  * Start one peer turn, as the peer. `detachable`: it may move to the background (`background-ask.ts`) — so, like any
  * job's turn, a shutdown stops it at a step, and `[security] job_max_ms` is its clock where it is the shorter one.
  */
@@ -120,8 +139,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
 
   const workspace = ctx.workspaceFor(peer.config.id);
   const sessionId = childSessionId(request.ctx.sessionId, "peer");
-  // The peer's own model of the tier it was asked on (0.8.0), on its own provider — `default`, its model, when none.
-  const model = tierModel(peer.config.llm, ctx.deps.config.llm.defaults, request.tier ?? "default");
+  const { model, asked } = peerModel(peer, ctx.deps.config.llm.defaults, request.tier ?? "default");
 
   /**
    * The peer's own bubble in the caller's chat.
@@ -325,7 +343,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         agent: peer,
         provider: providerOf(ctx.deps.providers, peer),
         ...fallbacksFor(peer, ctx.deps.providers),
-        ...(model !== peer.config.llm.model ? { model } : {}),
+        ...(asked ? { model: asked } : {}),
         toolset: withoutAskAgent,
         history: [],
         // With a read-only copy of the task in the asker's work notes this is part of (`workNotesCopy`).

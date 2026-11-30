@@ -6,7 +6,7 @@
  * the built-in rows and the person's own `[[external_clis]]` — this package holds no list of its own.
  */
 
-import { ConfigError, EXTERNAL_PERMISSIONS, type ExternalAgentConfig, type ExternalPermissions } from "@nouride/shared";
+import { ConfigError, EXTERNAL_PERMISSIONS, isModelTier, type ExternalAgentConfig, type ExternalPermissions } from "@nouride/shared";
 
 /** A profile names a folder and, shared, a group: lowercase, digits and dashes, short enough for a group name. */
 export const PROFILE_NAME = /^[a-z0-9][a-z0-9-]{0,23}$/;
@@ -15,6 +15,8 @@ export interface RawExternal {
   cli?: unknown;
   profile?: unknown;
   model?: unknown;
+  small_model?: unknown;
+  high_model?: unknown;
   permissions?: unknown;
   move_at?: unknown;
 }
@@ -69,6 +71,15 @@ export function externalOf(raw: unknown, where: string, knownClis: readonly stri
     throw new ConfigError(`${where} [external] permissions must be one of ${EXTERNAL_PERMISSIONS.join(", ")}, got ${JSON.stringify(permissions)}`);
   }
   const model = text(table.model, "model");
+  // A tier's model is a model of this CLI. Its name where a model belongs would be asked of the CLI as a model at
+  // the first helper started on that tier, as `[llm] small_model` refuses it.
+  const tier = (value: unknown, key: "small_model" | "high_model"): string | undefined => {
+    const named = text(value, key);
+    if (named && isModelTier(named)) throw new ConfigError(`${where} [external] ${key} = "${named}" names a tier, where a model belongs: the model of this CLI that tier runs on`);
+    return named;
+  };
+  const smallModel = tier(table.small_model, "small_model");
+  const highModel = tier(table.high_model, "high_model");
   const moveAt = moveAtOf(table.move_at, where);
   return {
     external: {
@@ -77,6 +88,8 @@ export function externalOf(raw: unknown, where: string, knownClis: readonly stri
       ...(accounts.length > 1 ? { accounts } : {}),
       ...(moveAt !== undefined ? { moveAt } : {}),
       ...(model ? { model } : {}),
+      ...(smallModel ? { smallModel } : {}),
+      ...(highModel ? { highModel } : {}),
       ...(permissions !== undefined ? { permissions: permissions as ExternalPermissions } : {}),
     },
   };

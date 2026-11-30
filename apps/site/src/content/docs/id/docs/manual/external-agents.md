@@ -39,7 +39,7 @@ di bagian bawah halaman ini.
 | Yang menjawab | Model yang kamu pilih, lewat provider dan key-nya | App-nya, dengan modelnya sendiri, login pakai langganan kamu |
 | Tool Nouride: memory, plan, notes, jadwal, misi, pesan, skill, connector | Yang dinyalakan untuknya | Sama, dipinjamkan selama satu giliran jalan, di Claude Code, Codex dan Antigravity; di Cursor CLI dan Grok Build kalau mereka menerimanya |
 | File, shell, web | Tool Nouride, tiap panggilan lewat tingkat approval agent | Tool milik app-nya. Satu dari tiga pilihan menentukan seberapa sering ia bertanya: Free in its folder, Ask when risky, Ask for everything |
-| Helper, proses memori malam, belajar skill | Di modelnya, atau di tier yang kamu atur untuk kerjaan ringan | Lewat app-nya, di satu model yang dijalankannya. Model lebih kecil untuk kerjaan ringan belum ada |
+| Helper, proses memori malam, belajar skill | Di modelnya, atau di tier yang kamu atur untuk kerjaan ringan | Lewat app-nya kalau itu satu-satunya model agent, di model yang kamu pilih untuknya, atau di model yang lebih ringan atau lebih kuat yang kamu sebut di sampingnya |
 | Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
 | Biayanya | Dihitung per token, di dalam batas harian kamu | Dibayar dari paketnya. Token chat di luar batas harian dan gak ada harga yang ditampilkan; yang dipakai kerjaan malam ikut dihitung |
 | Misi | Dibatasi jam, giliran dan token | Dibatasi jam dan token |
@@ -323,6 +323,13 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
 
 - **Model**: sesuai nama dari CLI-nya; setelah satu sesi terbuka, kolomnya menampilkan model yang ditawarkan CLI itu.
   Kosong berarti default CLI.
+- **Lighter model** dan **Stronger model** (0.8.52): dua model lain dari CLI yang sama, untuk kerjaan di sebuah
+  [tingkat](/id/docs/reference/config/#tiga-tingkat-model). Agent lain yang bertanya ke agent ini lewat `ask_agent`
+  dengan `tier = "small"` atau `"high"` dijawab di model itu, dan kalau CLI itu satu-satunya model agent, begitu juga
+  helper yang dimulainya lewat `delegate` di tingkat itu. Kalau kosong, tingkat itu jalan di **Model**, seperti semuanya
+  dulu. Begitu salah satunya diisi, agent diberi tahu ketiga tingkatnya di file instruksinya, dengan kata-kata yang
+  sama seperti yang dibaca agent di model; percakapan yang sedang jalan tetap di sesinya dan membacanya saat sesi
+  berikutnya dibuka.
 - **Apa yang boleh dilakukan tanpa nanya**: salah satu dari tiga preset, masing-masing adalah mode CLI itu sendiri:
 
 | Preset | `permissions` | Mode Claude Code | Mode Codex | Mode Antigravity |
@@ -355,6 +362,8 @@ cli = "claude-code"
 profile = "work"
 permissions = "risky"
 model = "sonnet"
+small_model = "haiku"               # opsional: untuk kerjaan di tingkat small
+high_model = "opus"                 # opsional: untuk kerjaan di tingkat high
 ```
 
 ### Persona, login, dan skill-nya
@@ -422,7 +431,8 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   kalau agent di ruang itu berubah.
 
 Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, atau, untuk agent yang
-[hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50). `update` dan `session_status` tetap milik agent Nouride: yang pertama me-restart daemon, dan CLI ikut mati di
+[hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau
+lebih kuat kalau helper itu dimulai di tingkat tersebut dan tab Brain menyebutnya (0.8.52). `update` dan `session_status` tetap milik agent Nouride: yang pertama me-restart daemon, dan CLI ikut mati di
 tengah giliran; yang kedua melaporkan sesi model Nouride, yang bukan milik CLI. `nouride`, command line milik Nouride
 sendiri, dipinjamkan ke satu agent CLI saja: orchestrator (0.8.50), jadi apa pun yang kamu minta orchestrator lakukan
 pada install ini tetap bisa dia lakukan, siapa pun yang menjawab sebagai dia. Restart atau update Nouride yang dia minta
@@ -496,8 +506,11 @@ adalah model yang dijalankan coding CLI agent itu, yang kamu pilih untuknya.
   dijawab tidak.
 - **Helper yang dimulai lewat `delegate`** jalan lewat CLI yang sama sebagai giliran tersendiri, di sesi di samping
   sesi chat-nya, dengan tool yang dipinjamkan Nouride ke helper dan approval yang sama.
-- **Semua itu jalan di satu model yang dijalankan CLI-nya.** Agent di model bisa punya model lebih kecil untuk kerjaan
-  ringan; agent di coding CLI belum bisa, jadi helper dan proses malam biayanya sama dengan gilirannya sendiri.
+- **Semua itu jalan di model yang kamu pilih untuk agent-nya**; sebelum 0.8.52 jalannya di default CLI, apa pun
+  yang tertulis di tab Brain. Isi **Lighter model** dan **Stronger model** di sana, dan kerjaan di sebuah tingkat
+  jalan di model itu: helper yang dimulai di `small` atau `high`, dan kerja sampingan yang setelannya sendiri menyebut
+  tingkat itu, misalnya `[memory] pass_model = "small"` untuk proses malam. Kalau dua-duanya kosong, helper dan proses
+  malam biayanya sama dengan giliran agent itu sendiri.
 - **Memory dicari dengan kata kunci.** Pencarian dengan makna butuh model embedding, dan coding CLI gak menyediakannya.
   Tambahkan provider untuk itu (model kecil di mesin kamu sendiri cukup) lalu
   [nyalakan](/id/docs/architecture/memory/): agent-nya tetap di coding CLI masing-masing.

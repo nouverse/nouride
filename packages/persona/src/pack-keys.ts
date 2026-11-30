@@ -27,7 +27,7 @@ const PACK_KEYS: Readonly<Record<string, readonly string[] | "open">> = {
   workspace: ["roots", "skill_roots"],
   // Refused by the parser, naming the install's library — listed so it is refused once rather than also warned about.
   mcp_servers: "open",
-  external: ["cli", "profile", "model", "permissions", "move_at"],
+  external: ["cli", "profile", "model", "small_model", "high_model", "permissions", "move_at"],
   // An agent open to everyone: what strangers may cost it in a day, which the dashboard writes as it opens one.
   open: ["max_daily_tokens", "max_daily_messages_per_person", "closed_reply"],
   look: ["fur", "pattern", "outfit", "outfit_color", "hat", "accessory", "eyes"],

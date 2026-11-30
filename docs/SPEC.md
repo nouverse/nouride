@@ -196,6 +196,7 @@ cli = "claude-code"
 profile = "work"           # its sign-in folder; absent: "default"; or a list: the accounts it moves through (0.8.38)
 permissions = "risky"      # folder | risky | all; absent: folder where agents are their own users, risky elsewhere
 model = "sonnet"           # as the CLI names it; absent: the CLI's default
+small_model = "haiku"      # the CLI's model for work on the small tier, and `high_model` for the high one; absent: `model`
 ```
 
 - **From the outside it is any agent:** its channel, rooms, schedules, missions, status and `ask_agent` are the same.

@@ -16,7 +16,7 @@
  * short call on a rare action, on any model, local ones too.
  */
 
-import { clip, helperModel, modelGuardOf, type AgentTiers, type ApprovalLevel, type InstallTiers, type LLMProvider, oneLine, type TokenUsage } from "@nouride/shared";
+import { clip, helperModel, modelGuardOf, type AgentTiers, type ApprovalLevel, type InstallTiers, type LLMProvider, oneLine, type TokenUsage, tiersOf } from "@nouride/shared";
 
 /** How long the look may take before a person is asked instead. A turn waits for it. */
 const TIMEOUT_MS = 30_000;
@@ -95,7 +95,7 @@ export function secondLookFor(o: {
 }): (input: { goal: string; action: string; turnedOn?: boolean }) => Promise<string | null> {
   return async (input) => {
     const config = o.install();
-    const model = secondLookModel({ tiers: o.agent.llm, modelGuard: o.agent.modelGuard }, { modelGuard: config.security.modelGuard, tiers: config.llm.defaults }, o.level(), input.turnedOn === true);
+    const model = secondLookModel({ tiers: tiersOf(o.agent), modelGuard: o.agent.modelGuard }, { modelGuard: config.security.modelGuard, tiers: config.llm.defaults }, o.level(), input.turnedOn === true);
     if (!model) return null;
     return await createSecondLook({ provider: o.provider(), model, ...(o.onUsage ? { onUsage: o.onUsage } : {}) })(input);
   };

@@ -11,13 +11,13 @@
 import { join, type SqliteDb } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import type { SecretStore } from "@nouride/secrets";
-import type { Gateway, GlobalConfig, LoadedAgent } from "@nouride/shared";
+import type { Gateway, GlobalConfig } from "@nouride/shared";
 import { BoxLoad } from "@/commons/box-load.ts";
 import type { LogStore } from "@/commons/logs.store.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import { RoomWait } from "@/commons/room-wait.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
-import { promptOnce } from "@/modules/external-agents/helper-prompt.ts";
+import { askThroughCli } from "@/modules/external-agents/helper-provider.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
@@ -130,7 +130,7 @@ export function startUpkeep(
   // Embedding new documents waits while the box is busy, as the night's pass does, for at most two hours a run.
   input.knowledgeRoom.wait = () => new RoomWait(load, { what: "embedding the knowledge base", ceilingMs: 2 * 3_600_000, now: Date.now }).wait();
   const clis = input.externalAgents;
-  const cli = clis ? { cli: async (agent: LoadedAgent, text: string) => promptOnce(await clis.connection(agent), text) } : {};
+  const cli = clis ? { cli: askThroughCli(clis) } : {};
   const memoryPass = startMemoryPass({ config, registry: input.registry, providers: stores.providers, usage, turns, memory, db, load, ...cli });
   // Each person's morning line, at the time they set (0.8.0): what happened while they were away.
   const morningTimer = startMorning({

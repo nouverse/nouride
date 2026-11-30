@@ -321,7 +321,10 @@ An agent picks a tier for the work it hands off: `delegate` and `ask_agent` take
 the asking agent's model of that tier; an agent asked with `ask_agent` answers on its own.
 
 A pack can name its own pair in its `[llm]`. Without one it inherits the install's while it runs on the install's
-`provider` (a model id means nothing on another endpoint), and otherwise its tiers are its `model`. The dashboard
+`provider` (a model id means nothing on another endpoint), and otherwise its tiers are its `model`. An agent on a
+[coding CLI](/en/docs/manual/external-agents/) names its pair in `[external]`, as two models of that CLI (0.8.52):
+what another agent asks of it on a tier runs on them, and where the CLI is its only model, so do its helpers and the
+helper keys below. Nothing of `[llm]` or `[llm.defaults]` is ever handed to a coding CLI as a model. The dashboard
 shows an agent's three on its Model tab, and the install's with each helper's on the Models page, behind its
 **Model tiers** button.
 
@@ -500,6 +503,8 @@ move_at = 90                        # with several accounts: move on once this p
                                     # absent: only when a message is refused
 permissions = "risky"               # folder | risky | all; absent: folder where agents are their own users, risky elsewhere
 model = "sonnet"                    # as the CLI names it; absent: the CLI's default
+small_model = "haiku"               # the CLI's model for work on the small tier; absent: `model`
+high_model = "opus"                 # the CLI's model for work on the high tier; absent: `model`
 ```
 
 `folder` is *Free in its folder*, `risky` *Ask when risky* and `all` *Ask for everything*. Where agents are not their

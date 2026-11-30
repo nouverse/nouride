@@ -144,6 +144,27 @@ describe("an external agent from the dashboard", () => {
     expect(await readTextFileIfExists(join(root, "agents", "coder", "config.toml"))).toBe(before);
   });
 
+  test("its lighter and stronger models are `small_model` and `high_model` in its pack; emptied they go; a tier's name is refused with nothing written", async () => {
+    const { registry, setup } = await service();
+    await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "codex" } });
+    expect(await setup.setExternal({ agentId: "coder", settings: { model: "gpt-5", smallModel: "gpt-5-mini", highModel: "gpt-5-pro" }, actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", model: "gpt-5", smallModel: "gpt-5-mini", highModel: "gpt-5-pro" });
+    // By the names the loader reads, in the one table.
+    const written = (await readTextFileIfExists(join(root, "agents", "coder", "config.toml"))) ?? "";
+    expect(written).toContain('small_model = "gpt-5-mini"');
+    expect(written).toContain('high_model = "gpt-5-pro"');
+    expect(written).not.toContain("smallModel");
+
+    // One emptied is taken out, the other and the model left as they were.
+    expect(await setup.setExternal({ agentId: "coder", settings: { smallModel: " " }, actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", model: "gpt-5", highModel: "gpt-5-pro" });
+
+    const before = await readTextFileIfExists(join(root, "agents", "coder", "config.toml"));
+    const refused = await setup.setExternal({ agentId: "coder", settings: { smallModel: "small" }, actor: "t" });
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("names a tier, where a model belongs") });
+    expect(await readTextFileIfExists(join(root, "agents", "coder", "config.toml"))).toBe(before);
+  });
+
   test("its accounts to move through are the one field, written as a list; a list of one is that account's name", async () => {
     const { registry, setup } = await service();
     await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "codex" } });
@@ -231,6 +252,12 @@ describe("an agent that exists, answered by a coding CLI or by its model again (
     expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", profile: "work", permissions: "all", model: "gpt-5" });
     expect(await setup.setAnsweredBy({ agentId: "coder", cli: "claude-code", actor: "t" })).toEqual({ ok: true });
     expect(registry.get("coder")?.config.external).toEqual({ cli: "claude-code", profile: "work", permissions: "all" });
+    // Its lighter and stronger models are models of the one before too: gone with it, and kept on the same one.
+    expect(await setup.setExternal({ agentId: "coder", settings: { model: "opus", smallModel: "haiku", highModel: "opus-max" }, actor: "t" })).toEqual({ ok: true });
+    expect(await setup.setAnsweredBy({ agentId: "coder", cli: "claude-code", profile: "home", actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "claude-code", profile: "home", permissions: "all", model: "opus", smallModel: "haiku", highModel: "opus-max" });
+    expect(await setup.setAnsweredBy({ agentId: "coder", cli: "codex", actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", profile: "home", permissions: "all" });
   });
 
   test("a CLI the install does not know changes nothing; the orchestrator is put on one that asks, never on one that cannot be set to", async () => {

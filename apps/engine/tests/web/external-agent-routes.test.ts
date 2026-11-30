@@ -16,11 +16,11 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 const TOKEN = "control-token-for-tests-0000000000";
 
 /** `wayBack`: the version its CLI's update check offers back, where a new version failed it (0.8.24). */
-function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string } }) {
+function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string }; tiers?: { smallModel?: string; highModel?: string } }) {
   const seen: string[] = [];
   const audits: { action: string; actor?: string; details?: Record<string, unknown> }[] = [];
   const agents: Record<string, LoadedAgent> = {
-    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}) }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
+    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}), ...moved?.tiers }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
     nouva: { config: { id: "nouva" } } as unknown as LoadedAgent,
   };
   const login = { running: true, output: "Open https://x.test", links: ["https://x.test"], exitCode: null };
@@ -97,7 +97,7 @@ describe("an external agent's CLI routes", () => {
   test("show its settings and status, and run its sign-in", async () => {
     const { call, seen } = app();
     // Why it cannot answer, in its CLI's words, and that it cannot, in the page's (0.8.23).
-    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
+    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, smallModel: null, highModel: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
     expect((await call("POST", "/agents/coder/cli/login")).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/answer", { text: "CODE-1" })).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/stop")).status).toBe(200);
@@ -124,6 +124,20 @@ describe("an external agent's CLI routes", () => {
     expect(await noModel({ provider: "", model: "" })).toBe(true);
     // A provider with no model is no model either: nothing could answer.
     expect(await noModel({ provider: "main", model: "" })).toBe(true);
+  });
+
+  test("its lighter and stronger models are shown as its pack has them, and reach the pack's writer by their own names, as text", async () => {
+    const shown = (await (await app(null, { tiers: { smallModel: "gpt-5.5-mini" } }).call("GET", "/agents/coder/cli")).json()) as { smallModel: string | null; highModel: string | null };
+    expect([shown.smallModel, shown.highModel]).toEqual(["gpt-5.5-mini", null]);
+    const { call, seen } = app();
+    expect((await call("POST", "/agents/coder/cli", { small_model: "gpt-5.5-mini", high_model: "" })).status).toBe(200);
+    expect(seen).toEqual(['set coder {"smallModel":"gpt-5.5-mini","highModel":""}']);
+    // One alone leaves the other as it was: nothing of it is sent to the writer.
+    expect((await call("POST", "/agents/coder/cli", { high_model: "gpt-5.5-pro" })).status).toBe(200);
+    expect(seen.at(-1)).toBe('set coder {"highModel":"gpt-5.5-pro"}');
+    const refused = await call("POST", "/agents/coder/cli", { small_model: 5 });
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([400, "small_model must be text"]);
+    expect(seen).toHaveLength(2);
   });
 
   test("its settings reach the pack's writer as text, the preset only as one of the three", async () => {

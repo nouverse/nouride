@@ -3,7 +3,7 @@
  * What ending one clears — here, and on `/new`, `/reset` and a delete — is `conversation-end.ts`.
  */
 
-import { createLogger, type ChatMessage, type LLMProvider, type LoadedAgent, type SessionKey } from "@nouride/shared";
+import { createLogger, type ChatMessage, type LLMProvider, type LoadedAgent, type SessionKey, tiersOf } from "@nouride/shared";
 import { contextWindowInfo, estimateMessagesTokens } from "@nouride/llm";
 import { evaluateRollover } from "@/modules/sessions/rollover.ts";
 import { groupTurns, resolveCompactionLimit } from "@/modules/llm/context.ts";
@@ -90,7 +90,7 @@ export class SessionLifecycle {
     const total = resolveCompactionLimit(agent.config.llm.compactAtTokens, this.deps.config.llm.context.compactAtTokens, model);
     // A conversation's compaction asked for by hand: charged to it, with no turn to hang it on — and written by the
     // model a turn's would be (`llm/summarizer.ts`).
-    const { provider, model: summaryModel } = summarizerFor({ ...this.deps, providers: providersOf(this.deps.providers, agent) }, { agentId, profile: agent.config.llm.provider, sessionId: session.id, tiers: agent.config.llm })(model);
+    const { provider, model: summaryModel } = summarizerFor({ ...this.deps, providers: providersOf(this.deps.providers, agent) }, { agentId, profile: agent.config.llm.provider, sessionId: session.id, tiers: tiersOf(agent.config) })(model);
     const result = await compactHistory(session.messages, {
       provider,
       model: summaryModel,

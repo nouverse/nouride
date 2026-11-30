@@ -5,7 +5,7 @@
  * turn's state — no trigger, no cooldown, no conversation.
  */
 
-import { createLogger, helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection } from "@nouride/shared";
+import { createLogger, helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort, SkillRead } from "@/commons/audit.store.ts";
 import type { BudgetVerdict } from "@/modules/llm/budget.ts";
@@ -91,7 +91,7 @@ export class LibraryReview {
         providerOf(this.deps.providers, agent),
         meter(this.deps.usage, { agentId: agent.config.id, provider: agent.config.llm.provider, purpose: "reflection" }),
       );
-      return { provider, model: helperModel(this.deps.config.model, agent.config.llm, this.deps.llmDefaults ?? { provider: "" }) || agent.config.llm.model, agentId: agent.config.id };
+      return { provider, model: helperModel(this.deps.config.model, tiersOf(agent.config), this.deps.llmDefaults ?? { provider: "" }) || agent.config.llm.model, agentId: agent.config.id };
     } catch (err) {
       log.warn("the weekly review has no provider", { agent_id: agent.config.id, error: String(err) });
       return null;

@@ -35,6 +35,8 @@ const CLI: AgentCli = {
   profile: "work",
   permissions: "risky",
   model: null,
+  smallModel: null,
+  highModel: null,
   models: [],
   effort: null,
   efforts: [],
@@ -550,6 +552,68 @@ describe("an external agent's Brain tab", () => {
       save();
       await eventually(() => posted.length > 1, 2_000, "the second save");
       expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "", effort: "xhigh" } });
+    } finally {
+      unmount();
+    }
+  });
+
+  // An agent on a coding app had one model for everything it started: a helper on a quick lookup ran on the model
+  // picked for the hard work, and nothing on the page could say otherwise.
+  test("a lighter and a stronger model are picked beside the model, saved by their own names; untouched, a save writes neither", async () => {
+    const { posted } = serve("admin", { ...CLI, model: "gpt-5.5-codex", highModel: "gpt-5.5-pro" }, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')];
+      await eventually(() => fields().length === 2, 2_000, "the two fields");
+      const [small, high] = fields() as [HTMLInputElement, HTMLInputElement];
+      // What it has is shown, and an empty one says what it runs on meanwhile.
+      expect(small.value).toBe("");
+      expect(small.placeholder).toBe("Same as the model above");
+      expect(high.value).toBe("gpt-5.5-pro");
+      const said = host.querySelector("[data-cli-tiers]")!.textContent ?? "";
+      expect(said).toContain("Lighter model, for small jobs");
+      expect(said).toContain("Stronger model, for hard jobs");
+      // This agent has a model of Nouride's too, which its own helpers run on: the two are for what others ask of it.
+      expect(said).toContain("Used when another agent asks it for quick, simple work. Its own helpers run on Nouride's own model for it, below. Empty: the model above.");
+      expect(said).toContain("Used when another agent asks it for hard work that has to be right.");
+      const save = () => button(host, "Save")!.click();
+      save();
+      await eventually(() => posted.length > 0, 2_000, "the first save");
+      expect(posted.at(-1)!.body).toEqual({ permissions: "risky", model: "gpt-5.5-codex" });
+      // One picked and one emptied: each goes by its own key, the emptied one as the key removed.
+      type(small, "gpt-5.5-mini");
+      type(high, "");
+      await eventually(() => fields()[0]!.value === "gpt-5.5-mini" && fields()[1]!.value === "", 2_000, "both changed");
+      save();
+      await eventually(() => posted.length > 1, 2_000, "the second save");
+      expect(posted.at(-1)).toEqual({ path: "/api/control/agents/coder/cli", body: { permissions: "risky", model: "gpt-5.5-codex", small_model: "gpt-5.5-mini", high_model: "" } });
+    } finally {
+      unmount();
+    }
+  });
+
+  test("with no model picked, the two say they run on the coding app's own default; a viewer cannot change them", async () => {
+    serve("viewer", CLI, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      const fields = () => [...host.querySelectorAll<HTMLInputElement>('[data-cli-tiers] input[role="combobox"]')];
+      await eventually(() => fields().length === 2, 2_000, "the two fields");
+      expect(fields().map((field) => field.placeholder)).toEqual(["Same as Codex's default", "Same as Codex's default"]);
+      expect(fields().every((field) => field.disabled)).toBe(true);
+    } finally {
+      unmount();
+    }
+  });
+
+  test("where the coding app is the agent's only model, the two say its own helpers use them too", async () => {
+    serve("admin", { ...CLI, noModel: true }, SIGNED_IN);
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => host.querySelector("[data-cli-tiers]") !== null, 2_000, "the two fields");
+      const said = host.querySelector("[data-cli-tiers]")!.textContent ?? "";
+      expect(said).toContain("Used when it hands quick, simple work to a helper, or another agent asks it for some. Empty: Codex's default.");
+      expect(said).toContain("Used when it hands hard work that has to be right to a helper, or another agent asks it for some.");
+      expect(said).not.toContain("Nouride's own model");
     } finally {
       unmount();
     }

@@ -44,6 +44,12 @@ function settingsOf(body: Record<string, unknown>): ExternalSettings | { error: 
     if (typeof body[key] !== "string") return { error: `${key} must be text` };
     settings[key] = body[key];
   }
+  // Its CLI's lighter and stronger models, each a model's name or empty to take it out.
+  for (const [key, setting] of [["small_model", "smallModel"], ["high_model", "highModel"]] as const) {
+    if (body[key] === undefined) continue;
+    if (typeof body[key] !== "string") return { error: `${key} must be text` };
+    settings[setting] = body[key];
+  }
   // `move_at`: the percent of a limit used at which it moves on early; null turns it off.
   if (body.move_at !== undefined) {
     const at = body.move_at;
@@ -195,6 +201,9 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
       // No model of Nouride's to answer while its CLI cannot: the page then does not say that one does.
       ...(agent.config.llm?.provider && agent.config.llm.model ? {} : { noModel: true as const }),
       model: external.model ?? null,
+      // Its lighter and stronger models, for work it hands off on a tier; null where that tier runs on `model`.
+      smallModel: external.smallModel ?? null,
+      highModel: external.highModel ?? null,
       // What its CLI offered when its last session opened, suggested in the model field; none before its first.
       models: ops.models.of(agent.config.id),
       // The agent's one effort, `[llm] effort` or `[llm.defaults] effort`, and what its CLI offered for the model its

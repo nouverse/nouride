@@ -432,6 +432,12 @@ export interface ExternalAgentConfig {
   moveAt?: number;
   /** Passed to the CLI as its model. Absent: the CLI's own default. */
   model?: string;
+  /**
+   * The CLI's models for work started on a tier (`types/tiers.ts`): a lighter one for `small`, a stronger one for
+   * `high`, each a model of this same CLI. Absent: that tier runs on `model`.
+   */
+  smallModel?: string;
+  highModel?: string;
   /** Absent: `folder` where each agent is its own user, `risky` where it is not (Docker, macOS). */
   permissions?: ExternalPermissions;
 }

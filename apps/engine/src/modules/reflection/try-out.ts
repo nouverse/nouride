@@ -3,7 +3,7 @@
  * Out of `index.ts`: it is asked for by a person measuring, never by a turn.
  */
 
-import { helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection } from "@nouride/shared";
+import { helperModel, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import { redact } from "@nouride/secrets";
 import { meter, metered } from "@/modules/llm/metered.ts";
@@ -63,7 +63,7 @@ export async function tryOut(deps: TryDeps, asked: { agentId: string; transcript
     return { error: String(err) };
   }
   const tiers = deps.llmDefaults ?? { provider: "" };
-  const model = asked.model?.trim() || helperModel(deps.config.model, agent.config.llm, tiers) || agent.config.llm.model;
+  const model = asked.model?.trim() || helperModel(deps.config.model, tiersOf(agent.config), tiers) || agent.config.llm.model;
   const triageModel = asked.triageModel?.trim() || model;
   const existing = await readPool(deps.agentsDir, deps.builtinSkillsDir);
   const out: TryOut = { decision: "nothing", why: "", name: "", description: "", bodyChars: 0, before: 0, files: [], refused: null, calls: 0, model, triageModel };

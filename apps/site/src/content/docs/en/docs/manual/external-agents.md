@@ -38,7 +38,7 @@ down this page.
 | What answers | The model you picked, through a provider and its key | The app, on its own model, signed in with your subscription |
 | Nouride's tools: memory, plans, notes, schedules, missions, messages, skills, connectors | Those its switches give it | The same, lent while a turn runs, on Claude Code, Codex and Antigravity; on Cursor CLI and Grok Build where they take them |
 | Files, the shell, the web | Nouride's tools, each call through the agent's approval level | The app's own tools. One of three settings says how much it asks: Free in its folder, Ask when risky, Ask for everything |
-| Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app, on the one model it runs. A smaller model for lighter work is not there yet |
+| Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app where it is the agent's only model, on the model you picked for it, or on a lighter or a stronger one you name beside it |
 | When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
 | What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
 | A mission | Held to its hours, turns and tokens | Held to its hours and tokens |
@@ -305,6 +305,12 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 
 - **Model**: as the CLI names it; the field lists the models the CLI offered once a session has opened. Empty is the
   CLI's default.
+- **Lighter model** and **Stronger model** (0.8.52): two more models of the same CLI, for work on a
+  [tier](/en/docs/reference/config/#three-model-tiers). Another agent that asks this one with `ask_agent` and
+  `tier = "small"` or `"high"` is answered on that model, and where the CLI is the agent's only model, so is a helper
+  it starts with `delegate` on that tier. Empty, that tier runs on **Model**, as everything did before. The agent is
+  told its three in its instruction file once one is named, in the words an agent on a model reads; a conversation
+  already going keeps its session and reads them when its next one opens.
 - **What it may do without asking**: one of three presets, each the CLI's own mode:
 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |
@@ -336,6 +342,8 @@ cli = "claude-code"
 profile = "work"
 permissions = "risky"
 model = "sonnet"
+small_model = "haiku"               # optional: for work on the small tier
+high_model = "opus"                 # optional: for work on the high tier
 ```
 
 ### Its persona, its sign-ins, its skills
@@ -401,7 +409,8 @@ What each of those does for a CLI that it could not do itself:
   `ask_agent` reaches them and a tag does not. Said once a conversation, and again when the room's agents change.
 
 A helper started with `delegate` runs on the agent's own model, or, for an agent on a
-[subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50). `update` and `session_status` stay a Nouride agent's: the
+[subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model
+where the helper was started on that tier and the Brain tab names one (0.8.52). `update` and `session_status` stay a Nouride agent's: the
 first restarts the daemon, and the CLI with it, mid-turn; the second reports the Nouride model's session, none of which
 is the CLI's. `nouride`, Nouride's own command line, is lent
 to one CLI agent alone: the orchestrator (0.8.50), so what you ask your orchestrator to do to the install it can do
@@ -473,8 +482,11 @@ the one the agent's coding CLI runs, the one you picked for it.
   CLI's answered no.
 - **A helper started with `delegate`** runs through the same CLI as a turn of its own, in a session beside the chat's,
   with the tools Nouride lends a helper and the same approvals.
-- **All of that runs on the one model the CLI runs.** An agent on a model can keep a smaller one for lighter work; an
-  agent on a coding CLI cannot yet, so a helper and the nightly pass cost what its own turns cost.
+- **All of that runs on the model you picked for the agent**, where it ran on the CLI's own default before 0.8.52
+  whatever its Brain tab said. Name a **Lighter model** and a **Stronger model** there and work on a tier runs on
+  them: a helper started on `small` or `high`, and a side job whose own setting names the tier, such as
+  `[memory] pass_model = "small"` for the nightly pass. With neither named, a helper and the nightly pass cost what
+  the agent's own turns cost.
 - **Memory is searched by keywords.** Search by meaning needs an embedding model, and a coding CLI serves none. Add a
   provider for one (a small model on your own machine will do) and
   [switch it on](/en/docs/architecture/memory/): the agents stay on their coding CLIs.

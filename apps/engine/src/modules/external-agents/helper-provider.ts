@@ -13,7 +13,7 @@
  */
 
 import { estimateTokens } from "@nouride/llm";
-import type { ChatParams, ChatResponse, LLMProvider, LoadedAgent } from "@nouride/shared";
+import type { ChatParams, ChatResponse, CliTiers, LLMProvider, LoadedAgent } from "@nouride/shared";
 import type { CliConnection } from "./connection.ts";
 import { promptOnce, type HelperAnswer } from "./helper-prompt.ts";
 
@@ -27,11 +27,34 @@ export function helperText(params: Pick<ChatParams, "system" | "messages">): str
   return [system, ...turns].filter((part) => part.trim().length > 0).join("\n\n");
 }
 
+/**
+ * The model of its CLI a helper prompt runs on: the one its job asked for where that is the agent's own lighter or
+ * stronger model of the CLI, else the one the agent runs on, which is what its page says its side work uses.
+ *
+ * Anything else a job carries is not asked of the CLI. A job with no tier falls back to the agent's `[llm]` model: a
+ * name on another endpoint, or what was left of one when the install moved to a subscription alone.
+ */
+export function helperCliModel(external: CliTiers, asked: string | undefined): string | undefined {
+  return asked && (asked === external.smallModel || asked === external.highModel) ? asked : external.model;
+}
+
+/**
+ * One helper prompt to an agent's CLI, on the model its job names (`helperCliModel`). The night's memory pass and the
+ * provider below both ask through this, so neither can leave the model out: the pass ran on the CLI's own default
+ * whatever the agent's page had chosen.
+ */
+export const askThroughCli =
+  (clis: { connection(agent: LoadedAgent): Promise<CliConnection> }) =>
+  async (agent: LoadedAgent, text: string, model?: string): Promise<HelperAnswer> =>
+    promptOnce(await clis.connection(agent), text, helperCliModel(agent.config.external ?? {}, model));
+
 /** `named`: what answered, for the usage's record: the CLI as it is called. */
-export function providerThroughCli(ask: (text: string) => Promise<HelperAnswer>, named: string): LLMProvider {
+export function providerThroughCli(ask: (text: string, model?: string) => Promise<HelperAnswer>, named: string): LLMProvider {
   const chat = async (params: ChatParams): Promise<ChatResponse> => {
     const text = helperText(params);
-    const answer = await ask(text);
+    // The request's model is the one its job resolved for the agent: its CLI's own for a tier (`tiersOf`), or a name
+    // that is not the CLI's at all, which `helperCliModel` leaves unasked.
+    const answer = await ask(text, params.model || undefined);
     const usage = answer.tokens !== null ? { inputTokens: answer.tokens, outputTokens: 0 } : { inputTokens: estimateTokens(text), outputTokens: estimateTokens(answer.text), estimated: true as const };
     return { text: answer.text, toolCalls: [], stopReason: "stop", usage, model: named };
   };
@@ -56,13 +79,14 @@ export function cliProviderOf(
   clis: { connection(agent: LoadedAgent): Promise<CliConnection>; row(id: string): { name: string } | undefined },
   loaded: (agentId: string) => LoadedAgent | undefined,
 ): (agent: Pick<LoadedAgent, "config">) => LLMProvider | undefined {
+  const ask = askThroughCli(clis);
   return (agent) => {
     const cli = agent.config.external?.cli;
     if (!cli) return undefined;
-    return providerThroughCli(async (text) => {
+    return providerThroughCli(async (text, model) => {
       const now = loaded(agent.config.id);
       if (!now?.config.external) throw new Error(`${agent.config.id} is no longer an agent a coding CLI answers`);
-      return promptOnce(await clis.connection(now), text);
+      return ask(now, text, model);
     }, clis.row(cli)?.name ?? cli);
   };
 }

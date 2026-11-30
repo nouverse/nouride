@@ -14,11 +14,12 @@
 
 import { agentCommandsHaveOwnUsers, join, readPlainTextFile, sha256Text, writeFileAsAgent, writeTextFileAtomic } from "@nouride/runtime";
 import { partsNamed } from "@nouride/acp";
-import type { LoadedAgent, PersonaFiles } from "@nouride/shared";
+import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
 import { DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
+import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import type { CliConnection } from "./connection.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
@@ -71,7 +72,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; links: boolean; admin: boolean; runs?: string }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; links: boolean; admin: boolean; runs?: string; tiers?: string[] }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -84,6 +85,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     // The harness's line: every coding CLI reads the web with a tool of its own.
     manual("Fetch that with your own tool"),
     ...(input.runs ? [input.runs] : []),
+    ...(input.tiers ?? []),
     ...(input.admin ? [ORCHESTRATORS_TOOL] : []),
     ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
@@ -97,6 +99,20 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
   }
   lines.push(END);
   return lines.join("\n");
+}
+
+/**
+ * The harness's lines on tiers, for an agent whose page names a lighter or a stronger model of its CLI, in a turn that
+ * holds a tool that takes `tier`. Those tools' schema sends it to lines only an agent on its own model was given, so
+ * nothing told it what a tier is for, nor that it had three. Each named by what its CLI is asked for; a tier with no
+ * model of its own is the one the agent runs on, by its name or as the CLI's own default. Nothing where its three are
+ * one model, as before.
+ */
+function tiersOfCli(agent: LoadedAgent, cliName: string, tools: { delegates: boolean; asks: boolean }): string[] | null {
+  const external = agent.config.external;
+  if (!(external?.smallModel || external?.highModel) || (!tools.delegates && !tools.asks)) return null;
+  const itsOwn = `${cliName}'s own default`;
+  return tiersSaid({ small: cliTierModel(external, "small") ?? itsOwn, default: external.model ?? itsOwn, high: cliTierModel(external, "high") ?? itsOwn }, tools);
 }
 
 /** `current` with its Nouride block replaced by `block`, or the block added at the end; the person's lines unchanged. */
@@ -142,11 +158,19 @@ async function rewrite(agent: LoadedAgent, path: string, change: (current: strin
  * the sessions go by itself (`renew`). The `mission` and `work` lines are there for a chat turn and not for a scheduled
  * job's or an `ask_agent` turn in the same chat: compared, a daily job dropped that chat's session twice a day (Nox's
  * review). What runs the agent is left out too: compared, an update of the CLI would cost every conversation its session.
+ * So are its tiers' lines, which follow the turn's tools as those do: a lighter model picked on its page is no change of
+ * who the agent is, and would have cost every conversation what its CLI holds of it.
  */
-export async function writeInstruction(agent: LoadedAgent, connection: CliConnection, own: string, can: { missions?: boolean; work?: boolean; memory?: boolean; links?: boolean; admin?: boolean } = {}): Promise<string> {
+export async function writeInstruction(
+  agent: LoadedAgent,
+  connection: CliConnection,
+  own: string,
+  can: { missions?: boolean; work?: boolean; memory?: boolean; links?: boolean; admin?: boolean; delegate?: boolean; ask?: boolean } = {},
+): Promise<string> {
   const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, links: can.links === true, admin: can.admin === true };
   const named = partsNamed(await connection.parts);
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.admin) } : {}) });
+  const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.admin) } : {}), ...(tiers ? { tiers } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));

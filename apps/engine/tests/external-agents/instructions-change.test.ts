@@ -215,6 +215,37 @@ describe("what a session let go for other instructions does not cost (0.8.8, Nox
     expect(instructionFile(dir)).not.toContain("Never write a dashboard address yourself");
   });
 
+  // The tools that take `tier` send an agent to lines only one on its own model was given: on a coding CLI nothing said
+  // what a tier is for, nor which models its three are.
+  test("an agent whose pack names a lighter or stronger model of its CLI is told its three tiers, in a turn that holds a tool that takes one", async () => {
+    const dir = workspace();
+    const service = start(dir);
+    const tiered = (external: Record<string, string>) => ({ ...agent(dir), config: { ...agent(dir).config, external: { cli: "fake", ...external } } }) as unknown as LoadedAgent;
+    const tools = (...names: string[]) => ({ toolset: { definitions: names.map((name) => ({ name })), get: () => undefined } });
+    await turn(service, tiered({ smallModel: "haiku" }), "555", "one", undefined, tools("delegate", "ask_agent"));
+    const said = instructionFile(dir);
+    // The harness's own words on what each tier is for, and its models by what the CLI is asked for.
+    expect(said).toContain("Work you hand off with `delegate` and `ask_agent` runs on one of three model tiers, chosen with `tier`: `small` is the cheapest, for quick and simple work");
+    expect(said).toContain("Your tiers here: small is haiku, default is Fake CLI's own default, high is Fake CLI's own default. With `ask_agent` the tier is the other agent's own: its small, default or high model.");
+    // Inside Nouride's block, before the agent's own files.
+    expect(said.indexOf("Your tiers here")).toBeLessThan(said.indexOf("# IDENTITY"));
+
+    await turn(service, tiered({ model: "opus", highModel: "opus-max" }), "555", "two", undefined, tools("ask_agent"));
+    expect(instructionFile(dir)).toContain("Work you hand off with `ask_agent` runs on one of three model tiers");
+    expect(instructionFile(dir)).toContain("Your tiers here: small is opus, default is opus, high is opus-max.");
+
+    // A turn with neither tool (a helper's, a job's), and an agent whose three are one model: nothing, as before.
+    await turn(service, tiered({ model: "opus", highModel: "opus-max" }), "555", "three", undefined, tools("work"));
+    expect(instructionFile(dir)).not.toContain("model tiers");
+    await turn(service, tiered({ model: "opus" }), "555", "four", undefined, tools("delegate", "ask_agent"));
+    expect(instructionFile(dir)).not.toContain("model tiers");
+
+    // And a lighter model picked on its page is no change of who the agent is: the chat's session was kept throughout.
+    const cli = await service.connection(agent(dir));
+    expect(cli.sessionOf("telegram:coder|555")).toBe("s1");
+    expect(cli.stderrTail.filter((line) => line.startsWith("closed:"))).toEqual([]);
+  });
+
   test("what a session said by itself that no turn read is read in it first; it is let go at the turn after", async () => {
     const dir = workspace();
     const service = start(dir, 0, { env: { FAKE_MODE: "background", FAKE_LATER_MS: "300" }, quietMs: 150 });

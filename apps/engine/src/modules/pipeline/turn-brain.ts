@@ -7,7 +7,7 @@
 import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { dirname, join } from "@nouride/runtime";
-import { createLogger, type LoadedAgent } from "@nouride/shared";
+import { createLogger, type LoadedAgent, tiersOf } from "@nouride/shared";
 import type { HearingCheck } from "@/modules/attachments/hearing.ts";
 import type { ContextLine } from "@/modules/llm/executor/context-line.ts";
 import type { TurnBrain } from "@/modules/llm/executor/types.ts";
@@ -46,7 +46,7 @@ export function turnBrain(
     ...(record ? { turnId: record.id } : {}),
   });
   // Who writes a compaction summary, before the answer and after it alike — `[memory]`'s pass model when set.
-  const summarize = summarizerFor({ ...ctx.deps, providers: providersOf(ctx.deps.providers, agent) }, { agentId: agent.config.id, profile: agent.config.llm.provider, sessionId: session.id, tiers: agent.config.llm, held: (pair) => ctx.fallbackHolds.heldFor(agent.config.id, pair), ...(record ? { turnId: record.id } : {}) });
+  const summarize = summarizerFor({ ...ctx.deps, providers: providersOf(ctx.deps.providers, agent) }, { agentId: agent.config.id, profile: agent.config.llm.provider, sessionId: session.id, tiers: tiersOf(agent.config), held: (pair) => ctx.fallbackHolds.heldFor(agent.config.id, pair), ...(record ? { turnId: record.id } : {}) });
   // Three layers, resolved fresh per call: the agent's own posture, then this person's — keyed by the person and not
   // the conversation, because pairing establishes that *they* are trusted and scoping it to a chat meant re-saying it
   // after every `/new` — then the daemon default. A scheduled job's turn here is never `trusted` (`chatTurnLevel`).

@@ -116,6 +116,12 @@ export interface AgentCli {
    */
   noModel?: true;
   model: string | null;
+  /**
+   * Its CLI's lighter and stronger models, which work it hands off as small or hard runs on; null where that work runs
+   * on `model`.
+   */
+  smallModel: string | null;
+  highModel: string | null;
   /** The models its CLI offered when its last session opened, suggested in the model field; none before its first. */
   models: { value: string; name?: string }[];
   /** The agent's `[llm] effort`, else `[llm.defaults] effort`; null where neither is set. */

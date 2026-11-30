@@ -49,6 +49,17 @@ describe("[external]", () => {
     }
   });
 
+  test("`small_model` and `high_model` are the CLI's lighter and stronger models; a tier's name where a model belongs is refused with the field", () => {
+    expect(parse({ cli: "codex", model: "gpt-5.5-codex", small_model: "gpt-5.5-mini", high_model: "gpt-5.5-pro" }).external).toEqual({ cli: "codex", model: "gpt-5.5-codex", smallModel: "gpt-5.5-mini", highModel: "gpt-5.5-pro" });
+    // One alone, and with no `model`: the others stay absent, which is the CLI's own default.
+    expect(parse({ cli: "codex", small_model: "gpt-5.5-mini" }).external).toEqual({ cli: "codex", smallModel: "gpt-5.5-mini" });
+    expect(() => parse({ cli: "codex", small_model: "small" })).toThrow('agents/coder/config.toml [external] small_model = "small" names a tier, where a model belongs: the model of this CLI that tier runs on');
+    expect(() => parse({ cli: "codex", high_model: "default" })).toThrow('[external] high_model = "default" names a tier');
+    expect(() => parse({ cli: "codex", high_model: 5 })).toThrow("[external] high_model must be a non-empty string");
+    // Known keys: neither is warned about as one nothing reads.
+    expect(unknownPackKeys({ external: { cli: "codex", small_model: "a", high_model: "b" } })).toEqual([]);
+  });
+
   test("keeps the agent's model settings: Nouride's own work around the CLI runs on them", () => {
     expect(parseAgentConfig("coder", { external: { cli: "omp" }, llm: { model: "small-one" } } as never, { defaults: DEFAULTS, knownClis: CLIS }).llm.model).toBe("small-one");
   });
