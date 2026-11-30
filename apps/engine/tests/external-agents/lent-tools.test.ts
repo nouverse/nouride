@@ -102,6 +102,13 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
   });
 
+  test("a call it makes by name carries its own arguments to the tool, and the tool's words come back to it", async () => {
+    const { runner, req, ran } = setup();
+    const result = await runner.run({ ...req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof req);
+    expect(result.text).toBe("called=notes kept: papaya/false");
+    expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
+  });
+
   test("a CLI whose handshake names no MCP transport is lent them on its row's word, and without it works with none", async () => {
     // Antigravity's handshake says nothing of MCP, and it takes a server over HTTP all the same. Given none, an agent
     // on it had no tool of Nouride's: asked for an automation, it answered that it had no way to make one.

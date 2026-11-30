@@ -144,7 +144,7 @@ describe("an external agent from the dashboard", () => {
     expect(await readTextFileIfExists(join(root, "agents", "coder", "config.toml"))).toBe(before);
   });
 
-  test("its lighter and stronger models are `small_model` and `high_model` in its pack; emptied they go; a tier's name is refused with nothing written", async () => {
+  test("its lighter and stronger models are `small_model` and `high_model` in its pack; emptied they go; a model named by a tier's word is kept", async () => {
     const { registry, setup } = await service();
     await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "codex" } });
     expect(await setup.setExternal({ agentId: "coder", settings: { model: "gpt-5", smallModel: "gpt-5-mini", highModel: "gpt-5-pro" }, actor: "t" })).toEqual({ ok: true });
@@ -159,10 +159,9 @@ describe("an external agent from the dashboard", () => {
     expect(await setup.setExternal({ agentId: "coder", settings: { smallModel: " " }, actor: "t" })).toEqual({ ok: true });
     expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", model: "gpt-5", highModel: "gpt-5-pro" });
 
-    const before = await readTextFileIfExists(join(root, "agents", "coder", "config.toml"));
-    const refused = await setup.setExternal({ agentId: "coder", settings: { smallModel: "small" }, actor: "t" });
-    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("names a tier, where a model belongs") });
-    expect(await readTextFileIfExists(join(root, "agents", "coder", "config.toml"))).toBe(before);
+    // What its CLI calls a model is what is written, a tier's word too (Claude Code's `default`).
+    expect(await setup.setExternal({ agentId: "coder", settings: { smallModel: "default" }, actor: "t" })).toEqual({ ok: true });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "codex", model: "gpt-5", smallModel: "default", highModel: "gpt-5-pro" });
   });
 
   test("its accounts to move through are the one field, written as a list; a list of one is that account's name", async () => {

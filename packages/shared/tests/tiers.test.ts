@@ -52,6 +52,10 @@ describe("the tiers of an agent a coding CLI answers", () => {
     expect(tiersOf({ llm, external: { smallModel: "gpt-5.5-mini" } })).toEqual({ provider: "", model: "", smallModel: "gpt-5.5-mini" });
     expect(helperModel("small", tiersOf({ llm, external: cli }), install)).toBe("gpt-5.5-mini");
     expect(helperModel("high", tiersOf({ llm, external: { model: "gpt-5.5-codex" } }), install)).toBe("gpt-5.5-codex");
+    // A coding CLI's model may be called by a tier's word (Claude Code's `default`): the tier resolves to that name, once.
+    expect(helperModel("small", tiersOf({ llm, external: { model: "opus", smallModel: "default", highModel: "small" } }), install)).toBe("default");
+    expect(helperModel("high", tiersOf({ llm, external: { model: "opus", smallModel: "default", highModel: "small" } }), install)).toBe("small");
+    expect(cliTierModel({ model: "opus", smallModel: "default" }, "small")).toBe("default");
   });
 
   test("with a provider of its own, or no CLI, its tiers stay its `[llm]`'s: that work runs on Nouride's own loop", () => {
