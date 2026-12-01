@@ -478,6 +478,11 @@ export class MemoryIndexStore {
       .map((row) => [row.episode_id, row.document]);
   }
 
+  /** The conversations that opened a document, by its key: what the graph shows for "Only this" on a document. */
+  episodesOpening(document: string): string[] {
+    return this.db.prepare<{ episode_id: string }>("SELECT episode_id FROM memory_episode_documents WHERE document = ? ORDER BY episode_id").all(document).map((row) => row.episode_id);
+  }
+
   groups(): Map<string, string> {
     return new Map(this.db.prepare<{ chat: string; slug: string }>("SELECT chat, slug FROM memory_groups").all().map((row) => [row.chat, row.slug]));
   }

@@ -162,15 +162,23 @@ export interface MemoryGraph {
   knowledge?: { documents: number; total: number; byMeaning: boolean };
 }
 
+/** What the graph is asked to show: the conversations, the knowledge base's documents alone, or both. */
+export type GraphShow = "conversations" | "documents" | "both";
+
 /** Several of one kind match any of them; different kinds must all match. */
 export interface GraphFilter {
   agents?: string[];
   people?: string[];
+  /** Conversations with any of these tags, and, where documents are shown, documents with any of them. */
   tags?: string[];
   since?: string;
   limit?: number;
-  /** The knowledge base's collections and documents laid over the conversations (0.8.20). */
-  knowledge?: boolean;
+  /** Conversations where it is left out. */
+  show?: GraphShow;
+  /** Where documents are shown: only those of these collections. */
+  collections?: string[];
+  /** "Only this" on a document, as `<collection>/<path>`: it, the documents a link joins it to, and the conversations that opened it. */
+  document?: string;
 }
 
 export interface Facet {
@@ -183,6 +191,8 @@ export interface MemoryFacets {
   agents: Facet[];
   people: (Facet & { label: string })[];
   tags: Facet[];
+  /** The collections kept, each by its name, with how many documents it holds; absent without a knowledge base. */
+  collections?: (Facet & { label: string })[];
 }
 
 export type FactOperation = { op: "add"; section: string; text: string } | { op: "update"; n: number; text: string } | { op: "remove"; n: number };

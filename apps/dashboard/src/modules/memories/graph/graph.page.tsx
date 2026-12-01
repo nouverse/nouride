@@ -3,8 +3,10 @@
  * was with — and to the conversations the nightly pass found related. What the list tabs show one row
  * at a time, this shows as a shape: who comes up together, which subjects keep returning.
  *
- * Documents, a switch away (0.8.20): the knowledge base laid over it, each collection
- * and its documents, the links between them, the people they are about, and documents close in meaning.
+ * Conversations, Documents or Both (`tools.tsx`): the knowledge base by itself, each collection and its documents,
+ * the links between them, the people they are about and documents close in meaning, or laid over the conversations.
+ * Every kind of dot and of line is a switch in the legend (`legend.tsx`), conversations too: switched off, they are
+ * folded into lines (`shown.ts`). What is shown, narrowed and switched off is all in the address (`search.ts`).
  *
  * Kept cheap at both ends. The daemon answers with ids and one-line labels, bounded by the filter and
  * cached until the vault changes (`graph-view.ts` in the engine); a conversation is read whole only
@@ -13,8 +15,8 @@
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Bot, FileText, Filter, Hash, Loader2, Search, User, Waypoints, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ArrowLeft, Loader2, Waypoints } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/commons/lib/api";
 import type { GraphNode, GraphNodeKind, MemoryGraph } from "@nouride/wire";
 import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
@@ -23,24 +25,34 @@ import { EpisodeView } from "../episode-view";
 import { DocumentDialog, type OpenDocument } from "../knowledge/document.dialog";
 import { useNames } from "../names";
 import { GraphCanvas } from "./graph-canvas";
-import { MultiSelect } from "./multi-select";
-import { KIND_LABEL, usePalette } from "./palette";
+import { Legend } from "./legend";
 import { documentAt, keyOf, Panel } from "./panel";
-import { DEFAULT_LIMIT, DEFAULT_RANGE, LIMITS, RANGES, toFilter, type GraphSearch } from "./search";
+import { NODE_KINDS, toFilter, type GraphSearch } from "./search";
+import { shownCounts, shownOf, type LineKind, type Shown } from "./shown";
+import { GraphTools } from "./tools";
 import { Leaving } from "@/commons/components/ui/OverPage";
 
-const KINDS: GraphNodeKind[] = ["episode", "person", "tag", "agent", "collection", "document"];
-/** The knowledge layer's kinds: in the legend while it is on. */
+/** The knowledge layer's kinds: in the legend where documents are shown. */
 const KNOWLEDGE_KINDS: readonly GraphNodeKind[] = ["collection", "document"];
+/** The kinds only the conversations bring: out of the legend where the documents are shown alone. */
+const CONVERSATION_KINDS: readonly GraphNodeKind[] = ["episode", "agent"];
+/** Where what was switched off was kept before it was the address's: read once, then let go. */
 const HIDDEN_KEY = "nouride-memory-graph-hidden";
 
-function readHidden(): Set<GraphNodeKind> {
+/** The kinds switched off as the browser kept them before they were the address's, taken out of it: they are the address's from here. */
+function takeKeptHidden(): GraphNodeKind[] {
   try {
     const saved = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]") as unknown;
-    return new Set(Array.isArray(saved) ? saved.filter((kind): kind is GraphNodeKind => KINDS.includes(kind)) : []);
+    localStorage.removeItem(HIDDEN_KEY);
+    return Array.isArray(saved) ? saved.filter((kind): kind is GraphNodeKind => NODE_KINDS.includes(kind)) : [];
   } catch {
-    return new Set();
+    return [];
   }
+}
+
+/** One more or one fewer in a list of what is switched off, as the address keeps it. */
+function toggled<T>(list: readonly T[] | undefined, one: T): T[] {
+  return list?.includes(one) ? list.filter((other) => other !== one) : [...(list ?? []), one];
 }
 
 export default function MemoryGraphPage({ search, onSearch }: { search: GraphSearch; onSearch: (next: GraphSearch) => void }) {
@@ -59,61 +71,10 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
   const facets = useQuery({ queryKey: ["memory-facets"], queryFn: api.memoryFacets, enabled: operator, staleTime: 5 * 60_000 });
   const nameOf = useNames();
 
-  const [hidden, setHidden] = useState<Set<GraphNodeKind>>(readHidden);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [reading, setReading] = useState<string | null>(null);
   const [opened, setOpened] = useState<OpenDocument | null>(null);
-
-  const toggleKind = (kind: GraphNodeKind) => {
-    const next = new Set(hidden);
-    if (next.has(kind)) next.delete(kind);
-    else next.add(kind);
-    // Conversations are what everything joins; hiding them leaves dots with nothing between.
-    if (next.has("episode")) next.delete("episode");
-    setHidden(next);
-    try {
-      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
-    } catch {
-      // Then it is not remembered.
-    }
-  };
-
-  const data = graph.data;
-  const byId = useMemo(() => new Map((data?.nodes ?? []).map((node) => [node.id, node])), [data]);
-  const counts = useMemo(() => {
-    const out: Record<GraphNodeKind, number> = { episode: 0, person: 0, tag: 0, agent: 0, collection: 0, document: 0 };
-    for (const node of data?.nodes ?? []) out[node.kind] += 1;
-    return out;
-  }, [data]);
-
-  const matches = useMemo(() => {
-    const words = query.trim().toLowerCase();
-    if (words.length < 2 || !data) return new Set<string>();
-    return new Set(data.nodes.filter((node) => !hidden.has(node.kind) && node.label.toLowerCase().includes(words)).map((node) => node.id));
-  }, [data, query, hidden]);
-
-  const choices = useMemo(() => {
-    const agentName = new Map((agents.data?.agents ?? []).map((agent) => [agent.id, agent.name || agent.id]));
-    return {
-      agents: (facets.data?.agents ?? []).map((facet) => ({ ...facet, label: agentName.get(facet.value) ?? facet.value })),
-      people: facets.data?.people ?? [],
-      tags: (facets.data?.tags ?? []).map((facet) => ({ ...facet, label: `#${facet.value}` })),
-    };
-  }, [agents.data, facets.data]);
-
-  // A selection the new data no longer has is let go of.
-  useEffect(() => {
-    if (selected && data && !byId.has(selected)) setSelected(null);
-  }, [byId, data, selected]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !reading && !opened) setSelected(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [reading, opened]);
 
   const set = (patch: Partial<GraphSearch>) => {
     const next = { ...search, ...patch };
@@ -124,15 +85,67 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
     onSearch(next);
   };
 
+  // What a browser kept switched off before it was the address's, brought into the address once.
+  useEffect(() => {
+    const kept = takeKeptHidden();
+    if (kept.length > 0 && !search.hide) set({ hide: kept });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the page opens
+  }, []);
+
+  const data = graph.data;
+  const hidden = useMemo(() => new Set(search.hide ?? []), [search.hide]);
+  const hiddenLines = useMemo(() => new Set<LineKind>(search.lines ?? []), [search.lines]);
+  const shown = useMemo(() => (data ? shownOf(data, hidden, hiddenLines) : null), [data, hidden, hiddenLines]);
+  const byId = useMemo(() => new Map((data?.nodes ?? []).map((node) => [node.id, node])), [data]);
+  const drawn = useMemo(() => new Set((shown?.nodes ?? []).map((node) => node.id)), [shown]);
+  const counts = useMemo(() => {
+    const out: Record<GraphNodeKind, number> = { episode: 0, person: 0, tag: 0, agent: 0, collection: 0, document: 0 };
+    for (const node of data?.nodes ?? []) out[node.kind] += 1;
+    return out;
+  }, [data]);
+
+  const matches = useMemo(() => {
+    const words = query.trim().toLowerCase();
+    if (words.length < 2 || !shown) return new Set<string>();
+    return new Set(shown.nodes.filter((node) => node.label.toLowerCase().includes(words)).map((node) => node.id));
+  }, [shown, query]);
+
+  const choices = useMemo(() => {
+    const agentName = new Map((agents.data?.agents ?? []).map((agent) => [agent.id, agent.name || agent.id]));
+    return {
+      agents: (facets.data?.agents ?? []).map((facet) => ({ ...facet, label: agentName.get(facet.value) ?? facet.value })),
+      people: facets.data?.people ?? [],
+      tags: (facets.data?.tags ?? []).map((facet) => ({ ...facet, label: `#${facet.value}` })),
+      collections: facets.data?.collections ?? [],
+    };
+  }, [agents.data, facets.data]);
+
+  // A selection that is no longer drawn is let go of: gone from the data, or its kind switched off.
+  useEffect(() => {
+    if (selected && shown && !drawn.has(selected)) setSelected(null);
+  }, [drawn, shown, selected]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !reading && !opened) setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reading, opened]);
+
   /** "Only this": that one alone, in place of whatever of its kind was ticked. */
   const narrowTo = (node: GraphNode) => {
     if (node.kind === "person") set({ people: [keyOf(node.id)] });
     if (node.kind === "tag") set({ tags: [keyOf(node.id)] });
     if (node.kind === "agent") set({ agents: [keyOf(node.id)] });
+    if (node.kind === "collection") set({ collections: [keyOf(node.id)], document: undefined });
+    if (node.kind === "document") set({ document: keyOf(node.id) });
   };
 
-  const filtered = Boolean(search.agents?.length || search.people?.length || search.tags?.length || (search.range && search.range !== DEFAULT_RANGE));
-  const shownKinds = search.knowledge ? KINDS : KINDS.filter((kind) => !KNOWLEDGE_KINDS.includes(kind));
+  const show = search.show ?? "conversations";
+  const filtered = Boolean(search.agents?.length || search.people?.length || search.tags?.length || search.collections?.length || search.document || search.range);
+  const legendKinds = NODE_KINDS.filter((kind) => (show === "conversations" ? !KNOWLEDGE_KINDS.includes(kind) : show === "documents" ? !CONVERSATION_KINDS.includes(kind) : true));
+  const nothing = data !== undefined && data.nodes.length === 0;
 
   return (
     <div className="space-y-5">
@@ -142,8 +155,8 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
         </Link>
         <PageHeader
           title="Memory graph"
-          description="Every conversation your agents remember, joined to the people in it, its tags and the agent it was with."
-          actions={data ? <Stats graph={data} fetching={graph.isFetching} /> : null}
+          description="Every conversation your agents remember, joined to the people in it, its tags and the agent it was with, and the documents you keep."
+          actions={shown ? <Stats shown={shown} graph={data!} fetching={graph.isFetching} /> : null}
         />
       </div>
 
@@ -151,59 +164,18 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
 
       {operator ? (
         <>
-          <Toolbar>
-            {/* A row of its own on a phone: beside the filters it was two letters wide ("Find i"). */}
-            <label className="input input-sm bg-base-100 min-w-0 flex-1 rounded-xl max-sm:basis-full sm:max-w-64">
-              <Search size={14} className="opacity-50" />
-              <input
-                type="search"
-                placeholder="Find in the graph"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && matches.size) setSelected([...matches][0]!);
-                }}
-              />
-              {query.trim().length >= 2 ? <span className="text-base-content/65 text-xs tabular-nums">{matches.size}</span> : null}
-            </label>
-
-            <MultiSelect label="Agents" none="All agents" icon={<Bot size={13} className="opacity-50" />} choices={choices.agents} selected={search.agents ?? []} onChange={(agents) => set({ agents })} />
-            <MultiSelect label="People" none="Everyone" icon={<User size={13} className="opacity-50" />} choices={choices.people} selected={search.people ?? []} onChange={(people) => set({ people })} />
-            <MultiSelect label="Tags" none="Any tag" icon={<Hash size={13} className="opacity-50" />} choices={choices.tags} selected={search.tags ?? []} onChange={(tags) => set({ tags })} />
-
-            <Select label="Range" value={search.range ?? DEFAULT_RANGE} onChange={(range) => set({ range: range === DEFAULT_RANGE ? undefined : (range as GraphSearch["range"]) })}>
-              {RANGES.map((range) => (
-                <option key={range.value} value={range.value}>
-                  {range.label}
-                </option>
-              ))}
-            </Select>
-
-            <Select label="Conversations shown" value={String(search.limit ?? DEFAULT_LIMIT)} onChange={(limit) => set({ limit: Number(limit) === DEFAULT_LIMIT ? undefined : Number(limit) })}>
-              {LIMITS.map((limit) => (
-                <option key={limit} value={limit}>
-                  Newest {limit}
-                </option>
-              ))}
-            </Select>
-
-            {/* The knowledge base over the conversations: asked of the daemon, so a switch here rather than in the legend. */}
-            <button
-              type="button"
-              aria-pressed={Boolean(search.knowledge)}
-              title={search.knowledge ? "Hide the documents you keep" : "Show the documents you keep, with the conversations"}
-              className={`btn btn-sm gap-1.5 rounded-xl ${search.knowledge ? "btn-primary btn-soft" : "btn-ghost border border-base-content/10"}`}
-              onClick={() => set({ knowledge: search.knowledge ? undefined : true })}
-            >
-              <FileText size={14} /> Documents
-            </button>
-
-            {filtered ? (
-              <button type="button" className="btn btn-ghost btn-sm gap-1 rounded-xl" onClick={() => onSearch({ ...(search.limit ? { limit: search.limit } : {}), ...(search.knowledge ? { knowledge: true } : {}) })}>
-                <X size={14} /> Clear
-              </button>
-            ) : null}
-          </Toolbar>
+          <GraphTools
+            search={search}
+            set={set}
+            // What is shown, how many, and what is switched off in the legend are not filters: they stay.
+            onClear={() => onSearch({ ...(search.limit ? { limit: search.limit } : {}), ...(search.show ? { show: search.show } : {}), ...(search.hide ? { hide: search.hide } : {}), ...(search.lines ? { lines: search.lines } : {}) })}
+            choices={choices}
+            query={query}
+            onQuery={setQuery}
+            found={matches.size}
+            onFirst={() => setSelected([...matches][0]!)}
+            only={search.document ? (byId.get(`d:${search.document}`)?.label ?? null) : null}
+          />
 
           {graph.error ? <ErrorNote error={graph.error} /> : null}
 
@@ -213,17 +185,18 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
               className="pointer-events-none absolute inset-0 opacity-60"
               style={{ backgroundImage: "radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--color-base-content) 9%, transparent) 1px, transparent 0)", backgroundSize: "22px 22px" }}
             />
-            {data && data.nodes.length > 0 ? (
-              <GraphCanvas graph={data} hidden={hidden} selected={selected} matches={matches} onSelect={setSelected} />
+            {shown && shown.nodes.length > 0 ? <GraphCanvas shown={shown} selected={selected} matches={matches} onSelect={setSelected} /> : null}
+
+            {nothing ? (
+              <div className="absolute inset-0 grid place-items-center p-6">
+                <Nothing show={show} filtered={filtered} />
+              </div>
             ) : null}
 
-            {data && data.nodes.length === 0 ? (
-              <div className="absolute inset-0 grid place-items-center p-6">
-                <EmptyState
-                  pose={filtered ? "searching" : "sleeping"}
-                  title={filtered ? "Nothing matches" : "Nothing remembered yet"}
-                  description={filtered ? "No conversation fits this filter. Clear it to see everything." : "Conversations show here once the nightly pass has filed them."}
-                />
+            {/* Everything the daemon answered is switched off, or left with no line: said, with the way back in the legend. */}
+            {shown && !nothing && shown.nodes.length === 0 ? (
+              <div className="absolute inset-0 grid place-items-center p-6" data-graph-all-off>
+                <EmptyState pose="searching" title="Nothing left to draw" description="Every kind that is here is switched off, or has no line left. Switch one back on in the legend." />
               </div>
             ) : null}
 
@@ -235,12 +208,23 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
               </div>
             ) : null}
 
-            {data && data.nodes.length > 0 ? <Legend kinds={shownKinds} counts={counts} hidden={hidden} onToggle={toggleKind} /> : null}
+            {shown && !nothing ? (
+              <Legend
+                kinds={legendKinds}
+                counts={counts}
+                hidden={hidden}
+                onToggle={(kind) => set({ hide: toggled(search.hide, kind) })}
+                lines={shown.lines}
+                hiddenLines={hiddenLines}
+                onToggleLine={(kind) => set({ lines: toggled(search.lines, kind) })}
+              />
+            ) : null}
 
-            {selected && byId.get(selected) && data ? (
+            {selected && drawn.has(selected) && byId.get(selected) && shown ? (
               <Panel
                 node={byId.get(selected)!}
-                graph={data}
+                graph={data!}
+                shown={shown}
                 byId={byId}
                 tags={facets.data?.tags ?? []}
                 onSelect={setSelected}
@@ -252,8 +236,11 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
             ) : null}
           </section>
 
-          <p className="text-base-content/65 text-xs">
-            Drag to move, scroll to zoom, click a dot for what it links to. A tag only one shown conversation has is left out.
+          <p className="text-base-content/65 text-xs" data-graph-note>
+            Drag to move, scroll to zoom, click a dot for what it links to.
+            {show !== "documents" ? " A tag only one shown conversation has is left out." : ""}
+            {shown && shown.unlinked > 0 ? ` ${shown.unlinked.toLocaleString()} ${shown.unlinked === 1 ? "dot has" : "dots have"} no line left with what is switched off, and ${shown.unlinked === 1 ? "is" : "are"} not drawn.` : ""}
+            {hidden.has("episode") && show !== "documents" ? " With conversations off, a person, a tag and an agent are joined where they share one: the thicker the line, the more they share." : ""}
             {data?.knowledge ? <KnowledgeNote graph={data} /> : null}
           </p>
         </>
@@ -263,6 +250,13 @@ export default function MemoryGraphPage({ search, onSearch }: { search: GraphSea
       <Leaving value={opened}>{(at) => <DocumentDialog at={at} onOpen={setOpened} onClose={() => setOpened(null)} />}</Leaving>
     </div>
   );
+}
+
+/** Why the daemon answered with nothing, in the words of what was asked of it. */
+function Nothing({ show, filtered }: { show: "conversations" | "documents" | "both"; filtered: boolean }) {
+  if (filtered) return <EmptyState pose="searching" title="Nothing matches" description={show === "documents" ? "No document fits this filter. Clear it to see them all." : "No conversation fits this filter. Clear it to see everything."} />;
+  if (show === "documents") return <EmptyState pose="sleeping" title="No documents yet" description="The documents you keep for your agents show here, each in its collection. Add one under Knowledge." />;
+  return <EmptyState pose="sleeping" title="Nothing remembered yet" description="Conversations show here once the nightly pass has filed them." />;
 }
 
 /** What the documents shown are, and what their dashed lines need. */
@@ -278,60 +272,18 @@ function KnowledgeNote({ graph }: { graph: MemoryGraph }) {
   );
 }
 
-function Stats({ graph, fetching }: { graph: MemoryGraph; fetching: boolean }) {
+/** The strip beside the title: what is drawn now, not what the daemon answered. A kind switched off is not counted. */
+function Stats({ shown, graph, fetching }: { shown: Shown; graph: MemoryGraph; fetching: boolean }) {
+  const counted = shownCounts(shown);
+  const parts = [
+    ...(counted.conversations > 0 || !graph.knowledge ? [`${counted.conversations.toLocaleString()}${graph.total > graph.episodes && counted.conversations === graph.episodes ? ` of ${graph.total.toLocaleString()}` : ""} conversations`] : []),
+    ...(graph.knowledge ? [`${counted.documents.toLocaleString()} documents`] : []),
+    `${counted.links.toLocaleString()} links`,
+  ];
   return (
-    <div className="border-base-content/[0.08] bg-base-100 flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs shadow-xs">
+    <div className="border-base-content/[0.08] bg-base-100 flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs shadow-xs" data-graph-stats>
       {fetching ? <Loader2 size={13} className="text-primary animate-spin" /> : <Waypoints size={13} className="text-primary" />}
-      <span className="tabular-nums">
-        <b className="font-semibold">{graph.episodes.toLocaleString()}</b>
-        <span className="text-base-content/65">
-          {graph.total > graph.episodes ? ` of ${graph.total.toLocaleString()}` : ""} conversations
-          {graph.knowledge ? ` · ${graph.knowledge.documents.toLocaleString()} documents` : ""} · {graph.links.length.toLocaleString()} links
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function Toolbar({ children }: { children: ReactNode }) {
-  return (
-    <div className="border-base-content/[0.08] bg-base-100 flex flex-wrap items-center gap-2 rounded-2xl border p-2 shadow-xs">
-      <Filter size={14} className="text-base-content/40 ml-1.5 hidden sm:block" />
-      {children}
-    </div>
-  );
-}
-
-function Select({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
-  return (
-    <select aria-label={label} title={label} className="select select-sm bg-base-100 w-auto max-w-44 rounded-xl" value={value} onChange={(event) => onChange(event.target.value)}>
-      {children}
-    </select>
-  );
-}
-
-function Legend({ kinds, counts, hidden, onToggle }: { kinds: readonly GraphNodeKind[]; counts: Record<GraphNodeKind, number>; hidden: ReadonlySet<GraphNodeKind>; onToggle: (kind: GraphNodeKind) => void }) {
-  const palette = usePalette();
-  return (
-    <div className="border-base-content/[0.08] bg-base-100/85 absolute top-3 left-3 flex flex-wrap gap-1 rounded-xl border p-1 shadow-sm backdrop-blur">
-      {kinds.map((kind) => {
-        const off = hidden.has(kind);
-        return (
-          <button
-            key={kind}
-            type="button"
-            disabled={kind === "episode"}
-            aria-pressed={!off}
-            title={kind === "episode" ? "Conversations are always shown" : off ? `Show ${KIND_LABEL[kind].toLowerCase()}` : `Hide ${KIND_LABEL[kind].toLowerCase()}`}
-            onClick={() => onToggle(kind)}
-            className={`flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-all enabled:hover:bg-base-200 ${off ? "opacity-40" : ""} disabled:cursor-default`}
-          >
-            <span className="size-2.5 rounded-full" style={{ background: off ? "transparent" : palette.kinds[kind], boxShadow: `0 0 0 1.5px ${palette.kinds[kind]}` }} />
-            {KIND_LABEL[kind]}
-            <span className="text-base-content/65 tabular-nums">{counts[kind]}</span>
-          </button>
-        );
-      })}
+      <span className="tabular-nums">{parts.join(" · ")}</span>
     </div>
   );
 }

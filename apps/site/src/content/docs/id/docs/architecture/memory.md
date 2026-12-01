@@ -327,10 +327,11 @@ Graph ini dibuat supaya cepat terbuka bahkan di Pi, dan itu membentuk apa yang k
   apa pun, dan di vault sungguhan tiga dari empat tag seperti itu.
 - **Dibangun sekali tiap memori berubah**, praktisnya sekali semalam setelah pass, seberapa sering
   pun dibuka.
-- **Percakapan, dan dokumen kalau diminta.** Tombol **Documents** menampilkan knowledge base di atasnya: tiap
-  koleksi dan dokumennya, link di antara dokumen, orang yang menjadi topik sebuah koleksi, dokumen yang maknanya
-  dekat, garis dari tiap percakapan ke dokumen yang dibukanya, dan dari tiap dokumen ke tag dari frontmatter-nya,
-  satu titik dengan tag percakapan yang bernama sama. Fakta ada di profil, di tab People.
+- **Conversations, Documents, atau Both.** Pilihan di awal baris menentukan apa yang tampil. **Documents** adalah
+  knowledge base saja: tiap koleksi dan dokumennya, link di antara dokumen, orang yang menjadi topik sebuah koleksi,
+  dokumen yang maknanya dekat, dan tag tiap dokumen dari frontmatter-nya. Gak ada percakapan yang dibaca untuk itu.
+  **Both** menaruhnya di atas percakapan, dengan garis dari tiap percakapan ke dokumen yang dibukanya, dan tag yang
+  dimiliki keduanya jadi satu titik. Fakta ada di profil, di tab People.
 
 Cara membacanya: tag yang dikelilingi banyak titik adalah topik yang terus muncul; rantai pendek
 percakapan yang tersambung langsung adalah satu urusan selama beberapa hari; orang atau agent dengan
@@ -339,13 +340,28 @@ awan titik di sekitarnya adalah semua yang pernah melibatkan mereka.
 Cara memakainya:
 
 - **Filter** berdasarkan agent, orang, tag, dan rentang waktu. Beberapa pilihan dari satu jenis
-  cocok dengan salah satunya; jenis yang berbeda harus cocok semua: "Nouva atau Ren, dan `#homelab`".
-- Legend menampilkan atau menyembunyikan satu jenis titik; kotak pencarian menyorot titik yang
-  labelnya cocok.
+  cocok dengan salah satunya; jenis yang berbeda harus cocok semua: "Nouva atau Ren, dan `#homelab`". Kalau dokumen
+  tampil, **Collections** menyaringnya ke koleksi yang dicentang, dan tag yang dicentang menyaring dokumen ke yang
+  membawanya, sama seperti percakapan. Kalau hanya dokumen, filter yang gak dimiliki dokumen (agent, orang, rentang
+  waktu) disimpan dulu.
+- **Legend mematikan satu jenis titik**, percakapan juga. Dengan percakapan dimatikan, mereka dilipat jadi garis:
+  orang, tag, dan agent yang berbagi satu percakapan disambung langsung, dan garisnya makin tebal makin banyak
+  percakapan yang mereka bagi. Itu tampilan untuk "siapa membicarakan apa".
+- **Lines**, di legend, menampilkan jenis garis yang ada, masing-masing bisa dimatikan: dengan agent-nya, ikut
+  serta, dibicarakan, ber-tag, related, membuka dokumen, dan garis milik dokumen sendiri. Matikan garis tag kalau
+  cuma itu yang kelihatan.
+- Titik yang gak punya garis lagi setelah sesuatu dimatikan gak digambar, dan baris di bawah graph bilang berapa.
+- Strip di sebelah judul menghitung yang digambar, bukan yang diambil.
+- **Alamat halaman menyimpan seluruh tampilan**: apa yang tampil, semua filter, dan apa yang dimatikan. Salin untuk
+  menyimpan sebuah tampilan atau mengirimnya.
+- Kotak pencarian menyorot titik yang labelnya cocok.
 - **Klik satu titik**, sambungannya menyala dan sebuah panel terbuka. Di percakapan, **Read
   conversation** membukanya (ringkasan, tag, orang, dan transkrip selama masih disimpan), dengan
   daftar percakapan terkaitnya di bawah. Di orang, tag, atau agent, panel menampilkan percakapan
-  yang memuatnya, dan **Only this** menyaring graph ke percakapan itu saja.
+  yang memuatnya, dan **Only this** menyaring graph ke percakapan itu saja. Di koleksi, **Only this** menampilkan
+  koleksi itu saja. Di dokumen, yang tampil adalah dokumen itu dengan dokumen yang disambungkan sebuah link
+  kepadanya, dan dari percakapan hanya yang membukanya; barisnya lalu menyebut dokumennya, dengan tanda silang
+  untuk menampilkan semuanya lagi.
 - **Tag bisa digabung** dari panelnya lewat **Merge into…**: penggabungan yang sama dengan **Tidy
   tags**: vault di-backup dulu, nama lama disimpan sebagai alias supaya malam berikutnya ikut
   dilipat, dan baris tidy di halaman Knowledge & Memory bisa membatalkannya.

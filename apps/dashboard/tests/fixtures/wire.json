@@ -2446,7 +2446,7 @@
     "episodes": 4,
     "total": 4
   },
-  "/memory/graph?knowledge=1": {
+  "/memory/graph?show=both": {
     "nodes": [
       {
         "id": "e:2026-09-25-2210-nouva",
@@ -2667,6 +2667,122 @@
       "byMeaning": true
     }
   },
+  "/memory/graph?show=documents": {
+    "nodes": [
+      {
+        "id": "c:house",
+        "kind": "collection",
+        "label": "House",
+        "degree": 2
+      },
+      {
+        "id": "d:house/router.md",
+        "kind": "document",
+        "label": "Router",
+        "degree": 4
+      },
+      {
+        "id": "d:house/wifi.md",
+        "kind": "document",
+        "label": "Wifi",
+        "degree": 4
+      },
+      {
+        "id": "c:family",
+        "kind": "collection",
+        "label": "Family",
+        "degree": 1
+      },
+      {
+        "id": "d:family/recipes.md",
+        "kind": "document",
+        "label": "Recipes",
+        "degree": 4
+      },
+      {
+        "id": "c:health",
+        "kind": "collection",
+        "label": "Kak Sam's check-ups",
+        "degree": 1
+      },
+      {
+        "id": "d:health/lab-2026-10.md",
+        "kind": "document",
+        "label": "Lab results, October",
+        "degree": 5
+      },
+      {
+        "id": "p:sam",
+        "kind": "person",
+        "label": "Kak Sam",
+        "degree": 1
+      }
+    ],
+    "links": [
+      {
+        "source": "c:house",
+        "target": "d:house/router.md",
+        "kind": "collection"
+      },
+      {
+        "source": "c:house",
+        "target": "d:house/wifi.md",
+        "kind": "collection"
+      },
+      {
+        "source": "c:family",
+        "target": "d:family/recipes.md",
+        "kind": "collection"
+      },
+      {
+        "source": "c:health",
+        "target": "d:health/lab-2026-10.md",
+        "kind": "collection"
+      },
+      {
+        "source": "p:sam",
+        "target": "d:health/lab-2026-10.md",
+        "kind": "about"
+      },
+      {
+        "source": "d:house/router.md",
+        "target": "d:house/wifi.md",
+        "kind": "link"
+      },
+      {
+        "source": "d:family/recipes.md",
+        "target": "d:health/lab-2026-10.md",
+        "kind": "similar"
+      },
+      {
+        "source": "d:family/recipes.md",
+        "target": "d:house/router.md",
+        "kind": "similar"
+      },
+      {
+        "source": "d:family/recipes.md",
+        "target": "d:house/wifi.md",
+        "kind": "similar"
+      },
+      {
+        "source": "d:health/lab-2026-10.md",
+        "target": "d:house/router.md",
+        "kind": "similar"
+      },
+      {
+        "source": "d:health/lab-2026-10.md",
+        "target": "d:house/wifi.md",
+        "kind": "similar"
+      }
+    ],
+    "episodes": 0,
+    "total": 0,
+    "knowledge": {
+      "documents": 4,
+      "total": 4,
+      "byMeaning": true
+    }
+  },
   "/memory/facets": {
     "agents": [
       {
@@ -2698,6 +2814,23 @@
       {
         "value": "travel",
         "count": 1
+      }
+    ],
+    "collections": [
+      {
+        "value": "family",
+        "label": "Family",
+        "count": 1
+      },
+      {
+        "value": "health",
+        "label": "Kak Sam's check-ups",
+        "count": 1
+      },
+      {
+        "value": "house",
+        "label": "House",
+        "count": 3
       }
     ]
   },

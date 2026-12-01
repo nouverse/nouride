@@ -374,7 +374,7 @@ function install(): void {
     }
 
     const bare = pathname === "/api/health" ? "/health" : pathname.replace(/^\/api\/control/, "");
-    // A fixture asked with a query (`/memory/graph?knowledge=1`) answers a request whose query holds those values; the
+    // A fixture asked with a query (`/memory/graph?show=both`) answers a request whose query holds those values; the
     // bare path answers the rest. A name given more than once (`on=a&on=b`) is held to all its values, in any order and
     // none more: the first alone let a request through that sent another connection beside the one asked for.
     const query = new URL(url, "http://localhost").searchParams;

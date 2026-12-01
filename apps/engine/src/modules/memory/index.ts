@@ -31,7 +31,7 @@ import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import type { PassDeps } from "./pass.ts";
 import { pruneTagStubs } from "./graph.ts";
-import { withKnowledge, type GraphFilter, type MemoryGraph } from "./graph-view.ts";
+import { graphShown, withCollections, type GraphAsked, type GraphFilter, type MemoryFacets, type MemoryGraph } from "./graph-view.ts";
 import { createTagTools } from "./memory-tags.ts";
 import { archiveSize } from "./maintain.ts";
 import { identityOf, personOf } from "./people.ts";
@@ -474,14 +474,11 @@ export function createMemory(deps: MemoryDeps) {
     // ─── the operator ───
 
     ...management,
-    /** The dashboard's graph (`graph-view.ts`), with the knowledge base's layer over it when it is asked for (0.8.20). */
-    graph(filter: GraphFilter, limit: number, options: { knowledge?: boolean } = {}): MemoryGraph {
-      const graph = management.graph(filter, limit);
-      const layer = options.knowledge ? knowledge.surface.layer(limit, config.people) : null;
-      if (!layer) return graph;
-      const shown = graph.nodes.filter((node) => node.kind === "episode").map((node) => node.id.slice("e:".length));
-      return withKnowledge(graph, layer, deps.index.documentsOpened(shown));
-    },
+    /** The dashboard's graph as it is asked for (`graphShown`): the conversations, the documents alone, or both. */
+    graph: (filter: GraphFilter, limit: number, asked: GraphAsked = {}): MemoryGraph =>
+      graphShown({ conversations: management.graph, layer: (only) => knowledge.surface.layer(limit, config.people, only), opening: (document) => deps.index.episodesOpening(document), opened: (ids) => deps.index.documentsOpened(ids) }, filter, limit, asked),
+    /** What the graph can be filtered by: the conversations' agents, people and tags, and the collections kept. */
+    graphFacets: (): MemoryFacets => withCollections(management.graphFacets(), deps.knowledge ? knowledge.surface.collections() : null),
     // The word index is cleared whole and rebuilt from the vault; the documents are not in it, so their words go back after.
     reindex: () =>
       exclusive("a reindex", async () => {

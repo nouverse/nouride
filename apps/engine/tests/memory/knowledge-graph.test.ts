@@ -191,12 +191,12 @@ describe("the layer from the knowledge folder, and over HTTP", () => {
       return read.call(this);
     };
     try {
-      h.memory.graph({}, 300, { knowledge: true });
-      h.memory.graph({}, 300, { knowledge: true });
+      h.memory.graph({}, 300, { show: "both" });
+      h.memory.graph({}, 300, { show: "both" });
       expect(reads).toBe(1);
       put("homelab/wifi.md", "# Wifi\nSee [[Proxmox runbook]].\n");
       await h.memory.knowledge.sync();
-      expect(h.memory.graph({}, 300, { knowledge: true }).links.filter((link) => link.kind === "link")).toHaveLength(2);
+      expect(h.memory.graph({}, 300, { show: "both" }).links.filter((link) => link.kind === "link")).toHaveLength(2);
       expect(reads).toBe(2);
     } finally {
       KnowledgeStore.prototype.linkingTexts = read;

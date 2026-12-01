@@ -9,10 +9,12 @@
 import { GraphView, type GraphLinkInput, type GraphNodeInput } from "@nouride/ui-graph";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
-import type { GraphLink, GraphNode, GraphNodeKind, MemoryGraph } from "@nouride/wire";
+import type { GraphNode, GraphNodeKind } from "@nouride/wire";
 import { usePalette, type Palette } from "./palette";
+import { sharedWidth, type LineKind, type Shown, type ShownLink } from "./shown";
 
-const LINK_DISTANCE: Record<GraphLink["kind"], number> = { related: 26, tag: 46, participant: 64, mention: 72, agent: 86, link: 30, similar: 34, collection: 52, about: 70, opened: 58 };
+const LINK_DISTANCE: Record<LineKind, number> = { related: 26, tag: 46, participant: 64, mention: 72, agent: 86, link: 30, similar: 34, collection: 52, about: 70, opened: 58, shared: 78 };
+
 /** The side panel's width plus its margin (`sm:w-80` and `right-3`), in pixels. */
 const PANEL_WIDTH = 344;
 /** Where the panel moves to the bottom (`sm:`), and how much of the canvas it then covers. */
@@ -28,9 +30,8 @@ function radius(node: GraphNode): number {
   return Math.min(20, 3.6 + Math.sqrt(node.degree) * 1.15);
 }
 
-function toNodes(graph: MemoryGraph, hidden: ReadonlySet<GraphNodeKind>, palette: Palette): GraphNodeInput[] {
-  return graph.nodes
-    .filter((node) => !hidden.has(node.kind))
+function toNodes(shown: Shown, palette: Palette): GraphNodeInput[] {
+  return shown.nodes
     .map((node) => ({
       id: node.id,
       label: node.kind === "tag" ? `#${node.label}` : node.label,
@@ -41,27 +42,29 @@ function toNodes(graph: MemoryGraph, hidden: ReadonlySet<GraphNodeKind>, palette
     }));
 }
 
-function toLinks(graph: MemoryGraph, palette: Palette): GraphLinkInput[] {
-  return graph.links.map((link) => ({
+function toLinks(links: readonly ShownLink[], palette: Palette): GraphLinkInput[] {
+  return links.map((link) => ({
     source: link.source,
     target: link.target,
-    distance: LINK_DISTANCE[link.kind],
+    // The more two share, the nearer they sit.
+    distance: link.kind === "shared" ? Math.max(34, LINK_DISTANCE.shared - Math.log2(Math.max(1, link.weight ?? 1)) * 10) : LINK_DISTANCE[link.kind],
     // Talked about, and close in meaning: a looser tie than taking part or a link, so dashed.
     ...(link.kind === "mention" || link.kind === "similar" ? { dashed: true } : {}),
     ...(link.kind === "related" ? { color: palette.related, litColor: palette.kinds.episode, width: 0.8 } : {}),
+    ...(link.kind === "shared" ? { width: sharedWidth(link.weight ?? 1) } : {}),
   }));
 }
 
 export interface GraphCanvasProps {
-  graph: MemoryGraph;
-  hidden: ReadonlySet<GraphNodeKind>;
+  /** What is drawn: the daemon's answer less what is switched off (`shown.ts`). */
+  shown: Shown;
   selected: string | null;
   /** Labels matching the search box; empty lights nothing. */
   matches: ReadonlySet<string>;
   onSelect: (id: string | null) => void;
 }
 
-export function GraphCanvas({ graph, hidden, selected, matches, onSelect }: GraphCanvasProps) {
+export function GraphCanvas({ shown, selected, matches, onSelect }: GraphCanvasProps) {
   const box = useRef<HTMLDivElement>(null);
   const view = useRef<GraphView | null>(null);
   const palette = usePalette();
@@ -85,7 +88,7 @@ export function GraphCanvas({ graph, hidden, selected, matches, onSelect }: Grap
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one engine for the page's life; what changes is fed below
   }, []);
 
-  useEffect(() => view.current?.setData(toNodes(graph, hidden, palette), toLinks(graph, palette)), [graph, hidden, palette]);
+  useEffect(() => view.current?.setData(toNodes(shown, palette), toLinks(shown.links, palette)), [shown, palette]);
   useEffect(() => {
     view.current?.setTheme(theme);
     // A canvas does not redraw when a font arrives, so labels drawn before the page's face loaded are drawn again.

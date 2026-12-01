@@ -6,7 +6,7 @@
 
 import type { Person } from "@nouride/shared";
 import type { Audience } from "../access.ts";
-import { buildKnowledgeLayer, type KnowledgeLayer } from "../graph-view.ts";
+import { buildKnowledgeLayer, type DocumentsShown, type KnowledgeLayer } from "../graph-view.ts";
 import type { CatchUpReport, Semantic } from "../semantic.ts";
 import { fuse, rankByMeaning, rankingModel, rankingVectors } from "../semantic.ts";
 import { ftsQuery } from "../terms.ts";
@@ -234,7 +234,7 @@ export function createKnowledge(input: {
      * between them, whom they are about, and each one's nearest by meaning while search by meaning is on. Null without a
      * knowledge base.
      */
-    layer(limit: number, people: readonly Person[]): KnowledgeLayer | null {
+    layer(limit: number, people: readonly Person[], only: DocumentsShown = {}): KnowledgeLayer | null {
       const knowledge = deps.knowledge;
       if (!knowledge) return null;
       const collections = readCollections(knowledge.root).filter((collection) => !collection.settings.archived);
@@ -246,6 +246,7 @@ export function createKnowledge(input: {
         model && semantic ? [model, semantic.vectors.count(model)] : null,
         people.map((person) => [person.key, person.name]),
         limit,
+        only,
       ]);
       if (layered?.key === key) return layered.layer;
       const ids = collections.map((collection) => collection.id);
@@ -267,6 +268,7 @@ export function createKnowledge(input: {
         },
         limit,
         people,
+        only,
       );
       layered = { key, layer };
       return layer;

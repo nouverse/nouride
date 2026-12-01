@@ -309,10 +309,11 @@ It is built to open quickly on a Pi, and that shapes what you see:
   vault three tags in four are like that.
 - **Built once per change to memory**, in practice once a night after the pass, however often it is
   opened.
-- **Conversations, and documents when asked.** The **Documents** switch lays the knowledge base over them: each
-  collection and its documents, the links between them, the people a collection is about, documents close in
-  meaning, a line from each conversation to the documents it opened, and from each document to the tags its
-  frontmatter gives it, one dot with the conversations' tag of the same name. Facts live in profiles, on the People tab.
+- **Conversations, Documents, or Both.** The switch at the start of the row says what is shown. **Documents** is the
+  knowledge base by itself: each collection and its documents, the links between them, the people a collection is
+  about, documents close in meaning, and each document's tags from its frontmatter. No conversation is read for it.
+  **Both** lays that over the conversations, with a line from each conversation to the documents it opened, and a
+  tag both have as one dot. Facts live in profiles, on the People tab.
 
 How to read it: a tag with many dots around it is a subject that keeps coming back; a short chain of
 conversations joined directly is one matter over several days; a person or an agent with a cloud
@@ -321,12 +322,26 @@ around it is everything they were part of.
 How to use it:
 
 - **Filter** by agent, person, tag and time range. Several of one kind match any of them; different
-  kinds must all match: "Nouva or Ren, and `#homelab`".
-- The legend shows or hides a kind; the search box lights up the dots whose label matches.
+  kinds must all match: "Nouva or Ren, and `#homelab`". Where documents are shown, **Collections** narrows them to
+  the collections ticked, and a tag ticked narrows the documents to the ones that carry it, as it does the
+  conversations. With the documents alone, the filters a document has nothing of (agent, person, range) are put away.
+- **The legend switches a kind of dot off**, conversations too. With conversations off, they are folded into lines:
+  a person, a tag and an agent that share a conversation are joined directly, and the line is thicker the more
+  conversations they share. That is the view for "who talks about what".
+- **Lines**, in the legend, lists the kinds of line there are to draw, each a switch: with its agent, took part,
+  talked about, tagged, related, opened a document, and the documents' own. Switch the tag lines off when they are
+  all you can see.
+- A dot left with no line once something is switched off is not drawn, and the line under the graph says how many.
+- The strip beside the title counts what is drawn, not what was fetched.
+- **The address holds the whole view**: what is shown, every filter, and what is switched off. Copy it to keep a
+  view or send it.
+- The search box lights up the dots whose label matches.
 - **Click a dot** and its links light up while a panel opens. On a conversation, **Read conversation**
   opens it (summary, tags, people, and the transcript while it is kept) with its related ones listed
   below. On a person, tag or agent, the panel lists the conversations it is in, and **Only this**
-  filters the graph down to them.
+  filters the graph down to them. On a collection, **Only this** shows that collection alone. On a document, it
+  shows the document with the documents a link joins it to, and of the conversations only those that opened it;
+  the row then says which document, with a cross to show them all again.
 - **A tag can be merged** from its panel with **Merge into…**: the same merge as **Tidy tags**. The
   vault is backed up first, the old name is kept as an alias so the next night folds it, and the Memory
   page's tidy line can undo it.

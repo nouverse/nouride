@@ -37,8 +37,8 @@ export const memoryApi = {
     ),
   memoryGraph: (filter: GraphFilter) => {
     // Repeated, not joined: `?agent=nouva&agent=nix`, so no value needs a separator it cannot contain.
-    const params = new URLSearchParams(q({ since: filter.since, limit: filter.limit ? String(filter.limit) : undefined, knowledge: filter.knowledge ? "1" : undefined }));
-    for (const [name, values] of [["agent", filter.agents], ["person", filter.people], ["tag", filter.tags]] as const) {
+    const params = new URLSearchParams(q({ since: filter.since, limit: filter.limit ? String(filter.limit) : undefined, show: filter.show, document: filter.document }));
+    for (const [name, values] of [["agent", filter.agents], ["person", filter.people], ["tag", filter.tags], ["collection", filter.collections]] as const) {
       for (const value of values ?? []) params.append(name, value);
     }
     return request<MemoryGraph>(`${control}/memory/graph?${params.toString()}`);

@@ -10,6 +10,7 @@ import type { Facet, GraphNode, GraphNodeKind, MemoryGraph } from "@nouride/wire
 import { stars } from "../episode-view";
 import { MergeTag } from "./merge-tag";
 import { KIND_LABEL, usePalette } from "./palette";
+import type { Shown } from "./shown";
 
 const KIND_ICON: Record<GraphNodeKind, typeof User> = { episode: MessageCircle, person: User, tag: Hash, agent: Bot, collection: Library, document: FileText };
 const PANEL_LIST = 40;
@@ -24,8 +25,11 @@ export function documentAt(id: string): { collection: string; path: string } {
   return { collection: key.slice(0, at), path: key.slice(at + 1) };
 }
 
-/** Which kinds narrow the graph to themselves: a filter names them. */
-const NARROWS: readonly GraphNodeKind[] = ["person", "tag", "agent"];
+/**
+ * Which kinds narrow the graph to themselves ("Only this"): a person, a tag and an agent as a filter names them, a
+ * collection as the one collection shown, and a document as itself with what it links to and what opened it.
+ */
+const NARROWS: readonly GraphNodeKind[] = ["person", "tag", "agent", "collection", "document"];
 
 function Linked({ title, nodes, more, onSelect }: { title: string; nodes: readonly GraphNode[]; more?: string; onSelect: (id: string) => void }) {
   if (nodes.length === 0) return null;
@@ -54,6 +58,7 @@ function Linked({ title, nodes, more, onSelect }: { title: string; nodes: readon
 export function Panel({
   node,
   graph,
+  shown,
   byId,
   tags,
   onSelect,
@@ -63,7 +68,10 @@ export function Panel({
   onClose,
 }: {
   node: GraphNode;
+  /** The daemon's answer: how many conversations a dot is in, whether or not they are drawn. */
   graph: MemoryGraph;
+  /** What is drawn: what a dot is listed as linked to, a line through shared conversations among it. */
+  shown: Shown;
   byId: ReadonlyMap<string, GraphNode>;
   tags: readonly Facet[];
   onSelect: (id: string) => void;
@@ -76,12 +84,21 @@ export function Panel({
   const Icon = KIND_ICON[node.kind];
   const linked = useMemo(() => {
     const out: GraphNode[] = [];
-    for (const link of graph.links) {
+    for (const link of shown.links) {
       const other = link.source === node.id ? link.target : link.target === node.id ? link.source : null;
       const found = other ? byId.get(other) : undefined;
       if (found && !out.includes(found)) out.push(found);
     }
     return out;
+  }, [shown, byId, node.id]);
+  // Counted from the daemon's answer: with conversations switched off none is listed, and it is in as many as before.
+  const inConversations = useMemo(() => {
+    const seen = new Set<string>();
+    for (const link of graph.links) {
+      const other = link.source === node.id ? link.target : link.target === node.id ? link.source : null;
+      if (other && byId.get(other)?.kind === "episode") seen.add(other);
+    }
+    return seen.size;
   }, [graph, byId, node.id]);
 
   const conversations = linked.filter((other) => other.kind === "episode").sort((a, b) => (b.day ?? "").localeCompare(a.day ?? ""));
@@ -111,25 +128,36 @@ export function Panel({
           <button type="button" className="btn btn-primary btn-sm w-full rounded-xl" onClick={() => onRead(keyOf(node.id))}>
             <MessageCircle size={14} /> Read conversation
           </button>
-        ) : node.kind === "document" ? (
-          <button type="button" className="btn btn-primary btn-sm w-full rounded-xl" onClick={() => onOpenDocument(node.id)}>
-            <FileText size={14} /> Open document
-          </button>
-        ) : node.kind === "collection" ? (
-          <span className="text-base-content/65 text-xs">
-            Holds <b className="text-base-content">{documents.length}</b> shown document{documents.length === 1 ? "" : "s"}
-          </span>
         ) : (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-base-content/65 text-xs">
-              In <b className="text-base-content">{conversations.length}</b> shown conversation{conversations.length === 1 ? "" : "s"}
-            </span>
-            {NARROWS.includes(node.kind) ? (
-              <button type="button" className="btn btn-ghost btn-xs gap-1 rounded-lg" onClick={() => onNarrow(node)}>
-                <Filter size={12} /> Only this
+          <>
+            {node.kind === "document" ? (
+              <button type="button" className="btn btn-primary btn-sm w-full rounded-xl" onClick={() => onOpenDocument(node.id)}>
+                <FileText size={14} /> Open document
               </button>
             ) : null}
-          </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-base-content/65 text-xs" data-panel-count>
+                {node.kind === "collection" ? (
+                  <>
+                    Holds <b className="text-base-content">{documents.length}</b> shown document{documents.length === 1 ? "" : "s"}
+                  </>
+                ) : node.kind === "document" ? (
+                  <>
+                    Opened in <b className="text-base-content">{inConversations}</b> shown conversation{inConversations === 1 ? "" : "s"}
+                  </>
+                ) : (
+                  <>
+                    In <b className="text-base-content">{inConversations}</b> shown conversation{inConversations === 1 ? "" : "s"}
+                  </>
+                )}
+              </span>
+              {NARROWS.includes(node.kind) ? (
+                <button type="button" className="btn btn-ghost btn-xs gap-1 rounded-lg" data-only-this onClick={() => onNarrow(node)}>
+                  <Filter size={12} /> Only this
+                </button>
+              ) : null}
+            </div>
+          </>
         )}
 
         {node.kind === "tag" ? <MergeTag key={node.id} tag={node.label} tags={tags} onMerged={onClose} /> : null}

@@ -104,8 +104,10 @@ const ASKED: Record<string, (ids: { session: string; mission: string; automation
   "/memory/failed": () => "/memory/failed",
   "/memory/agents": () => "/memory/agents",
   "/memory/graph": () => "/memory/graph",
-  // The graph with the knowledge base over it, as the Knowledge layer's switch asks for it: answered by its query.
-  "/memory/graph?knowledge=1": () => "/memory/graph?knowledge=1",
+  // The graph as its "What to show" asks for it, each answered by its query: the knowledge base over the
+  // conversations, and the knowledge base alone.
+  "/memory/graph?show=both": () => "/memory/graph?show=both",
+  "/memory/graph?show=documents": () => "/memory/graph?show=documents",
   "/memory/facets": () => "/memory/facets",
   "/knowledge": () => "/knowledge",
   "/knowledge/house/documents": () => "/knowledge/house/documents",

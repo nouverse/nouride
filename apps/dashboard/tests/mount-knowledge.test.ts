@@ -448,14 +448,14 @@ describe("documents about someone", () => {
 });
 
 describe("the documents in the memory graph", () => {
-  test("off until asked for; then the layer is asked of the daemon, drawn in the legend, and a document opens from its dot", async () => {
+  test("not asked for until they are; then asked of the daemon with the conversations, drawn in the legend, and a document opens from its dot", async () => {
     const sent = watch();
     await renderPage("/memories/graph", async () => {
       await eventually(() => sent.some((request) => request.path === "/memory/graph"), 3_000, "the graph");
-      expect(sent.filter((request) => request.path === "/memory/graph").every((request) => !request.query.includes("knowledge"))).toBe(true);
+      expect(sent.filter((request) => request.path === "/memory/graph").every((request) => !request.query.includes("show"))).toBe(true);
       expect(text()).not.toContain("Collections");
-      click("Documents");
-      await eventually(() => sent.some((request) => request.path === "/memory/graph" && request.query.includes("knowledge=1")), 2_000, "the layer asked for");
+      click("Both");
+      await eventually(() => sent.some((request) => request.path === "/memory/graph" && request.query.includes("show=both")), 2_000, "the documents asked for");
       await shows("Collections");
       await shows("A dashed line joins documents close in meaning.");
       expect(text()).toContain("· 4 documents ·");
