@@ -3,18 +3,22 @@
  * run as its own process by `connection.test.ts`, because it replaces Baileys for the whole module graph and a test
  * run is one process.
  *
- * Prints the sockets opened, as JSON on the last line.
+ * Prints the sockets opened and the version each was opened as, as JSON on the last line.
  */
 
 import { mock } from "bun:test";
 import * as baileys from "@whiskeysockets/baileys";
 
 let opened = 0;
+const versions: unknown[] = [];
 mock.module("@whiskeysockets/baileys", () => ({
   ...baileys,
+  // Two answers that differ, as on the day the library's repository was behind WhatsApp: its own is the one to open as.
+  fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 7], isLatest: true }),
   fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
-  default: () => {
+  default: (config: { version?: unknown }) => {
     opened += 1;
+    versions.push(config.version);
     return { ev: { on: () => {}, removeAllListeners: () => {} }, end: () => {}, user: undefined };
   },
 }));
@@ -33,4 +37,4 @@ connection.stop();
 await connection.start(dir, key);
 connection.stop();
 
-console.log(JSON.stringify({ first, total: opened }));
+console.log(JSON.stringify({ first, total: opened, versions }));

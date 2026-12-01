@@ -11,6 +11,7 @@ const [dir, serverUrl] = [process.argv[2]!, process.argv[3]!];
 const real = baileys.default;
 mock.module("@whiskeysockets/baileys", () => ({
   ...baileys,
+  fetchLatestWaWebVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
   fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 1], isLatest: true }),
   default: (config: Parameters<typeof real>[0]) => real({ ...config, waWebSocketUrl: serverUrl }),
 }));

@@ -20,6 +20,8 @@ import { sleep } from "../wait.ts";
 interface StandIn {
   listeners: Map<string, (payload: unknown) => void>;
   auth: unknown;
+  /** The version it was opened as. */
+  version: string;
   ended: boolean;
   loggedOut: boolean;
   fire(name: string, payload: unknown): void;
@@ -28,16 +30,21 @@ interface StandIn {
 const sockets: StandIn[] = [];
 /** Where a step holds the network's answer for the version, as a slow network does: open until it is let go. */
 let versionHeld: Promise<void> | null = null;
+/** The times the version was asked for: once for each socket opened, a number's first and every one after it. */
+let versionAsks = 0;
 /** Downloads running at once, and the most there were. */
 const downloads = { live: 0, most: 0 };
 /** The groups a socket's number is in, where a step says; elsewhere the ask is never answered, as a slow network's. */
 let groupsOfNumber: Record<string, unknown> | null = null;
 mock.module("@whiskeysockets/baileys", () => ({
   ...baileys,
-  fetchLatestBaileysVersion: async () => {
+  fetchLatestWaWebVersion: async () => {
+    versionAsks += 1;
     if (versionHeld) await versionHeld;
     return { version: [2, 3000, 1], isLatest: true };
   },
+  // Another version than the page's, as the library's repository holds on most days.
+  fetchLatestBaileysVersion: async () => ({ version: [2, 3000, 2], isLatest: true }),
   // A photo's bytes, as Baileys would have fetched them: a stream of them, a step apart, counted while they run.
   downloadMediaMessage: async () =>
     (async function* () {
@@ -48,9 +55,9 @@ mock.module("@whiskeysockets/baileys", () => ({
       yield Buffer.from("bytes");
       downloads.live -= 1;
     })(),
-  default: (config: { auth: unknown }) => {
+  default: (config: { auth: unknown; version: number[] }) => {
     const listeners = new Map<string, (payload: unknown) => void>();
-    const standIn: StandIn = { listeners, auth: config.auth, ended: false, loggedOut: false, fire: (name, payload) => listeners.get(name)?.(payload) };
+    const standIn: StandIn = { listeners, auth: config.auth, version: config.version.join("."), ended: false, loggedOut: false, fire: (name, payload) => listeners.get(name)?.(payload) };
     sockets.push(standIn);
     return {
       ev: { on: (name: string, listener: (payload: unknown) => void) => listeners.set(name, listener), removeAllListeners: (name: string) => listeners.delete(name) },
@@ -310,5 +317,26 @@ const keptToItsDay = await came(() => {
 });
 seen.itsSends = { writtenAfterRestart, keptToItsDay };
 sender.connection.stop();
+
+// ── the version WhatsApp accepted is kept in the number's folder; closed later for that version, which WhatsApp
+//    accepts no more, the row is told so in words and the next socket asks again and names another
+const refused = number();
+const refusedDir = `${homeDir}-refused`;
+await refused.connection.start(refusedDir, key);
+const accepted = sockets.at(-1)!;
+accepted.fire("connection.update", { connection: "open" });
+const keptVersion = existsSync(join(refusedDir, "client-version.json")) ? readFileSync(join(refusedDir, "client-version.json"), "utf8") : "nothing kept";
+refused.events.length = 0;
+const [socketsBeforeRefusal, asksBeforeRefusal] = [sockets.length, versionAsks];
+accepted.fire("connection.update", { connection: "close", lastDisconnect: { error: Object.assign(new Error("Connection Failure"), { output: { statusCode: 405 } }) } });
+const triedAgain = await came(() => sockets.length === socketsBeforeRefusal + 1);
+seen.aVersionRefused = {
+  kept: keptVersion,
+  said: refused.events.splice(0).map((event) => `${event.status}: ${event.reason}`),
+  triedAgain,
+  askedAgain: versionAsks - asksBeforeRefusal,
+  openedAs: [accepted.version, sockets.at(-1)!.version],
+};
+refused.connection.stop();
 console.log(JSON.stringify(seen));
 process.exit(0);

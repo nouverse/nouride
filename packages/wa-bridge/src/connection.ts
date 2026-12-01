@@ -12,7 +12,6 @@ import makeWASocket, {
   DEFAULT_CONNECTION_CONFIG,
   DisconnectReason,
   downloadMediaMessage,
-  fetchLatestBaileysVersion,
   type WAMessage,
   type WASocket,
 } from "@whiskeysockets/baileys";
@@ -23,6 +22,7 @@ import { HeldFiles, type Held } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
 import { editEvent, extensionFor, incoming, incomingEdit, mediaSize, messageEvent, selfIdsOf } from "./message.ts";
 import { BRIDGE_PROTOCOL_VERSION } from "./protocol.ts";
+import { ClientVersions } from "./client-version.ts";
 import type { Speaker } from "./say.ts";
 import { aboutSelf, Membership } from "./groups.ts";
 import { GroupSubjects } from "./subjects.ts";
@@ -127,6 +127,8 @@ export class Connection {
   private readonly waitingToDownload: (() => void)[] = [];
   /** The files of messages handed up and not yet asked for, by ref (`held.ts`): kept in this number's own folder. */
   private held: HeldFiles | null = null;
+  /** The version each socket names, and those WhatsApp refused this number (`client-version.ts`) — across reconnects. */
+  private readonly versions = new ClientVersions((message, detail) => this.say.note(message, detail));
   /** Groups' subjects, for the `message` event's `chatTitle` — across reconnects: a group keeps its name. */
   private readonly subjects = new GroupSubjects();
   /** The groups this number is in (`groups.ts`): what the daemon routes a group's message by, with two numbers. */
@@ -292,9 +294,9 @@ export class Connection {
       if (mine !== this.generation) return;
       this.mediaDir = this.ensureMediaDir();
 
-      const { version } = await fetchLatestBaileysVersion();
+      const { version, from } = await this.versions.next(this.sessionDir);
       if (mine !== this.generation) return;
-      this.say.note("connecting", { version, generation: mine });
+      this.say.note("connecting", { version, from, generation: mine });
 
       // This connect's own socket by name: the listeners below are its, and `this.socket` may be another's by the time one fires.
       const socket = (this.socket = makeWASocket({
@@ -359,6 +361,7 @@ export class Connection {
           if (connection === "open") {
             this.attempt = 0;
             this.linked = true;
+            this.versions.accepted(version, this.sessionDir);
             this.say.emit({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: this.socket?.user?.id ?? "" });
             this.say.emit({ type: "status", status: "connected" });
             // Beside the connection, never in its way: a number whose groups are not known yet is counted as before.
@@ -415,7 +418,7 @@ export class Connection {
           this.say.emit({
             type: "status",
             status: "connecting",
-            reason: lastDisconnect?.error ? String(lastDisconnect.error) : "connection closed",
+            reason: this.versions.closed(version, lastDisconnect?.error, status),
           });
 
           /**

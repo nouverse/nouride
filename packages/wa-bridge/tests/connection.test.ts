@@ -29,9 +29,11 @@ test("a bridge started after a stop opens a socket again", () => {
   });
   expect(run.status).toBe(0);
   const last = run.stdout.trim().split("\n").at(-1) ?? "";
-  const { first, total } = JSON.parse(last) as { first: number; total: number };
+  const { first, total, versions } = JSON.parse(last) as { first: number; total: number; versions: number[][] };
   expect(first).toBe(1);
   expect(total).toBe(2);
+  // Each opened as the version WhatsApp's own page named, not the older one the library's repository held.
+  expect(versions).toEqual([[2, 3000, 7], [2, 3000, 7]]);
 });
 
 /**
@@ -96,5 +98,14 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     aFolderThatCannotBeMade: { failedFetches: ["failed", "failed"], fetchedAfter: "fetched" },
     // What it sent is written down after a stop and a start, and the record is kept to its day while it runs.
     itsSends: { writtenAfterRestart: true, keptToItsDay: true },
+    // The version it signed in as is kept in its folder. Closed later for that version: the row is told what that is,
+    // and the try after asks again and opens as another, the page's and the kept one being the one just refused.
+    aVersionRefused: {
+      kept: "[2,3000,1]",
+      said: ["connecting: WhatsApp no longer accepts the app version this connected as. The next try connects as another."],
+      triedAgain: true,
+      askedAgain: 1,
+      openedAs: ["2.3000.1", "2.3000.2"],
+    },
   });
 });
