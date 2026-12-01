@@ -245,6 +245,15 @@ A file that sets a DOM's globals and leaves them was harmless only by the order 
 the suite has other neighbours than the whole: without it a part failed that the whole run passed. Write a test as
 if its file ran alone, first or last: it does.
 
+And a file leaves `globalThis` as it found it, since a folder run by hand (`bun test ./apps/engine/tests/<area>/`)
+is one scope for all its files. What every `bun test` loads first checks it as each file ends
+(`apps/engine/tests/globals-kept.ts`, in `bunfig.toml`): a name set and not taken back, one changed and not put
+back, or one that was there and is gone fails the file, by name. Put back what was there and remove only what was
+not: Bun has a `navigator`, an `Event`, a `CustomEvent` and a `fetch` of its own, and a harness that deleted
+whatever it had set took them from every file after it. In the dashboard's tests `borrowed-globals.ts` does both
+(`useBorrowedGlobals()` at a file's top, then `borrow(dom, GLOBALS)`). What a library keeps on `globalThis` for
+itself is let through, by the two underscores its name starts with or by name in that file.
+
 ## Where CI runs: one switch
 
 Every job of every workflow — CI, the images, the site, the release and its signing — runs on GitHub's runners

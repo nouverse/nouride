@@ -7,6 +7,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "HTMLElement", "Element", "Node", "getComputedStyle"] as const;
 let dom: Window;
@@ -27,18 +28,25 @@ class Observer {
   }
 }
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) {
-    const value = (dom as unknown as Record<string, unknown>)[key];
-    (globalThis as unknown as Record<string, unknown>)[key] = typeof value === "function" && key === "getComputedStyle" ? value.bind(dom) : value;
-  }
+  borrow(
+    Object.fromEntries(
+      GLOBALS.map((key) => {
+        const value = (dom as unknown as Record<string, unknown>)[key];
+        return [key, typeof value === "function" && key === "getComputedStyle" ? value.bind(dom) : value];
+      }),
+    ),
+  );
 });
 
 async function mount(observer: boolean) {
   made = [];
-  if (observer) (globalThis as unknown as Record<string, unknown>).IntersectionObserver = Observer;
-  else delete (globalThis as unknown as Record<string, unknown>).IntersectionObserver;
+  // Borrowed either way, so what was there before the first case is what the file leaves.
+  borrow({ IntersectionObserver: Observer });
+  if (!observer) delete (globalThis as unknown as Record<string, unknown>).IntersectionObserver;
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { StickyBar } = await import("@/commons/components/ui/StickyBar");

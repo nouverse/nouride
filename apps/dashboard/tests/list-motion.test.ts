@@ -9,13 +9,16 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { LEAVE_MS } from "@/commons/lib/motion";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "HTMLElement", "Element", "Node", "Event"] as const;
 let dom: Window;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
 });
 
 interface Drawn {

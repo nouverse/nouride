@@ -9,6 +9,7 @@ import { Window } from "happy-dom";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { generateRouteTree } from "../scripts/routes.ts";
+import { borrowedGlobals, rendersSettled } from "./borrowed-globals.ts";
 import { eventually, sleep } from "./wait.ts";
 
 /** Routes' answers the engine wrote (`fixtures/wire.json`), by path. */
@@ -39,6 +40,8 @@ const DOM_GLOBALS = [
 ] as const;
 
 export let dom: Window;
+/** The DOM's globals, lent to the file that mounts and taken back as it ends. */
+const lent = borrowedGlobals();
 /** Bun's own `fetch`, kept so the stub can be taken back off rather than deleted. */
 let realFetch: typeof fetch;
 
@@ -314,7 +317,7 @@ function install(): void {
   dom = new Window({ url: "http://localhost/dashboard/", width: 1440, height: 900 });
   const globals = globalThis as unknown as Record<string, unknown>;
   const source = dom as unknown as Record<string, unknown>;
-  for (const key of DOM_GLOBALS) globals[key] = source[key];
+  lent.borrow(dom, DOM_GLOBALS);
 
   /**
    * `scrollTo`, which happy-dom does not implement and the router calls on every navigation.
@@ -323,7 +326,7 @@ function install(): void {
    * scroll position has nothing to do with that. Left unstubbed it fails every single page with
    * `ReferenceError: scrollTo is not defined`, which is a loud way of testing happy-dom.
    */
-  globals.scrollTo = () => {};
+  lent.borrow({ scrollTo: () => {} });
   source.scrollTo = () => {};
 
   /**
@@ -470,7 +473,7 @@ export function useMountHarness(): void {
      * not defined` as an "unhandled error between tests" — attributed to no test, from a stack inside
      * `react-dom`, at the top of a run that otherwise reported 3540 passing.
      */
-    await sleep(50);
+    await rendersSettled();
 
     /**
      * Every global put on `globalThis` is taken back off.
@@ -480,12 +483,11 @@ export function useMountHarness(): void {
      * tests later with "an api key is required", which reads as a bug in the setup wizard and is a
      * stub answering `{}` to a request it knew nothing about.
      *
-     * The DOM globals are *deleted* — nothing here had one before, so removing them is exact. `fetch`
-     * is **restored**, because it is Bun's own: deleting it left `ReferenceError: fetch is not
-     * defined` two hundred tests later, which is the same leak as before wearing the opposite sign.
+     * Each is put back as it was (`borrowed-globals.ts`), not deleted: `navigator`, `Event` and `CustomEvent` are
+     * Bun's own as `fetch` is, and deleting them took them from every file after this one. Deleting `fetch` once left
+     * `ReferenceError: fetch is not defined` two hundred tests later, the same leak wearing the opposite sign.
      */
-    for (const key of DOM_GLOBALS) delete (globalThis as unknown as Record<string, unknown>)[key];
-    delete (globalThis as unknown as Record<string, unknown>).scrollTo;
+    lent.giveBack();
     globalThis.fetch = realFetch;
     dom.close?.();
   });

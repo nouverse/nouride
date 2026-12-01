@@ -14,6 +14,7 @@ import { Window } from "happy-dom";
 import type { ChatTurn, LiveTurn, WorkNotes } from "@nouride/wire";
 import { stepsDone, withPlans } from "@/commons/lib/notes";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const WIRE = JSON.parse(readFileSync(join(import.meta.dir, "fixtures", "wire.json"), "utf8")) as Record<string, unknown>;
 /** What `GET /sessions/:id/notes` answered over the daemon's real store. */
@@ -27,9 +28,11 @@ const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement
 let dom: Window;
 let realFetch: typeof fetch;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
   realFetch = globalThis.fetch;
 });
 

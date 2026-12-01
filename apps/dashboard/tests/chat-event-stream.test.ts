@@ -12,6 +12,7 @@ import type { ChatTurn, LiveTurn } from "@nouride/wire";
 import type { Conversation } from "@/commons/hooks/use-conversation";
 import { rowEffects } from "@/commons/lib/event-stream";
 import { eventually, sleep } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 let dom: Window;
 let realFetch: typeof fetch;
@@ -35,11 +36,11 @@ class FakeEventSource {
   }
 }
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of DOM_GLOBALS) {
-    (globalThis as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
-  }
+  borrow(dom, DOM_GLOBALS);
   realFetch = globalThis.fetch;
 });
 afterEach(() => {

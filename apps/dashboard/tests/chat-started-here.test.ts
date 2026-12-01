@@ -9,14 +9,17 @@ import { afterEach, beforeAll, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import type { Conversation } from "@/commons/hooks/use-conversation";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 let dom: Window;
 let realFetch: typeof fetch;
 const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
   realFetch = globalThis.fetch;
 });
 
