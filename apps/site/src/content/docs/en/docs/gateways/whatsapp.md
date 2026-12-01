@@ -126,6 +126,29 @@ went in 0.7.10 (nothing ever served one), and a config naming it is refused at s
 
 [Variants and what each costs →](/en/docs/deployment/binaries/)
 
+## The app version it connects as
+
+WhatsApp accepts only recent versions of its web app, and closes a connection that names an older one
+before anything else happens: a linked number stops connecting, and a new one is offered no QR. Linking
+the number again does not help, because the new link is closed the same way.
+
+The bridge finds the version by itself, at every connect:
+
+1. It asks WhatsApp: the page WhatsApp Web is served from names the version it runs now.
+2. Where that page does not answer, it uses the version this number last connected as, kept in the
+   number's folder as `client-version.json` each time WhatsApp accepts one.
+3. Then the version the WhatsApp library's own repository names, and last the one the library was built with.
+
+A version WhatsApp has just refused is not tried again while another is known: the next try connects as
+the next one. So a number that was refused comes back at its next try, with nothing for you to do. Its
+row on the dashboard says "WhatsApp no longer accepts the app version this connected as" meanwhile, and
+the bridge's line in the log is `reconnecting` with `"reason":"405"`.
+
+If the row says WhatsApp accepts none of the versions this install knows, a newer Nouride is what brings
+another: [update it](/en/docs/deployment/updating/). That is also the answer on a release before 0.8.53,
+which asked the library's repository alone and tried the same version again each time: its row said only
+"Error: Connection Failure".
+
 ## Error 463, the failure that reads like a bug
 
 ```

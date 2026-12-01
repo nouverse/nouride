@@ -132,6 +132,30 @@ config yang menyebutnya ditolak saat start. Sejak 0.8.0 begitu juga `bridge_tran
 
 [Varian dan biayanya masing-masing →](/id/docs/deployment/binaries/)
 
+## Versi aplikasi yang dipakainya untuk tersambung
+
+WhatsApp cuma menerima versi terbaru aplikasi web-nya, dan menutup koneksi yang menyebut versi lama
+sebelum apa pun terjadi: nomor yang sudah tertaut berhenti tersambung, dan nomor baru gak ditawari QR.
+Menautkan ulang nomornya gak menolong, karena tautan baru ditutup dengan cara yang sama.
+
+Bridge mencari versinya sendiri, tiap kali tersambung:
+
+1. Ia bertanya ke WhatsApp: halaman tempat WhatsApp Web disajikan menyebut versi yang sedang dipakainya.
+2. Kalau halaman itu gak menjawab, ia memakai versi yang terakhir dipakai nomor ini untuk tersambung,
+   disimpan di folder nomor itu sebagai `client-version.json` tiap kali WhatsApp menerimanya.
+3. Lalu versi yang disebut repositori library WhatsApp-nya, dan terakhir versi bawaan library itu.
+
+Versi yang baru saja ditolak WhatsApp gak dicoba lagi selama masih ada versi lain yang diketahui:
+percobaan berikutnya tersambung dengan versi berikutnya. Jadi nomor yang ditolak kembali tersambung di
+percobaan berikutnya, tanpa perlu kamu apa-apakan. Sementara itu barisnya di dashboard bilang "WhatsApp
+no longer accepts the app version this connected as", dan baris bridge di log adalah `reconnecting`
+dengan `"reason":"405"`.
+
+Kalau barisnya bilang WhatsApp gak menerima satu pun versi yang diketahui instalasi ini, Nouride yang
+lebih baru yang membawa versi lain: [perbarui](/id/docs/deployment/updating/). Itu juga jawabannya di
+rilis sebelum 0.8.53, yang cuma bertanya ke repositori library dan mencoba versi yang sama terus:
+barisnya cuma bilang "Error: Connection Failure".
+
 ## Error 463, kegagalan yang kelihatan seperti bug
 
 ```
