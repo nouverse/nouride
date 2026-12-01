@@ -47,19 +47,23 @@ The order, since 0.8.36:
 1. **On the release branch:** the version (`./bump-version X.Y.Z`), the notes (`docs/releases/` names a file for each version, and they are
    the release page, word for word), the release's RFC closed in the private tree (what is done archived, what is
    left a backlog line), the checks (`bun run verify`, `bun run audit`). Push the private branch first, then this one.
-2. **A pull request** from `releases/vX.Y.Z` to `main`. It runs the whole suite and the CLA check. Beside it, the
-   maintainers run the release gate: the upgrade from the last release on real data, a fresh install of each edition
+2. **A pull request** from `releases/vX.Y.Z` to `main`. Its own check is the whole suite, beside the CLA check, and
+   the Pro half of the suite is asked for with it (`gh workflow run ci.yml --ref releases/vX.Y.Z -f half=private`).
+   That is the one time a release's files are tested. Beside it, the maintainers run the release gate: the upgrade from the last release on real data, a fresh install of each edition
    in Docker, the build on their own box.
 3. **Merge it with a merge commit**, never a squash: every commit stays in `main`, so a hash a note or a comment cites
    is still there. Delete the branch.
-4. **The tag on `main`'s merge commit.** That commit is new, so ask for the whole suite on it first
+4. **The tag on `main`'s merge commit.** Where `main` had nothing the branch lacked, that commit holds the files the
+   branch held, and the suite is not run for it a second time: `release.yml` reads what passed by the files a commit
+   holds. Where `main` had more, the merge is other files: ask for the whole suite on it first
    (`gh workflow run ci.yml --ref main`) and wait for it to end green. Move the private repository's `main` to the pin
    `main` carries (it moves only forward). Then `git tag vX.Y.Z <merge commit>` and push the tag: `release.yml` builds,
    signs and publishes, and starts the public half (`public-release.yml`).
    `bun run scripts/release/publish.ts vX.Y.Z` runs steps 2 to 4 in this order, once its checks pass (`--dry-run`
    says what it would run); a red check of the pull request stops it before the merge. It reads the pull request's
    checks only once its own (`pr`, `cla`) are listed beside the branch's. Run on `main` after a merge made before, it
-   does step 4 alone: the suite on `main`'s commit unless one asked for passed there, the private `main`, the tag.
+   does step 4 alone: the suite on `main`'s commit unless it passed on the files that commit holds, the private
+   `main`, the tag.
 5. **After the tag:** a fresh install from the public address and the last release's own `nouride update` to the new
    one, then the installs the maintainers run.
 

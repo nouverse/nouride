@@ -23,8 +23,9 @@ agree for a company or organization, contact Nouverse through https://nouverse.c
 
 Two checks run on a pull request, and both show on its page:
 
-- **`checks`**: the lint and the whole test suite on what you propose, on GitHub's own runner. About a quarter of an
-  hour. On your first pull request it starts once a maintainer has allowed the run, which is GitHub's rule for a
+- **`checks`**: the lint and the whole test suite on what you propose, on GitHub's own runners: the lint on one, the
+  suite's files in four parts on four more, and `checks` once all of them passed. A few minutes. On your first pull
+  request it starts once a maintainer has allowed the run, which is GitHub's rule for a
   first contribution to a repository.
 - **`cla`**: waiting until you have commented the sentence above, then agreed. Agreed once, it is agreed on every
   pull request after.
@@ -208,10 +209,35 @@ from 0.7.11 on can be built again from its tag, as above.
 ## What CI runs
 
 A push to `main` or a release branch runs the lint and the contract tests (`bun run test:contracts`): a few minutes.
-The whole suite is not run on a push. It runs on your machine before you push (`bun run verify`), and in CI once a
-release, on Linux, when a maintainer asks for it on the release's commit; a tag whose commit it never passed on runs
-it before anything is built. So a change that passes locally and breaks a test only Linux runs is found at the
-release, not at the push: say in your change when it touches process groups, `prlimit`, `/proc` or the pty.
+The whole suite is not run on a push. It runs on your machine before you push (`bun run verify`), and in CI on Linux
+as a pull request's own check, a release's pull request included; a maintainer can also ask for it on any branch's
+commit (`gh workflow run ci.yml --ref <branch>`). So a change that passes locally and breaks a test only Linux runs
+is found at the pull request, not at the push: say in your change when it touches process groups, `prlimit`, `/proc`
+or the pty.
+
+**The same files are tested once.** A release's suite ran three times on files that had not changed: asked for on
+the branch, as its pull request's check, and again on the merge commit, the Pro half twice among them. An hour of
+every release was that waiting. Now what passed is read by the files a commit holds, not by the commit alone: a pull
+request's merge commit holds what its branch held where `main` had nothing the branch lacked, so neither `main` nor
+the tag runs again what the pull request's check passed (`ci.yml`'s `passed`, `release.yml`'s "Did CI already pass",
+`publish.ts`'s `sameFiles`). Where the merge is other files, or a tag is put on a commit nothing ran on, the suite
+runs before anything is built, as before. `tests/contracts/ci-passed.test.ts` runs both steps over a stand-in for
+`gh`.
+
+**The suite runs in parts.** One file after another on one machine it was a quarter of an hour. In CI its files go
+in four parts, a machine each (`bun run test --shard=<i>/4`, in `pr.yml` and `ci.yml`), beside the lint on a fifth;
+one job, `checks` on a pull request and `verify` when the suite is asked for, is the name for all of it having
+passed, and is what a release reads. Each part is the suite as it always ran, on a quarter of the files, so a test
+meets nothing there it did not meet before. Where there is one machine, `bun run test:parts <parts>` runs that many
+parts side by side and prints each one's output whole (`scripts/test-parts.ts`): the build runner that tests the Pro
+code runs two, and a laptop with eight cores runs four in about five minutes. Take fewer parts than the machine has
+cores: with every core busy a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
+one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
+
+Each file runs in a global scope of its own (`bun test --isolate`, in `bun run test` and `bun run test:contracts`).
+A file that sets a DOM's globals and leaves them was harmless only by the order of the files after it, and a part of
+the suite has other neighbours than the whole: without it a part failed that the whole run passed. Write a test as
+if its file ran alone, first or last: it does.
 
 ## Where CI runs: one switch
 
@@ -245,12 +271,15 @@ now that the repository is public (2026-11-06).
 The whole procedure — the checks, the end-to-end run on the maintainers' box, the rollout to Boxes — is in the
 maintainers' private release runbook; the order, for anyone, is in `.agents/skills/nouride-contributing/references/repos-and-releases.md`.
 In short, since 0.8.36: the release branch goes to `main` by a pull request, merged with a merge commit (never a
-squash: every commit a note cites stays in `main`), the branch is deleted, the whole suite runs on the merge commit,
-and the tag goes on it. `bun run scripts/release/publish.ts vX.Y.Z` runs that order from the release branch (`--dry-run`
-says what it would run): it opens the pull request or takes the one open, waits for its checks, merges, deletes the
-branch, asks for `ci.yml` on the merge and waits for it to end green, then moves the refs below and pushes the tag. A
-red check stops it with nothing merged: a new commit on the branch and the same command again. A release whose pull
-request was merged before, and left for its tag, is the same command run on `main`: it goes on from the suite. After the merge, two
+squash: every commit a note cites stays in `main`), the branch is deleted, and the tag goes on the merge commit. The
+pull request's own check is the whole suite; the Pro half of it is asked for beside it, and neither runs a second
+time on the merge commit where it holds the files the branch held. `bun run scripts/release/publish.ts vX.Y.Z` runs
+that order from the release branch (`--dry-run` says what it would run): it opens the pull request or takes the one
+open, asks for the Pro half, waits for both, merges, deletes the branch, then moves the refs below and pushes the
+tag. Where `main` had a commit the branch lacked, the merge is other files, and it asks for `ci.yml` on the merge and
+waits for it to end green first. A red check stops it with nothing merged: a new commit on the branch and the same
+command again. A release whose pull request was merged before, and left for its tag, is the same command run on
+`main`: it goes on from there. After the merge, two
 refs move, each only forward, and these are the lines to finish by hand when it stopped there:
 
 ```bash

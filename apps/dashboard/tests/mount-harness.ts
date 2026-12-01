@@ -641,6 +641,9 @@ export const dropdown = (host: HTMLElement, label: string) => {
   // Its words, which a picture may stand before (an agent's face).
   const named = (row: HTMLElement) => row.querySelector("span.truncate")?.textContent?.trim() ?? "";
   const open = async () => {
+    // Its button is drawn with its page, which a pick that changes the address draws again: waited for, never assumed.
+    // On a busy machine a second pick came before the page was back, and found no button to press.
+    await eventually(() => rows().length > 0 || button() !== undefined, 2_000, `the ${label} button`);
     if (rows().length === 0) button()!.click();
     await eventually(() => rows().length > 0, 2_000, `the ${label} list`);
     return rows().map(named);

@@ -7,6 +7,11 @@
 # The whole suite, where a push runs the lint and the contract tests only: a push comes from a machine that ran the
 # suite before it (`bun run verify`), and a pull request may come from one that could not.
 #
+# The suite's files in four parts, a machine each, beside the lint on a fifth: one file after another on one machine
+# it was a quarter of an hour, and a release waits on this check. Each part is the suite as it always ran, on a
+# quarter of the files (`bun test --shard`), so a test meets nothing here it did not meet before: the same machine to
+# itself, one file at a time. `checks` is the one name for all of it having passed, which a release reads.
+#
 # It runs somebody else's code, so it is given nothing:
 #   - `pull_request`, never `pull_request_target`: a fork's run gets a token that only reads, and no secret.
 #   - GitHub's hosted runner, named outright. Never `CI_RUNNER`: that variable can name the self-hosted machine that
@@ -30,12 +35,11 @@ permissions:
   contents: read
 
 jobs:
-  # ci.yml's `verify`, step for step, on the hosted runner.
-  checks:
+  # ci.yml's `verify-lint`, step for step, on the hosted runner.
+  lint:
     if: ${{ github.repository_owner == 'nouverse' }}
     runs-on: ubuntu-24.04
-    # A hung test must not spend six hours of runner time, the default.
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +58,44 @@ jobs:
       - run: bun run build:dashboard
       - run: bun run lint:check
       - run: bun run lint:site
-      - run: bun run test
+
+  # ci.yml's `verify-suite`, step for step, on the hosted runner: a quarter of the suite's files on each of four.
+  suite:
+    if: ${{ github.repository_owner == 'nouverse' }}
+    runs-on: ubuntu-24.04
+    # A hung test must not spend six hours of runner time, the default.
+    timeout-minutes: 20
+    strategy:
+      # Each part to its end: one part's red test says nothing of the others', and all of them are wanted at once.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      # Writes `routeTree.gen.ts`, which the dashboard's tests import.
+      - run: bun run build:dashboard
+      - run: bun run test --shard="${PART}/4"
         env:
+          PART: ${{ matrix.part }}
           TMPDIR: ${{ runner.temp }}
+
+  # The lint and every part of the suite passed: skipped where one did not, and a skipped job is not a passed one.
+  # release.yml and `publish.ts` read this job, by this name, as the whole suite having passed on these files.
+  checks:
+    needs: [lint, suite]
+    if: ${{ github.repository_owner == 'nouverse' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: echo "the lint and the four parts of the suite passed"

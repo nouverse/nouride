@@ -136,7 +136,19 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
     }
   };
 
-  const stream = createReadStream(tarball).pipe(createGunzip());
+  // The file's own error (not there, not readable, a folder) is handed to the stream that is read: `pipe` hands on
+  // bytes and never an error, and an error nobody listens for is an uncaught exception, which ends the daemon.
+  const file = createReadStream(tarball);
+  const stream = file.pipe(createGunzip());
+  /** The file closed, or never opened: either way nothing of it is held once this settles. */
+  const closed = new Promise<void>((resolve) => file.once("close", resolve));
+  file.on("error", (err) => {
+    try {
+      stream.destroy(err);
+    } catch {
+      // Destroyed already: the read below has its error.
+    }
+  });
   try {
     for await (const chunk of stream) {
       buffer = buffer.length ? Buffer.concat([buffer, chunk as Buffer]) : (chunk as Buffer);
@@ -148,6 +160,11 @@ export async function extractTarGz(tarball: string, into: string): Promise<{ fil
     const open = body as Body | null;
     if (open?.kind === "file") closeSync(open.fd);
     stream.destroy();
+    // An archive read to its two empty blocks is stopped before the file's end: the file was left open, one for
+    // each archive unpacked, for as long as the process ran. Closed here, and waited for: a caller that removes the
+    // archive next, or counts what is open, meets none of it.
+    file.destroy();
+    await closed;
   }
   if (!ended && (body || buffer.length)) throw new Error("the archive ends in the middle of an entry");
   return { files, directories };

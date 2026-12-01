@@ -264,6 +264,20 @@ describe("what the reader has to get exactly right", () => {
     await extractTarGz(archive(...Array.from({ length: 40 }, (_, i) => entry(`f${i}`, `body ${i}`))), dir);
     expect(readdirSync("/dev/fd").length).toBe(before);
   });
+
+  // The archive itself: stopped at its two empty blocks, before the file's end, it was left open, one more each time.
+  test("and the archive too, by the time it answers: unpacked twenty times, nothing more is open than before", async () => {
+    const path = archive(entry("a.txt", "a"));
+    const before = readdirSync("/dev/fd").length;
+    for (let n = 0; n < 20; n++) await extractTarGz(path, out());
+    expect(readdirSync("/dev/fd").length).toBe(before);
+    // Refused part-way, a file that is no archive, one that is not there: closed all the same.
+    for (let n = 0; n < 5; n++) {
+      await expect(extractTarGz(archive(entry("../evil", "x")), out())).rejects.toThrow("outside the directory");
+      await expect(extractTarGz(join(root, "never-written.tar.gz"), out())).rejects.toThrow("ENOENT");
+    }
+    expect(readdirSync("/dev/fd").length).toBe(before);
+  });
 });
 
 describe("refusals", () => {

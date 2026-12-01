@@ -15,14 +15,40 @@ const WORKFLOWS = join(ROOT, ".github/workflows");
 
 describe("the suite", () => {
   test("gives each test thirty seconds", () => {
-    expect(SCRIPTS.test).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS.test).toStartWith("bun test --isolate --timeout=30000 ");
+  });
+
+  // Eighteen of the dashboard's test files set a DOM's globals and never take them back. One process ran every
+  // file, and the files after them were spared by their order alone: a later file happened to clear what an
+  // earlier one left. Run in parts, a part ended its dashboard files on one that leaves `getComputedStyle` behind,
+  // and a test of a script that asks the page for it failed on a stand-in node. A fresh global scope for each file
+  // (`--isolate`) is what makes a part's result its files' own, whichever files are beside them.
+  test("gives each file a global scope of its own: what one file leaves behind, the next never meets", () => {
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).toStartWith("bun test --isolate ");
+  });
+
+  // One file after another on one machine, the suite was a quarter of an hour of every release's wait. It is run in
+  // parts, each the suite as it always ran on its share of the files: `bun test --parallel`, tried first, left a
+  // worker that never answered on a hosted runner and the run with it, and with every core taken tests that measure
+  // time failed.
+  test("is run in parts by `--shard`, never on parallel workers; a part's flag goes after the script's own words", () => {
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).not.toContain("--parallel");
+    // `bun run test --shard=1/4` appends the flag: the script ends with what it tests, and a flag after it is the runner's.
+    expect(SCRIPTS.test).toEndWith(" --path-ignore-patterns='**/internals/nougate/**'");
+    const asked = ["pr.yml", "ci.yml"].map((name) => readFileSync(join(WORKFLOWS, name), "utf8").split("\n").filter((line) => line.includes("--shard") && !line.trim().startsWith("#")).map((line) => line.trim()));
+    expect(asked).toEqual([['- run: bun run test --shard="${PART}/4"'], ['- run: bun run test --shard="${PART}/4"']]);
+    for (const name of ["pr.yml", "ci.yml"]) {
+      const workflow = readFileSync(join(WORKFLOWS, name), "utf8");
+      expect(workflow).toContain("        part: [1, 2, 3, 4]\n");
+      expect(workflow).toContain("          PART: ${{ matrix.part }}\n");
+    }
   });
 
   test("is run as `bun run test` wherever it runs, never spelled out: verify, every other script, every workflow", () => {
     expect(SCRIPTS.verify).toContain("bun run test");
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
-    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --isolate --timeout=30000 ");
     const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))

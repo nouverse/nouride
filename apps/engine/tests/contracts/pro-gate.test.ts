@@ -146,7 +146,7 @@ describe("release.yml", () => {
     for (const step of ["bun run lint:check", "bun run test", "bun run build:pro --pro --bundle-only"]) expect(verify).toContain(`- run: ${step}`);
     // Green only when that job passed, not when the run it was in was green with the job skipped.
     expect(all.get("guard-visibility")).toContain(`--jq '.jobs[] | select(.conclusion == "success") | .name'`);
-    expect(all.get("guard-visibility")).toContain("grep -qx verify-private;");
+    expect(all.get("guard-visibility")).toContain("grep -qxF 'ci.yml:verify-private';");
   });
 
   // `images` builds only the Pro image since 0.7.20; the public ones are built from kits in nouverse/nouride.

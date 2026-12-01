@@ -10,16 +10,18 @@
  * pushed; every submodule's pin is on its remote; each `main` can fast-forward to what the release pins (a long-term
  * patch leaves the mains alone); CI passed on the commit; and the tag does not exist. A stepping stone leaving the
  * mirror's first page with the release on top is said and stops nothing (`mirror-page.ts`). Then, the order since 0.8.36: it opens the pull request
- * from the release branch to `main` (or takes the one open), waits for its checks, merges it with a merge commit,
- * deletes the branch, asks for `ci.yml` on the merge commit and waits for it to end green, moves the submodules' `main`
- * to their pins, tags the merge commit (annotated `[quiet]` for a quiet release) and waits for the release run and the
- * public half. A long-term patch has no pull request: its `lts/` branch's commit is tagged `[lts]`. A red check stops it
+ * from the release branch to `main` (or takes the one open), asks for the Pro half of the suite beside the pull
+ * request's own check (which is the suite on this repository's files), waits for both, merges it with a merge commit,
+ * deletes the branch, moves the submodules' `main` to their pins, tags the merge commit (annotated `[quiet]` for a
+ * quiet release) and waits for the release run and the public half. The suite is not asked for again on the merge
+ * commit where it holds the files the branch held: the same files were tested three times a release, an hour of
+ * waiting. Where `main` had more than the branch, the merge is other files, and the suite is asked for on it. A long-term patch has no pull request: its `lts/` branch's commit is tagged `[lts]`. A red check stops it
  * with nothing merged; a new commit on the branch and the same command again take the same pull request. `--dry-run`
  * stops after saying what it would run.
  *
  * Where the release's pull request is merged already (a release prepared up to the merge and left for its tag), the
- * same command, run on `main`, goes on from there: the suite on `main`'s commit unless one asked for has passed on it,
- * the submodules' `main`, the tag, the release runs.
+ * same command, run on `main`, goes on from there: the suite on `main`'s commit unless it has passed on the files that
+ * commit holds, the submodules' `main`, the tag, the release runs.
  */
 
 import { spawnSync } from "node:child_process";
@@ -61,8 +63,10 @@ export interface PublishFacts {
    * null where none was merged. Left out on a release's own branch.
    */
   merged?: { pr: string; commit: string; held: boolean } | null;
-  /** On `main`: whether a run of `ci.yml` that was asked for, the whole suite, passed on `head`. */
+  /** On `main`: whether the whole suite, both halves, passed on the files `head` holds. */
   suiteGreen?: boolean;
+  /** On a release's branch: whether the Pro half of the suite passed on the files `head` holds. */
+  privateGreen?: boolean;
 }
 
 /** A release whose pull request is merged, published from `main`: the steps before the merge are behind it. */
@@ -109,28 +113,34 @@ export function notices(f: Pick<PublishFacts, "stranded"> & Partial<Pick<Publish
 }
 
 /** What it would run, in order, once nothing refuses: what `--dry-run` says. `<n>` and `<merge>` are read as it goes. */
-export function plan(f: Pick<PublishFacts, "tag" | "mode" | "branch" | "pins"> & Partial<Pick<PublishFacts, "head" | "merged" | "suiteGreen">>): string[] {
+export function plan(f: Pick<PublishFacts, "tag" | "mode" | "branch" | "pins"> & Partial<Pick<PublishFacts, "head" | "merged" | "suiteGreen" | "privateGreen">>): string[] {
   if (f.mode === "lts") return [`git tag -a ${f.tag} -m "[lts]" ${f.branch}`, `git push origin ${f.tag}`];
   if (fromMain(f) && f.merged && f.head) {
     const at = f.head.slice(0, 8);
     return [
-      f.suiteGreen ? `(the suite asked for has passed on ${at}: not asked again)` : `gh workflow run ci.yml --repo ${REPO} --ref main, until its run on ${at} has ended green`,
+      f.suiteGreen ? `(the suite has passed on the files ${at} holds: not asked for again)` : `gh workflow run ci.yml --repo ${REPO} --ref main, until its run on ${at} has ended green`,
       ...f.pins.map((pin) => `git -C ${pin.path} push origin ${pin.pin}:refs/heads/main`),
       tagLine(f, f.head),
       `git push origin ${f.tag}`,
+      LEFT_BRANCHES(f.tag),
     ];
   }
   return [
     `gh pr create --repo ${REPO} --base main --head ${f.branch} --title ${f.tag} --body-file docs/releases/${f.tag}.md (or the one open)`,
+    f.privateGreen ? `(the Pro half of the suite has passed on the files ${f.branch} holds: not asked for again)` : `gh workflow run ci.yml --repo ${REPO} --ref ${f.branch} -f half=private, the Pro half of the suite, until its run has ended green`,
     `gh pr checks <n> --repo ${REPO}, until the pull request's own checks (${PR_WORKFLOWS.join(", ")}) are listed and every check has ended, all green`,
     `gh pr merge <n> --repo ${REPO} --merge`,
     `git push origin --delete ${f.branch}`,
-    `gh workflow run ci.yml --repo ${REPO} --ref main, until its run on <merge> has ended green`,
+    `(the suite is not asked for again where <merge> holds the files ${f.branch} held; where it does not: gh workflow run ci.yml --repo ${REPO} --ref main, until its run on <merge> has ended green)`,
     ...f.pins.map((pin) => `git -C ${pin.path} push origin ${pin.pin}:refs/heads/main`),
     tagLine(f, "<merge>"),
     `git push origin ${f.tag}`,
+    LEFT_BRANCHES(f.tag),
   ];
 }
+
+/** The plan's line for the submodules' own branches of the release. */
+const LEFT_BRANCHES = (tag: string) => `(a submodule's own releases/${tag}, where its tip is the pin: git -C <submodule> push origin --delete releases/${tag})`;
 
 function tagLine(f: Pick<PublishFacts, "tag" | "mode">, at: string): string {
   return f.mode === "ordinary" ? `git tag ${f.tag} ${at}` : `git tag -a ${f.tag} -m "[${f.mode}]" ${at}`;
@@ -185,6 +195,55 @@ function prNumber(out: string): string {
   return /\/pull\/(\d+)\s*$/.exec(out.trim())?.[1] ?? "";
 }
 
+/** The two halves of the suite: this repository's files, and the same with the private trees checked out. */
+export interface Halves {
+  public: boolean;
+  private: boolean;
+}
+
+/**
+ * Which halves of the suite have passed, from the jobs that succeeded, each as `<workflow file>:<job>`. The public
+ * half is ci.yml's `verify`, the suite asked for, or pr.yml's `checks`, the same suite as a pull request's own check;
+ * the Pro half is ci.yml's `verify-private`. A push's `checks` in ci.yml is the lint and the contract tests, and is
+ * neither. release.yml reads the same at a tag (`ci-passed.test.ts` holds the two together). Pure.
+ */
+export function halvesPassed(jobs: readonly string[]): Halves {
+  return { public: jobs.includes("ci.yml:verify") || jobs.includes("pr.yml:checks"), private: jobs.includes("ci.yml:verify-private") };
+}
+
+/**
+ * The commits that hold the files `commit` holds, itself first: each parent of it with the same tree. A pull
+ * request's merge commit and the branch it merged, where `main` had nothing the branch lacked: what was tested on one
+ * was tested for the other. Read from the checkout, which holds both once fetched.
+ */
+export function sameFiles(io: Pick<PublishIo, "run">, commit: string): string[] {
+  const tree = (of: string) => {
+    const read = io.run("git", ["rev-parse", `${of}^{tree}`]);
+    return read.ok ? read.out.trim() : "";
+  };
+  const mine = tree(commit);
+  const parents = io.run("git", ["rev-list", "--parents", "-n", "1", commit]).out.trim().split(/\s+/).slice(1);
+  return [commit, ...parents.filter((parent) => mine !== "" && tree(parent) === mine)];
+}
+
+/** The workflows whose jobs are the suite, by file: ci.yml when it is asked for, pr.yml on a pull request. */
+const SUITE_WORKFLOWS = ["ci.yml", "pr.yml"] as const;
+
+/** The jobs that succeeded on any of `commits`, in the suite's workflows, each as `<workflow file>:<job>`. */
+export function passedJobs(io: Pick<PublishIo, "run">, commits: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const commit of commits) {
+    for (const workflow of SUITE_WORKFLOWS) {
+      const runs = io.run("gh", ["run", "list", "--repo", REPO, "--workflow", workflow, "--commit", commit, "--status", "success", "--json", "databaseId", "--jq", ".[].databaseId"]);
+      for (const id of runs.ok ? runs.out.split(/\s+/).filter(Boolean) : []) {
+        const jobs = io.run("gh", ["run", "view", id, "--repo", REPO, "--json", "jobs", "--jq", '.jobs[] | select(.conclusion == "success") | .name']);
+        if (jobs.ok) out.push(...jobs.out.split("\n").map((name) => name.trim()).filter(Boolean).map((name) => `${workflow}:${name}`));
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * Publish an ordinary or quiet release through its pull request, or tag a long-term patch: the steps `plan` names, run.
  * Stops at the first that fails, saying which; nothing after it runs. Returns the commit tagged, or null when it stopped.
@@ -211,6 +270,11 @@ export function publish(f: PublishFacts, io: PublishIo): string | null {
     io.say(`opened #${pr}`);
   }
 
+  // The Pro half of the suite, beside the pull request's own check, which is the suite on this repository's files:
+  // asked for now so the two run together, unless it has passed on the files the branch holds.
+  const proSince = f.privateGreen ? "" : isoNow();
+  if (proSince && !step("gh", "workflow", "run", "ci.yml", "--repo", REPO, "--ref", f.branch, "-f", "half=private").ok) return null;
+
   // Up to three hours: the whole suite runs on the pull request, behind whatever else the runners have.
   let checks: "pass" | "fail" | null = null;
   let printed = "";
@@ -226,6 +290,14 @@ export function publish(f: PublishFacts, io: PublishIo): string | null {
     return null;
   }
 
+  if (proSince) {
+    const pro = waitFor(io, REPO, "ci.yml", proSince, f.head);
+    if (pro !== "success") {
+      io.say(`✗ the Pro half of the suite on ${f.branch}'s commit ${f.head.slice(0, 8)}: ${pro}. Nothing is merged.`);
+      return null;
+    }
+  }
+
   if (!step("gh", "pr", "merge", pr, "--repo", REPO, "--merge").ok) return null;
   const merge = io.run("gh", ["pr", "view", pr, "--repo", REPO, "--json", "mergeCommit", "--jq", ".mergeCommit.oid"]).out.trim();
   if (!/^[0-9a-f]{40}$/.test(merge)) {
@@ -235,16 +307,23 @@ export function publish(f: PublishFacts, io: PublishIo): string | null {
   // The repository does not delete a merged branch itself.
   if (!step("git", "push", "origin", "--delete", f.branch).ok) return null;
 
-  return tagOn(f, io, step, merge, false);
+  // The merge commit holds the files the branch held, where `main` had nothing the branch lacked: both halves have
+  // just passed on them, and the suite is not run a second time for a new commit of the same files. Where the merge
+  // is other files, nothing ran on them, and the suite is asked for on it. Fetched first: the merge was made on
+  // GitHub, and the checkout reads its tree and tags it.
+  step("git", "fetch", "-q", "origin");
+  const tested = sameFiles(io, merge).includes(f.head);
+  io.say(tested ? `#${pr}'s merge commit ${merge.slice(0, 8)} holds the files ${f.branch} held: the suite is not asked for again` : `#${pr}'s merge commit ${merge.slice(0, 8)} holds other files than ${f.branch} did: the suite is asked for on it`);
+  return tagOn(f, io, step, merge, tested);
 }
 
 /**
- * From a commit of `main` to its tag: the suite on it unless one asked for has passed there, the submodules' `main`
- * moved to their pins, the tag pushed. The end of a release through its pull request, and the whole of one whose pull
- * request was merged before.
+ * From a commit of `main` to its tag: the suite on it unless it has passed on the files that commit holds, the
+ * submodules' `main` moved to their pins, the tag pushed. The end of a release through its pull request, and the whole
+ * of one whose pull request was merged before.
  */
 function tagOn(f: PublishFacts, io: PublishIo, step: (cmd: string, ...args: string[]) => { ok: boolean; out: string }, commit: string, suitePassed: boolean): string | null {
-  // The merge commit is one no suite ran on: a tag pushed while that run works builds with its own and was red twice.
+  // Files no suite ran on: a tag pushed while that run works builds with its own and was red twice.
   if (!suitePassed) {
     const since = isoNow();
     if (!step("gh", "workflow", "run", "ci.yml", "--repo", REPO, "--ref", "main").ok) return null;
@@ -255,11 +334,26 @@ function tagOn(f: PublishFacts, io: PublishIo, step: (cmd: string, ...args: stri
     }
   }
 
-  step("git", "fetch", "-q", "origin");
   for (const pin of f.pins) if (!step("git", "-C", pin.path, "push", "origin", `${pin.pin}:refs/heads/main`).ok) return null;
   const tag = f.mode === "ordinary" ? ["tag", f.tag, commit] : ["tag", "-a", f.tag, "-m", `[${f.mode}]`, commit];
   if (!step("git", ...tag).ok || !step("git", "push", "origin", f.tag).ok) return null;
+  leftBranches(f, io);
   return commit;
+}
+
+/**
+ * A submodule's own branch of the release, pushed so CI could clone the pin before its `main` held it: deleted once
+ * `main` does, as this repository's branch is after its merge. Nine stood in the private repository, one a release,
+ * for want of this line. Only where the branch's tip is the pin, so nothing `main` lacks goes with it; after the tag,
+ * and never stopping the release: a branch that could not be deleted is said, and is one to delete by hand.
+ */
+function leftBranches(f: PublishFacts, io: PublishIo): void {
+  const branch = `releases/${f.tag}`;
+  for (const pin of f.pins) {
+    const tip = io.run("git", ["-C", pin.path, "ls-remote", "origin", `refs/heads/${branch}`]).out.trim().split(/\s+/)[0] ?? "";
+    if (tip !== pin.pin) continue;
+    if (!io.run("git", ["-C", pin.path, "push", "origin", "--delete", branch]).ok) io.say(`! ${pin.path}'s ${branch} could not be deleted: its main holds it, delete it by hand`);
+  }
 }
 
 /** Now, as GitHub writes a run's `createdAt`. A function so a test can read the order of the calls rather than a time. */
@@ -311,7 +405,8 @@ function gather(tag: string, mode: Mode): PublishFacts {
   });
   // One still running is waited for, not refused: asked the moment a push's run was ending, the release was refused
   // for a run that was green seconds later, and the person told to wait and ask again.
-  // On `main` only a run that was asked for counts: a push there runs the lint and the contract tests, not the suite.
+  // On `main` only a run that was asked for is waited for: a push there runs the lint and the contract tests, not the
+  // suite. Whether the suite passed is read after it, job by job (`halvesPassed`): a run asked for is not always both halves.
   const onMain = mode !== "lts" && branch === "main";
   const ciRuns = () => run("gh", ["api", ciRunsOf(head, onMain), "--jq", '[.workflow_runs[] | (.status + ":" + (.conclusion // ""))] | join(" ")']);
   const runs = suiteRuns(ciRuns, MACHINE, head);
@@ -323,6 +418,7 @@ function gather(tag: string, mode: Mode): PublishFacts {
     : [];
   if (!page.some((entry) => entry.tag === tag)) page.unshift({ tag, floor: floorOf(tag), prerelease: mode === "quiet" });
   const green = runs.ok && ciOnHead(runs.out) === "green";
+  const halves = mode === "lts" ? { public: false, private: false } : halvesPassed(passedJobs(MACHINE, sameFiles(MACHINE, head)));
   return {
     tag,
     mode,
@@ -337,7 +433,7 @@ function gather(tag: string, mode: Mode): PublishFacts {
     ciGreen: green,
     stranded: listed.ok ? strandedFloors(page) : ["the mirror's page could not be read"],
     tagExists: git(["rev-parse", "--verify", "-q", `refs/tags/${tag}`]).ok || git(["ls-remote", "--exit-code", "origin", `refs/tags/${tag}`]).ok,
-    ...(onMain ? { merged: mergedPull(tag, (commit) => git(["merge-base", "--is-ancestor", commit, head]).ok), suiteGreen: green } : {}),
+    ...(onMain ? { merged: mergedPull(tag, (commit) => git(["merge-base", "--is-ancestor", commit, head]).ok), suiteGreen: halves.public && halves.private } : { privateGreen: halves.private }),
   };
 }
 
