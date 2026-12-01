@@ -69,5 +69,7 @@ export const memoryApi = {
   applyTagTidy: (ids: string[], model: TagTidyChange[]) => post<{ at: string; changes: number; episodes: number }>(`${control}/memory/tags/tidy`, { ids, model }, { timeoutMs: 5 * 60_000 }),
   mergeTags: (from: string[], into: string) => post<{ at: string; episodes: number }>(`${control}/memory/tags/merge`, { from, into }, { timeoutMs: 5 * 60_000 }),
   undoTagTidy: () => post<{ restored: number; skipped: string[] }>(`${control}/memory/tags/tidy/undo`, {}, { timeoutMs: 5 * 60_000 }),
+  /** The groups the weekly tidy held were looked at: they wait no longer, ticked or not. */
+  tagTidySeen: () => post<{ ok: true }>(`${control}/memory/tags/tidy/seen`, {}),
 
 };

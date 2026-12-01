@@ -145,6 +145,17 @@ the vault up first and records the change under `tags/_tidy/`, which is what **U
 names conversations by id and stubs by tag, and Undo refuses one that names anything else: it is a note
 in a vault that is synced and edited by hand, and Undo writes what it names. The graph has **Merge into…** on every tag.
 
+**The same tidy runs by itself once a week** (since 0.8.55), after a night's pass, when a week has gone by
+since the last tidy, yours or its own. It applies what the dialog would apply as it opens with nobody ticking
+anything: the merges the rules are sure of, the one-off tags and the cap. A narrower tag beside a broad one is
+left for you, as the dialog leaves it unticked. The pass's model is asked once for tags that mean one subject,
+and with `tidy_tags_proposals = "apply"` its groups are folded in the same tidy, all but a group of two tags that
+are each on twenty conversations or more, which is more often two subjects than one; with `"review"` none is
+applied. What it holds back waits on the Knowledge & Memory page, in the card above the tabs and in **Tidy tags**,
+until you have looked. Each run is one record under `tags/_tidy/` and a line under Recent changes, and **Undo**
+puts it back like any tidy. `tidy_tags = false` turns it off; with the nightly pass off it does not run, since
+nothing new is tagged.
+
 ## Facts
 
 A profile is facts under headings. Each line says where it came from and who may read it:
@@ -408,6 +419,8 @@ pass_model      = ""
 max_attempts    = 3
 facts           = "off"       # off | ask | auto; per person on the People tab
 propose_shared  = false
+tidy_tags       = true          # the tags tidied once a week, after a night's pass
+tidy_tags_proposals = "apply"   # apply | review: what the model proposes, folded at once or seen by you first
 prompt_recent   = 3
 recall          = true          # what is remembered, in each prompt
 private_in_groups = true        # a person's own facts, in a group, on their own messages

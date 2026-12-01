@@ -205,6 +205,28 @@ export function cliSignInChecksState(rows: StateRows): { load(): Record<string, 
   return { load: () => row.load() ?? {}, save: (kept) => row.save(kept) };
 }
 
+/**
+ * What the weekly tidy of memory's tags keeps between its runs (`memory/tidy-weekly.ts`): when it last looked, so a
+ * vault with nothing to tidy is not asked about every night, and the groups the model proposed that wait for a person
+ * to see. The groups are kept as they were written and checked again by memory when they are read.
+ */
+export interface TagTidyKept {
+  lookedAt?: number;
+  waiting?: { at: number; changes: unknown[] };
+}
+
+export function tagTidyState(rows: StateRows): { load(): TagTidyKept; save(kept: TagTidyKept): void } {
+  const row = new StateRow<TagTidyKept>(rows, "tag-tidy", "what the weekly tidy of tags keeps", (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const { lookedAt, waiting } = value as { lookedAt?: unknown; waiting?: { at?: unknown; changes?: unknown } };
+    return {
+      ...(typeof lookedAt === "number" ? { lookedAt } : {}),
+      ...(waiting && typeof waiting.at === "number" && Array.isArray(waiting.changes) ? { waiting: { at: waiting.at, changes: waiting.changes } } : {}),
+    };
+  });
+  return { load: () => row.load() ?? {}, save: (kept) => row.save(kept) };
+}
+
 /** A coding-CLI account's mark as it is kept: at a limit until then, or near one by the share of it used (`near`). */
 interface CliLimitMark {
   until: number;

@@ -27,7 +27,11 @@ const CAUSE: Record<ChangeCause, string> = {
   consolidation: "profile tidy-up",
   agent: "an agent, in chat",
   approval: "approved by you",
+  tidy: "weekly tidy",
 };
+
+/** Whose a change is: a person, what everyone shares, or the tags, which are nobody's. */
+const subjectName = (subject: string, nameOf: (key: string) => string) => (subject === "shared" ? "Shared" : subject === "tags" ? "Tags" : nameOf(subject));
 
 export function RecentChanges({ nameOf, onOpenEpisode }: { nameOf: (key: string) => string; onOpenEpisode: (id: string) => void }) {
   const changes = useQuery({ queryKey: ["memory-changes"], queryFn: () => api.memoryChanges() });
@@ -53,7 +57,7 @@ export function RecentChanges({ nameOf, onOpenEpisode }: { nameOf: (key: string)
             <li key={`${change.at}-${index}`} className="space-y-1 py-2.5">
               <p className="text-base-content/65 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                 <span className={`badge badge-xs ${KIND[change.change].badge}`}>{KIND[change.change].label}</span>
-                <span className="text-base-content/80 font-medium">{change.subject === "shared" ? "Shared" : nameOf(change.subject)}</span>
+                <span className="text-base-content/80 font-medium">{subjectName(change.subject, nameOf)}</span>
                 <span>{new Date(change.at).toLocaleString()}</span>
                 <span>· {CAUSE[change.cause]}</span>
                 {change.secondhand ? (

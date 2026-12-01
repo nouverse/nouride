@@ -18,6 +18,10 @@ export interface MemorySettings {
   facts: FactsMode;
   /** Whether the nightly pass proposes shared knowledge. Each proposal still waits for a person. */
   proposeShared: boolean;
+  /** Whether tags are tidied once a week by themselves. Absent from a daemon before it was a setting: nothing tidied them. */
+  tidyTags?: boolean;
+  /** What that tidy does with the groups the model proposes: folded at once, or kept to be seen first. */
+  tidyTagsProposals?: "apply" | "review";
   promptRecent: number;
   /** Whether what is remembered goes into each prompt. A person's own `recall` wins. */
   recall: boolean;
@@ -242,13 +246,18 @@ export interface TagTidyChange {
   episodes: number;
   why: string;
   reason?: string;
+  /** A group the model proposed that merges two much-used tags: shown to be read before it is ticked. */
+  careful?: true;
 }
 
 export interface TagTidyPlan {
   changes: TagTidyChange[];
   tags: number;
   once: number;
-  last: { at: string; changes: number; episodes: number } | null;
+  /** `byItself`: the weekly tidy ran it, not a person. */
+  last: { at: string; changes: number; episodes: number; byItself?: true } | null;
+  /** Groups the weekly tidy's model proposed and did not apply: they wait here to be seen. Absent when none waits. */
+  waiting?: { at: number; changes: TagTidyChange[] };
 }
 
 /**
@@ -297,7 +306,7 @@ export interface MemoryStatus {
 
 export type ChangeKind = "added" | "updated" | "removed" | "merged";
 
-export type ChangeCause = "pass" | "consolidation" | "agent" | "approval";
+export type ChangeCause = "pass" | "consolidation" | "agent" | "approval" | "tidy";
 
 /** One thing memory changed, and why. */
 export interface MemoryChange {

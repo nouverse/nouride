@@ -63,6 +63,96 @@ function WhatAgentsSee({ value, set, editable }: FormOf & { editable: boolean })
   );
 }
 
+/** The model that runs the nightly pass and summarizes long conversations: each agent's own, or one for all. Its own card: the model is the pass's and compaction's both (`summarizerRoute`), and its trouble is said here. */
+function HelperModel({ value, set, editable, admin, profiles, summaryModel }: FormOf & { editable: boolean; admin: boolean; profiles: string[]; summaryModel?: string }) {
+  return (
+  <Card title="Helper model" description="Runs the nightly pass, and summarizes conversations that get too long for an agent to carry whole.">
+    <div className="space-y-3">
+      <Field label="Model">
+        <select
+          className="select select-sm w-full rounded-xl sm:w-1/2"
+          disabled={!editable}
+          value={value("passProvider") ? "one" : "own"}
+          onChange={(event) => {
+            const own = event.target.value === "own";
+            set("passProvider", own ? "" : (profiles[0] ?? ""));
+            set("passModel", "");
+          }}
+        >
+          <option value="own">Each agent's own model</option>
+          <option value="one" disabled={profiles.length === 0}>
+            One model for every agent
+          </option>
+        </select>
+      </Field>
+      {value("passProvider") ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Provider">
+            <select className="select select-sm w-full rounded-xl" disabled={!editable} value={value("passProvider")} onChange={(event) => { set("passProvider", event.target.value); set("passModel", ""); }}>
+              {profiles.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Model" hint="A small, cheap model is enough.">
+            <ModelField provider={value("passProvider")} kind="chat" admin={admin} disabled={!editable} value={value("passModel")} onChange={(next) => set("passModel", next)} />
+          </Field>
+        </div>
+      ) : null}
+      {/* A tier (0.8.0) has no provider of its own: it is each agent's model of it, chosen on the Models page. */}
+      {!value("passProvider") && value("passModel") ? (
+        <p className="text-base-content/65 text-xs">
+          Runs on each agent's own <strong>{value("passModel")}</strong>-tier model, set under Model tiers on the Models page.
+        </p>
+      ) : null}
+      {summaryModel ? (
+        <div className="text-base-content/65 space-y-1 text-xs">
+          <p>
+            Long conversations are summarized with <b className="font-mono">{summaryModel}</b> instead, on each agent's own provider, set by whoever runs the server.
+          </p>
+          <Details>
+            <p>
+              <code className="font-mono">[llm.context] summary_model</code> in config.toml.
+            </p>
+          </Details>
+        </div>
+      ) : null}
+      <HelperStatus />
+    </div>
+  </Card>
+  );
+}
+
+/** The weekly tidy of tags: on unless turned off, and what becomes of what the helper model proposes. */
+function TagsTidy({ value, set, editable }: FormOf & { editable: boolean }) {
+  return (
+    <Card title="Tags" description="As conversations are filed, tags drift: a plural beside its singular, two words for one subject.">
+      <div className="space-y-4">
+        <ToggleRow
+          label="Tidy tags every week"
+          hint="Once a week, after a night's pass, tags that are plainly the same are folded together: what Tidy tags does when you press it. The card above the tabs says when it has run, and Undo puts it back."
+          disabled={!editable}
+          checked={value("tidyTags") ?? false}
+          onChange={(next) => set("tidyTags", next)}
+        />
+        {value("tidyTags") ? (
+          <Field
+            label="What the helper model proposes beyond that"
+            hint="The model also looks for tags that mean one subject in other words. Applied at once, one kind still waits for you: two tags that are each on many conversations, which are often two subjects. What waits is under Tidy tags."
+          >
+            <select className="select select-sm w-full rounded-xl sm:w-1/2" disabled={!editable} value={value("tidyTagsProposals") ?? "apply"} onChange={(event) => set("tidyTagsProposals", event.target.value === "review" ? "review" : "apply")}>
+              <option value="apply">Apply it at once</option>
+              <option value="review">Let me see it first</option>
+            </select>
+          </Field>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 /** Where semantic search stands, and a way to catch it up — beside the switch it is about. */
 function SemanticStatus({ editable }: { editable: boolean }) {
   const queryClient = useQueryClient();
@@ -240,65 +330,12 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
         </div>
       </Card>
 
-      {/* Its own card: the model is the pass's and compaction's both (`summarizerRoute`), and its trouble is said here. */}
-      <Card title="Helper model" description="Runs the nightly pass, and summarizes conversations that get too long for an agent to carry whole.">
-        <div className="space-y-3">
-          <Field label="Model">
-            <select
-              className="select select-sm w-full rounded-xl sm:w-1/2"
-              disabled={!editable}
-              value={value("passProvider") ? "one" : "own"}
-              onChange={(event) => {
-                const own = event.target.value === "own";
-                set("passProvider", own ? "" : (profiles[0] ?? ""));
-                set("passModel", "");
-              }}
-            >
-              <option value="own">Each agent's own model</option>
-              <option value="one" disabled={profiles.length === 0}>
-                One model for every agent
-              </option>
-            </select>
-          </Field>
-          {value("passProvider") ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Provider">
-                <select className="select select-sm w-full rounded-xl" disabled={!editable} value={value("passProvider")} onChange={(event) => { set("passProvider", event.target.value); set("passModel", ""); }}>
-                  {profiles.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Model" hint="A small, cheap model is enough.">
-                <ModelField provider={value("passProvider")} kind="chat" admin={admin} disabled={!editable} value={value("passModel")} onChange={(next) => set("passModel", next)} />
-              </Field>
-            </div>
-          ) : null}
-          {/* A tier (0.8.0) has no provider of its own: it is each agent's model of it, chosen on the Models page. */}
-          {!value("passProvider") && value("passModel") ? (
-            <p className="text-base-content/65 text-xs">
-              Runs on each agent's own <strong>{value("passModel")}</strong>-tier model, set under Model tiers on the Models page.
-            </p>
-          ) : null}
-          {current.summaryModel ? (
-            <div className="text-base-content/65 space-y-1 text-xs">
-              <p>
-                Long conversations are summarized with <b className="font-mono">{current.summaryModel}</b> instead, on each agent's own provider, set by whoever runs the server.
-              </p>
-              <Details>
-                <p>
-                  <code className="font-mono">[llm.context] summary_model</code> in config.toml.
-                </p>
-              </Details>
-            </div>
-          ) : null}
-          <HelperStatus />
-        </div>
-      </Card>
+      <HelperModel value={value} set={set} editable={editable} admin={admin} profiles={profiles} summaryModel={current.summaryModel} />
 
       </div>
+
+      {/* A daemon from before the weekly tidy answers without the setting: there is nothing to switch. */}
+      {current.tidyTags !== undefined ? <TagsTidy value={value} set={set} editable={editable} /> : null}
 
       <WhatAgentsSee value={value} set={set} editable={editable} />
 

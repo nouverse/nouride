@@ -7,7 +7,7 @@
  */
 
 import type { TagTidyChange, TagTidyPlan } from "@nouride/wire";
-import { backupVault, type TidyChange } from "@/modules/memory/index.ts";
+import { backupVault, WEEKLY_ACTOR, type TidyChange } from "@/modules/memory/index.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { LONG_REQUEST_SECONDS } from "./memory.ts";
@@ -45,7 +45,11 @@ export function registerMemoryTagRoutes(control: ControlApp, deps: ControlDeps):
   control.get("/memory/tags/tidy", async (c) => {
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0] }, no[1]);
-    return c.json({ ...deps.memory!.tags.plan(), last: await deps.memory!.tags.last() } satisfies TagTidyPlan);
+    // With the groups the weekly tidy's model proposed and did not apply, which wait here to be seen.
+    const waiting = deps.memory!.tags.waiting();
+    const ran = await deps.memory!.tags.last();
+    const last = ran ? { at: ran.at, changes: ran.changes, episodes: ran.episodes, ...(ran.actor === WEEKLY_ACTOR ? { byItself: true as const } : {}) } : null;
+    return c.json({ ...deps.memory!.tags.plan(), last, ...(waiting ? { waiting } : {}) } satisfies TagTidyPlan);
   });
 
   control.post("/memory/tags/tidy/model", async (c) => {
@@ -72,8 +76,18 @@ export function registerMemoryTagRoutes(control: ControlApp, deps: ControlDeps):
     if (ids.length === 0 && model.length === 0) return c.json({ error: "ids: the changes to apply, from GET /memory/tags/tidy" }, 400);
     const result = await deps.memory!.tags.apply(ids, model, principal.actor, backup);
     if ("refused" in result) return c.json(...refused(result.refused));
+    // Applied from the dialog that showed them: the waiting groups were seen, ticked or not, and wait no longer.
+    deps.memory!.tags.seen();
     deps.audit?.record({ action: "memory_tags_tidied", actor: principal.actor, details: { changes: result.changes.length, episodes: Object.keys(result.episodes).length } });
     return c.json({ at: result.at, changes: result.changes.length, episodes: Object.keys(result.episodes).length } satisfies { at: string; changes: number; episodes: number });
+  });
+
+  /** A person opened the tidy's dialog on the groups that waited and closed it: seen, whatever they ticked. */
+  control.post("/memory/tags/tidy/seen", (c) => {
+    const no = refusal(c.get("principal"));
+    if (no) return c.json({ error: no[0] }, no[1]);
+    deps.memory!.tags.seen();
+    return c.json({ ok: true } satisfies { ok: true });
   });
 
   control.post("/memory/tags/merge", async (c) => {

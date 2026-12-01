@@ -15,6 +15,7 @@
  * so a person named mid-conversation is known from the next turn.
  */
 
+import type { TagTidyKept } from "@/commons/daemon-state.ts";
 import { dirname, join } from "@nouride/runtime";
 import { createLogger, type ChatType, type MemorySection, type MemorySemanticSection, type Person } from "@nouride/shared";
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
@@ -68,6 +69,7 @@ export type { AnalyzeField, AnalyzeRequest } from "./analyze.ts";
 export type { Period } from "./memory-analytics.store.ts";
 export type { EpisodeStatus } from "./episode.ts";
 export type { TidyChange } from "./tidy.ts";
+export { WEEKLY_ACTOR } from "./tidy-weekly.ts";
 export type { PassBacklog } from "./backlog.ts";
 export type { Collection, CollectionSettings, KnowledgeReaders } from "./knowledge/collections.ts";
 export { TITLE_MAX } from "./knowledge/collections.ts";
@@ -120,6 +122,8 @@ export interface MemoryDeps {
   now?: () => number;
   /** The knowledge base (0.8.20): its folder, its index, and who the admins are, by person key. */
   knowledge?: KnowledgeDeps;
+  /** What the weekly tidy of tags keeps between its runs (`tidy-weekly.ts`): a row of the daemon's state. */
+  tagTidy?: { load(): TagTidyKept; save(kept: TagTidyKept): void };
 }
 
 export function createMemory(deps: MemoryDeps) {
@@ -227,7 +231,7 @@ export function createMemory(deps: MemoryDeps) {
       if (job?.done === done) job = null;
     }
   }
-  const tags = createTagTools({ vault, index, analytics, now, busy: () => job?.what ?? null, exclusive });
+  const tags = createTagTools({ vault, index, analytics, now, busy: () => job?.what ?? null, exclusive, ...(deps.tagTidy ? { kept: deps.tagTidy } : {}), record: (changes) => state.recordChanges(changes) });
 
   /** `room`, awaited before each batch — `catchUp`. A catch-up already running is joined as it is. */
   async function embedCatchUp(room?: () => Promise<unknown>): Promise<CatchUpReport | null> {

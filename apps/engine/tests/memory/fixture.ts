@@ -23,6 +23,7 @@ import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { KnowledgeStore } from "@/modules/memory/knowledge/knowledge.store.ts";
 import type { ActivitySource } from "@/modules/memory/run.ts";
 import { vaultAt, type Vault } from "@/modules/memory/vault.ts";
+import type { TagTidyKept } from "@/commons/daemon-state.ts";
 import { tempDir } from "../helpers.ts";
 
 export const TZ = "Asia/Jakarta";
@@ -82,6 +83,8 @@ export interface Household {
   /** The knowledge folder (0.8.20): a test writes collections and documents here, then syncs. The person of `GADING_DM` is its one admin. */
   knowledgeRoot: string;
   clock: { now: number };
+  /** What the weekly tidy of tags keeps between its runs: a row of the daemon's state, here an object a test reads. */
+  tidyKept: { value: TagTidyKept };
   /** A DM question and its answer. */
   dm(where: typeof GADING_DM, agentId: string, prompt: string, reply: string, when: number): void;
   /** Something said in a group, and optionally an agent's reply to it. */
@@ -138,7 +141,9 @@ export async function household(
   };
 
   const vectors = new MemoryVectorStore(db, () => clock.now);
+  const tidyKept: { value: TagTidyKept } = { value: {} };
   const memory = createMemory({
+    tagTidy: { load: () => tidyKept.value, save: (kept) => void (tidyKept.value = kept) },
     config,
     index: new MemoryIndexStore(db),
     analytics: new MemoryAnalyticsStore(db),
@@ -161,6 +166,7 @@ export async function household(
     config,
     knowledgeRoot: join(dir, "knowledge"),
     clock,
+    tidyKept,
     exchanges,
     dm(where, agentId, prompt, reply, when) {
       exchanges.push({ gatewayId: where.gatewayId, chatId: where.chatId, agentId, senderId: where.senderId, prompt, reply, startedAt: when, endedAt: when + 30_000 });

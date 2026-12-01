@@ -504,6 +504,10 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     // Off until someone chooses it: what the agents learn about a person is theirs to decide on.
     facts: "off",
     proposeShared: false,
+    // On: tags drift as conversations are filed, and a tidy nobody remembers to press is a tidy that is not done. Each
+    // run is one record, undone like a person's. The model's groups are folded at once unless a person would see them first.
+    tidyTags: true,
+    tidyTagsProposals: "apply",
     // Three summaries is a couple of hundred tokens: enough to know what happened lately, and RECALL already lists the
     // conversations not filed yet beside them; `memory_search` reaches older ones.
     promptRecent: 3,

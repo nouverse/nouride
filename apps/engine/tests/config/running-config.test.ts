@@ -396,7 +396,7 @@ describe("each key's `live` flag (config-restart-ux)", () => {
   /** The rest of `[memory]` and `[skills.learning]`, which the walk above reaches only a key or two of. */
   const SEMANTIC_ON = `${START}\n[memory.semantic]\nenabled = true\nprovider = "local"\nmodel = "bge-m3"\n`;
   const MORE: Row[] = [
-    { via: "the rest of [memory]", write: ({ settings }) => settings.setMemorySettings({ patch: { pass: true, passAt: "02:30", passPerNight: 7, passMaxTokens: 400_000, passProvider: "local", passModel: "m-small", maxAttempts: 5, facts: "ask", proposeShared: true, archive: false }, actor }) },
+    { via: "the rest of [memory]", write: ({ settings }) => settings.setMemorySettings({ patch: { pass: true, passAt: "02:30", passPerNight: 7, passMaxTokens: 400_000, passProvider: "local", passModel: "m-small", maxAttempts: 5, facts: "ask", proposeShared: true, tidyTags: false, tidyTagsProposals: "review", archive: false }, actor }) },
     { via: "[memory.semantic] switched off", start: SEMANTIC_ON, write: ({ settings }) => settings.setMemorySettings({ patch: { semantic: { enabled: false, provider: "", dimensions: 256 } }, actor }) },
     { via: "the rest of [skills.learning]", write: ({ settings }) => settings.setSkillLearning({ patch: { model: "m-reflect", notifyChat: false }, actor }) },
   ];

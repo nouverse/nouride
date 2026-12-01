@@ -1259,6 +1259,9 @@ export interface Person {
 /** What the nightly pass may do to a profile: keep facts on its own, propose every change, or none. */
 export type FactsMode = "auto" | "ask" | "off";
 
+/** What the weekly tidy does with the groups of tags the model proposes: folds them at once, or keeps them for a person to see first. */
+export type TidyTagsProposals = "apply" | "review";
+
 /**
  * What the agents remember, and about whom — `docs/SPEC.md` §12.
  *
@@ -1296,6 +1299,10 @@ export interface MemorySection {
   facts: FactsMode;
   /** Whether the pass proposes shared knowledge (`shared.md`). Each proposal still waits for a person. */
   proposeShared: boolean;
+  /** Whether tags are tidied once a week after a night's pass, as "Tidy tags" does by hand: on unless turned off. */
+  tidyTags: boolean;
+  /** What that tidy does with the groups the pass's model proposes. The rules' own changes are applied either way. */
+  tidyTagsProposals: TidyTagsProposals;
   /** Episode summaries in each prompt. `0` leaves them out. */
   promptRecent: number;
   /**

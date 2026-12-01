@@ -25,6 +25,8 @@ interface MemorySettingsView {
   maxAttempts: number;
   facts: string;
   proposeShared: boolean;
+  tidyTags?: boolean;
+  tidyTagsProposals?: "apply" | "review";
   promptRecent: number;
   /** Absent from daemons before 0.7.27, which always recalled. */
   recall?: boolean;
@@ -116,6 +118,8 @@ const SETTABLE: Record<string, (raw: string) => Record<string, unknown>> = {
   max_attempts: field("maxAttempts", number),
   facts: field("facts", text),
   propose_shared: field("proposeShared", bool),
+  tidy_tags: field("tidyTags", bool),
+  tidy_tags_proposals: field("tidyTagsProposals", text),
   prompt_recent: field("promptRecent", number),
   recall: field("recall", bool),
   private_in_groups: field("privateInGroups", bool),
@@ -231,6 +235,7 @@ export async function memoryCommand(client: Client, args: string[]): Promise<voi
     if (status?.backlog) sayBacklog(status.backlog);
     say(`${BOLD}facts${RESET}            ${view.facts} ${DIM}(a person's own setting on the Memory page wins)${RESET}`);
     say(`${BOLD}propose_shared${RESET}   ${view.proposeShared ? "on" : "off"}`);
+    if (view.tidyTags !== undefined) say(`${BOLD}tidy_tags${RESET}        ${view.tidyTags ? `on: once a week, after a night's pass; what the model proposes is ${view.tidyTagsProposals === "review" ? "kept to be seen first" : "applied at once"}` : "off"}`);
     say(`${BOLD}recall${RESET}           ${view.recall === false ? "off: nothing remembered goes into prompts; agents still search" : "on"} ${DIM}(a person's own setting on the Memory page wins)${RESET}`);
     if (view.privateInGroups !== undefined) say(`${BOLD}private_in_groups${RESET} ${view.privateInGroups ? "on: in a group, a person's own facts are read on the turns they speak" : "off: a group reads only what was said in it"}`);
     say(`${BOLD}prompt_recent${RESET}    ${view.promptRecent} conversation summaries in each prompt`);

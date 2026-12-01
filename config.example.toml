@@ -818,6 +818,11 @@ max_attempts = 3
 facts = "off"
 # Let the pass propose shared knowledge (shared.md, read in every chat). Each proposal waits for you.
 propose_shared = false
+# Tidy the tags once a week, after a night's pass: what "Tidy tags" on the Memory page does by hand, one record a run,
+# undone the same way. What the pass's model proposes beyond the rules is folded at once ("apply"), but for a group of
+# two much-used tags, which waits to be seen; "review" keeps every group for you to see first.
+tidy_tags = true
+tidy_tags_proposals = "apply"
 
 # Conversation summaries in each prompt, of those the chat may see. 0 leaves them out.
 prompt_recent = 3

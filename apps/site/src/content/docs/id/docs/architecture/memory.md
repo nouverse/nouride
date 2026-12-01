@@ -151,6 +151,18 @@ nama yang digabung sebagai alias tag yang dipertahankan (jadi malam berikutnya m
 vault lebih dulu dan mencatat perubahan di `tags/_tidy/`, yang dibaca oleh **Undo**. Catatan itu
 menyebut percakapan lewat id dan stub lewat nama tag, dan Undo menolak catatan yang menyebut hal lain:
 catatan itu ada di vault yang disinkronkan dan diedit tangan, dan Undo menulis apa yang disebutnya.
+
+**Perapian yang sama jalan sendiri seminggu sekali** (sejak 0.8.55), setelah pass malam, kalau sudah lewat
+seminggu sejak perapian terakhir, punyamu atau punyanya sendiri. Yang diterapkan adalah apa yang akan diterapkan
+dialognya saat dibuka tanpa ada yang dicentang: penggabungan yang aturannya yakin, tag sekali-pakai, dan
+batasnya. Tag yang lebih spesifik di samping tag umum dibiarkan untukmu, sama seperti dialog menawarkannya
+tanpa centang. Model pass ditanya sekali soal tag yang maknanya satu topik, dan dengan
+`tidy_tags_proposals = "apply"` kelompoknya dilipat di perapian yang sama, kecuali kelompok berisi dua tag yang
+masing-masing ada di dua puluh percakapan atau lebih, yang lebih sering dua topik daripada satu; dengan
+`"review"` gak ada yang diterapkan. Yang ditahan menunggu di halaman Knowledge & Memory, di kartu di atas tab dan
+di **Tidy tags**, sampai kamu melihatnya. Tiap kali jalan jadi satu catatan di `tags/_tidy/` dan satu baris di
+Recent changes, dan **Undo** mengembalikannya seperti perapian lain. `tidy_tags = false` mematikannya; kalau
+pass malam mati, ia gak jalan, karena gak ada tag baru.
 Graph punya **Merge into…** di setiap tag.
 
 ## Fakta
@@ -425,6 +437,8 @@ pass_model      = ""
 max_attempts    = 3
 facts           = "off"       # off | ask | auto; per orang di tab People
 propose_shared  = false
+tidy_tags       = true          # tag dirapikan seminggu sekali, setelah pass malam
+tidy_tags_proposals = "apply"   # apply | review: usulan model, langsung dilipat atau kamu lihat dulu
 prompt_recent   = 3
 recall          = true          # yang diingat, masuk ke tiap prompt
 private_in_groups = true        # fakta milik seseorang, di grup, pada pesannya sendiri

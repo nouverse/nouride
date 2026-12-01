@@ -10,7 +10,8 @@
 import type { Fact, FactOperation } from "./profile.ts";
 
 export type ChangeKind = "added" | "updated" | "removed" | "merged";
-export type ChangeCause = "pass" | "consolidation" | "agent" | "approval";
+/** `tidy`: the weekly tidy of tags, whose line is under the subject `tags` and no person's. */
+export type ChangeCause = "pass" | "consolidation" | "agent" | "approval" | "tidy";
 
 export interface MemoryChange {
   at: number;

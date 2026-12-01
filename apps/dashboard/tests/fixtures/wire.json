@@ -2034,6 +2034,8 @@
     "maxAttempts": 3,
     "facts": "auto",
     "proposeShared": true,
+    "tidyTags": true,
+    "tidyTagsProposals": "apply",
     "promptRecent": 3,
     "recall": true,
     "privateInGroups": true,

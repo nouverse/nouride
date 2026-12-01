@@ -19,6 +19,8 @@
  * (`checkMemoryVault`), so a refused vault leaves the schema as it was too.
  */
 
+import { tagTidyState } from "@/commons/daemon-state.ts";
+import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { ensureDir, join, type SqliteDb } from "@nouride/runtime";
 import { contained, createLogger, type GlobalConfig } from "@nouride/shared";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
@@ -108,6 +110,7 @@ export async function bootMemory(
     speakersIn: (gatewayId, chatId) => [...new Set(roomMessages.forChat(gatewayId, chatId, RECENT_SPEAKERS).map((message) => message.senderId))],
     ...(with_.publicAgent ? { publicAgent: with_.publicAgent } : {}),
     embed: embedder({ providers, usage, config }),
+    tagTidy: tagTidyState(new DaemonStateStore(db)),
     // Without boot's answers (a test's memory), nobody is an admin: a folder with no settings is searched by nobody.
     knowledge: {
       root: knowledgeRoot,
