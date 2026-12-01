@@ -137,31 +137,42 @@ jobs:
           echo "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386  $RUNNER_TEMP/gh.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gh_${v}_linux_amd64/bin" >> "$GITHUB_PATH"
-      # Whether the whole suite already passed on this exact commit: ci.yml's `verify`, which runs when the suite is
-      # asked for on a branch (`gh workflow run ci.yml --ref <branch>`), once a release, before its tag. Running it
-      # again here was the release's longest job after the builds, for an answer already known. A push's `checks`
-      # are not that answer: on a commit the suite was never asked for, `verify` below runs it before anything is
-      # built.
+      # Whether the whole suite already passed on the files this commit holds: ci.yml's `verify`, which runs when the
+      # suite is asked for on a branch (`gh workflow run ci.yml --ref <branch>`), or pr.yml's `checks`, the same suite
+      # on a pull request. Running it again here was the release's longest job after the builds, for an answer already
+      # known. A push's `checks` in ci.yml are not that answer: on files the suite never ran on, `verify` below runs it
+      # before anything is built.
       #
-      # Each job by its own conclusion, `verify-private` passed rather than skipped: a green run that did not run it (a
-      # run before the job existed, or `main`'s, which skips what the release branch's run passed) proves nothing about
-      # the Pro code, and then `verify-private` below runs here instead.
+      # The files, not the commit alone. A release's tag is on its pull request's merge commit, which holds what the
+      # branch held where `main` had nothing the branch lacked: the suite that passed on the branch has passed for the
+      # merge, and asking for it again on `main` was twenty minutes of every release spent on files already tested. So
+      # the commits that answer are this one and each parent of it with the same tree.
+      #
+      # Each job by its own conclusion, and by its workflow: a push's `checks` and a pull request's share a name and
+      # are not the same thing. `verify-private` passed rather than skipped: a green run that did not run it proves
+      # nothing about the Pro code, and then `verify-private` below runs here instead.
       - name: Did CI already pass on this commit
         id: ci
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          passed=$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --commit "${GITHUB_SHA}" --status success --json databaseId --jq '.[].databaseId' 2>/dev/null \
-            | while read -r run; do gh run view "${run}" --repo "${GITHUB_REPOSITORY}" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null; done || true)
-          if printf '%s\n' "${passed}" | grep -qx verify; then
+          tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq '.tree.sha' 2>/dev/null || true)
+          same="${GITHUB_SHA}"
+          for parent in $(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq '.parents[].sha' 2>/dev/null || true); do
+            theirs=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${parent}" --jq '.tree.sha' 2>/dev/null || true)
+            if [ -n "${tree}" ] && [ "${theirs}" = "${tree}" ]; then same="${same} ${parent}"; fi
+          done
+          passed=$(for sha in ${same}; do for workflow in ci.yml pr.yml; do gh run list --repo "${GITHUB_REPOSITORY}" --workflow "${workflow}" --commit "${sha}" --status success --json databaseId --jq '.[].databaseId' 2>/dev/null \
+            | while read -r run; do gh run view "${run}" --repo "${GITHUB_REPOSITORY}" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null | sed "s|^|${workflow}:|"; done; done; done || true)
+          if printf '%s\n' "${passed}" | grep -qxE 'ci\.yml:verify|pr\.yml:checks'; then
             echo "ci_green=yes" >> "$GITHUB_OUTPUT"
-            echo "::notice::ci.yml's verify, the whole suite, already passed on ${GITHUB_SHA}; it is skipped here."
+            echo "::notice::the whole suite already passed on these files (${same}); it is skipped here."
           else
             echo "ci_green=no" >> "$GITHUB_OUTPUT"
           fi
-          if printf '%s\n' "${passed}" | grep -qx verify-private; then
+          if printf '%s\n' "${passed}" | grep -qxF 'ci.yml:verify-private'; then
             echo "ci_private_green=yes" >> "$GITHUB_OUTPUT"
-            echo "::notice::ci.yml's verify-private already passed on ${GITHUB_SHA}; it is skipped here."
+            echo "::notice::ci.yml's verify-private already passed on these files (${same}); it is skipped here."
           else
             echo "ci_private_green=no" >> "$GITHUB_OUTPUT"
           fi

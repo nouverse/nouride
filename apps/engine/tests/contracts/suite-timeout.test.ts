@@ -15,14 +15,23 @@ const WORKFLOWS = join(ROOT, ".github/workflows");
 
 describe("the suite", () => {
   test("gives each test thirty seconds", () => {
-    expect(SCRIPTS.test).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS.test).toStartWith("bun test --parallel --timeout=30000 ");
+  });
+
+  // One file after another on one core, the suite was a quarter of an hour of every release's wait, on a runner
+  // with four. With no number: a worker for each core the machine has, a laptop's and a runner's alike.
+  test("runs its files on a worker for each core, and so do the contract tests a push runs", () => {
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) {
+      expect(script).toMatch(/^bun test --parallel /);
+      expect(script).not.toMatch(/--parallel=/);
+    }
   });
 
   test("is run as `bun run test` wherever it runs, never spelled out: verify, every other script, every workflow", () => {
     expect(SCRIPTS.verify).toContain("bun run test");
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
-    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --parallel --timeout=30000 ");
     const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))

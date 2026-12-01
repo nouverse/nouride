@@ -12,6 +12,16 @@
 # tag on a commit where they passed does not run them again; on any other commit release.yml runs the suite itself
 # before it publishes anything, so no release is built from a commit the suite never passed on.
 #
+# The same files are tested once. A release reaches `main` by a pull request, whose own check is the whole suite
+# (pr.yml), and its merge commit holds the files the pull request's branch held: what passed on the branch has passed
+# for the merge, and neither `main` nor the tag runs it again (`same` below, and release.yml's). The suite ran three
+# times a release, the Pro half twice, an hour of waiting on files that had not changed. So a release asks here for
+# the Pro half alone, beside its pull request's check:
+#
+#   gh workflow run ci.yml --repo nouverse/nouride --ref releases/v<X.Y.Z> -f half=private
+#
+# which `scripts/release/publish.ts` does itself.
+#
 # Deliberately one Bun version, not a matrix: the daemon targets a single one — `.bun-version`, which every
 # workflow, the image and the types read — and a matrix here would test combinations nothing ships on.
 #
@@ -31,6 +41,12 @@ on:
     branches: ["main", "releases/**", "lts/**"]
   # The whole suite on a branch's commit, asked for by hand: see the header.
   workflow_dispatch:
+    inputs:
+      half:
+        description: "both halves of the suite, or the Pro half alone (beside a pull request's own check)"
+        type: choice
+        options: [both, private]
+        default: both
   # No pull request here: Nouride's own work is pushed to a release branch, and at the release that branch reaches
   # `main` by a pull request merged with a merge commit. A pull request has a workflow of its own, pr.yml, which is
   # given nothing: every job here can run on the machine that builds releases (`CI_RUNNER`), and a fork's code must not. `workflow-pins.test.ts` keeps
@@ -88,17 +104,25 @@ jobs:
           echo "bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386  $RUNNER_TEMP/gh.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/gh.tar.gz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/gh_${v}_linux_amd64/bin" >> "$GITHUB_PATH"
-      - name: Which jobs already passed on this commit
+      # This commit, and each parent of it that holds the same files: a pull request's merge commit and the branch it
+      # merged, where `main` had nothing the branch lacked. What passed on the branch has passed for the merge.
+      - name: Which jobs already passed on this commit, or on a parent with the same files
         id: passed
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          passed=$(gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --commit "${GITHUB_SHA}" --status success --json databaseId --jq '.[].databaseId' 2>/dev/null \
-            | while read -r run; do gh run view "${run}" --repo "${GITHUB_REPOSITORY}" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null; done || true)
+          tree=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq '.tree.sha' 2>/dev/null || true)
+          same="${GITHUB_SHA}"
+          for parent in $(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${GITHUB_SHA}" --jq '.parents[].sha' 2>/dev/null || true); do
+            theirs=$(gh api "repos/${GITHUB_REPOSITORY}/git/commits/${parent}" --jq '.tree.sha' 2>/dev/null || true)
+            if [ -n "${tree}" ] && [ "${theirs}" = "${tree}" ]; then same="${same} ${parent}"; fi
+          done
+          passed=$(for sha in ${same}; do gh run list --repo "${GITHUB_REPOSITORY}" --workflow ci.yml --commit "${sha}" --status success --json databaseId --jq '.[].databaseId' 2>/dev/null \
+            | while read -r run; do gh run view "${run}" --repo "${GITHUB_REPOSITORY}" --json jobs --jq '.jobs[] | select(.conclusion == "success") | .name' 2>/dev/null; done; done || true)
           for job in checks helper; do
             if printf '%s\n' "${passed}" | grep -qx "${job}"; then
               echo "${job//-/_}=yes" >> "$GITHUB_OUTPUT"
-              echo "::notice::${job} already passed on ${GITHUB_SHA}; it is skipped here."
+              echo "::notice::${job} already passed on these files (${same}); it is skipped here."
             fi
           done
 
@@ -168,7 +192,8 @@ jobs:
   # The whole suite with the lint, on Linux: once a release, when asked (the header has the command). release.yml's
   # `verify` is this job at a tag, and is skipped there where this one passed on the tagged commit.
   verify:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.repository_owner == 'nouverse' }}
+    # Not where the Pro half alone was asked for: a pull request's own check is this job, on the same files.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.half != 'private' && github.repository_owner == 'nouverse' }}
     # runs-on: [self-hosted, build-runner]
     runs-on: ${{ fromJSON(vars.CI_RUNNER || '"ubuntu-24.04"') }}
     # A hung test must not spend six hours of runner time, the default.

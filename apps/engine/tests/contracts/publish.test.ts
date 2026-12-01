@@ -1,14 +1,16 @@
 /**
  * `scripts/release/publish.ts`: what it refuses before a tag, every reason at once, and what it runs once nothing does,
- * with `gh` and `git` stood in for: the release's pull request opened (or the open one taken), its checks waited for,
- * merged with a merge commit, the branch deleted, the suite asked for on the merge and waited for, the tag on the merge.
- * A long-term patch has no pull request and is tagged `[lts]` on its branch; a quiet release is tagged `[quiet]`.
+ * with `gh` and `git` stood in for: the release's pull request opened (or the open one taken), the Pro half of the
+ * suite asked for beside its own check, both waited for, merged with a merge commit, the branch deleted, the tag on
+ * the merge. The suite is not asked for a second time on the merge commit where it holds the files the branch held:
+ * the same files were tested three times a release. A long-term patch has no pull request and is tagged `[lts]` on
+ * its branch; a quiet release is tagged `[quiet]`.
  */
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciRunsOf, dirtyPaths, notices, plan, publish, PR_WORKFLOWS, readMerged, refusals, run, settledChecks, settledRun, unlistedChecks, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
+import { ciRunsOf, dirtyPaths, halvesPassed, notices, passedJobs, plan, publish, PR_WORKFLOWS, readMerged, refusals, run, sameFiles, settledChecks, settledRun, unlistedChecks, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
 
 const PIN = (path: string, pin: string) => ({ path, pin, onRemote: true, mainFastForwards: true });
 const READY: PublishFacts = {
@@ -32,15 +34,18 @@ describe("publishing a release", () => {
     expect(refusals(READY)).toEqual([]);
     expect(plan(READY)).toEqual([
       "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md (or the one open)",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private, the Pro half of the suite, until its run has ended green",
       "gh pr checks <n> --repo nouverse/nouride, until the pull request's own checks (pr, cla) are listed and every check has ended, all green",
       "gh pr merge <n> --repo nouverse/nouride --merge",
       "git push origin --delete releases/v0.8.18",
-      "gh workflow run ci.yml --repo nouverse/nouride --ref main, until its run on <merge> has ended green",
+      "(the suite is not asked for again where <merge> holds the files releases/v0.8.18 held; where it does not: gh workflow run ci.yml --repo nouverse/nouride --ref main, until its run on <merge> has ended green)",
       `git -C internals/pro push origin ${"b".repeat(40)}:refs/heads/main`,
       `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
       "git tag v0.8.18 <merge>",
       "git push origin v0.8.18",
     ]);
+    // The Pro half that passed on the branch's files already (the suite asked for on a candidate) is not asked for twice.
+    expect(plan({ ...READY, privateGreen: true })[1]).toBe("(the Pro half of the suite has passed on the files releases/v0.8.18 holds: not asked for again)");
   });
 
   test("every reason is said at once", () => {
@@ -158,14 +163,27 @@ function stood(rules: [string, { ok?: boolean; out?: string } | { ok?: boolean; 
     say: (line) => void said.push(line),
   };
   /** The calls that change something, in order: what was asked of GitHub and pushed. Reads are left out. */
-  const acts = () => calls.filter((line) => !/^gh (pr (list|checks|view)|run (list|view))\b/.test(line));
+  const acts = () => calls.filter((line) => !/^(gh (pr (list|checks|view)|run (list|view))|git rev-(parse|list))\b/.test(line));
   return { io, calls, said, acts };
 }
 
 /** The branch's own `ci` runs, green from its push: what a pull request lists the moment it is opened. */
 const BRANCH_CI = "ci\tchanges\tpass\nci\tchecks\tpass\nci\tverify\tskipping";
 const GREEN = `${BRANCH_CI}\npr\tchecks\tpass\ncla\tcla\tpass`;
-const ON_ITS_WAY: [string, { ok?: boolean; out?: string } | { ok?: boolean; out?: string }[]][] = [
+/** `main` before the merge, and the merge commit's two parents: that commit, then the release branch's. */
+const BASE = "9".repeat(40);
+type Rules = [string, { ok?: boolean; out?: string } | { ok?: boolean; out?: string }[]][];
+/** The checkout after the merge: the merge commit holds the files the branch held, `main` having had nothing more. */
+const SAME_FILES: Rules = [
+  [`git rev-list --parents -n 1 ${MERGE}`, { out: `${MERGE} ${BASE} ${READY.head}` }],
+  [`git rev-parse ${MERGE}^{tree}`, { out: "tree-of-the-release" }],
+  [`git rev-parse ${READY.head}^{tree}`, { out: "tree-of-the-release" }],
+  [`git rev-parse ${BASE}^{tree}`, { out: "tree-of-main-before" }],
+];
+/** And where `main` had a commit the branch lacked: the merge is files nothing was run on. */
+const OTHER_FILES: Rules = [[`git rev-parse ${MERGE}^{tree}`, { out: "tree-of-the-two-together" }], ...SAME_FILES.filter(([words]) => !words.startsWith(`git rev-parse ${MERGE}`))];
+const ON_ITS_WAY: Rules = [
+  ...SAME_FILES,
   ["gh pr list", { out: "" }],
   ["gh pr create", { out: "https://github.com/nouverse/nouride/pull/41\n" }],
   ["gh pr checks", [{ ok: false, out: "" }, { out: BRANCH_CI }, { ok: false, out: `${BRANCH_CI}\npr\tchecks\tpending\ncla\tcla\tpass` }, { out: GREEN }]],
@@ -175,14 +193,14 @@ const ON_ITS_WAY: [string, { ok?: boolean; out?: string } | { ok?: boolean; out?
 ];
 
 describe("publishing through the release's pull request, gh stood in for", () => {
-  test("opened, its checks waited for, merged with a merge commit, the branch deleted, the suite on the merge, then the tag on it", () => {
+  test("opened, the Pro half asked for beside its checks, both waited for, merged with a merge commit, the branch deleted, then the tag: no suite a second time on the same files", () => {
     const gh = stood(ON_ITS_WAY);
     expect(publish(READY, gh.io)).toBe(MERGE);
     expect(gh.acts()).toEqual([
       "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
       "gh pr merge 41 --repo nouverse/nouride --merge",
       "git push origin --delete releases/v0.8.18",
-      "gh workflow run ci.yml --repo nouverse/nouride --ref main",
       "git fetch -q origin",
       `git -C internals/pro push origin ${"b".repeat(40)}:refs/heads/main`,
       `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
@@ -190,14 +208,56 @@ describe("publishing through the release's pull request, gh stood in for", () =>
       "git push origin v0.8.18",
     ]);
     // Asked four times: nothing listed yet, the branch's green runs alone (a release was merged here), its own check running,
-    // all green. The suite's run is the one on the merge commit.
+    // all green.
     expect(gh.calls.filter((line) => line.startsWith("gh pr checks 41"))).toHaveLength(4);
     expect(gh.calls.find((line) => line.startsWith("gh pr checks 41"))).toContain("--json workflow,name,bucket");
-    expect(gh.calls.find((line) => line.startsWith("gh run list"))).toContain(`select(.headSha == "${MERGE}")`);
+    // The one run waited for is the Pro half's, on the branch's commit, and it has ended before anything is merged.
+    const waited = gh.calls.filter((line) => line.startsWith("gh run list"));
+    expect(waited).toHaveLength(1);
+    expect(waited[0]).toContain(`select(.headSha == "${READY.head}")`);
+    expect(gh.calls.findLastIndex((line) => line.startsWith("gh run view"))).toBeLessThan(gh.calls.findIndex((line) => line.startsWith("gh pr merge")));
+    expect(gh.said.at(-1)).toBe("#41's merge commit dddddddd holds the files releases/v0.8.18 held: the suite is not asked for again");
+  });
+
+  test("where main had more than the branch, the merge is other files: the suite is asked for on it and waited for on that commit", () => {
+    const gh = stood([...OTHER_FILES, ...ON_ITS_WAY.filter(([words]) => !words.startsWith("git rev-"))]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    expect(gh.acts().slice(3)).toEqual([
+      "git push origin --delete releases/v0.8.18",
+      "git fetch -q origin",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref main",
+      `git -C internals/pro push origin ${"b".repeat(40)}:refs/heads/main`,
+      `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
+      `git tag v0.8.18 ${MERGE}`,
+      "git push origin v0.8.18",
+    ]);
+    expect(gh.calls.filter((line) => line.startsWith("gh run list")).at(-1)).toContain(`select(.headSha == "${MERGE}")`);
+    expect(gh.said.at(-1)).toBe("#41's merge commit dddddddd holds other files than releases/v0.8.18 did: the suite is asked for on it");
+    // A checkout that cannot say what either holds is not taken as the same files.
+    const blind = stood(ON_ITS_WAY.filter(([words]) => !words.startsWith("git rev-")));
+    expect(publish(READY, blind.io)).toBe(MERGE);
+    expect(blind.acts()).toContain("gh workflow run ci.yml --repo nouverse/nouride --ref main");
+  });
+
+  test("the Pro half that has passed on the branch's files is not asked for again, and nothing is waited for but the pull request's checks", () => {
+    const gh = stood(ON_ITS_WAY);
+    expect(publish({ ...READY, privateGreen: true }, gh.io)).toBe(MERGE);
+    expect(gh.acts().some((line) => line.startsWith("gh workflow run"))).toBe(false);
+    expect(gh.calls.some((line) => line.startsWith("gh run"))).toBe(false);
+  });
+
+  test("the Pro half red: nothing is merged, deleted or tagged", () => {
+    const gh = stood([["gh run view", { out: "completed failure" }], ...ON_ITS_WAY.filter(([words]) => words !== "gh run view")]);
+    expect(publish(READY, gh.io)).toBeNull();
+    expect(gh.acts()).toEqual([
+      "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
+    ]);
+    expect(gh.said.at(-1)).toBe("✗ the Pro half of the suite on releases/v0.8.18's commit aaaaaaaa: failure. Nothing is merged.");
   });
 
   test("a pull request already open for the branch is taken, not opened again", () => {
-    const gh = stood([["gh pr list", { out: "38\n" }], ...ON_ITS_WAY.slice(1)]);
+    const gh = stood([["gh pr list", { out: "38\n" }], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr list")]);
     expect(publish(READY, gh.io)).toBe(MERGE);
     expect(gh.acts().filter((line) => line.startsWith("gh pr"))).toEqual(["gh pr merge 38 --repo nouverse/nouride --merge"]);
   });
@@ -205,12 +265,16 @@ describe("publishing through the release's pull request, gh stood in for", () =>
   test("a red check stops it before the merge: nothing merged, deleted or tagged, and the person told how to go on", () => {
     const gh = stood([["gh pr checks", { ok: false, out: `${BRANCH_CI}\npr\tchecks\tfail\ncla\tcla\tpass` }], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr checks")]);
     expect(publish(READY, gh.io)).toBeNull();
-    expect(gh.acts()).toEqual(["gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md"]);
+    expect(gh.acts()).toEqual([
+      "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
+    ]);
     expect(gh.said.at(-1)).toContain("nothing is merged");
   });
 
-  test("the suite red on the merge commit: merged, and never tagged", () => {
-    const gh = stood([["gh run view", { out: "completed failure" }], ...ON_ITS_WAY.filter(([words]) => words !== "gh run view")]);
+  test("the suite red on a merge commit of other files: merged, and never tagged", () => {
+    // The Pro half passes on the branch; the suite asked for on the merge is the run that fails.
+    const gh = stood([...OTHER_FILES, ["gh run view", [{ out: "completed success" }, { out: "completed failure" }]], ...ON_ITS_WAY.filter(([words]) => words !== "gh run view" && !words.startsWith("git rev-"))]);
     expect(publish(READY, gh.io)).toBeNull();
     expect(gh.acts().some((line) => line.startsWith("git tag") || line.startsWith("git push origin v0.8.18"))).toBe(false);
     expect(gh.acts()).toContain("gh pr merge 41 --repo nouverse/nouride --merge");
@@ -261,7 +325,10 @@ describe("a pull request's checks", () => {
   test("a pull request that never lists a check of its own is not merged, and the person is told which", () => {
     const gh = stood([["gh pr checks", { out: `${BRANCH_CI}\ncla\tcla\tpass` }], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr checks")]);
     expect(publish(READY, gh.io)).toBeNull();
-    expect(gh.acts()).toEqual(["gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md"]);
+    expect(gh.acts()).toEqual([
+      "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
+    ]);
     expect(gh.said.at(-1)).toBe("✗ #41 never listed a check of its own (pr): nothing is merged");
   });
 
@@ -288,7 +355,7 @@ describe("a release whose pull request is merged already, published from main", 
       `git tag v0.8.18 ${MERGE}`,
       "git push origin v0.8.18",
     ]);
-    expect(plan({ ...ON_MAIN, suiteGreen: true })[0]).toBe("(the suite asked for has passed on dddddddd: not asked again)");
+    expect(plan({ ...ON_MAIN, suiteGreen: true })[0]).toBe("(the suite has passed on the files dddddddd holds: not asked for again)");
     expect(notices(ON_MAIN)).toEqual([]);
   });
 
@@ -306,7 +373,6 @@ describe("a release whose pull request is merged already, published from main", 
     expect(publish(ON_MAIN, gh.io)).toBe(MERGE);
     expect(gh.acts()).toEqual([
       "gh workflow run ci.yml --repo nouverse/nouride --ref main",
-      "git fetch -q origin",
       `git -C internals/pro push origin ${"b".repeat(40)}:refs/heads/main`,
       `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
       `git tag v0.8.18 ${MERGE}`,
@@ -316,10 +382,10 @@ describe("a release whose pull request is merged already, published from main", 
     expect(gh.calls.find((line) => line.startsWith("gh run list"))).toContain(`select(.headSha == "${MERGE}")`);
   });
 
-  test("a suite asked for that has passed on the commit is not asked again", () => {
+  test("a suite that has passed on the files the commit holds is not asked for again", () => {
     const gh = stood(ON_ITS_WAY);
     expect(publish({ ...ON_MAIN, suiteGreen: true }, gh.io)).toBe(MERGE);
-    expect(gh.acts()[0]).toBe("git fetch -q origin");
+    expect(gh.acts()[0]).toBe(`git -C internals/pro push origin ${"b".repeat(40)}:refs/heads/main`);
     expect(gh.calls.some((line) => line.startsWith("gh workflow run") || line.startsWith("gh run"))).toBe(false);
   });
 
@@ -393,3 +459,43 @@ describe("the suite's runs on the commit, read before the release", () => {
   });
 });
 
+describe("the same files are tested once", () => {
+  test("the halves that passed are read from the jobs by their workflow: the suite asked for, or a pull request's own check", () => {
+    expect(halvesPassed([])).toEqual({ public: false, private: false });
+    expect(halvesPassed(["ci.yml:verify", "ci.yml:verify-private"])).toEqual({ public: true, private: true });
+    // A pull request's check is the suite on this repository's files, and says nothing of the Pro code.
+    expect(halvesPassed(["pr.yml:checks"])).toEqual({ public: true, private: false });
+    expect(halvesPassed(["ci.yml:verify-private"])).toEqual({ public: false, private: true });
+    // A push's `checks` in ci.yml is the lint and the contract tests: the same name, and not the suite.
+    expect(halvesPassed(["ci.yml:checks", "ci.yml:changes", "ci.yml:passed", "pr.yml:verify-private"])).toEqual({ public: false, private: false });
+  });
+
+  test("the commits that hold a commit's files: itself, and each parent with the same tree", () => {
+    expect(sameFiles(stood(SAME_FILES).io, MERGE)).toEqual([MERGE, READY.head]);
+    expect(sameFiles(stood(OTHER_FILES).io, MERGE)).toEqual([MERGE]);
+    // A commit with one parent that changed something, as any ordinary commit: itself alone.
+    expect(sameFiles(stood([[`git rev-list --parents -n 1 ${READY.head}`, { out: `${READY.head} ${BASE}` }], ...SAME_FILES]).io, READY.head)).toEqual([READY.head]);
+    // Trees that cannot be read are not the same tree: two failed reads are both nothing, and nothing is not a match.
+    expect(sameFiles(stood([[`git rev-list --parents -n 1 ${MERGE}`, { out: `${MERGE} ${BASE} ${READY.head}` }], ["git rev-parse", { ok: false }]]).io, MERGE)).toEqual([MERGE]);
+    expect(sameFiles(stood([[`git rev-list --parents -n 1 ${MERGE}`, { out: `${MERGE} ${BASE} ${READY.head}` }]]).io, MERGE)).toEqual([MERGE]);
+  });
+
+  test("the jobs that passed on those commits are asked of both of the suite's workflows, run by run", () => {
+    const gh = stood([
+      [`gh run list --repo nouverse/nouride --workflow ci.yml --commit ${READY.head}`, { out: "11\n12" }],
+      [`gh run list --repo nouverse/nouride --workflow pr.yml --commit ${READY.head}`, { out: "21" }],
+      ["gh run list", { out: "" }],
+      ["gh run view 11", { out: "changes\nchecks" }],
+      ["gh run view 12", { out: "verify-private" }],
+      ["gh run view 21", { out: "checks" }],
+    ]);
+    const jobs = passedJobs(gh.io, [MERGE, READY.head]);
+    expect(jobs).toEqual(["ci.yml:changes", "ci.yml:checks", "ci.yml:verify-private", "pr.yml:checks"]);
+    expect(halvesPassed(jobs)).toEqual({ public: true, private: true });
+    // Only runs that succeeded are listed, and each job by its own conclusion: a green run that skipped a job did not run it.
+    expect(gh.calls.filter((line) => line.startsWith("gh run list")).every((line) => line.includes("--status success"))).toBe(true);
+    expect(gh.calls.filter((line) => line.startsWith("gh run view")).every((line) => line.includes('select(.conclusion == "success")'))).toBe(true);
+    // A list that cannot be read is no job passed, not a crash.
+    expect(passedJobs(stood([["gh run list", { ok: false, out: "boom" }]]).io, [MERGE])).toEqual([]);
+  });
+});
