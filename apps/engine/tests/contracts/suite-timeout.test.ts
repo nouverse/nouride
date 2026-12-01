@@ -15,7 +15,16 @@ const WORKFLOWS = join(ROOT, ".github/workflows");
 
 describe("the suite", () => {
   test("gives each test thirty seconds", () => {
-    expect(SCRIPTS.test).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS.test).toStartWith("bun test --isolate --timeout=30000 ");
+  });
+
+  // Eighteen of the dashboard's test files set a DOM's globals and never take them back. One process ran every
+  // file, and the files after them were spared by their order alone: a later file happened to clear what an
+  // earlier one left. Run in parts, a part ended its dashboard files on one that leaves `getComputedStyle` behind,
+  // and a test of a script that asks the page for it failed on a stand-in node. A fresh global scope for each file
+  // (`--isolate`) is what makes a part's result its files' own, whichever files are beside them.
+  test("gives each file a global scope of its own: what one file leaves behind, the next never meets", () => {
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).toStartWith("bun test --isolate ");
   });
 
   // One file after another on one machine, the suite was a quarter of an hour of every release's wait. It is run in
@@ -39,7 +48,7 @@ describe("the suite", () => {
     expect(SCRIPTS.verify).toContain("bun run test");
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
-    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --timeout=30000 ");
+    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --isolate --timeout=30000 ");
     const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))

@@ -234,6 +234,11 @@ code runs two, and a laptop with eight cores runs four in about five minutes. Ta
 cores: with every core busy a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
 one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
 
+Each file runs in a global scope of its own (`bun test --isolate`, in `bun run test` and `bun run test:contracts`).
+A file that sets a DOM's globals and leaves them was harmless only by the order of the files after it, and a part of
+the suite has other neighbours than the whole: without it a part failed that the whole run passed. Write a test as
+if its file ran alone, first or last: it does.
+
 ## Where CI runs: one switch
 
 Every job of every workflow — CI, the images, the site, the release and its signing — runs on GitHub's runners
