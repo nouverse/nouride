@@ -7,10 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { claudeSaid, claudeUse } from "../src/clis/claude-code.ts";
 import { codexUse } from "../src/clis/codex.ts";
-import { cursorUse } from "../src/clis/cursor.ts";
 import { grokUse } from "../src/clis/grok.ts";
-
-const AT = Date.parse("2026-11-27T10:00:00Z");
 
 describe("an account's use, read from what its maker answers", () => {
   test("Claude: the 5-hour and weekly windows, a model's own weekly one by key or by its scope", () => {
@@ -62,18 +59,6 @@ describe("an account's use, read from what its maker answers", () => {
     });
   });
 
-  test("Cursor: the plan used this billing cycle, split into auto and named models where Cursor splits it", () => {
-    const cycle = { billingCycleStart: String(AT - 30 * 86_400_000), billingCycleEnd: String(AT) };
-    expect(cursorUse({ ...cycle, planUsage: { totalPercentUsed: 37.5 } })).toEqual({
-      limits: [{ id: "total", label: "Plan", windows: [{ usedPercent: 37.5, minutes: 43_200, resetsAt: AT }] }],
-    });
-    expect(cursorUse({ ...cycle, planUsage: { totalPercentUsed: 40, autoPercentUsed: 20, apiPercentUsed: 60 } })?.limits.map((limit) => [limit.id, limit.windows[0]!.usedPercent])).toEqual([
-      ["total", 40],
-      ["auto", 20],
-      ["api", 60],
-    ]);
-  });
-
   test("Grok: the plan's credits this period, said in percent or as cents used of a monthly limit", () => {
     const period = { type: "USAGE_PERIOD_TYPE_WEEKLY", start: "2026-11-24T00:00:00Z", end: "2026-12-01T00:00:00Z" };
     expect(grokUse({ config: { currentPeriod: period, creditUsagePercent: 25 } })).toEqual({
@@ -83,7 +68,7 @@ describe("an account's use, read from what its maker answers", () => {
   });
 
   test("an answer that says nothing of the kind is no use, not a failure", () => {
-    for (const read of [claudeUse, codexUse, cursorUse, grokUse]) {
+    for (const read of [claudeUse, codexUse, grokUse]) {
       expect(read(null)).toBeNull();
       expect(read({ error: "unauthorized" })).toBeNull();
     }

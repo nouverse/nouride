@@ -8,7 +8,7 @@
  */
 
 import { VERSION } from "@/commons/version.ts";
-import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
+import { AcpClient, AcpError, AUTH_REQUIRED, INTERNAL_ERROR, modeIn, steeringOffered, steersByPrompt, type CliPart, type CliRow, type CliUse, type ContentBlock, type InitializeResult, type McpServer, type NewSessionResult, type PermissionOutcome, type RequestPermissionParams, type SessionConfigOption, type SessionUpdate, type PromptAnswer, type SteerOutcome } from "@nouride/acp";
 import { createLogger } from "@nouride/shared";
 import type { LongLivedProcess } from "@nouride/runtime";
 import type { Launch } from "./launch.ts";
@@ -96,6 +96,8 @@ export class CliConnection {
   private readonly settings = new Map<string, { mode?: string; model?: string; effort?: string; ownEffort?: string }>();
   /** Each session's options as the CLI last said them — opened, reopened, or after one was set. */
   private readonly options = new Map<string, SessionConfigOption[]>();
+  /** The modes its sessions offer, as the last one opened said: what a preset's mode is picked from (`modeIn`). */
+  private offeredModes: readonly string[] | undefined;
   private readonly permissions = new Map<string, PermissionHandler>();
   /** Each running prompt's first update, by session: a message sent into it as a second prompt waits for that. */
   private readonly begun = new Map<string, Promise<void>>();
@@ -248,6 +250,7 @@ export class CliConnection {
         born?.(started);
         this.loading.delete(kept);
         this.offers(kept, loaded.configOptions);
+        this.offersModes((loaded as Partial<NewSessionResult>).modes);
         this.sessions.set(key, kept);
         await setUp(kept, null);
         return kept;
@@ -261,6 +264,7 @@ export class CliConnection {
     born?.(started);
     this.sessions.set(key, opened.sessionId);
     this.offers(opened.sessionId, opened.configOptions);
+    this.offersModes(opened.modes);
     await setUp(opened.sessionId, opened);
     return opened.sessionId;
   }
@@ -378,11 +382,13 @@ export class CliConnection {
    * model offers another list once the model changes. One it does not offer leaves the CLI's own, said once a session
    * and model rather than mapped to a near one.
    */
-  async settle(sessionId: string, want: { mode?: string | undefined; model?: string | undefined; own?: boolean; effort?: string | undefined; note: (line: string) => void }): Promise<void> {
+  async settle(sessionId: string, want: { mode?: string | readonly string[] | undefined; model?: string | undefined; own?: boolean; effort?: string | undefined; note: (line: string) => void }): Promise<void> {
     const was = this.settings.get(sessionId) ?? {};
     this.settings.set(sessionId, was);
-    if (want.mode && was.mode !== want.mode) {
-      await this.need().setMode(sessionId, want.mode).then(() => void (was.mode = want.mode), (err: unknown) => want.note(`${this.row.name} kept its own mode: ${String(err)}`));
+    // A preset's modes in the row's order: the first its sessions offer (`CliRow.modes`).
+    const mode = modeIn(typeof want.mode === "string" ? [want.mode] : (want.mode ?? []), this.offeredModes);
+    if (mode && was.mode !== mode) {
+      await this.need().setMode(sessionId, mode).then(() => void (was.mode = mode), (err: unknown) => want.note(`${this.row.name} kept its own mode: ${String(err)}`));
     }
     if (want.model && was.model !== want.model && (!want.own || was.model !== undefined)) {
       await this.need().setConfigOption(sessionId, "model", want.model).then(
@@ -539,6 +545,11 @@ export class CliConnection {
     child.endInput();
     const quit = await Promise.race([child.exited.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 3_000))]);
     if (!quit) child.kill("SIGTERM");
+  }
+
+  /** The modes a session said it offers; one that says none leaves the last said. */
+  private offersModes(modes: NewSessionResult["modes"]): void {
+    if (modes?.availableModes?.length) this.offeredModes = modes.availableModes.map((mode) => mode.id);
   }
 
   /** A session's options as the CLI said them; an answer without them leaves the last it said. */

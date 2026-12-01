@@ -91,6 +91,16 @@ function at(data: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((value, key) => (value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined), data);
 }
 
+/** How much of an account's fullest window for `model` is used, in percent, among those not started again; 0 where none is said. */
+export function fullestFor(use: CliUse | null, model: string, now: number): number {
+  let most = 0;
+  for (const limit of use?.limits ?? []) {
+    if (limit.models?.length && !limit.models.some((named) => named === model || namesModel(named, model))) continue;
+    for (const window of limit.windows) if (window.resetsAt === null || window.resetsAt > now) most = Math.max(most, window.usedPercent);
+  }
+  return most;
+}
+
 /**
  * A refusal that is a limit of the account, as the row says its connector marks one, with when it ends; null for any
  * other failure, and for a CLI whose row says nothing of limits. Only of a message the CLI had taken: a start that
@@ -328,14 +338,15 @@ export class AccountRotation {
    * starts again where its maker says nothing is left beyond it; for an hour where it does not say, as a plan may go on
    * past its limit on credits, and holding it to the window's end would leave it unused for weeks on a failure of
    * another kind. Null where its maker says credits are left, or no window for the model is used up: another failure.
-   * A limit of named models is never the CLI's own model's, which is whichever it picks.
+   * A limit of named models is never the CLI's own model's, which is whichever it picks: unless `ranOn` says which it
+   * picked, as its session named it. The mark stays under the turn's `model`, which is what the next turn asks by.
    */
-  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, use: CliUse | null, model: string): string | null {
+  refusedAt(row: CliRow, agent: { id: string; name: string; external: ExternalAgentConfig }, use: CliUse | null, model: string, ranOn: string = model): string | null {
     if (!use || use.creditsLeft === true) return null;
     const now = this.now();
     const full: (number | null)[] = [];
     for (const limit of use.limits) {
-      if (limit.models?.length && !limit.models.some((named) => named === model || namesModel(named, model))) continue;
+      if (limit.models?.length && !limit.models.some((named) => named === ranOn || namesModel(named, ranOn))) continue;
       for (const window of limit.windows) {
         if (window.usedPercent >= 100 && (window.resetsAt === null || window.resetsAt > now)) full.push(window.resetsAt);
       }

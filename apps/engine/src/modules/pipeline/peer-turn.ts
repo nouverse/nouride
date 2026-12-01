@@ -36,10 +36,11 @@
  * Still pointed at the chat, still held there as at work, still Nox.
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
-import { childSessionId, clipTrimmed, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type Tool } from "@nouride/shared";
+import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier, type Tool } from "@nouride/shared";
 import { brainFor } from "./brain.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
@@ -96,6 +97,25 @@ export async function runPeerTurn(ctx: TurnContext, request: PeerTurnRequest): P
 }
 
 /**
+ * The model an asked agent answers on, for the tier it was asked on: its own model of that tier, on its own provider.
+ * `model` is what the turn's record says it ran on; `asked` what the turn names, where that is not the model the agent
+ * is on already.
+ *
+ * One a coding CLI answers takes the tier from its CLI's models (`[external]`), never from `[llm]`: those are a
+ * provider's, and asked on `small` it was handed the install's small model's name for its CLI to switch to. A tier it
+ * names no model for is the one it runs on, which its CLI is on already, so nothing is named.
+ */
+function peerModel(peer: LoadedAgent, install: InstallTiers, tier: ModelTier): { model: string; asked?: string } {
+  const external = peer.config.external;
+  if (!external) {
+    const model = tierModel(peer.config.llm, install, tier);
+    return { model, ...(model !== peer.config.llm.model ? { asked: model } : {}) };
+  }
+  const own = cliTierModel(external, tier);
+  return { model: own ?? "", ...(own !== undefined && own !== external.model ? { asked: own } : {}) };
+}
+
+/**
  * Start one peer turn, as the peer. `detachable`: it may move to the background (`background-ask.ts`) — so, like any
  * job's turn, a shutdown stops it at a step, and `[security] job_max_ms` is its clock where it is the shorter one.
  */
@@ -113,13 +133,13 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   // is still answering, so it declines here rather than quietly running while the operator believes it
   // is stopped.
   if (ctx.deps.registry.isPaused(peer.config.id)) return refuse(`${peer.config.id} is asleep and takes no work until a person wakes it`);
-  // At work here already — its own turn, or another ask: two turns of one agent in one chat write over each other.
-  if (ctx.isBusy(peer.config.id, request.ctx.chatId, request.ctx.gatewayId)) return refuse(busy(ctx, request, peer.config.id));
+  // At work here already: two turns of one agent in one chat write over each other. On another ask, this one waits its
+  // turn (`afterItsTurn`); on a turn of its own, it is refused, as that turn may itself be waiting on the asker.
+  if (ctx.isBusy(peer.config.id, request.ctx.chatId, request.ctx.gatewayId)) return atWork(ctx, request, options, startedAt, peer.config.id);
 
   const workspace = ctx.workspaceFor(peer.config.id);
   const sessionId = childSessionId(request.ctx.sessionId, "peer");
-  // The peer's own model of the tier it was asked on (0.8.0), on its own provider — `default`, its model, when none.
-  const model = tierModel(peer.config.llm, ctx.deps.config.llm.defaults, request.tier ?? "default");
+  const { model, asked } = peerModel(peer, ctx.deps.config.llm.defaults, request.tier ?? "default");
 
   /**
    * The peer's own bubble in the caller's chat.
@@ -221,7 +241,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     fitImages: ctx.fitImages,
     onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, peer),
     fallbackHolds: ctx.fallbackHolds,
-    windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(peer.config.llm.provider, model) ?? null,
+    ...statedBy(ctx.deps.providers?.catalog, peer.config.llm.provider),
     llm: ctx.deps.config.llm,
     // In the background it says whose work a question is for: the asking turn is over, and a question from an agent
     // the person is not talking to, with nothing to say what it is for, reads as coming from nowhere.
@@ -323,7 +343,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         agent: peer,
         provider: providerOf(ctx.deps.providers, peer),
         ...fallbacksFor(peer, ctx.deps.providers),
-        ...(model !== peer.config.llm.model ? { model } : {}),
+        ...(asked ? { model: asked } : {}),
         toolset: withoutAskAgent,
         history: [],
         // With a read-only copy of the task in the asker's work notes this is part of (`workNotesCopy`).
@@ -444,15 +464,83 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   };
 }
 
+/** Why it cannot be asked here now: it is answering in this chat itself, a turn of its own. */
+function busy(peer: string): string {
+  return `${peer} is already working in this chat, on a turn of its own. Ask again once it is done`;
+}
+
+/** Asked while at work in this chat: behind another ask it waits its turn, behind a turn of its own it is refused. */
+function atWork(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean }, startedAt: number, peer: string): MovableTurn {
+  if (ctx.turnIn(peer, request.ctx.chatId, request.ctx.gatewayId)?.asked) return afterItsTurn(ctx, request, options, startedAt, peer);
+  return endedAlready(startedAt, buildHandoff({ agentId: request.to, startedAt, error: busy(peer) }));
+}
+
+/** What a waiting ask's job says first, in its log: nothing of it has run, and why. */
+const WAITS_ITS_TURN = "waiting its turn";
+
 /**
- * Why it cannot be asked here now: it is at work in this chat. When that work is what the asking agent asked it before
- * — in the background, its answer still to come — that is said, with where the answer will come from.
+ * An ask to an agent at work in this chat on another ask: it waits its turn, and starts when that one ends.
+ *
+ * It was refused, with "ask again once it is done", and the asking agent did: two things asked a minute apart cost a
+ * refusal, a wait for the first answer and the second ask over again, or were never asked again at all. The first
+ * ask's turn has no `ask_agent` and waits on no agent, so it ends by itself and nothing can wait in a ring.
+ *
+ * To the turn that asked it is an ask like any other: waited on for the tool's wait, then a job of the asking agent's
+ * (`detach`), which here may come before anything of it has run. The job is then what stops it, and its log says it
+ * waits. Several wait in the order they asked: each looks again when the agent is free, and the first to look takes
+ * it (`holdPeer`, in the same step).
  */
-function busy(ctx: TurnContext, request: PeerTurnRequest, peer: string): string {
-  const asked = ctx.deps.jobs?.backgroundTurns(request.from).find((job) => job.ask?.agent === peer && job.chatId === request.ctx.chatId && job.gatewayId === request.ctx.gatewayId);
-  return asked
-    ? `${peer} is still working in the background on what you asked earlier (${asked.id}). Its answer comes to you as a message when it is done; ask again after that, with anything more`
-    : `${peer} is already working in this chat. Ask again once it is done, or put both in one ask`;
+function afterItsTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean }, startedAt: number, peer: string): MovableTurn {
+  let turn: MovableTurn | undefined;
+  let job: RunningHelper | undefined;
+  let waitedOn = false;
+  let settled = false;
+  // What stops the wait: the asking turn, until the ask is a job; then the job.
+  const stop = new AbortController();
+  const follow = () => stop.abort(request.ctx.signal.reason);
+  if (request.ctx.signal.aborted) follow();
+  else request.ctx.signal.addEventListener("abort", follow, { once: true });
+  const stopping = new Promise<true>((resolve) => stop.signal.addEventListener("abort", () => resolve(true), { once: true }));
+
+  const ended = (async (): Promise<HelperOutcome> => {
+    for (;;) {
+      if (stop.signal.aborted) return { report: stopped(peer, startedAt, stop.signal.reason) };
+      const held = ctx.turnIn(peer, request.ctx.chatId, request.ctx.gatewayId);
+      if (!held) break;
+      // A turn of its own began there meanwhile: refused as it would have been then.
+      if (!held.asked) return { report: buildHandoff({ agentId: request.to, startedAt, error: busy(peer) }) };
+      await Promise.race([ctx.waitUntilFree(peer, request.ctx.chatId, request.ctx.gatewayId), stopping]);
+    }
+    // Free, and taken in this same step. As a job already, it starts under the job's stop: the turn that asked is over.
+    turn = startPeerTurn(ctx, job ? { ...request, ctx: { ...request.ctx, signal: job.signal } } : request, options);
+    if (job) turn.detach(job);
+    else if (waitedOn) turn.stay();
+    return turn.ended;
+  })().finally(() => {
+    settled = true;
+    request.ctx.signal.removeEventListener("abort", follow);
+  });
+
+  return {
+    startedAt,
+    ended,
+    done: () => settled,
+    detach: (to) => {
+      if (settled) return false;
+      if (turn) return turn.detach(to);
+      job = to;
+      request.ctx.signal.removeEventListener("abort", follow);
+      const stopIt = () => stop.abort(to.signal.reason);
+      if (to.signal.aborted) stopIt();
+      else to.signal.addEventListener("abort", stopIt, { once: true });
+      to.log(`${WAITS_ITS_TURN}: ${peer} is at work in this chat on an earlier ask, and starts this one when that ends`);
+      return true;
+    },
+    stay: () => {
+      waitedOn = true;
+      turn?.stay();
+    },
+  };
 }
 
 /** What an asked agent is told where the room reads its answer too: the words that carry the rule, asserted by a test. */

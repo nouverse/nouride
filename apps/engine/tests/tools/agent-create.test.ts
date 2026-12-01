@@ -51,6 +51,8 @@ describe("agent_create", () => {
   test("one that loads stays", async () => {
     const result = await tool(async () => {}).execute(args, ctx);
     expect(result.isError).toBe(false);
+    // Its page, which a chat in the dashboard opens and reads again.
+    expect(result.page).toBe("/agents/helper");
     expect(readFileSync(join(agentsDir, "helper", "SOUL.md"), "utf8")).toContain("Be brief.");
     // Its headline is what its peers read about it (0.7.18).
     expect(readFileSync(join(agentsDir, "helper", "IDENTITY.md"), "utf8")).toContain("- **Headline:** Helps.");
@@ -96,6 +98,7 @@ describe("agent_configure", () => {
     const path = pack('[agent]\nname = "Nouva"\nmodel = "not this one"\n\n[llm] # which endpoint\nprovider = "local"\n');
     const result = await configure().execute({ model: "m-2" }, ctx);
     expect(result.isError).toBe(false);
+    expect(result.page).toBe(`/agents/${ctx.agentId}/model`);
     const toml = parseToml<Record<string, Record<string, unknown>>>(readFileSync(path, "utf8"));
     expect(toml.llm).toEqual({ provider: "local", model: "m-2" });
     expect(toml.agent?.model).toBe("not this one");
@@ -181,7 +184,7 @@ describe("agent_create, an external agent or a look (0.8.1)", () => {
     expect(said).toContain("npm i -g @agentclientprotocol/codex-acp");
     expect(said).toContain("the orchestrator can, through `nouride tools run`");
     expect(existsSync(join(agentsDir, "helper"))).toBe(false);
-    const unknown = await make().execute({ ...args, external: { cli: "cursor" } }, ctx);
+    const unknown = await make().execute({ ...args, external: { cli: "no-such-cli" } }, ctx);
     expect([unknown.isError, String(unknown.content).includes("claude-code, codex")]).toEqual([true, true]);
   });
 

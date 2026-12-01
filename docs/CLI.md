@@ -526,7 +526,7 @@ nouride agents update claude-code 0.95.0   # the way back, after a version faile
 nouride agents uninstall grok      # the program taken off; its accounts stay signed in (0.8.50)
 ```
 
-`scan` runs each CLI's version command — the five built in (Claude Code, Codex, Antigravity, and Cursor CLI and Grok Build, marked Experimental), and every `[[external_clis]]` row
+`scan` runs each CLI's version command — the four built in (Claude Code, Codex, Antigravity, and Grok Build, marked Experimental), and every `[[external_clis]]` row
 — and prints which are installed, each with the command that starts it, and how to install the others. A built-in CLI
 is named by what it runs on (0.8.38), read from the files installed: the CLI's own version in the adapter that carries
 it ("Claude Code 2.1.323, in claude-agent-acp 0.107.0"), then Node against what the adapter asks for, a warning where
@@ -534,7 +534,7 @@ it is under that, and the adapter's other packages. The adapter's version alone 
 has. On a box whose agents' commands have less than 512 MiB it says so in one line and lists none.
 
 `install` installs a built-in CLI for every agent. Claude Code and Codex by their package, as `nouride tools run -- npm
-i -g` does (0.8.50). The three whose makers install them with a script of their own (0.8.49: Antigravity, Cursor, Grok
+i -g` does (0.8.50). The two whose makers install them with a script of their own (0.8.49: Antigravity, Grok
 Build) by that installer, run as `tools run` runs one, the CLI then copied into `.nouride/opt/<cli>` and linked into
 `.nouride/bin`, where every agent's user runs it. An installed one is left as it is. Through the `nouride` tool only
 the orchestrator runs it, as only it runs `tools run`, and it is asked as `tools run` is (`shared-tools`, at every
@@ -1234,7 +1234,7 @@ that holds `__` or ends in `_`, is refused when the library loads, naming the en
 
 ### `nouride mcp-server`
 
-Nouride as an MCP server, for other tools: Claude Code, Cursor, an editor. They reach this install's
+Nouride as an MCP server, for other tools: Claude Code, an editor. They reach this install's
 memory and personas at `POST /mcp`, with a token. Not `nouride mcp`, which is the other direction:
 the MCP servers an agent here uses.
 
@@ -1243,7 +1243,7 @@ nouride mcp-server                               # on or off, and the tokens
 nouride mcp-server on                            # serve /mcp, to tokens only
 nouride mcp-server token create --person alex --agents nouva,nero --label claude_code
 nouride mcp-server token create --person alex --agents nouva --label zed --scopes personas
-nouride mcp-server token create --person alex --agents nouva --label cursor --ttl 30   # 0 never expires
+nouride mcp-server token create --person alex --agents nouva --label vscode --ttl 30   # 0 never expires
 nouride mcp-server token list                    # or: revoke <id>
 ```
 

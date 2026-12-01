@@ -200,7 +200,7 @@ export function turnRequest(
     asked: ChatMessage;
     workspace: ReturnType<TurnContext["workspaceFor"]>;
     recall: Recall | undefined;
-    modelOverrides: Pick<ModelOverrides, "effortOf">;
+    modelOverrides: Pick<ModelOverrides, "effortOf" | "cliEffortOf">;
   },
 ): TurnRequest {
   const { agent, envelope, session, record, shape, cause, journal, nudges, person, asPerson, turnKey } = turn;
@@ -243,7 +243,7 @@ export function turnRequest(
     ],
     workspaceDir: workspace.shared,
     privateDir: workspace.own,
-    ...(modelOverrides.effortOf(session.id) ? { effort: modelOverrides.effortOf(session.id)! } : {}),
+    ...chatEffort(modelOverrides, session.id),
     // Set only on a synthesized wake-up. Forwarded rather than re-derived: the executor has no
     // business knowing what a background job is, and the envelope already knows.
     ...(envelope.owedReport ? { owedReport: envelope.owedReport } : {}),
@@ -354,4 +354,15 @@ export function turnRequest(
     // The conversation's work notes, read at every request and sent after everything else (`modules/notes/`).
     ...notesOf(ctx.deps.notes, { agentId: agent.config.id, gatewayId: envelope.gatewayId, chatId: envelope.chatId }),
   };
+}
+
+/**
+ * This chat's `/effort` for the turn: a level of Nouride's goes to whatever answers (`effort`); a word that is none
+ * of them goes to a coding CLI alone (`cliEffort`), which only its runner reads, so no model is ever sent it.
+ */
+function chatEffort(chosen: Pick<ModelOverrides, "effortOf" | "cliEffortOf">, sessionId: string): Pick<TurnRequest, "effort" | "cliEffort"> {
+  const effort = chosen.effortOf(sessionId);
+  if (effort) return { effort };
+  const named = chosen.cliEffortOf(sessionId);
+  return named ? { cliEffort: named } : {};
 }

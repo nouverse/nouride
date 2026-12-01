@@ -205,6 +205,19 @@ describe("a turn of an external agent", () => {
     expect(await stderrSaid(connection, (line) => line.startsWith("mode:") || line.startsWith("model:"), 2)).toEqual(["mode:yolo", "model:big"]);
   });
 
+  test("a preset whose row names several modes is set to the first of them the CLI's session offers", async () => {
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [] });
+    const said = async (offered: string) => {
+      const { service, runner, req } = setup({ permissions: "folder", row: { modes: { folder: ["turbo", "yolo"], risky: "default", all: "default" }, env: { FAKE_MODE: "", FAKE_MODES: offered } } });
+      await runner.run(req("one"));
+      const connection = await service.connection({ config: { id: "coder", external: { cli: "fake" } }, dir: "" } as unknown as LoadedAgent);
+      return await stderrSaid(connection, (line) => line.startsWith("mode:"), 1);
+    };
+    // The session offers no `turbo`: the next of the preset's modes, not a mode it was never offered.
+    expect(await said("default,yolo")).toEqual(["mode:yolo"]);
+    expect(await said("default,yolo,turbo")).toEqual(["mode:turbo"]);
+  });
+
   test("where agents share the daemon's user, a pack that names no preset asks before what is risky, and one that picks Free in its folder is free", async () => {
     // There the CLI is the daemon's user, which reads the database and the secret store, and nothing holds it to a
     // folder: asking is the default. A person who picked Free was still asked, as if the choice had not been kept.
@@ -327,6 +340,21 @@ describe("a turn of an external agent", () => {
       await pack.runner.run(pack.req("two"));
       expect(await efforts(await pack.service.connection(pack.agent), 2)).toEqual(["reasoning:high", "reasoning:max"]);
       expect(kept([...own.steps, ...pack.steps])).toEqual([]);
+    });
+
+    test("a level the CLI names itself is set on its session: this chat's over the pack's, the pack's over a level of Nouride's", async () => {
+      // Codex offered `ultra` for one of its models. Such a level is the CLI's alone, so it comes apart from `effort`.
+      const levels = { small: ["low", "high", "ultra", "deep"] };
+      const chat = setup({ efforts: levels, effort: "high" });
+      await chat.runner.run(chat.req("one", { cliEffort: "ultra" }));
+      await chat.runner.run(chat.req("two"));
+      expect(await efforts(await chat.service.connection(chat.agent), 2)).toEqual(["reasoning:ultra", "reasoning:high"]);
+      // The pack's own, where `[llm] effort` names one of the CLI's: over what its model would be sent.
+      const pack = setup({ efforts: levels, effort: "high", external: { effort: "deep" } });
+      await pack.runner.run(pack.req("one"));
+      await pack.runner.run(pack.req("two", { cliEffort: "ultra" }));
+      expect(await efforts(await pack.service.connection(pack.agent), 2)).toEqual(["reasoning:deep", "reasoning:ultra"]);
+      expect(kept([...chat.steps, ...pack.steps])).toEqual([]);
     });
 
     test("a chat's model and level taken back together: the CLI's own level is back too, where the CLI keeps a level over a model's change", async () => {
@@ -1318,6 +1346,44 @@ describe("an account at its limit, and the agent's next one", () => {
     expect((await runner.run(req("and the tests"))).text).toContain("Mira: and the tests");
     expect(service.rotation.accountOf("coder")).toBe("second");
     expect(asked).toEqual(["first"]);
+  });
+
+  test("a CLI that says a spent account as its answer: the turn that ended there goes again on the next account", async () => {
+    // Seen live on Antigravity: "Individual quota reached" came as the reply of a prompt that ended as done, with a
+    // second and a third account signed in and never moved to.
+    const asked: string[] = [];
+    const reads = { kind: "http" as const, method: "GET" as const, url: "https://maker.example.test/usage", token: [{ env: "FAKE_TOKEN" }], parse: (answer: unknown) => answer as CliUse };
+    const ends = Date.now() + 3_600_000;
+    const useOf = (percent: number) => ({ limits: [{ id: "weekly", label: "Weekly", windows: [{ usedPercent: percent, minutes: 10_080, resetsAt: ends }] }] });
+    let first = 100;
+    const fetchUse = (async (_url: string, init: RequestInit) => {
+      const token = (init.headers as Record<string, string>).authorization;
+      asked.push(token === "Bearer tok-first" ? "first" : "second");
+      return new Response(JSON.stringify(useOf(token === "Bearer tok-first" ? first : 5)));
+    }) as unknown as typeof fetch;
+    const { limit: _none, ...unmarked } = SHARED;
+    const spoken = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads, spentAsAnswer: true }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    const answer = await spoken.runner.run(spoken.req("push the fix"));
+    expect(answer.text).toStartWith("_Account first reached its limit");
+    expect(answer.text).toContain("Coder goes on with second.");
+    // The fake CLI had done a step, so it is told to go on from where it stopped, not handed the message again.
+    expect(answer.text).toContain("go on from where you stopped");
+    expect(spoken.service.rotation.accountOf("coder")).toBe("second");
+    expect(spoken.audits).toContain("cli_account_moved");
+    expect(asked).toContain("first");
+
+    // An account with room: the answer is an answer, and once its use is known to be far from its end nothing is asked.
+    first = 20;
+    asked.length = 0;
+    const roomy = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads, spentAsAnswer: true }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    expect((await roomy.runner.run(roomy.req("push the fix"))).text).not.toContain("reached its limit");
+    expect(roomy.service.rotation.accountOf("coder")).toBe("first");
+
+    // A row that does not say so is left as it was: a prompt that ended is an answer.
+    first = 100;
+    const plain = setup({ row: { ...unmarked, env: { FAKE_MODE: "" }, readUse: reads }, tokens: TOKENS, external: BOTH, fetch: fetchUse });
+    expect((await plain.runner.run(plain.req("push the fix"))).text).not.toContain("reached its limit");
+    expect(plain.service.rotation.accountOf("coder")).toBe("first");
   });
 
   test("a refusal that said when its limit ends, with no account to move to, is thrown with that end, the first of every account's", async () => {

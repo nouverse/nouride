@@ -10,7 +10,7 @@
  */
 
 import type { OpenPage } from "@nouride/wire";
-import { DAILY, SETTINGS, SETTINGS_HOME, isCurrent } from "@/commons/components/layout/nav";
+import { DAILY, OCCASIONAL, SETTINGS, SETTINGS_HOME, isCurrent } from "@/commons/components/layout/nav";
 import { sectionTabs } from "@/commons/components/layout/SectionTabs";
 import { pageSaid } from "@/commons/hooks/use-page-subject";
 import { liveEditHeld } from "@/commons/lib/live-edit";
@@ -23,7 +23,9 @@ export function sectionTitle(pathname: string): string {
     if (tab) return tab.label;
   }
   if (path === SETTINGS_HOME) return "Settings";
-  return [...DAILY, ...SETTINGS.flatMap((group) => group.items)].find((item) => isCurrent(item, path))?.label ?? "";
+  // The whole menu: without its now-and-then items, Skills and Connectors had no name, and a link to either read
+  // "Open in the dashboard".
+  return [...DAILY, ...OCCASIONAL, ...SETTINGS.flatMap((group) => group.items)].find((item) => isCurrent(item, path))?.label ?? "";
 }
 
 export function pageOpen(at: { basepath: string; pathname: string; search: string }): OpenPage {

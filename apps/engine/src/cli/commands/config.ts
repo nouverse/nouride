@@ -1,6 +1,7 @@
 import { join, loadTomlIfExists, readTextFileIfExists } from "@nouride/runtime";
 import { holdLines, isOpenAgent, plural, type GlobalConfig } from "@nouride/shared";
 import { defaultConfigPath, noteOf, type ConfigNote } from "@/modules/config/global/index.ts";
+import { cliRows } from "@/modules/config/global/external-clis.ts";
 import { holdsOpenMode, OPEN_MODE_NOTE } from "@/boot/open-mode.ts";
 import { sharedLoginNote } from "@/boot/whatsapp-login.ts";
 import { openAgentChecks, unusedWhileOpen, type OpenAgentFacts } from "./open-agents.ts";
@@ -56,6 +57,9 @@ async function loadForCheck(target: string | undefined) {
     llmDefaults: config.llm.defaults,
     knownProviders: Object.keys(config.providers),
     knownGateways: config.gateways.map((g) => g.id),
+    // The coding CLIs a pack may name, as the daemon holds a pack to them: the built-in rows and the install's own.
+    // Left out, a pack naming a CLI that is not there passed this check and did not load at the start after it.
+    knownClis: cliRows(config.externalClis).map((row) => row.id),
   });
   // The MCP library, by the reader the packs load it with: a file that does not load leaves every agent without its
   // servers, said otherwise only in the log of the next reload.

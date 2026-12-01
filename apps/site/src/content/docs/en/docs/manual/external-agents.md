@@ -1,6 +1,6 @@
 ---
 title: External agents
-description: An agent answered by a coding CLI (Claude Code, Codex, Antigravity, Cursor CLI, Grok Build or one you add), with a channel, missions and approvals from Nouride, and Nouride's agents in your editor.
+description: An agent answered by a coding CLI (Claude Code, Codex, Antigravity, Grok Build or one you add), with a channel, missions and approvals from Nouride, and Nouride's agents in your editor.
 ---
 
 An **external agent** is a Nouride agent whose turns a coding CLI answers. You talk to it like any agent (in its
@@ -22,11 +22,15 @@ the way its maker supports, not through a workaround: Nouride does not turn it i
 the sign-in to another program. The one thing Nouride asks with it is how much of the account is used, the question the
 CLI's own usage page asks its maker. What a subscription allows is still for its maker's terms to say.
 
-Three more are built in, each speaking ACP itself, with no adapter: Google's **Antigravity** (`agy`), **Cursor CLI**
-and xAI's **Grok Build** (`grok`). Antigravity has been tried on a real account. Cursor CLI and Grok Build are marked
-**Experimental**: each was installed, started and asked for a session on a Linux box with no account, but neither has
-answered a turn on a real account yet. The dashboard says so beside them, where CLIs are listed and where an agent's
-CLI is picked. They may not answer, or answer only in part; say so in an issue if one does not.
+Two more are built in, each speaking ACP itself, with no adapter: Google's **Antigravity** (`agy`) and xAI's
+**Grok Build** (`grok`). Antigravity has been tried on a real account. Grok Build is marked **Experimental**: it was
+installed, started and asked for a session on a Linux box with no account, but has not answered a turn on a real
+account yet. The dashboard says so beside it, where CLIs are listed and where an agent's CLI is picked. It may not
+answer, or answer only in part; say so in an issue if it does not.
+
+Cursor CLI was built in from 0.8.49 to 0.8.51 and is not any more. An agent whose pack still names it does not load:
+pick another coding app on its **Brain** tab before you upgrade, or add Cursor CLI yourself as a row of your own
+([A CLI of your own](#a-cli-of-your-own)).
 
 ## On a model, or on a coding app
 
@@ -36,9 +40,9 @@ down this page.
 | | An agent on a model | An agent on a coding app |
 |---|---|---|
 | What answers | The model you picked, through a provider and its key | The app, on its own model, signed in with your subscription |
-| Nouride's tools: memory, plans, notes, schedules, missions, messages, skills, connectors | Those its switches give it | The same, lent while a turn runs, on Claude Code, Codex and Antigravity; on Cursor CLI and Grok Build where they take them |
+| Nouride's tools: memory, plans, notes, schedules, missions, messages, skills, connectors | Those its switches give it | The same, lent while a turn runs, on Claude Code, Codex and Antigravity; on Grok Build where it takes them |
 | Files, the shell, the web | Nouride's tools, each call through the agent's approval level | The app's own tools. One of three settings says how much it asks: Free in its folder, Ask when risky, Ask for everything |
-| Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app, on the one model it runs. A smaller model for lighter work is not there yet |
+| Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app where it is the agent's only model, on the model you picked for it, or on a lighter or a stronger one you name beside it |
 | When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
 | What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
 | A mission | Held to its hours, turns and tokens | Held to its hours and tokens |
@@ -55,7 +59,7 @@ Nouride ships no CLI. Each installs with npm, as its adapter, which carries the 
 | Claude Code | `@agentclientprotocol/claude-agent-acp` | `claude-agent-acp` | Node 22 or later |
 | Codex | `@agentclientprotocol/codex-acp` | `codex-acp` | npm |
 
-Antigravity, Cursor CLI and Grok Build install with their makers' own scripts. An admin installs any of the five from
+Antigravity and Grok Build install with their makers' own scripts. An admin installs any of the four from
 the dashboard (0.8.50): **Install** on the CLI's row of **Models → Coding CLIs**, or on the **Brain** tab of an agent
 that works in it, and the server runs it and says how it went. By hand it is one command, run as root runs
 `nouride tools run`:
@@ -63,15 +67,13 @@ that works in it, and the server runs it and says how it went. By hand it is one
 | CLI | Install | The command Nouride starts |
 |---|---|---|
 | Antigravity | `sudo nouride agents install antigravity` | `agy acp` |
-| Cursor CLI | `sudo nouride agents install cursor` | `cursor-agent --disable-auto-update acp` |
 | Grok Build | `sudo nouride agents install grok` | `grok --no-auto-update agent stdio` |
 
 It runs the maker's installer as the daemon's user, then copies what it installed into `.nouride/opt` and links it into
 `.nouride/bin`, where every agent's user runs it: the installers put the CLI in the home folder of the user that ran
-them, which the agents' users cannot read. Cursor's names its command `agent`, as Grok's does, so Cursor is started by
-a name of its own, `cursor-agent`. Their own updaters are kept off: Antigravity's by a setting, Grok's and Cursor's by a
-switch on every command Nouride starts them with (Cursor's switch was read in its code; that it holds at an update was
-not seen yet). Nouride does not check their versions against the npm registry, since none ships there.
+them, which the agents' users cannot read. Their own updaters are kept off: Antigravity's by a setting, Grok's by a
+switch on every command Nouride starts it with. Nouride does not check their versions against the npm registry, since
+neither ships there.
 
 - **Linux**, installed with `install.sh`: `sudo nouride tools run -- npm i -g @agentclientprotocol/claude-agent-acp`
   (or `@agentclientprotocol/codex-acp`). `nouride tools run` runs the installer as the daemon's user, puts the program
@@ -176,7 +178,6 @@ five-hour window included. Signing in, and saving an agent's Brain tab, are an a
   settings.
 - **Antigravity** signs in with a Google account on a Google AI Pro or Ultra plan: it prints a link,
   and you paste back the code Google's page shows.
-- **Cursor CLI** (Experimental) signs in with a Cursor account: it prints a link to open; the sign-in ends by itself.
 - **Grok Build** (Experimental) signs in with a Grok account on a SuperGrok or X Premium+ plan: it prints a link and a
   code to type into xAI's page.
 
@@ -205,12 +206,12 @@ Every built-in CLI's agents move (0.8.50); Claude Code's alone did before. A lim
 - **By the refused message.** Claude Code and Codex mark a message refused for the account's limit as that.
 - **By the account's use, asked at that moment.** Where a message is refused and nothing marks why, Nouride asks the
   account's maker once how much of the account is used. A limit used up for the model the message ran on was the
-  reason, whatever the refusal said. This is how Antigravity, Cursor CLI and Grok Build move, and Codex too where its
+  reason, whatever the refusal said. This is how Antigravity and Grok Build move, and Codex too where its
   refusal says nothing. Where the maker says nothing is left beyond that limit, the account is passed over until the
   limit starts again; where it does not say, for an hour, as a plan may go on past its limit on credits.
 
 A move was seen on a real account at its limit for Claude Code. For the others it is held by tests on what each CLI
-really says; Cursor CLI and Grok Build are Experimental and have not answered on an account here yet.
+really says; Grok Build is Experimental and has not answered on an account here yet.
 
 - A limit is often one model's alone, so it is kept per account and model: an account at its limit for one model still
   answers on another.
@@ -249,7 +250,6 @@ is not known**. An account signed in on this page is read once, with its own sig
 |---|---|
 | Claude Code | Its five-hour and weekly limits, and a model's own weekly limit where it has one |
 | Codex | Its short and weekly limits, and whether credits are left beyond them |
-| Cursor CLI | The plan used this billing cycle, split into Auto and named models where Cursor splits it |
 | Grok Build | The plan's credits used this period, read from Grok Build while an agent on the account runs |
 | Antigravity | Each group of models' limits, weekly and five-hour where the group has one, as Antigravity's own usage command prints them; no model is called for it (0.8.50) |
 
@@ -305,6 +305,12 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 
 - **Model**: as the CLI names it; the field lists the models the CLI offered once a session has opened. Empty is the
   CLI's default.
+- **Lighter model** and **Stronger model** (0.8.52): two more models of the same CLI, for work on a
+  [tier](/en/docs/reference/config/#three-model-tiers). Another agent that asks this one with `ask_agent` and
+  `tier = "small"` or `"high"` is answered on that model, and where the CLI is the agent's only model, so is a helper
+  it starts with `delegate` on that tier. Empty, that tier runs on **Model**, as everything did before. Where the CLI
+  is its only model, the agent is told its three in its instruction file once one is named, in the words an agent on
+  a model reads; a conversation already going keeps its session and reads them when its next one opens.
 - **What it may do without asking**: one of three presets, each the CLI's own mode:
 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |
@@ -313,7 +319,7 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 | Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
-Cursor CLI and Grok Build have no modes Nouride sets yet: they start in their own. On *Free in its folder*, whatever a
+Grok Build has no modes Nouride sets yet: it starts in its own. On *Free in its folder*, whatever a
 CLI still asks before it acts, Nouride allows without asking you (Antigravity's `auto` still asks before what it cannot
 undo); on the other two presets it goes through Nouride's approvals.
 
@@ -336,6 +342,8 @@ cli = "claude-code"
 profile = "work"
 permissions = "risky"
 model = "sonnet"
+small_model = "haiku"               # optional: for work on the small tier
+high_model = "opus"                 # optional: for work on the high tier
 ```
 
 ### Its persona, its sign-ins, its skills
@@ -375,8 +383,8 @@ While a turn runs, and only then, the CLI is lent Nouride's tools over MCP: `ask
 `attachment_read`, and the agent's own MCP servers from the library, their credentials staying in Nouride. It gets
 only those its agent's tool switches give it, and each call meets the same gate, approval level and audit as a model's.
 A call that arrives between turns is refused. Claude Code, Codex and Antigravity are lent them (Antigravity since
-0.8.50: it takes them without saying so when it starts, and an agent on it had none before); Cursor CLI and Grok Build
-where they say, when they start, that they take them. A coding app that asks before it calls a tool (its mode on
+0.8.50: it takes them without saying so when it starts, and an agent on it had none before); Grok Build where it
+says, when it starts, that it takes them. A coding app that asks before it calls a tool (its mode on
 **Ask when risky**) is answered by Nouride for these tools (0.8.50), since each call is decided by Nouride's own gate
 when it arrives; asked of you as well, it was one call asked about twice. On **Ask for everything** the app's
 question is still yours. Claude Code's claude.ai connectors, the Gmail, Drive and Docs tools a
@@ -401,7 +409,8 @@ What each of those does for a CLI that it could not do itself:
   `ask_agent` reaches them and a tag does not. Said once a conversation, and again when the room's agents change.
 
 A helper started with `delegate` runs on the agent's own model, or, for an agent on a
-[subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50). `update` and `session_status` stay a Nouride agent's: the
+[subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model
+where the helper was started on that tier and the Brain tab names one (0.8.52). `update` and `session_status` stay a Nouride agent's: the
 first restarts the daemon, and the CLI with it, mid-turn; the second reports the Nouride model's session, none of which
 is the CLI's. `nouride`, Nouride's own command line, is lent
 to one CLI agent alone: the orchestrator (0.8.50), so what you ask your orchestrator to do to the install it can do
@@ -425,7 +434,8 @@ is taken as written and the reply says it is not checked.
 
 `/effort high` sets how long the CLI thinks in that chat, from the next message, over the agent's own effort; the
 session is set to it as it runs, so the CLI keeps the conversation. Only a level the CLI offers for the model it is on
-is taken, and `/effort` alone says the level now and the ones offered. `/effort default` puts back the agent's effort,
+is taken, by whatever name the CLI gives it: Codex offers `ultra` for one of its models, and `/effort ultra` sets it.
+`/effort` alone says the level now and the ones offered. `/effort default` puts back the agent's effort,
 or the CLI's own where the agent sets none. The agent's own is set on its CLI tab, for every chat, or from a chat with
 `/effort <level> lock` by an admin.
 
@@ -454,7 +464,7 @@ reaches, and Nouride's approval level and fixed list do not read a coding CLI's 
 only an admin can answer, in a one-to-one chat too. Each admin gets the question in their own chat. How much it asks
 is its own setting on its **Brain** tab, **Free in its folder** by default as for any agent on a coding CLI: on that
 setting it asks nothing, so pick **Ask when risky** for an orchestrator that people you do not know can reach. On a CLI Nouride
-cannot set to ask (Cursor CLI, Grok Build, one you added that names no modes) it is refused: a save that would put the
+cannot set to ask (Grok Build, one you added that names no modes) it is refused: a save that would put the
 orchestrator on one is put back, and a start that finds one named in `[daemon] orchestrator` runs with no
 orchestrator and says so.
 
@@ -473,8 +483,11 @@ the one the agent's coding CLI runs, the one you picked for it.
   CLI's answered no.
 - **A helper started with `delegate`** runs through the same CLI as a turn of its own, in a session beside the chat's,
   with the tools Nouride lends a helper and the same approvals.
-- **All of that runs on the one model the CLI runs.** An agent on a model can keep a smaller one for lighter work; an
-  agent on a coding CLI cannot yet, so a helper and the nightly pass cost what its own turns cost.
+- **All of that runs on the model you picked for the agent**, where it ran on the CLI's own default before 0.8.52
+  whatever its Brain tab said. Name a **Lighter model** and a **Stronger model** there and work on a tier runs on
+  them: a helper started on `small` or `high`, and a side job whose own setting names the tier, such as
+  `[memory] pass_model = "small"` for the nightly pass. With neither named, a helper and the nightly pass cost what
+  the agent's own turns cost.
 - **Memory is searched by keywords.** Search by meaning needs an embedding model, and a coding CLI serves none. Add a
   provider for one (a small model on your own machine will do) and
   [switch it on](/en/docs/architecture/memory/): the agents stay on their coding CLIs.
@@ -532,8 +545,8 @@ modes = { folder = "build", all = "plan" }
 ```
 
 A secret it needs is bound to its command in `[security.exec_secrets]`; there is no `env` in the row. An `id` a
-built-in CLI has (`claude-code`, `codex`) is refused at load. One of the three built in since (`antigravity`, `cursor`,
-`grok`) is yours: your row is kept in its place, and the start says so once, as `nouride config check` does. A CLI you add runs as the agent's own user only where
+built-in CLI has (`claude-code`, `codex`) is refused at load. One of the two built in since (`antigravity`, `grok`)
+is yours: your row is kept in its place, and the start says so once, as `nouride config check` does. A CLI you add runs as the agent's own user only where
 each agent has one, gets no skills, and, with a `login`, is signed in on the account like the others.
 [Every key →](/en/docs/reference/config/#external_clis)
 

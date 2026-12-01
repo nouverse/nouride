@@ -43,7 +43,9 @@
  *   its history first;
  * - `mcp` — a prompt that lists the tools of the `nouride` MCP server its session was given, calls `notes` with the
  *   prompt and `exec`, and replies with what each answered. Its headers' `${VAR}`s are filled from its environment, as
- *   Claude Code fills them, and each session's headers as given go to stderr.
+ *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
+ *   `CALL:<tool> ARGS:{json}` on one line calls that one tool with those arguments instead, and replies
+ *   "called=<tool> <what it answered>/<whether it was an error>": a CLI that hands work off with `delegate` on a tier.
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
@@ -351,6 +353,11 @@ async function useNouride(given: McpServer[], prompt: string): Promise<string> {
     const response = await fetch(server.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
     return ((await response.json()) as { result: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean } }).result;
   };
+  const asked = /CALL:(\w+) ARGS:(\{.*\})/.exec(prompt);
+  if (asked) {
+    const called = await rpc("tools/call", { name: asked[1], arguments: JSON.parse(asked[2]!) });
+    return `called=${asked[1]} ${called.content?.[0]?.text}/${called.isError}`;
+  }
   const listed = (await rpc("tools/list", {})).tools?.map((tool) => tool.name).join(",");
   const notes = await rpc("tools/call", { name: "notes", arguments: { text: prompt } });
   const exec = await rpc("tools/call", { name: "exec", arguments: { command: "ls" } });

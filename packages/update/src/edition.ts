@@ -24,9 +24,10 @@ export type Delivery = "tarball" | "container";
 /**
  * Held to the build's own list, `scripts/targets.ts`, by `apps/engine/tests/contracts/artifact-names.test.ts`.
  *
- * `router` is built no more — the free build carries the LLM gateway it added — but a Router build already installed
- * runs this same code to update, and every public release still carries its names, the free build's files under them
- * (`scripts/release/router-alias.ts`), so what this module derives for it stays right until the name goes.
+ * `router` is built no more — the free build carries the LLM gateway it added — and no release is published under its
+ * names any more. A Router build already installed runs this same code to update: it names its own files, and takes
+ * the newest release that carries them (`newestCarrying`), which is the free build under Router's names, from where it
+ * asks for the free build's. So what this module derives for it stays right until the name goes.
  */
 export const EDITIONS: readonly Edition[] = ["basic", "router", "pro"];
 

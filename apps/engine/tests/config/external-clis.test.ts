@@ -56,12 +56,12 @@ modes = { folder = "free", all = "ask" }
       expect(parseExternalClis([{ id: "antigravity", command: "my-agy", args: ["acp"] }])).toMatchObject([{ id: "antigravity", command: "my-agy" }]);
       said.splice(0);
       // Read as a start reads it, which says what it finds: the config check holds those words and says them too.
-      const own = parseExternalClis([{ id: "cursor", name: "My Cursor", command: "my-cursor", args: ["acp"] }]);
-      expect(own).toMatchObject([{ id: "cursor", name: "My Cursor", command: "my-cursor" }]);
-      expect(said).toEqual([{ cli: "cursor", built_in: "Cursor CLI" }]);
+      const own = parseExternalClis([{ id: "grok", name: "My Grok", command: "my-grok", args: ["acp"] }]);
+      expect(own).toMatchObject([{ id: "grok", name: "My Grok", command: "my-grok" }]);
+      expect(said).toEqual([{ cli: "grok", built_in: "Grok Build" }]);
       const rows = cliRows(own);
-      expect(rows.filter((row) => row.id === "cursor")).toEqual([own[0]!]);
-      expect(rows.map((row) => row.id)).toEqual(["claude-code", "codex", "antigravity", "grok", "cursor"]);
+      expect(rows.filter((row) => row.id === "grok")).toEqual([own[0]!]);
+      expect(rows.map((row) => row.id)).toEqual(["claude-code", "codex", "antigravity", "grok"]);
     }
   });
 

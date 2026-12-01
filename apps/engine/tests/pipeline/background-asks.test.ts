@@ -365,24 +365,71 @@ describe("an ask that runs long", () => {
     await eventually(() => replies(d.gateway).includes("Audit beres: 2 temuan."), 4_000, "the answer passed on");
   });
 
-  test("asked again while it works in the background, the same agent is refused — told where the first answer will come from", async () => {
+  test("asked again while it works in the background, the same agent takes the second ask when the first ends: a job that waits its turn", async () => {
+    // It was refused ("ask again after that"), and the asking agent had to remember to: seen live, two things asked of
+    // one agent a minute apart.
+    const RESTART = "Also restart the worker.";
+    const firstEnds = gate();
+    let turn = 0;
+    const d = await daemon({
+      answer: async (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") {
+          if (lastUser(body).includes(RESTART)) return { text: "Worker restarted." };
+          await firstEnds.opened;
+          return { text: "Deployed v2." };
+        }
+        const asked = lastUser(body);
+        if (asked.includes("[System event")) return { text: `Passed on: ${/(Deployed v2|Worker restarted)\./.exec(asked)?.[0] ?? "(no answer)"}` };
+        if (!body.stream) return { text: "ok" };
+        if (conversationOf(body.messages).at(-1)?.role === "tool") return { text: `seen: ${toolResults(body).at(-1)}` };
+        turn += 1;
+        return askNox({ task: turn === 1 ? DEPLOY : RESTART, background: true });
+      },
+    });
+    const noxs = () => d.asked.filter((request) => request.who.kind === "agent" && request.who.id === "nox");
+    say(d.gateway, "deploy", "m1");
+    await eventually(() => d.jobs.backgroundTurns("nouva").length === 1, 4_000, "the first ask in the background");
+    say(d.gateway, "restart the worker too", "m2");
+    await eventually(() => d.jobs.backgroundTurns("nouva").length === 2, 4_000, "the second ask, a job of its own");
+    const second = d.jobs.backgroundTurns("nouva").find((job) => job.ask?.task === RESTART)!;
+    // Told as any ask in the background is, by its own job; and nothing of it has run: one request at nox's model.
+    await eventually(() => nouvas(d).some((request) => !request.body.stream && (toolResults(request.body).at(-1) ?? "").startsWith(`nox is working on it in the background, as ${second.id}.`)), 4_000, "the second ask's result, as the turn wrapped up on it");
+    expect(replies(d.gateway).some((text) => text.includes("[nox · failed]"))).toBe(false);
+    expect(noxs()).toHaveLength(1);
+    expect((await readTextFileIfExists(second.logPath)) ?? "").toContain("waiting its turn: nox is at work in this chat on an earlier ask");
+
+    // The first ends: the second starts by itself, and each answer wakes the asking agent.
+    firstEnds.open();
+    await eventually(() => replies(d.gateway).includes("Passed on: Deployed v2."), 4_000, "the first answer passed on");
+    await eventually(() => replies(d.gateway).includes("Passed on: Worker restarted."), 4_000, "the second answer passed on");
+    expect(noxs().filter((request) => lastUser(request.body).includes(RESTART))).toHaveLength(1);
+    expect(d.jobs.backgroundTurns("nouva")).toHaveLength(0);
+  });
+
+  test("a waiting ask is stopped by its job: nothing of it ever runs", async () => {
+    const RESTART = "Also restart the worker.";
     let turn = 0;
     const d = await daemon({
       answer: async (who, body) => {
         if (who.kind === "agent" && who.id === "nox") return await never();
+        // Woken with the stop: it says so, and asks nothing more.
+        if (lastUser(body).includes("[System event")) return { text: "The restart was stopped." };
         if (!body.stream) return { text: "ok" };
         if (conversationOf(body.messages).at(-1)?.role === "tool") return { text: `seen: ${toolResults(body).at(-1)}` };
         turn += 1;
-        return askNox({ task: turn === 1 ? DEPLOY : "Also restart the worker.", background: true });
+        return askNox({ task: turn === 1 ? DEPLOY : RESTART, background: true });
       },
     });
     say(d.gateway, "deploy", "m1");
     await eventually(() => d.jobs.backgroundTurns("nouva").length === 1, 4_000, "the first ask in the background");
-    const [first] = d.jobs.backgroundTurns("nouva");
-    say(d.gateway, "restart workernya juga", "m2");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("seen: [nox · failed]")), 4_000, "the refusal");
-    expect(replies(d.gateway).at(-1)).toContain(`nox is still working in the background on what you asked earlier (${first!.id}). Its answer comes to you as a message when it is done`);
-    expect(d.jobs.backgroundTurns("nouva")).toHaveLength(1);
+    say(d.gateway, "restart the worker too", "m2");
+    await eventually(() => d.jobs.backgroundTurns("nouva").length === 2, 4_000, "the second ask waiting");
+    const second = d.jobs.backgroundTurns("nouva").find((job) => job.ask?.task === RESTART)!;
+    expect(d.jobs.kill(second.id, "the test")).toBe(true);
+    await eventually(() => d.jobs.backgroundTurns("nouva").length === 1, 4_000, "the waiting ask gone");
+    await eventually(() => replies(d.gateway).includes("The restart was stopped."), 4_000, "the asking agent told of the stop");
+    expect(d.jobs.get(second.id)?.status).toBe("killed");
+    expect(d.asked.filter((request) => request.who.kind === "agent" && request.who.id === "nox")).toHaveLength(1);
   });
 
   test("an ask answered inside the wait is what an ask always was: no job, the answer in the turn", async () => {
@@ -899,16 +946,17 @@ describe("several agents asked in one call", () => {
     expect(answer.metadata).toMatchObject({ asks: 2, agents: ["ghost", "nox"], failed: 1, statuses: ["refused", "success"] });
   });
 
-  test("the same agent asked twice in one call takes the first and is busy for the second", async () => {
+  test("the same agent asked twice in one call takes one after the other, and answers both", async () => {
     const d = await daemon({
       waitMs: 60_000,
-      answer: async (who, body) => (peer(who) ? { text: "Done." } : (seen(body) ?? askSeveral([{ agent: "nox", task: HEALTH }, { agent: "nox", task: LOGS }]))),
+      answer: async (who, body) => (peer(who) ? { text: `Done: ${lastUser(body).includes(LOGS) ? "logs" : "health"}.` } : (seen(body) ?? askSeveral([{ agent: "nox", task: HEALTH }, { agent: "nox", task: LOGS }]))),
     });
     say(d.gateway, "check staging", "m1");
     await eventually(() => replies(d.gateway).some((text) => text.startsWith("seen: ")), 8_000, "the result");
     const result = replies(d.gateway).at(-1)!;
-    expect(result).toContain(`── nox: ${HEALTH}\n[nox · success]\nDone.`);
-    expect(result).toContain(`── nox: ${LOGS}\n[nox · failed]\n(no report)\n\nnox is already working in this chat. Ask again once it is done, or put both in one ask`);
+    expect(result).toContain(`── nox: ${HEALTH}\n[nox · success]\nDone: health.`);
+    expect(result).toContain(`── nox: ${LOGS}\n[nox · success]\nDone: logs.`);
+    expect(result).not.toContain("already working in this chat");
   });
 
   test("past the wait, the ones still working move to the background and the ones that answered are in the result", async () => {

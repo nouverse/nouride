@@ -39,13 +39,6 @@ const CLIENTS: Client[] = [
     snippet: (url, token, name) => `claude mcp add --transport http ${name} ${url} \\\n  --header "Authorization: Bearer ${token}"`,
   },
   {
-    id: "cursor",
-    label: "Cursor",
-    how: "Paste this into Cursor's settings.",
-    exactly: "~/.cursor/mcp.json, or .cursor/mcp.json in a project.", // plain-words-ok: shown under Details, in that app's own terms
-    snippet: (url, token, name) => json({ mcpServers: { [name]: { url, headers: headers(token) } } }),
-  },
-  {
     id: "vscode",
     label: "VS Code",
     how: "Paste this into VS Code's settings.",
@@ -120,7 +113,7 @@ const INSTRUCTIONS = [
   },
 ];
 
-/** The instructions to paste into the client's own — `AGENTS.md`, Cursor rules, an editor's system prompt. */
+/** The instructions to paste into the client's own — `AGENTS.md`, an editor's rules file or its system prompt. */
 export function RecallTip() {
   return (
     <div className="space-y-3">

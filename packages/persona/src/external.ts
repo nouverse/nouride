@@ -15,6 +15,8 @@ export interface RawExternal {
   cli?: unknown;
   profile?: unknown;
   model?: unknown;
+  small_model?: unknown;
+  high_model?: unknown;
   permissions?: unknown;
   move_at?: unknown;
 }
@@ -48,7 +50,8 @@ function accountsOf(raw: unknown, where: string, text: (value: unknown, key: str
   return names;
 }
 
-export function externalOf(raw: unknown, where: string, knownClis: readonly string[] | undefined): { external?: ExternalAgentConfig } {
+/** `effort`: the pack's `[llm] effort` where it is a level of the CLI's own naming, kept for its session (`ExternalAgentConfig.effort`). */
+export function externalOf(raw: unknown, where: string, knownClis: readonly string[] | undefined, effort?: string): { external?: ExternalAgentConfig } {
   if (raw === undefined) return {};
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) throw new ConfigError(`${where} [external] must be a table`);
   const table = raw as RawExternal;
@@ -69,6 +72,11 @@ export function externalOf(raw: unknown, where: string, knownClis: readonly stri
     throw new ConfigError(`${where} [external] permissions must be one of ${EXTERNAL_PERMISSIONS.join(", ")}, got ${JSON.stringify(permissions)}`);
   }
   const model = text(table.model, "model");
+  // A tier's model, by the name its CLI gives it. A word that is also a tier's is taken as the model it names, where
+  // `[llm] small_model` refuses one: a coding CLI calls its models by such words (Claude Code offers one named
+  // `default`), and the Brain tab lists them to be picked.
+  const smallModel = text(table.small_model, "small_model");
+  const highModel = text(table.high_model, "high_model");
   const moveAt = moveAtOf(table.move_at, where);
   return {
     external: {
@@ -77,6 +85,9 @@ export function externalOf(raw: unknown, where: string, knownClis: readonly stri
       ...(accounts.length > 1 ? { accounts } : {}),
       ...(moveAt !== undefined ? { moveAt } : {}),
       ...(model ? { model } : {}),
+      ...(smallModel ? { smallModel } : {}),
+      ...(highModel ? { highModel } : {}),
+      ...(effort ? { effort } : {}),
       ...(permissions !== undefined ? { permissions: permissions as ExternalPermissions } : {}),
     },
   };

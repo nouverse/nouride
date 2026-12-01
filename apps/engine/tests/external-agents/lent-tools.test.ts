@@ -19,6 +19,7 @@ import { stderrSaid } from "./fixtures/stderr.ts";
 import { situationOf, untold } from "@/modules/external-agents/situation.ts";
 import { CLOCK, clockDeps } from "./fixtures/clock.ts";
 import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
+import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 
@@ -36,7 +37,7 @@ function tool(name: string, run: (args: Record<string, unknown>, ctx: ToolContex
   } as unknown as Tool;
 }
 
-function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string } = {}) {
+function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-lent-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
@@ -70,10 +71,21 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
     blockedPatterns: [],
   } as unknown as AgentToolset;
   const asked: string[] = [];
+  /** How long each question's call would wait on its answer, as the gate was told. */
+  const waits: (number | undefined)[] = [];
   const agent = { config: { id: "coder", displayName: "Coder", workspaceRoots: [], external: { cli: "fake", ...(options.asks ? { permissions: options.asks } : {}) } }, dir } as unknown as LoadedAgent;
   const deps = {
     ...clockDeps,
-    approvals: { available: true, canAsk: () => true, request: async (ask: { tool: string }) => (asked.push(ask.tool), { status: "approved", by: "555", decision: "allow-once" }) },
+    approvals: {
+      available: true,
+      canAsk: () => true,
+      request: async (ask: { tool: string; waitMs?: number }) => {
+        asked.push(ask.tool);
+        waits.push(ask.waitMs);
+        // Nobody answered inside the wait: the question stays open, and the call is told so (`approvals.store.ts`).
+        return options.unanswered ? { status: "expired", stillAnswerable: true } : { status: "approved", by: "555", decision: "allow-once" };
+      },
+    },
     approvalLevel: () => "careful",
     onActivity: () => {},
   } as unknown as ExecutorDeps;
@@ -89,7 +101,7 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
     senderName: "Mira",
     sessionId: "session-1",
   } as unknown as TurnRequest;
-  return { service, agent, runner: service.runnerFor(agent, deps)!, req, ran, asked, app, url: () => `http://127.0.0.1:${server!.port}/mcp/agent` };
+  return { service, agent, runner: service.runnerFor(agent, deps)!, req, ran, asked, waits, app, url: () => `http://127.0.0.1:${server!.port}/mcp/agent` };
 }
 
 describe("Nouride's tools, lent to an external agent's CLI", () => {
@@ -99,6 +111,45 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(asked).toEqual(["notes"]);
     // The turn's first prompt opens with who is here (`situation.ts`), whose words are its own test.
     expect(result.text).toBe(`listed=notes notes=kept: ${untold(situationOf(req), undefined)}[telegram] Mira: hello\n\n${CLOCK}/false exec=exec is not one of the tools Nouride lends. Use your own/true`);
+    expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
+  });
+
+  test("a question its call waits on is waited on for less than the minute a CLI gives a call; unanswered, the call says it is still open", async () => {
+    // A coding CLI's MCP client gives one call 60 seconds. A question still open then left the CLI telling its model
+    // the call had timed out, and the yes that came after ran the tool with nobody to read what it said.
+    const told = setup();
+    await told.runner.run({ ...told.req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof told.req);
+    expect(told.waits).toEqual([45_000]);
+    // A turn with less than that left to wait in waits for what it has, as any call's question does: twenty seconds
+    // here, past the forty-five a turn keeps back to say something after.
+    const soon = setup();
+    await soon.runner.run({ ...soon.req, deadlineAt: Date.now() + 65_000, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof soon.req);
+    expect(soon.waits).toHaveLength(1);
+    expect(soon.waits[0]!).toBeLessThanOrEqual(20_000);
+    expect(soon.waits[0]!).toBeGreaterThan(10_000);
+    // Not answered in time: the tool has not run, and the CLI's model reads that the question stands and what to do.
+    const open = setup({ unanswered: true });
+    const result = await open.runner.run({ ...open.req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof open.req);
+    expect(open.ran).toEqual([]);
+    expect(result.text).toStartWith("called=notes Nobody has answered the approval for this yet, and I stopped waiting so this turn could finish. It is still open: if they approve it, you will be asked to carry on from here.");
+    expect(result.text).toEndWith("/true");
+  });
+
+  test("a call of a model's own waits on its question as before: for as long as its turn has, or with no end where it has none", async () => {
+    const waits: (number | undefined)[] = [];
+    const approvals = { available: true, canAsk: () => true, request: async (ask: { waitMs?: number }) => (waits.push(ask.waitMs), { status: "approved", by: "555", decision: "allow-once" }) };
+    const caller = new ToolCaller({ approvals, approvalLevel: () => "careful", onActivity: () => {} } as unknown as ExecutorDeps);
+    const { req } = setup();
+    await caller.run(req, { id: "c1", name: "notes", arguments: { text: "papaya" } }, 1_000);
+    await caller.run({ ...req, deadlineAt: Date.now() + 300_000 } as typeof req, { id: "c2", name: "notes", arguments: { text: "papaya" } }, 1_000);
+    expect(waits[0]).toBeUndefined();
+    expect(waits[1]!).toBeGreaterThan(200_000);
+  });
+
+  test("a call it makes by name carries its own arguments to the tool, and the tool's words come back to it", async () => {
+    const { runner, req, ran } = setup();
+    const result = await runner.run({ ...req, userMessage: { role: "user", content: 'CALL:notes ARGS:{"text":"papaya"}' } } as typeof req);
+    expect(result.text).toBe("called=notes kept: papaya/false");
     expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
   });
 

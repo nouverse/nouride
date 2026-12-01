@@ -25,6 +25,7 @@ import {
   type SkillFileInput,
 } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { pagePath } from "@/modules/web/links.ts";
 import { draftRefusal } from "@/modules/reflection/draft-lint.ts";
 
 const log = createLogger("tools.skills");
@@ -44,8 +45,9 @@ export interface SkillToolOptions {
   audit?: AuditPort;
 }
 
-function ok(content: string, metadata?: Record<string, unknown>): ToolResult {
-  return { content, isError: false, ...(metadata ? { metadata } : {}) };
+/** `page`: the dashboard page of what the call made or changed (`ToolResult.page`). */
+function ok(content: string, metadata?: Record<string, unknown>, page?: string): ToolResult {
+  return { content, isError: false, ...(metadata ? { metadata } : {}), ...(page ? { page } : {}) };
 }
 
 function fail(content: string): ToolResult {
@@ -178,6 +180,7 @@ export function createSkillCreateTool(options: SkillToolOptions): Tool {
       return ok(
         `Created skill "${name}" in the shared pool${files.length > 0 ? ` with ${files.length} support file(s)` : ""}, on for you from the next message. Another agent switches it on with skill_toggle; the operator with \`nouride skills on ${name} <agent>\`.`,
         { skill: name, path, ...(files.length > 0 ? { files: files.map((file) => file.path) } : {}) },
+        pagePath({ kind: "skills" }),
       );
     },
   };
@@ -279,6 +282,8 @@ export function createSkillToggleTool(options: SkillToolOptions): Tool {
           ? `Switched "${name}" on for you: it is in your prompt from the next message.`
           : `Switched "${name}" off for you. Other agents still have it; switch it back on any time.`,
         { skill: name, enabled },
+        // Its own Skills tab, where each skill's switch for this agent is.
+        pagePath({ kind: "agent", agentId: ctx.agentId, tab: "skills" }),
       );
     },
   };

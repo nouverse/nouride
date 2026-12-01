@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { BUILT_IN_CLIS, handshakeProblem } from "@nouride/acp";
+import { BUILT_IN_CLIS, handshakeProblem, modeIn, modesOf } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import type { Client } from "@nouride/cli-kit";
 import type { CliJobView } from "@nouride/wire";
@@ -29,6 +29,26 @@ describe("a new version's handshake, read for what Nouride uses", () => {
     expect(handshakeProblem(CLAUDE, STEERS, ["default", "plan"])).toBe("its sessions no longer offer the modes Nouride's presets set (bypassPermissions, acceptEdits)");
   });
 
+  test("a preset that names several modes is held where a session offers one of them, and set to the first it offers", () => {
+    // Issue #48: Antigravity's sessions offer `auto` on one install and not on another, of the same versions. The row
+    // named the one mode, and where it was not offered the check failed and every agent on it was unavailable.
+    const AGY = BUILT_IN_CLIS.find((row) => row.id === "antigravity")!;
+    const here = ["default", "accept-edits", "auto"];
+    const there = ["default", "accept-edits", "plan"];
+    expect(handshakeProblem(AGY, {}, here)).toBeNull();
+    expect(handshakeProblem(AGY, {}, there)).toBeNull();
+    expect(modeIn(modesOf(AGY, "folder"), here)).toBe("auto");
+    expect(modeIn(modesOf(AGY, "folder"), there)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "risky"), there)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "all"), there)).toBe("default");
+    // None of a preset's modes offered: still said, by every one it could have been.
+    expect(handshakeProblem(AGY, {}, ["default", "plan"])).toBe("its sessions no longer offer the modes Nouride's presets set (auto or accept-edits, accept-edits)");
+    // A session that did not say what it offers, or offers none of them, is asked for the first, as it always was.
+    expect(modeIn(modesOf(AGY, "folder"), undefined)).toBe("auto");
+    expect(modeIn(modesOf(AGY, "folder"), ["plan"])).toBe("auto");
+    expect(modeIn(modesOf({}, "folder"), here)).toBeUndefined();
+  });
+
   test("signed out its modes are no verdict, and a person's own CLI is held only to what its row says", () => {
     expect(handshakeProblem(CLAUDE, STEERS, null)).toBeNull();
     expect(handshakeProblem({}, {}, [])).toBeNull();
@@ -45,12 +65,10 @@ describe("a new version's handshake, read for what Nouride uses", () => {
   test("the ones their makers' scripts install keep their own updaters off too, for every command they are started with", () => {
     const of = (id: string) => BUILT_IN_CLIS.find((row) => row.id === id)!;
     expect(of("antigravity").env?.AGY_CLI_DISABLE_AUTO_UPDATE).toBe("true");
-    for (const [id, off] of [["grok", "--no-auto-update"], ["cursor", "--disable-auto-update"]] as const) {
-      const row = of(id);
-      expect({ id, acp: row.args[0], version: row.versionArgs[0], login: row.login?.[0] }).toEqual({ id, acp: off, version: off, login: off });
-    }
+    const grok = of("grok");
+    expect({ acp: grok.args[0], version: grok.versionArgs[0], login: grok.login?.[0] }).toEqual({ acp: "--no-auto-update", version: "--no-auto-update", login: "--no-auto-update" });
     // Every built-in row says how it keeps its updater off: none is left to update itself under an agent.
-    expect(BUILT_IN_CLIS.map((row) => row.id).sort()).toEqual(["antigravity", "claude-code", "codex", "cursor", "grok"]);
+    expect(BUILT_IN_CLIS.map((row) => row.id).sort()).toEqual(["antigravity", "claude-code", "codex", "grok"]);
   });
 });
 

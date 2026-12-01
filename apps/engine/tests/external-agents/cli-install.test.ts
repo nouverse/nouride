@@ -17,14 +17,26 @@ import { installCli } from "../../../cli/src/commands/agents-install.ts";
 import { scriptInstall } from "@/modules/external-agents/script-install.ts";
 import { plain } from "../cli-harness.ts";
 
-const of = (id: string) => BUILT_IN_CLIS.find((row) => row.id === id)!;
+/**
+ * A CLI installed as a folder: its installer leaves a folder of its version and links one file of it under another
+ * name, so the whole folder is the CLI. The shape Cursor CLI's installer left, which was the built-in row that needed
+ * it; kept here as a row of the test's own, so that kind of install stays held with no built-in row on it.
+ */
+const FOLDER_CLI: CliRow = {
+  ...BUILT_IN_CLIS.find((row) => row.id === "grok")!,
+  id: "cursor",
+  name: "Cursor CLI",
+  command: "cursor-agent",
+  install: "nouride agents install cursor",
+  script: { url: "https://cursor.example.test/install", binary: ".local/bin/agent", folder: true, leaves: [".local/bin/cursor-agent", ".local/share/cursor-agent"] },
+};
+const of = (id: string) => (id === FOLDER_CLI.id ? FOLDER_CLI : BUILT_IN_CLIS.find((row) => row.id === id)!);
 
 describe("which CLIs are installed by their maker's script", () => {
-  test("Antigravity, Cursor and Grok Build, each said as the one command that installs it; the npm ones are not", () => {
+  test("Antigravity and Grok Build, each said as the one command that installs it; the npm ones are not", () => {
     const scripted = BUILT_IN_CLIS.filter((row) => row.script).map((row) => [row.id, row.install]);
     expect(scripted).toEqual([
       ["antigravity", "nouride agents install antigravity"],
-      ["cursor", "nouride agents install cursor"],
       ["grok", "nouride agents install grok"],
     ]);
     for (const row of BUILT_IN_CLIS.filter((one) => !one.script)) expect({ id: row.id, npm: row.install.startsWith("npm ") }).toEqual({ id: row.id, npm: true });

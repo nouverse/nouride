@@ -142,6 +142,20 @@ describe("parseAgentConfig", () => {
     expect(() => parseAgentConfig("solo", { llm: { effort: "hgih" } }, { defaults: DEFAULTS })).toThrow(/\[llm\] effort must be one of low, medium, high, xhigh, max, got "hgih"/);
   });
 
+  test("an agent a coding CLI answers may name a level of the CLI's own: kept for the CLI, and no model is sent it", () => {
+    // Codex offers `ultra` for one of its models. No provider knows the word, so it is not the model's effort.
+    const named = parseAgentConfig("coder", { external: { cli: "codex" }, llm: { effort: "ultra" } }, { defaults: { ...DEFAULTS, effort: "medium" } });
+    expect(named.external?.effort).toBe("ultra");
+    expect(named.llm.effort).toBe("medium");
+    expect(parseAgentConfig("coder", { external: { cli: "codex" }, llm: { effort: "ultra" } }, { defaults: DEFAULTS }).llm.effort).toBeUndefined();
+    // A level of Nouride's is the one effort of both, as before, and the CLI's own is none.
+    const shared = parseAgentConfig("coder", { external: { cli: "codex" }, llm: { effort: "high" } }, { defaults: DEFAULTS });
+    expect([shared.llm.effort, shared.external?.effort]).toEqual(["high", undefined]);
+    // More than one word is nobody's level, and says what one may be.
+    expect(() => parseAgentConfig("coder", { external: { cli: "codex" }, llm: { effort: "very high" } }, { defaults: DEFAULTS })).toThrow(/\[llm\] effort must be one of low, medium, high, xhigh, max, or one word its coding CLI names a level by, got "very high"/);
+    expect(() => parseAgentConfig("coder", { external: { cli: "codex" }, llm: { effort: 3 } }, { defaults: DEFAULTS })).toThrow(/\[llm\] effort must be one of/);
+  });
+
   test("an agent names its fallbacks, each a provider and a model, in order — never its own model (SMART_AUTOMATION §3.1)", () => {
     const known = { defaults: DEFAULTS, knownProviders: [DEFAULTS.provider, "openrouter", "ollama-local"] };
     expect(parseAgentConfig("solo", null, known).llm.fallbacks).toBeUndefined();

@@ -505,12 +505,12 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
       setup: {
         setOrchestrator: async (input: { agentId: string }) =>
           input.agentId === "nix"
-            ? { ok: false as const, error: "nix works through Cursor CLI, which …", field: "cli" as const }
+            ? { ok: false as const, error: "nix works through Grok Build, which …", field: "cli" as const }
             : { ok: false as const, error: input.agentId === "nox" ? "nox is open to everyone, …" : `no agent "${input.agentId}"` },
       },
     } as unknown as ControlDeps);
     const refused = await post(scoped, "/agents/nix/orchestrator", {});
-    expect({ status: refused.status, body: await refused.json() }).toEqual({ status: 409, body: { error: "nix works through Cursor CLI, which …", plain: "This agent works through a coding CLI that Nouride cannot set to ask first, so it cannot be the main agent. Nothing was changed." } });
+    expect({ status: refused.status, body: await refused.json() }).toEqual({ status: 409, body: { error: "nix works through Grok Build, which …", plain: "This agent works through a coding CLI that Nouride cannot set to ask first, so it cannot be the main agent. Nothing was changed." } });
     const other = await post(scoped, "/agents/nox/orchestrator", {});
     expect({ status: other.status, body: await other.json() }).toEqual({ status: 409, body: { error: "nox is open to everyone, …", plain: "This agent cannot be the main agent. Nothing was changed." } });
     expect((await post(scoped, "/agents/ghost/orchestrator", {})).status).toBe(404);

@@ -379,14 +379,22 @@ describe("an agent a coding CLI answers", () => {
     expect((await h.choose("rina", { sessionId, effort: "high", model: "sonnet" })).body).toMatchObject({ model: { chosen: "sonnet" }, effort: { chosen: "high" } });
   });
 
-  test("a level its CLI calls by a name of its own is not offered: picked, it would be refused as no level at all", async () => {
-    // Seen on a real Codex session: it offered `ultra` for one of its models.
-    const h = await daemon({ cli: { ...CLI, efforts: ["low", "high", "ultra"] } });
+  test("a level its CLI calls by a name of its own is offered and kept as the CLI names it; a word it does not offer is still no level", async () => {
+    // Seen on a real Codex session: it offered `ultra` for one of its models. Left out of the panel and refused once.
+    // And Claude Code offers one it names `default`, the picker's own word for the agent's own: not listed as a level.
+    const h = await daemon({ cli: { ...CLI, efforts: ["default", "low", "high", "Ultra"] } });
     const { body } = await h.call<ChatChoices>("rina", "GET", "/chat/choices?agent=nouva");
-    expect(body.efforts).toEqual(["low", "high"]);
+    expect(body.efforts).toEqual(["low", "high", "Ultra"]);
     const sessionId = sessionIdFor({ agentId: "nouva", gatewayId: h.local.id, chatId: "web-1" });
     h.bench.turns.begin({ sessionId, agentId: "nouva", gatewayId: h.local.id, chatId: "web-1", senderId: "u2", prompt: "halo" });
-    expect((await h.choose("rina", { sessionId, effort: "ultra" })).status).toBe(400);
+    const kept = await h.choose("rina", { sessionId, effort: "ultra" });
+    expect(kept.status).toBe(200);
+    expect(kept.body).toMatchObject({ effort: { chosen: "Ultra" } });
+    // Read back as chosen, which is what the picker marks.
+    expect((await h.call<ChatChoices>("rina", "GET", `/chat/choices?session=${encodeURIComponent(sessionId)}`)).body.effort.chosen).toBe("Ultra");
+    const refused = await h.choose("rina", { sessionId, effort: "loud" });
+    expect(refused.status).toBe(400);
+    expect((refused.body as { error: string }).error).toBe("`loud` is not a level: low, medium, high, xhigh, max, or default");
   });
 });
 

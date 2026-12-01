@@ -53,6 +53,7 @@ describe("recording somebody who has just introduced themselves", () => {
   test("writes an id the matcher then recognises", async () => {
     const result = await tool().execute({ name: "Gading" }, ctx());
     expect(result.isError).toBe(false);
+    expect(result.page).toBe("/people");
 
     /**
      * The property that matters, asserted through `findPerson` rather than by comparing strings.

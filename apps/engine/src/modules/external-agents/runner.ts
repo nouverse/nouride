@@ -9,8 +9,8 @@
  * a model. `/stop` and a shutdown are a `session/cancel`.
  */
 
-import { type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
-import { contained, createLogger, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
+import { modesOf, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
+import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -27,7 +27,7 @@ import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
 import { promptOf, promptTakes } from "./prompt.ts";
-import { ACCOUNTS_SPENT, accountsOf, limitOf, OWN_MODEL, type AccountRotation } from "./rotation.ts";
+import { ACCOUNTS_SPENT, accountsOf, fullestFor, limitOf, OWN_MODEL, type AccountRotation } from "./rotation.ts";
 import type { AccountUse } from "./use.ts";
 import { cliUsage, type CliContexts, type CliSpending } from "./usage.ts";
 import { merged, MidPrompt, untilSaid } from "./steering.ts";
@@ -46,6 +46,8 @@ export interface RunnerHost {
   rotation?: Pick<AccountRotation, "refused" | "refusedAt" | "early" | "used" | "freeAt">;
   /** The use of the account the agent is on, asked of its maker now, for a message just refused. */
   useNow?(row: CliRow, agentId: string): Promise<CliUse | null>;
+  /** The same as last read, asking nothing: what says whether a turn's end is worth a read (`spentAsAnswer`). */
+  useKnownOf?(row: CliRow, agentId: string): CliUse | null;
   /** The account's use as the agent's CLI last said it; null where it said none (`use.ts`). */
   accountUse?(agentId: string): AccountUse | null;
   /** After a turn: what the CLI changed of its account's sign-in (a refreshed token) kept as the account's (`account-sign-in.ts`). */
@@ -119,6 +121,9 @@ const log = createLogger("external-agents");
 /** The whole turn's work and nothing a compaction could shorten: the CLI keeps its own context. */
 const NO_COMPACTION = { threshold: Number.MAX_SAFE_INTEGER, limit: Number.MAX_SAFE_INTEGER, totalLimit: Number.MAX_SAFE_INTEGER, source: "external agent", summaryModel: "", summarizerWindow: 0 };
 
+/** The share of a window, in percent, from which a turn's end asks the account's use again (`spentAsAnswer`): an estimate of "one turn from the end". */
+const NEAR_ITS_END = 90;
+
 /**
  * Said to the CLI in place of the person's message when the turn is run again on another account after it had already
  * done a step: what it did is in its session, loaded under the new account, and the same message again could have it
@@ -179,6 +184,14 @@ export class ExternalTurnRunner {
       this.worked = false;
       try {
         const answered = await this.attempt(ask);
+        // A CLI that says a spent account as its answer: the turn ended, and what it "answered" may be its maker's
+        // sentence. Its account's use says which, and where a window is used up the turn goes again on the next.
+        const spent = moves > 1 && !req.signal?.aborted ? await this.spentAsAnswer(model) : null;
+        if (spent) {
+          tell(spent);
+          if (this.worked) ask = { ...req, userMessage: { ...req.userMessage, content: GO_ON } };
+          continue;
+        }
         // What its CLI said of the account's use while it worked: past the agent's own mark, its next turn moves on.
         if (row && agent) this.host.rotation?.used(row, agent, this.host.accountUse?.(agent.id) ?? null);
         return moved ? { ...answered, text: `${moved}${answered.text}` } : answered;
@@ -227,6 +240,30 @@ export class ExternalTurnRunner {
     if (!row || !external || !this.host.useNow || accountsOf(external).length < 2) return null;
     const use = await this.host.useNow(row, this.agent.config.id).catch(() => null);
     return this.host.rotation?.refusedAt(row, { id: this.agent.config.id, name: this.agent.config.displayName, external }, use, model) ?? null;
+  }
+
+  /**
+   * A turn that ended on a CLI that says a spent account as its answer (`CliRow.spentAsAnswer`): the account's use,
+   * asked of its maker now, and where a window of it for the model is used up, the move as a refusal makes it. Asked
+   * only once the use last read was near its end, or none was read: a read is a few seconds of a program started, and
+   * an account with room pays none. Null where it has room, where the agent has the one account, and where every
+   * other account is spent too: the answer stands as it was said, which then is the maker's own sentence.
+   */
+  private async spentAsAnswer(model: string): Promise<string | null> {
+    const external = this.agent.config.external;
+    const row = external && this.host.row?.(external.cli);
+    if (!row?.spentAsAnswer || !external || !this.host.useNow || accountsOf(external).length < 2) return null;
+    // An agent whose pack names no model runs on the CLI's own pick, and a maker's limits are by its models' names:
+    // the one its session said it runs on is the one whose window counts (seen live: the orchestrator named none).
+    const ranOn = model === OWN_MODEL ? (this.host.models?.runsOn(this.agent.config.id) ?? model) : model;
+    const known = this.host.useKnownOf?.(row, this.agent.config.id) ?? null;
+    if (known && fullestFor(known, ranOn, Date.now()) < NEAR_ITS_END) return null;
+    const use = await this.host.useNow(row, this.agent.config.id).catch(() => null);
+    try {
+      return this.host.rotation?.refusedAt(row, { id: this.agent.config.id, name: this.agent.config.displayName, external }, use, model, ranOn) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -541,7 +578,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });
@@ -572,13 +609,14 @@ export class ExternalTurnRunner {
     // Each turn, not only a session's first: a preset or model changed on the Brain tab reaches a chat already going.
     const offered = this.host.models?.of(agentId) ?? [];
     await cli.settle(sessionId, {
-      mode: cli.row.modes?.[preset],
+      mode: modesOf(cli.row, preset),
       // This chat's choice (`/model`, the page's picker), else the agent's own; a session is one chat's, so the choice
       // reaches no other. Only where the CLI offers models; its own default back where nothing names one any more.
       ...(offered.length > 0 ? { model: req.model ?? external.model ?? offered.find((model) => model.current)?.value, own: req.model === undefined && external.model === undefined } : {}),
       // `/effort` in this chat, else the one effort an API agent's model thinks with too: `[llm] effort`, else
       // `[llm.defaults] effort`. None at all puts back the CLI's own, where this chat had set another.
-      effort: req.effort ?? this.agent.config.llm?.effort,
+      // A level the CLI names itself, this chat's or the pack's, is the CLI's alone and comes first.
+      effort: req.cliEffort ?? req.effort ?? effortOnCli(this.agent.config),
       note: (line) => this.deps.onActivity?.("note", line),
     });
     this.host.efforts?.keep(agentId, offeredEfforts(cli.optionsOf(sessionId)));

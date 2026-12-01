@@ -13,7 +13,6 @@ work, resume by id.
 | Goose | `curl -fsSL <its download_cli.sh> \| GOOSE_BIN_DIR="$NOURIDE_BIN" CONFIGURE=false bash` | `goose run -t "…"` | `-q --output-format stream-json` | `run --resume -n <name>` | `GOOSE_MODE=auto` (the default) | yes: `OPENAI_HOST`, `OPENAI_BASE_PATH` |
 | Crush | its release tarball → `crush` | `crush run "…"` | none | `run -s <id>`, `-C` | `run` already does | yes: its `crushrc` |
 | Aider | `aider.chat/install.sh` with `UV_TOOL_BIN_DIR="$NOURIDE_BIN"` | `aider --message "…"` | none | `--restore-chat-history` | `--yes-always` (still no shell commands) | yes: `--model openai/<id> --openai-api-base <url>` |
-| Cursor CLI | `curl https://cursor.com/install -fsS \| bash` → `~/.local/bin/agent` (link it, do not copy) | `agent -p "…"` | `--output-format stream-json` | `--resume <id>` | `-f --trust` | no |
 | Amp | `curl -fsSL https://ampcode.com/install.sh \| bash` → `~/.amp/bin/amp` | `amp -x "…"` | `--stream-json` | `amp threads continue <id> -x "…"` | asks nothing by default | an account-level URL only |
 
 A CLI that is in none of these pages: its README's "headless", "non-interactive", "print" or "CI"

@@ -450,7 +450,7 @@ async function revise(
   const readers = [{ tool: READ_FILE_TOOL, read: async (path: string) => (path === "SKILL.md" ? current : ((await input.readSkillFile?.(target, path)) ?? null)) }];
 
   return await handedBackOnce(input, async (note = "") => {
-    const answer = await askWithFiles(input, how === "rewrite" ? REWRITE_INSTRUCTION : REVISE_INSTRUCTION, content + note, readers, skillOutputTokens(input.model));
+    const answer = await askWithFiles(input, how === "rewrite" ? REWRITE_INSTRUCTION : REVISE_INSTRUCTION, content + note, readers, skillOutputTokens(input.model), input.model, target);
     if (answer === null) return null;
     const draft = revised(answer, target, why, currentBody);
     return draft === null ? null : "unplaced" in draft ? { answer, unplaced: draft.unplaced } : { answer, draft };
@@ -612,23 +612,32 @@ async function askWithFiles(
   maxTokens: number,
   /** The model this call runs on, where it is not the writer's (`SynthesisInput.triageModel`). */
   model = input.model,
+  /** The skill the pass is about, where it has one: for the line that says a pass never answered. */
+  skill?: string,
 ): Promise<string | null> {
-  const messages: ChatMessage[] = [
+  const asked: ChatMessage[] = [
     { role: "system", content: instruction, timestamp: Date.now() },
     { role: "user", content, timestamp: Date.now() },
   ];
+  const messages = [...asked];
+  /** What it read, in order: said again as words on the last round. */
+  const reads: { name: string; body: string }[] = [];
 
   for (let round = 0; round <= MAX_READ_ROUNDS; round += 1) {
+    const last = round === MAX_READ_ROUNDS;
     let response;
     try {
       response = await input.provider.chat({
         model,
         maxTokens,
         temperature: 0,
-        messages,
-        // Withheld on the last round, so the model cannot spend it on a read it has no turn left to
-        // use. A provider that sees no tools returns prose, which is the answer we want by then.
-        ...(round < MAX_READ_ROUNDS ? { tools: readers.map((r) => r.tool) } : {}),
+        // The last round offers no tools, so the model cannot spend it on a read it has no turn left to use. Nor
+        // does it carry the reads as calls: a model sent calls and their results with no tools to call still
+        // answered with one more (Gemini through an OpenAI-compatible gateway, seen live and reproduced), so the
+        // largest skill's weekly rewrite ended with no answer every week. What was read is said in words instead,
+        // with that no more can be.
+        messages: last && reads.length > 0 ? [asked[0]!, { ...asked[1]!, content: `${content}\n\n${readSoFar(reads)}` }] : messages,
+        ...(last ? {} : { tools: readers.map((r) => r.tool) }),
       });
     } catch (err) {
       log.warn("reflection pass failed: no draft from this turn", { error: String(err) });
@@ -659,21 +668,25 @@ async function askWithFiles(
             ? call.arguments.name
             : "";
       const reader = readers.find((r) => r.tool.name === call.name);
-      const body = reader ? await reader.read(arg) : null;
-      messages.push({
-        role: "tool",
-        // Said rather than left empty: a model handed nothing re-reads the same path, and that is how
-        // the round budget goes on one missing file.
-        content: body ?? `Nothing called "${arg}". Only what is listed above exists.`,
-        toolCallId: call.id,
-        timestamp: Date.now(),
-      });
+      // Said rather than left empty: a model handed nothing re-reads the same path, and that is how
+      // the round budget goes on one missing file.
+      const body = (reader ? await reader.read(arg) : null) ?? `Nothing called "${arg}". Only what is listed above exists.`;
+      reads.push({ name: arg, body });
+      messages.push({ role: "tool", content: body, toolCallId: call.id, timestamp: Date.now() });
     }
   }
 
-  // Every round spent reading. Not an error worth raising — the turn is finished and nobody is
-  // waiting — but worth a line, because it means a skill's files are big enough to change the shape
-  // of this pass.
-  log.warn("reflection spent every round reading and never answered", { rounds: MAX_READ_ROUNDS });
+  // Asked for one more read on a round that offered none. Not an error worth raising — the turn is finished and
+  // nobody is waiting — but worth a line that says which skill and which model, since it is that pair that does it.
+  log.warn("reflection spent every round reading and never answered", { rounds: MAX_READ_ROUNDS, model, ...(skill ? { skill } : {}) });
   return null;
+}
+
+/** What a pass read, as words for its last round: each thing by its name, then that the reading is over. */
+function readSoFar(reads: readonly { name: string; body: string }[]): string {
+  return [
+    "What you read in this pass:",
+    ...reads.map((read) => `\n--- ${read.name || "(no name given)"} ---\n${read.body}`),
+    "\nNothing more can be read in this pass. Answer now, from what is above.",
+  ].join("\n");
 }

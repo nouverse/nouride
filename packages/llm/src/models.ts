@@ -37,20 +37,37 @@ export interface ListedModel {
   inputAudioFormats?: string[];
   /** How many tokens a request to it may hold, when the endpoint says — a whole number of at least 1024. */
   contextWindow?: number;
+  /** The most tokens one reply of it may be, when the endpoint says — a whole number of at least 1. */
+  maxOutput?: number;
 }
 
 /**
  * The names an endpoint gives a model's context window: Nougate's `context_window`, OpenRouter's `context_length`, vLLM's
- * `max_model_len`. The first one stated wins; a number that is not a whole one of at least 1024 is not a window.
+ * `max_model_len`, and `limit.context` where the listing is in OpenCode's shape (`{ limit: { context, output } }`). The
+ * first one stated wins; a number that is not a whole one of at least 1024 is not a window.
+ *
+ * The last was not read: a gateway whose every model said a million was budgeted by the family table's guess, 128,000
+ * for its DeepSeek, and its agents summed up their conversations at an eighth of the room they had.
  */
 const WINDOW_FIELDS = ["context_window", "context_length", "max_model_len"] as const;
 
+/** `entry.limit`, where the listing is in OpenCode's shape; else nothing. */
+function limitOf(entry: Record<string, unknown>): Record<string, unknown> {
+  const limit = entry.limit;
+  return limit !== null && typeof limit === "object" && !Array.isArray(limit) ? (limit as Record<string, unknown>) : {};
+}
+
 function windowOf(entry: Record<string, unknown>): number | undefined {
-  for (const field of WINDOW_FIELDS) {
-    const value = entry[field];
+  for (const value of [...WINDOW_FIELDS.map((field) => entry[field]), limitOf(entry).context]) {
     if (typeof value === "number" && Number.isInteger(value) && value >= 1024) return value;
   }
   return undefined;
+}
+
+/** The most one reply may be, where the endpoint says: `limit.output` in OpenCode's shape, the one listing seen to state it. */
+function outputOf(entry: Record<string, unknown>): number | undefined {
+  const value = limitOf(entry).output;
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 ? value : undefined;
 }
 
 /**
@@ -117,12 +134,14 @@ function readListing(body: unknown): ListedModel[] {
     const modalities = strings(entry.input_modalities);
     const formats = strings(entry.input_audio_formats);
     const window = windowOf(entry as Record<string, unknown>);
+    const output = outputOf(entry as Record<string, unknown>);
     return [{
       id: entry.id,
       ...(typeof entry.legacy_id === "string" && entry.legacy_id ? { legacyId: entry.legacy_id } : {}),
       ...(modalities ? { inputModalities: modalities } : {}),
       ...(formats ? { inputAudioFormats: formats } : {}),
       ...(window ? { contextWindow: window } : {}),
+      ...(output ? { maxOutput: output } : {}),
     }];
   });
 }

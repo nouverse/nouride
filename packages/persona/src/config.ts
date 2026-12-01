@@ -10,13 +10,12 @@
 import { assertSecretName } from "@nouride/secrets";
 import { accessOf } from "./access.ts";
 import { headerSecretTable, headerTable, identityHeader, oneHeaderEach } from "./mcp-headers.ts";
+import { effortOf } from "./effort.ts";
 import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
 import { fallbacksOf } from "./fallbacks.ts";
 import {
   isAgentApprovalLevel,
-  isLlmEffort,
-  LLM_EFFORTS,
   ConfigError,
   isModelTier,
   maxBackgroundRefusal,
@@ -261,6 +260,7 @@ export function parseAgentConfig(
   // (the answer when its CLI cannot, a mission's review) says there is none where it is asked. A provider it does
   // name is held to the list like any pack's.
   const cliAlone = raw?.external !== undefined && provider === "";
+  const { effort, cliEffort } = effortOf(llm.effort, { where, external: raw?.external !== undefined, fallback: defaults.effort });
   if (options.knownProviders && !cliAlone && !options.knownProviders.includes(provider)) {
     throw new ConfigError(
       `${where} [llm] provider "${provider}" is not a configured profile (known: ${options.knownProviders.join(", ")})`,
@@ -269,7 +269,7 @@ export function parseAgentConfig(
 
   return {
     id,
-    ...externalOf(raw?.external, where, options.knownClis),
+    ...externalOf(raw?.external, where, options.knownClis, cliEffort),
     ...lookOf(raw?.look, where),
     displayName: str(agent.display_name, `${where} [agent] display_name`) ?? titleCase(id),
     ...(str(agent.emoji, `${where} [agent] emoji`) ? { emoji: String(agent.emoji) } : {}),
@@ -308,14 +308,7 @@ export function parseAgentConfig(
       ...tierKey(llm.high_model, `${where} [llm] high_model`, "highModel"),
       maxTokens: num(llm.max_tokens, `${where} [llm] max_tokens`) ?? defaults.maxTokens,
       temperature: num(llm.temperature, `${where} [llm] temperature`) ?? defaults.temperature,
-      // Refused at load when it is not a level: every request this agent makes would carry it, and fail.
-      ...(() => {
-        if (llm.effort === undefined) return defaults.effort ? { effort: defaults.effort } : {};
-        if (!isLlmEffort(llm.effort)) {
-          throw new ConfigError(`${where} [llm] effort must be one of ${LLM_EFFORTS.join(", ")}, got ${JSON.stringify(llm.effort)}`);
-        }
-        return { effort: llm.effort };
-      })(),
+      ...(effort ? { effort } : {}),
       // No default: absent has to stay distinguishable from "declared", because the fallback lives in
       // `packages/llm` and a number invented here would hide the very miss this exists to fix.
       ...(() => {

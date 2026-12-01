@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ChatParams, LoadedAgent, StreamChunk } from "@nouride/shared";
-import { cliProviderOf, helperText, providerThroughCli } from "@/modules/external-agents/helper-provider.ts";
+import { cliProviderOf, helperCliModel, helperText, providerThroughCli } from "@/modules/external-agents/helper-provider.ts";
 
 const params = (more: Partial<ChatParams> = {}): ChatParams => ({ model: "", messages: [{ role: "user", content: "Is this a skill?", timestamp: 1 }], ...more }) as ChatParams;
 
@@ -34,6 +34,26 @@ describe("the provider that answers through a coding CLI", () => {
     const answer = await provider.chat(params({ system: "Answer in JSON.", tools: [{ name: "exec" }] as never }));
     expect(asked).toEqual(["Answer in JSON.\n\nIs this a skill?"]);
     expect(answer).toEqual({ text: '{"decision":"skip"}', toolCalls: [], stopReason: "stop", usage: { inputTokens: 1234, outputTokens: 0 }, model: "Claude Code" });
+  });
+
+  test("the request's model goes with the text, and an empty one as none", async () => {
+    const asked: (string | undefined)[] = [];
+    const provider = providerThroughCli(async (_text, model) => (asked.push(model), { text: "ok", tokens: 1 }), "Codex");
+    await provider.chat(params({ model: "gpt-5.5-mini" }));
+    await provider.chat(params({ model: "" }));
+    expect(asked).toEqual(["gpt-5.5-mini", undefined]);
+  });
+
+  test("what the CLI is asked for: the agent's lighter or stronger model where the job names it, else its model, never another name", () => {
+    const external = { model: "gpt-5.5-codex", smallModel: "gpt-5.5-mini", highModel: "gpt-5.5-pro" };
+    expect(helperCliModel(external, "gpt-5.5-mini")).toBe("gpt-5.5-mini");
+    expect(helperCliModel(external, "gpt-5.5-pro")).toBe("gpt-5.5-pro");
+    expect(helperCliModel(external, "gpt-5.5-codex")).toBe("gpt-5.5-codex");
+    expect(helperCliModel(external, undefined)).toBe("gpt-5.5-codex");
+    // The agent's `[llm]` model, or one a helper key names: a name on another endpoint.
+    expect(helperCliModel(external, "claude-haiku-4-5")).toBe("gpt-5.5-codex");
+    expect(helperCliModel({}, "claude-haiku-4-5")).toBeUndefined();
+    expect(helperCliModel({ smallModel: "gpt-5.5-mini" }, undefined)).toBeUndefined();
   });
 
   test("a CLI that says no count gets this daemon's estimate of the words, marked as one: never a zero", async () => {

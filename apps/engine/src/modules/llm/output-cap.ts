@@ -2,9 +2,10 @@
  * The `max_tokens` one request to the model carries.
  *
  * A number someone wrote wins: the agent's `[llm] max_tokens`, else `[llm.defaults] max_tokens`. Neither written —
- * `0`, the shipped default — is "by model": the model's own figure from `outputLimitInfo` (`@nouride/llm`), 8192 for
- * a model it does not know. Then `[llm.limits] max_tokens_per_turn` over all of it, the operator's ceiling — which is
- * a per-request cap, not a per-turn total, despite the name: it is applied to every call a turn makes.
+ * `0`, the shipped default — is "by model": what the model's own endpoint states in its listing (`stated`, from
+ * `ModelCatalog.outputNow`), else the model's figure from `outputLimitInfo` (`@nouride/llm`), 8192 for a model it does
+ * not know. Then `[llm.limits] max_tokens_per_turn` over all of it, the operator's ceiling — which is a per-request
+ * cap, not a per-turn total, despite the name: it is applied to every call a turn makes.
  *
  * The ceiling's default is 32,000, the table's own figure, so it never cuts a model-aware cap short; at 16,384 it did,
  * silently, and a raised table would have bought nothing.
@@ -12,8 +13,8 @@
 
 import { outputLimitInfo } from "@nouride/llm";
 
-export function outputCap(declared: number, model: string, ceiling: number): number {
-  const chosen = declared > 0 ? declared : outputLimitInfo(model).tokens;
+export function outputCap(declared: number, model: string, ceiling: number, stated: number | null = null): number {
+  const chosen = declared > 0 ? declared : (stated ?? outputLimitInfo(model).tokens);
   return Math.min(chosen, ceiling);
 }
 

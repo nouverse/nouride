@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Gateway, MessageEnvelope, OutboundMessage, Person } from "@nouride/shared";
@@ -14,7 +14,7 @@ import { senderHasAccount, senderIsAdmin } from "@/modules/people/match.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { Voice } from "@/modules/pipeline/voice.ts";
 import { filesRoot } from "@/modules/web/control/system-files.ts";
-import { dashboardLink, holdsDashboardLink, linksFor, publicBase, workspaceFileLink, workspaceFilePage } from "@/modules/web/links.ts";
+import { dashboardLink, holdsDashboardLink, linksFor, pagePath, publicBase, workspaceFileLink, workspaceFilePage, type DashboardPage } from "@/modules/web/links.ts";
 
 const BASE = "https://agents.example.com";
 const SET = { publicUrl: BASE };
@@ -41,6 +41,37 @@ describe("a dashboard link", () => {
     // A file of the workspace: its agent's Workspace tab, or the Agents menu's, the file's path as one parameter.
     expect(dashboardLink(SET, { kind: "workspace-file", agentId: "nix", path: "workspace/private/nix/notes/plan a&b.md" })).toBe(`${BASE}/dashboard/agents/nix/workspace?path=workspace%2Fprivate%2Fnix%2Fnotes%2Fplan%20a%26b.md`);
     expect(dashboardLink(SET, { kind: "workspace-file", agentId: null, path: "workspace/shared/brief.md" })).toBe(`${BASE}/dashboard/workspace?path=workspace%2Fshared%2Fbrief.md`);
+    // An agent's own pages, and the two lists a tool's call can add to.
+    expect(dashboardLink(SET, { kind: "agent", agentId: "a/b" })).toBe(`${BASE}/dashboard/agents/a%2Fb`);
+    expect(dashboardLink(SET, { kind: "agent", agentId: "nix", tab: "model" })).toBe(`${BASE}/dashboard/agents/nix/model`);
+    expect(dashboardLink(SET, { kind: "agent", agentId: "nix", tab: "skills" })).toBe(`${BASE}/dashboard/agents/nix/skills`);
+    expect(dashboardLink(SET, { kind: "skills" })).toBe(`${BASE}/dashboard/skills`);
+    expect(dashboardLink(SET, { kind: "people" })).toBe(`${BASE}/dashboard/people`);
+  });
+
+  test("every page is one the dashboard has: a path that names no route would open on nothing", () => {
+    // A route's file name is its path, a `$name` for a part that varies and `index` for the folder's own page.
+    const routes = readdirSync(join(import.meta.dir, "../../../dashboard/src/routes"))
+      .filter((file) => file.endsWith(".tsx") && !file.startsWith("__"))
+      .map((file) => file.replace(/\.tsx$/, "").split(".").filter((part) => part !== "index"))
+      .map((parts) => new RegExp(`^/${parts.map((part) => (part.startsWith("$") ? "[^/]+" : part.replace(/_$/, ""))).join("/")}$`));
+    const pages: DashboardPage[] = [
+      { kind: "mission", id: "msn_1" },
+      { kind: "schedule" },
+      { kind: "schedule", job: "job_1" },
+      { kind: "overview" },
+      { kind: "agent-cli", agentId: "nix" },
+      { kind: "mcp-install", name: "x", agent: "nix" },
+      { kind: "workspace-file", agentId: "nix", path: "a.md" },
+      { kind: "workspace-file", agentId: null, path: "a.md" },
+      { kind: "agent", agentId: "nix" },
+      { kind: "agent", agentId: "nix", tab: "model" },
+      { kind: "agent", agentId: "nix", tab: "skills" },
+      { kind: "skills" },
+      { kind: "people" },
+    ];
+    const missing = pages.map((page) => pagePath(page).split("?")[0]!).filter((path) => !routes.some((route) => route.test(path)));
+    expect(missing).toEqual([]);
   });
 });
 

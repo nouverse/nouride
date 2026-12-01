@@ -20,9 +20,9 @@
 # | free | `--require-gateway` | bundled | absent | yes | `nouride` (built in nouverse/nouride) | yes |
 # | Pro | `--pro` | bundled | bundled | Linux | `nouride-pro` | no |
 #
-# Router is not a row: its tarballs (`nouride-router-<target>.tar.gz`, `CHECKSUMS-router`) and its image
-# (`nouride-router`) are the free edition's again, under the names a Router install already out there asks for
-# (`scripts/release/router-alias.ts`, and `public-release.yml`), every 0.8.x release until 0.9.0 removes them.
+# Router is not a row, and since 0.8.52 nothing is published under its names: 0.8.51 was the last release to carry
+# `nouride-router-<target>.tar.gz`, `CHECKSUMS-router` and the image `nouride-router`, which were the free edition's
+# files a second time (`public-release.yml` has what a Router install out there does now).
 #
 # This table was the old naming — `-`, `nougate`, `wa`, `wa-nougate` — for a
 # while after the editions were renamed on 2026-09-15, and the asset check at
@@ -320,9 +320,6 @@ jobs:
                   # A public edition with an image also makes that image's kit, in the same job: the same checkout,
                   # install and dashboard build, which a job of its own did again (0.7.21). Empty for Pro.
                   "kit": e if p is not None and not g else "",
-                  # The free edition's tarballs published again under Router's names, for the Router installs out
-                  # there (`scripts/release/router-alias.ts`). Every 0.8.x release; 0.9.0 removes it (v0.8.28_RFC).
-                  "router_alias": e == "basic",
               }
               for v, f, p, e, g, n, t in keep
               if f is not None
@@ -834,17 +831,6 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then bun run ../scripts/release/release-floor.ts --tag "${GITHUB_REF_NAME}" "$name"; fi
           cat "$name"
 
-      # Router's names for the free build, so a Router install out there — 0.8.27 and before — is still offered every
-      # 0.8.x release: its updater asks for `nouride-router-<target>.tar.gz` and `CHECKSUMS-router` by name. The same
-      # bytes, and a checksum file of their own with the floor line above as it is; `sign` signs it with the others.
-      # After the checksums, so `CHECKSUMS` lists Community's names alone; before the upload, whose glob takes them.
-      # 0.9.0 removes this step (v0.8.28_RFC).
-      - name: Router's names, for the Router installs out there
-        if: matrix.router_alias
-        run: |
-          bun run scripts/release/router-alias.ts dist
-          cat dist/CHECKSUMS-router
-
       # Upload directly to the respective release page to avoid consuming GitHub Actions artifact storage.
       # Keyed on `private`, not on the variant name. The question this answers is "may this leave the
       # private repository", and the licence is what decides it — the free build carries the LLM
@@ -1045,7 +1031,6 @@ jobs:
       # (its `release.yml`). Started, not waited on — it reports on its own run, and this runner is not held for it.
       # Started when the public kit is on the draft, not when every `binaries` row passed: a Pro row that failed is
       # the private half's to answer for, and must not hold back the public one (it had a job of its own until 0.7.21).
-      # One kit: the Router image is the free one's with a line added (`public-release.yml`), and needs none of its own.
       # And before the boxes are published, for the same reason: v0.8.0's first run stopped there, the update gate
       # refusing `CHECKSUMS-pro`, and the public half was never started.
       - name: Start the public half of the release

@@ -100,6 +100,33 @@ describe("a helper of an agent whose coding CLI is its only model", () => {
     b.dispose();
   });
 
+  // A helper on `small` was handed `[llm.defaults] small_model`, a provider's model, for the CLI to switch to; and an
+  // agent's page had no lighter model to name.
+  test("on a tier, it runs on the CLI's own model of that tier, set on its own session; a tier with none, or `default`, names no model at all", async () => {
+    const models: (string | undefined)[] = [];
+    const b = await pipelineBench({
+      // What a subscription-alone install can have left of the provider it once had.
+      config: { providers: {}, llm: { defaults: { provider: "", model: "", small_model: "left-small", high_model: "left-high" } } },
+      agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\nmodel = "opus"\nsmall_model = "haiku"\n' }],
+      deps: {
+        externalAgents: {
+          runnerFor: (): TurnBrain => ({
+            run: async (req) => {
+              models.push(req.model);
+              const said = [req.userMessage, { role: "assistant" as const, content: "40 GB free.", timestamp: Date.now() }];
+              return { text: "40 GB free.", messages: said, turnMessages: said, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 1, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction: NO_COMPACTION, tokenScale: 1 };
+            },
+          }),
+        },
+      },
+    });
+    const run = b.pipeline.subagentRunner();
+    for (const tier of ["small", "high", "default", undefined] as const) await run({ brief: BRIEF, ctx: ctxOf(new AbortController().signal), ...(tier ? { tier } : {}) });
+    // `high` has no model of its own: the one the agent runs on, which its CLI is on already.
+    expect(models).toEqual(["haiku", undefined, undefined, undefined]);
+    b.dispose();
+  });
+
   test("an agent on a coding CLI that has a model keeps its helper on that model, in Nouride's own loop", async () => {
     const through: string[] = [];
     const b = await pipelineBench({
@@ -111,6 +138,96 @@ describe("a helper of an agent whose coding CLI is its only model", () => {
     expect(result).toMatchObject({ status: "success", summary: "40 GB free." });
     expect(through).toEqual([]);
     expect(b.requests).toHaveLength(1);
+    b.dispose();
+  });
+});
+
+describe("an agent a coding CLI answers, asked by another agent on a tier", () => {
+  const peerBench = async (noxToml: string, seen: { agent: string; model: string | undefined }[]) => {
+    const b = await pipelineBench({
+      turns: [],
+      config: { daemon: { orchestrator: "nouva" }, agents: { mentions_enabled: true }, llm: { defaults: { provider: "test", model: "test-model", small_model: "m-small", high_model: "m-high" } } },
+      agents: [
+        { id: "nouva", configToml: '[llm]\nprovider = "test"\n' },
+        { id: "nox", configToml: noxToml },
+      ],
+      deps: {
+        externalAgents: {
+          runnerFor: (agent: LoadedAgent): TurnBrain => ({
+            run: async (req) => {
+              seen.push({ agent: agent.config.id, model: req.model });
+              const said = [req.userMessage, { role: "assistant" as const, content: "yes", timestamp: Date.now() }];
+              return { text: "yes", messages: said, turnMessages: said, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 1, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction: NO_COMPACTION, tokenScale: 1 };
+            },
+          }),
+        },
+      },
+    });
+    const ctx = { agentId: "nouva", gateway: "telegram", gatewayId: "telegram:main", chatId: "chat-1", chatType: "dm", senderId: "555", sessionId: "ses_1", signal: new AbortController().signal } as unknown as ToolContext;
+    const ask = (tier?: "small" | "default" | "high") => b.pipeline.peerTurnRunner()({ to: "nox", from: "nouva", task: "Is the build green?", ctx, ...(tier ? { tier } : {}) });
+    return { b, ask };
+  };
+
+  // Nox on a coding CLI and on the install's provider too: its `[llm]` tiers are the provider's, m-small and m-high.
+  test("answers on its CLI's own model of that tier, never on its provider's: `small` handed the CLI the install's small model's name", async () => {
+    const seen: { agent: string; model: string | undefined }[] = [];
+    const { b, ask } = await peerBench('[llm]\nprovider = "test"\n\n[external]\ncli = "claude-code"\nmodel = "opus"\nhigh_model = "opus-max"\n', seen);
+    for (const tier of ["small", "high", "default", undefined] as const) expect(await ask(tier)).toMatchObject({ status: "success", summary: "yes" });
+    // `small` has no model of its own: the one it runs on, which its CLI is on already, so none is named.
+    expect(seen).toEqual([
+      { agent: "nox", model: undefined },
+      { agent: "nox", model: "opus-max" },
+      { agent: "nox", model: undefined },
+      { agent: "nox", model: undefined },
+    ]);
+    b.dispose();
+  });
+
+  test("one that names no model of its CLI at all is asked for none, on any tier", async () => {
+    const seen: { agent: string; model: string | undefined }[] = [];
+    const { b, ask } = await peerBench('[llm]\nprovider = "test"\n\n[external]\ncli = "claude-code"\n', seen);
+    for (const tier of ["small", "high"] as const) await ask(tier);
+    expect(seen.map((turn) => turn.model)).toEqual([undefined, undefined]);
+    b.dispose();
+  });
+});
+
+describe("a level its coding CLI names itself, chosen in a chat", () => {
+  /** What each turn's request carried of an effort, as its runner read it. */
+  const carried: Pick<TurnRequest, "effort" | "cliEffort">[] = [];
+  const seeing = {
+    ...cli,
+    offeredEfforts: () => ["low", "high", "ultra"],
+    runnerFor: (agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
+      run: async (req) => {
+        carried.push({ ...(req.effort ? { effort: req.effort } : {}), ...(req.cliEffort ? { cliEffort: req.cliEffort } : {}) });
+        return cli.runnerFor(agent, d).run(req);
+      },
+    }),
+  };
+  const say = async (b: Awaited<ReturnType<typeof pipelineBench>>, id: string, text: string, replies: number) => {
+    b.gateway.receive(envelope({ id, text, timestamp: Date.now() }));
+    await eventually(() => b.gateway.sent.length === replies, 4_000, `the reply to ${text}`);
+    await b.pipeline.idle();
+    return b.gateway.sent.at(-1)?.text;
+  };
+
+  test("reaches its turn as the CLI's own, apart from what a model would be sent; a level of Nouride's is the one for both", async () => {
+    // Codex offered `ultra` for one of its models: `/effort ultra` was refused as no level at all.
+    carried.length = 0;
+    const b = await pipelineBench({
+      config: { providers: {}, llm: { defaults: { provider: "", model: "" } } },
+      agents: [{ id: "nouva", configToml: '[external]\ncli = "claude-code"\n' }],
+      deps: { externalAgents: seeing },
+    });
+    b.pipeline.attach();
+    expect(await say(b, "m1", "/effort ultra", 1)).toBe("Effort for this chat is now `ultra`, from the next message.");
+    await say(b, "m2", "halo", 2);
+    expect(await say(b, "m3", "/effort high", 3)).toBe("Effort for this chat is now `high`, from the next message.");
+    await say(b, "m4", "halo again", 4);
+    expect(await say(b, "m5", "/effort default", 5)).toBe("Back to the CLI's own effort.");
+    await say(b, "m6", "and again", 6);
+    expect(carried).toEqual([{ cliEffort: "ultra" }, { effort: "high" }, {}]);
     b.dispose();
   });
 });

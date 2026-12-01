@@ -16,7 +16,7 @@
  * read and counts toward the same ceilings.
  */
 
-import { contained, createLogger, helperModel, type GlobalConfig, type LoadedAgent, type SystemBlock } from "@nouride/shared";
+import { contained, createLogger, helperModel, type GlobalConfig, type LoadedAgent, type SystemBlock, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { SqliteDb } from "@nouride/runtime";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
@@ -63,7 +63,7 @@ export interface MemoryPassDeps {
    * for an agent that has no model of Nouride's, on an install set up on a coding CLI alone. Absent: such a call fails
    * as any call of a provider that is not there.
    */
-  cli?: (agent: LoadedAgent, text: string) => Promise<HelperAnswer>;
+  cli?: (agent: LoadedAgent, text: string, model?: string) => Promise<HelperAnswer>;
   /** How often a night waiting in the middle of its work looks again (`room-wait.ts`). Lowered in tests. */
   roomCheckMs?: number;
   now?: () => number;
@@ -153,10 +153,10 @@ export function nextRun(input: { now: number; timeZone: string; at: string; last
  * limit holds for a plan too; a CLI that says nothing adds nothing, and is not estimated. A failure is said in the
  * words the health page reads back, with the CLI where a provider is named.
  */
-async function throughCli(cli: NonNullable<MemoryPassDeps["cli"]>, agent: LoadedAgent, prompt: { system: string | SystemBlock[]; user: string }, spent?: PassSpend): Promise<string | null> {
+async function throughCli(cli: NonNullable<MemoryPassDeps["cli"]>, agent: LoadedAgent, prompt: { system: string | SystemBlock[]; user: string }, spent?: PassSpend, model?: string): Promise<string | null> {
   const system = typeof prompt.system === "string" ? prompt.system : prompt.system.map((block) => block.text).join("\n\n");
   try {
-    const answer = await cli(agent, `${system}\n\n${prompt.user}`);
+    const answer = await cli(agent, `${system}\n\n${prompt.user}`, model);
     if (spent && answer.tokens !== null) spent.tokens += answer.tokens;
     return answer.text;
   } catch (err) {
@@ -187,7 +187,7 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     if (!agent) return null;
     const own = { profile: agent.config.llm.provider, model: agent.config.llm.model };
     // A tier (0.8.0) is this agent's own model of it, on its own provider — `pass_provider` is never beside one.
-    const tier = config.memory.passProvider ? "" : helperModel(config.memory.passModel, agent.config.llm, config.llm.defaults);
+    const tier = config.memory.passProvider ? "" : helperModel(config.memory.passModel, tiersOf(agent.config), config.llm.defaults);
     const route = config.memory.passProvider ? { profile: config.memory.passProvider, model: config.memory.passModel } : tier ? { ...own, model: tier } : own;
     // Asked of a pass, and of a person's forget or tag suggestion alike — none of them past a cap.
     const refused = budgetRefusal();
@@ -196,7 +196,8 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
       return null;
     }
     // No model of Nouride's for this agent, and none named for the pass: its coding CLI answers (`throughCli`).
-    if (agent.config.external && deps.cli && !route.profile) return throughCli(deps.cli, agent, prompt, spent);
+    // On the pass's tier where `pass_model` names one: the CLI's own lighter or stronger model (`tiersOf`).
+    if (agent.config.external && deps.cli && !route.profile) return throughCli(deps.cli, agent, prompt, spent, tier || undefined);
     try {
       const client = (profile: string) => metered(deps.providers.get(profile), meter(deps.usage, { agentId: agent.config.id, provider: profile, purpose: "memory" }));
       // A pass model that cannot answer is asked of the agent's own instead (`helper-model.ts`): while one was gone, every

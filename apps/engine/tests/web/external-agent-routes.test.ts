@@ -16,11 +16,13 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 const TOKEN = "control-token-for-tests-0000000000";
 
 /** `wayBack`: the version its CLI's update check offers back, where a new version failed it (0.8.24). */
-function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string } }) {
+function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: string; moveAt?: number; saysUse?: boolean; permissions?: "folder" | "risky" | "all"; orchestrator?: string; sharesUser?: boolean; llm?: { provider: string; model: string }; tiers?: { smallModel?: string; highModel?: string }; namedEffort?: string }) {
   const seen: string[] = [];
+  /** What its CLI offers as efforts for the model it is on: a test adds to it. */
+  const offered: { value: string; current?: string }[] = [{ value: "low" }, { value: "high", current: "high" }];
   const audits: { action: string; actor?: string; details?: Record<string, unknown> }[] = [];
   const agents: Record<string, LoadedAgent> = {
-    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}) }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
+    coder: { config: { id: "coder", external: { cli: "codex", profile: "work", ...(moved?.accounts ? { accounts: moved.accounts } : {}), ...(moved?.moveAt !== undefined ? { moveAt: moved.moveAt } : {}), ...(moved?.permissions ? { permissions: moved.permissions } : {}), ...moved?.tiers, ...(moved?.namedEffort ? { effort: moved.namedEffort } : {}) }, llm: { effort: "high", provider: "main", model: "m-default", ...moved?.llm } } } as unknown as LoadedAgent,
     nouva: { config: { id: "nouva" } } as unknown as LoadedAgent,
   };
   const login = { running: true, output: "Open https://x.test", links: ["https://x.test"], exitCode: null };
@@ -31,7 +33,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
     unavailable: () => (wayBack ? "Codex 2.6.0 did not pass Nouride's check: it no longer offers steering" : "Codex is not signed in"),
     updates: { wayBack: () => wayBack },
     models: { of: () => [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }] },
-    efforts: { of: () => [{ value: "low" }, { value: "high", current: "high" }] },
+    efforts: { of: () => offered },
     // As the service answers: the orchestrator's CLI never free in its folder, whatever its pack says.
     preset: (chosen?: string) => chosen ?? (moved?.sharesUser ? "risky" : "folder"),
     sharesUser: () => moved?.sharesUser === true,
@@ -81,7 +83,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
   } as unknown as ControlDeps);
   const call = (method: string, path: string, body?: unknown) =>
     scoped.request(`/api/control${path}`, { method, headers: { "x-nouride-token": TOKEN, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, { clientAddress: "203.0.113.10" });
-  return { call, seen, audits };
+  return { offered, call, seen, audits };
 }
 
 describe("an external agent's CLI routes", () => {
@@ -97,7 +99,7 @@ describe("an external agent's CLI routes", () => {
   test("show its settings and status, and run its sign-in", async () => {
     const { call, seen } = app();
     // Why it cannot answer, in its CLI's words, and that it cannot, in the page's (0.8.23).
-    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
+    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, smallModel: null, highModel: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
     expect((await call("POST", "/agents/coder/cli/login")).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/answer", { text: "CODE-1" })).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/stop")).status).toBe(200);
@@ -126,6 +128,20 @@ describe("an external agent's CLI routes", () => {
     expect(await noModel({ provider: "main", model: "" })).toBe(true);
   });
 
+  test("its lighter and stronger models are shown as its pack has them, and reach the pack's writer by their own names, as text", async () => {
+    const shown = (await (await app(null, { tiers: { smallModel: "gpt-5.5-mini" } }).call("GET", "/agents/coder/cli")).json()) as { smallModel: string | null; highModel: string | null };
+    expect([shown.smallModel, shown.highModel]).toEqual(["gpt-5.5-mini", null]);
+    const { call, seen } = app();
+    expect((await call("POST", "/agents/coder/cli", { small_model: "gpt-5.5-mini", high_model: "" })).status).toBe(200);
+    expect(seen).toEqual(['set coder {"smallModel":"gpt-5.5-mini","highModel":""}']);
+    // One alone leaves the other as it was: nothing of it is sent to the writer.
+    expect((await call("POST", "/agents/coder/cli", { high_model: "gpt-5.5-pro" })).status).toBe(200);
+    expect(seen.at(-1)).toBe('set coder {"highModel":"gpt-5.5-pro"}');
+    const refused = await call("POST", "/agents/coder/cli", { small_model: 5 });
+    expect([refused.status, ((await refused.json()) as { error: string }).error]).toEqual([400, "small_model must be text"]);
+    expect(seen).toHaveLength(2);
+  });
+
   test("its settings reach the pack's writer as text, the preset only as one of the three", async () => {
     const { call, seen } = app();
     expect((await call("POST", "/agents/coder/cli", { permissions: "all", model: "" })).status).toBe(200);
@@ -138,6 +154,31 @@ describe("an external agent's CLI routes", () => {
     expect((await call("POST", "/agents/coder/cli", { effort: "default" })).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli", { effort: "huge", model: "x" })).status).toBe(400);
     expect(seen).toEqual(["set coder {}", "effort coder xhigh", "set coder {}", "effort coder default"]);
+  });
+
+  test("a level its CLI names itself is one of the choices once the CLI offers it, and is saved as any other", async () => {
+    const { call, seen, offered } = app();
+    // Not offered: refused before anything is written, with what the CLI offers.
+    const refused = await call("POST", "/agents/coder/cli", { effort: "ultra" });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toBe("effort is one of low, medium, high, xhigh, max, default, or a level its coding CLI offers (it offers: low, high)");
+    // Codex offered `ultra` for one of its models; Claude Code offers one it names `default`, the tab's own word for
+    // following the install's, which is not listed a second time.
+    offered.push({ value: "ultra" }, { value: "default" });
+    const shown = (await (await call("GET", "/agents/coder/cli")).json()) as { effortChoices: string[] };
+    expect(shown.effortChoices).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
+    expect((await call("POST", "/agents/coder/cli", { effort: "ultra" })).status).toBe(200);
+    expect(seen).toEqual(["set coder {}", "effort coder ultra"]);
+  });
+
+  test("the level its pack holds by the CLI's own name is shown as its effort and stays a choice, offered for this model or not", async () => {
+    // Its CLI offers a level for one model and not another: the one the pack names is not lost from the tab meanwhile.
+    const { call, seen } = app(null, { namedEffort: "deep" });
+    const shown = (await (await call("GET", "/agents/coder/cli")).json()) as { effort: string; effortChoices: string[] };
+    expect(shown.effort).toBe("deep");
+    expect(shown.effortChoices).toEqual(["low", "medium", "high", "xhigh", "max", "deep"]);
+    expect((await call("POST", "/agents/coder/cli", { effort: "deep" })).status).toBe(200);
+    expect(seen).toEqual(["set coder {}", "effort coder deep"]);
   });
 
   test("the orchestrator's is shown as its pack says, as any other's is, with the word that an admin answers", async () => {
@@ -243,7 +284,7 @@ describe("coding-CLI accounts (0.8.1)", () => {
     expect(await (await call("GET", "/cli-accounts?fresh=1")).json()).toEqual({ clis: [{ id: "claude-code", accounts: [] }] });
     expect((await call("POST", "/cli-accounts", { cli: "claude-code", name: "team" })).status).toBe(200);
     expect((await call("POST", "/cli-accounts", { cli: "claude-code", name: "Bad" })).status).toBe(400);
-    expect((await call("POST", "/cli-accounts", { cli: "cursor", name: "team" })).status).toBe(400);
+    expect((await call("POST", "/cli-accounts", { cli: "no-such-cli", name: "team" })).status).toBe(400);
     const used = await call("DELETE", "/cli-accounts/claude-code/team");
     expect(used.status).toBe(409);
     // The page's words, from the agents the refusal names; the CLI's stay as the domain said them (0.8.20).

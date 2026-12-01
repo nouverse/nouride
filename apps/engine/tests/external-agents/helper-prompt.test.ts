@@ -13,6 +13,7 @@ import type { LoadedAgent } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { HELPER_OPENING, promptOnce } from "@/modules/external-agents/helper-prompt.ts";
+import { askThroughCli, cliProviderOf } from "@/modules/external-agents/helper-provider.ts";
 import { eventually } from "../wait.ts";
 
 const FAKE = join(import.meta.dir, "fixtures/fake-cli.ts");
@@ -22,6 +23,9 @@ afterEach(async () => {
   for (const service of services.splice(0)) await service.stopAll();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
+
+/** The models the fake CLI was set to, in order: it says each on stderr, and offers `small` (its own) and `big`. */
+const modelsSet = (cli: { stderrTail: readonly string[] }) => cli.stderrTail.filter((line) => line.startsWith("model:"));
 
 function setup(row: Partial<CliRow> = {}) {
   const dir = mkdtempSync(join(tmpdir(), "helper-prompt-"));
@@ -86,5 +90,62 @@ describe("a helper job's prompt to an agent's coding CLI", () => {
     const broken = await failing.service.connection(failing.agent);
     await expect(promptOnce(broken, "one")).rejects.toThrow("the model is overloaded");
     await eventually(() => broken.stderrTail.some((line) => line.startsWith("closed:")), 2_000, "the failed prompt's session closed");
+  });
+
+  // Its session stayed on the CLI's own default whatever the agent's page had chosen, and a job's tier meant nothing.
+  test("runs on the model it is handed, set on its own session; handed none, the CLI is asked for none", async () => {
+    const { service, agent } = setup();
+    const cli = await service.connection(agent);
+    await promptOnce(cli, "one");
+    expect(modelsSet(cli)).toEqual([]);
+    await promptOnce(cli, "two", "big");
+    expect(modelsSet(cli)).toEqual(["model:big"]);
+    // Each its own session: the next one handed nothing is on the CLI's own again, and was not asked to be.
+    await promptOnce(cli, "three");
+    expect(modelsSet(cli)).toEqual(["model:big"]);
+  });
+
+  test("a model its CLI does not offer leaves the CLI's own, and the prompt is answered all the same", async () => {
+    const { service, agent } = setup();
+    const cli = await service.connection(agent);
+    const said = await promptOnce(cli, "one", "no-such-model");
+    expect(said.text).toEndWith("one");
+    expect(modelsSet(cli)).toEqual([]);
+  });
+});
+
+describe("the model a helper job's prompt runs on, for an agent on a coding CLI", () => {
+  const on = (external: Record<string, string>) => {
+    const made = setup();
+    return { ...made, agent: { ...made.agent, config: { ...made.agent.config, external: { cli: "fake", ...external } } } as unknown as LoadedAgent };
+  };
+
+  test("the agent's own lighter or stronger model where its job names that; else the one the agent runs on", async () => {
+    const { service, agent } = on({ model: "small", highModel: "big" });
+    const ask = askThroughCli(service);
+    await ask(agent, "one", "big");
+    await ask(agent, "two");
+    const cli = await service.connection(agent);
+    expect(modelsSet(cli)).toEqual(["model:big", "model:small"]);
+  });
+
+  test("a name that is not one of its CLI's is never asked of it: a job with no tier carries the agent's `[llm]` model", async () => {
+    const { service, agent } = on({ model: "big" });
+    await askThroughCli(service)(agent, "one", "claude-left-over");
+    expect(modelsSet(await service.connection(agent))).toEqual(["model:big"]);
+    // And with no model of its own, nothing is asked: the CLI's default, as it was.
+    const plain = on({});
+    await askThroughCli(plain.service)(plain.agent, "one", "claude-left-over");
+    expect(modelsSet(await plain.service.connection(plain.agent))).toEqual([]);
+  });
+
+  test("the provider that stands in for a model hands its request's model on, by the same rule", async () => {
+    const { service, agent } = on({ model: "small", smallModel: "big" });
+    const provider = cliProviderOf(service as never, () => agent)(agent)!;
+    const params = (model: string) => ({ model, messages: [{ role: "user", content: "Is this a skill?", timestamp: 1 }] }) as never;
+    await provider.chat(params("big"));
+    await provider.chat(params("m-default"));
+    await provider.chat(params(""));
+    expect(modelsSet(await service.connection(agent))).toEqual(["model:big", "model:small", "model:small"]);
   });
 });

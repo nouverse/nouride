@@ -27,7 +27,7 @@
  * the turn's record (`steer-accept.ts`).
  */
 
-import { clipTrimmed, createLogger, helperModel, type ChatParams, type LLMProvider, type MessageEnvelope, oneLine, type TokenUsage } from "@nouride/shared";
+import { clipTrimmed, createLogger, helperModel, type ChatParams, type LLMProvider, type MessageEnvelope, oneLine, type TokenUsage, tiersOf } from "@nouride/shared";
 import { meter } from "@/modules/llm/metered.ts";
 import { conversationSoFar } from "./aside-context.ts";
 import { isSystemEvent } from "./deps.ts";
@@ -175,7 +175,7 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
         {
           provider: providerOf(ctx.deps.providers, agent),
           // A model, or a tier of the agent's (0.8.0); empty is the agent's own.
-          model: helperModel(queue.steerReplyModel, agent.config.llm, ctx.deps.config.llm.defaults) || agent.config.llm.model,
+          model: helperModel(queue.steerReplyModel, tiersOf(agent.config), ctx.deps.config.llm.defaults) || agent.config.llm.model,
           agentName: agent.config.displayName || agent.config.id,
           persona: [agent.persona.identity, agent.persona.soul ?? ""].join("\n\n"),
           ...senderOf(ctx, envelope),

@@ -91,7 +91,8 @@ async function sayInRoom(ctx: TurnContext, request: PeerTurnRequest, peerId: str
     prompt: request.task,
     cause: { via: SHOWN_ANSWER, asked: request.from, ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}) },
   });
-  record?.finish({ status: "done", reply: text, model });
+  // No model named where a coding CLI answered on its own default: none is recorded, as for its own turns.
+  record?.finish({ status: "done", reply: text, ...(model ? { model } : {}) });
   log.info("an asked agent's answer was said in the room", { from: request.from, agent_id: peerId, chat_id: request.ctx.chatId, gateway: where.gatewayId });
   return true;
 }

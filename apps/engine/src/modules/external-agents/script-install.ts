@@ -1,5 +1,5 @@
 /**
- * A coding CLI its maker installs with a script of its own (`CliRow.script`): Antigravity, Cursor, Grok Build. Run as
+ * A coding CLI its maker installs with a script of its own (`CliRow.script`): Antigravity, Grok Build. Run as
  * `tools run` runs an install: this user, the shared HOME, then shared with every agent. The installer leaves the CLI
  * in that HOME; it is copied into the install's `opt/<id>` and linked into its `bin` under the name it is started by.
  */

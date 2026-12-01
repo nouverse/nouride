@@ -84,6 +84,7 @@ describe("skill_create", () => {
     );
 
     expect(result.isError).toBe(false);
+    expect(result.page).toBe("/skills");
     const source = await readTextFileIfExists(
       join(agentsDir, "skills", "release-checklist", "SKILL.md"),
     );
@@ -199,6 +200,8 @@ describe("skill_toggle", () => {
 
     const result = await tools().toggle.execute({ name: "github", enabled: false }, ctx());
     expect(result.isError).toBe(false);
+    // Its own Skills tab, where the switch is.
+    expect(result.page).toBe("/agents/nouva/skills");
     expect(await readTextFileIfExists(join(agentsDir, "nouva", "skills.toml"))).toContain(
       "github = false",
     );

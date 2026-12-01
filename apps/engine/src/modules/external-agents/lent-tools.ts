@@ -16,6 +16,7 @@ import { randomToken } from "@nouride/runtime";
 import type { ToolDefinition, ToolResult } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/modules/llm/executor/types.ts";
+import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
 
 /**
@@ -78,6 +79,14 @@ export interface Session {
   agentId: string;
   key: string;
 }
+
+/**
+ * How long a lent call waits on a person's answer to its approval before it is answered itself: what `ask_agent` and
+ * `delegate` give work they handed over, for the same reason. A coding CLI's MCP client gives one call 60 seconds by
+ * default. A question still open then left the CLI telling its model the call had timed out, the model free to try
+ * again and be asked again, and the first question's yes running the tool with nobody to read what it said.
+ */
+const APPROVAL_WAIT_MS = FOREGROUND_WAIT_MS;
 
 /** Where a CLI that reads its MCP headers from its environment (`mcpEnvHeaders`) finds the agent's token. */
 const MCP_TOKEN_ENV = "NOURIDE_MCP_TOKEN";
@@ -220,7 +229,7 @@ export class LentTools {
     if (!this.lends(session.agentId, name)) return { content: `${name} is not one of the tools Nouride lends. Use your own`, isError: true };
     this.calls += 1;
     const conversation = `${session.agentId}|${session.key}`;
-    const result = await running.caller.run(running.req, { id: `lent_${this.calls}`, name, arguments: args }, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true });
+    const result = await running.caller.run(running.req, { id: `lent_${this.calls}`, name, arguments: args }, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });
     // Kept only while the turn that made it still runs: one that ended meanwhile has no step left to say it on.
     if (!result.isError && (result.page || result.liveEdit) && this.running.get(conversation) === running) {
       this.made.set(conversation, { ...this.made.get(conversation), ...(result.page ? { page: result.page } : {}), ...(result.liveEdit ? { liveEdit: result.liveEdit } : {}) });

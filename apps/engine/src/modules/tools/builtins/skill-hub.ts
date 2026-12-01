@@ -13,6 +13,7 @@
 
 import type { Tool, ToolResult } from "@nouride/shared";
 import { hubErrorMessage, SOURCE_IDS, type SkillHub, type SourceId } from "@/modules/skills-hub/index.ts";
+import { pagePath } from "@/modules/web/links.ts";
 
 export function createSkillHubTools(hub: SkillHub): Tool[] {
   const search: Tool = {
@@ -87,6 +88,8 @@ export function createSkillHubTools(hub: SkillHub): Tool[] {
             .join("\n\n"),
           isError: queued.length === 0,
           metadata: { drafts: result.drafts.map((d) => d.id) },
+          // Where what was queued waits for its answer.
+          ...(queued.length > 0 ? { page: pagePath({ kind: "skills" }) } : {}),
         };
       } catch (err) {
         return fail(hubErrorMessage(err));

@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli } from "../cli-harness.ts";
@@ -52,6 +52,24 @@ describe("nouride config check, with a pack that will not load", () => {
     expect(run.out).toContain("agents    1 enabled");
     // The report is the place it is said — no JSON log line above it, on either stream.
     expect(run.out + run.err).not.toContain('"level":');
+  });
+
+  test("a pack that names a coding CLI this install has not is one that will not load: built in once and no longer, or never there", async () => {
+    // The daemon holds a pack to the coding CLIs it knows; this check did not, so it passed a pack the start then
+    // refused. Cursor CLI was built in for three releases: an install with an agent on it is told here, before it upgrades.
+    pack("coder", '[external]\ncli = "cursor"\n\n');
+    const run = await check();
+    expect(run.code).toBe(1);
+    expect(run.out).toContain('✗ agent coder will not load: agents/coder/config.toml [external] cli "cursor" is not a CLI this install knows (known: claude-code, codex, antigravity, grok); add another as [[external_clis]] in config.toml');
+    expect(run.out).toContain("this configuration would start, but 1 agent will not load");
+    // A row of the person's own by that id is theirs, and the pack loads on it.
+    writeFileSync(configPath, `${readFileSync(configPath, "utf8")}\n[[external_clis]]\nid = "cursor"\ncommand = "my-cursor"\nargs = ["acp"]\n`);
+    const own = await check();
+    expect(own.code).toBe(0);
+    expect(own.out).toContain("agents    2 enabled");
+    // And a built-in one is known with no row at all.
+    pack("grokker", '[external]\ncli = "grok"\n\n');
+    expect((await check()).out).toContain("agents    3 enabled");
   });
 
   test("--json carries each one, and is not ok", async () => {

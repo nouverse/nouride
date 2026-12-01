@@ -47,6 +47,20 @@ const log = createLogger("llm.executor");
  */
 const APPROVAL_REPLY_RESERVE_MS = 45_000;
 
+/**
+ * How long a call waits on a person's answer: what its turn has left, less what is kept back to say something after;
+ * no time at all for a parked one, which is asked and not waited on; with no end where the turn has none.
+ *
+ * `cap`: a coding CLI's call is waited on no longer than the CLI waits for it. Past that the CLI tells its model the
+ * call timed out, while the question stood and its yes ran the tool for nobody. Stopped in time, the call answers that
+ * the question is still open, and a later yes carries on as it does after any turn.
+ */
+function approvalWait(req: TurnRequest, parked: boolean, cap: number | undefined): number | undefined {
+  if (parked) return 0;
+  const untilDeadline = req.deadlineAt ? req.deadlineAt - Date.now() - APPROVAL_REPLY_RESERVE_MS : undefined;
+  return cap === undefined ? untilDeadline : Math.min(untilDeadline ?? cap, cap);
+}
+
 export class ToolCaller {
   constructor(private readonly deps: ExecutorDeps) {}
 
@@ -168,8 +182,11 @@ export class ToolCaller {
     maxResultTokens: number,
     /** The reply carrying this call stopped at this output limit (`ChatResponse.cutAtLimit`) — see `cut-off.ts`. */
     cutAt?: number,
-    /** A call an external agent's CLI made over MCP (`LentTools.call`): `ToolContext.lent`. */
-    from?: { lent: true },
+    /**
+     * A call an external agent's CLI made over MCP (`LentTools.call`): `ToolContext.lent`. `approvalWaitMs`: the
+     * longest it waits on a person's answer, since the CLI itself gives the call only so long.
+     */
+    from?: { lent: true; approvalWaitMs?: number },
   ): Promise<ToolResult> {
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
@@ -183,7 +200,7 @@ export class ToolCaller {
     call: ToolCall,
     maxResultTokens: number,
     cutAt: number | undefined,
-    from?: { lent: true },
+    from?: { lent: true; approvalWaitMs?: number },
   ): Promise<ToolResult> {
     this.lastApprovalWaitMs = 0;
     this.lastToolNotApproved = false;
@@ -313,7 +330,7 @@ export class ToolCaller {
        */
       // Parked: asked, and not waited on — a mission's turn goes on with what does not depend on it (0.8.0).
       const parked = req.parkApprovalsMs !== undefined;
-      const waitMs = parked ? 0 : req.deadlineAt ? req.deadlineAt - Date.now() - APPROVAL_REPLY_RESERVE_MS : undefined;
+      const waitMs = approvalWait(req, parked, from?.approvalWaitMs);
       if (!parked && waitMs !== undefined && waitMs <= 0) {
         // Not asked at all. A prompt with no time left to answer it is a question posted to nobody,
         // and the model is better served by a result it can still act on.

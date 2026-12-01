@@ -18,7 +18,7 @@ const NEW = ok({ complete: false, hasAdmin: true, hasUser: true, hasProvider: fa
 const cli = (id: string, name: string, more: Partial<CliAccountsView> = {}): CliAccountsView => ({ id, name, installed: true, install: `nouride agents install ${id}`, shared: false, canLogin: true, installs: true, accounts: [], ...more });
 const CLAUDE = cli("claude-code", "Claude Code", { maker: "Anthropic", version: "2.1.331", loginNote: "Signs in with a Claude subscription.", accounts: [{ name: "default", signedIn: true, agents: [] }] });
 const CODEX = cli("codex", "Codex", { maker: "OpenAI", installed: false, loginNote: "Signs in with ChatGPT." });
-const CURSOR = cli("cursor", "Cursor CLI", { experimental: true });
+const GROK = cli("grok", "Grok Build", { experimental: true });
 const NO_JOB = ok({ job: null });
 const jobs = { "/external-clis/claude-code/job": NO_JOB, "/external-clis/codex/job": NO_JOB };
 const text = (host: HTMLElement) => (host.textContent ?? "").replace(/\s+/g, " ");
@@ -28,7 +28,7 @@ describe("which coding CLIs the setup offers, and on which account", () => {
   test("the tried ones the server has or can install itself, that have a sign-in it can run: never one marked Experimental", () => {
     const hand = cli("mine", "Mine", { installed: false, installs: undefined });
     const noSignIn = cli("quiet", "Quiet", { canLogin: false });
-    expect(offeredClis([CLAUDE, CODEX, CURSOR, hand, noSignIn]).map((one) => one.id)).toEqual(["claude-code", "codex"]);
+    expect(offeredClis([CLAUDE, CODEX, GROK, hand, noSignIn]).map((one) => one.id)).toEqual(["claude-code", "codex"]);
   });
 
   test("an account signed in already, else its first, else a new one named as a pack means when it names none", () => {
@@ -60,7 +60,7 @@ describe("which step the setup is at", () => {
 
 describe("the setup with no API key", () => {
   test("under the key form a card offers a subscription, naming the CLIs; it leads to a step that says where each stands, the furthest along picked", async () => {
-    answer({ "/setup/state": NEW, "/cli-accounts": ok({ clis: [CODEX, CLAUDE, CURSOR] }), ...jobs });
+    answer({ "/setup/state": NEW, "/cli-accounts": ok({ clis: [CODEX, CLAUDE, GROK] }), ...jobs });
     await renderPage("/setup", async (host) => {
       await eventually(() => host.querySelector("[data-subscription-offer]") !== null, 3_000, "the card under the key form");
       const card = host.querySelector<HTMLButtonElement>("[data-subscription-offer] button")!;
@@ -249,7 +249,7 @@ describe("the setup with no API key", () => {
   });
 
   test("no card where the server has no CLI the setup can set up", async () => {
-    answer({ "/setup/state": NEW, "/cli-accounts": ok({ clis: [CURSOR] }), ...jobs });
+    answer({ "/setup/state": NEW, "/cli-accounts": ok({ clis: [GROK] }), ...jobs });
     await renderPage("/setup", async (host) => {
       await eventually(() => text(host).includes("Connect an AI provider"), 3_000, "the key form");
       expect(host.querySelector("[data-subscription-offer]") === null).toBe(true);
@@ -419,7 +419,7 @@ describe("the two ways a subscription is used, on a build that carries Nougate",
       expect(ways(host)).toEqual([]);
       expect(text(host.querySelector<HTMLElement>("[data-subscription-step]")!)).toContain("Your agent answers through a coding app that runs on this server, signed in with your own account.");
     });
-    answer({ "/setup/state": state(OFF), "/cli-accounts": ok({ clis: [CURSOR] }), ...jobs });
+    answer({ "/setup/state": state(OFF), "/cli-accounts": ok({ clis: [GROK] }), ...jobs });
     await renderPage("/setup", async (host) => {
       await open(host);
       await eventually(() => host.querySelector("[data-gateway-off]") !== null, 3_000, "Nougate's part");

@@ -18,7 +18,20 @@ import { uninstallCli } from "../../../cli/src/commands/agents-uninstall.ts";
 import { scriptInstall, scriptUninstall } from "@/modules/external-agents/script-install.ts";
 import { plain } from "../cli-harness.ts";
 
-const of = (id: string) => BUILT_IN_CLIS.find((row) => row.id === id)!;
+/**
+ * A CLI installed as a folder: its installer leaves a folder of its version and links one file of it under another
+ * name, so the whole folder is the CLI. The shape Cursor CLI's installer left, which was the built-in row that needed
+ * it; kept here as a row of the test's own, so that kind of install stays held with no built-in row on it.
+ */
+const FOLDER_CLI: CliRow = {
+  ...BUILT_IN_CLIS.find((row) => row.id === "grok")!,
+  id: "cursor",
+  name: "Cursor CLI",
+  command: "cursor-agent",
+  install: "nouride agents install cursor",
+  script: { url: "https://cursor.example.test/install", binary: ".local/bin/agent", folder: true, leaves: [".local/bin/cursor-agent", ".local/share/cursor-agent"] },
+};
+const of = (id: string) => (id === FOLDER_CLI.id ? FOLDER_CLI : BUILT_IN_CLIS.find((row) => row.id === id)!);
 type Scripted = CliRow & { script: NonNullable<CliRow["script"]> };
 
 describe("the uninstall, run for real after a real install", () => {
@@ -165,7 +178,6 @@ describe("the uninstall, run for real after a real install", () => {
     const scripted = BUILT_IN_CLIS.filter((row) => row.script);
     expect(scripted.map((row) => [row.id, row.script!.leaves])).toEqual([
       ["antigravity", [".cache/antigravity"]],
-      ["cursor", [".local/bin/cursor-agent", ".local/share/cursor-agent"]],
       ["grok", [".local/bin/grok", ".local/bin/agent", ".grok", ".config/fish/completions/grok.fish"]],
     ]);
     for (const row of scripted) for (const path of row.script!.leaves ?? []) expect({ row: row.id, path, ok: path !== "" && !path.startsWith("/") && !path.split("/").includes("..") && !shared.has(path) }).toEqual({ row: row.id, path, ok: true });

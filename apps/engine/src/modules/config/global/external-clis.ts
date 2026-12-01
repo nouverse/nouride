@@ -46,7 +46,9 @@ function parseRow(entry: unknown, at: string): ExternalCliConfig {
   const where = `[[external_clis]] "${id}"`;
   const builtIn = BUILT_IN_CLIS.find((row) => row.id === id);
   if (builtIn && !builtIn.ownKept) throw new ConfigError(`${where} is a built-in CLI's id: remove the entry, or give yours another id`);
-  if (builtIn) log.warn("a coding CLI of yours has the id of one built in after it: yours is kept in its place", { cli: id, built_in: builtIn.name });
+  // Said with what it costs: the built-in row reads its accounts' use and signs them in once for every agent, and a
+  // row of the person's in its place has neither. A person who overrode one field to get an agent answering lost both.
+  if (builtIn) log.warn("a coding CLI of yours has the id of one built in after it: yours is kept in its place, so the built-in one's account sign-in and usage reading are not used. Remove your entry to use the built-in one", { cli: id, built_in: builtIn.name });
   for (const key of Object.keys(entry)) if (!KEYS.has(key)) log.warn("unknown config key ignored", { key: `${where} ${key}` });
 
   const command = requireString(entry.command, `${where} command`)?.trim();

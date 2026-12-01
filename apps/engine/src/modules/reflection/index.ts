@@ -22,7 +22,7 @@
  *   deny()     →  the row is deleted, transcript and all
  */
 
-import { createLogger, helperModel, type ChatMessage, type InstallTiers, type LLMProvider, type SkillLearningSection } from "@nouride/shared";
+import { createLogger, helperModel, type ChatMessage, type InstallTiers, type LLMProvider, type SkillLearningSection, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import { providerOf, type ProviderRegistry } from "@/modules/llm/providers.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
@@ -422,7 +422,7 @@ export class ReflectionEngine {
 
     const { text: transcript, redactions } = buildTranscript(source);
     const tiers = this.deps.llmDefaults ?? { provider: "" };
-    const model = helperModel(this.deps.config.model, agent.config.llm, tiers) || agent.config.llm.model;
+    const model = helperModel(this.deps.config.model, tiersOf(agent.config), tiers) || agent.config.llm.model;
     /**
      * Deciding runs on the model that writes, and it was measured before it was left there.
      *

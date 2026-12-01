@@ -8,11 +8,12 @@
  * produces lands where the parent will look for it.
  */
 
+import { statedBy } from "@/modules/llm/catalog.ts";
 import { readOnlyToolset } from "@/modules/tools/read-only.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
-import { childSessionId, resolveToolIterations, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type GateDecision, type LoadedAgent, type Tool, type ToolDefinition } from "@nouride/shared";
+import { childSessionId, resolveToolIterations, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type GateDecision, type LoadedAgent, type Tool, type ToolDefinition, tiersOf } from "@nouride/shared";
 import { wrapUpReserveMs } from "@/modules/llm/executor/deadline.ts";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import { brainFor } from "./brain.ts";
@@ -336,10 +337,10 @@ function inTheForeground(definition: ToolDefinition, mode: HelperMode): ToolDefi
 
 /**
  * The model a helper runs on: the parent's model of the tier the brief was given (0.8.0) — `default`, the parent's own,
- * when it was given none.
+ * when it was given none. A parent whose coding CLI is its only model has its CLI's tiers (`tiersOf`).
  */
 export function helperRunsOn(ctx: TurnContext, parent: LoadedAgent, request: SubagentRequest): string {
-  return tierModel(parent.config.llm, ctx.deps.config.llm.defaults, request.tier ?? "default");
+  return tierModel(tiersOf(parent.config), ctx.deps.config.llm.defaults, request.tier ?? "default");
 }
 
 /**
@@ -373,7 +374,7 @@ export function helperExecutor(
     fitImages: ctx.fitImages,
     // A helper runs as its parent, on the parent's model and fallback.
     onFallback: alertOnFallback(ctx.outages, ctx.deps.notifier, parent),
-    windowOf: (model) => ctx.deps.providers?.catalog?.windowNow(parent.config.llm.provider, model) ?? null,
+    ...statedBy(ctx.deps.providers?.catalog, parent.config.llm.provider),
     llm: ctx.deps.config.llm,
     approvals: run.approvals ?? ctx.deps.approvals,
     approvalLevel: level,
@@ -440,8 +441,10 @@ export function helperTurn(
     ...(onCli ? { cliSession: `helper|${sessionId}` } : {}),
     provider: providerOf(ctx.deps.providers, blank),
     ...fallbacksFor(blank, ctx.deps.providers),
-    // On the parent's provider, as every helper is: a tier is a model of the parent's, never another endpoint.
-    ...(model !== blank.config.llm.model ? { model } : {}),
+    // On the parent's provider, as every helper is: a tier is a model of the parent's, never another endpoint. Through
+    // its coding CLI, a model of that CLI, set on the helper's own session: named only where it is not the one the
+    // agent runs on, which the CLI is on already.
+    ...(model && model !== tiersOf(blank.config).model ? { model } : {}),
     // Resolved as a turn that holds no background work: a helper starts no helper, and its `ask_agent` waits for the
     // answer however long it takes (0.7.19) — one in the background that moved an ask behind itself would leave a turn
     // nobody watches waiting on nothing, with the answer bound for a conversation it is not in (`waitingForm`).

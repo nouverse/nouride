@@ -21,6 +21,7 @@
 import { createLogger, type Tool, type ToolResult } from "@nouride/shared";
 import { skillBodyIsEnglish } from "@nouride/persona";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
+import { pagePath } from "@/modules/web/links.ts";
 
 const log = createLogger("tools.skills");
 
@@ -133,6 +134,8 @@ export function createSkillImproveTool(options: SkillImproveOptions): Tool {
         content: `Proposed an improvement to "${name}". It is waiting for a human. Nothing has changed on disk, and you do not need to wait for it. Carry on with the task.`,
         isError: false,
         metadata: { skill: name, draft: result.draft.id },
+        // Where the draft waits for its answer.
+        page: pagePath({ kind: "skills" }),
       };
     },
   };

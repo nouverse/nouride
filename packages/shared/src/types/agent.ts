@@ -415,7 +415,7 @@ export interface ExternalCliConfig {
 
 /** `[external]` in a pack: this agent's turns are answered by a coding CLI over the Agent Client Protocol (0.8.1). */
 export interface ExternalAgentConfig {
-  /** Which CLI: a built-in row's id (`claude-code`, `codex`, `antigravity`, `cursor`, `grok`) or one in `[[external_clis]]`. */
+  /** Which CLI: a built-in row's id (`claude-code`, `codex`, `antigravity`, `grok`) or one in `[[external_clis]]`. */
   cli: string;
   /** The profile — the CLI's sign-in and settings folder, inside the agent's own — it uses. Absent: `default`. */
   profile?: string;
@@ -432,6 +432,17 @@ export interface ExternalAgentConfig {
   moveAt?: number;
   /** Passed to the CLI as its model. Absent: the CLI's own default. */
   model?: string;
+  /**
+   * The CLI's models for work started on a tier (`types/tiers.ts`): a lighter one for `small`, a stronger one for
+   * `high`, each a model of this same CLI. Absent: that tier runs on `model`.
+   */
+  smallModel?: string;
+  highModel?: string;
+  /**
+   * Its effort as its CLI names it, where the pack's `[llm] effort` is none of Nouride's own levels (Codex's `ultra`):
+   * set on its session, and sent to no provider. Absent: `[llm] effort` is a level of Nouride's, or there is none.
+   */
+  effort?: string;
   /** Absent: `folder` where each agent is its own user, `risky` where it is not (Docker, macOS). */
   permissions?: ExternalPermissions;
 }

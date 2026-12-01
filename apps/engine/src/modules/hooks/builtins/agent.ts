@@ -3,7 +3,7 @@
  * what prompt it is actually carrying, and re-reading its pack from disk.
  */
 
-import { effortRefusal, isLlmEffort, LLM_EFFORTS, plural } from "@nouride/shared";
+import { effortOnCli, effortRefusal, LLM_EFFORTS, plural } from "@nouride/shared";
 import { named, offers, picked } from "../cli-model.ts";
 import type { Hook, HookContext } from "../types.ts";
 import { failed, sessionKey, titled, uses } from "../format.ts";
@@ -54,12 +54,11 @@ export const agentHooks: Hook[] = [
       description: "How long the model thinks, for this chat; with lock, for every chat and mission",
       worksWhilePaused: true,
       handler: async (ctx) => {
-        const own = ctx.agent.config.llm?.effort;
+        const own = effortOnCli(ctx.agent.config);
         const key = sessionKey(ctx);
         const session = ctx.deps.sessions.load(key);
-        const requested = ctx.args[0]?.toLowerCase();
+        const typed = ctx.args[0]?.toLowerCase();
         const then = ctx.args[1]?.toLowerCase();
-        const chosen = ctx.deps.modelOverrides.effortOf(session.id);
         /**
          * Claude Code and Codex (0.8.16): their CLI says which levels it offers for the model it is on, and a level is set
          * on the running session, so a level the CLI would not take is refused here. An agent its own model answers (0.8.17)
@@ -68,7 +67,12 @@ export const agentHooks: Hook[] = [
          * said here is what is sent, never how the model thinks.
          */
         const cli = ctx.agent.config.external !== undefined;
+        // As chosen where a CLI answers, which may be a level of the CLI's own naming; else what its model is sent, so
+        // a word kept from another time that is no level reads as none.
+        const chosen = cli ? ctx.deps.modelOverrides.cliEffortOf(session.id) : ctx.deps.modelOverrides.effortOf(session.id);
         const offered = cli ? (ctx.deps.cliEfforts?.(ctx.agent.config.id) ?? []) : [];
+        // A level the CLI names itself is kept as the CLI writes it, however it was typed.
+        const requested = typed === undefined ? undefined : (offered.find((level) => level.toLowerCase() === typed) ?? typed);
         const offers = !cli ? "" : offered.length > 0 ? ` It offers: ${offered.join(", ")}.` : " Its CLI says which levels it offers once a session has opened.";
         const fallsTo = cli ? "the CLI's own" : "its provider's default";
 
@@ -90,8 +94,8 @@ export const agentHooks: Hook[] = [
           return { handled: true, reply: own ? `Back to the agent's effort, \`${own}\`.` : cli ? "Back to the CLI's own effort." : "Back to its provider's default." };
         }
         const refusal = effortRefusal(requested, offered);
-        if (refusal === "no-level" || !isLlmEffort(requested)) {
-          return { handled: true, reply: `\`${requested}\` is not a level: ${LLM_EFFORTS.join(", ")}, or default.` };
+        if (refusal === "no-level") {
+          return { handled: true, reply: `\`${requested}\` is not a level: ${LLM_EFFORTS.join(", ")}, or default.${offers}` };
         }
         if (refusal === "not-offered") {
           return { handled: true, reply: `Its CLI does not offer \`${requested}\` for the model it is on.${offers}` };
@@ -190,8 +194,9 @@ async function lock(ctx: HookContext, sessionId: string, level: string | undefin
   const port = ctx.deps.agentEffort;
   if (!port) return "An agent's own effort is not set from a chat on this daemon: its Model tab sets it.";
   if (level === undefined) return "This chat has no level of its own to lock: `/effort <level> lock` sets the agent's.";
-  if (level !== "default" && !isLlmEffort(level)) return `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}.`;
-  if (level !== "default" && offered.length > 0 && !offered.includes(level)) return `Its CLI does not offer \`${level}\` for the model it is on.${offers}`;
+  const refusal = level === "default" ? null : effortRefusal(level, offered);
+  if (refusal === "no-level") return `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}.${offers}`;
+  if (refusal === "not-offered") return `Its CLI does not offer \`${level}\` for the model it is on.${offers}`;
   if (!port.mayChange(ctx.envelope)) return NOT_ADMIN;
   const saved = await port.set(ctx.agent.config.id, level, `${ctx.gatewayId}:${ctx.senderId}`);
   if (!saved.ok) return `Not locked: ${saved.error}`;

@@ -331,7 +331,10 @@ lewat `ask_agent` menjawab pakai modelnya sendiri.
 
 Sebuah pack bisa menyebut pasangan miliknya sendiri di `[llm]`. Kalau gak, ia mewarisi milik instalasi selama ia
 jalan di `provider` instalasi (id model gak ada artinya di endpoint lain), dan selain itu semua tingkatnya ya
-`model`-nya. Dashboard menampilkan ketiga tingkat sebuah agent di tab Model-nya, dan milik instalasi beserta tingkat
+`model`-nya. Agent di [coding CLI](/id/docs/manual/external-agents/) menyebut pasangannya di `[external]`, sebagai dua
+model dari CLI itu (0.8.52): yang ditanyakan agent lain kepadanya di sebuah tingkat jalan di model itu, dan kalau CLI
+itu satu-satunya modelnya, begitu juga helper-nya dan kunci helper di bawah. Gak ada isi `[llm]` atau `[llm.defaults]`
+yang pernah diberikan ke coding CLI sebagai model. Dashboard menampilkan ketiga tingkat sebuah agent di tab Model-nya, dan milik instalasi beserta tingkat
 tiap helper di halaman Models, lewat tombol **Model tiers**.
 
 Tiap kunci helper juga menerima nama tingkat: `summary_model`, `[memory] pass_model`, `[media] image_model`,
@@ -476,9 +479,9 @@ dashboard juga. [Misi →](/id/docs/manual/missions/)
 
 ## `[[external_clis]]`
 
-CLI coding yang kamu tambahkan untuk [agent eksternal](/id/docs/manual/external-agents/), di samping lima yang bawaan:
-`claude-code`, `codex`, dan tiga yang dibawakan belakangan, `antigravity`, `cursor`, dan `grok`. Milikmu gak boleh memakai
-id dua yang pertama; id salah satu dari tiga itu boleh, dan barismu dipakai menggantikannya, disebut sekali saat start.
+CLI coding yang kamu tambahkan untuk [agent eksternal](/id/docs/manual/external-agents/), di samping empat yang bawaan:
+`claude-code`, `codex`, dan dua yang dibawakan belakangan, `antigravity` dan `grok`. Milikmu gak boleh memakai
+id dua yang pertama; id salah satu dari dua yang lain boleh, dan barismu dipakai menggantikannya, disebut sekali saat start.
 Satu tabel per CLI:
 
 ```toml
@@ -514,6 +517,8 @@ move_at = 90                        # dengan beberapa akun: pindah begitu sekian
                                     # tanpa ini: hanya saat ada pesan yang ditolak
 permissions = "risky"               # folder | risky | all; kalau gak ada: folder kalau agent punya user sendiri, risky di tempat lain
 model = "sonnet"                    # sesuai nama dari CLI-nya; kalau gak ada: default CLI
+small_model = "haiku"               # model CLI untuk kerjaan di tingkat small; kalau gak ada: `model`
+high_model = "opus"                 # model CLI untuk kerjaan di tingkat high; kalau gak ada: `model`
 ```
 
 `folder` adalah *Free in its folder*, `risky` *Ask when risky*, dan `all` *Ask for everything*. Kalau agent gak punya

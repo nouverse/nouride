@@ -2,7 +2,7 @@
  * Where an agent goes on when its account reaches its limit: the accounts after its first, in the order it moves
  * through them. A turn failed on an account's limit and the person moved the chat back by hand, with another account
  * signed in beside it. For a coding CLI that tells a limit of its accounts: by how its connector marks a message refused
- * for one, or by a read of the account's use. Claude Code alone had it before; Codex, Antigravity, Cursor CLI and Grok
+ * for one, or by a read of the account's use. Claude Code alone had it before; Codex, Antigravity and Grok
  * Build were signed in on the Models page and stayed on a spent account.
  *
  * And whether it moves on before the limit: where its CLI says how much of an account is used, a switch and the share

@@ -39,14 +39,15 @@ export interface InstallTiers {
 /**
  * The model a tier names for an agent: the pack's own, else the install's — only while the agent runs on the install's
  * provider, since a model id is a name on one endpoint and the install's means nothing on another — else the agent's
- * `model`. `default` is always `model`.
+ * `model`. `default` is always `model`. An agent with no provider runs on none, the install's included: its tiers are
+ * its coding CLI's (`tiersOf`), and a `small_model` left in `[llm.defaults]` is not a model of that CLI.
  */
 export function tierModel(agent: AgentTiers, install: InstallTiers, tier: ModelTier): string {
   if (tier === "default") return agent.model;
   const own = tier === "small" ? agent.smallModel : agent.highModel;
   if (own) return own;
   const installs = tier === "small" ? install.smallModel : install.highModel;
-  if (installs && agent.provider === install.provider) return installs;
+  if (installs && agent.provider && agent.provider === install.provider) return installs;
   return agent.model;
 }
 
@@ -57,4 +58,40 @@ export function tierModel(agent: AgentTiers, install: InstallTiers, tier: ModelT
 export function helperModel(setting: string | undefined, agent: AgentTiers, install: InstallTiers): string {
   const said = setting?.trim() ?? "";
   return isModelTier(said) ? tierModel(agent, install, said) : said;
+}
+
+/** An agent's coding CLI and the models it names of it (`[external]`): what its tiers are read from. */
+export interface CliTiers {
+  model?: string;
+  smallModel?: string;
+  highModel?: string;
+}
+
+/**
+ * The model of an agent's coding CLI a tier names: its own lighter or stronger one, else the one the agent runs on;
+ * undefined where nothing is named, which is the CLI's own default. A turn through a CLI takes its tier from here and
+ * never from `[llm]`, whose models are another endpoint's: a peer asked on `small` was handed its provider's small
+ * model's name for the CLI to switch to.
+ */
+export function cliTierModel(external: CliTiers, tier: ModelTier): string | undefined {
+  if (tier === "small") return external.smallModel ?? external.model;
+  if (tier === "high") return external.highModel ?? external.model;
+  return external.model;
+}
+
+/**
+ * An agent's tiers for the work Nouride starts around it (a helper, a summary, the memory pass, a review): its
+ * `[llm]`'s. Where a coding CLI is its only model (it names no provider), the CLI's: that work runs through the CLI
+ * (`external-agents/helper-provider.ts`), so a tier there is a model of the CLI. Every place that resolves a tier for
+ * an agent reads this, held by `tests/contracts/tiers-of.test.ts`.
+ */
+export function tiersOf(config: { llm: AgentTiers; external?: CliTiers | undefined }): AgentTiers {
+  const { llm, external } = config;
+  if (!external || llm.provider) return llm;
+  return {
+    provider: "",
+    model: external.model ?? "",
+    ...(external.smallModel ? { smallModel: external.smallModel } : {}),
+    ...(external.highModel ? { highModel: external.highModel } : {}),
+  };
 }

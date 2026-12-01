@@ -56,8 +56,8 @@ export function namingOrchestrator(source: string, agentId: string): string {
  * anyone in a room reaches, and Nouride's approval level and fixed list do not read a coding CLI's own commands. What
  * stands in for them is the CLI's own mode that asks before a command, set by Nouride on every session whatever the
  * pack says (`ExternalAgents.preset`), its questions answered by an admin (`external-agents/permission.ts`). So the CLI
- * must have such a mode Nouride can set: one with none (a person's own row that names no modes, Cursor CLI, Grok
- * Build) runs as its own settings say, and is refused. Every CLI was once: a person with a subscription and no API
+ * must have such a mode Nouride can set: one with none (a person's own row that names no modes, Grok Build) runs as
+ * its own settings say, and is refused. Every CLI was once: a person with a subscription and no API
  * key could not start at all.
  */
 export function orchestratorOnCliRefusal(agentId: string, cli: string, rows: readonly CliRow[]): string | null {

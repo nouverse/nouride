@@ -9,10 +9,18 @@
  * is a question, and the question is a no. The session is let go when it has answered. It is paid from the plan the
  * agent's account is on, as the agent's own turns are: what the CLI says the prompt took is handed back with the
  * answer, null where it says nothing, for a job that counts what it spends.
+ *
+ * `model`: the model of the CLI it runs on, set on its own session: the tier its job names, else the one the agent
+ * runs on. Without it the session stayed on the CLI's own default, whatever the agent's page had chosen, while the page
+ * said its memory and its reviews used the model chosen there. One the CLI does not take leaves its own, and is logged.
  */
 
+import { modesOf } from "@nouride/acp";
+import { createLogger } from "@nouride/shared";
 import type { CliConnection } from "./connection.ts";
 import { chosen } from "./permission.ts";
+
+const log = createLogger("external-agents");
 
 /** What a helper's prompt opens with: who is asking, and that the answer is the text asked for and nothing done. */
 export const HELPER_OPENING =
@@ -26,10 +34,11 @@ export interface HelperAnswer {
   tokens: number | null;
 }
 
-export async function promptOnce(cli: CliConnection, text: string): Promise<HelperAnswer> {
+export async function promptOnce(cli: CliConnection, text: string, model?: string): Promise<HelperAnswer> {
   const key = `helper|${(asked += 1)}`;
-  const mode = cli.row.modes?.all ?? cli.row.modes?.risky;
-  const sessionId = await cli.session(key, cli.launch.cwd, undefined, [], async (id) => cli.settle(id, { mode, note: () => {} }));
+  const mode = modesOf(cli.row, cli.row.modes?.all ? "all" : "risky");
+  const note = (line: string) => log.info("a helper prompt's session kept what its CLI had", { agent_id: cli.agentId, said: line });
+  const sessionId = await cli.session(key, cli.launch.cwd, undefined, [], async (id) => cli.settle(id, { mode, ...(model ? { model } : {}), note }));
   const done = cli.use(sessionId);
   let said = "";
   try {

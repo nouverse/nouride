@@ -196,12 +196,12 @@ describe("an update, as a job", () => {
   });
 
   test("refused before anything starts: not there, not installed, no package", async () => {
-    const b = box([{ ...CLAUDE_SCAN, installed: false }, { ...CLAUDE_SCAN, id: "cursor", name: "Cursor CLI", package: undefined } as ScannedCli]);
-    b.scans = [[{ ...CLAUDE_SCAN, installed: false }, { ...CLAUDE_SCAN, id: "cursor", name: "Cursor CLI", package: undefined } as unknown as ScannedCli]];
+    const b = box([{ ...CLAUDE_SCAN, installed: false }, { ...CLAUDE_SCAN, id: "grok", name: "Grok Build", package: undefined } as ScannedCli]);
+    b.scans = [[{ ...CLAUDE_SCAN, installed: false }, { ...CLAUDE_SCAN, id: "grok", name: "Grok Build", package: undefined } as unknown as ScannedCli]];
     const jobs = new CliJobs(b.host, b.clock);
     expect(await jobs.update("nope", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 404 });
     expect(await jobs.update("claude-code", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 400, why: "not-installed" });
-    expect(await jobs.update("cursor", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 400 });
+    expect(await jobs.update("grok", undefined, "admin:mira", AGENTS)).toMatchObject({ status: 400 });
     expect(b.order.filter((step) => step !== "scan")).toEqual([]);
   });
 

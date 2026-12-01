@@ -323,6 +323,12 @@ export class ExternalAgents implements RunnerHost {
     return (await this.uses.of(row, account, undefined, true))?.use ?? null;
   }
 
+  /** The same as last read, with nothing asked (`RunnerHost.useKnownOf`). */
+  useKnownOf(row: CliRow, agentId: string): CliUse | null {
+    const account = this.rotation.accountOf(agentId);
+    return account === undefined || !row.readUse ? null : (this.uses.known(row, account)?.use ?? null);
+  }
+
   private sharedSignIn(row: CliRow, account: string): boolean {
     return row.sharedLogin ? this.accounts.token(row, account) !== undefined : this.signIns.signedIn(row, account);
   }

@@ -11,7 +11,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { agentAtOpen, agentOfPage } from "@/commons/lib/floating-chat";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
-import { DAILY, SETTINGS } from "@/commons/components/layout/nav";
+import { DAILY, OCCASIONAL, SETTINGS } from "@/commons/components/layout/nav";
 import { conversationOf } from "@/commons/components/floating-chat/FloatingPanel";
 import { sectionTabs } from "@/commons/components/layout/SectionTabs";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
@@ -32,7 +32,7 @@ afterEach(() => {
 
 /** What the menu calls a section's tab and a menu item, read from the menu: a renamed one is not this test's to know. */
 const tabLabel = (to: string) => sectionTabs(to)!.find((one) => one.to === to)!.label;
-const itemLabel = (to: string) => [...DAILY, ...SETTINGS.flatMap((group) => group.items)].find((one) => one.to === to)!.label;
+const itemLabel = (to: string) => [...DAILY, ...OCCASIONAL, ...SETTINGS.flatMap((group) => group.items)].find((one) => one.to === to)!.label;
 
 const focused = () => dom.document.activeElement as unknown as HTMLElement | null;
 /**
@@ -489,6 +489,10 @@ describe("the conversation in it", () => {
   test("a page with no title of its own is named by where the menu puts it: its section's tab, else its menu item", () => {
     // One mission's page is in Missions and one agent's pages are in Agents: the nearest tab at or over the address.
     expect(["/missions/msn_1", "/missions/msn_1/", "/agents/nix/model"].map(sectionTitle)).toEqual([tabLabel("/missions"), tabLabel("/missions"), tabLabel("/agents")]);
+    // The pages an agent's tools name for what they made or changed: an agent's own, Skills and People.
+    expect(["/agents/helper", "/agents/nox/cli", "/agents/nouva/skills", "/skills", "/people"].map(sectionTitle)).toEqual([tabLabel("/agents"), tabLabel("/agents"), tabLabel("/agents"), itemLabel("/skills"), tabLabel("/people")]);
+    // Connectors too, which an agent's search hands a link to: every item of the menu has its name here.
+    expect(["/skills", "/mcp"].map(sectionTitle)).toEqual(["Skills", "Connectors"]);
     // A page of no section is its menu item, or the one that holds it (Nougate's, in Models); Settings is its own; an
     // address the menu does not know is nothing.
     expect(["/", "/llm-gateway/keys", "/settings", "/nowhere"].map(sectionTitle)).toEqual([itemLabel("/"), itemLabel("/models"), "Settings", ""]);

@@ -468,7 +468,7 @@ resolves the sender where the tool acts, not in middleware that checks every req
 own id comes first (on WhatsApp the hidden id, then the phone number), so match against every comma-separated entry.
 The page on [agents](/en/docs/architecture/agents/) has the rest.
 
-Nouride can also be an MCP server for other tools (Claude Code, Cursor), serving memory as a person:
+Nouride can also be an MCP server for other tools (Claude Code, VS Code), serving memory as a person:
 
 ```bash
 nouride mcp-server                             # on/off, and the tokens issued

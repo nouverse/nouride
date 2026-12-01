@@ -16,6 +16,7 @@
 import type { GateDecision, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
+import { pagePath } from "@/modules/web/links.ts";
 
 /** A reason is a sentence or two for the admin deciding. */
 const MAX_REASON = 600;
@@ -88,12 +89,15 @@ export function createSkillRootTool(options: { roots: Pick<SkillRoots, "check" |
       const input = { agentId: ctx.agentId, path: request.path, actor: `agent:${ctx.agentId}`, details: { via: "skill_root", reason: request.reason } };
       const done = request.action === "add" ? await options.roots.add(input) : await options.roots.remove(input);
       if (!done.ok) return { content: `Nothing was changed: ${done.error}`, isError: true };
-      if (request.action === "remove") return { content: `${done.path} is no longer one of your skill roots, as approved: its skills leave your list from your next turn.`, isError: false };
+      // Its own Skills tab either way, where its roots and what each brings are listed.
+      const page = pagePath({ kind: "agent", agentId: ctx.agentId, tab: "skills" });
+      if (request.action === "remove") return { content: `${done.path} is no longer one of your skill roots, as approved: its skills leave your list from your next turn.`, isError: false, page };
       return {
         content:
           `${done.path} is one of your skill roots, as approved: ${done.skills.length > 0 ? `its skills (${done.skills.join(", ")}) are` : "the skills it gets later are"} in your list from your next turn. ` +
           "A coding CLI lists them when its next conversation opens (/new in a chat already going).",
         isError: false,
+        page,
       };
     },
   };

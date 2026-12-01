@@ -166,11 +166,13 @@ services:
 
 ### Coming from nouride-router
 
-The Router image, Community with Nougate on, is part of this image since 0.8.28. Until 0.9,
-`@@DOCKER_IMAGE@@-router` still receives each release: it is this image, so its first start keeps Nougate on and
-its accounts as they are, and the dashboard asks you to switch the name. Switch it whenever you like, and before 0.9,
-when the old name stops receiving releases: change `image:` to `@@DOCKER_IMAGE@@` and run `docker compose up -d`.
-Nothing else changes.
+The Router image, Community with Nougate on, is part of this image since 0.8.28. `@@DOCKER_IMAGE@@-router` got its
+last release with 0.8.51: from 0.8.52 nothing is pushed under that name, and a container on it stays where it is,
+its dashboard asking you to switch. Change `image:` to `@@DOCKER_IMAGE@@` and run `docker compose up -d`: it is the
+same image, so its first start keeps Nougate on and its accounts as they are. Nothing else changes.
+
+An install from the Router tarball needs nothing: one on 0.8.28 or later already updates as Community, and an older
+one updates to 0.8.51 first, the last release under Router's name, and goes on from there by itself.
 
 ## The registry
 

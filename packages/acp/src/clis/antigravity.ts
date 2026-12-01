@@ -75,7 +75,9 @@ export const antigravity: CliRow = {
   // The modes its sessions offer (seen on the live box, 1.5.18): `default` asks before edits and commands, `accept-edits`
   // makes edits in the workspace unasked, `auto` makes edits and safe commands unasked and asks before what it cannot
   // undo, which Free in its folder answers itself. Its unasked-for-everything is a start flag, not a mode.
-  modes: { folder: "auto", risky: "accept-edits", all: "default" },
+  // Not every install's sessions offer `auto` (1.5.14 and 1.5.20 elsewhere offered `default`, `accept-edits`, `plan`):
+  // there Free in its folder is `accept-edits`, and what it still asks is answered by the preset as it is under `auto`.
+  modes: { folder: ["auto", "accept-edits"], risky: "accept-edits", all: "default" },
   // A message sent while it works goes in as a second prompt (seen on the live box, 1.5.18): it answers the running
   // prompt and goes on in the new one; refused while it waits on a permission. It offers no `_session/steering`.
   steerByPrompt: { since: "1.5.0" },
@@ -90,6 +92,9 @@ export const antigravity: CliRow = {
   // What its sign-in wrote that is the sign-in (seen on the live box, 1.5.18, with no keyring): the Google token, and
   // which sign-in it is. Beside them it wrote its log, which names the Google account, and its conversations' database.
   signInFiles: [".gemini/antigravity-cli/antigravity-oauth-token", ".gemini/antigravity-cli/cache/acp-auth-state.json"],
+  // An account out of quota is said as the reply (seen on the live box, 1.5.18: "Individual quota reached", the
+  // prompt ended as done, the weekly window read 100 a moment later), so the use is asked when a turn ends.
+  spentAsAnswer: true,
   // Its own usage command, which makes no call to a model: the limits of each group of models, and what is left.
   readUse: { kind: "command", args: ["--print", "/usage", "--output-format", "json"], parse: antigravityUse },
 };

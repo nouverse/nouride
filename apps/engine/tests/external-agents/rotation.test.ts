@@ -496,6 +496,11 @@ describe("a message refused by nothing its connector marks, and the account's us
     turn.started("nix", "rina");
     for (const model of ["claude-opus-4-6", OWN_MODEL]) expect(turn.refusedAt(SILENT, NIX, group, model)).toBeNull();
     expect(kept()).toEqual({});
+    // The CLI's own model, where its session said which it picked: that one's window counts, and the mark is kept
+    // under the turn's own name for it, which the next turn asks by (seen live: an orchestrator whose pack names none).
+    expect(turn.refusedAt(SILENT, NIX, group, OWN_MODEL, "claude-opus-4-6")).toBeNull();
+    expect(turn.refusedAt(SILENT, NIX, group, OWN_MODEL, "gemini-4-hydrogen")).toContain("Nix goes on with work.");
+    expect(Object.keys(kept()).map((key) => key.split("|").slice(1).join("|"))).toEqual([`rina|${OWN_MODEL}`]);
   });
 
   test("an agent with the one account is marked and not moved; every account spent is said with each", () => {

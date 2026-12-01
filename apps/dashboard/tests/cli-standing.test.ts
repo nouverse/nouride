@@ -164,7 +164,7 @@ describe("the Models page", () => {
 });
 
 describe("the Brain tab of an agent that works in it", () => {
-  const CLI: AgentCli = { cli: "codex", profile: "work", permissions: "risky", model: null, models: [], effort: null, efforts: [], effortChoices: [], effortDefault: null, unavailable: null, login: null };
+  const CLI: AgentCli = { cli: "codex", profile: "work", permissions: "risky", model: null, smallModel: null, highModel: null, models: [], effort: null, efforts: [], effortChoices: [], effortDefault: null, unavailable: null, login: null };
 
   async function brainTab(cli: AgentCli, scanned: Record<string, unknown>): Promise<HTMLElement> {
     globalThis.fetch = (async (input: RequestInfo | URL) => {

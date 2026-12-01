@@ -19,6 +19,9 @@ export interface ExternalSettings {
   profile?: string | string[];
   permissions?: ExternalPermissions;
   model?: string;
+  /** Its CLI's lighter and stronger models, for work started on a tier: written as `small_model` and `high_model`. */
+  smallModel?: string;
+  highModel?: string;
   /** The percent of a limit used at which it moves to its next account early (`move_at`); null takes it out. */
   moveAt?: number | null;
 }
@@ -36,7 +39,10 @@ export function externalAgentLlm(defaults: { provider: string; model: string }, 
 }
 
 /** The keys an empty value removes rather than writes. */
-const CLEARABLE = new Set(["model"]);
+const CLEARABLE = new Set(["model", "small_model", "high_model"]);
+
+/** A setting's key in `[external]`, where it is not the setting's own name. */
+const KEY_OF: Readonly<Record<string, string>> = { smallModel: "small_model", highModel: "high_model" };
 
 export async function setExternal(
   deps: Pick<SetupDeps, "registry" | "audit">,
@@ -48,7 +54,9 @@ export async function setExternal(
   // A list of one account is that account, written as its name.
   const profile = Array.isArray(input.settings.profile) ? (input.settings.profile.length > 1 ? input.settings.profile : input.settings.profile[0]) : input.settings.profile;
   const { moveAt, ...texts } = input.settings;
-  const given = Object.entries({ ...texts, ...(profile === undefined ? {} : { profile }) }).filter((entry): entry is [string, string | string[]] => typeof entry[1] === "string" || Array.isArray(entry[1]));
+  const given = Object.entries({ ...texts, ...(profile === undefined ? {} : { profile }) })
+    .filter((entry): entry is [string, string | string[]] => typeof entry[1] === "string" || Array.isArray(entry[1]))
+    .map(([key, value]): [string, string | string[]] => [KEY_OF[key] ?? key, value]);
   const keys = [...given.map(([key]) => key), ...(moveAt === undefined ? [] : ["move_at"])];
   if (keys.length === 0) return { ok: true };
   const saved = await editPackFile({
@@ -99,16 +107,17 @@ export async function setAnsweredBy(
   }
   const profile = input.profile?.trim();
   const cli = input.cli;
-  // Another CLI is not asked for the model named for the one before: the key was kept, so a switch from Codex to Claude
-  // Code asked Claude Code for Codex's model. Without it, the new CLI answers on its own default until one is chosen.
+  // Another CLI is not asked for the models named for the one before: the key was kept, so a switch from Codex to Claude
+  // Code asked Claude Code for Codex's model. Without them, the new CLI answers on its own default until one is chosen.
   const switching = agent.config.external !== undefined && cli !== null && agent.config.external.cli !== cli;
+  const withoutModels = (source: string) => ["model", "small_model", "high_model"].reduce((text, key) => removeTomlKey(text, "external", key), source);
   const saved = await editPackFile({
     path: join(agent.dir, "config.toml"),
     reload: () => deps.registry.reload(input.agentId),
     edit: (source) =>
       cli === null
         ? removeTomlTable(source, "external")
-        : upsertTomlTable(switching ? removeTomlKey(source, "external", "model") : source, "external", { cli, ...(profile ? { profile } : {}) }),
+        : upsertTomlTable(switching ? withoutModels(source) : source, "external", { cli, ...(profile ? { profile } : {}) }),
   });
   if (!saved.ok) return saved;
   log.info("which CLI answers an agent changed", { agent: input.agentId, cli: input.cli, actor: input.actor });

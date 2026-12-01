@@ -1,7 +1,7 @@
 /**
  * `nouride agents install <cli>`: a coding CLI installed for every agent, by the daemon, as the card's Install button
  * has it installed (`external-agents/cli-jobs.ts`): a built-in one by its package, or by its maker's own script
- * (Antigravity, Cursor, Grok Build), whose installers leave the CLI in the installing user's HOME and which the
+ * (Antigravity, Grok Build), whose installers leave the CLI in the installing user's HOME and which the
  * orchestrator could not install with a package manager. This command starts it and prints how it goes.
  */
 

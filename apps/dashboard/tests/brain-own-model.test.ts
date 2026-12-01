@@ -105,7 +105,7 @@ describe("an agent on a coding app with no model of its own", () => {
     expect([standing, form, guess, tiers]).toEqual(["no-account", false, false, false]);
     expect(ways).toEqual([["Sign in to Nougate", "/dashboard/llm-gateway"], ["Add another provider", "/dashboard/models"]]);
     expect(said).toContain("Everything Nouva does runs through Claude Code");
-    expect(said).toContain("Its helpers, its memory and its reviews use the model chosen above. To give that side work a model of its own, sign in to an account on Nougate, or add a model provider.");
+    expect(said).toContain("Its helpers, its memory and its reviews use the models chosen above. To give that side work a model of its own, sign in to an account on Nougate, or add a model provider.");
   });
 
   test("and Nougate off, or no Nougate at all: the same card, leading where each stands", async () => {

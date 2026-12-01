@@ -196,6 +196,7 @@ cli = "claude-code"
 profile = "work"           # its sign-in folder; absent: "default"; or a list: the accounts it moves through (0.8.38)
 permissions = "risky"      # folder | risky | all; absent: folder where agents are their own users, risky elsewhere
 model = "sonnet"           # as the CLI names it; absent: the CLI's default
+small_model = "haiku"      # the CLI's model for work on the small tier, and `high_model` for the high one; absent: `model`
 ```
 
 - **From the outside it is any agent:** its channel, rooms, schedules, missions, status and `ask_agent` are the same.
@@ -1462,7 +1463,7 @@ Either way `exec` still meets the blocked lists first.
 | `/backgrounds` | The commands it left running (0.8.43) | The agent's background commands that run now, a server said as one, laid out and shown to the same readers as `/helpers`: how long, its last output, its own line as code, its job. `/stop` ends none of them, so it says the agent stops one when asked. Where helpers are at work too, one line names `/helpers` |
 | `/mission` | A person's side of missions | `/mission <goal>` asks for a draft; verbs act on one (§ Missions). Alone it lists what has not ended by the board's stages, Needs you, Working, Backlog (0.8.43; ended ones were listed under them before, and a draft read "needs you (accept)"): a stage's name in bold with its count, a blank line between stages, a mission one line that leads with its name, then its id and where it stands, and whose it is in a room. A room's own, and in a direct chat the agent's wherever started, for whoever may see them (`stageOf`, `missionsSaid`) |
 | `/model` | Switch LLM model | Change model for current session; kept on its row across a restart, as `/effort`'s level is (0.8.18), until `default`, `/reset` or a rollover drops it. The dashboard's picker (0.8.35, `GET` and `POST /chat/choices`, `web/control/routes/chat-choices.ts`) keeps the same choice on the same row for a one-to-one conversation of its own, and `/chat/send` takes a `model` and an `effort` with a conversation's first message. For an agent a coding CLI answers the choice is set on that chat's session (0.8.35); before, the command said it had changed and nothing did |
-| `/effort` | How long the model thinks | This chat's level over `[llm] effort`: set on a coding CLI's session where its CLI offers it (0.8.16); sent with each request of an agent its own model answers (0.8.17), where a model that refuses it is asked again without and the chat is told once, under the answer. `default` drops it. `<level> lock` writes it as the agent's own `[llm] effort`, for every chat and mission (an admin's, as the Model tab's write); `lock` alone locks this chat's, `unlock` takes the agent's own away (0.8.17) |
+| `/effort` | How long the model thinks | This chat's level over `[llm] effort`: set on a coding CLI's session where its CLI offers it (0.8.16); sent with each request of an agent its own model answers (0.8.17), where a model that refuses it is asked again without and the chat is told once, under the answer. `default` drops it. `<level> lock` writes it as the agent's own `[llm] effort`, for every chat and mission (an admin's, as the Model tab's write); `lock` alone locks this chat's, `unlock` takes the agent's own away (0.8.17). A level a coding CLI offers by a name of its own (Codex's `ultra`) is taken as the CLI names it, for a chat and as the agent's own, set on the CLI's session and sent to no provider (0.8.52) |
 | `/approve` | Approve pending tool | Approve tool execution request; `/approve always` makes it a standing grant where that is allowed |
 | `/deny` | Deny pending tool | Deny tool execution request |
 | `/approvals` | How much is asked | Show the level in force and who set it; `/approvals careful` or `balanced` sets the speaker's own (§7.3) |
@@ -2650,7 +2651,7 @@ Every key people change, with its default and what it does, is in `config.exampl
 | `[cron]` | the scheduler (§8) |
 | `[skills]`, `[skills.learning]` | skills switched off for every agent; skill learning (§12.4) |
 | `[missions]` | long work an agent finishes alone (0.8.0): how many run at once for one agent and on the box, and the hours, turns and tokens one works before it asks to continue (§13.5) |
-| `[[external_clis]]` | coding CLIs added for external agents beside the built-in ones: Claude Code and Codex (0.8.1, §4.4), Antigravity, and Cursor CLI and Grok Build (Experimental); read at the next start |
+| `[[external_clis]]` | coding CLIs added for external agents beside the built-in ones: Claude Code and Codex (0.8.1, §4.4), Antigravity, and Grok Build (Experimental; Cursor CLI was built in from 0.8.49 to 0.8.51); read at the next start |
 
 ---
 

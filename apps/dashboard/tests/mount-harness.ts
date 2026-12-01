@@ -558,6 +558,9 @@ export interface MountedApp {
   location: () => string;
   /** The address's search parameters as the router holds them now: what a reload would read. */
   search: () => Record<string, unknown>;
+  /** The browser's Back and Forward, as the router's own history takes them. */
+  back: () => void;
+  forward: () => void;
 }
 
 /** Mount the app at one route and return what it drew — after `interact`, when a test clicks through it. */
@@ -603,7 +606,15 @@ export async function renderPage(path: string, interact?: (host: HTMLElement, ap
   await router.load();
   for (let i = 0; i < 8; i += 1) await sleep(10);
   try {
-    if (interact) await interact(host as unknown as HTMLElement, { queryClient, location: () => router.state.location.pathname, search: () => ({ ...router.state.location.search }) });
+    if (interact) {
+      await interact(host as unknown as HTMLElement, {
+        queryClient,
+        location: () => router.state.location.pathname,
+        search: () => ({ ...router.state.location.search }),
+        back: () => router.history.back(),
+        forward: () => router.history.forward(),
+      });
+    }
     return host.innerHTML;
   } finally {
     // Unmounted when a step throws too: a page left mounted went on asking its queries through the next tests' fetch,

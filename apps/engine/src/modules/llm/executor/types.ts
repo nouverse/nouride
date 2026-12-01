@@ -216,6 +216,11 @@ export interface TurnRequest {
    * sent (0.8.17).
    */
   effort?: LlmEffort;
+  /**
+   * `/effort` in this chat where the level is one its coding CLI names itself (Codex's `ultra`): set on the CLI's
+   * session, and never sent to a model of Nouride's, which is why it is not `effort`.
+   */
+  cliEffort?: string;
   /** A mission's folder (`TurnShape.workdir`): where an external agent's CLI works this turn. Absent: its own folder. */
   workdir?: string;
   /**
@@ -481,6 +486,8 @@ export interface ExecutorDeps {
    * (`llm/catalog.ts`). Read before the table of model families and after the pack's own `context_window`.
    */
   windowOf?: (model: string) => number | null;
+  /** The most one reply of `model` may be, as its endpoint states it now (`ModelCatalog.outputNow`); null where it states none. */
+  outputOf?: (model: string) => number | null;
   approvals: ApprovalGate;
   timezone: string;
   /** Slash commands the harness intercepts, so the prompt can tell the agent they exist. */

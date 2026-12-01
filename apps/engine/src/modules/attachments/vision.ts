@@ -11,7 +11,7 @@
  * shape, and the reason `ChatMessage.content` can stay a plain string.
  */
 
-import { createLogger, helperModel, looksLikeHtml, sniffImageMime, type InstallTiers, type MediaSection } from "@nouride/shared";
+import { createLogger, helperModel, looksLikeHtml, sniffImageMime, type InstallTiers, type MediaSection, tiersOf } from "@nouride/shared";
 import { describeImage, isSupportedImageType } from "@nouride/llm";
 import type { AgentRegistry } from "@nouride/persona";
 import { toBase64 } from "@/modules/llm/images.ts";
@@ -113,7 +113,7 @@ export async function readImage(
   // Empty `image_model` means the agent's own model, which is the point of the default: a multimodal
   // conversation model reads images with no configuration at all, and an operator who wants a cheaper
   // one for this job names it — or names a tier, `small`, which is each agent's own cheaper model (0.8.0).
-  const model = helperModel(deps.config.media.imageModel, agent.config.llm, deps.config.llm?.defaults ?? { provider: "" }) || agent.config.llm.model;
+  const model = helperModel(deps.config.media.imageModel, tiersOf(agent.config), deps.config.llm?.defaults ?? { provider: "" }) || agent.config.llm.model;
 
   try {
     const profile = agent.config.llm.provider;

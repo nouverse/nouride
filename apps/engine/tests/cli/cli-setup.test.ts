@@ -83,8 +83,8 @@ describe("nouride setup with no API key", () => {
   });
 
   test("a coding CLI the first agent cannot be on is refused, saying which can, and nothing is written", async () => {
-    // Cursor CLI is marked Experimental and has no mode Nouride can set: the first agent is the orchestrator.
-    for (const named of ["cursor", "no-such-cli"]) {
+    // Grok Build is marked Experimental and has no mode Nouride can set: the first agent is the orchestrator.
+    for (const named of ["grok", "no-such-cli"]) {
       const out = await said(["--yes", "--cli", named]);
       expect(process.exitCode).toBe(1);
       expect(out).toContain(`✗ coding cli must be one of claude-code, codex, antigravity, got "${named}"`);

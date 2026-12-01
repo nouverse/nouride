@@ -12,7 +12,7 @@
  */
 
 import type { ChatChoices } from "@nouride/wire";
-import { effortRefusal, isLlmEffort, LLM_EFFORTS, sessionIdFor, type LlmEffort, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
+import { effortOnCli, effortRefusal, LLM_EFFORTS, pickableEfforts, sessionIdFor, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { conversationNamed } from "../conversation.ts";
 import { jsonBody } from "../payloads.ts";
@@ -27,17 +27,19 @@ const MODEL_MAX = 200;
 /** What a request asks a conversation to choose: a value, null for the agent's own back, absent for as it is. */
 interface Choice {
   model?: string | null;
-  effort?: LlmEffort | null;
+  effort?: string | null;
 }
 
 /**
  * The levels this agent's conversations can choose: its coding CLI's own where it has listed any, else every level.
- * Of a CLI's, the ones that are levels here: one it calls by a name of its own (Codex offered `ultra` for a model)
- * was in the panel, and picking it was refused as no level at all.
+ * A CLI's are taken as it names them: one it calls by a name of its own (Codex offered `ultra` for a model) is a
+ * level of that CLI's, set on its session like any other.
  */
 function effortsOf(deps: ControlDeps, agent: LoadedAgent): { offered: string[]; all: string[] } {
   const offered = agent.config.external ? (deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? []) : [];
-  return { offered, all: offered.length > 0 ? offered.filter(isLlmEffort) : [...LLM_EFFORTS] };
+  // What it offers under a word that is no level here (Claude Code's `default`) is the picker's own "the agent's own".
+  const pickable = pickableEfforts(offered);
+  return { offered, all: pickable.length > 0 ? pickable : [...LLM_EFFORTS] };
 }
 
 /**
@@ -59,10 +61,12 @@ function readChoice(deps: ControlDeps, agent: LoadedAgent, body: Record<string, 
     if (level === "" || level === "default" || level === "reset") choice.effort = null;
     else {
       const { offered } = effortsOf(deps, agent);
-      const refusal = effortRefusal(level, offered);
-      if (refusal === "no-level" || !isLlmEffort(level)) return { error: `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}, or default`, plain: INCOMPLETE };
+      // A level the CLI names itself is kept as the CLI writes it.
+      const named = offered.find((one) => one.toLowerCase() === level) ?? level;
+      const refusal = effortRefusal(named, offered);
+      if (refusal === "no-level") return { error: `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}, or default`, plain: INCOMPLETE };
       if (refusal === "not-offered") return { error: `its CLI does not offer \`${level}\` for the model it is on (it offers: ${offered.join(", ")})`, plain: "That level is not offered for the model it is on. Pick another." };
-      choice.effort = level;
+      choice.effort = named;
     }
   }
   return choice;
@@ -82,13 +86,13 @@ export function keepFirstChoice(deps: ControlDeps, agent: LoadedAgent, chatId: s
 
 /** What a conversation of this agent is answered with; `sessionId` absent for one that has not begun. */
 function choicesOf(deps: ControlDeps, agent: LoadedAgent, sessionId?: string): ChatChoices {
-  const chosen = sessionId ? deps.pipeline.chatChoice(sessionId) : {};
+  const chosen = sessionId ? deps.pipeline.chatChoice(sessionId, agent.config.external !== undefined) : {};
   const external = agent.config.external;
   const ops = external ? deps.externalAgents : undefined;
   // A coding CLI's agent runs on the CLI's model, never its pack's `[llm]`: the one its pack names, else the one its
   // last session opened on. Empty where neither says, and the CLI chooses.
   const own = external ? (external.model ?? ops?.models.runsOn(agent.config.id) ?? "") : agent.config.llm.model;
-  const ownEffort = agent.config.llm.effort;
+  const ownEffort = effortOnCli(agent.config);
   return {
     model: { own, ...(chosen.model ? { chosen: chosen.model } : {}) },
     effort: {

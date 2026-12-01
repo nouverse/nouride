@@ -278,10 +278,9 @@ place_identity() {
 # <<< identity
 if [ -n "$IDENTITY" ]; then check_identity "$IDENTITY" "$INSTALL_DIR/.nouride/data"; fi
 # >>> download names
-# Whose files a release is asked for. `router` asks for Community's own: from 0.8.28 Router's names hold the same bytes
-# (scripts/release/router-alias.ts), so a new install never asks for Router's, and 0.9.0 drops those names without
-# touching this path. Only a --version from before 0.8.28, when Router was a build of its own with the gateway in it,
-# still downloads Router's.
+# Whose files a release is asked for. `router` asks for Community's own: from 0.8.28 Router is part of Community, so a
+# new install never asks for Router's names, which a release no longer carries. Only a --version from before 0.8.28,
+# when Router was a build of its own with the gateway in it, still downloads Router's.
 router_build() {
   case "$1" in latest) return 1 ;; esac
   rb="${1#v}"; rb="${rb%%-*}"

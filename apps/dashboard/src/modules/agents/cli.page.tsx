@@ -188,7 +188,7 @@ export default function AgentCliPage({ agentId }: { agentId: string }) {
           With no model of its own and no provider to pick one from, there is nothing to set: said, where an empty
           form with a guessed reading size, tiers that took any word and a fallback with nothing to choose stood. */}
       {data.noModel && !canPick ? (
-        <Card title={`Everything ${agentName} does runs through ${cliName}`} description={`Its helpers, its memory and its reviews use the model chosen above. To give that side work a model of its own, ${standing === "off" ? "turn on Nougate and sign in to an account there, or add a model provider" : standing === "no-account" ? "sign in to an account on Nougate, or add a model provider" : "add a model provider"}.`}>
+        <Card title={`Everything ${agentName} does runs through ${cliName}`} description={`Its helpers, its memory and its reviews use the models chosen above. To give that side work a model of its own, ${standing === "off" ? "turn on Nougate and sign in to an account there, or add a model provider" : standing === "no-account" ? "sign in to an account on Nougate, or add a model provider" : "add a model provider"}.`}>
           <div data-no-own-model={standing ?? "none"}>
             <ProviderWays standing={standing} />
           </div>
@@ -208,6 +208,8 @@ export default function AgentCliPage({ agentId }: { agentId: string }) {
 function Settings({ agentId, data, cliName, models, asking, admin, onSaved }: { agentId: string; data: AgentCli; cliName: string; models: { value: string; name?: string }[]; /** Its CLI is being asked for what it offers. */ asking: boolean; admin: boolean; onSaved: () => Promise<void> }) {
   const [permissions, setPermissions] = useState<CliPreset>(data.permissions);
   const [model, setModel] = useState(data.model ?? "");
+  const [smallModel, setSmallModel] = useState(data.smallModel ?? "");
+  const [highModel, setHighModel] = useState(data.highModel ?? "");
   // The CLI's whole list on a press, in a wide window: a person who has not picked one knows no name to type. On a
   // phone the list waits for typing or the field's arrow, since one opened on a press moves under the keyboard.
   const wide = useWide();
@@ -215,10 +217,18 @@ function Settings({ agentId, data, cliName, models, asking, admin, onSaved }: { 
   useEffect(() => {
     setPermissions(data.permissions);
     setModel(data.model ?? "");
+    setSmallModel(data.smallModel ?? "");
+    setHighModel(data.highModel ?? "");
     setEffort(ownEffort(data));
-  }, [data.permissions, data.model, data.effort, data.effortDefault]);
-  // Its effort only when it changed: unchanged, a save of the model leaves `[llm]` as it was.
-  const save = useMutation({ mutationFn: () => api.setAgentCli(agentId, { permissions, model, ...(effort !== ownEffort(data) ? { effort } : {}) }), onSuccess: onSaved });
+  }, [data.permissions, data.model, data.smallModel, data.highModel, data.effort, data.effortDefault]);
+  // Its effort only when it changed: unchanged, a save of the model leaves `[llm]` as it was. Its lighter and stronger
+  // models the same: a page saved by someone who never touched them writes neither.
+  const tiers = { ...(smallModel !== (data.smallModel ?? "") ? { small_model: smallModel } : {}), ...(highModel !== (data.highModel ?? "") ? { high_model: highModel } : {}) };
+  const save = useMutation({ mutationFn: () => api.setAgentCli(agentId, { permissions, model, ...tiers, ...(effort !== ownEffort(data) ? { effort } : {}) }), onSuccess: onSaved });
+  const same = model.trim() ? "the model above" : `${cliName}'s default`;
+  // What the two are for depends on where this agent's helpers run: through its coding app where that is its only
+  // model, on Nouride's own model for it where it has one. What another agent asks of it reaches the coding app either way.
+  const usedFor = (work: string) => (data.noModel ? `Used when it hands ${work} to a helper, or another agent asks it for some.` : `Used when another agent asks it for ${work}. Its own helpers run on Nouride's own model for it, below.`);
 
   return (
     <Card title="How it runs">
@@ -234,6 +244,17 @@ function Settings({ agentId, data, cliName, models, asking, admin, onSaved }: { 
             listOnPress={wide}
           />
         </Field>
+        {/* A lighter and a stronger model of the same coding app, for the work this agent hands to a helper or to
+            another agent: it says which of the three each piece of work needs. Beside the model, where a person picking
+            one model looks; empty, as it was before there were three, everything runs on the one above. */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2" data-cli-tiers>
+          <Field label="Lighter model, for small jobs" hint={`${usedFor("quick, simple work")} Empty: ${same}.`}>
+            <Combobox options={models.map((entry) => entry.value)} describe={(value) => models.find((entry) => entry.value === value)?.name} value={smallModel} onChange={setSmallModel} disabled={!admin} placeholder={`Same as ${same}`} listOnPress={wide} />
+          </Field>
+          <Field label="Stronger model, for hard jobs" hint={`${usedFor("hard work that has to be right")} Empty: ${same}.`}>
+            <Combobox options={models.map((entry) => entry.value)} describe={(value) => models.find((entry) => entry.value === value)?.name} value={highModel} onChange={setHighModel} disabled={!admin} placeholder={`Same as ${same}`} listOnPress={wide} />
+          </Field>
+        </div>
         <Effort data={data} cliName={cliName} value={effort} onChange={setEffort} disabled={!admin} />
         <Field label="What it may do without asking" hint={`Each is ${cliName}'s own mode. What it asks comes to you as an approval, in chat or here.`}>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
