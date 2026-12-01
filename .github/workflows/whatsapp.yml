@@ -1,0 +1,58 @@
+# Does WhatsApp still let the bridge begin to link a number? Asked once a day, on GitHub's runner.
+#
+# On 2026-12-01 WhatsApp retired the app version every install named and closed each socket at once. It was first
+# heard of from a person, three and a half hours in. The bridge now finds the version WhatsApp accepts by itself;
+# what it cannot heal, a page it reads having changed or the handshake itself, is what this is for: the day it
+# happens, this run fails, and GitHub mails whoever last changed the schedule below.
+#
+# `scripts/whatsapp-pairs.ts` is the whole check: the bridge's own connection on a folder with no login, which
+# WhatsApp answers with a QR to scan. No number, no account and no secret is used, and what a QR holds is not printed.
+
+name: whatsapp
+
+# On a schedule, not as part of `ci`: what it asks is whether somebody else's service still answers, and on a push
+# that would turn a change red that did nothing wrong. A push to a release branch runs it only where the push changes
+# the bridge or the check itself, which is when a release should know before it goes out. By hand, `as` makes every
+# source name one app version: with a retired one the run fails, which is how the check is seen to fail.
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      as:
+        description: "Make every source name this app version (2.3000.1043857760 is retired: the run fails)"
+        required: false
+        default: ""
+  push:
+    branches: ["releases/**"]
+    paths:
+      - ".github/workflows/whatsapp.yml"
+      - "scripts/whatsapp-pairs.ts"
+      - "packages/wa-bridge/**"
+
+permissions:
+  contents: read
+
+jobs:
+  pairs:
+    if: ${{ github.repository_owner == 'nouverse' }}
+    # GitHub's hosted runner, named outright: the check must not depend on the machine that builds releases being up.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+      - run: bun install --frozen-lockfile
+      # Through the environment, never written into the command: what a person typed is a value, not a line of shell.
+      - env:
+          AS: ${{ inputs.as }}
+        run: bun run whatsapp:pairs ${AS:+--as "$AS"}

@@ -136,6 +136,12 @@ bun run audit         # the packages in bun.lock against published advisories, c
 day, and would turn a push red that did nothing wrong. It runs once a day (`.github/workflows/audit.yml`) and before a
 release.
 
+So does `bun run whatsapp:pairs` (`.github/workflows/whatsapp.yml`): the bridge's own connection on a folder with no
+login, which WhatsApp answers with a QR to scan. It asks whether WhatsApp still accepts what the bridge says of itself,
+which no test can: the day WhatsApp retired an app version, every install was refused within the hour. Exit 0 a QR was
+offered, 1 none was, with why. `--as 2.3000.1043857760` makes every source name that retired version, which is how the
+check is seen to fail. A push to a release branch runs it too, where the push changes the bridge or the check.
+
 | Script | Holds |
 |---|---|
 | `lint:arch` | the import boundaries in [ARCHITECTURE.md §3](./ARCHITECTURE.md#3-dependency-rules) — notably that `Bun.*` appears only in `packages/runtime` |
