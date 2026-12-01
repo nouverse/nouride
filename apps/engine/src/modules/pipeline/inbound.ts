@@ -428,7 +428,7 @@ export class InboundRouter {
       // only that copy goes on at all (`admit`), so the rest need not wait.
       const own = this.ctx.voice.voiceGatewayId(decision.agent.config.id, envelope.gatewayId, envelope.chatId) === envelope.gatewayId;
       if (own || !envelope.idsPerConnection) {
-        await new Promise<void>((resolve) => setTimeout(resolve, FRONT_DESK_WAIT_MS));
+        await new Promise<void>((resolve) => setTimeout(resolve, this.ctx.deps.copiesWaitMs ?? FRONT_DESK_WAIT_MS));
         if (this.admission.routedElsewhere(envelope, decision.agent.config.id)) {
           const said = { chat_id: envelope.chatId, desk: decision.agent.config.id };
           if (own) log.info("the front desk stands back: another copy of the message was for someone", said);

@@ -127,6 +127,13 @@ interface Install {
   everyoneIn: boolean;
 }
 
+/**
+ * A wait for a message's other copies that suits a test (`PipelineDeps.copiesWaitMs`). A test hands every bot its copy
+ * in one go, so they are routed within a few milliseconds of each other: this is room for that in a loaded run, and a
+ * fifteenth of what a person's daemon waits for a slow connection's copy.
+ */
+export const COPIES_WAIT_IN_A_TEST_MS = 100;
+
 export async function pipelineBench(options: BenchOptions = {}): Promise<Bench> {
   const agentsDir = tempDir("agents");
   // The data folder inside a folder of the bench's own, as an install's is inside `.nouride`: the knowledge base is

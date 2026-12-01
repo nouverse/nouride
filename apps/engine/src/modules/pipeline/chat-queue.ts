@@ -22,7 +22,7 @@ import { strangerCommand } from "./open-door.ts";
 const log = createLogger("pipeline");
 
 export function chatQueue(parts: {
-  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns">;
+  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs">;
   hooks: HookRegistry;
   turnContext: Pick<TurnContext, "returned">;
   inbound: Pick<InboundRouter, "handle">;
@@ -38,6 +38,7 @@ export function chatQueue(parts: {
     config: deps.config,
     reply: (to: MessageEnvelope, text: string, fromAgent: string) => voice.reply(to, text, fromAgent),
     connected: (gatewayId: string) => deps.gateways.get(gatewayId)?.status === "connected",
+    ...(deps.copiesWaitMs === undefined ? {} : { waitMs: deps.copiesWaitMs }),
     /**
      * Written down like a turn in a room made in the dashboard, as a command an agent answers is (`inbound.ts`). Such
      * a room is read from its records, and this answer was in none: `/mention` typed there changed who answers and

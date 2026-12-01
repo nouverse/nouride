@@ -91,6 +91,12 @@ export const DROP_NOTICE_CAP = 1000;
 export interface PipelineDeps {
   config: GlobalConfig;
   /**
+   * How long one copy of a message waits for the others to say whom it was for, in place of the daemon's own waits
+   * (`FRONT_DESK_WAIT_MS` in `inbound.ts`, `DESK_FIRST_MS` in `room-mention.ts`). Given by a test, which hands every
+   * copy over in one go: at the real wait, sixty messages to a shared room were ninety seconds of one test file.
+   */
+  copiesWaitMs?: number;
+  /**
    * The machine as boot read it (`commons/machine.ts`): what an agent is told of it, and how many helpers it may have
    * in the background where no number is set. Given, never read here: a test names the machine it is about.
    */

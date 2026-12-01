@@ -138,7 +138,8 @@ export async function answerGroupCommand(
     connected: (gatewayId: string) => boolean;
     /** Its answer once it was said, for a chat that is read from its records (`chat-queue.ts`). */
     answered?: (envelope: MessageEnvelope, agentId: string, command: string, reply: string) => void;
-    wait?: (ms: number) => Promise<void>;
+    /** `DESK_FIRST_MS` unless given (`PipelineDeps.copiesWaitMs`). */
+    waitMs?: number;
   },
   envelope: MessageEnvelope,
 ): Promise<boolean> {
@@ -153,7 +154,7 @@ export async function answerGroupCommand(
   if (desk && !addressed) {
     const own = o.config.gateways.find((gateway) => gateway.enabled && gateway.platform === envelope.gateway && gateway.agent === desk.config.id);
     // Another bot's copy: the orchestrator's own goes first, so the claim is its.
-    if (own && own.id !== envelope.gatewayId && o.connected(own.id)) await (o.wait ?? pause)(DESK_FIRST_MS);
+    if (own && own.id !== envelope.gatewayId && o.connected(own.id)) await pause(o.waitMs ?? DESK_FIRST_MS);
   }
   const agent: LoadedAgent | undefined = addressed ?? desk ?? (owner ? o.registry.get(owner) : undefined) ?? o.registry.enabled()[0];
   if (!agent) return false;
