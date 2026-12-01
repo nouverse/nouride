@@ -43,6 +43,7 @@ describe("publishing a release", () => {
       `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
       "git tag v0.8.18 <merge>",
       "git push origin v0.8.18",
+      "(a submodule's own releases/v0.8.18, where its tip is the pin: git -C <submodule> push origin --delete releases/v0.8.18)",
     ]);
     // The Pro half that passed on the branch's files already (the suite asked for on a candidate) is not asked for twice.
     expect(plan({ ...READY, privateGreen: true })[1]).toBe("(the Pro half of the suite has passed on the files releases/v0.8.18 holds: not asked for again)");
@@ -97,7 +98,7 @@ describe("publishing a release", () => {
   });
 
   test("a quiet release moves the mains and is tagged [quiet]", () => {
-    expect(plan({ ...READY, mode: "quiet" }).slice(-2)).toEqual(['git tag -a v0.8.18 -m "[quiet]" <merge>', "git push origin v0.8.18"]);
+    expect(plan({ ...READY, mode: "quiet" }).slice(-3, -1)).toEqual(['git tag -a v0.8.18 -m "[quiet]" <merge>', "git push origin v0.8.18"]);
   });
 });
 
@@ -163,7 +164,7 @@ function stood(rules: [string, { ok?: boolean; out?: string } | { ok?: boolean; 
     say: (line) => void said.push(line),
   };
   /** The calls that change something, in order: what was asked of GitHub and pushed. Reads are left out. */
-  const acts = () => calls.filter((line) => !/^(gh (pr (list|checks|view)|run (list|view))|git rev-(parse|list))\b/.test(line));
+  const acts = () => calls.filter((line) => !/^(gh (pr (list|checks|view)|run (list|view))|git rev-(parse|list)|git -C \S+ ls-remote)\b/.test(line));
   return { io, calls, said, acts };
 }
 
@@ -354,6 +355,7 @@ describe("a release whose pull request is merged already, published from main", 
       `git -C internals/nougate push origin ${"c".repeat(40)}:refs/heads/main`,
       `git tag v0.8.18 ${MERGE}`,
       "git push origin v0.8.18",
+      "(a submodule's own releases/v0.8.18, where its tip is the pin: git -C <submodule> push origin --delete releases/v0.8.18)",
     ]);
     expect(plan({ ...ON_MAIN, suiteGreen: true })[0]).toBe("(the suite has passed on the files dddddddd holds: not asked for again)");
     expect(notices(ON_MAIN)).toEqual([]);
@@ -400,7 +402,7 @@ describe("a release whose pull request is merged already, published from main", 
     const past = { ...ON_MAIN, head: "e".repeat(40), pushedHead: "e".repeat(40) };
     expect(refusals(past)).toEqual([]);
     expect(notices(past)).toEqual(["main is past #41's merge commit dddddddd: the tag goes on main's commit eeeeeeee"]);
-    expect(plan(past).at(-2)).toBe(`git tag v0.8.18 ${"e".repeat(40)}`);
+    expect(plan(past).at(-3)).toBe(`git tag v0.8.18 ${"e".repeat(40)}`);
     const gh = stood(ON_ITS_WAY);
     expect(publish(past, gh.io)).toBe("e".repeat(40));
     expect(gh.calls.find((line) => line.startsWith("gh run list"))).toContain(`select(.headSha == "${"e".repeat(40)}")`);
@@ -497,5 +499,44 @@ describe("the same files are tested once", () => {
     expect(gh.calls.filter((line) => line.startsWith("gh run view")).every((line) => line.includes('select(.conclusion == "success")'))).toBe(true);
     // A list that cannot be read is no job passed, not a crash.
     expect(passedJobs(stood([["gh run list", { ok: false, out: "boom" }]]).io, [MERGE])).toEqual([]);
+  });
+});
+
+describe("a submodule's own branch of the release, once its main holds the pin", () => {
+  const PRO_BRANCH = "git -C internals/pro ls-remote origin refs/heads/releases/v0.8.18";
+  const listed = (commit: string) => ({ out: `${commit}\trefs/heads/releases/v0.8.18` });
+  const DELETE = "git -C internals/pro push origin --delete releases/v0.8.18";
+
+  test("is deleted after the tag where its tip is the pin, and a submodule with no such branch is asked nothing more", () => {
+    const gh = stood([[PRO_BRANCH, listed("b".repeat(40))], ...ON_ITS_WAY]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    expect(gh.acts().slice(-3)).toEqual([`git tag v0.8.18 ${MERGE}`, "git push origin v0.8.18", DELETE]);
+    // Nougate has no branch of the release: looked for, and nothing deleted there.
+    expect(gh.calls).toContain("git -C internals/nougate ls-remote origin refs/heads/releases/v0.8.18");
+    expect(gh.acts().some((line) => line.startsWith("git -C internals/nougate push origin --delete"))).toBe(false);
+  });
+
+  test("is left where its tip is another commit: something main does not hold may be on it", () => {
+    const gh = stood([[PRO_BRANCH, listed("f".repeat(40))], ...ON_ITS_WAY]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    expect(gh.acts()).not.toContain(DELETE);
+  });
+
+  test("a delete that fails is said and stops nothing: the release is tagged, and the tag's commit is still the answer", () => {
+    const gh = stood([[PRO_BRANCH, listed("b".repeat(40))], [DELETE, { ok: false }], ...ON_ITS_WAY]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    expect(gh.said.at(-1)).toBe("! internals/pro's releases/v0.8.18 could not be deleted: its main holds it, delete it by hand");
+  });
+
+  test("a release that stopped before its tag deletes nothing", () => {
+    const gh = stood([[PRO_BRANCH, listed("b".repeat(40))], ["git push origin v0.8.18", { ok: false }], ...ON_ITS_WAY]);
+    expect(publish(READY, gh.io)).toBeNull();
+    expect(gh.acts()).not.toContain(DELETE);
+  });
+
+  test("a release published from main deletes it too", () => {
+    const gh = stood([[PRO_BRANCH, listed("b".repeat(40))], ...ON_ITS_WAY]);
+    expect(publish({ ...ON_MAIN, suiteGreen: true }, gh.io)).toBe(MERGE);
+    expect(gh.acts().at(-1)).toBe(DELETE);
   });
 });

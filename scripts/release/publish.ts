@@ -122,6 +122,7 @@ export function plan(f: Pick<PublishFacts, "tag" | "mode" | "branch" | "pins"> &
       ...f.pins.map((pin) => `git -C ${pin.path} push origin ${pin.pin}:refs/heads/main`),
       tagLine(f, f.head),
       `git push origin ${f.tag}`,
+      LEFT_BRANCHES(f.tag),
     ];
   }
   return [
@@ -134,8 +135,12 @@ export function plan(f: Pick<PublishFacts, "tag" | "mode" | "branch" | "pins"> &
     ...f.pins.map((pin) => `git -C ${pin.path} push origin ${pin.pin}:refs/heads/main`),
     tagLine(f, "<merge>"),
     `git push origin ${f.tag}`,
+    LEFT_BRANCHES(f.tag),
   ];
 }
+
+/** The plan's line for the submodules' own branches of the release. */
+const LEFT_BRANCHES = (tag: string) => `(a submodule's own releases/${tag}, where its tip is the pin: git -C <submodule> push origin --delete releases/${tag})`;
 
 function tagLine(f: Pick<PublishFacts, "tag" | "mode">, at: string): string {
   return f.mode === "ordinary" ? `git tag ${f.tag} ${at}` : `git tag -a ${f.tag} -m "[${f.mode}]" ${at}`;
@@ -332,7 +337,23 @@ function tagOn(f: PublishFacts, io: PublishIo, step: (cmd: string, ...args: stri
   for (const pin of f.pins) if (!step("git", "-C", pin.path, "push", "origin", `${pin.pin}:refs/heads/main`).ok) return null;
   const tag = f.mode === "ordinary" ? ["tag", f.tag, commit] : ["tag", "-a", f.tag, "-m", `[${f.mode}]`, commit];
   if (!step("git", ...tag).ok || !step("git", "push", "origin", f.tag).ok) return null;
+  leftBranches(f, io);
   return commit;
+}
+
+/**
+ * A submodule's own branch of the release, pushed so CI could clone the pin before its `main` held it: deleted once
+ * `main` does, as this repository's branch is after its merge. Nine stood in the private repository, one a release,
+ * for want of this line. Only where the branch's tip is the pin, so nothing `main` lacks goes with it; after the tag,
+ * and never stopping the release: a branch that could not be deleted is said, and is one to delete by hand.
+ */
+function leftBranches(f: PublishFacts, io: PublishIo): void {
+  const branch = `releases/${f.tag}`;
+  for (const pin of f.pins) {
+    const tip = io.run("git", ["-C", pin.path, "ls-remote", "origin", `refs/heads/${branch}`]).out.trim().split(/\s+/)[0] ?? "";
+    if (tip !== pin.pin) continue;
+    if (!io.run("git", ["-C", pin.path, "push", "origin", "--delete", branch]).ok) io.say(`! ${pin.path}'s ${branch} could not be deleted: its main holds it, delete it by hand`);
+  }
 }
 
 /** Now, as GitHub writes a run's `createdAt`. A function so a test can read the order of the calls rather than a time. */
