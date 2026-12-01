@@ -83,7 +83,9 @@ export function McpExplore({
 
       <ul className={`grid grid-cols-1 gap-3 lg:grid-cols-2 ${results.isFetching ? "hidden" : ""}`}>
         {entries.map((card) => (
-          <li key={card.name} className="rounded-2xl border border-base-content/[0.08] bg-base-100/80 p-4 shadow-xs space-y-2">
+          // A column, its last row at the card's foot: across a row of the grid every card is as tall as its tallest,
+          // and each Add stands at the same height.
+          <li key={card.name} data-catalog-card className="flex flex-col gap-2 rounded-2xl border border-base-content/[0.08] bg-base-100/80 p-4 shadow-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-sm">{card.title ?? card.name}</p>
@@ -97,7 +99,11 @@ export function McpExplore({
               </span>
             </div>
             <p className="text-xs text-base-content/75 line-clamp-3">{card.description || "No description."}</p>
-            <div className="flex flex-wrap items-center gap-2 text-xs">
+            {/* The badges wrap in a column of their own, and Add stands beside it, never in it. In one wrapping row
+                with a spacer, the button wrapped without its spacer once the badges filled the line: alone at the
+                left of a second line on one card, beside a wrapped "site" on the next. */}
+            <div data-catalog-foot className="mt-auto flex items-end justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
               {card.pinned ? (
                 <span className="badge badge-primary badge-soft badge-sm font-mono gap-1" title="Picked by Nouverse">
                   <Star size={11} aria-hidden="true" /> pick
@@ -116,10 +122,10 @@ export function McpExplore({
                   <ExternalLink size={11} aria-hidden="true" /> site
                 </a>
               ) : null}
-              <span className="grow" />
+            </div>
               <button
                 type="button"
-                className="btn btn-primary btn-xs rounded-lg gap-1"
+                className="btn btn-primary btn-xs shrink-0 rounded-lg gap-1"
                 disabled={!admin || Boolean(card.unsupported) || (entry.isFetching && picked === card.name)}
                 title={card.unsupported ?? (admin ? "Open the form, filled in" : "Only an admin adds connectors")}
                 onClick={() => setPicked(card.name)}
