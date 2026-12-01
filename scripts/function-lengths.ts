@@ -30,7 +30,6 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/modules/memories/document-editor.tsx": { DocumentEditor: { lines: 185, why: COMPONENT("one knowledge document, read and edited") } },
   "apps/dashboard/src/modules/memories/graph/graph.page.tsx": { MemoryGraphPage: { lines: 190, why: COMPONENT("the memory graph page") } },
   "apps/dashboard/src/modules/memories/knowledge/collection-form.tsx": { CollectionForm: { lines: 162, why: COMPONENT("the form for a knowledge collection") } },
-  "apps/dashboard/src/modules/memories/settings.tab.tsx": { SettingsTab: { lines: 181, why: COMPONENT("memory's settings") } },
   "apps/dashboard/src/modules/memories/timeline.tab.tsx": { TimelineTab: { lines: 188, why: COMPONENT("memory's timeline, its list while it loads") } },
   "apps/dashboard/src/modules/people/index.page.tsx": { PersonForm: { lines: 178, why: COMPONENT("the form for one person") } },
   "apps/dashboard/src/modules/secrets/index.page.tsx": { SecretsPage: { lines: 168, why: COMPONENT("the secrets page, its search that stays, its list loading, empty, filled") } },

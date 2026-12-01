@@ -16,6 +16,7 @@ import { Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MemorySettings } from "@nouride/wire";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { SETTINGS_SECTIONS } from "./sections";
 import { Card, ErrorNote, Field } from "@/commons/components/ui/ui";
 import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
 import { SEMANTIC_SEARCH_ASK } from "@/commons/components/agents/page-asks";
@@ -93,7 +94,72 @@ function SemanticStatus({ editable }: { editable: boolean }) {
   );
 }
 
-export function SettingsTab({ editable, admin }: { editable: boolean; admin: boolean }) {
+/** The Semantic search card: the switch, the model that embeds, and how far the vectors have got. */
+function SemanticSearch({
+  semantic,
+  setSemantic,
+  embedders,
+  editable,
+  admin,
+}: {
+  semantic: <K extends keyof Semantic>(key: K) => Semantic[K];
+  setSemantic: <K extends keyof Semantic>(key: K, next: Semantic[K]) => void;
+  /** The providers that can embed; with none, the provider is typed. */
+  embedders: string[];
+  editable: boolean;
+  admin: boolean;
+}) {
+  return (
+    <div id={SETTINGS_SECTIONS.semantic} className="scroll-mt-28">
+    <Card title="Semantic search" actions={<AskAgentButton {...SEMANTIC_SEARCH_ASK} variant="soft" whole />}>
+      <div className="space-y-3">
+        <ToggleRow
+          label="Search by meaning"
+          hint="Optional. Finds memories by meaning, not just matching words. Needs an embedding model. It turns on once the model responds."
+          disabled={!editable}
+          checked={semantic("enabled")}
+          onChange={(next) => setSemantic("enabled", next)}
+        />
+        {semantic("enabled") ? (
+          <div className="ml-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Provider (one that embeds)" hint="OpenAI-compatible providers only. A provider that only chats may not offer this; the model is checked before it is switched on.">
+              {embedders.length > 0 ? (
+                <select className="select select-sm w-full rounded-xl" disabled={!editable} value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)}>
+                  <option value="">Choose a provider</option>
+                  {embedders.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input className="input input-sm w-full rounded-xl" disabled={!editable} placeholder="e.g. ollama" value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)} />
+              )}
+            </Field>
+            <Field label="Embedding model" hint="A model made for embeddings, not a chat model. Checked before it is switched on.">
+              <ModelField provider={semantic("provider")} kind="embedding" admin={admin} disabled={!editable} placeholder="e.g. bge-m3 or text-embedding-3-small" value={semantic("model")} onChange={(next) => setSemantic("model", next)} />
+            </Field>
+            <Field label="Dimensions" hint="Vector size, for models that can shorten theirs. Others keep their own.">
+              <input type="number" min={32} max={4096} className="input input-sm w-28 rounded-xl" disabled={!editable} value={semantic("dimensions")} onChange={(event) => setSemantic("dimensions", Number(event.target.value))} />
+            </Field>
+            <div className="sm:col-span-2">
+              <EmbeddingHelp hasEmbedder={embedders.length > 0} />
+            </div>
+          </div>
+        ) : null}
+        <SemanticStatus editable={editable} />
+      </div>
+    </Card>
+    </div>
+  );
+}
+
+/**
+ * `section`: the card a link led to, shown from its top once the tab is drawn. The page's own scroll goes to the top
+ * of a tab it opens, before this, so the card is where the page ends up. Under the row of tabs that stays at the top
+ * of the window, not behind it (`scroll-mt`).
+ */
+export function SettingsTab({ editable, admin, section }: { editable: boolean; admin: boolean; section?: string }) {
   const queryClient = useQueryClient();
   const saved = useSaved();
   const settings = useQuery({ queryKey: ["memory-settings"], queryFn: api.memorySettings });
@@ -118,6 +184,11 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
   });
 
   const current = settings.data;
+  // Once its cards are there: before the settings have come, the tab is empty and there is nothing to stand at.
+  const drawn = Boolean(current);
+  useEffect(() => {
+    if (drawn && section) document.getElementById(section)?.scrollIntoView({ block: "start" });
+  }, [drawn, section]);
   if (!current) return settings.error ? <ErrorNote error={settings.error} /> : null;
   const value = <K extends keyof Editable>(key: K): Editable[K] => (key in draft ? (draft[key] as Editable[K]) : current[key]);
   const set = <K extends keyof Editable>(key: K, next: Editable[K]) =>
@@ -142,6 +213,7 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
 
   return (
     <div className="space-y-4">
+      <div id={SETTINGS_SECTIONS.pass} className="scroll-mt-28">
       <Card title="Nightly pass" description="Once a night, each finished conversation becomes a summary with tags. What it learns about people is set on the People tab.">
         <div className="space-y-5">
           <div className="space-y-3">
@@ -226,47 +298,11 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
         </div>
       </Card>
 
+      </div>
+
       <WhatAgentsSee value={value} set={set} editable={editable} />
 
-      <Card title="Semantic search" actions={<AskAgentButton {...SEMANTIC_SEARCH_ASK} variant="soft" whole />}>
-        <div className="space-y-3">
-          <ToggleRow
-            label="Search by meaning"
-            hint="Optional. Finds memories by meaning, not just matching words. Needs an embedding model. It turns on once the model responds."
-            disabled={!editable}
-            checked={semantic("enabled")}
-            onChange={(next) => setSemantic("enabled", next)}
-          />
-          {semantic("enabled") ? (
-            <div className="ml-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Provider (one that embeds)" hint="OpenAI-compatible providers only. A provider that only chats may not offer this; the model is checked before it is switched on.">
-                {embedders.length > 0 ? (
-                  <select className="select select-sm w-full rounded-xl" disabled={!editable} value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)}>
-                    <option value="">Choose a provider</option>
-                    {embedders.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input className="input input-sm w-full rounded-xl" disabled={!editable} placeholder="e.g. ollama" value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)} />
-                )}
-              </Field>
-              <Field label="Embedding model" hint="A model made for embeddings, not a chat model. Checked before it is switched on.">
-                <ModelField provider={semantic("provider")} kind="embedding" admin={admin} disabled={!editable} placeholder="e.g. bge-m3 or text-embedding-3-small" value={semantic("model")} onChange={(next) => setSemantic("model", next)} />
-              </Field>
-              <Field label="Dimensions" hint="Vector size, for models that can shorten theirs. Others keep their own.">
-                <input type="number" min={32} max={4096} className="input input-sm w-28 rounded-xl" disabled={!editable} value={semantic("dimensions")} onChange={(event) => setSemantic("dimensions", Number(event.target.value))} />
-              </Field>
-              <div className="sm:col-span-2">
-                <EmbeddingHelp hasEmbedder={embedders.length > 0} />
-              </div>
-            </div>
-          ) : null}
-          <SemanticStatus editable={editable} />
-        </div>
-      </Card>
+      <SemanticSearch semantic={semantic} setSemantic={setSemantic} embedders={embedders} editable={editable} admin={admin} />
 
       {editable ? (
         <div className="flex items-center gap-2">
