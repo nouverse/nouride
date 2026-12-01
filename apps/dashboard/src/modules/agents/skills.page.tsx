@@ -25,6 +25,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { StickyTools } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { useSaved } from "@/commons/hooks/use-saved";
@@ -50,14 +51,106 @@ const SCOPE: Record<AgentSkill["scope"], { label: string; icon: typeof BookOpen;
   },
 };
 
+/** Which rows are listed: every one, what reaches the agent, what does not, and what reaches it missing a program. */
+export type SkillsShown = "all" | "live" | "off" | "setup";
+
+const SHOWN: { value: SkillsShown; label: string; title: string; none: string }[] = [
+  { value: "all", label: "All", title: "Every skill in the pool", none: "No skills yet." },
+  { value: "live", label: "Live", title: "What this agent reaches for", none: "No skill is live for this agent: each is switched off here, or for every agent." },
+  { value: "off", label: "Off", title: "Switched off here, or for every agent", none: "Nothing is off: this agent reaches for every skill in the pool." },
+  { value: "setup", label: "Needs setup", title: "Live, and missing a program on this server", none: "Nothing waits on a program: every live skill has what it needs on this server." },
+];
+
+/**
+ * What reaches the prompt is this agent's switch with the operator's global one over it: a skill off for every agent
+ * is off here whatever this agent's own switch says. One that is live and names a program this server lacks reaches
+ * the agent and cannot do its work until the program is there.
+ */
+export function skillIs(skill: AgentSkill, shown: SkillsShown): boolean {
+  const live = skill.enabled && !skill.offGlobally;
+  if (shown === "live") return live;
+  if (shown === "off") return !live;
+  if (shown === "setup") return live && skill.missing.length > 0;
+  return true;
+}
+
 /** What the filter reads on a row: its name, what it is for, where it comes from, and what it still needs. */
 export function agentSkillText(skill: AgentSkill): string[] {
   return [skill.name, skill.description, SCOPE[skill.scope].label, ...skill.missing];
 }
 
+/**
+ * One skill of the agent: what it is, where it comes from, what it still needs, and its switch. `locked` while nobody
+ * may move the switch: a reader's page, or a save on its way.
+ */
+function SkillRow({ skill, locked, onSwitch }: { skill: AgentSkill; locked: boolean; onSwitch: (on: boolean) => void }) {
+  const scope = SCOPE[skill.scope];
+  const Icon = scope.icon;
+  const live = skillIs(skill, "live");
+  return (
+    <li className={`flex items-start gap-3 py-3 ${live ? "" : "text-base-content/65"}`}>
+      <Icon size={16} className="mt-0.5 shrink-0 opacity-50" />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={`truncate text-sm font-medium ${live ? "" : "line-through"}`}>
+            {skill.name}
+          </span>
+          <span className="badge badge-ghost badge-sm shrink-0 font-mono" title={scope.hint}>
+            {scope.label}
+          </span>
+          {skill.offGlobally ? (
+            // The way to where it is turned on, not a note of where that is: the switch on this row is locked.
+            <Link
+              to="/skills"
+              className="badge badge-warning badge-outline badge-sm shrink-0 font-mono hover:bg-warning/10"
+              title="Turned off for every agent. Turn it back on in the Skills Workshop."
+            >
+              Off for every agent
+            </Link>
+          ) : null}
+          {skill.missing.length > 0 ? (
+            <span
+              className="badge badge-warning badge-sm shrink-0 gap-1 font-mono"
+              title={`Not installed on this server: ${skill.missing.join(", ")}`}
+            >
+              <TriangleAlert size={11} />
+              needs {skill.missing.join(", ")}
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-0.5 text-xs text-base-content/65">{skill.description || "No description."}</p>
+      </div>
+      {skill.toggleable ? (
+        // The label is what a finger presses: the switch alone is 20px tall.
+        <label className="flex shrink-0 cursor-pointer items-start max-sm:min-h-8">
+          {/* Off for every agent, it is off here whatever this agent's own switch says, and that switch moves
+              nothing: drawn off and locked. Drawn as the agent's own switch stood, a row struck through
+              carried a switch that was on. */}
+          <input
+            type="checkbox"
+            className="toggle toggle-sm toggle-primary mt-0.5 shrink-0"
+            checked={live}
+            disabled={locked || Boolean(skill.offGlobally)}
+            onChange={(event) => onSwitch(event.target.checked)}
+            aria-label={skill.offGlobally ? `${skill.name} is off for every agent` : `${skill.enabled ? "Switch off" : "Switch on"} ${skill.name}`}
+            title={skill.offGlobally ? "Off for every agent. Turn it back on in the Skills Workshop." : undefined}
+          />
+        </label>
+      ) : (
+        // Not a disabled switch: a control that cannot move invites clicking to find out
+        // why. The scope badge above already says where this one is changed.
+        <span className="mt-0.5 shrink-0 text-xs text-base-content/65" title={scope.hint}>
+          always on
+        </span>
+      )}
+    </li>
+  );
+}
+
 export default function AgentSkillsPage({ agentId }: { agentId: string }) {
   const me = useMe();
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState<SkillsShown>("all");
   const skills = useQuery({
     queryKey: ["agent-skills", agentId],
     queryFn: () => api.agentSkills(agentId),
@@ -77,15 +170,15 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
   });
 
   const list = skills.data?.skills ?? [];
-  const visible = useTextFilter(list, query, agentSkillText);
+  const matching = useTextFilter(list, query, agentSkillText);
+  const visible = matching.filter((skill) => skillIs(skill, shown));
 
   if (skills.isPending) {
     return <ListLoading />;
   }
   const editable = Boolean(skills.data?.editable) && canWrite(me.data ?? null);
-  // What reaches the prompt: this agent's switch, and the operator's global one over it.
-  const carried = (skill: AgentSkill) => skill.enabled && !skill.offGlobally;
-  const off = list.filter((skill) => !carried(skill)).length;
+  const count = (which: SkillsShown) => list.filter((skill) => skillIs(skill, which)).length;
+  const off = count("off");
 
   /**
    * The switch sends the one decision it changes, and the daemon merges it into the agent's file as it is
@@ -112,6 +205,13 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
       {/* In the agent's row of tabs, which stays at the top of the window: in the card's head it left with the first rows. */}
       {list.length > 0 ? (
         <StickyTools>
+          {/* By what a row is, beside the words: with forty skills, the ones off were found by reading every row for a line through it. */}
+          <SegmentedTabs
+            label="Which skills"
+            tabs={SHOWN.map((entry) => ({ value: entry.value, label: entry.label, title: entry.title, after: <Count n={count(entry.value)} highlight={entry.value === "setup" && count("setup") > 0} /> }))}
+            value={shown}
+            onChange={setShown}
+          />
           <SearchInput value={query} onChange={setQuery} placeholder="Filter skills" className="w-48" />
         </StickyTools>
       ) : null}
@@ -132,77 +232,23 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
             </Details>
           </div>
         ) : list.length > 0 && visible.length === 0 ? (
-          <p className="py-6 text-center text-sm text-base-content/65">Nothing matches “{query}”.</p>
+          <p className="py-6 text-center text-sm text-base-content/65">
+            {query.trim() ? `Nothing ${shown === "all" ? "" : `under ${SHOWN.find((entry) => entry.value === shown)!.label} `}matches “${query}”.` : SHOWN.find((entry) => entry.value === shown)!.none}
+          </p>
         ) : null}
 
         <ul className="divide-base-content/10 divide-y">
-          {visible.map((skill) => {
-            const scope = SCOPE[skill.scope];
-            const Icon = scope.icon;
-            return (
-              <li
-                // By name: one per name is what the daemon lists, as the prompt has it — the pool's copy over a built-in.
-                key={skill.name}
-                className={`flex items-start gap-3 py-3 ${carried(skill) ? "" : "text-base-content/65"}`}
-              >
-                <Icon size={16} className="mt-0.5 shrink-0 opacity-50" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`truncate text-sm font-medium ${carried(skill) ? "" : "line-through"}`}>
-                      {skill.name}
-                    </span>
-                    <span className="badge badge-ghost badge-sm shrink-0 font-mono" title={scope.hint}>
-                      {scope.label}
-                    </span>
-                    {skill.offGlobally ? (
-                      <span
-                        className="badge badge-warning badge-outline badge-sm shrink-0 font-mono"
-                        title="Turned off for every agent. Turn it back on in the Skills Workshop."
-                      >
-                        Off for every agent
-                      </span>
-                    ) : null}
-                    {skill.missing.length > 0 ? (
-                      <span
-                        className="badge badge-warning badge-sm shrink-0 gap-1 font-mono"
-                        title={`Not installed on this server: ${skill.missing.join(", ")}`}
-                      >
-                        <TriangleAlert size={11} />
-                        needs {skill.missing.join(", ")}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="mt-0.5 text-xs text-base-content/65">{skill.description || "No description."}</p>
-                </div>
-                {skill.toggleable ? (
-                  // The label is what a finger presses: the switch alone is 20px tall.
-                  <label className="flex shrink-0 cursor-pointer items-start max-sm:min-h-8">
-                    <input
-                      type="checkbox"
-                      className="toggle toggle-sm toggle-primary mt-0.5 shrink-0"
-                      checked={skill.enabled}
-                      disabled={!editable || save.isPending}
-                      onChange={(event) => toggle(skill.name, event.target.checked)}
-                      aria-label={`${skill.enabled ? "Switch off" : "Switch on"} ${skill.name}`}
-                    />
-                  </label>
-                ) : (
-                  // Not a disabled switch: a control that cannot move invites clicking to find out
-                  // why. The scope badge above already says where this one is changed.
-                  <span className="mt-0.5 shrink-0 text-xs text-base-content/65" title={scope.hint}>
-                    always on
-                  </span>
-                )}
-              </li>
-            );
-          })}
+          {visible.map((skill) => (
+            // By name: one per name is what the daemon lists, as the prompt has it — the pool's copy over a built-in.
+            <SkillRow key={skill.name} skill={skill} locked={!editable || save.isPending} onSwitch={(on) => toggle(skill.name, on)} />
+          ))}
         </ul>
       </ListCard>
 
       {/* Under the card, not in it: the count and the way out stay in view however far the list is scrolled. */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-base-content/65">
         <span>
-          {off > 0 ? `${off} of ${list.length} not carried by this agent. ` : null}
+          {off > 0 ? `${off} of ${list.length} off. ` : null}
           Curate the pool itself in the{" "}
           <Link to="/skills" className="link">
             Skills Workshop

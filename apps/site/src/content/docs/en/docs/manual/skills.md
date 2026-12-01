@@ -61,6 +61,12 @@ chat, at every approval level, `trusted` too, because a project's skills become 
 `skills.toml` says. That is a removal rather than a preference, and it exists mainly for the
 built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it.
 
+An agent's **Skills** tab shows both axes on one row. A skill off for every agent is drawn off there with its switch
+locked, and its **Off for every agent** badge leads to the Workshop, where it is turned back on. Above the list,
+**All**, **Live**, **Off** and **Needs setup** show the skills of that kind, each with its count: **Live** is what
+reaches the agent's prompt, **Off** is what is switched off here or for every agent, and **Needs setup** is a live
+skill that names a program this server does not have.
+
 ## Built in
 
 These ship with Nouride and update with it. A skill added to, removed from or edited in the built-in folder or the

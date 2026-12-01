@@ -65,6 +65,12 @@ sebuah project jadi instruksi yang diikuti agent itu.
 `skills.toml` mereka. Itu penghapusan, bukan preferensi, dan ada terutama untuk skill bawaan, yang gak
 bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya.
 
+Tab **Skills** milik agent menampilkan kedua sumbu itu di satu baris. Skill yang mati untuk semua agent digambar mati
+di sana dengan sakelar terkunci, dan badge **Off for every agent**-nya membawa ke Workshop, tempat skill itu
+dinyalakan lagi. Di atas daftarnya, **All**, **Live**, **Off** dan **Needs setup** menampilkan skill dari jenis itu,
+masing-masing dengan jumlahnya: **Live** adalah yang sampai ke prompt agent, **Off** adalah yang dimatikan di sini
+atau untuk semua agent, dan **Needs setup** adalah skill yang live tapi menyebut program yang belum ada di server ini.
+
 ## Bawaan
 
 Skill-skill ini ikut bersama Nouride dan diperbarui bersamanya. Skill yang ditambah, dihapus atau diubah di folder
