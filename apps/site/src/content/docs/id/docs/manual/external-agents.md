@@ -456,7 +456,8 @@ pertamanya, atau setelah update), nama diterima apa adanya dan balasannya bilang
 
 `/effort high` mengatur seberapa lama CLI berpikir di chat itu, mulai pesan berikutnya, di atas effort milik agent;
 sesinya diubah selagi berjalan, jadi CLI tetap memegang percakapannya. Hanya level yang ditawarkan CLI untuk model yang
-sedang dipakai yang diterima, dan `/effort` saja menyebut level sekarang dan pilihannya. `/effort default` kembali ke
+sedang dipakai yang diterima, dengan nama apa pun yang dipakai CLI itu: Codex menawarkan `ultra` untuk salah satu
+modelnya, dan `/effort ultra` memasangnya. `/effort` saja menyebut level sekarang dan pilihannya. `/effort default` kembali ke
 effort milik agent, atau ke bawaan CLI kalau agent tidak mengaturnya. Effort milik agent diatur di tab CLI-nya, untuk
 semua chat, atau dari chat dengan `/effort <level> lock` oleh admin.
 

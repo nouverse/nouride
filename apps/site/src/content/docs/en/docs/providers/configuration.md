@@ -229,6 +229,12 @@ tab in the dashboard, or ask the agent ("think at xhigh") and it sets its own wi
 first like any change to its config, unless the agent's approvals are `trusted`. **Default** follows
 `[llm.defaults] effort`.
 
+A coding CLI can name levels of its own besides those five: Codex offers `ultra` for one of its models. Such a level
+can be the agent's effort too. Once the CLI has listed it, it is one of the choices on the tab; in the file it is
+`[llm] effort = "ultra"`, one word, for an agent with an `[external]` table. It is set on the CLI and sent to no
+provider: what Nouride's own model does for that agent follows `[llm.defaults] effort`. `agent_configure` takes the
+five levels only.
+
 **The context window comes from the gateway when it says, else from the model id.** An endpoint whose
 `/models` listing states a model's window (Nougate's `context_window`, OpenRouter's `context_length`,
 vLLM's `max_model_len`) is believed, from its last listing: it is asked when the daemon starts and

@@ -434,7 +434,8 @@ is taken as written and the reply says it is not checked.
 
 `/effort high` sets how long the CLI thinks in that chat, from the next message, over the agent's own effort; the
 session is set to it as it runs, so the CLI keeps the conversation. Only a level the CLI offers for the model it is on
-is taken, and `/effort` alone says the level now and the ones offered. `/effort default` puts back the agent's effort,
+is taken, by whatever name the CLI gives it: Codex offers `ultra` for one of its models, and `/effort ultra` sets it.
+`/effort` alone says the level now and the ones offered. `/effort default` puts back the agent's effort,
 or the CLI's own where the agent sets none. The agent's own is set on its CLI tab, for every chat, or from a chat with
 `/effort <level> lock` by an admin.
 

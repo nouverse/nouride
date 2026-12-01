@@ -234,6 +234,12 @@ file: pilih di tab **CLI** agent di dashboard, atau minta agent-nya ("pakai xhig
 `agent_configure`, yang minta persetujuan kamu dulu seperti setiap perubahan config-nya, kecuali approval agent itu
 `trusted`. **Default** mengikuti `[llm.defaults] effort`.
 
+Coding CLI bisa punya level dengan namanya sendiri di luar lima itu: Codex menawarkan `ultra` untuk salah satu
+modelnya. Level seperti itu juga bisa jadi effort agent. Begitu CLI-nya mencantumkannya, level itu muncul di pilihan
+pada tab tersebut; di file ditulis `[llm] effort = "ultra"`, satu kata, untuk agent yang punya tabel `[external]`.
+Level itu dipasang di CLI dan tidak dikirim ke provider mana pun: yang dikerjakan model Nouride sendiri untuk agent
+itu mengikuti `[llm.defaults] effort`. `agent_configure` hanya menerima lima level tadi.
+
 **Jendela konteks diambil dari gateway kalau ia menyebutkannya, kalau tidak dari id model.** Endpoint
 yang daftar `/models`-nya menyebutkan jendela sebuah model (`context_window` milik Nougate,
 `context_length` milik OpenRouter, `max_model_len` milik vLLM) dipercaya, dari daftar terakhirnya:
