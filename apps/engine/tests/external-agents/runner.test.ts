@@ -599,6 +599,21 @@ describe("a turn of an external agent", () => {
     );
   });
 
+  test("its instructions say where what was said before is found, today's talk in other chats with it, where memory_search is lent", async () => {
+    // The search was lent and worked, and an agent on a coding CLI did not use it once in 822 turns: its file said how
+    // to write memory and nothing of reading it. A CLI's prompt never holds what other chats said today, so this is its way to it.
+    const search = { definitions: [{ name: "memory_search", description: "", parameters: {} }], get: () => undefined };
+    const { runner, req, folder } = setup();
+    await runner.run(req("one"));
+    expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).not.toContain("memory_search");
+    await runner.run(req("two", { toolset: search } as unknown as Partial<TurnRequest>));
+    const written = readFileSync(join(folder, "AGENTS.md"), "utf8");
+    expect(written).toContain("What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that).");
+    expect(written).toContain("`memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.");
+    // The line on its own memory is the write tool's, and is not said for the search alone.
+    expect(written).not.toContain("may keep a memory of its own");
+  });
+
   test("its instructions name the work tool where the turn holds it", async () => {
     // Its tools deferred, an agent answered by Claude Code did not find `work` and tried the `nouride` CLI instead.
     const work = { definitions: [{ name: "work", description: "", parameters: {} }], get: () => undefined };

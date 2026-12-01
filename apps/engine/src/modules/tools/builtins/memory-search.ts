@@ -24,11 +24,18 @@ function hitLine(hit: SearchHit, agentId: string): string {
   }
   const episode = hit.episode;
   const whose = episode.kind === "archive" ? "[archive] " : episode.agents.includes(agentId) ? "" : `[${episode.agents.join(", ")}'s conversation] `;
+  // Not filed yet: when, where and with whom, and the line it begins with, which is all of it that was read.
+  if (hit.unfiled) {
+    const where = hit.unfiled.group ? `the group ${hit.unfiled.group}` : "a direct chat";
+    return `- ${whose}${episode.day} ${hit.unfiled.time} · ${where} · with ${episode.participants.join(", ")} · begins: "${episode.preview ?? ""}" ⟨${episode.id}⟩`;
+  }
   const tags = episode.tags.length ? ` · ${episode.tags.map((tag) => `#${tag}`).join(" ")}` : "";
   const via = hit.via ? ` · continues ${hit.via}` : "";
   // The other pieces of a conversation split in parts, found too and folded into this line (`collapsePieces`).
   const parts = hit.parts?.length ? ` · one conversation with ${hit.parts.map((id) => `⟨${id}⟩`).join(", ")}` : "";
-  return `- ${whose}${episode.day} · with ${episode.participants.join(", ")}${tags} · ${episode.summary ?? "(not filed yet: memory_read it)"} ⟨${episode.id}⟩${via}${parts}`;
+  // Cut and not summarized yet: the line it begins with stands in for a summary, said as that.
+  const about = episode.summary ?? (episode.preview ? `begins: "${episode.preview}" (not summarized yet: memory_read it)` : "(not filed yet: memory_read it)");
+  return `- ${whose}${episode.day} · with ${episode.participants.join(", ")}${tags} · ${about} ⟨${episode.id}⟩${via}${parts}`;
 }
 
 /**
@@ -57,7 +64,7 @@ export function createMemorySearchTool(memory: MemoryToolsDeps): Tool {
       parameters: {
         type: "object",
         properties: {
-          query: { type: "string", description: "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back." },
+          query: { type: "string", description: "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back. Empty lists the last day's talk in other chats, then the newest conversations." },
           since: { type: "string", description: "Earliest date, YYYY-MM-DD." },
           until: { type: "string", description: "Latest date, YYYY-MM-DD." },
           people: { type: "array", items: { type: "string" }, description: "Only conversations with or about these people (their keys)." },
@@ -85,9 +92,13 @@ export function createMemorySearchTool(memory: MemoryToolsDeps): Tool {
         ...(typeof args.limit === "number" ? { limit: args.limit } : {}),
         ...(args.kind === "knowledge" ? { kind: "knowledge" as const } : {}),
       });
-      if (hits.length === 0) return { content: "Nothing found that this chat may see. Try other words, a wider date range, or no filter.", isError: false };
+      const listed = args.query.trim() === "";
+      if (hits.length === 0) {
+        return { content: listed ? "No talk in other chats since yesterday that this chat may see, and no conversation in that range." : "Nothing found that this chat may see. Try other words, a wider date range, or no filter.", isError: false };
+      }
       const facts = hits.filter((hit) => hit.kind === "fact").map((hit) => hitLine(hit, ctx.agentId));
-      const episodes = hits.filter((hit) => hit.kind === "episode").map((hit) => hitLine(hit, ctx.agentId));
+      const unfiled = hits.filter((hit) => hit.kind === "episode" && hit.unfiled).map((hit) => hitLine(hit, ctx.agentId));
+      const episodes = hits.filter((hit) => hit.kind === "episode" && !hit.unfiled).map((hit) => hitLine(hit, ctx.agentId));
       const documents = hits.filter((hit) => hit.kind === "section").map((hit) => hitLine(hit, ctx.agentId));
       // Found as the speaker's own, in a group: the whole result is this turn's, and the conversation keeps a line of it.
       const own = hits.some((hit) => hit.kind !== "episode" && hit.own);
@@ -97,7 +108,9 @@ export function createMemorySearchTool(memory: MemoryToolsDeps): Tool {
           ...(own ? [OWN_NOTE] : []),
           ...(facts.length ? ["", "Facts:", ...facts] : []),
           ...(documents.length ? ["", "Documents kept for reference, best match first. Answer from one with its document and section named:", ...documents] : []),
-          ...(episodes.length ? ["", "Conversations, best match first. A label says when one was another agent's or from the old archive:", ...episodes] : []),
+          // Before what is filed: it is newer than any of it. Only its first line was read to list it, and the line says so.
+          ...(unfiled.length ? ["", "Talk of the last day in other chats, not filed yet, newest first. Only where each begins is shown: `memory_read` one before you rely on it:", ...unfiled] : []),
+          ...(episodes.length ? ["", `Conversations, ${listed ? "newest" : "best match"} first. A label says when one was another agent's or from the old archive:`, ...episodes] : []),
         ].join("\n"),
         isError: false,
         metadata: { results: hits.length },

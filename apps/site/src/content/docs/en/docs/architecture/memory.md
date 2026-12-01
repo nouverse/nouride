@@ -69,6 +69,13 @@ yesterday at the furthest, finds them with `memory_search`, and opens them with 
 same rule a cut episode is read by; where recall is off, for the person or the install, they are not read.
 Asked in a direct chat what was decided in a group an hour ago, it no longer has to be asked there.
 
+The prompt names the newest four of them, by their first line. The search reaches every one (since
+0.8.55): by a word said there, in the language it was said, and asked with no words at all it lists them,
+newest first, each with its day and time, where it was, who took part and the line it begins with. Nothing
+is written for it and no model is asked: the talk is read from the turn log when the search is made, and
+filed that night as before. An agent on a coding CLI is never given that list in a prompt, since its session
+keeps every prompt it was given; it is told once, when its session opens, that the search is where to look.
+
 Episodes are built from the daemon's turn log and the room's message log, not from the conversation's
 context, so compaction and `/new` lose nothing. A group chat with several bots is one episode naming
 all of them. An episode needs at least one agent turn: people talking among themselves is not memory,

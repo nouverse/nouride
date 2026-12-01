@@ -71,6 +71,14 @@ dengan aturan yang sama seperti episode yang sudah dipotong; kalau recall dimati
 untuk seluruh install, percakapan itu tidak dibaca. Ditanya di chat pribadi soal apa yang diputuskan di grup sejam
 lalu, ia gak perlu lagi ditanya ulang di grup itu.
 
+Prompt menyebut empat yang terbaru, dengan baris pertamanya. Pencarian menjangkau semuanya (sejak 0.8.55):
+lewat kata yang diucapkan di sana, dalam bahasa aslinya, dan kalau ditanya tanpa kata sama sekali, ia
+mendaftar semuanya, terbaru dulu, masing-masing dengan hari dan jamnya, di mana, siapa yang ikut, dan
+baris pembukanya. Gak ada yang ditulis untuk itu dan gak ada model yang ditanya: obrolannya dibaca dari
+turn log saat pencarian dilakukan, dan tetap diarsipkan malam itu seperti biasa. Agent di coding CLI gak
+pernah diberi daftar itu di prompt, karena sesinya menyimpan setiap prompt yang pernah diterimanya; ia
+diberi tahu sekali, saat sesinya dibuka, bahwa pencarian adalah tempat mencarinya.
+
 Episode dibangun dari turn log daemon dan log pesan ruangannya, bukan dari konteks percakapan, jadi
 compaction dan `/new` gak menghilangkan apa pun. Group chat dengan beberapa bot adalah satu episode
 yang menyebut semuanya. Episode butuh setidaknya satu giliran agent: orang yang mengobrol di antara

@@ -27,6 +27,15 @@ const CLI_MEMORY =
   "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.";
 
 /**
+ * Where what was said before is found, said to a CLI in a line that never changes: a model's harness has it
+ * (`harness-memory.ts`) and a CLI had the line on writing alone. The tools were lent and worked, and the busiest agent
+ * on a coding CLI did not search once in 822 turns. What today's other chats said is not put in a CLI's prompt (its
+ * session keeps every prompt it was given, `situation.ts`), so the search is the one way it has to it.
+ */
+const CLI_RECALL =
+  "What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that). `memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
+
+/**
  * What runs the agent, and how that is updated, said to the agent its CLI runs. Asked "can you update Claude Code here",
  * one read the version of another copy of the CLI on its PATH, named that, and proposed the CLI's own updater, which
  * changes nothing an agent runs on. It cannot run the update itself (the update stops its own CLI), so it is told who
@@ -72,7 +81,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; links: boolean; admin: boolean; runs?: string; tiers?: string[] }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; links: boolean; admin: boolean; runs?: string; tiers?: string[] }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -89,6 +98,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.admin ? [ORCHESTRATORS_TOOL] : []),
     ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
+    ...(input.recall ? [CLI_RECALL] : []),
     ...(input.links ? [DASHBOARD_LINKS] : []),
     ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
@@ -169,9 +179,9 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; links?: boolean; admin?: boolean; delegate?: boolean; ask?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; links?: boolean; admin?: boolean; delegate?: boolean; ask?: boolean } = {},
 ): Promise<string> {
-  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, links: can.links === true, admin: can.admin === true };
+  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, links: can.links === true, admin: can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.admin) } : {}), ...(tiers ? { tiers } : {}) });
@@ -180,5 +190,5 @@ export async function writeInstruction(
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
   if (profile) await rewrite(agent, join(own, row.instructionFile), withoutBlock);
   const { identity, soul, agents } = agent.persona;
-  return sha256Text(instructionBlock({ ...input, missions: false, work: false, memory: false, links: false, admin: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
+  return sha256Text(instructionBlock({ ...input, missions: false, work: false, memory: false, recall: false, links: false, admin: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
 }

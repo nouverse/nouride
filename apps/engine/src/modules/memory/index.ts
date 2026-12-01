@@ -40,9 +40,9 @@ export type { FactReach } from "./own-fact.ts";
 import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall, withoutPublic } from "./public.ts";
 import { recallFor, type Recall } from "./recall.ts";
 import { cutActive, cutChat, runPass, type ActivitySource, type PassReport, type RunDeps } from "./run.ts";
-import { asWaiting, LIVE_ID, liveEpisodes, liveHits } from "./live.ts";
+import { asWaiting, LIVE_ID, LIVE_NAMED, liveEpisodes, liveHits } from "./live.ts";
 import { saveConversation, type SaveRequest } from "./saved.ts";
-import { LIMIT_DEFAULT as SEARCH_LIMIT, searchMemory, type SearchHit } from "./search.ts";
+import { LIMIT_DEFAULT as SEARCH_LIMIT, LIMIT_MAX as SEARCH_MOST, searchMemory, type SearchHit } from "./search.ts";
 import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type CatchUpReport, type Embedder, type Semantic } from "./semantic.ts";
 import { vaultAt } from "./vault.ts";
 import { idsOf } from "@/modules/people/match.ts";
@@ -266,7 +266,7 @@ export function createMemory(deps: MemoryDeps) {
       if (isPublic(speaker)) return publicRecall(knowledge.usable(who(speaker)).map((collection) => ({ name: collection.settings.name, description: collection.settings.description })));
       const semantic = semanticNow();
       // What other chats it may see said since they were last cut (`live.ts`), under recall's own switches.
-      const elsewhere = () => live(speaker).map((episode) => asWaiting(episode, speaker.agentId, timeZone()));
+      const elsewhere = () => live(speaker).slice(0, LIVE_NAMED).map((episode) => asWaiting(episode, speaker.agentId, timeZone()));
       const recall = recallFor({ index, people: config.people, audience: situate(speaker).audience, agentId: speaker.agentId, recent: config.memory.promptRecent, recall: config.memory.recall, privateInGroups: config.memory.privateInGroups, timeZone: timeZone(), now: now(), elsewhere, ...(semantic ? { vectors: rankingVectors(semantic) } : {}) });
       // The collections it may search here, by name: never their documents. Those that went with the one speaking are
       // said with what else is theirs, apart from what the group's prompt caches.
@@ -289,7 +289,10 @@ export function createMemory(deps: MemoryDeps) {
       // An open agent's search is of the collections alone, whatever else the index would have matched.
       if (kind === "knowledge" || isPublic(speaker)) return hits.filter((hit) => hit.kind === "section");
       // Ahead of the index's: what other chats said since their last cut, which the index does not hold yet.
-      return [...liveHits(live(speaker), asked), ...hits].slice(0, Math.max(hits.length, asked.limit ?? SEARCH_LIMIT));
+      const elsewhere = liveHits(live(speaker), asked, timeZone());
+      // Asked with no words it is a list, and a list is not cut at ten: every one, up to the most a search gives.
+      if (!asked.query.trim()) return [...elsewhere, ...hits].slice(0, Math.min(SEARCH_MOST, Math.max(1, Math.floor(asked.limit ?? SEARCH_MOST))));
+      return [...elsewhere, ...hits].slice(0, Math.max(hits.length, asked.limit ?? SEARCH_LIMIT));
     },
 
     /** A knowledge section, or (`#all`) its whole document, if this agent may search its collection here. */

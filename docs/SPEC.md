@@ -1863,7 +1863,7 @@ The same fact learned in several chats is a line for each — readable where eac
 
 It changes only when a pass, a cut or a `memory_write` does, and in a group when somebody new has spoken, so it is cached — a block of its own after the harness, so that what moves it costs only itself.
 
-**`memory_search`** reaches the rest — conversations, people's facts and shared facts — with optional `since`, `until`, `people` and `agents` filters and at most 30 results (10 by default):
+**`memory_search`** reaches the rest — conversations, people's facts and shared facts — with optional `since`, `until`, `people` and `agents` filters and at most 30 results (10 by default). Ahead of what is filed it puts the talk of the last day in other chats the speaker may see, read from the turn log and matched by the words as they were said (`memory/live.ts`): every such conversation, not only the four a prompt names (0.8.55). With an empty query it is a list, at no model call: those conversations newest first, each with when, where, with whom and its first line, then the newest filed ones, up to 30. A coding CLI's instruction file says so once a session (`external-agents/instruction.ts`), since its prompt is never given them.
 1. **Keywords**, through SQLite's own full-text engine (FTS5, TD-015), ranked by BM25: a word in a conversation's summary counts twice what it does in its transcript, and Indonesian words also match by their root.
 2. **Meaning**, when `[memory.semantic]` is on: cosine similarity over the same visible items, the newest fifty thousand conversations at the most (five thousand until 0.8.55; `tests/memory/search-bench.test.ts` measures it).
 3. The two orderings fused, then scored by relevance (0.5), importance (0.3) and recency (0.2).

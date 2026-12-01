@@ -30,7 +30,7 @@ import { SHARED } from "./vault.ts";
 import type { IndexedSection, KnowledgePort } from "./knowledge/knowledge.store.ts";
 
 export const LIMIT_DEFAULT = 10;
-const LIMIT_MAX = 30;
+export const LIMIT_MAX = 30;
 /**
  * Visible episodes considered by meaning, newest first: every one an install has, up to what the bench measures
  * (`search-bench.test.ts`, 50,000). Ids only: what each costs is a lookup and a cosine, so the bound is the arithmetic
@@ -92,6 +92,8 @@ export type SearchHit =
       via?: string;
       /** The other pieces of the same conversation that were found too, oldest first — one hit stands for them all. */
       parts?: string[];
+      /** Not filed yet (`live.ts`), read from another chat's turn log: when it began, on the install's clock, and its group. */
+      unfiled?: { time: string; group?: string };
     }
   /** `own`: found as the speaker's own in a group, which the group does not read: for that turn only. */
   | { kind: "fact"; fact: IndexedFact; score: number; own?: true }

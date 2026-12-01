@@ -8,9 +8,11 @@
  * the chats they took part in, and nothing in a group but that group's own, which its conversation already holds. Never
  * written: the cut still files it, under the id given here where nothing else took it.
  *
- * Only the last day's activity, and the newest few: a turn's prompt names them, and a look at every chat ever is not
- * a turn's to pay for. Each is named by its first line, under an id that holds while it grows, so the prompt's cached
- * memory block changes when a conversation begins or is cut, not with each message in it.
+ * Only the last day's activity: a look at every chat ever is not a turn's to pay for. A turn's prompt names the newest
+ * few (`LIVE_NAMED`), each by its first line, under an id that holds while it grows, so the prompt's cached memory
+ * block changes when a conversation begins or is cut, not with each message in it. A search and a read reach every
+ * one of them: on a box with eight to fifteen chats talking each day, four named left most of a day's talk where
+ * nothing could find it until the night's pass.
  */
 
 import { fileExistsSync } from "@nouride/runtime";
@@ -33,8 +35,8 @@ import type { Vault } from "./vault.ts";
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Where a live conversation's id begins: never an episode's, whose ids begin with their day. */
 export const LIVE_ID = "live-";
-/** At most this many conversations: the newest. */
-const LIVE_MAX = 4;
+/** At most this many are named in a turn's prompt: the newest. A search and a read are not held to it. */
+export const LIVE_NAMED = 4;
 const log = createLogger("memory.live");
 
 /** A chat key as part of an id: its letters and digits. */
@@ -79,7 +81,7 @@ export function liveEpisodes(
   }
   // By when each began, newest first, never by its latest line: the prompt's memory block is cached, and an order that
   // moved with every message in another chat would have thrown that cache away each time.
-  return found.sort((a, b) => Date.parse(b.started) - Date.parse(a.started)).slice(0, LIVE_MAX);
+  return found.sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
 }
 
 /** As the prompt's list of conversations not summarized yet names one (`Recall.waiting`): its first line, unread past it. */
@@ -90,21 +92,38 @@ export function asWaiting(episode: Episode, agentId: string, timeZone: string): 
 
 /**
  * Those a search's words are in, as its hits, within its dates, people and agents: words as said, since a conversation
- * not cut keeps its own language. Ahead of what memory holds, being newer than any of it.
+ * not cut keeps its own language. Ahead of what memory holds, being newer than any of it. Asked with no words at all,
+ * every one of them within those bounds: the list of what was said elsewhere since yesterday, newest first.
  */
-export function liveHits(episodes: readonly Episode[], query: { query: string; since?: string; until?: string; people?: readonly string[]; agents?: readonly string[] }): SearchHit[] {
+export function liveHits(
+  episodes: readonly Episode[],
+  query: { query: string; since?: string; until?: string; people?: readonly string[]; agents?: readonly string[] },
+  timeZone: string,
+): SearchHit[] {
   // Whole words of four letters or more, at least half of them said there: a short or common word ("the", "what")
   // matched nearly every conversation, and those were put ahead of what the index had found.
   const words = [...new Set(query.query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 4))];
-  if (words.length === 0) return [];
+  const listed = query.query.trim() === "";
+  if (words.length === 0 && !listed) return [];
   const said = (episode: Episode) => new Set(episode.transcript.toLowerCase().split(/[^\p{L}\p{N}]+/u));
+  // The day it was last spoken in, not only the day it began: talk begun last night and gone on with today is today's too.
+  const lastDay = (episode: Episode) => {
+    const ended = Date.parse(episode.ended);
+    return Number.isFinite(ended) ? localTime(ended, timeZone).day : episode.day;
+  };
   return episodes
-    .filter((episode) => (!query.since || episode.day >= query.since) && (!query.until || episode.day <= query.until))
+    .filter((episode) => (!query.since || lastDay(episode) >= query.since) && (!query.until || episode.day <= query.until))
     .filter((episode) => !query.people?.length || query.people.some((person) => episode.people.includes(person)))
     .filter((episode) => !query.agents?.length || query.agents.some((agent) => episode.agents.includes(agent)))
     .filter((episode) => {
+      // With no words, half of none is none: every one passes.
       const in_ = said(episode);
       return words.filter((word) => in_.has(word)).length >= Math.ceil(words.length / 2);
     })
-    .map((episode) => ({ kind: "episode" as const, episode: indexedEpisode(episode), score: 1 }));
+    .map((episode) => ({
+      kind: "episode" as const,
+      episode: indexedEpisode(episode),
+      score: 1,
+      unfiled: { time: localTime(Date.parse(episode.started), timeZone).time, ...(episode.group ? { group: episode.group } : {}) },
+    }));
 }

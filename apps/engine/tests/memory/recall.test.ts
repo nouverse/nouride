@@ -133,7 +133,10 @@ describe("memory_search", () => {
     h.clock.now = at(23, 20);
     await h.memory.cutAll();
     const result = await search().execute({ query: "homelab" }, toolCtx(GADING_DM));
-    expect(result.content).toContain("(not filed yet: memory_read it)");
+    // A search's own heading, not a list's.
+    expect(result.content).toContain("Conversations, best match first.");
+    // By the line it begins with, said as that: nothing of it was summarized yet.
+    expect(result.content).toContain('begins: "Server homelab mati lagi" (not summarized yet: memory_read it)');
   });
 });
 
