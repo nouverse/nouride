@@ -56,6 +56,20 @@ describe("a message with buttons", () => {
     expect(parts.map((call) => call.payload.reply_markup)).toEqual([undefined, KEYBOARD]);
   });
 
+  test("draws them eight to a row: a list's twenty numbers are three rows, an answer's two are one, as before", async () => {
+    const t = await started();
+    const numbers: MessageButton[] = Array.from({ length: 20 }, (_, index) => ({ label: String(index + 1), data: `draft:show:dft_${index + 1}` }));
+    await t.gateway.send({ gatewayId: "telegram:main", chatId: "42", text: "20 drafts", buttons: numbers });
+    const rows = (t.called("sendMessage")[0]!.payload.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard;
+    expect(rows.map((row) => row.length)).toEqual([8, 8, 4]);
+    // In the order given, none lost and none twice.
+    expect(rows.flat().map((button) => button.text)).toEqual(numbers.map((button) => button.label));
+    expect(rows[2]![3]).toEqual({ text: "20", callback_data: "draft:show:dft_20" });
+
+    await t.gateway.send({ gatewayId: "telegram:main", chatId: "43", text: "eight", buttons: numbers.slice(0, 8) });
+    expect((t.called("sendMessage")[1]!.payload.reply_markup as { inline_keyboard: unknown[][] }).inline_keyboard.map((row) => row.length)).toEqual([8]);
+  });
+
   test("keeps them when its formatting is refused and it is sent again plain", async () => {
     let refused = false;
     const t = await started((call) =>
