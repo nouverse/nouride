@@ -55,7 +55,7 @@ import { profileNames, type CliProfile } from "./profiles.ts";
 import { cliSessionKey, ExternalTurnRunner, type RunnerHost } from "./runner.ts";
 import { Instructed, type InstructedFile } from "./instructed.ts";
 import { promptTakes, type PromptTakes } from "./prompt.ts";
-import { scanCli, withStanding, type ScannedCli } from "./scan.ts";
+import { KeptScan, scanCli, withStanding, type ScannedCli } from "./scan.ts";
 import { CliUpdates } from "./cli-update.ts";
 import { CliJobs, type InstallShared } from "./cli-jobs.ts";
 import type { NewestVersions } from "./newest.ts";
@@ -202,7 +202,8 @@ export class ExternalAgents implements RunnerHost {
   readonly ownWords: OwnWords;
   /** Wakes an agent's chat for what its CLI said by itself: a turn there reads it. Set once the pipeline is up. */
   onOwnWords?: (chat: OwnChat) => void;
-  private scanned: { at: number; clis: Promise<ScannedCli[]> } | null = null;
+  /** The scan of what is installed, kept and read again behind the answer before (`scan.ts`). */
+  private readonly scanned: KeptScan;
   /** What each CLI runs on, as last read (`parts.ts`): `/status` names the CLI's own version from it. */
   private readonly parts = new KeptParts();
   /** Which account each agent is on, and the accounts at a limit: an agent moved to its next (`rotation.ts`). */
@@ -248,6 +249,7 @@ export class ExternalAgents implements RunnerHost {
     this.kept = deps.sessions.load();
     this.instructed = new Instructed(deps.instructions);
     this.models = new OfferedModels(deps.models);
+    this.scanned = new KeptScan({ rows: () => this.rows(), scan: deps.scan ?? ((row: CliRow) => scanCli(row)), standsMs: SCAN_MS, now: () => (deps.now ?? Date.now)() });
     this.checks = new SignInChecks({ probe: (agent, profile) => this.probe(agent, profile), standsMs: CHECK_STANDS_MS, now: () => (deps.now ?? Date.now)(), ...(deps.signInChecks ? { file: deps.signInChecks } : {}) });
     this.efforts = new OfferedModels(deps.efforts);
     this.signIns = new AccountSignIns({ dir: deps.signInsDir ?? (() => join(deps.workspaceDir(), ".cli-accounts")), ...(deps.run ? { run: deps.run } : {}) });
@@ -280,7 +282,7 @@ export class ExternalAgents implements RunnerHost {
       connection: (agent) => this.connection(agent),
       setUnavailable: (agentId, reason) => this.setUnavailable(agentId, reason),
       unavailable: (agentId) => this.unavailable(agentId),
-      forgetScan: () => void ((this.scanned = null), this.parts.clear()),
+      forgetScan: () => void (this.scanned.forget(), this.parts.clear()),
       newVersion: (cliId, agentId, opened) => renewLists(this, agentId, opened, deps.agentsOn?.(cliId) ?? []),
       ...(deps.versions ? { versions: deps.versions } : {}),
     });
@@ -689,14 +691,10 @@ export class ExternalAgents implements RunnerHost {
    * Every CLI this install knows, as this box has it: installed or not, which version, and where that version stands
    * against the ones this Nouride was tested with and the newest out (0.8.24). `check` asks the registry now, where it is
    * otherwise asked once a day (`newest.ts`); only about the CLIs installed here.
+   * A look takes what was last read, and it is read again behind that (`KeptScan`); `fresh` waits for the new read.
    */
   async scan(fresh = false, check = false): Promise<ScannedCli[]> {
-    const now = (this.deps.now ?? Date.now)();
-    if (fresh || !this.scanned || now - this.scanned.at > SCAN_MS) {
-      const scan = this.deps.scan ?? ((row: CliRow) => scanCli(row));
-      this.scanned = { at: now, clis: Promise.all(this.rows().map(scan)) };
-    }
-    const clis = await this.scanned.clis;
+    const clis = await this.scanned.read(fresh);
     this.parts.note(clis);
     return withStanding(clis, this.deps.newest, check, this.rows());
   }
@@ -1027,6 +1025,8 @@ export class ExternalAgents implements RunnerHost {
 
   /** The idle sweep, every minute. */
   start(): ReturnType<typeof setInterval> {
+    // What is installed, read as the daemon starts and not at the first look at a page that lists it.
+    void this.scan().catch((err: unknown) => log.warn("could not read which coding CLIs are installed", { error: String(err) }));
     return setInterval(contained(log, "could not stop the idle external agents' CLIs", () => this.stopIdle()), 60_000);
   }
 
