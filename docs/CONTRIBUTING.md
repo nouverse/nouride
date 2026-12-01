@@ -236,8 +236,9 @@ one job, `checks` on a pull request and `verify` when the suite is asked for, is
 passed, and is what a release reads. Each part is the suite as it always ran, on a quarter of the files, so a test
 meets nothing there it did not meet before. Where there is one machine, `bun run test:parts <parts>` runs that many
 parts side by side and prints each one's output whole (`scripts/test-parts.ts`): the build runner that tests the Pro
-code runs two, and a laptop with eight cores runs four in about five minutes. Take fewer parts than the machine has
-cores: with every core busy a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
+code, with four cores, runs three (twelve and a half minutes in two, under nine in three, measured), and a laptop
+with eight cores runs four in about five minutes. Take fewer parts than the machine has cores: with every core busy
+a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
 one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
 
 Each file runs in a global scope of its own (`bun test --isolate`, in `bun run test` and `bun run test:contracts`).
