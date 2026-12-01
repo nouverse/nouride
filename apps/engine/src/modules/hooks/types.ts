@@ -21,6 +21,7 @@ import type {
   ApprovalRequest,
   Gateway,
   LoadedAgent,
+  MessageButton,
   MessageEnvelope,
   SessionKey,
 } from "@nouride/shared";
@@ -39,11 +40,17 @@ export interface HookContext {
   chatId: string;
   senderId: string;
   args: string[];
+  /** Whether this chat's connection carries buttons: a reply that offers them says the commands only where it does not. */
+  buttons: boolean;
   deps: HookDeps;
 }
 
 export interface HookResult {
   reply?: string;
+  /** Buttons under the reply, sent where the connection carries them (`HookContext.buttons`). */
+  buttons?: MessageButton[];
+  /** Told where the reply went and under which ids, when it left with its buttons: for what rewrites it once answered. */
+  sent?: (gatewayId: string, chatId: string, ids: readonly string[]) => void;
   /** False lets the message fall through to the agent — used by `/help` on no match. */
   handled: boolean;
   /** With `handled` false: the agent's turn runs on these words in place of the message's (`/mission <goal>`). */
@@ -279,9 +286,15 @@ export interface HookDeps {
      * command needs this to say *why* a name did not resolve instead of claiming nothing is there.
      */
     pendingAllByName(name: string): SkillDraft[];
+    /** The newest draft under a name that waits no more: what `show` reads once nothing of that name waits. */
+    decidedByName(name: string): SkillDraft | null;
     approve(id: string, by: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
     deny(id: string, by: string): boolean;
+    /** A reply went out with a draft's buttons: rewritten once the draft is decided, wherever that was. */
+    posted(id: string, where: { gatewayId: string; chatId: string; messageId: string }): void;
   };
+  /** Whether a connection carries buttons (`Gateway.buttons`), for `HookContext.buttons`. Absent, none does. */
+  carriesButtons?: (gatewayId: string) => boolean;
 }
 
 export interface Hook {

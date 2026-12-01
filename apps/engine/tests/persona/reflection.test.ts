@@ -858,7 +858,8 @@ function harness(
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),
     ...(usage ? { usage } : {}),
     ...(spend ? { spend } : {}),
-    notifier: { toChat: async (_to: unknown, text: string) => void notices.push(text) } as never,
+    // A chat with no buttons: a notice that asks, or offers Show, says the commands there (`Notifier.ask`).
+    notifier: { toChat: async (_to: unknown, text: string) => void notices.push(text), ask: async (_to: unknown, text: (buttons: boolean) => string) => (notices.push(text(false)), { ids: [], buttons: false }) } as never,
     now,
   });
 

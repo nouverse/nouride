@@ -99,8 +99,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit and a written id, files as a set, buttons, presence, reconnect, a login's timeout with why",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 402,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room (by what each connection sees), the door, the claim, commands",
+    lines: 403,
+    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply with its buttons",
+  },
+  "apps/engine/src/modules/reflection/index.ts": {
+    lines: 403,
+    why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
     lines: 417,
@@ -127,8 +131,8 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "a CLI's turns against the fake CLI, every case on the one `setup` that starts it: accounts, limits by refusal or use, sign-in kept, presets and modes, efforts with a level of the CLI's own",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
-    lines: 3_849,
-    why: "the pipeline's first suite, from before it was split, its cases on the one `harness` it builds; new cases go beside their module, but a job wake-up's steps line sits with the wake-up cases here",
+    lines: 3_853,
+    why: "the pipeline's first suite, from before it was split, on the one `harness` it builds, whose stand-in notifier now answers an alert that asks; new cases go beside their module",
   },
   "apps/engine/tests/persona/reflection.test.ts": {
     lines: 2_079,

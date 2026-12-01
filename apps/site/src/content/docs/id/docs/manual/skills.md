@@ -292,8 +292,16 @@ nouride skills deny <id>         # dibuang, beserta transkripnya
 ```
 
 `approve` dan `deny` juga menerima nama skill-nya. Atau `/drafts` di chat, di mana `/drafts approve`
-tanpa apa-apa lagi menyetujui semua yang menunggu, atau Skills Workshop, yang tab-tab-nya adalah satu
-alur kerja:
+tanpa apa-apa lagi menyetujui semua yang menunggu.
+
+Di Telegram dan Discord, sebuah draft dijawab dengan menekan tombol. Pemberitahuan sebuah draft membawa **Approve**,
+**Deny** dan **Show**, begitu juga `/drafts` selagi satu draft menunggu. Kalau ada beberapa, `/drafts` memberi nomor
+dan membawa satu tombol nomor untuk tiap draft: tekan satu untuk membaca draft itu, dengan Approve dan Deny di
+bawahnya. Tekanan diterima dari siapa pun yang boleh mengetik perintahnya. Begitu sebuah draft diputuskan, di mana
+pun itu, pesan-pesannya di chat bilang begitu dan tombolnya hilang. Kalau chat-nya gak bisa membawa tombol (WhatsApp,
+chat di dashboard, `nouride chat`), pemberitahuannya menyebut perintahnya.
+
+Atau Skills Workshop, yang tab-tab-nya adalah satu alur kerja:
 
 | Tab | Menampilkan |
 |---|---|

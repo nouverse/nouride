@@ -11,9 +11,11 @@ import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import type { ChatMessage, LLMProvider, SkillLearningSection } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditEntry, AuditPort } from "@/commons/audit.store.ts";
+import type { Notifier } from "@/commons/notify.ts";
 import { migrate } from "@/db/index.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { CandidateStore, DraftStore, ReflectionEngine, ToolMemory } from "@/modules/reflection/index.ts";
+import type { DraftCards } from "@/modules/reflection/draft-cards.ts";
 import type { Tuning } from "@/modules/reflection/tuning.ts";
 import { fakeAgent } from "../helpers.ts";
 
@@ -59,6 +61,11 @@ export interface HarnessOptions {
   triageWaits?: () => Promise<void>;
   /** The agent's coding CLI answers what names no profile, as the daemon wires it (`ProviderRegistry.throughCli`). */
   throughCli?: boolean;
+  /** A chat is told of a draft through this (`[skills.learning] notify_chat` on), with its buttons where `cards` is given. */
+  notifier?: Notifier;
+  cards?: DraftCards;
+  /** The reload after an approved draft is written, in place of one that works. */
+  reloadAll?: () => Promise<void>;
 }
 
 export function learning(options: HarnessOptions = {}) {
@@ -87,7 +94,7 @@ export function learning(options: HarnessOptions = {}) {
   const throughCli = { calls: 0 };
   const base = fakeAgent();
   const agent = fakeAgent({ config: { ...base.config, llm: { ...base.config.llm, ...(options.smallModel ? { smallModel: options.smallModel } : {}) } } });
-  const config: SkillLearningSection = { mode: options.mode ?? "ask", model: options.model ?? "", notifyChat: false };
+  const config: SkillLearningSection = { mode: options.mode ?? "ask", model: options.model ?? "", notifyChat: options.notifier !== undefined };
   const engine = new ReflectionEngine({
     config,
     // No wait between two looks, and no failures needed: these tests look when they say so.
@@ -98,7 +105,7 @@ export function learning(options: HarnessOptions = {}) {
     conversation: (sessionId) => (options.conversations?.[sessionId] ? { gatewayId: "telegram:nouva", chatId: "123", messages: options.conversations[sessionId] } : null),
     conversationKept: (sessionId) => (options.conversations?.[sessionId]?.length ?? 0) > 0,
     skillChanged: (path) => void changed.push(path),
-    registry: { get: (id: string) => (id === agent.config.id ? agent : undefined), reloadAll: async () => {} } as unknown as AgentRegistry,
+    registry: { get: (id: string) => (id === agent.config.id ? agent : undefined), reloadAll: options.reloadAll ?? (async () => {}) } as unknown as AgentRegistry,
     providers: {
       get: (name: string) => {
         if (!name) throw new Error('provider profile "" is not defined (known: test)');
@@ -108,6 +115,8 @@ export function learning(options: HarnessOptions = {}) {
     } as unknown as ProviderRegistry,
     agentsDir,
     audit: { record: (entry: AuditEntry) => void audited.push(entry) } as unknown as AuditPort,
+    ...(options.notifier ? { notifier: options.notifier } : {}),
+    ...(options.cards ? { cards: options.cards } : {}),
     now: () => clock,
   });
   return {

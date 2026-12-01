@@ -276,7 +276,15 @@ nouride skills deny <id>         # discarded, transcript and all
 ```
 
 `approve` and `deny` also take the skill's name. Or `/drafts` in a chat, where `/drafts approve` on its
-own approves everything waiting, or the Skills Workshop, whose tabs are one workflow:
+own approves everything waiting.
+
+On Telegram and Discord a draft is answered with a press. The notice of a draft carries **Approve**, **Deny** and
+**Show**, and so does `/drafts` while one draft waits. With several waiting, `/drafts` numbers them and carries a
+number for each: press one to read that draft, with Approve and Deny under it. A press is taken from whoever could
+type the command. Once a draft is decided, wherever that was, its messages in the chat say so and their buttons go.
+Where a chat carries no buttons (WhatsApp, the dashboard's chat, `nouride chat`), the notice names the commands.
+
+Or the Skills Workshop, whose tabs are one workflow:
 
 | Tab | Shows |
 |---|---|

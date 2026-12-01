@@ -48,6 +48,13 @@ Pemisahan itu disengaja. Home adalah tempat melirik, dan menyetujui orang asing 
 dibatalkan dengan memalingkan muka, jadi keputusannya diambil di halaman yang menampilkan
 permintaannya secara utuh, bukan cuma jumlahnya.
 
+**Chat alerts kamu juga ditanya**, kalau `[alerts]` menyebut satu: "Ann wants to talk to telegram:nouva", dengan
+tombol **Let in** dan **Ignore** di bawahnya di Telegram dan Discord. Let in menyetujui permintaannya seperti
+`nouride access approve <kode>`, dan orangnya diberi tahu. Siapa mereka di People tetap diatur di halaman Access.
+Ignore sama dengan Deny, di bawah. Tekanan hanya diterima dari admin, dan tekanan setelah permintaannya dijawab di
+tempat lain bilang apa yang terjadi padanya. Kalau chat-nya gak bisa membawa tombol, pesannya menyebut perintah dan
+halamannya.
+
 **Access** adalah tempat menjawabnya, untuk semua agent sekaligus: satu orang bisa minta masuk ke dua
 bot, dan "siapa yang kita blok?" gak ada hubungannya dengan agent tertentu. Lima tab, mengikuti
 perjalanan sebuah permintaan:

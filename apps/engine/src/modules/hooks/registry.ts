@@ -87,6 +87,7 @@ export class HookRegistry {
       chatId: envelope.chatId,
       senderId: envelope.senderId,
       args,
+      buttons: this.deps.carriesButtons?.(envelope.gatewayId) === true,
       deps: this.deps,
     });
   }

@@ -45,6 +45,7 @@ import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { Notifier } from "@/commons/notify.ts";
+import type { PairAsks } from "@/modules/access/pair-asks.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import type { Machine } from "@/commons/machine.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
@@ -168,6 +169,8 @@ export interface PipelineDeps {
   toolGrants?: ToolGrantsPort;
   /** The daemon's own voice — approval notices and alerts. Absent in tests. */
   notifier?: Notifier;
+  /** Told each request to be let in that the operator was asked about, for its buttons (`access/pair-asks.ts`). */
+  pairAsks?: Pick<PairAsks, "asking">;
   /** Told each spend check, it says a day's step toward the cap once (`llm/spend-alerts.ts`). Absent in tests. */
   spendAlerts?: Pick<SpendAlerts, "check">;
   /** Inbound attachment storage. Absent means attachments are reported as unavailable, not ignored. */

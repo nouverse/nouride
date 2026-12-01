@@ -45,6 +45,12 @@ permanent zero is a thing you learn to stop seeing.
 That split is deliberate. Home is a glance, and approving a stranger is not undone by looking
 away, so the decision is made on a page that shows the whole request rather than a count of them.
 
+**Your alerts chat is asked too**, where `[alerts]` names one: "Ann wants to talk to telegram:nouva", with **Let in**
+and **Ignore** under it on Telegram and Discord. Let in approves the request as `nouride access approve <code>` does,
+and the person is told. Who they are under People is still set on the Access page. Ignore is Deny, below. A press is
+taken from an admin and from nobody else, and a press after the request was answered somewhere else says what became
+of it. Where the chat carries no buttons, the message names the command and the page.
+
 **Access** is where you answer it, for every agent at once: one person can ask two bots, and "who did
 we block?" has no agent in it. Five tabs, the shape of a request's life:
 

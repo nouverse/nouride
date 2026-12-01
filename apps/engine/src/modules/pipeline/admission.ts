@@ -14,6 +14,7 @@ import { createLogger, isOpenAgent, type LoadedAgent, type MessageEnvelope } fro
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
 import { pairMessage } from "@/modules/access/access.store.ts";
+import { pairAlert, pairButtons } from "@/modules/access/pair-asks.ts";
 import type { AgentMentionPolicy } from "@/modules/router/agent-mentions.ts";
 import { mentionedAgents } from "@/modules/router/index.ts";
 import {
@@ -237,12 +238,12 @@ export class Admission {
         { gatewayId: envelope.gatewayId, chatId: envelope.chatId, ...(envelope.chatType === "dm" ? {} : { replyTo: quotedId(envelope) }) },
         pairMessage(decision.code),
       );
-      // The operator is told too, so approving does not require watching the agent's chats.
-      void this.deps.notifier?.alert(
-        `pair_request:${envelope.gatewayId}:${envelope.senderId}`,
-        `${envelope.senderName ?? envelope.senderId} wants to talk to ${envelope.gatewayId}. ` +
-          `Approve on the dashboard's Access page or with \`nouride access approve ${decision.code}\`, or ignore them.`,
-      );
+      // The operator is told too, so approving does not require watching the agent's chats: with Let in and Ignore
+      // under it where their chat carries buttons, and the terminal's command where it does not.
+      const who = envelope.senderName ?? envelope.senderId;
+      const { code } = decision;
+      this.deps.pairAsks?.asking(code, { gatewayId: envelope.gatewayId, senderId: envelope.senderId, name: who });
+      void this.deps.notifier?.alertAsk(`pair_request:${envelope.gatewayId}:${envelope.senderId}`, (buttons) => pairAlert(who, envelope.gatewayId, code, buttons), pairButtons(code));
       return false;
     }
 
@@ -406,6 +407,16 @@ export class Admission {
     const { gatewayId, senderId, chatId } = envelope;
     const staticAllowlist = this.deps.config.security.access.allowlist;
     return this.deps.access.check({ gatewayId, senderId, chatId, mode: "allowlist", staticAllowlist, ...(envelope.senderAlso ? { alsoKnownAs: envelope.senderAlso } : {}) }).action === "allow";
+  }
+
+  /**
+   * Whether a command typed by this person would be taken, asked without a message of theirs: a press on a button,
+   * which anybody in a room can make under a bot's message. Somebody known by name. The only others a door lets in
+   * are an open agent's strangers, who have three commands and no more (`open-door.ts`). Asks the door nothing that
+   * changes it: no pairing code is made for a press.
+   */
+  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
+    return this.admitsByName(who as MessageEnvelope);
   }
 
   /**

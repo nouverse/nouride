@@ -12,8 +12,9 @@
  */
 
 import { plural, approvedSentence, draftVerb } from "@nouride/shared";
+import { draftButtons, draftInFull, listButtons } from "@/modules/reflection/draft-cards.ts";
 import type { SkillDraft } from "@/modules/reflection/types.ts";
-import type { Hook } from "../types.ts";
+import type { Hook, HookContext, HookResult } from "../types.ts";
 import { titled, uses } from "../format.ts";
 
 export const draftHooks: Hook[] = [
@@ -29,14 +30,14 @@ export const draftHooks: Hook[] = [
       const [verb, ...rest] = ctx.args;
       const reference = rest.join(" ").trim();
 
-      if (!verb) return { handled: true, reply: renderList(drafts.pending()) };
-
-      if (/^(list|ls)$/i.test(verb)) return { handled: true, reply: renderList(drafts.pending()) };
+      if (!verb || /^(list|ls)$/i.test(verb)) return listed(ctx, drafts.pending());
 
       if (/^(show|read|view)$/i.test(verb)) {
-        const draft = drafts.resolve(reference);
+        // One that waits, else the newest decided under that name: a skill kept without asking is told to its chat
+        // with this command, and by name it found pending drafts only ("No draft called … is waiting").
+        const draft = drafts.resolve(reference) ?? (reference && drafts.pendingAllByName(reference).length === 0 ? drafts.decidedByName(reference) : null);
         if (!draft) return { handled: true, reply: notFound(reference, drafts) };
-        return { handled: true, reply: renderDraft(draft) };
+        return shown(ctx, draft);
       }
 
       if (/^(approve|ok|yes|simpan|save)$/i.test(verb)) {
@@ -145,62 +146,63 @@ function notFound(reference: string, drafts: { pendingAllByName(name: string): S
  *
  * Says out loud that nothing expires, because that is the property people do not expect from a
  * pending list and the one that decides whether they feel they have to act tonight.
+ *
+ * Where the connection carries buttons, they are how it is answered: one draft waiting has its own three under the
+ * list, and several are numbered, with a number to press for each, which shows that draft with Approve and Deny under
+ * it. The commands are said where no button goes, and the one a button does not do (`/drafts approve`, all of them).
  */
-function renderList(pending: SkillDraft[]): string {
+function listed(ctx: HookContext, pending: SkillDraft[]): HookResult {
   if (pending.length === 0) {
-    return "No skill drafts are waiting. I raise one when a turn takes real working out.";
+    return { handled: true, reply: "No skill drafts are waiting. I raise one when a turn takes real working out." };
   }
-
-  const rows = pending.map((draft) => {
+  const buttons = ctx.buttons ? listButtons(pending) : [];
+  // Numbered where the numbers are pressed. A draft past the buttons a message carries is reached by its name.
+  const numbered = buttons.length > 0 && pending.length > 1;
+  const rows = pending.map((draft, index) => {
     const age = describeAge(Date.now() - draft.createdAt);
     // What approving moves, first: `/drafts approve` takes the whole queue, and an archive must not read as a new skill.
     const verb = draftVerb(draft);
-    return `• ${verb ? `${verb} ` : ""}**${draft.name}**\n${draft.description}\n_${draft.agentId}, ${age}_`;
+    return `${numbered && index < buttons.length ? `${index + 1}.` : "•"} ${verb ? `${verb} ` : ""}**${draft.name}**\n${draft.description}\n_${draft.agentId}, ${age}_`;
   });
+  // `approve` on its own is offered here and not on a single-draft view: it only means anything
+  // when there is a queue, and this is the only screen that shows one.
+  const all = pending.length > 1 ? [["/drafts approve", `add all ${pending.length}`] as const] : [];
+  const how =
+    buttons.length === 0
+      ? [uses([["/drafts show <name>", "read one"], ["/drafts approve <name>", "add it to the skills"], ["/drafts deny <name>", "drop it"], ...all])]
+      : numbered
+        ? ["Press a number to read that draft, with Approve and Deny under it.", uses([...(pending.length > buttons.length ? [["/drafts show <name>", "read one past the numbers"] as const] : []), ...all])]
+        : [];
 
-  return [
+  const reply = [
     titled(`Skill ${plural(pending.length, "draft")} waiting on you`, pending.length),
     "",
     ...rows.flatMap((row, index) => (index === 0 ? [row] : ["", row])),
     "",
-    uses([
-      ["/drafts show <name>", "read one"],
-      ["/drafts approve <name>", "add it to the skills"],
-      ["/drafts deny <name>", "drop it"],
-      // `approve` on its own is offered here and not on a single-draft view: it only means anything
-      // when there is a queue, and this is the only screen that shows one.
-      ...(pending.length > 1 ? [["/drafts approve", `add all ${pending.length}`] as const] : []),
-    ]),
-    "",
+    ...how.flatMap((line) => [line, ""]),
     "Nothing expires. They wait until you decide.",
   ].join("\n");
+  // One draft's buttons are that draft's to settle; a list's numbers are not, they show and decide nothing.
+  const only = pending.length === 1 ? pending[0]! : null;
+  return { handled: true, reply, ...(buttons.length > 0 ? { buttons } : {}), ...(only && buttons.length > 0 ? { sent: postedFor(ctx, only) } : {}) };
 }
 
-function renderDraft(draft: {
-  name: string;
-  description: string;
-  requires: string;
-  body: string;
-  agentId: string;
-  triggerReason: string;
-}): string {
-  return [
-    `**${draft.name}**`,
-    draft.description,
-    ...(draft.requires ? [`Needs: ${draft.requires}`] : []),
-    `Drafted by ${draft.agentId}: ${draft.triggerReason}`,
-    "",
-    "---",
-    "",
-    draft.body,
-    "",
-    "---",
-    "",
-    uses([
-      [`/drafts approve ${draft.name}`, "add it to the skills"],
-      [`/drafts deny ${draft.name}`, "drop it"],
-    ]),
-  ].join("\n");
+/** One draft in full: with Approve and Deny under it while it waits, and the commands where no button goes. */
+function shown(ctx: HookContext, draft: SkillDraft): HookResult {
+  if (draft.status !== "pending") return { handled: true, reply: [draftInFull(draft), "", "---", "", `Already ${draft.status}.`].join("\n") };
+  if (ctx.buttons) return { handled: true, reply: draftInFull(draft), buttons: draftButtons(draft, false), sent: postedFor(ctx, draft) };
+  return {
+    handled: true,
+    reply: [draftInFull(draft), "", "---", "", uses([[`/drafts approve ${draft.name}`, "add it to the skills"], [`/drafts deny ${draft.name}`, "drop it"]])].join("\n"),
+  };
+}
+
+/** The reply left with a draft's buttons: kept, so it is rewritten with the draft's other messages once decided. */
+function postedFor(ctx: HookContext, draft: SkillDraft): NonNullable<HookResult["sent"]> {
+  return (gatewayId, chatId, ids) => {
+    const messageId = ids.at(-1);
+    if (messageId) ctx.deps.drafts?.posted(draft.id, { gatewayId, chatId, messageId });
+  };
 }
 
 function describeAge(ms: number): string {

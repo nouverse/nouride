@@ -85,6 +85,7 @@ export function slashCommands(parts: {
     listHooks: () => hooks.list(),
     ...(deps.usage ? { sessionUsage: (sessionId: string, since: number, onlyCli?: boolean) => deps.usage!.forSession(sessionId, since, onlyCli) } : {}),
     ...(deps.reflection ? { drafts: deps.reflection } : {}),
+    carriesButtons: (gatewayId) => deps.gateways.get(gatewayId)?.buttons === true,
     ...(deps.roomMention
       ? {
           groupMention: groupMentionHookPort({

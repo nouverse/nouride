@@ -22,7 +22,8 @@ describe("a skill's reason, cut at a word", () => {
   test("the chat's announcement carries that reason, then the commands", async () => {
     const why = parseTriage(JSON.stringify({ decision: "update", target: "sort-orders", why: LONG }))?.why ?? "";
     const sent: string[] = [];
-    const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true) } as unknown as Notifier;
+    // On a connection with no buttons, where the notice says the command: `ask` is told so.
+    const notifier = { ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) } as unknown as Notifier;
     const draft = { name: "sort-orders", gatewayId: "telegram:bot", chatId: "1", triggerReason: why, carries: [] } as unknown as SkillDraft;
     await announceAccepted({ notifyChat: true, notifier }, draft);
     const lines = sent[0]?.split("\n") ?? [];

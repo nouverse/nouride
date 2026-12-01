@@ -716,7 +716,9 @@ export class InboundRouter {
       const result = (stranger ? strangerCommand(command.command, envelope.chatType !== "dm") : null) ?? (await this.hooks.run(command.command, command.args, agent, envelope));
       if (!result.handled && result.prompt) asked = result.prompt;
       if (result.reply) {
-        await this.ctx.voice.reply(envelope, result.reply);
+        // With its buttons where the connection carries them, and whoever settles them told where the reply went.
+        const sent = result.sent;
+        await this.ctx.voice.reply(envelope, result.reply, undefined, result.buttons?.length ? { buttons: result.buttons, ...(sent ? { onSent: (gatewayId: string, ids: readonly string[]) => sent(gatewayId, envelope.chatId, ids) } : {}) } : undefined);
         /**
          * Written down like a turn, because from the conversation's side it is one.
          *

@@ -174,20 +174,35 @@ export class Notifier {
    * is the record of what happened and the chat is only a convenience.
    */
   async alert(key: string, text: string): Promise<boolean> {
+    const owner = this.due(key, text);
+    return owner ? await this.toChat(owner, `⚠️ ${text}`) : false;
+  }
+
+  /**
+   * An alert that asks the operator something: as `alert`, held back the same way, with `buttons` under it where
+   * their chat's connection carries them. `text` is told whether they go, so it says how to answer without them.
+   */
+  async alertAsk(key: string, text: (buttons: boolean) => string, buttons: MessageButton[]): Promise<boolean> {
+    const owner = this.due(key, text(false));
+    return owner ? (await this.ask(owner, (carried) => `⚠️ ${text(carried)}`, buttons)) !== null : false;
+  }
+
+  /** Where an alert of this kind goes now, or nothing while its kind is cooling down or no chat is named for alerts. */
+  private due(key: string, text: string): OwnerTarget | undefined {
     const previous = this.lastAlertAt.get(key);
     const since = previous === undefined ? Number.POSITIVE_INFINITY : this.now - previous;
     const cooling = since < this.cooldownMs;
     log.warn("alert", { key, text, ...(cooling ? { held_back_for_ms: this.cooldownMs - since } : {}) });
-    if (cooling) return false;
+    if (cooling) return undefined;
 
     const owner = this.options.owner;
-    if (!owner) return false;
+    if (!owner) return undefined;
 
     // Recorded before the send, not after: a slow or failing send must not let a burst through
     // while the first attempt is still in flight.
     this.lastAlertAt.set(key, this.now);
     this.saveCooldowns();
-    return await this.toChat(owner, `⚠️ ${text}`);
+    return owner;
   }
 
   /** What is still cooling down, written down for the next process; what is not is forgotten here too. */
