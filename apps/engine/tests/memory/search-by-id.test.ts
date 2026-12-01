@@ -116,3 +116,15 @@ test("a keyword hit older than the newest few thousand is still ranked by meanin
   // The two the words found and the fifteen meaning put first, one of them the same.
   expect(hydrated).toBe(16);
 });
+
+test("a conversation older than the newest five thousand is found by meaning alone, with no word of it asked", async () => {
+  db.transaction(() => {
+    // The oldest is exactly what was asked, in words the question does not use; 5,001 newer ones are about something
+    // else. Meaning looked at the newest 5,000 only, and a box that had filed more found this one by its words or not at all.
+    episode(0, HERE, "Rencana ke Bali bulan depan", [127, 0, 0, 0]);
+    for (let i = 1; i < 5_002; i += 1) episode(i, HERE, `Percakapan ${i}`, [0, 127, 0, 0]);
+  });
+
+  const hits = await searchMemory(deps(), { audience: AUDIENCE, query: "holiday", limit: 5 });
+  expect(hits[0]).toMatchObject({ kind: "episode", episode: { id: "2026-01-01-0000-nouva" } });
+});

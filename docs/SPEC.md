@@ -1865,7 +1865,7 @@ It changes only when a pass, a cut or a `memory_write` does, and in a group when
 
 **`memory_search`** reaches the rest — conversations, people's facts and shared facts — with optional `since`, `until`, `people` and `agents` filters and at most 30 results (10 by default):
 1. **Keywords**, through SQLite's own full-text engine (FTS5, TD-015), ranked by BM25: a word in a conversation's summary counts twice what it does in its transcript, and Indonesian words also match by their root.
-2. **Meaning**, when `[memory.semantic]` is on: cosine similarity over the same visible items.
+2. **Meaning**, when `[memory.semantic]` is on: cosine similarity over the same visible items, the newest fifty thousand conversations at the most (five thousand until 0.8.55; `tests/memory/search-bench.test.ts` measures it).
 3. The two orderings fused, then scored by relevance (0.5), importance (0.3) and recency (0.2).
 4. **Related conversations**, both ways: what a hit continues and what continued it, up to two links out, at most five per hit, nearest first, each worth 0.7 of the one it came from.
 5. **One conversation, one result**: the pieces a cut split one conversation into (at a day, or at what one nightly call reads) are one hit — the best match, naming the other pieces' ids — and a piece the hop brings does not count against its five.

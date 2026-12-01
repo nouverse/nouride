@@ -32,10 +32,12 @@ import type { IndexedSection, KnowledgePort } from "./knowledge/knowledge.store.
 export const LIMIT_DEFAULT = 10;
 const LIMIT_MAX = 30;
 /**
- * Visible episodes considered by meaning, newest first — every one a household has, in practice. Ids only: what each
- * costs is a lookup and a cosine, so the bound is the arithmetic on the event loop, not a read.
+ * Visible episodes considered by meaning, newest first: every one an install has, up to what the bench measures
+ * (`search-bench.test.ts`, 50,000). Ids only: what each costs is a lookup and a cosine, so the bound is the arithmetic
+ * on the event loop, not a read. At five thousand a box that files a few hundred conversations a month reached the
+ * bound within a year, and an older conversation was then found by its words alone.
  */
-const SEMANTIC_CANDIDATES = 5_000;
+const SEMANTIC_CANDIDATES = 50_000;
 const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 /** Recency halves about every six weeks. */
 const RECENCY_DAYS = 60;
