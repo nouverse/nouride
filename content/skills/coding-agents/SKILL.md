@@ -41,7 +41,7 @@ asks you to.
 
 Then read its page, in the `references/` folder beside this file: `opencode.md`, `claude-code.md`,
 `codex.md`, `gemini-cli.md`, `pi.md` (pi and oh-my-pi), `command-code.md`, and `others.md` for Qwen
-Code, Kilo, Copilot CLI, Goose, Crush, Aider, Cursor and Amp. It has the exact install, sign-in, run
+Code, Kilo, Copilot CLI, Goose, Crush, Aider and Amp. It has the exact install, sign-in, run
 and follow-up commands; this file has the method. For a CLI with no page, everything below still holds:
 find its non-interactive mode, its output format and its resume flag in `--help`.
 

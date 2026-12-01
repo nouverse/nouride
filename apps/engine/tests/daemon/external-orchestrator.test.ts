@@ -20,7 +20,7 @@ import { stateRows } from "../helpers.ts";
 const PACK = '[agent]\ndisplay_name = "Nouva"\n';
 const EXTERNAL = '\n[external]\ncli = "codex"\n';
 /** A CLI with no mode Nouride can set: it runs as its own settings say. */
-const NEVER_ASKS = '\n[external]\ncli = "cursor"\n';
+const NEVER_ASKS = '\n[external]\ncli = "grok"\n';
 
 let root: string;
 let config: GlobalConfig;
@@ -37,7 +37,7 @@ async function registry(): Promise<AgentRegistry> {
   return await AgentRegistry.create({
     agentsDir: config.daemon.agentsDir,
     llmDefaults: { ...DEFAULT_CONFIG.llm.defaults, provider: "p", model: "m" },
-    knownClis: ["codex", "claude-code", "cursor"],
+    knownClis: ["codex", "claude-code", "grok"],
     refuse: refusingExternalOrchestrator(config),
   });
 }
@@ -58,7 +58,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 const REFUSAL =
-  "nouva works through Cursor CLI, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. " +
+  "nouva works through Grok Build, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. " +
   "Make an agent on a model the orchestrator, or one on a coding CLI that asks (Claude Code, Codex, Antigravity).";
 
 describe("a save that puts the orchestrator on a coding CLI", () => {
@@ -77,7 +77,7 @@ describe("a save that puts the orchestrator on a coding CLI", () => {
     expect({ file: configOf("nouva"), external: agents.get("nouva")?.config.external }).toEqual({ file: PACK, external: undefined });
     // Any other agent is its own to hand to that CLI.
     expect(await files.write({ agentId: "nix", name: "config.toml", content: `[agent]\ndisplay_name = "Nix"\n${NEVER_ASKS}`, actor: "admin" })).toMatchObject({ ok: true });
-    expect(agents.get("nix")?.config.external).toEqual({ cli: "cursor" });
+    expect(agents.get("nix")?.config.external).toEqual({ cli: "grok" });
   });
 
   test("by hand, then reloaded, is refused the same way — every save of a pack ends in that reload", async () => {
@@ -112,6 +112,6 @@ describe("a start with the orchestrator on a coding CLI on disk", () => {
     expect(config.daemon.orchestrator).toBeUndefined();
     expect(said).toContain("config.toml [daemon] orchestrator names nouva, on a coding CLI that cannot be set to ask, so this start runs with no orchestrator");
     // The agent itself loads and answers through its CLI.
-    expect(agents.get("nouva")?.config.external).toEqual({ cli: "cursor" });
+    expect(agents.get("nouva")?.config.external).toEqual({ cli: "grok" });
   });
 });

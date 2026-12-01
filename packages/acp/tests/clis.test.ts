@@ -91,7 +91,6 @@ describe("the built-in coding CLIs", () => {
       ["claude-code", true, "http"],
       ["codex", true, "http"],
       ["antigravity", false, "command"],
-      ["cursor", false, "http"],
       ["grok", false, "acp"],
     ]);
     // Codex's, as its connector's own code marks it.

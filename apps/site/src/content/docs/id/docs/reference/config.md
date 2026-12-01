@@ -479,9 +479,9 @@ dashboard juga. [Misi →](/id/docs/manual/missions/)
 
 ## `[[external_clis]]`
 
-CLI coding yang kamu tambahkan untuk [agent eksternal](/id/docs/manual/external-agents/), di samping lima yang bawaan:
-`claude-code`, `codex`, dan tiga yang dibawakan belakangan, `antigravity`, `cursor`, dan `grok`. Milikmu gak boleh memakai
-id dua yang pertama; id salah satu dari tiga itu boleh, dan barismu dipakai menggantikannya, disebut sekali saat start.
+CLI coding yang kamu tambahkan untuk [agent eksternal](/id/docs/manual/external-agents/), di samping empat yang bawaan:
+`claude-code`, `codex`, dan dua yang dibawakan belakangan, `antigravity` dan `grok`. Milikmu gak boleh memakai
+id dua yang pertama; id salah satu dari dua yang lain boleh, dan barismu dipakai menggantikannya, disebut sekali saat start.
 Satu tabel per CLI:
 
 ```toml

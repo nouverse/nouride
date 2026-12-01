@@ -42,8 +42,8 @@ describe("an agent on a coding CLI as the orchestrator", () => {
   });
 
   test("on a CLI with no mode Nouride can set, it is refused, saying which would do, and nothing is written", async () => {
-    const { deps, file } = install("cursor");
-    const refusal = "coder works through Cursor CLI, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. Make an agent on a model the orchestrator, or one on a coding CLI that asks (Claude Code, Codex, Antigravity).";
+    const { deps, file } = install("grok");
+    const refusal = "coder works through Grok Build, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. Make an agent on a model the orchestrator, or one on a coding CLI that asks (Claude Code, Codex, Antigravity).";
     expect(await setOrchestrator(deps, { agentId: "coder", actor: "t" })).toEqual({ ok: false, error: refusal, field: "cli" });
     expect(file()).toBe("[daemon]\n");
     // A CLI this install does not know is named as written; with no CLI that asks, none is offered.

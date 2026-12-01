@@ -283,7 +283,7 @@ describe("coding-CLI accounts (0.8.1)", () => {
     expect(await (await call("GET", "/cli-accounts?fresh=1")).json()).toEqual({ clis: [{ id: "claude-code", accounts: [] }] });
     expect((await call("POST", "/cli-accounts", { cli: "claude-code", name: "team" })).status).toBe(200);
     expect((await call("POST", "/cli-accounts", { cli: "claude-code", name: "Bad" })).status).toBe(400);
-    expect((await call("POST", "/cli-accounts", { cli: "cursor", name: "team" })).status).toBe(400);
+    expect((await call("POST", "/cli-accounts", { cli: "no-such-cli", name: "team" })).status).toBe(400);
     const used = await call("DELETE", "/cli-accounts/claude-code/team");
     expect(used.status).toBe(409);
     // The page's words, from the agents the refusal names; the CLI's stay as the domain said them (0.8.20).

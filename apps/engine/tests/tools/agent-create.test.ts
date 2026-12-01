@@ -184,7 +184,7 @@ describe("agent_create, an external agent or a look (0.8.1)", () => {
     expect(said).toContain("npm i -g @agentclientprotocol/codex-acp");
     expect(said).toContain("the orchestrator can, through `nouride tools run`");
     expect(existsSync(join(agentsDir, "helper"))).toBe(false);
-    const unknown = await make().execute({ ...args, external: { cli: "cursor" } }, ctx);
+    const unknown = await make().execute({ ...args, external: { cli: "no-such-cli" } }, ctx);
     expect([unknown.isError, String(unknown.content).includes("claude-code, codex")]).toEqual([true, true]);
   });
 

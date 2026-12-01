@@ -113,8 +113,8 @@ describe("an external agent from the dashboard", () => {
 
   test("the first one made on a CLI Nouride cannot set to ask is not the orchestrator: the install has none until another is made", async () => {
     const { config, registry, setup } = await service();
-    expect(await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "cursor" } })).toMatchObject({ ok: true, id: "coder" });
-    expect(registry.get("coder")?.config.external).toEqual({ cli: "cursor" });
+    expect(await setup.createAgent({ id: "coder", displayName: "Coder", systemPrompt: "", model: "", actor: "t", external: { cli: "grok" } })).toMatchObject({ ok: true, id: "coder" });
+    expect(registry.get("coder")?.config.external).toEqual({ cli: "grok" });
     expect(config.daemon.orchestrator).toBe("");
     expect(await readTextFileIfExists(join(root, "config.toml"))).not.toContain("orchestrator");
   });
@@ -274,7 +274,7 @@ describe("an agent that exists, answered by a coding CLI or by its model again (
     expect(await readTextFileIfExists(join(root, "agents", "nix", "config.toml"))).toBe(before);
     config.daemon.orchestrator = "nix";
     // The choice itself, refused for the orchestrator, names its field (0.8.23).
-    expect(await setup.setAnsweredBy({ agentId: "nix", cli: "cursor", actor: "t" })).toMatchObject({ ok: false, field: "cli", error: expect.stringContaining("nix works through Cursor CLI, which Nouride cannot set to ask before it runs a command") });
+    expect(await setup.setAnsweredBy({ agentId: "nix", cli: "grok", actor: "t" })).toMatchObject({ ok: false, field: "cli", error: expect.stringContaining("nix works through Grok Build, which Nouride cannot set to ask before it runs a command") });
     expect(registry.get("nix")?.config.external).toBeUndefined();
     expect(await setup.setAnsweredBy({ agentId: "nix", cli: "claude-code", actor: "t" })).toEqual({ ok: true });
     expect(registry.get("nix")?.config.external).toEqual({ cli: "claude-code" });

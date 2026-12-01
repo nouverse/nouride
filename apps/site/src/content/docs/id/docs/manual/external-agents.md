@@ -1,6 +1,6 @@
 ---
 title: Agent Eksternal
-description: Agent yang dijawab oleh CLI coding (Claude Code, Codex, Antigravity, Cursor CLI, Grok Build, atau yang kamu tambahkan sendiri), dengan channel, misi, dan approval dari Nouride; plus agent Nouride di editor kamu.
+description: Agent yang dijawab oleh CLI coding (Claude Code, Codex, Antigravity, Grok Build, atau yang kamu tambahkan sendiri), dengan channel, misi, dan approval dari Nouride; plus agent Nouride di editor kamu.
 ---
 
 **Agent eksternal** adalah agent Nouride yang giliran kerjanya dijawab oleh CLI coding. Kamu ngobrol dengannya seperti
@@ -22,12 +22,15 @@ gak menyerahkan login-nya ke program lain. Satu-satunya yang Nouride tanyakan de
 pemakaian akunnya, pertanyaan yang sama yang ditanyakan halaman pemakaian CLI itu ke pembuatnya. Apa yang boleh
 dilakukan sebuah langganan tetap ditentukan oleh ketentuan pembuatnya.
 
-Tiga lagi sudah bawaan, masing-masing bicara ACP sendiri, tanpa adapter: **Antigravity** dari Google (`agy`),
-**Cursor CLI**, dan **Grok Build** dari xAI (`grok`). Antigravity sudah dicoba di akun sungguhan. Cursor CLI dan Grok
-Build ditandai **Experimental**: masing-masing sudah di-install, dijalankan, dan dimintai sesi di box Linux tanpa akun,
-tapi belum ada yang menjawab satu giliran pun di akun sungguhan. Dashboard menyebutnya di samping nama mereka, di daftar
-CLI dan di tempat CLI sebuah agent dipilih. Mereka bisa saja gak menjawab, atau menjawab sebagian; laporkan lewat issue
-kalau ada yang gak jalan.
+Dua lagi sudah bawaan, masing-masing bicara ACP sendiri, tanpa adapter: **Antigravity** dari Google (`agy`) dan
+**Grok Build** dari xAI (`grok`). Antigravity sudah dicoba di akun sungguhan. Grok Build ditandai **Experimental**:
+sudah di-install, dijalankan, dan dimintai sesi di box Linux tanpa akun, tapi belum menjawab satu giliran pun di akun
+sungguhan. Dashboard menyebutnya di samping namanya, di daftar CLI dan di tempat CLI sebuah agent dipilih. Dia bisa
+saja gak menjawab, atau menjawab sebagian; laporkan lewat issue kalau gak jalan.
+
+Cursor CLI sempat jadi bawaan dari 0.8.49 sampai 0.8.51, sekarang tidak lagi. Agent yang pack-nya masih menyebutnya
+tidak akan dimuat: pilih coding app lain di tab **Brain**-nya sebelum upgrade, atau tambahkan Cursor CLI sendiri
+sebagai baris milikmu ([CLI tambahan](#cli-tambahan)).
 
 ## Di model, atau di coding app
 
@@ -37,7 +40,7 @@ di bagian bawah halaman ini.
 | | Agent di model | Agent di coding app |
 |---|---|---|
 | Yang menjawab | Model yang kamu pilih, lewat provider dan key-nya | App-nya, dengan modelnya sendiri, login pakai langganan kamu |
-| Tool Nouride: memory, plan, notes, jadwal, misi, pesan, skill, connector | Yang dinyalakan untuknya | Sama, dipinjamkan selama satu giliran jalan, di Claude Code, Codex dan Antigravity; di Cursor CLI dan Grok Build kalau mereka menerimanya |
+| Tool Nouride: memory, plan, notes, jadwal, misi, pesan, skill, connector | Yang dinyalakan untuknya | Sama, dipinjamkan selama satu giliran jalan, di Claude Code, Codex dan Antigravity; di Grok Build kalau dia menerimanya |
 | File, shell, web | Tool Nouride, tiap panggilan lewat tingkat approval agent | Tool milik app-nya. Satu dari tiga pilihan menentukan seberapa sering ia bertanya: Free in its folder, Ask when risky, Ask for everything |
 | Helper, proses memori malam, belajar skill | Di modelnya, atau di tier yang kamu atur untuk kerjaan ringan | Lewat app-nya kalau itu satu-satunya model agent, di model yang kamu pilih untuknya, atau di model yang lebih ringan atau lebih kuat yang kamu sebut di sampingnya |
 | Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
@@ -57,7 +60,7 @@ itu sendiri:
 | Claude Code | `@agentclientprotocol/claude-agent-acp` | `claude-agent-acp` | Node 22 ke atas |
 | Codex | `@agentclientprotocol/codex-acp` | `codex-acp` | npm |
 
-Antigravity, Cursor CLI, dan Grok Build di-install dengan skrip pembuatnya sendiri. Admin bisa meng-install kelimanya
+Antigravity dan Grok Build di-install dengan skrip pembuatnya sendiri. Admin bisa meng-install keempatnya
 dari dashboard (0.8.50): **Install** di baris CLI itu di **Models → Coding CLIs**, atau di tab **Brain** agent yang
 bekerja di dalamnya, lalu server yang menjalankannya dan bilang hasilnya. Kalau manual cukup satu perintah, dijalankan
 root seperti `nouride tools run`:
@@ -65,16 +68,13 @@ root seperti `nouride tools run`:
 | CLI | Install | Perintah yang dijalankan Nouride |
 |---|---|---|
 | Antigravity | `sudo nouride agents install antigravity` | `agy acp` |
-| Cursor CLI | `sudo nouride agents install cursor` | `cursor-agent --disable-auto-update acp` |
 | Grok Build | `sudo nouride agents install grok` | `grok --no-auto-update agent stdio` |
 
 Perintah itu menjalankan installer pembuatnya sebagai user daemon, lalu menyalin hasilnya ke `.nouride/opt` dan
 menautkannya ke `.nouride/bin`, tempat user setiap agent menjalankannya: installer-nya menaruh CLI di folder home user
-yang menjalankannya, yang gak bisa dibaca user para agent. Installer Cursor menamai perintahnya `agent`, sama seperti
-installer Grok, jadi Cursor dijalankan dengan nama sendiri, `cursor-agent`. Updater bawaan mereka dimatikan: milik
-Antigravity lewat sebuah setelan, milik Grok dan Cursor lewat sebuah switch di setiap perintah yang dijalankan Nouride
-(switch Cursor dibaca dari kodenya; bahwa dia bertahan saat ada update belum terlihat). Nouride gak mengecek versinya ke
-registry npm, karena gak ada yang rilis di sana.
+yang menjalankannya, yang gak bisa dibaca user para agent. Updater bawaan mereka dimatikan: milik Antigravity lewat
+sebuah setelan, milik Grok lewat sebuah switch di setiap perintah yang dijalankan Nouride. Nouride gak mengecek
+versinya ke registry npm, karena dua-duanya gak rilis di sana.
 
 - **Linux**, yang di-install pakai `install.sh`: `sudo nouride tools run -- npm i -g @agentclientprotocol/claude-agent-acp`
   (atau `@agentclientprotocol/codex-acp`). `nouride tools run` menjalankan installer sebagai user daemon, menaruh
@@ -185,7 +185,6 @@ urusan admin.
   login-nya selesai sendiri. Login device-code harus dinyalakan dulu, di pengaturan keamanan akun ChatGPT kamu.
 - **Antigravity** login dengan akun Google yang berlangganan Google AI Pro atau Ultra: dia mencetak link,
   dan kamu tempel balik kode yang ditampilkan halaman Google.
-- **Cursor CLI** (Experimental) login dengan akun Cursor: dia mencetak link untuk dibuka; login-nya selesai sendiri.
 - **Grok Build** (Experimental) login dengan akun Grok yang berlangganan SuperGrok atau X Premium+: dia mencetak link dan
   kode untuk diketik di halaman xAI.
 
@@ -216,13 +215,13 @@ dari dua cara:
 - **Dari pesan yang ditolak.** Claude Code dan Codex menandai pesan yang ditolak karena limit akun sebagai limit.
 - **Dari pemakaian akun, ditanyakan saat itu juga.** Kalau sebuah pesan ditolak dan gak ada yang menandai alasannya,
   Nouride bertanya sekali ke pembuat akun seberapa banyak akun itu sudah terpakai. Limit yang sudah habis untuk model
-  yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya. Begini cara Antigravity, Cursor CLI dan Grok
+  yang dipakai pesan itu dianggap alasannya, apa pun kata penolakannya. Begini cara Antigravity dan Grok
   Build pindah, dan Codex juga kalau penolakannya gak bilang apa-apa. Kalau pembuatnya bilang gak ada lagi yang
   tersisa di luar limit itu, akunnya dilewati sampai limit itu mulai lagi; kalau gak bilang, selama satu jam, karena
   sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
 
 Perpindahan di akun asli yang kena limit sudah pernah dilihat untuk Claude Code. Untuk yang lain, ini dijaga oleh tes
-atas apa yang benar-benar dikatakan tiap CLI; Cursor CLI dan Grok Build masih Experimental dan belum pernah menjawab
+atas apa yang benar-benar dikatakan tiap CLI; Grok Build masih Experimental dan belum pernah menjawab
 di sebuah akun di sini.
 
 - Limit sering cuma milik satu model, jadi dicatat per akun dan per model: akun yang kena limit untuk satu model masih
@@ -265,7 +264,6 @@ sendiri, lewat terminal, pemakaiannya ditampilkan di bawah namanya.
 |---|---|
 | Claude Code | Limit lima jam dan mingguan, dan limit mingguan milik sebuah model kalau ada |
 | Codex | Limit pendek dan mingguan, dan apakah masih ada kredit di luar limit itu |
-| Cursor CLI | Pemakaian paket di siklus tagihan ini, dipisah antara Auto dan model bernama kalau Cursor memisahkannya |
 | Grok Build | Kredit paket yang terpakai di periode ini, dibaca dari Grok Build selagi ada agent di akun itu yang berjalan |
 | Antigravity | Limit tiap kelompok model, mingguan dan lima jam kalau kelompok itu punya, seperti yang dicetak perintah pemakaian Antigravity sendiri; gak ada model yang dipanggil untuk itu (0.8.50) |
 
@@ -338,7 +336,7 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
 | Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
-Cursor CLI dan Grok Build belum punya mode yang diatur Nouride: mereka mulai di mode mereka sendiri. Di *Free in its
+Grok Build belum punya mode yang diatur Nouride: dia mulai di mode-nya sendiri. Di *Free in its
 folder*, apa pun yang masih ditanyakan CLI sebelum bertindak langsung diizinkan Nouride tanpa nanya kamu (mode `auto`
 Antigravity masih nanya sebelum hal yang gak bisa dibatalkan); di dua preset lainnya, pertanyaan itu lewat approval
 Nouride.
@@ -404,7 +402,7 @@ Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat 
 dipinjamkan cuma yang diizinkan saklar tool agent-nya, dan tiap panggilan lewat gate, approval level, dan audit yang
 sama seperti panggilan model. Panggilan yang datang di antara giliran ditolak. Claude Code, Codex, dan Antigravity dipinjami tool ini (Antigravity
 sejak 0.8.50: ia menerimanya tanpa menyebutkannya saat mulai, dan sebelumnya agent di sana tidak punya satu pun);
-Cursor CLI dan Grok Build kalau saat mulai mereka bilang bisa menerimanya. Coding app yang bertanya dulu sebelum
+Grok Build kalau saat mulai dia bilang bisa menerimanya. Coding app yang bertanya dulu sebelum
 memanggil tool (mode-nya di **Ask when risky**) dijawab oleh Nouride untuk tool-tool ini (0.8.50), karena tiap
 panggilan diputuskan gate Nouride sendiri saat sampai; kalau ditanyakan ke kamu juga, satu panggilan ditanya dua kali.
 Di **Ask for everything** pertanyaan itu tetap milikmu. Connector claude.ai milik Claude Code,
@@ -488,7 +486,7 @@ satu-lawan-satu sekalipun. Tiap admin dapat pertanyaannya di chat mereka sendiri
 setelannya sendiri di tab **Brain**, **Free in its folder** secara default seperti agent lain di coding CLI: di setelan
 itu ia gak bertanya apa-apa, jadi pilih **Ask when risky** untuk orchestrator yang bisa dijangkau orang yang gak kamu
 kenal. Di CLI yang gak bisa Nouride atur
-untuk bertanya (Cursor CLI, Grok Build, CLI tambahanmu yang gak menyebut mode) ini ditolak: simpanan yang bakal menaruh
+untuk bertanya (Grok Build, CLI tambahanmu yang gak menyebut mode) ini ditolak: simpanan yang bakal menaruh
 orchestrator di sana dikembalikan, dan start yang menemukannya di `[daemon] orchestrator` jalan tanpa orchestrator dan
 bilang begitu.
 
@@ -573,8 +571,8 @@ modes = { folder = "build", all = "plan" }
 ```
 
 Secret yang dia butuhkan diikat ke perintahnya di `[security.exec_secrets]`; baris ini gak punya `env`. `id` yang sama
-dengan CLI bawaan (`claude-code`, `codex`) ditolak saat dimuat. `id` milik tiga CLI yang baru dibawakan belakangan
-(`antigravity`, `cursor`, `grok`) jadi milikmu: baris kamu dipakai menggantikannya, dan start menyebutnya sekali, sama
+dengan CLI bawaan (`claude-code`, `codex`) ditolak saat dimuat. `id` milik dua CLI yang baru dibawakan belakangan
+(`antigravity`, `grok`) jadi milikmu: baris kamu dipakai menggantikannya, dan start menyebutnya sekali, sama
 seperti `nouride config check`. CLI tambahan jalan sebagai user agent itu sendiri hanya
 kalau tiap agent punya user sendiri, gak dapat skill, dan, kalau punya `login`, di-login-kan di akun seperti yang lain.
 [Semua key →](/id/docs/reference/config/#external_clis)

@@ -250,7 +250,7 @@ describe("the accounts an agent goes on with when its account reaches its limit"
     }
   });
 
-  test("offered for a CLI whose sign-in is files once it tells a limit: Codex, Antigravity, Cursor CLI and Grok Build, as Claude Code", async () => {
+  test("offered for a CLI whose sign-in is files once it tells a limit: Codex, Antigravity and Grok Build, as Claude Code", async () => {
     // Signed in on the Models page as Claude Code's are, and left on a spent account: the card was drawn for a shared token alone.
     serve("admin", QUIET, SIGNED_IN, { clis: [{ ...SHARED.clis[0], shared: false, moves: true }] });
     const { host, unmount } = await mount();
