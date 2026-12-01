@@ -42,10 +42,11 @@ describe("ci.yml", () => {
   const condition = (id: string): string => /^ {4}if: (.*)$/m.exec(all[id] ?? "")?.[1] ?? "";
   /** What a push runs. `passed` and `changes` decide and run nothing a release depends on. */
   const ON_A_PUSH = ["checks", "helper"];
-  /** What runs once a release, when asked: the whole suite, and the same over the private submodules. */
-  const WHEN_ASKED = ["verify", "verify-private"];
+  /** What runs when asked: the whole suite (its lint, its four parts, the one name for both passed), and the same over the private submodules. */
+  const THE_SUITE = ["verify-lint", "verify-suite", "verify"];
+  const WHEN_ASKED = [...THE_SUITE, "verify-private"];
 
-  test("has a push's jobs, the suite's two, and the two that decide: no other", () => {
+  test("has a push's jobs, the suite's, the Pro half, and the two that decide: no other", () => {
     expect(Object.keys(all).toSorted()).toEqual(["changes", "passed", ...ON_A_PUSH, ...WHEN_ASKED].toSorted());
   });
 
@@ -76,13 +77,18 @@ describe("ci.yml", () => {
 
   test("the whole suite runs when asked and only then, with nothing to skip it: a tag reads these two jobs by name", () => {
     expect(CI).toMatch(/^on:\n {2}push:\n(?: .*\n)*? {2}workflow_dispatch:\n/m);
-    for (const id of WHEN_ASKED) expect({ id, needs: /^ {4}needs:/m.test(all[id]!) }).toEqual({ id, needs: false });
+    for (const id of ["verify-lint", "verify-suite", "verify-private"]) expect({ id, needs: /^ {4}needs:/m.test(all[id]!) }).toEqual({ id, needs: false });
     expect(condition("verify-private")).toBe("${{ github.event_name == 'workflow_dispatch' && github.repository_owner == 'nouverse' }}");
-    // The Pro half can be asked for alone, beside a pull request's own check, which is this job on the same files.
-    expect(condition("verify")).toBe("${{ github.event_name == 'workflow_dispatch' && inputs.half != 'private' && github.repository_owner == 'nouverse' }}");
+    // The Pro half can be asked for alone, beside a pull request's own check, which is these jobs on the same files.
+    for (const id of THE_SUITE) expect({ id, condition: condition(id) }).toEqual({ id, condition: "${{ github.event_name == 'workflow_dispatch' && inputs.half != 'private' && github.repository_owner == 'nouverse' }}" });
     expect(CI).toMatch(/^ {2}workflow_dispatch:\n {4}inputs:\n {6}half:\n(?: {8}.*\n)*? {8}options: \[both, private\]\n {8}default: both\n/m);
-    expect(all.verify).toContain("      - run: bun run lint:check\n");
-    expect(all.verify).toContain("      - run: bun run test\n");
+    // `verify` is the name a tag reads: it runs nothing itself and passes only where the lint and every part did.
+    // With no status function in its condition a job whose need failed is skipped, and skipped is not passed.
+    expect(all.verify).toContain("    needs: [verify-lint, verify-suite]\n");
+    expect(condition("verify")).not.toMatch(/always\(\)|cancelled\(\)|failure\(\)/);
+    expect(all["verify-suite"]).toContain("      fail-fast: false\n");
+    expect(all["verify-lint"]).toContain("      - run: bun run lint:check\n");
+    expect(all["verify-suite"]).toContain('      - run: bun run test --shard="${PART}/4"\n');
     // A push's checks and an asked-for suite on one branch are two answers: neither run cancels the other.
     expect(CI).toContain("  group: ci-${{ github.event_name }}-${{ github.ref }}\n");
   });

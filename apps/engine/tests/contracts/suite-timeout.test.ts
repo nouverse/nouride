@@ -15,15 +15,23 @@ const WORKFLOWS = join(ROOT, ".github/workflows");
 
 describe("the suite", () => {
   test("gives each test thirty seconds", () => {
-    expect(SCRIPTS.test).toStartWith("bun test --parallel --timeout=30000 ");
+    expect(SCRIPTS.test).toStartWith("bun test --timeout=30000 ");
   });
 
-  // One file after another on one core, the suite was a quarter of an hour of every release's wait, on a runner
-  // with four. With no number: a worker for each core the machine has, a laptop's and a runner's alike.
-  test("runs its files on a worker for each core, and so do the contract tests a push runs", () => {
-    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) {
-      expect(script).toMatch(/^bun test --parallel /);
-      expect(script).not.toMatch(/--parallel=/);
+  // One file after another on one machine, the suite was a quarter of an hour of every release's wait. It is run in
+  // parts, each the suite as it always ran on its share of the files: `bun test --parallel`, tried first, left a
+  // worker that never answered on a hosted runner and the run with it, and with every core taken tests that measure
+  // time failed.
+  test("is run in parts by `--shard`, never on parallel workers; a part's flag goes after the script's own words", () => {
+    for (const script of [SCRIPTS.test, SCRIPTS["test:contracts"]]) expect(script).not.toContain("--parallel");
+    // `bun run test --shard=1/4` appends the flag: the script ends with what it tests, and a flag after it is the runner's.
+    expect(SCRIPTS.test).toEndWith(" --path-ignore-patterns='**/internals/nougate/**'");
+    const asked = ["pr.yml", "ci.yml"].map((name) => readFileSync(join(WORKFLOWS, name), "utf8").split("\n").filter((line) => line.includes("--shard") && !line.trim().startsWith("#")).map((line) => line.trim()));
+    expect(asked).toEqual([['- run: bun run test --shard="${PART}/4"'], ['- run: bun run test --shard="${PART}/4"']]);
+    for (const name of ["pr.yml", "ci.yml"]) {
+      const workflow = readFileSync(join(WORKFLOWS, name), "utf8");
+      expect(workflow).toContain("        part: [1, 2, 3, 4]\n");
+      expect(workflow).toContain("          PART: ${{ matrix.part }}\n");
     }
   });
 
@@ -31,7 +39,7 @@ describe("the suite", () => {
     expect(SCRIPTS.verify).toContain("bun run test");
     // `test:contracts` is what a push runs in CI (ci.yml's `checks`): the contract tests alone, with the same thirty
     // seconds.
-    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --parallel --timeout=30000 ");
+    expect(SCRIPTS["test:contracts"]).toStartWith("bun test --timeout=30000 ");
     const scripts = Object.entries(SCRIPTS).filter(([name, script]) => !["test", "test:contracts"].includes(name) && /\bbun test\b/.test(script)).map(([name]) => name);
     const steps = readdirSync(WORKFLOWS)
       .filter((name) => name.endsWith(".yml"))

@@ -16,6 +16,8 @@ const ROOT = join(import.meta.dir, "../../../..");
 const DIR = join(ROOT, ".github/workflows");
 const read = (name: string) => readFileSync(join(DIR, name), "utf8");
 const pr = read("pr.yml");
+/** pr.yml's jobs: the lint, the suite's four parts, and the one name for all of it having passed. */
+const PR_JOBS = ["lint", "suite", "checks"] as const;
 const cla = read("cla.yml");
 const ci = read("ci.yml");
 
@@ -41,7 +43,7 @@ describe("which workflows a pull request starts", () => {
 describe("pr.yml runs a stranger's code, so it is given nothing", () => {
   test("its token only reads, and no job asks for more", () => {
     expect(topPermissions(pr)).toBe("\n  contents: read\n");
-    expect(code(job(pr, "checks"))).not.toMatch(/^\s+permissions:/m);
+    for (const id of PR_JOBS) expect({ id, asks: /^\s+permissions:/m.test(code(job(pr, id))) }).toEqual({ id, asks: false });
   });
 
   test("it names no secret and no variable", () => {
@@ -50,19 +52,40 @@ describe("pr.yml runs a stranger's code, so it is given nothing", () => {
   });
 
   test("every job runs on GitHub's hosted runner, named outright: never where `CI_RUNNER` points", () => {
-    expect(runsOn(pr)).toEqual(["ubuntu-24.04"]);
+    expect(runsOn(pr)).toEqual(PR_JOBS.map(() => "ubuntu-24.04"));
   });
 
   test("the checkout leaves no credential in the working copy, and takes no private submodule", () => {
-    const checkout = /- uses: actions\/checkout@[^\n]+\n((?: {8,}.*\n)*)/.exec(pr)?.[1] ?? "";
-    expect(checkout).toContain("persist-credentials: false");
-    expect(checkout).not.toMatch(/submodules|token:|ssh-key:/);
+    const checkouts = [...pr.matchAll(/- uses: actions\/checkout@[^\n]+\n((?: {8,}.*\n)*)/g)].map((found) => found[1] ?? "");
+    // The lint's and the suite's: `checks` runs nothing of the pull request and checks nothing out.
+    expect(checkouts).toHaveLength(2);
+    for (const checkout of checkouts) {
+      expect(checkout).toContain("persist-credentials: false");
+      expect(checkout).not.toMatch(/submodules|token:|ssh-key:/);
+    }
   });
 
   test("it runs what the asked-for suite runs, command for command", () => {
-    // ci.yml's `verify` is what a release is held to. A pull request held to less is a change nobody tested.
-    expect(commands(job(pr, "checks"))).toEqual(commands(job(ci, "verify")).filter((command) => !command.includes("submodule")));
-    expect(commands(job(pr, "checks"))).toContain("bun run test");
+    // ci.yml's suite is what a release is held to. A pull request held to less is a change nobody tested.
+    for (const [mine, theirs] of [["lint", "verify-lint"], ["suite", "verify-suite"]] as const) {
+      expect({ mine, runs: commands(job(pr, mine)) }).toEqual({ mine, runs: commands(job(ci, theirs)).filter((command) => !command.includes("submodule")) });
+    }
+    expect(commands(job(pr, "lint"))).toContain("bun run lint:check");
+    expect(commands(job(pr, "suite"))).toContain('bun run test --shard="${PART}/4"');
+    // The four parts are the whole of the suite, each to its end whatever another's did.
+    expect(job(pr, "suite")).toContain("        part: [1, 2, 3, 4]\n");
+    expect(job(pr, "suite")).toContain("      fail-fast: false\n");
+  });
+
+  test("`checks` is the one name for the lint and every part having passed, and runs nothing of the pull request", () => {
+    // A release reads this job by this name. With no status function in its condition a job whose need failed is
+    // skipped, and a skipped job is not a passed one: `always()` here would say passed over a red part.
+    const checks = job(pr, "checks");
+    expect(checks).toContain("    needs: [lint, suite]\n");
+    expect(checks).toContain("    if: ${{ github.repository_owner == 'nouverse' }}\n");
+    expect(code(checks)).not.toMatch(/uses:/);
+    expect(commands(checks)).toHaveLength(1);
+    expect(commands(checks)[0]).toStartWith("echo ");
   });
 });
 

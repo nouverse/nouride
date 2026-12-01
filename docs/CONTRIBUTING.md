@@ -23,8 +23,9 @@ agree for a company or organization, contact Nouverse through https://nouverse.c
 
 Two checks run on a pull request, and both show on its page:
 
-- **`checks`**: the lint and the whole test suite on what you propose, on GitHub's own runner. A few minutes: the
-  suite's files run on several workers at once. On your first pull request it starts once a maintainer has allowed the run, which is GitHub's rule for a
+- **`checks`**: the lint and the whole test suite on what you propose, on GitHub's own runners: the lint on one, the
+  suite's files in four parts on four more, and `checks` once all of them passed. A few minutes. On your first pull
+  request it starts once a maintainer has allowed the run, which is GitHub's rule for a
   first contribution to a repository.
 - **`cla`**: waiting until you have commented the sentence above, then agreed. Agreed once, it is agreed on every
   pull request after.
@@ -223,9 +224,15 @@ the tag runs again what the pull request's check passed (`ci.yml`'s `passed`, `r
 runs before anything is built, as before. `tests/contracts/ci-passed.test.ts` runs both steps over a stand-in for
 `gh`.
 
-`bun run test` runs the suite's files on as many workers as the machine has cores (`bun test --parallel`), each file
-in a process state of its own. A test must therefore hold nothing another file's test can meet: a port it picks
-itself, a folder of its own under the temp directory, no file in the checkout. One file's tests still run in order.
+**The suite runs in parts.** One file after another on one machine it was a quarter of an hour. In CI its files go
+in four parts, a machine each (`bun run test --shard=<i>/4`, in `pr.yml` and `ci.yml`), beside the lint on a fifth;
+one job, `checks` on a pull request and `verify` when the suite is asked for, is the name for all of it having
+passed, and is what a release reads. Each part is the suite as it always ran, on a quarter of the files, so a test
+meets nothing there it did not meet before. Where there is one machine, `bun run test:parts <parts>` runs that many
+parts side by side and prints each one's output whole (`scripts/test-parts.ts`): the build runner that tests the Pro
+code runs two, and a laptop with eight cores runs four in about five minutes. Take fewer parts than the machine has
+cores: with every core busy a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
+one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
 
 ## Where CI runs: one switch
 

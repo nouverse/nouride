@@ -64,7 +64,7 @@ agent working in this repository — Claude Code, Codex and the rest read it.
 bun install
 bun test ./apps/engine/tests/<area>/   # what you touched first; keep the ./ and the trailing /
 bun run lint:check
-bun run test                           # everything, on a worker a core; a few minutes
+bun run test                           # everything; 6–12 minutes (`bun run test:parts 4`: side by side, about 5)
 ```
 
 A test that fails in the full run and passes alone may be a known flaky one: run it alone, a few times, before you
