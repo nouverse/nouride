@@ -16,6 +16,10 @@ export interface CliProfile {
   signedIn: boolean | null;
   /** Why it cannot answer on this profile, in the words its status uses, or null. */
   reason: string | null;
+  /** When that was found; absent where the CLI was never asked. */
+  checkedAt?: number;
+  /** Being asked again now: what is said is the answer before, until this one lands. */
+  checking?: true;
 }
 
 /** The profiles an agent has for a CLI — its folders, and the one its pack names, folder or not — that one first. */

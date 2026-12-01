@@ -170,6 +170,13 @@ there, runs the CLI's own sign-in on the box, and the page shows what it prints.
 on its **Brain** tab or when you make it, and answers with that sign-in. Agents on one account share its limits, a
 five-hour window included. Signing in, and saving an agent's Brain tab, are an admin's to do.
 
+Whether an agent can answer is asked of its CLI, which takes a second or more each. The list does not wait for that:
+it draws at once with what each CLI last said, and a CLI whose answer is more than ten minutes old is asked again
+behind it. An agent whose CLI is being asked says **checking…** beside its name until the answer lands, with no
+reload; one never asked yet shows a spinner in place of an answer. Point at an agent to read when it was last checked.
+What was found is kept across a restart, so the first look after an update is not a wait. **Check again** asks every
+CLI now, and an agent's **Brain** tab lists its own accounts the same way.
+
 - **Claude Code** runs its own `setup-token`. Open the link it prints, sign in with your Claude subscription, and paste
   back the code the page then shows you. Nouride keeps the long-lived token it prints in its secret store, never on
   the page, and hands it to each agent's Claude Code on the account as it starts.

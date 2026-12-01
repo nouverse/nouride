@@ -222,6 +222,12 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   the connector says an account's use (`CliRow.use`, the limits' windows in a session update's `_meta`), a turn's end
   marks the account as near a limit once that share of it is used, until that limit starts again, and the agent's next
   turn starts on its next account (`external-agents/use.ts`). Read by each agent's own share; near is never spent.
+- **Whether an account is signed in (0.8.54):** asked of the CLI as the agent (its status words, or a session opened),
+  and what was found is kept by `agent|account` (`external-agents/sign-in-checks.ts`; `cli-sign-ins` in
+  `daemon_state`, so a restart keeps it). The lists (`GET /cli-accounts`, `GET /agents/:id/cli/profiles`) answer at
+  once with the last answer, `checkedAt`, and `checking` where its CLI is asked again behind it: after ten minutes,
+  on `fresh`, or where nothing was ever found. One ask at a time for an agent, agents side by side. A sign-in made, a
+  turn that found the CLI signed out and a change of CLI forget what was found.
 - **What it runs on (0.8.38):** a built-in CLI's row names what its adapter carries (`CliRow.carries`). The scan reads
   Node, the adapter, the CLI inside it and the adapter's dependencies from the files installed
   (`external-agents/parts.ts`); the dashboard, `agents scan`, `/status` and the agent's own instruction file name the

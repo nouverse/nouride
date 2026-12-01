@@ -49,8 +49,11 @@ interface Daemon {
   opened: (string | null)[];
 }
 
-async function mount(clis: CliAccountsView[], options: { role?: string; jobs?: Record<string, CliJobView[]>; started?: CliJobView; open?: string } = {}): Promise<{ host: HTMLElement; daemon: Daemon }> {
+/** `listed`: the CLIs as the daemon answers them, or a function read at each ask, for an answer that changes. */
+async function mount(listed: CliAccountsView[] | (() => CliAccountsView[]), options: { role?: string; jobs?: Record<string, CliJobView[]>; started?: CliJobView; open?: string } = {}): Promise<{ host: HTMLElement; daemon: Daemon; askedAgainIn: () => unknown }> {
   const daemon: Daemon = { jobs: options.jobs ?? {}, posted: [], reads: {}, opened: [] };
+  const now = () => (typeof listed === "function" ? listed() : listed);
+  const clis = now();
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
     daemon.reads[path] = (daemon.reads[path] ?? 0) + 1;
@@ -69,7 +72,7 @@ async function mount(clis: CliAccountsView[], options: { role?: string; jobs?: R
       return json({ job: line.length > 1 ? line.shift() : (line[0] ?? null) });
     }
     if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role: options.role ?? "admin" });
-    if (path === "/api/control/cli-accounts") return json({ clis });
+    if (path === "/api/control/cli-accounts") return json({ clis: now() });
     if (path === "/api/control/status") return json({ orchestrator: "nouva", agents: [{ id: "nouva", displayName: "Nouva" }], gateways: [] });
     if (path.endsWith("/use")) return json({ use: null, at: null });
     return json({ error: "not found" }, 404);
@@ -88,9 +91,16 @@ async function mount(clis: CliAccountsView[], options: { role?: string; jobs?: R
   dom.document.body.appendChild(host as never);
   const rendered = createRoot(host);
   mounted.push(rendered);
-  rendered.render(React.createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, React.createElement(RouterProvider, { router } as never)));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  rendered.render(React.createElement(QueryClientProvider, { client }, React.createElement(RouterProvider, { router } as never)));
   await eventually(() => host.querySelectorAll("[data-cli-row]").length === clis.length, 3_000, "the rows");
-  return { host, daemon };
+  /** How soon the page will ask for the list again, as its query decides now: milliseconds, or false for not at all. */
+  const askedAgainIn = () => {
+    const query = client.getQueryCache().find({ queryKey: ["cli-accounts"] })!;
+    const every = query.observers[0]!.options.refetchInterval;
+    return typeof every === "function" ? every(query) : every;
+  };
+  return { host, daemon, askedAgainIn };
 }
 
 const row = (host: HTMLElement, id: string) => host.querySelector(`[data-cli-row="${id}"]`) as HTMLElement;
@@ -298,5 +308,65 @@ describe("Ask Nouva about coding CLIs", () => {
     expect(button(host, "Ask Nouva about coding CLIs")!.closest(".alert") !== null).toBe(true);
     const viewer = await mount([CLAUDE], { role: "viewer" });
     expect(button(viewer.host, "Ask Nouva about coding CLIs") === undefined).toBe(true);
+  });
+});
+
+describe("a sign-in that is still being checked", () => {
+  // Each agent signs in by itself on this CLI: whether the account answers is what its agents' CLIs say.
+  const codex = (agents: CliAccountsView["accounts"][number]["agents"]): CliAccountsView => ({ ...CODEX, accounts: [{ name: "work", signedIn: false, agents }] });
+  const asking = [
+    // Never asked yet: no answer to show.
+    { id: "coder", name: "Coder", signedIn: null, checking: true as const },
+    // Found signed in an hour ago, and asked again now.
+    { id: "nox", name: "Nox", signedIn: true, checkedAt: Date.now() - 3_600_000, checking: true as const },
+  ];
+  const chips = (host: HTMLElement) => [...inside(host, "codex").querySelectorAll("[data-agent-sign-in]")].map((chip) => ({
+    // The agent's name, and beside it whether its CLI is asked again now.
+    says: [...chip.querySelectorAll(":scope > span:not([aria-label])")].map(said).join(" "),
+    stands: chip.getAttribute("data-agent-sign-in"),
+    icon: chip.querySelector("[aria-label]")?.getAttribute("aria-label"),
+    title: chip.getAttribute("title"),
+  }));
+
+  test("is said as being checked, not as signed out: on the closed row, on the account and on each agent", async () => {
+    const { host } = await mount([codex(asking)]);
+    // Closed: no "Not signed in" for an account nothing has been found of yet.
+    expect(glance(host, "codex")).toContain("Checking the sign-in");
+    expect(glance(host, "codex")).not.toContain("Not signed in");
+    head(host, "codex").click();
+    await eventually(() => openRows(host).includes("codex"), 2_000, "the row open");
+    expect(said(inside(host, "codex").querySelector("[data-account-asking]"))).toBe("Checking the sign-in…");
+    expect(said(inside(host, "codex"))).not.toContain("Not signed in");
+    expect(chips(host)).toEqual([
+      { says: "Coder", stands: "asking", icon: "checking", title: "Not checked yet, checking now" },
+      // What was found before is kept while its CLI is asked again.
+      { says: "Nox checking…", stands: "answers", icon: "answers", title: "Checked 1 h ago, checking now" },
+    ]);
+  });
+
+  test("is asked for again by the page until the answer lands, and no more after it", async () => {
+    let landed = false;
+    const settled = [{ id: "coder", name: "Coder", signedIn: false, checkedAt: Date.now() }, { id: "nox", name: "Nox", signedIn: true, checkedAt: Date.now() }];
+    const { host, daemon, askedAgainIn } = await mount(() => [codex(landed ? settled : asking)]);
+    head(host, "codex").click();
+    await eventually(() => chips(host).length === 2, 2_000, "the agents drawn");
+    const reads = () => daemon.reads["/api/control/cli-accounts"] ?? 0;
+    const first = reads();
+    expect(askedAgainIn()).toBe(2_000);
+    // Nobody reloads: the page asks again by itself while a row says it is being checked.
+    await eventually(() => reads() > first, 6_000, "the list asked again");
+    landed = true;
+    await eventually(() => chips(host).every((chip) => chip.stands !== "asking") && !said(inside(host, "codex")).includes("checking…"), 6_000, "the answers on their rows");
+    expect(chips(host).map((chip) => [chip.says, chip.stands, chip.icon])).toEqual([["Coder", "cannot", "cannot answer"], ["Nox", "answers", "answers"]]);
+    // One of them cannot answer: now the account says so.
+    expect(said(inside(host, "codex"))).toContain("Not signed in");
+    // Nothing is being checked: the page will not ask again by itself.
+    expect(askedAgainIn()).toBe(false);
+  }, 20_000);
+
+  test("an account signed in here says so at once, whatever its agents' own checks are doing", async () => {
+    const shared: CliAccountsView = { ...CLAUDE, accounts: [{ name: "team", signedIn: true, agents: asking }] };
+    const { host } = await mount([shared]);
+    expect(glance(host, "claude-code")).toContain("1 account signed in");
   });
 });

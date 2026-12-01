@@ -9,7 +9,8 @@
  * at which it goes on with the next account, once the message it is answering is done. Off unless switched on.
  */
 
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
+import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { AgentCli } from "@nouride/wire";
@@ -18,7 +19,7 @@ import { accountList, addable, MOVE_AT_DEFAULT, moveAtOf } from "@/commons/lib/n
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 
 export function NextAccounts({ agentId, agentName, data, admin, onSaved }: { agentId: string; agentName: string; data: AgentCli; admin: boolean; onSaved: () => Promise<void> }) {
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), staleTime: 60_000, retry: false });
+  const accounts = useCliAccounts({ staleTime: 60_000 });
   const cli = accounts.data?.clis.find((entry) => entry.id === data.cli);
   const saved = (data.accounts ?? [data.profile]).slice(1);
   const [next, setNext] = useState<string[]>(saved);

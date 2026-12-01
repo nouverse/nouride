@@ -6,6 +6,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useAgentCliProfiles } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Terminal } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -51,8 +52,7 @@ export default function AgentCliPage({ agentId }: { agentId: string }) {
   const scan = useQuery({ queryKey: ["external-clis"], queryFn: () => api.externalClis(), staleTime: 60_000 });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status });
   const providers = useQuery({ queryKey: ["providers"], queryFn: api.providers, retry: false });
-  // The daemon asks the CLI on each profile — seconds, a CLI started for it — so the answer is kept a minute here.
-  const profiles = useQuery({ queryKey: ["agent-cli-profiles", agentId], queryFn: () => api.agentCliProfiles(agentId), staleTime: 60_000, retry: false });
+  const profiles = useAgentCliProfiles(agentId);
   const recheck = useMutation({
     mutationFn: () => api.agentCliProfiles(agentId, true),
     onSuccess: (answer) => queryClient.setQueryData(["agent-cli-profiles", agentId], answer),

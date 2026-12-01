@@ -11,7 +11,8 @@
  * orchestrator, and one marked Experimental has not answered on an account yet. The rest are on the Models page.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, LogIn } from "lucide-react";
 import type { CliAccountsView } from "@nouride/wire";
@@ -46,7 +47,7 @@ export const namedClis = (clis: readonly CliAccountsView[]): string => new Intl.
 
 export function CliWay({ onReady, current }: { onReady: (chosen: ChosenCli) => void; /** The CLI that answers the agent now, picked to begin with and marked. */ current?: string }) {
   const queryClient = useQueryClient();
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), retry: false });
+  const accounts = useCliAccounts();
   const offered = offeredClis(accounts.data?.clis ?? []);
   const [picked, setPicked] = useState<string | null>(null);
   // The one that is furthest along is picked for the person: signed in, else on the server, else the first.

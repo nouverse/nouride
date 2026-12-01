@@ -24,7 +24,7 @@ import { NOT_RUNNING, NOT_SAVED } from "../plain.ts";
 /** What a typed answer may be: a code, a choice — never a document. */
 const ANSWER_MAX = 2000;
 
-type Ops = Pick<ExternalAgents, "room" | "scan" | "row" | "unavailable" | "preset" | "asksAdmin" | "sharesUser" | "models" | "efforts" | "profiles" | "login" | "startLogin" | "answerLogin" | "stopLogin" | "updates" | "rotation">;
+type Ops = Pick<ExternalAgents, "room" | "scan" | "row" | "unavailable" | "preset" | "asksAdmin" | "sharesUser" | "models" | "efforts" | "profilesNow" | "login" | "startLogin" | "answerLogin" | "stopLogin" | "updates" | "rotation">;
 
 /**
  * An agent's CLI settings as a body gives them: its model as text, its preset one of the three, and `profile` an
@@ -106,8 +106,9 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
   });
 
   /**
-   * The coding CLIs with their accounts, and the agents on each with whether they can answer — the Models page. Asks the
-   * CLIs, so it takes seconds; `fresh` asks again rather than take the last answer.
+   * The coding CLIs with their accounts, and the agents on each with whether they can answer, as last found: the
+   * Models page. Answered at once; a CLI whose answer no longer stands is asked behind it, and its agent says
+   * `checking` until that lands. `fresh` asks every one again.
    */
   control.get("/cli-accounts", async (c) => {
     if (!deps.externalAgents) return c.json({ error: "external agents are not available on this daemon", plain: NOT_RUNNING }, 501);
@@ -271,14 +272,15 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
   });
 
   /**
-   * Its profiles — each a sign-in of its CLI kept in its folder — with whether each is signed in, asked of the CLI; and
-   * whether the CLI keeps profiles apart at all (`separate`: one whose profile is its HOME has the one).
+   * Its profiles — each a sign-in of its CLI kept in its folder — with whether each is signed in as last found, one
+   * that is asked again now saying `checking`; and whether the CLI keeps profiles apart at all (`separate`: one whose
+   * profile is its HOME has the one).
    */
   control.get("/agents/:id/cli/profiles", async (c) => {
     if (!atLeast(c.get("principal"), "operator")) return c.json({ error: "operator only" }, 403);
     const found = externalAgent(deps, c.req.param("id"));
     if ("error" in found) return c.json({ error: found.error, plain: found.plain }, found.status);
-    const profiles = await found.ops.profiles(found.agent, c.req.query("fresh") === "1");
+    const profiles = found.ops.profilesNow(found.agent, c.req.query("fresh") === "1");
     return c.json({ profiles, separate: Boolean(found.ops.row(found.external.cli)?.profileEnv), models: found.ops.models.of(found.agent.config.id) } satisfies { profiles: CliProfile[]; separate: boolean; models: { value: string; name?: string }[] });
   });
 

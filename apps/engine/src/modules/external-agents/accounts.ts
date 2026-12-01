@@ -19,7 +19,7 @@
 import type { CliPart, CliRow, CliVersionView } from "@nouride/acp";
 import { PROFILE_NAME } from "@nouride/persona";
 import type { LoadedAgent } from "@nouride/shared";
-import type { CliProfile } from "./profiles.ts";
+import type { SignInGlance } from "./sign-in-checks.ts";
 import type { ScannedCli } from "./scan.ts";
 
 export interface CliAccountView {
@@ -27,7 +27,7 @@ export interface CliAccountView {
   /** Whether it was signed in here: its token kept, or its sign-in's files. */
   signedIn: boolean;
   /** `on`: the account the agent's CLI runs on now, where it moved off this one at a limit (`rotation.ts`). */
-  agents: { id: string; name: string; signedIn: boolean | null; on?: string }[];
+  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }
@@ -133,15 +133,16 @@ export class CliAccounts {
 
   /**
    * Every CLI with its accounts — the ones added, and the ones a pack names — and each account's agents with whether
-   * they can answer, as `check` asks the CLI on that agent's account.
+   * they can answer: what `check` knows now of the CLI on the account that agent answers with, and whether it is
+   * being asked again. Nothing here waits for a CLI.
    */
-  async list(
+  list(
     rows: readonly CliRow[],
     scanned: readonly ScannedCli[],
     agents: readonly LoadedAgent[],
-    check: (agent: LoadedAgent) => Promise<CliProfile[]>,
+    check: (agent: LoadedAgent) => SignInGlance,
     turn?: { says(cli: string, account: string): string[]; accountOf(agentId: string): string | undefined },
-  ): Promise<CliAccountsView[]> {
+  ): CliAccountsView[] {
     const kept = this.deps.file?.load() ?? {};
     const views: CliAccountsView[] = [];
     for (const row of rows) {
@@ -153,10 +154,17 @@ export class CliAccounts {
       for (const name of names) {
         const on: CliAccountView["agents"] = [];
         for (const agent of users.filter((entry) => profileOf(entry) === name)) {
-          const inUse = (await check(agent)).find((profile) => profile.inUse);
+          const known = check(agent);
           // Moved to another of its accounts, at a limit here: said beside it, under the account it starts on.
           const now = turn?.accountOf(agent.config.id);
-          on.push({ id: agent.config.id, name: agent.config.displayName, signedIn: inUse?.signedIn ?? null, ...(now && now !== name ? { on: now } : {}) });
+          on.push({
+            id: agent.config.id,
+            name: agent.config.displayName,
+            signedIn: known.signedIn,
+            ...(known.checkedAt !== undefined ? { checkedAt: known.checkedAt } : {}),
+            ...(known.checking ? { checking: true as const } : {}),
+            ...(now && now !== name ? { on: now } : {}),
+          });
         }
         const limits = turn?.says(row.id, name) ?? [];
         accounts.push({ name, signedIn: row.sharedLogin ? this.token(row, name) !== undefined : (this.deps.signedIn?.(row, name) ?? false), agents: on, ...(limits.length > 0 ? { limits } : {}) });

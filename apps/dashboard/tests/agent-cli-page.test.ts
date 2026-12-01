@@ -55,8 +55,10 @@ const SIGNED_IN: CliProfile[] = [
 /** Whether the scan says the agent's CLI is built in but not yet run on a real account. */
 let experimental = false;
 
-function serve(role: "admin" | "viewer", cli: AgentCli = CLI, profiles: CliProfile[] = NOT_SIGNED_IN, accounts?: unknown): { posted: { path: string; body: unknown }[] } {
+/** `profiles`: the agent's accounts as the daemon answers them, or a function read at each ask, for an answer that changes. */
+function serve(role: "admin" | "viewer", cli: AgentCli = CLI, profiles: CliProfile[] | (() => CliProfile[]) = NOT_SIGNED_IN, accounts?: unknown): { posted: { path: string; body: unknown }[]; asked: () => number } {
   const posted: { path: string; body: unknown }[] = [];
+  let asked = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "http://localhost").pathname;
     if (init?.method === "POST") {
@@ -66,12 +68,12 @@ function serve(role: "admin" | "viewer", cli: AgentCli = CLI, profiles: CliProfi
     if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role });
     if (path === "/api/control/agents/coder/cli") return json(cli);
     if (path === "/api/control/cli-accounts" && accounts) return json(accounts);
-    if (path === "/api/control/agents/coder/cli/profiles") return json({ profiles, separate: true, models: MODELS });
+    if (path === "/api/control/agents/coder/cli/profiles") return ((asked += 1), json({ profiles: typeof profiles === "function" ? profiles() : profiles, separate: true, models: MODELS }));
     if (path === "/api/control/status") return json({ agents: [{ id: "coder", displayName: "Coder" }], gateways: [] });
     if (path === "/api/control/external-clis") return json({ room: { enough: true, bytes: 2 ** 31, needs: 2 ** 29 }, clis: [{ id: "codex", name: "Codex", command: "codex-acp", installed: true, version: "0.9.1", install: "npm i -g", login: true, ...(experimental ? { experimental: true } : {}) }] });
     return json({ error: "not found" }, 404);
   }) as typeof fetch;
-  return { posted };
+  return { posted, asked: () => asked };
 }
 
 async function mount(): Promise<{ host: HTMLElement; unmount: () => void }> {
@@ -630,4 +632,41 @@ describe("an external agent's Brain tab", () => {
       unmount();
     }
   });
+});
+
+describe("an agent's accounts while their sign-in is still being checked", () => {
+  const states = (host: HTMLElement) => [...host.querySelectorAll("li")].map((row) => (row.textContent ?? "").replace(/\s+/g, " ").trim()).filter((row) => /^(work|home)/.test(row));
+
+  test("each says what was last found, or that it is being asked: never that it could not be, before it was", async () => {
+    let landed = false;
+    const asking: CliProfile[] = [
+      // Never asked yet.
+      { name: "work", inUse: true, signedIn: null, reason: null, checking: true },
+      // Found signed out a while ago, and asked again now.
+      { name: "home", inUse: false, signedIn: false, reason: "Codex is not signed in", checkedAt: Date.now() - 600_000, checking: true },
+    ];
+    const settled: CliProfile[] = [
+      { name: "work", inUse: true, signedIn: true, reason: null, checkedAt: Date.now() },
+      { name: "home", inUse: false, signedIn: true, reason: null, checkedAt: Date.now() },
+    ];
+    const { asked } = serve("admin", { ...CLI, unavailable: null, login: null }, () => (landed ? settled : asking));
+    const { host, unmount } = await mount();
+    try {
+      await eventually(() => states(host).length === 2, 3_000, "the two accounts");
+      const [work, home] = states(host);
+      expect(work).toContain("Checking the sign-in…");
+      expect(home).toContain("Not signed in checking…");
+      expect(host.textContent).not.toContain("Could not ask it");
+      // Nothing is known of the one in use: no warning that the agent cannot answer.
+      expect(host.textContent).not.toContain("cannot answer with Codex until");
+
+      // The page asks again by itself until the answers land.
+      const first = asked();
+      await eventually(() => asked() > first, 6_000, "the accounts asked again");
+      landed = true;
+      await eventually(() => states(host).every((row) => row.includes("Signed in") && !row.includes("checking")), 6_000, "the answers on their rows");
+    } finally {
+      unmount();
+    }
+  }, 20_000);
 });

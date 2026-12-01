@@ -13,11 +13,10 @@
  * install. Where an install offers one way only, no choice is drawn and that way is the step.
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { ArrowLeft, ArrowRight, Sparkles, Terminal } from "lucide-react";
 import type { CliAccountsView, SetupState } from "@nouride/wire";
 import { NougateMark } from "@/commons/components/brand/logos";
-import { api } from "@/commons/lib/api";
 import { gatewayOffer } from "@/commons/lib/bundled-gateway";
 import { CliWay, namedClis, offeredClis, type ChosenCli } from "@/commons/components/agents/CliWay";
 import { GatewayWay } from "./GatewayStep";
@@ -30,7 +29,7 @@ function subscriptionWays(clis: readonly CliAccountsView[], state: SetupState | 
 }
 
 const useWays = (state: SetupState | undefined) => {
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), retry: false });
+  const accounts = useCliAccounts();
   const clis = accounts.data?.clis ?? [];
   return { offered: offeredClis(clis), ways: subscriptionWays(clis, state) };
 };

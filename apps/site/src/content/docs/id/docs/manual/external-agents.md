@@ -178,6 +178,14 @@ agent tinggal dipasang ke akun itu, di tab **Brain**-nya atau waktu dibuat, dan 
 akun yang sama berbagi limit akun itu, termasuk jendela lima jam-nya. Login dan menyimpan tab Brain sebuah agent itu
 urusan admin.
 
+Bisa atau gaknya sebuah agent menjawab ditanyakan ke CLI-nya, dan itu makan sedetik atau lebih per CLI. Daftarnya gak
+menunggu itu: dia langsung tampil dengan jawaban terakhir tiap CLI, dan CLI yang jawabannya sudah lebih dari sepuluh
+menit ditanya lagi di belakangnya. Agent yang CLI-nya sedang ditanya bilang **checking…** di sebelah namanya sampai
+jawabannya masuk, tanpa reload; yang belum pernah ditanya menampilkan spinner sebagai ganti jawaban. Arahkan pointer
+ke sebuah agent untuk membaca kapan terakhir dicek. Yang ditemukan disimpan melewati restart, jadi tampilan pertama
+setelah update gak perlu menunggu. **Check again** menanyai semua CLI sekarang, dan tab **Brain** sebuah agent
+menampilkan akun-akunnya sendiri dengan cara yang sama.
+
 - **Claude Code** menjalankan `setup-token` miliknya sendiri. Buka link yang dicetak, login pakai langganan Claude kamu,
   lalu tempel balik kode yang ditunjukkan halaman itu. Nouride menyimpan token jangka panjang yang dicetaknya di secret
   store, gak pernah di halaman, dan memberikannya ke Claude Code tiap agent di akun itu waktu dinyalakan.

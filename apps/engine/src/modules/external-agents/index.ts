@@ -48,6 +48,7 @@ import { CliLogin, type LoginView, type SignIn } from "./login.ts";
 import { openOnBox, returnAddress } from "./callback.ts";
 import { KeptParts } from "./parts.ts";
 import { AccountRotation, accountsOf, type LimitsFile } from "./rotation.ts";
+import { SignInChecks, type SignInChecksDeps } from "./sign-in-checks.ts";
 import { AccountUses, type UseSeen } from "./account-use.ts";
 import { fullest, type AccountUse } from "./use.ts";
 import { profileNames, type CliProfile } from "./profiles.ts";
@@ -134,6 +135,8 @@ export interface ExternalAgentsDeps {
   interactive?: typeof spawnInteractive;
   /** The coding-CLI accounts added, and the secret store a shared one's token is kept in. */
   accounts?: AccountsDeps;
+  /** What the sign-in checks last found, kept across a restart (`sign-in-checks.ts`). Absent: in this process alone. */
+  signInChecks?: NonNullable<SignInChecksDeps["file"]>;
   /** Where a shared account's sign-in that kept a token is written down, with who started it. */
   audit?: Pick<AuditPort, "record">;
   /** A program installed for every agent, as `nouride tools run` does: a CLI's install and update run it (`cli-jobs.ts`). */
@@ -184,8 +187,8 @@ export class ExternalAgents implements RunnerHost {
   private readonly starting = new Map<string, Promise<CliConnection>>();
   private readonly reasons = new Map<string, string>();
   private readonly logins = new Map<string, { login: SignIn; profile: string }>();
-  /** Each profile's sign-in check, by `agent|profile`. */
-  private readonly checks = new Map<string, { at: number; check: Promise<Pick<CliProfile, "signedIn" | "reason">>; settled: boolean }>();
+  /** What each profile's sign-in check last found, and the asking (`sign-in-checks.ts`). */
+  private readonly checks: SignInChecks;
   private readonly skillCopies = new SkillCopies();
   /** The models each agent's CLI offered when its last session opened, and the one it opened on. */
   readonly models: OfferedModels;
@@ -245,6 +248,7 @@ export class ExternalAgents implements RunnerHost {
     this.kept = deps.sessions.load();
     this.instructed = new Instructed(deps.instructions);
     this.models = new OfferedModels(deps.models);
+    this.checks = new SignInChecks({ probe: (agent, profile) => this.probe(agent, profile), standsMs: CHECK_STANDS_MS, now: () => (deps.now ?? Date.now)(), ...(deps.signInChecks ? { file: deps.signInChecks } : {}) });
     this.efforts = new OfferedModels(deps.efforts);
     this.signIns = new AccountSignIns({ dir: deps.signInsDir ?? (() => join(deps.workspaceDir(), ".cli-accounts")), ...(deps.run ? { run: deps.run } : {}) });
     this.accounts = new CliAccounts({ ...(deps.accounts ?? {}), signedIn: (row, account) => this.signIns.signedIn(row, account), forget: (cli, account) => this.signIns.forget(cli, account) });
@@ -387,7 +391,7 @@ export class ExternalAgents implements RunnerHost {
 
   setUnavailable(agentId: string, reason: string | null): void {
     // A turn that found the CLI signed out, or answering again, is newer than what a check said.
-    if ((this.reasons.get(agentId) ?? null) !== reason) for (const key of this.checks.keys()) if (key.startsWith(`${agentId}|`)) this.checks.delete(key);
+    if ((this.reasons.get(agentId) ?? null) !== reason) this.checks.forget((agent) => agent === agentId);
     this.noteUnavailable(agentId, reason);
   }
 
@@ -407,7 +411,7 @@ export class ExternalAgents implements RunnerHost {
   letGoOffered(agentId: string): void {
     this.models.forget(agentId);
     this.efforts.forget(agentId);
-    for (const key of this.checks.keys()) if (key.startsWith(`${agentId}|`)) this.checks.delete(key);
+    this.checks.forget((agent) => agent === agentId);
   }
 
   preset(chosen?: ExternalPermissions): ExternalPermissions {
@@ -726,7 +730,7 @@ export class ExternalAgents implements RunnerHost {
         clearTimeout(giveUp);
         log.info("an external agent's sign-in ended", { agent_id: agentId, cli: row.id, code, signed_in: login.signedIn });
         if (!login.signedIn) return;
-        this.checks.delete(`${agentId}|${on}`);
+        this.checks.forget((agent, profile) => agent === agentId && profile === on);
         if (on !== inUse) return;
         this.setUnavailable(agentId, null);
         await this.stop(agentId);
@@ -787,9 +791,13 @@ export class ExternalAgents implements RunnerHost {
     return token && row.sharedLogin ? { [row.sharedLogin.env]: token } : {};
   }
 
-  /** Every CLI with its accounts and the agents on each, for the Models page; `fresh` (Check again) asks the registry too. */
+  /**
+   * Every CLI with its accounts and the agents on each, for the Models page, answered at once: each agent's sign-in as
+   * last found on the account it answers with, asked again behind where that no longer stands. `fresh` (Check again)
+   * asks every one again, and the registry too.
+   */
   async accountList(agents: readonly LoadedAgent[], fresh = false): Promise<CliAccountsView[]> {
-    const views = await this.accounts.list(this.rows(), await this.scan(fresh, fresh), agents, (agent) => this.profiles(agent, fresh), this.rotation);
+    const views = this.accounts.list(this.rows(), await this.scan(fresh, fresh), agents, (agent) => this.checks.glance(agent, agent.config.external?.profile ?? "default", fresh), this.rotation);
     // A version that failed its check, with the one before offered back on its card.
     return views.map((view) => ({ ...view, ...(this.updates.wayBack(view.id) ? { wayBack: this.updates.wayBack(view.id)! } : {}) }));
   }
@@ -826,7 +834,7 @@ export class ExternalAgents implements RunnerHost {
         await this.accounts.keepToken(row, account, token);
         this.deps.audit?.record({ action: "cli_account_signed_in", actor, details: { cli, account } });
         // Every check of this account is older than its sign-in, and its agents' CLIs started without it.
-        for (const checked of this.checks.keys()) if (checked.endsWith(`|${account}`)) this.checks.delete(checked);
+        this.checks.forget((_agent, profile) => profile === account);
         for (const [agentId, connection] of this.running) {
           if (connection.row.id === cli && connection.launch.profileDir?.endsWith(`/${account}`)) await this.stop(agentId);
         }
@@ -861,39 +869,39 @@ export class ExternalAgents implements RunnerHost {
         renamePath(signing, home);
         this.accounts.add(row.id, account);
         this.deps.audit?.record({ action: "cli_account_signed_in", actor, details: { cli: row.id, account } });
-        for (const checked of this.checks.keys()) if (checked.endsWith(`|${account}`)) this.checks.delete(checked);
+        this.checks.forget((_agent, profile) => profile === account);
       })
       .catch((err: unknown) => log.warn("could not keep an account's sign-in", { cli: row.id, account, error: String(err) }));
     return { ...login.view(), profile: account };
   }
 
   /**
-   * The agent's profiles for its CLI, the one in use first, each with whether it is signed in. One at a time: each check
-   * starts the CLI on its profile, a few hundred MB. A CLI whose profile is its HOME has the one.
+   * The agent's profiles for its CLI, the one in use first, each with whether it is signed in, each answer waited
+   * for. One at a time: each check starts the CLI on its profile, a few hundred MB. A CLI whose profile is its HOME
+   * has the one.
    */
   async profiles(agent: LoadedAgent, fresh = false): Promise<CliProfile[]> {
+    const profiles: CliProfile[] = [];
+    for (const profile of this.profileNames(agent)) profiles.push({ ...profile, ...(await this.checks.ask(agent, profile.name, fresh)) });
+    return profiles;
+  }
+
+  /**
+   * The same list at once, for a page: each as last found, and one whose answer no longer stands asked again behind
+   * it (`SignInChecks.glance`), saying `checking` until that lands.
+   */
+  profilesNow(agent: LoadedAgent, fresh = false): CliProfile[] {
+    return this.profileNames(agent).map((profile) => ({ ...profile, ...this.checks.glance(agent, profile.name, fresh) }));
+  }
+
+  private profileNames(agent: LoadedAgent): Pick<CliProfile, "name" | "inUse">[] {
     const external = agent.config.external;
     if (!external) throw new NourideError("external_agent", `${agent.config.id} is not an external agent`);
     const inUse = external.profile ?? "default";
     const row = this.row(external.cli);
     // Its own sign-in folders, and the accounts added on the Models page — any of which it may pick.
     const names = row?.profileEnv ? [...new Set([...profileNames(this.privateDir(agent.config.id), row.id, inUse), ...this.accounts.names(row.id)])] : [inUse];
-    const profiles: CliProfile[] = [];
-    for (const name of names) profiles.push({ name, inUse: name === inUse, ...(await this.check(agent, name, fresh)) });
-    return profiles;
-  }
-
-  private check(agent: LoadedAgent, profile: string, fresh: boolean): Promise<Pick<CliProfile, "signedIn" | "reason">> {
-    const key = `${agent.config.id}|${profile}`;
-    const now = (this.deps.now ?? Date.now)();
-    const kept = this.checks.get(key);
-    // One still running is the answer to a fresh ask too: each ask started a CLI of its own, a few hundred MB each.
-    if (kept && (!kept.settled || (!fresh && now - kept.at < CHECK_STANDS_MS))) return kept.check;
-    const entry = { at: now, check: this.probe(agent, profile), settled: false };
-    const settled = () => void (entry.settled = true);
-    entry.check.then(settled, settled);
-    this.checks.set(key, entry);
-    return entry.check;
+    return names.map((name) => ({ name, inUse: name === inUse }));
   }
 
   /**

@@ -53,7 +53,10 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
     ),
     startAccountLogin: (cli: string, name: string, actor: string) => (seen.push(`account login ${cli} ${name} by ${actor}`), login),
     row: (id: string) => (id === "codex" || id === "claude-code" ? { id, profileEnv: "CODEX_HOME", ...(moved?.saysUse ? { use: { meta: "m", windows: "w", used: "u", resets: "r" } } : {}) } : undefined),
+    // Waited for, where a route asks a CLI for what it offers and does not wait itself.
     profiles: async (agent: LoadedAgent, fresh: boolean) => (seen.push(`profiles ${agent.config.id}${fresh ? " fresh" : ""}`), [{ name: "work", inUse: true, signedIn: false, reason: "Codex is not signed in" }]),
+    // At once, as the page reads them: what was last found, and that its CLI is asked again now.
+    profilesNow: (agent: LoadedAgent, fresh: boolean) => (seen.push(`profiles ${agent.config.id}${fresh ? " fresh" : ""}`), [{ name: "work", inUse: true, signedIn: false, reason: "Codex is not signed in", checkedAt: 5, ...(fresh ? { checking: true } : {}) }]),
     startLogin: (agent: LoadedAgent, profile?: string) => (seen.push(`start ${agent.config.id}${profile ? ` on ${profile}` : ""}`), login),
     answerLogin: (id: string, text: string) => (seen.push(`answer ${id} ${text}`), login),
     stopLogin: (id: string) => void seen.push(`stop ${id}`),
@@ -110,7 +113,7 @@ describe("an external agent's CLI routes", () => {
   test("its profiles, asked fresh where the tab asks; a sign-in on the one named, a name no folder could carry refused (0.8.1)", async () => {
     const { call, seen } = app();
     expect(await (await call("GET", "/agents/coder/cli/profiles?fresh=1")).json()).toEqual({
-      profiles: [{ name: "work", inUse: true, signedIn: false, reason: "Codex is not signed in" }],
+      profiles: [{ name: "work", inUse: true, signedIn: false, reason: "Codex is not signed in", checkedAt: 5, checking: true }],
       separate: true,
       models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }],
     });
