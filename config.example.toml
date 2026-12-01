@@ -850,7 +850,7 @@ provider = ""               # a [providers.*] profile that embeds, e.g. one poin
 model = ""                  # e.g. "bge-m3" or "text-embedding-3-small"
 dimensions = 512            # asked of models that can shorten their vectors; others keep their own
 
-# Nouride as an MCP server at /mcp: other tools (Claude Code, Cursor, an editor) read this install's
+# Nouride as an MCP server at /mcp: other tools (Claude Code, an editor) read this install's
 # memory and personas with a token that belongs to a person and names its agents and scopes —
 # nouride mcp-server token create. The other direction, an agent using someone else's MCP server, is a
 # server in the install's library (agents/mcp.toml, `nouride mcp add`) switched on for that agent.

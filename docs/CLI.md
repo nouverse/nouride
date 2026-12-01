@@ -1234,7 +1234,7 @@ that holds `__` or ends in `_`, is refused when the library loads, naming the en
 
 ### `nouride mcp-server`
 
-Nouride as an MCP server, for other tools: Claude Code, Cursor, an editor. They reach this install's
+Nouride as an MCP server, for other tools: Claude Code, an editor. They reach this install's
 memory and personas at `POST /mcp`, with a token. Not `nouride mcp`, which is the other direction:
 the MCP servers an agent here uses.
 
@@ -1243,7 +1243,7 @@ nouride mcp-server                               # on or off, and the tokens
 nouride mcp-server on                            # serve /mcp, to tokens only
 nouride mcp-server token create --person alex --agents nouva,nero --label claude_code
 nouride mcp-server token create --person alex --agents nouva --label zed --scopes personas
-nouride mcp-server token create --person alex --agents nouva --label cursor --ttl 30   # 0 never expires
+nouride mcp-server token create --person alex --agents nouva --label vscode --ttl 30   # 0 never expires
 nouride mcp-server token list                    # or: revoke <id>
 ```
 

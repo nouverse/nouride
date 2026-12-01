@@ -319,7 +319,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    so it works over SSH. --client-id for a server that registers no clients itself; its
                                    secret is asked for, never typed inline
   nouride mcp logout --server <name> [--agent <id>]   Delete a login; the servers using it wait for one again
-  nouride mcp-server               Nouride as an MCP server for other tools (Claude Code, Cursor): on/off, tokens
+  nouride mcp-server               Nouride as an MCP server for other tools (Claude Code, VS Code): on/off, tokens
   nouride mcp-server on|off
   nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]
   nouride mcp-server token list|revoke <id>

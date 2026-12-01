@@ -478,7 +478,7 @@ jadi server mencari tahu pengirimnya di tempat tool bekerja, bukan di middleware
 `{accounts}` ID milik platform selalu paling depan (di WhatsApp ID tersembunyi, baru nomor telepon), jadi cocokkan
 dengan setiap entri yang dipisah koma. Sisanya ada di halaman [agent](/id/docs/architecture/agents/).
 
-Nouride juga bisa menjadi server MCP untuk tool lain (Claude Code, Cursor), menyajikan memori sebagai
+Nouride juga bisa menjadi server MCP untuk tool lain (Claude Code, VS Code), menyajikan memori sebagai
 seseorang:
 
 ```bash

@@ -1,5 +1,5 @@
 /**
- * Integrations — Nouride used from other tools: Claude Code, Cursor, an editor, over MCP at `/mcp`.
+ * Integrations — Nouride used from other tools: Claude Code, an editor, over MCP at `/mcp`.
  *
  * The inbound direction only. The outbound one — MCP servers an agent here uses — is that agent's
  * MCP tab, and the two are kept apart on purpose: both are "MCP", and one page for both
@@ -238,7 +238,7 @@ export default function IntegrationsPage() {
       <PageHeader
         ask={PAGE_ASKS.integrations}
         title="Integrations"
-        description="Let other AI apps, like Claude Code or Cursor, read your agents' memory and who they are."
+        description="Let other AI apps, like Claude Code or VS Code, read your agents' memory and who they are."
       />
       {me.data && !admin ? (
         <EmptyState pose="security" title="Admins only" description="A key opens what is kept about a person, so only an admin can make one." />
