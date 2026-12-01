@@ -110,6 +110,17 @@ describe("what it refuses", () => {
     expect(Buffer.compare(readFileSync(join(into, "data/many.bin")), Buffer.from(files["data/many.bin"]!))).toBe(0);
   });
 
+  // The file's error had no listener: unpacking a path that was not there was an uncaught exception, which ends the
+  // daemon and, in a test run with its files side by side, left a worker that never answered.
+  test("an archive that is not there, or is a folder, is the caller's error to catch", async () => {
+    dir = mkdtempSync(join(tmpdir(), "nr-tar-write-"));
+    const into = join(dir, "back");
+    mkdirSync(into);
+    await expect(extractTarGz(join(dir, "never-written.tar.gz"), into)).rejects.toThrow("ENOENT");
+    await expect(extractTarGz(into, into)).rejects.toThrow("EISDIR");
+    expect(readdirSync(into)).toEqual([]);
+  });
+
   test("a name that leaves the archive, and nothing is left looking whole", async () => {
     dir = mkdtempSync(join(tmpdir(), "nr-tar-write-"));
     for (const name of ["../outside.txt", "/etc/passwd", "packs/../../x"]) {
