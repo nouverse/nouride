@@ -165,7 +165,8 @@ describe("the list, mounted", () => {
       expect(list.row("d").style.transition).toBe("none");
       expect(list.order()).toBe("abcd");
       list.pointer("pointerup", window, 120);
-      await eventually(() => list.order() === "adbc", 2_000, "d put down");
+      // Let go of is said a step after the order changes: both waited for, or a busy machine reads between the two.
+      await eventually(() => list.order() === "adbc" && list.held.length === 2, 2_000, "d put down, and let go of");
       expect(list.moves).toEqual([[3, 1]]);
       expect(list.held).toEqual([true, false]);
       expect(list.row("b").style.transform).toBe("");
