@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { effortOnCli, effortRefusal, isCliEffortName } from "../src/index.ts";
+import { effortOnCli, effortRefusal, isCliEffortName, pickableEfforts } from "../src/index.ts";
 
 describe("whether a level asked for is kept", () => {
   test("a level of Nouride's: kept where no CLI answers or it has listed none, refused where its CLI does not offer it", () => {
@@ -25,6 +25,13 @@ describe("a level by a coding CLI's own name", () => {
   test("is one short word", () => {
     expect(["ultra", "x-high", "think_harder", "Deep", "o3.5"].every(isCliEffortName)).toBe(true);
     expect(["", "very high", "-ultra", "ultra!", "a".repeat(41), 3, null, undefined].some(isCliEffortName)).toBe(false);
+  });
+
+  test("a word Nouride reads as no level, or as a verb of /effort, is never one: Claude Code offers an effort named default", () => {
+    expect(["default", "Default", "reset", "lock", "unlock"].some(isCliEffortName)).toBe(false);
+    // What a person picks among, of what a CLI offers: its levels, each once, without that word.
+    expect(pickableEfforts(["default", "low", "medium", "high", "ultra", "low"])).toEqual(["low", "medium", "high", "ultra"]);
+    expect(pickableEfforts([])).toEqual([]);
   });
 
   test("the effort its CLI is set to is the pack's level of the CLI's own, else what its model is sent", () => {

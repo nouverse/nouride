@@ -11,7 +11,7 @@
 
 import type { AgentCli, CliAccountUse, CliAccountsView, CliLoginView, CliProfile, CliRoom, ScannedCli } from "@nouride/wire";
 import { PROFILE_NAME } from "@nouride/persona";
-import { effortOnCli, EXTERNAL_PERMISSIONS, LLM_EFFORTS, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { effortOnCli, EXTERNAL_PERMISSIONS, LLM_EFFORTS, pickableEfforts, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import type { ExternalSettings } from "@/modules/setup/external-agent.ts";
 import { EFFORT_CHOICES, isEffortChoice } from "@/modules/setup/agent-effort.ts";
 import { atLeast } from "@/modules/users/auth.ts";
@@ -69,7 +69,8 @@ function settingsOf(body: Record<string, unknown>): ExternalSettings | { error: 
  * offered `ultra` for a model): those it offers for the model it is on, and the one its pack holds, offered now or not.
  */
 function effortChoices(deps: ControlDeps, agent: LoadedAgent): string[] {
-  const offered = deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? [];
+  // Not a word the tab already has for "follow the install's": Claude Code offers an effort it names `default`.
+  const offered = pickableEfforts(deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? []);
   const named = agent.config.external?.effort;
   return [...new Set([...LLM_EFFORTS, ...offered, ...(named ? [named] : [])])];
 }

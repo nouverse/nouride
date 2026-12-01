@@ -12,7 +12,7 @@
  */
 
 import type { ChatChoices } from "@nouride/wire";
-import { effortOnCli, effortRefusal, LLM_EFFORTS, sessionIdFor, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
+import { effortOnCli, effortRefusal, LLM_EFFORTS, pickableEfforts, sessionIdFor, type LoadedAgent, type Session, type SessionKey } from "@nouride/shared";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { conversationNamed } from "../conversation.ts";
 import { jsonBody } from "../payloads.ts";
@@ -36,8 +36,10 @@ interface Choice {
  * level of that CLI's, set on its session like any other.
  */
 function effortsOf(deps: ControlDeps, agent: LoadedAgent): { offered: string[]; all: string[] } {
-  const offered = agent.config.external ? [...new Set(deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? [])] : [];
-  return { offered, all: offered.length > 0 ? offered : [...LLM_EFFORTS] };
+  const offered = agent.config.external ? (deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? []) : [];
+  // What it offers under a word that is no level here (Claude Code's `default`) is the picker's own "the agent's own".
+  const pickable = pickableEfforts(offered);
+  return { offered, all: pickable.length > 0 ? pickable : [...LLM_EFFORTS] };
 }
 
 /**

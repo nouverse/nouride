@@ -381,7 +381,8 @@ describe("an agent a coding CLI answers", () => {
 
   test("a level its CLI calls by a name of its own is offered and kept as the CLI names it; a word it does not offer is still no level", async () => {
     // Seen on a real Codex session: it offered `ultra` for one of its models. Left out of the panel and refused once.
-    const h = await daemon({ cli: { ...CLI, efforts: ["low", "high", "Ultra"] } });
+    // And Claude Code offers one it names `default`, the picker's own word for the agent's own: not listed as a level.
+    const h = await daemon({ cli: { ...CLI, efforts: ["default", "low", "high", "Ultra"] } });
     const { body } = await h.call<ChatChoices>("rina", "GET", "/chat/choices?agent=nouva");
     expect(body.efforts).toEqual(["low", "high", "Ultra"]);
     const sessionId = sessionIdFor({ agentId: "nouva", gatewayId: h.local.id, chatId: "web-1" });

@@ -162,8 +162,9 @@ describe("an external agent's CLI routes", () => {
     const refused = await call("POST", "/agents/coder/cli", { effort: "ultra" });
     expect(refused.status).toBe(400);
     expect(((await refused.json()) as { error: string }).error).toBe("effort is one of low, medium, high, xhigh, max, default, or a level its coding CLI offers (it offers: low, high)");
-    // Codex offered `ultra` for one of its models.
-    offered.push({ value: "ultra" });
+    // Codex offered `ultra` for one of its models; Claude Code offers one it names `default`, the tab's own word for
+    // following the install's, which is not listed a second time.
+    offered.push({ value: "ultra" }, { value: "default" });
     const shown = (await (await call("GET", "/agents/coder/cli")).json()) as { effortChoices: string[] };
     expect(shown.effortChoices).toEqual(["low", "medium", "high", "xhigh", "max", "ultra"]);
     expect((await call("POST", "/agents/coder/cli", { effort: "ultra" })).status).toBe(200);

@@ -225,9 +225,21 @@ export function effortRefusal(level: string, offered: readonly string[]): "no-le
   return offered.length > 0 ? "not-offered" : null;
 }
 
+/**
+ * The words that are never a level, whatever a CLI calls one of its own: Nouride reads them as "no level of its own"
+ * and as `/effort`'s verbs. Claude Code offers an effort it names `default`, seen on a live install: taken as a level
+ * it stood beside Nouride's own Default on the Brain tab, twice the same word, and picked it took the agent's away.
+ */
+const NOT_A_LEVEL = new Set(["default", "reset", "lock", "unlock"]);
+
 /** A level as a coding CLI may name one of its own: one short word. What it means is the CLI's to say. */
 export function isCliEffortName(value: unknown): value is string {
-  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(value);
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(value) && !NOT_A_LEVEL.has(value.toLowerCase());
+}
+
+/** Of what a coding CLI offers, the levels a person picks among: Nouride's, and its own by a name that can be one. */
+export function pickableEfforts(offered: readonly string[]): string[] {
+  return [...new Set(offered.filter((level) => isLlmEffort(level) || isCliEffortName(level)))];
 }
 
 /**
