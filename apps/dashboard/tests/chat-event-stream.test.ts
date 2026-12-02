@@ -240,6 +240,32 @@ describe("a hidden tab", () => {
   });
 });
 
+/** A page left for another is kept in the browser's back/forward cache, frozen: six held all six connections. */
+describe("a page left for another", () => {
+  test("closes its stream as it is left, before any render; brought back from the cache, it opens a new one", async () => {
+    (globalThis as Record<string, unknown>).EventSource = FakeEventSource;
+    serve();
+    const view = await mount();
+    try {
+      await eventually(() => FakeEventSource.opened.length === 1, 2_000);
+      // Closed in the event itself: a frozen page runs nothing after it.
+      dom.window.dispatchEvent(Object.assign(new dom.Event("pagehide"), { persisted: true }));
+      expect(FakeEventSource.opened[0]!.closed).toBe(true);
+      // Shown again, not from the cache: nothing to do, the stream it has is its own. A render's time, as the hidden
+      // tab's test gives one: nothing marks a stream that is not opened.
+      dom.window.dispatchEvent(Object.assign(new dom.Event("pageshow"), { persisted: false }));
+      await sleep(50);
+      expect(FakeEventSource.opened.length).toBe(1);
+      dom.window.dispatchEvent(Object.assign(new dom.Event("pageshow"), { persisted: true }));
+      await eventually(() => FakeEventSource.opened.length === 2, 500);
+      expect(FakeEventSource.opened[1]!.closed).toBe(false);
+      expect(new URL(FakeEventSource.opened[1]!.url, "http://localhost").searchParams.get("tail")).toBe("1");
+    } finally {
+      view.unmount();
+    }
+  });
+});
+
 describe("what the stream is news for", () => {
   test("an approval about to be asked, and a turn ended — refetched at once, where they were polled every second", () => {
     expect(rowEffects(JSON.stringify({ kind: "waiting", data: { step: 3, text: "waiting for approval" } })).refresh).toEqual([["approvals"]]);
