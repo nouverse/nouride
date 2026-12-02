@@ -138,17 +138,19 @@ describe("memory's exam", () => {
       first: 23,
       five: 26,
       notFirst: [
+        // Behind one of seven conversations about a laptop bag, by a hundredth of the score: their line is shorter than
+        // the fact's, so the word weighs a tenth more in it, and that one is rated as high as any of them.
+        "gading: laptop (2)",
         "gading: notebook computer (not found)",
-        // Behind the two sections of the document on taxes, which say when each is due.
-        "gading: car tax (3)",
-        // Behind two newer conversations that have one of its two words: a match's place is counted, not how well it matched.
-        "gading: rendang recipe (3)",
+        // Behind the document's section on the car tax, which has both words too and does not age.
+        "gading: car tax (2)",
         "gading: allergy (not found)",
         "gading: vacation (not found)",
         "gading: streaming price (not found)",
         "gading: jogging (not found)",
         "familyAsSam: garbage pickup (not found)",
         "familyAsSam: kitten (not found)",
+        // Behind two sections of the runbook, which match as well and do not age.
         "teamAsDewi: deploy (3)",
         "teamAsDewi: release schedule (not found)",
         "teamAsDewi: sign-in error (not found)",
@@ -156,22 +158,21 @@ describe("memory's exam", () => {
     });
   });
 
-  test("with meaning read by the stand-in: 27 of 35 first, 33 among the first five; other words find the answer now", async () => {
+  test("with meaning read by the stand-in: 30 of 35 first, 34 among the first five; other words find the answer now", async () => {
     expect(await sat(meaning)).toEqual({
       asked: 35,
-      first: 27,
-      five: 33,
+      first: 30,
+      five: 34,
       notFirst: [
+        // Both behind a conversation about a laptop bag, as by words alone: by a hundredth of the score, and by less.
+        "gading: laptop (2)",
         "gading: notebook computer (2)",
-        "gading: car tax (3)",
-        // The thirtieth. Conversations with nothing in common with the question come back by meaning as well, the
-        // farthest of the nearest thirty, and the newer and weightier of those are put above a real match.
-        "gading: streaming price (not found)",
-        "familyAsSam: garbage pickup (5)",
-        "familyAsSam: kitten (3)",
-        "teamAsDewi: deploy (3)",
-        "teamAsDewi: release schedule (6)",
-        "teamAsDewi: sign-in error (4)",
+        "gading: car tax (2)",
+        // Behind a conversation that has one of its words, and five about a film to watch, which the stand-in reads as
+        // near it and which are newer.
+        "gading: streaming price (7)",
+        // Behind two newer conversations about the deploy checklist, as near to it by the stand-in.
+        "teamAsDewi: release schedule (3)",
       ],
     });
   });

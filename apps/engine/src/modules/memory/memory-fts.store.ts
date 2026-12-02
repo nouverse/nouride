@@ -47,24 +47,26 @@ export class MemoryFtsStore {
    * `bm25()` is lower-is-better, so the order is ascending. The weights are per column: the summary
    * counts double, as 0.6 counted it twice, and a root counts half a word, so a word found both as
    * written and by its root does not double its score — measured against 0.6's ranking before it shipped.
+   *
+   * Each with its score, turned over so that more is better: how well it matched, which its place alone does not say.
+   * Of three hits the first may hold every word asked and the other two one of them, or all three may match alike.
    */
-  rank(match: FtsQuery, scope: { sql: string; params: unknown[] }, facts: readonly string[], limit: number, collections: readonly string[] = []): string[] {
+  rank(match: FtsQuery, scope: { sql: string; params: unknown[] }, facts: readonly string[], limit: number, collections: readonly string[] = []): { item: string; score: number }[] {
     const { sql, params } = scope;
     const fact = facts.length ? `i.item IN (${marks(facts)})` : "1 = 0";
     // Knowledge sections of the collections this conversation may search (0.8.20), in the same ranking: one query, so
     // BM25 compares a document's section with a conversation as it compares two conversations.
     const section = collections.length ? `s.collection IN (${marks(collections)})` : "1 = 0";
     return this.db
-      .prepare<{ item: string }>(
-        `SELECT i.item FROM memory_fts
+      .prepare<{ item: string; score: number }>(
+        `SELECT i.item, -bm25(memory_fts, 2.0, 1.0, 1.0, 0.5) AS score FROM memory_fts
          JOIN memory_fts_items i ON i.id = memory_fts.rowid
          LEFT JOIN memory_episodes e ON e.id = i.item
          LEFT JOIN knowledge_sections s ON s.item = i.item
          WHERE memory_fts MATCH ? AND ((e.id IS NOT NULL AND ${sql}) OR ${fact} OR (s.item IS NOT NULL AND ${section}))
          ORDER BY bm25(memory_fts, 2.0, 1.0, 1.0, 0.5) LIMIT ?`,
       )
-      .all(match, ...params, ...facts, ...collections, limit)
-      .map((row) => row.item);
+      .all(match, ...params, ...facts, ...collections, limit);
   }
 
   /**

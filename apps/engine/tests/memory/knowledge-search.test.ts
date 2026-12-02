@@ -111,7 +111,8 @@ describe("searching documents", () => {
     await h.memory.knowledge.sync();
     const report = await h.memory.embedCatchUp();
     expect(report?.embedded).toBe(2);
-    expect(items(await h.memory.search(speaker(GADING_DM), { query: "lodging" }))).toEqual(["knowledge:finance/policy.md#0", "knowledge:finance/policy.md#1"]);
+    // The section on hotels, and not the one on meals beside it, which has nothing in common with the question.
+    expect(items(await h.memory.search(speaker(GADING_DM), { query: "lodging" }))).toEqual(["knowledge:finance/policy.md#0"]);
     // A second catch-up keeps them: a section is not pruned as "gone" by the conversations' catch-up.
     expect((await h.memory.embedCatchUp())?.pruned).toBe(0);
   });

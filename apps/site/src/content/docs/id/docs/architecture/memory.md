@@ -262,7 +262,11 @@ agent tetap bisa membuka memori lewat tool di bawah.
 3. **Makna**, kalau pencarian semantik menyala: cosine atas vektor int8 dari item yang sama, digabung
    dengan peringkat kata kunci (RRF). Tiga teratas peringkat kata kunci tetap mendapat bonus, jadi hit
    yang persis (alamat, port, nama) gak tergeser oleh sesuatu yang sekadar mirip.
-4. **Skor:** relevansi 0,5, kepentingan 0,3, kebaruan 0,2.
+4. **Skor:** relevansi 0,5, kepentingan 0,3, kebaruan 0,2. Relevansi adalah posisi hit di tiap peringkat
+   dan, sejak 0.8.55, seberapa kuat ia dibanding yang terbaik di peringkat itu: percakapan yang memuat
+   satu dari dua kata yang ditanya gak senilai dengan yang memuat keduanya, dan tetangga jauh menurut
+   makna gak senilai dengan yang terdekat. Yang gak lebih dekat dari rata-rata semua yang dibandingkan
+   bukan hit menurut makna.
 5. **Dua lompatan** lewat `related`, ke dua arah, dengan 0,7 dari skor per lompatan, paling banyak lima per hasil.
 
 Episode terkait dipilih oleh pass dari 90 hari terakhir: yang berbagi satu orang dan satu tag, tiga

@@ -269,8 +269,12 @@ export async function meaningOf(semantic: Semantic, query: string): Promise<Mean
   return null;
 }
 
-/** Items most similar first, at most `top`; an item with no vector left out. */
-export function rankAgainst(meaning: Meaning, items: readonly string[], top = Infinity): { item: string; score: number }[] {
+/**
+ * Items most similar first, at most `top`; an item with no vector left out. `seen`, where given, is added every score
+ * it worked out, the ones not kept among them: their mean is what an item with nothing in common with the question
+ * scores under this model, which differs from one model to the next.
+ */
+export function rankAgainst(meaning: Meaning, items: readonly string[], top = Infinity, seen?: { sum: number; count: number }): { item: string; score: number }[] {
   {
     const { score, vectors } = meaning;
     const ranked: { item: string; score: number }[] = [];
@@ -280,6 +284,10 @@ export function rankAgainst(meaning: Meaning, items: readonly string[], top = In
       const vector = vectors.get(item);
       if (!vector) continue;
       const scored = score(vector);
+      if (seen) {
+        seen.sum += scored;
+        seen.count += 1;
+      }
       if (ranked.length >= top && scored <= floor) continue;
       ranked.push({ item, score: scored });
       if (ranked.length > top * 4) {
@@ -323,11 +331,34 @@ const EXACT_BONUS = [0.5, 0.25, 0.25];
  * Reciprocal rank fusion: where two orderings agree an item rises; one only one of them knows still
  * counts. The exact ranking's first three places keep a bonus, so a keyword hit — an IP, a port, a
  * config key the query names exactly — is not pushed down by fuzzier neighbours by meaning.
+ *
+ * `strengths`, one for each ranking where given: what an item's place is worth in that ranking, from 1 for its best
+ * match down to 0 (`strengthsOf`). A place alone is worth nearly the same whatever it is, a sixtieth less for each
+ * step down, so a hit with half the words asked, or the farthest of the nearest thirty by meaning, counted almost as
+ * the best did, and whichever was newer or weightier went above a real match. An item with no strength named counts
+ * whole, as every item does where none is given. `exactStrengths` sizes the bonus the same way: it is a strong
+ * match's, and whole it lifted a weak hit by its place among the words alone.
  */
-export function fuse(rankings: readonly (readonly string[])[], options: { exact?: readonly string[]; k?: number } = {}): Map<string, number> {
+export function fuse(
+  rankings: readonly (readonly string[])[],
+  options: { exact?: readonly string[]; k?: number; strengths?: readonly (ReadonlyMap<string, number> | undefined)[]; exactStrengths?: ReadonlyMap<string, number> } = {},
+): Map<string, number> {
   const k = options.k ?? 60;
   const score = new Map<string, number>();
-  for (const ranking of rankings) ranking.forEach((item, rank) => score.set(item, (score.get(item) ?? 0) + 1 / (k + rank + 1)));
-  options.exact?.slice(0, EXACT_BONUS.length).forEach((item, rank) => score.set(item, (score.get(item) ?? 0) + EXACT_BONUS[rank]! / (k + 1)));
+  rankings.forEach((ranking, which) => {
+    const strengths = options.strengths?.[which];
+    ranking.forEach((item, rank) => score.set(item, (score.get(item) ?? 0) + (strengths?.get(item) ?? 1) / (k + rank + 1)));
+  });
+  options.exact?.slice(0, EXACT_BONUS.length).forEach((item, rank) => score.set(item, (score.get(item) ?? 0) + ((options.exactStrengths?.get(item) ?? 1) * EXACT_BONUS[rank]!) / (k + 1)));
   return score;
+}
+
+/**
+ * How strong each hit of one ranking is beside its best: 1 for the best, less in proportion, 0 at `floor` or under it.
+ * `floor` is what a hit with nothing in common scores: nothing for words, and for meaning the mean over everything
+ * that was scored. Where the best is no better than the floor there is nothing to tell them apart by, and each counts whole.
+ */
+export function strengthsOf(hits: readonly { item: string; score: number }[], floor = 0): Map<string, number> {
+  const span = (hits[0]?.score ?? 0) - floor;
+  return new Map(hits.map((hit) => [hit.item, span > 0 ? Math.min(1, Math.max(0, (hit.score - floor) / span)) : 1]));
 }

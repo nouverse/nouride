@@ -247,7 +247,10 @@ the agents still reach memory through the tools below.
 3. **Meaning**, if semantic search is on: cosine over int8 vectors of the same items, fused with the
    keyword ranking (RRF). The keyword ranking's first three keep a bonus, so an exact hit (an address,
    a port, a name) is not pushed down by something merely similar.
-4. **Score:** relevance 0.5, importance 0.3, recency 0.2.
+4. **Score:** relevance 0.5, importance 0.3, recency 0.2. Relevance is a hit's place in each ranking
+   and, since 0.8.55, how strong it is beside that ranking's best: a conversation with one of the two
+   words asked is not worth what one with both is, and a far neighbour by meaning is not worth what
+   the nearest is. One no nearer than the average of everything compared is not a hit by meaning.
 5. **Two hops** over `related`, either way round, at 0.7 of the score per hop, at most five per result.
 
 Related episodes are chosen by the pass from the last 90 days: those sharing a person and a tag, the

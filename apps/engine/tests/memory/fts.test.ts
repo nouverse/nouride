@@ -53,13 +53,27 @@ const episode = (id: string, more: Partial<IndexedEpisode> = {}): IndexedEpisode
 const put = (id: string, parts: { summary?: string; tags?: string; body?: string }, more: Partial<IndexedEpisode> = {}) =>
   index.putEpisode(episode(id, more), ftsDoc(parts), { path: `episodes/${id}.md`, state: { mtimeMs: 0, size: 0 } });
 
-const rank = (query: string, facts: string[] = [], chat = CHAT) => index.rank(ftsQuery(query)!, { scope: { chat } }, facts, 10);
+const scored = (query: string, facts: string[] = [], chat = CHAT) => index.rank(ftsQuery(query)!, { scope: { chat } }, facts, 10);
+const rank = (query: string, facts: string[] = [], chat = CHAT) => scored(query, facts, chat).map((hit) => hit.item);
 
 describe("what a query finds", () => {
   test("an item matching more of the query's words ranks above one repeating a single word", () => {
     put("a", { body: "bali desember" });
     put("b", { body: "bali bali bali bali" });
     expect(rank("bali desember")).toEqual(["a", "b"]);
+  });
+
+  test("each hit comes with how well it matched, more being better: every word asked is worth more than one of them", () => {
+    put("a", { body: "bali desember" });
+    put("b", { body: "bali januari" });
+    const [both, one] = scored("bali desember");
+    expect([both!.item, one!.item]).toEqual(["a", "b"]);
+    expect(both!.score).toBeGreaterThan(one!.score);
+    expect(one!.score).toBeGreaterThan(0);
+    // Two that match alike score alike: nothing but their match is in it.
+    put("c", { body: "bali januari" });
+    const alike = scored("bali").filter((hit) => hit.item !== "a");
+    expect(alike[0]!.score).toBeCloseTo(alike[1]!.score, 10);
   });
 
   test("a word of four letters or more matches the words it begins; a shorter one only itself", () => {

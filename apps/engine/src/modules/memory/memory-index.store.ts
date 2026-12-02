@@ -151,9 +151,9 @@ export class MemoryIndexStore {
 
   /**
    * Items the words match, best first, and only what `filter` may see — episodes by scope, facts by id, and knowledge
-   * sections by the collections named (0.8.20).
+   * sections by the collections named (0.8.20). Each with how well it matched, more being better.
    */
-  rank(match: FtsQuery, filter: EpisodeFilter, facts: readonly string[], limit: number, collections: readonly string[] = []): string[] {
+  rank(match: FtsQuery, filter: EpisodeFilter, facts: readonly string[], limit: number, collections: readonly string[] = []): { item: string; score: number }[] {
     return this.fts.rank(match, where(filter), facts, limit, collections);
   }
 
