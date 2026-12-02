@@ -62,8 +62,8 @@ export function AutomationCanvas({
   const lacking = (part: DraftProblem["part"]) => (editable && lacks?.part === part ? lacks.message : undefined);
   const step = editable && !laptop && fields ? shown.steps.find((one) => one.id === open) : undefined;
   return (
-    <div className="flex flex-col items-start gap-5 xl:flex-row xl:gap-7">
-      <div className="w-full min-w-0 xl:flex-1">
+    <div className="flex flex-col items-start gap-5 beside:flex-row beside:gap-7">
+      <div className="w-full min-w-0 beside:flex-1">
         <Flow
           key={drawn}
           steps={shown.steps}
@@ -92,14 +92,14 @@ export function AutomationCanvas({
           }
         />
       </div>
-      {/* Beside the canvas from the width `useDesktop` reads, which is where the page opens a box's fields there. It
-          stays where it is while the page scrolls, as tall as the window has room for (`usePanelRoom`), and what it
-          holds scrolls inside its own card (`FieldsFrame`): the card's edges, its title and its Done never leave. It
-          was a box that scrolled whole cards under an edge nobody could see, a card's top and its Done with them.
-          The margin under it takes its height back out of the row: it may stand lower than a short canvas ends, and
-          the page is no taller for it. Its width is the room its card had inside the box that scrolled: a wider one
-          left the canvas short of the room a lane needs beside its step. */}
-      <aside ref={panel} data-panel className="w-full space-y-4 xl:sticky xl:top-4 xl:-mb-[var(--panel-room,calc(100dvh-13rem))] xl:flex xl:max-h-[var(--panel-room,calc(100dvh-13rem))] xl:w-[23.5rem] xl:shrink-0 xl:flex-col xl:gap-4 xl:space-y-0">
+      {/* Beside the canvas where the page has the room (`beside:`, read from the page's `data-beside`), which is where
+          the page opens a box's fields there. It stays where it is while the page scrolls, as tall as the window has
+          room for (`usePanelRoom`), and what it holds scrolls inside its own card (`FieldsFrame`): the card's edges,
+          its title and its Done never leave. It was a box that scrolled whole cards under an edge nobody could see, a
+          card's top and its Done with them. The margin under it takes its height back out of the row: it may stand
+          lower than a short canvas ends, and the page is no taller for it. Its width is the room its card had inside
+          the box that scrolled: a wider one left the canvas short of the room a lane needs beside its step. */}
+      <aside ref={panel} data-panel className="w-full space-y-4 beside:sticky beside:top-4 beside:-mb-[var(--panel-room,calc(100dvh-13rem))] beside:flex beside:max-h-[var(--panel-room,calc(100dvh-13rem))] beside:w-[23.5rem] beside:shrink-0 beside:flex-col beside:gap-4 beside:space-y-0">
         {beside}
       </aside>
     </div>

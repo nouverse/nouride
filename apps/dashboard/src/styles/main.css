@@ -264,6 +264,10 @@
   --btn-fg: var(--fill-ink);
   --btn-shadow: 0 6px 16px color-mix(in srgb, var(--fill-primary) 30%, transparent);
 }
+/* Inside a page that has room for a panel beside its own column, which the page says of itself (`data-beside`): an
+   automation's page measures its own width for it, since the menu beside the page folds and expands. A window's
+   width (`xl:`) said it while the whole menu stood beside every page, and no longer says how wide a page is. */
+@custom-variant beside (&:where([data-beside] *));
 /* A card floats: a hairline in the theme's line colour and a soft, wide shadow, small offset, large blur. */
 @utility shadow-soft {
   box-shadow: 0 1px 2px var(--shade), 0 8px 24px var(--shade);
