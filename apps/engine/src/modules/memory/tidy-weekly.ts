@@ -6,13 +6,12 @@
  * run and nothing more: the same plan, the same checks on what the model proposes, one record a run, undone the same
  * way.
  *
- * What it applies is what the tidy's dialog would apply as it opens, with nobody ticking anything: the rules' changes
- * that fold what is certainly one word, and not a narrower tag folded into the broad one beside it (`UNSURE`), which
- * the dialog offers unticked because `home-assistant` is not `home`, and which a person may have declined for good.
- * Of the groups the pass's model proposes, by `[memory] tidy_tags_proposals`: `review` keeps every group for a person
- * to see first; `apply` folds them at once, but for a group of two much-used tags (`TidyChange.careful`), which is
- * more often two subjects than one and waits to be seen whatever the setting says. What waits of the model's is
- * shown on the Memory page until a person has looked.
+ * What it applies. Every change the rules find, the narrower tag folded into the broad one beside it among them: the
+ * dialog offers that one unticked for a person to judge, and a run nobody watches was first written to leave it, and
+ * a model's group of two much-used tags, to a person. The operator chose otherwise: a tidy that leaves the largest
+ * merges undone is not the tidy asked for, and each run is one record that Undo puts back. Of the groups the pass's
+ * model proposes, by `[memory] tidy_tags_proposals`: `apply` folds every one in the same tidy; `review` applies none
+ * and keeps them for a person to see first, on the Memory page, until they have looked.
  *
  * When. A week after the newest tidy, a person's or its own, and a week after it last looked: a vault with nothing to
  * tidy is not asked about every night, since each look is one call to the pass's model.
@@ -28,8 +27,6 @@ export const TIDY_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
 export const WEEKLY_ACTOR = "the weekly tidy";
 /** The subject its line in Recent changes is under, where a fact's is a person or `shared`. */
 const TAGS_SUBJECT = "tags";
-/** The one rule that is a judgement: a narrower tag into the broad one. Left to a person, as the dialog leaves it unticked. */
-const UNSURE = "R5";
 /** Tags named in that line before "and N more". */
 const NAMED = 6;
 
@@ -73,7 +70,6 @@ export function keptChange(raw: unknown): TidyChange | null {
     episodes: 0,
     why: "model",
     ...(typeof change.reason === "string" ? { reason: change.reason } : {}),
-    ...(change.careful === true ? { careful: true as const } : {}),
   };
 }
 
@@ -106,16 +102,15 @@ export async function tidyWeekly(deps: WeeklyDeps, options: { on: boolean; propo
   if (deps.busy()) return { ran: false, why: "busy" };
 
   const plan = deps.plan();
-  const sure = plan.changes.filter((change) => change.why !== UNSURE);
   // Two tags at the least: with fewer there is nothing one could be folded into.
   const answer = options.ask && plan.tags >= 2 ? await deps.suggest(options.ask) : null;
   const proposed = answer && !("refused" in answer) ? answer.changes : null;
-  const atOnce = options.proposals === "apply" ? (proposed ?? []).filter((change) => !change.careful) : [];
+  const atOnce = options.proposals === "apply" ? (proposed ?? []) : [];
   const waiting = proposed ? proposed.filter((change) => !atOnce.includes(change)) : null;
 
   let applied: TidyRecord | null = null;
-  if (sure.length + atOnce.length > 0) {
-    const result = await deps.apply(sure.map((change) => change.id), atOnce, WEEKLY_ACTOR, options.backup);
+  if (plan.changes.length + atOnce.length > 0) {
+    const result = await deps.apply(plan.changes.map((change) => change.id), atOnce, WEEKLY_ACTOR, options.backup);
     if ("refused" in result) {
       // Another job took the turn in between: not looked at yet, so the next night tries again.
       if (/is running/.test(result.refused)) return { ran: false, why: "busy" };

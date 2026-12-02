@@ -146,14 +146,13 @@ names conversations by id and stubs by tag, and Undo refuses one that names anyt
 in a vault that is synced and edited by hand, and Undo writes what it names. The graph has **Merge into…** on every tag.
 
 **The same tidy runs by itself once a week** (since 0.8.55), after a night's pass, when a week has gone by
-since the last tidy, yours or its own. It applies what the dialog would apply as it opens with nobody ticking
-anything: the merges the rules are sure of, the one-off tags and the cap. A narrower tag beside a broad one is
-left for you, as the dialog leaves it unticked. The pass's model is asked once for tags that mean one subject,
-and with `tidy_tags_proposals = "apply"` its groups are folded in the same tidy, all but a group of two tags that
-are each on twenty conversations or more, which is more often two subjects than one; with `"review"` none is
-applied. What it holds back waits on the Knowledge & Memory page, in the card above the tabs and in **Tidy tags**,
-until you have looked. Each run is one record under `tags/_tidy/` and a line under Recent changes, and **Undo**
-puts it back like any tidy. `tidy_tags = false` turns it off; with the nightly pass off it does not run, since
+since the last tidy, yours or its own. It applies every change the rules find: the merges, the one-off tags, the
+cap, and a narrower tag folded into the broad one beside it, which the dialog leaves unticked for you to judge. The
+pass's model is asked once for tags that mean one subject, and with `tidy_tags_proposals = "apply"` its groups are
+folded in the same tidy, every one; with `"review"` none is applied, and what it proposed waits on the Knowledge
+& Memory page, in the card above the tabs and in **Tidy tags**, until you have looked. Each run is one record
+under `tags/_tidy/` and a line under Recent changes that says what was folded into what, and **Undo** puts the
+whole run back like any tidy. `tidy_tags = false` turns it off; with the nightly pass off it does not run, since
 nothing new is tagged.
 
 ## Facts

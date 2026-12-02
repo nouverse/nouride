@@ -33,8 +33,6 @@ export interface TidyChange {
   episodes: number;
   why: TidyWhy;
   reason?: string;
-  /** A group the model proposed that merges two much-used tags: more often two subjects than one, so it is seen before it is applied. */
-  careful?: true;
 }
 
 export interface TidyPlan {

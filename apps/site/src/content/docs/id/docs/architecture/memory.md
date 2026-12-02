@@ -153,16 +153,14 @@ menyebut percakapan lewat id dan stub lewat nama tag, dan Undo menolak catatan y
 catatan itu ada di vault yang disinkronkan dan diedit tangan, dan Undo menulis apa yang disebutnya.
 
 **Perapian yang sama jalan sendiri seminggu sekali** (sejak 0.8.55), setelah pass malam, kalau sudah lewat
-seminggu sejak perapian terakhir, punyamu atau punyanya sendiri. Yang diterapkan adalah apa yang akan diterapkan
-dialognya saat dibuka tanpa ada yang dicentang: penggabungan yang aturannya yakin, tag sekali-pakai, dan
-batasnya. Tag yang lebih spesifik di samping tag umum dibiarkan untukmu, sama seperti dialog menawarkannya
-tanpa centang. Model pass ditanya sekali soal tag yang maknanya satu topik, dan dengan
-`tidy_tags_proposals = "apply"` kelompoknya dilipat di perapian yang sama, kecuali kelompok berisi dua tag yang
-masing-masing ada di dua puluh percakapan atau lebih, yang lebih sering dua topik daripada satu; dengan
-`"review"` gak ada yang diterapkan. Yang ditahan menunggu di halaman Knowledge & Memory, di kartu di atas tab dan
-di **Tidy tags**, sampai kamu melihatnya. Tiap kali jalan jadi satu catatan di `tags/_tidy/` dan satu baris di
-Recent changes, dan **Undo** mengembalikannya seperti perapian lain. `tidy_tags = false` mematikannya; kalau
-pass malam mati, ia gak jalan, karena gak ada tag baru.
+seminggu sejak perapian terakhir, punyamu atau punyanya sendiri. Semua perubahan yang ditemukan aturan
+diterapkan: penggabungan, tag sekali-pakai, batasnya, dan tag yang lebih spesifik dilipat ke tag umum di
+sampingnya, yang di dialog ditawarkan tanpa centang supaya kamu yang menilai. Model pass ditanya sekali soal tag
+yang maknanya satu topik, dan dengan `tidy_tags_proposals = "apply"` semua kelompoknya dilipat di perapian yang
+sama; dengan `"review"` gak ada yang diterapkan, dan usulannya menunggu di halaman Knowledge & Memory, di kartu
+di atas tab dan di **Tidy tags**, sampai kamu melihatnya. Tiap kali jalan jadi satu catatan di `tags/_tidy/` dan
+satu baris di Recent changes yang menyebut apa dilipat ke apa, dan **Undo** mengembalikan seluruhnya seperti
+perapian lain. `tidy_tags = false` mematikannya; kalau pass malam mati, ia gak jalan, karena gak ada tag baru.
 Graph punya **Merge into…** di setiap tag.
 
 ## Fakta

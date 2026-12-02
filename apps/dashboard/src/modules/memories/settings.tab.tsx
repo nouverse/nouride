@@ -140,7 +140,7 @@ function TagsTidy({ value, set, editable }: FormOf & { editable: boolean }) {
         {value("tidyTags") ? (
           <Field
             label="What the helper model proposes beyond that"
-            hint="The model also looks for tags that mean one subject in other words. Applied at once, one kind still waits for you: two tags that are each on many conversations, which are often two subjects. What waits is under Tidy tags."
+            hint="The model also looks for tags that mean one subject in other words. Applied at once, they are folded in the same tidy, and Undo puts the whole of it back. Seen first, nothing of the model's is applied: what it proposed waits under Tidy tags."
           >
             <select className="select select-sm w-full rounded-xl sm:w-1/2" disabled={!editable} value={value("tidyTagsProposals") ?? "apply"} onChange={(event) => set("tidyTagsProposals", event.target.value === "review" ? "review" : "apply")}>
               <option value="apply">Apply it at once</option>

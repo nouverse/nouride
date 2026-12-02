@@ -14,7 +14,7 @@ useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
 const said = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
-const WAITING = { id: "model:kubernetes", kind: "merge", from: ["docker"], into: "kubernetes", episodes: 0, why: "model", careful: true, reason: "Check first: two tags on 20+ conversations each, often two subjects. containers" };
+const WAITING = { id: "model:kubernetes", kind: "merge", from: ["docker"], into: "kubernetes", episodes: 0, why: "model", reason: "Check first: two tags on 20+ conversations each, often two subjects. containers" };
 const RAN = Date.now() - 3_600_000;
 
 let restore: (() => void) | null = null;
@@ -118,10 +118,11 @@ test("Settings: on, with what the model proposes applied at once; seeing it firs
     expect(toggle().checked).toBe(true);
     expect([...choice()!.options].map((option) => [option.value, option.textContent])).toEqual([["apply", "Apply it at once"], ["review", "Let me see it first"]]);
     expect(choice()!.value).toBe("apply");
-    // What each does, said where it is set: when it runs, that it can be undone, and what still waits when applied at once.
+    // What each does, said where it is set: when it runs, that the whole of a run is undone, and where what is seen first waits.
     expect(host.textContent).toContain("Once a week, after a night's pass, tags that are plainly the same are folded together");
     expect(host.textContent).toContain("Undo puts it back.");
-    expect(host.textContent).toContain("Applied at once, one kind still waits for you: two tags that are each on many conversations, which are often two subjects.");
+    expect(host.textContent).toContain("Applied at once, they are folded in the same tidy, and Undo puts the whole of it back.");
+    expect(host.textContent).toContain("Seen first, nothing of the model's is applied: what it proposed waits under Tidy tags.");
 
     const select = choice()!;
     select.value = "review";

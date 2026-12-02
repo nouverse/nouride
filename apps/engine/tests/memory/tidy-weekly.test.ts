@@ -38,7 +38,7 @@ const episode = (tags: string[]): Episode => {
   };
 };
 
-/** A plural beside its singular, which the rules are sure of, and a narrower tag beside the broad one, which they are not. */
+/** A plural beside its singular, and a narrower tag beside the broad one: two merges by the rules, the second the kind the dialog offers unticked. */
 async function messy(): Promise<void> {
   planted = 0;
   for (let n = 0; n < 6; n += 1) plant(h.vault, episode(["architecture", "homelab"]));
@@ -69,19 +69,20 @@ const TWO_GROUPS = [
 ];
 
 describe("when a week has passed", () => {
-  test("what the rules are sure of is applied as one tidy, recorded as its own, with a line a person reads; and not again the next night", async () => {
+  test("every change the rules find is applied as one tidy, recorded as its own, with a line a person reads; and not again the next night", async () => {
     await messy();
-    expect(await weekly()).toEqual({ ran: true, changes: 1, episodes: 1, model: { asked: false, applied: 0, waiting: 0 } });
-    // The plural is folded. The narrower tag is not: the dialog offers that one unticked, and so nobody ticked it.
-    expect(tagsNow()).toEqual({ architecture: 6, homelab: 7, reminder: 3, "architecture-review": 1 });
-    expect(h.memory.tags.plan().changes.map((change) => change.id)).toEqual(["merge:R5:architecture"]);
+    expect(await weekly()).toEqual({ ran: true, changes: 2, episodes: 1, model: { asked: false, applied: 0, waiting: 0 } });
+    // The plural is folded, and the narrower tag into the broad one with it: the one the dialog leaves unticked for a
+    // person is applied by the run all the same, and nothing of the rules' is left behind.
+    expect(tagsNow()).toEqual({ architecture: 7, homelab: 7, reminder: 3 });
+    expect(h.memory.tags.plan().changes).toEqual([]);
     // One record, a tidy like a person's: its actor is the run, and undo reads it.
     const last = await h.memory.tags.last();
-    expect(last).toMatchObject({ changes: 1, episodes: 1 });
+    expect(last).toMatchObject({ changes: 2, episodes: 1 });
     expect(await readTextFileIfExists(last!.file)).toContain("\nactor: the weekly tidy\n");
     // Recent changes: what was folded into what.
     expect(h.memory.changes({ limit: 10 })).toEqual([
-      { at: at(23, 0), subject: "tags", change: "merged", cause: "tidy", text: "Tags folded: reminders into reminder. 1 conversation changed." },
+      { at: at(23, 0), subject: "tags", change: "merged", cause: "tidy", text: "Tags folded: reminders into reminder; architecture-review into architecture. 1 conversation changed." },
     ]);
 
     // The next six nights it has nothing to do with it; the seventh it looks again.
@@ -108,8 +109,8 @@ describe("when a week has passed", () => {
     expect(await weekly()).toEqual({ ran: false, why: "not due" });
     h.clock.now += DAY;
     expect((await weekly()).ran).toBe(true);
-    // A person's own tidy of the plural left nothing the rules are sure of: the week's look changes nothing.
-    expect(tagsNow()).toMatchObject({ reminder: 3, "architecture-review": 1 });
+    // What that person left unticked, the narrower tag, is folded by the week's run.
+    expect(tagsNow()).toEqual({ architecture: 7, homelab: 7, reminder: 3 });
   });
 
   test("a vault with nothing to tidy is looked at once a week, not asked about every night", async () => {
@@ -143,22 +144,22 @@ describe("when a week has passed", () => {
 });
 
 describe("what the model proposes", () => {
-  test("is folded at once, in the same tidy, but for a group of two much-used tags, which waits to be seen", async () => {
+  test("is folded at once, in the same tidy: a group of two much-used tags too, and nothing waits", async () => {
     await twoBigSubjects();
     const proposing = model(TWO_GROUPS);
-    // The checks keep the first group and refuse the second for a tag already grouped: asked alone, it is the careful one.
+    // The checks keep the first group and refuse the second for a tag already in a group.
     expect(await weekly({ ask: proposing.ask })).toEqual({ ran: true, changes: 1, episodes: 1, model: { asked: true, applied: 1, waiting: 0 } });
     expect(tagsNow()).toEqual({ docker: 20, kubernetes: 21 });
 
-    // A week on, it proposes folding the two subjects into one: 20 and 21 conversations. Not applied by a model's word.
+    // A week on, it proposes folding two tags of 20 and 21 conversations into one: the kind the dialog marks "Check
+    // first". The run applies it as it applies the rest; the record is what puts it back.
     h.clock.now += 7 * DAY;
     const merging = model([{ from: ["docker"], into: "kubernetes", reason: "containers" }]);
-    expect(await weekly({ ask: merging.ask })).toEqual({ ran: true, changes: 0, episodes: 0, model: { asked: true, applied: 0, waiting: 1 } });
+    expect(await weekly({ ask: merging.ask })).toEqual({ ran: true, changes: 1, episodes: 20, model: { asked: true, applied: 1, waiting: 0 } });
+    expect(tagsNow()).toEqual({ kubernetes: 41 });
+    expect(h.memory.tags.waiting()).toBeNull();
+    expect(await h.memory.tags.undo()).toMatchObject({ restored: 20 });
     expect(tagsNow()).toEqual({ docker: 20, kubernetes: 21 });
-    expect(h.memory.tags.waiting()).toEqual({
-      at: h.clock.now,
-      changes: [{ id: "model:kubernetes", kind: "merge", from: ["docker"], into: "kubernetes", episodes: 0, why: "model", careful: true, reason: "Check first: two tags on 20+ conversations each, often two subjects. containers" }],
-    });
   });
 
   test("with `review`, every group waits to be seen and none is applied; the rules' own changes are applied all the same", async () => {
@@ -167,7 +168,7 @@ describe("what the model proposes", () => {
     await h.memory.sync();
     const proposing = model([{ from: ["nas"], into: "homelab", reason: "the storage box is the homelab's" }]);
     const ran = await weekly({ proposals: "review", ask: proposing.ask });
-    expect(ran).toMatchObject({ ran: true, changes: 1, model: { asked: true, applied: 0, waiting: 1 } });
+    expect(ran).toMatchObject({ ran: true, changes: 2, model: { asked: true, applied: 0, waiting: 1 } });
     expect(tagsNow()).toMatchObject({ reminder: 3, nas: 1 });
     expect(h.memory.tags.waiting()?.changes.map((change) => `${change.from.join(",")} into ${change.into}`)).toEqual(["nas into homelab"]);
   });
@@ -179,7 +180,7 @@ describe("what the model proposes", () => {
     await h.memory.sync();
     // The model names a spelling the rules are sure of themselves, and a synonym they cannot know.
     const proposing = model([{ from: ["home-lab"], into: "homelab", reason: "a spelling" }, { from: ["nas"], into: "architecture", reason: "storage" }]);
-    expect(await weekly({ proposals: "review", ask: proposing.ask })).toMatchObject({ ran: true, changes: 2, model: { asked: true, applied: 0, waiting: 1 } });
+    expect(await weekly({ proposals: "review", ask: proposing.ask })).toMatchObject({ ran: true, changes: 3, model: { asked: true, applied: 0, waiting: 1 } });
     expect(h.memory.tags.waiting()?.changes.map((change) => change.from)).toEqual([["nas"]]);
     // Merged by hand into another tag: nothing of the waiting group is left to do, so nothing waits.
     await h.memory.tags.merge(["nas"], "homelab", "tester");
@@ -191,7 +192,7 @@ describe("what the model proposes", () => {
     plant(h.vault, episode(["nas"]));
     await h.memory.sync();
     h.tidyKept.value = { waiting: { at: 1, changes: [{ from: ["nas"], into: "homelab", reason: "storage" }, { not: "a group" }] } };
-    expect(await weekly({ ask: async () => null })).toEqual({ ran: true, changes: 1, episodes: 1, model: { asked: false, applied: 0, waiting: 1 } });
+    expect(await weekly({ ask: async () => null })).toEqual({ ran: true, changes: 2, episodes: 1, model: { asked: false, applied: 0, waiting: 1 } });
     // What was kept is read through the same checks as it was written by: the row that is no group is let go of.
     expect(h.memory.tags.waiting()).toEqual({ at: 1, changes: [{ id: "model:homelab", kind: "merge", from: ["nas"], into: "homelab", episodes: 0, why: "model", reason: "storage" }] });
   });
@@ -241,7 +242,7 @@ describe("while another job has memory's turn", () => {
     expect(h.tidyKept.value).toEqual({});
     release();
     await pass;
-    expect(await weekly()).toMatchObject({ ran: true, changes: 1 });
+    expect(await weekly()).toMatchObject({ ran: true, changes: 2 });
   });
 });
 
@@ -324,10 +325,13 @@ describe("what waits, for a person", () => {
     const plan = (await (await app().request("/memory/tags/tidy")).json()) as { waiting?: { at: number; changes: { from: string[]; into: string; why: string }[] } };
     expect(plan.waiting).toMatchObject({ at: at(23, 0), changes: [{ from: ["nas"], into: "homelab", why: "model" }] });
 
-    // Applied from the dialog with the waiting group left unticked: it was seen, so it waits no longer, and its tag is as it was.
-    const applied = await app().request("/memory/tags/tidy", { method: "POST", body: JSON.stringify({ ids: ["merge:R5:architecture"], model: [] }), headers: { "content-type": "application/json" } });
+    // A plural turns up after the run. Applied from the dialog with the waiting group left unticked: it was seen, so it
+    // waits no longer, and its tag is as it was.
+    plant(h.vault, episode(["reminders"]));
+    await h.memory.sync();
+    const applied = await app().request("/memory/tags/tidy", { method: "POST", body: JSON.stringify({ ids: ["merge:R1:reminder"], model: [] }), headers: { "content-type": "application/json" } });
     expect(applied.status).toBe(200);
-    expect(tagsNow()).toMatchObject({ nas: 1, architecture: 7 });
+    expect(tagsNow()).toMatchObject({ nas: 1, reminder: 4 });
     expect(((await (await app().request("/memory/tags/tidy")).json()) as { waiting?: unknown }).waiting).toBeUndefined();
   });
 

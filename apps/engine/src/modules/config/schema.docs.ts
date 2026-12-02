@@ -479,7 +479,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "memory.propose_shared": { live: true, description: "Let the nightly pass propose shared knowledge (`shared.md`). Every proposal waits for a person either way." },
   "memory.tidy_tags": { live: true, description: "Tidy the tags of memory once a week, after a night's pass: the same tidy as \"Tidy tags\" on the Memory page, one record a run, undone the same way. On unless turned off." },
   "memory.tidy_tags_proposals": { live: true,
-    description: "What the weekly tidy does with the groups of tags the pass's model proposes: `apply` folds them at once, but for a group of two much-used tags, which waits to be seen; `review` keeps every group for a person to see first, in \"Tidy tags\". The rules' own changes are applied either way.",
+    description: "What the weekly tidy does with the groups of tags the pass's model proposes: `apply` folds them at once, in the same tidy; `review` keeps every group for a person to see first, in \"Tidy tags\". The rules' own changes are applied either way.",
   },
   "memory.prompt_recent": { live: true, description: "Conversation summaries in each prompt. 0 leaves them out." },
   "memory.recall": { live: true,

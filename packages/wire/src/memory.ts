@@ -246,8 +246,6 @@ export interface TagTidyChange {
   episodes: number;
   why: string;
   reason?: string;
-  /** A group the model proposed that merges two much-used tags: shown to be read before it is ticked. */
-  careful?: true;
 }
 
 export interface TagTidyPlan {
