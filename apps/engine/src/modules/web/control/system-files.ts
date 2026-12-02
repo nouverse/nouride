@@ -76,19 +76,25 @@ const PER_AGENT = new Set(["attachments", "tool-output", "jobs"]);
  * accounts (`.cli/<cli>/<account>`, as `external-agents/launch.ts` lays them out): one of those gone is the agent
  * signed out of its CLI and every conversation's session with it, under a name that says none of that. What is inside
  * an account's folder is the CLI's own, and may go.
+ *
+ * Directly inside a folder laid out for the agents, what is not one of theirs is nobody's, and may go: a file where
+ * only their folders belong (a picture sat under `private` for months with no Delete), and the folder of an agent
+ * that is gone. `agents` are the ids of the agents there are, a pack that did not load among them; where a caller
+ * does not say, every folder there is taken for an agent's.
  */
-export function removableAt(path: string, kind: "folder" | "file"): boolean {
+export function removableAt(path: string, kind: "folder" | "file", agents?: ReadonlySet<string>): boolean {
   const parts = path.split("/");
   // Inside `data/` where that is a volume of its own and they could not be moved beside it: the same folders.
   const at = parts[0] === "data" && PER_AGENT.has(parts[1] ?? "") ? parts.slice(1) : parts;
+  // By its name before its kind: a link that stands for an agent's folder is listed as a file, and is that agent's.
+  const nobodys = (name: string | undefined) => name !== undefined && !agents?.has(name) && (kind === "file" || agents !== undefined);
   if (at[0] === "workspace") {
     if (at[1] === "shared") return at.length > 2;
-    if (at[1] === "private") return at.length > (at[3] === ".cli" ? 6 : 3);
+    if (at[1] === "private") return at.length === 3 ? nobodys(at[2]) : at.length > (at[3] === ".cli" ? 6 : 3);
     return at.length > 1;
   }
   if (!PER_AGENT.has(at[0] ?? "")) return false;
-  // Directly inside, a folder is an agent's; a file is a log from before each agent had one.
-  return at.length > 2 || (at.length === 2 && kind === "file");
+  return at.length > 2 || (at.length === 2 && nobodys(at[1]));
 }
 
 export type Listing =
@@ -124,8 +130,8 @@ function resolveInside(root: string, asked: string): { ok: true; real: string; p
 
 const byName = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
-/** A folder's entries, folders first and then by name, the first `limit` of them. */
-export function listFolder(root: string, asked: string, limit = 500): Listing {
+/** A folder's entries, folders first and then by name, the first `limit` of them. `agents`: as `removableAt` reads them. */
+export function listFolder(root: string, asked: string, limit = 500, agents?: ReadonlySet<string>): Listing {
   const at = resolveInside(root, asked);
   if (!at.ok) return at;
   const here = statFile(at.real);
@@ -150,7 +156,7 @@ export function listFolder(root: string, asked: string, limit = 500): Listing {
     // A link is deleted as the link it is, whatever it leads to. By where the folder really is too: a link in a
     // workspace to an agent's persona folder lists that folder, and nothing in it is a workspace's to delete.
     const own = link || !stat.isDirectory ? "file" : "folder";
-    const removable = removableAt(path, own) && removableAt(at.led === "" ? entry.name : `${at.led}/${entry.name}`, own);
+    const removable = removableAt(path, own, agents) && removableAt(at.led === "" ? entry.name : `${at.led}/${entry.name}`, own, agents);
     entries.push({
       name: entry.name,
       path,
@@ -191,7 +197,7 @@ export type Entry =
  * is the name in that folder and nothing it points at, so a link to the database is a link, and deleting it leaves
  * the database. Deletable by the path as written and by where it really is, as a listing marks it.
  */
-export function findRemovable(root: string, asked: string): Entry {
+export function findRemovable(root: string, asked: string, agents?: ReadonlySet<string>): Entry {
   const parts = partsOf(asked);
   if (!parts) return { ok: false, reason: "outside" };
   const name = parts.at(-1);
@@ -207,7 +213,7 @@ export function findRemovable(root: string, asked: string): Entry {
   const stat = statFile(real);
   if (!link && !stat) return { ok: false, reason: "missing" };
   const own = link || !stat?.isDirectory ? "file" : "folder";
-  if (!removableAt(path, own) || !removableAt(led, own)) return { ok: false, reason: "kept" };
+  if (!removableAt(path, own, agents) || !removableAt(led, own, agents)) return { ok: false, reason: "kept" };
   return { ok: true, real, led, link, entry: { name, path, kind: own, sizeBytes: own === "folder" ? null : (stat?.size ?? null), modifiedAt: stat && Number.isFinite(stat.mtimeMs) ? Math.round(stat.mtimeMs) : null } };
 }
 

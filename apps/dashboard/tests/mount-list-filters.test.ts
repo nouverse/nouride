@@ -143,3 +143,34 @@ test("the daemon log: a level and a component picked are asked of the daemon, an
   expect(seen.field).toBe(true);
   expect(seen.selects).toBe(0);
 });
+
+test("the daemon log: while a picked level is on its way, the page keeps what it showed, the components among it", async () => {
+  // A level picked asks the daemon again, under a new key. With nothing kept the page read "Reading…" until it answered
+  // and the Component list held "All components" alone: opened in that gap, there was nothing to pick (found by the
+  // release's suite on a busy runner, where the gap is wide).
+  answer({
+    "/logs/stored": ok({
+      entries: [{ id: 1, ts: 1_793_496_000_000, level: "warn", component: "cron", message: "polling restarted", data: {} }],
+      total: 1,
+      components: [{ component: "cron", entries: 3 }],
+      span: { oldest: 1_793_496_000_000, newest: 1_793_496_000_000 },
+      retentionDays: 3,
+    }),
+  });
+  const watch = asking("/logs/stored");
+  const seen = { components: [] as string[], kept: false };
+  try {
+    await renderPage("/logs", async (host) => {
+      await eventually(() => host.textContent?.includes("polling restarted") === true, 2_000, "the log");
+      answer({ "/logs/stored": { status: 200, body: {}, hold: true } });
+      await dropdown(host, "Level").pick("Errors only");
+      await eventually(() => watch.asked.some((search) => search.includes("level=error")), 2_000, "errors asked for");
+      seen.components = await dropdown(host, "Component").open();
+      seen.kept = host.textContent?.includes("polling restarted") === true && !host.textContent.includes("Reading…");
+    });
+  } finally {
+    watch.restore();
+  }
+  expect(seen.components).toEqual(["All components", "cron"]);
+  expect(seen.kept).toBe(true);
+});

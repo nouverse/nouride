@@ -28,6 +28,7 @@ const tools = createBuiltinTools({
   startJob: (() => ({})) as never,
   memory: stub as never,
   sendFile: stub as never,
+  askChoice: stub as never,
   attachmentRead: stub as never,
   nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
   update: stub as never,
@@ -216,7 +217,14 @@ const PER_TOOL = 5_040;
 // 54,220 for the list of that talk (~79, measured at 54,215): `memory_search`'s `query` says that left empty it lists
 // the last day's talk in other chats, then the newest conversations. A prompt names the newest four of them; unsaid, a
 // model could ask what else was said today only by guessing a word of it.
-const TOTAL = 54_220;
+// 54,460 for a kept file's line written later (~236, measured at 54,451): `memory_write` takes `document`, the id of a
+// file already kept, with `content` saying what it is. A picture put in the folder by hand or added on the dashboard
+// had no line to be found by and one kept with a wrong line was found by the wrong words, with nothing an agent could
+// do; and the tool's own advice for it ("kept with the same `file`") kept the file a second time.
+// 54,980 for a question with its choices as buttons (~516, measured at 54,976): `ask_choice`, its question and two to
+// five choices. An agent that had to ask "which of these?" wrote a numbered list and waited for a typed number, where
+// an approval has buttons. Its words were cut to what a model needs: when to use it, and to end its turn after.
+const TOTAL = 54_980;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -231,9 +239,10 @@ const TOTAL = 54_220;
  * (measured at 48,662 against 53,493). 48,980 with a fact kept to direct chats (measured at 48,974 against 53,805). 49,145 with a file whose words are not read
  * (measured at 49,140 against 53,971). 49,240 with a mission's brief in one place (measured at 49,236 against 54,067).
  * 49,310 with another chat's talk not filed yet (measured at 49,305 against 54,136). 49,390 with the list of that talk
- * (measured at 49,384 against 54,215).
+ * (measured at 49,384 against 54,215). 49,630 with a kept file's line written later (measured at 49,620 against
+ * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976).
  */
-const SENT = 49_390;
+const SENT = 50_150;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

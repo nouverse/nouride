@@ -185,7 +185,8 @@ not in the list and not by its link. An admin picks whose in the dropdown beside
 Nobody's.
 
 **A stopped mission keeps what its last turn spent** (0.8.39): one stopped in the middle of a turn has that turn, its
-tokens and its helpers' counted. Its notice names the work in its folder that nobody committed, with the branch.
+tokens and its helpers' counted. Its notice names the files in its folder that nobody committed, with the branch
+and the day the folder goes.
 
 From 0.8.13, an ended mission can be deleted (**Delete** on its page, or `nouride mission delete <id>`), with its
 conversation, its checklist and the folder Nouride made for it; a folder you named and its branch stay. One still open
@@ -333,9 +334,20 @@ restarts with no step finished stops.
 
 Each mission gets a folder under its agent's private one, removed a week after it ends. Started with a `workdir` (an
 existing folder or repository), it works there instead, or in a git repository in a worktree of its own (below), and
-the folder it was given is never removed. A mission's own folder that holds work nobody committed is kept, and named
-in the log. One whose mission is no longer on record at all goes once it has been a week untouched (0.8.36), under
-the same rule about work nobody committed. When it ends, it is filed once in its agent's memory, from its report.
+the folder it was given is never removed.
+
+**A mission's own folder is a workbench, not a place to keep things (0.8.55).** It goes a week after the mission
+ends with whatever is in it, and what was started from it ends with the mission. What is to be kept leaves it before
+the end, and the agent is told where each thing goes: code by a commit on the mission's branch, a result as a file
+handed over with the mission's end, a file or a tool it will need again in its own folder outside `missions/` or in
+the shared one, what is worth remembering in its memory. A program that has to keep running is not a mission's to
+leave: it is set up as a service of the machine's own. Where a mission ends with files nobody committed, its notice
+names them and the day the folder goes: tell the agent to commit what should be kept before then. Before 0.8.55 such
+a folder was kept for good, which is how a few generated files came to hold gigabytes; one kept from then has a
+week from the first start on 0.8.55, and its mission's chat is told once which files it holds and the day. With the disk nearly full a
+folder goes an hour after its mission ends, and then only where nothing in it is uncommitted. A folder whose mission
+is no longer on record goes once it has been a week untouched (0.8.36). When a mission ends, it is filed once in its
+agent's memory, from its report.
 
 A mission has a conversation of its own, not yours: `/new`, `/reset` or deleting the chat it started in leaves it
 running and reporting there. That conversation is on the mission's page, not in the Chat list. Once it has ended, a
@@ -351,14 +363,17 @@ everything else, and can look its missions up.
 
 When a mission ends, what it was running ends with it: its background jobs, and (0.8.42) whatever one of its commands
 started and did not wait for, a build's workers left behind, say. Each is asked to end and, after a moment, made to,
-and the chat is told what was ended. A program that sets itself apart keeps running: a process manager, a container,
-a system service. That is how to keep something up past a mission.
+and the chat is told what was ended. A program that sets itself apart from one of Nouride's own commands, a daemon
+in a session of its own, is not seen there and keeps running. To keep something up past a mission, have it set up as
+a service of the machine's own: a container, or a system service.
 
 An agent on a coding CLI runs its commands from the CLI's own shell, where Nouride holds none of them. Since 0.8.43
 what such a mission started is still followed: the process that serves the mission's session is kept in a group of
 its own, and when the mission ends and its session is closed, whatever a command of it started and did not wait for
-is ended with the rest, in the same notice. What set itself apart, a build's own daemon that goes on for the next
-build, is left running, and the notice names it, since nothing else would say it is still there. This needs an
+is ended with the rest, in the same notice. From 0.8.55 that takes in what set itself apart, a build's own daemon or
+a phone's adb server: such a program was left running and named before, and one stood for days in the folder of a
+mission long ended. It is left, and named, only where its process group is shared with something outside the
+mission. This needs an
 install whose service hands its control group over, which a systemd install does; in a container, and anywhere
 else, a coding CLI's commands are not followed, and what they leave is left. A CLI that serves all its sessions
 from one process is not followed either: nothing there is one mission's.
@@ -377,8 +392,8 @@ should start from. Two missions in one repository then work side by side.
 
 The notice that asks for your yes, the done notice and the mission's page name the branch. Merging it, or pushing it,
 is the agent's call, through the approval gate like any push. A week after the mission ends, its folder goes with the
-worktree in it, unless a worktree there holds work nobody committed: then it is kept, and the log says so. The branch
-stays in the repository either way.
+worktree in it and whatever was never committed there, which the notice of its end names (0.8.55). The branch stays
+in the repository.
 
 Below that room, the mission works in the folder it was given, and one repository is worked on by one mission at a
 time: the next waits in the queue and says which mission it waits for. A mission waiting for you still holds its

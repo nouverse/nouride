@@ -9,7 +9,6 @@
  * - a step finished since the last progress line, half an hour on: the next line.
  */
 
-import { inOwnFolder, ownFolderOf } from "./worktree.ts";
 import { createLogger } from "@nouride/shared";
 import type { MissionsDeps } from "./deps.ts";
 import type { Missions } from "./missions.ts";
@@ -17,7 +16,7 @@ import { heldByJobText, limitReached, limitsNear, retryAt, stepsDone } from "./d
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import { FOLLOW_UP_MS, KEEP_MS, KEEP_WHEN_DISK_LOW_MS, LIMIT_WAIT_MS, PROGRESS_EVERY_MS, STALL_AFTER_MS } from "./limits.ts";
 import { buttonsFor } from "./actions.ts";
-import { followUpNotice, progressNotice } from "./notices.ts";
+import { followUpNotice, keptUntilNotice, progressNotice } from "./notices.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions.timers");
@@ -40,6 +39,8 @@ export class MissionTimers {
   private readonly toldOf = new Set<string>();
   /** Folders with no mission to their name that this process has looked at: each once, while it is there. */
   private readonly leftSeen = new Set<string>();
+  /** The missions whose chats were told their kept folder now has a day, in this run. */
+  private readonly keptTold = new Set<string>();
   /** When each running mission's limits were last read for what its CLI said (`spent`). */
   private readonly spentChecked = new Map<string, number>();
 
@@ -64,8 +65,9 @@ export class MissionTimers {
 
   /**
    * An ended mission's folder, a week on, removed — only the folder the daemon made for it under its agent's own: one a
-   * person named (`workdir`) is theirs, and never touched. With the disk low, an hour on, oldest first; still never over
-   * work nobody committed.
+   * person named (`workdir`) is theirs, and never touched. Whatever is in it: the folder is a workbench, its agent was
+   * told so, and the notice of its end named what was never committed and this day. With the disk low, an hour on,
+   * oldest first, and then never over work nobody committed: that has its week, as the notice said.
    */
   private sweep(now: number): void {
     if (now - this.sweptAt < SWEEP_EVERY_MS || !this.deps.remove) return;
@@ -73,49 +75,71 @@ export class MissionTimers {
     const freeMb = this.deps.diskLow?.() ?? null;
     const keep = freeMb === null ? KEEP_MS : KEEP_WHEN_DISK_LOW_MS;
     const window = this.deps.store.endedBetween(now - KEEP_MS - SWEEP_BACK_MS, now - keep);
+    // With nothing to say since when, no folder is from before: none is given a week of its own.
+    const since = this.deps.workbenchSince?.() ?? { at: Number.NEGATIVE_INFINITY, first: false };
+    const grace = now < since.at + KEEP_MS;
     // One that has left the window is never looked at again: kept, its id was one more for every mission that ended.
     const inWindow = new Set(window.map((mission) => mission.id));
     for (const id of this.removed) if (!inWindow.has(id)) this.removed.delete(id);
     for (const mission of window) {
-      const own = ownFolderOf(this.deps.agents.privateDir(mission.agentId), mission.id);
-      if (this.removed.has(mission.id) || !inOwnFolder(mission.workdir, own)) continue;
+      if (this.removed.has(mission.id)) continue;
       this.removed.add(mission.id);
-      void this.deps.remove(mission, { keepUnsaved: true }).then(
-        (unsaved) =>
+      // Before its week, for a disk that is low: a removal that still asks what is uncommitted first.
+      const early = (mission.endedAt ?? now) > now - KEEP_MS;
+      // And in the week a folder kept from before is given: one past its own week then ended before the rule, and its
+      // notice said it was kept while the work was there.
+      void this.deps.remove(mission, early || grace ? { keepUnsaved: true } : undefined).then(
+        (unsaved) => {
           // Null: no folder was there. Said as removed, a sandbox over a copy of live data read as deleting live folders.
-          unsaved === null
-            ? undefined
-            : unsaved.length > 0
-              ? log.warn("an ended mission's folder kept: work in it was never committed", { mission: mission.id, worktrees: unsaved })
-              : freeMb !== null && (mission.endedAt ?? now) > now - KEEP_MS
-                ? log.info("an ended mission's folder removed early: the disk is low", { mission: mission.id, free_mb: freeMb })
-                : log.info("an ended mission's folder removed", { mission: mission.id }),
+          if (unsaved === null) return;
+          if (unsaved.length > 0) {
+            // Looked at again: at its day it goes, as it was told.
+            this.removed.delete(mission.id);
+            if (early) log.info("an ended mission's folder not removed early: work in it was never committed, and it has its week", { mission: mission.id, worktrees: unsaved, free_mb: freeMb });
+            else this.tellKept(mission, since);
+          } else if (early) log.info("an ended mission's folder removed early: the disk is low", { mission: mission.id, free_mb: freeMb });
+          else log.info("an ended mission's folder removed", { mission: mission.id });
+        },
         (err: unknown) => log.warn("an ended mission's folder could not be removed", { mission: mission.id, error: String(err) }),
       );
     }
-    this.sweepLeft(now);
+    this.sweepLeft(now, grace);
+  }
+
+  /**
+   * A folder kept from before, told to its mission's chat: which files, and the day. Once, in the run that first held a
+   * folder to be a workbench: every start after it finds that day already set, and says nothing again.
+   */
+  private tellKept(mission: Mission, since: { at: number; first: boolean }): void {
+    if (!since.first || this.keptTold.has(mission.id)) return;
+    this.keptTold.add(mission.id);
+    const goes = since.at + KEEP_MS;
+    const day = this.deps.dayOf?.(goes) ?? new Date(goes).toISOString().slice(0, 10);
+    void (this.deps.leftBehind?.(mission) ?? Promise.resolve([]))
+      .then((files) => this.deps.tell(mission, keptUntilNotice(mission, files, day)))
+      .catch((err: unknown) => log.warn("a mission's chat could not be told its kept folder now has a day", { mission: mission.id, error: String(err) }));
   }
 
   /**
    * A folder no mission's record names. A record goes thirty days after its mission ended, and where its folder was
    * still there then (work in it nobody had committed, the daemon down through its week) nothing above looks at it
    * again: it stayed for good, and so did the folder of a mission whose record went any other way. A week untouched,
-   * it is removed as an ended mission's is, and never over work nobody committed.
+   * it is removed as an ended mission's is past its week: whatever is in it.
    */
-  private sweepLeft(now: number): void {
+  private sweepLeft(now: number, grace: boolean): void {
     const folders = this.deps.folders?.() ?? [];
     const there = new Set(folders.map((folder) => folder.id));
     for (const id of this.leftSeen) if (!there.has(id)) this.leftSeen.delete(id);
     for (const folder of folders) {
       if (this.leftSeen.has(folder.id) || now - folder.changedAt < KEEP_MS || this.deps.store.get(folder.id) !== null || !this.deps.removeLeft) continue;
       this.leftSeen.add(folder.id);
-      void this.deps.removeLeft(folder.agentId, folder.id).then(
-        (unsaved) =>
-          unsaved === null
-            ? undefined
-            : unsaved.length > 0
-              ? log.warn("a folder no mission names kept: work in it was never committed", { mission: folder.id, agent: folder.agentId, worktrees: unsaved })
-              : log.info("a folder no mission names removed", { mission: folder.id, agent: folder.agentId }),
+      // In the week a folder kept from before is given, as an ended mission's: nobody is left to tell of this one.
+      void this.deps.removeLeft(folder.agentId, folder.id, grace ? { keepUnsaved: true } : undefined).then(
+        (unsaved) => {
+          if (unsaved === null) return;
+          if (unsaved.length > 0) this.leftSeen.delete(folder.id);
+          else log.info("a folder no mission names removed", { mission: folder.id, agent: folder.agentId });
+        },
         (err: unknown) => log.warn("a folder no mission names could not be removed", { mission: folder.id, agent: folder.agentId, error: String(err) }),
       );
     }

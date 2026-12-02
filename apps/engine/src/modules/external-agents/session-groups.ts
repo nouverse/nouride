@@ -10,7 +10,8 @@
  * So the process that serves a followed session is put in a cgroup of the work's own as the session opens
  * (`@nouride/runtime` `process-work-group.ts`), everything it starts is born there, and at the work's end what is
  * still there is sorted: a command's leftovers, given by group to be ended as a daemon command's are; what set itself
- * apart, left and named; what the CLI still holds, left to it.
+ * apart, ended as those are where its group is its own, and left and named where it is not; what the CLI still
+ * holds, left to it.
  *
  * Only for a CLI that serves a session from a process of its own, and only where the commands have a cgroup. A CLI
  * that serves every session from one process is not followed: nothing there is one session's. Kept in memory: a
@@ -57,7 +58,7 @@ export const MACHINE_GROUPS: GroupOs = {
 /** A CLI's children, by the pid the daemon holds: the CLI's own behind the client's, where agents run as their own users. */
 export const ownChildren: ChildrenOf = (pid) => childrenOf(commandGroupOf(pid));
 
-/** What a session's work left: what is to be ended, and what set itself apart and stays. */
+/** What a session's work left: what is to be ended, and what set itself apart in a group shared with something else and stays. */
 export interface SessionLeft {
   left: LeftRunning[];
   apart: LeftProcess[];

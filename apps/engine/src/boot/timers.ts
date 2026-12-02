@@ -77,7 +77,7 @@ export function startSnapshots(input: {
 type UpkeepStores = Pick<
   Stores,
   | "db" | "attachments" | "attachmentIndex" | "usage" | "sessions" | "turns" | "chatEvents" | "roomMessages" | "jobs"
-  | "spill" | "uploads" | "audit" | "logStore" | "cron" | "drafts" | "durable" | "notes" | "providers" | "state"
+  | "spill" | "uploads" | "audit" | "logStore" | "cron" | "drafts" | "durable" | "notes" | "providers" | "state" | "keptFolders"
 >;
 
 /**
@@ -122,6 +122,7 @@ export function startUpkeep(
     memoryChanges: new MemoryStateStore(db),
     notes: stores.notes,
     skillReview: input.skillReview,
+    goneAgents: { folders: stores.keptFolders, agentsThere: () => input.registry.everyId() },
   });
   // Whether the machine is busy, for the night's pass and background helpers to make room for it (0.8.0) — sampled from
   // here, so the first look has the minute before it.

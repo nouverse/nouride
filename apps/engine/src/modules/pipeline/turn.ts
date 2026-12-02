@@ -52,6 +52,8 @@ interface Settled {
   /** The answer with this chat's refused `/effort` said under it, once. */
   withRefusal: (text: string) => string;
   stoppedByPerson: boolean;
+  /** The turn's answer was a question a tool sent (`choices.ts`): it went out then, and nothing more is said. */
+  asked: boolean;
 }
 
 export class TurnRunner {
@@ -174,6 +176,8 @@ export class TurnRunner {
             ...(isSystemEvent(envelope) ? { summary: true } : {}),
             ...(this.ctx.deps.progressIntervalMs ? { minIntervalMs: this.ctx.deps.progressIntervalMs } : {}),
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
+            // Once its question went out (`choices.ts`), no line is begun under it.
+            holdNew: () => this.ctx.choices.hasAsked(turn.record?.id),
             onPosted: (messageId) => this.ctx.voice.outbound.record({ platform: envelope.gateway, chatId: envelope.chatId, messageId, agentId: agent.config.id }),
           })
         : undefined);
@@ -258,6 +262,7 @@ export class TurnRunner {
     // they were said, so they are the answer (`writtenBesideCalls`). A person's turn too: its answer was then a dot.
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
     const said = owed || (isSystemEvent(envelope) && !hasWords(result.text) ? "" : result.text);
+    const asked = !said.trim() && this.ctx.choices.hasAsked(record?.id);
     const notice = said.trim()
       ? null
       : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
@@ -273,7 +278,7 @@ export class TurnRunner {
      * before the answer (`TurnResult.told`): kept to the answer alone, a CLI's words before a step were missing from
      * the dashboard, and never reached a person chatting there (0.8.7).
      */
-    const recorded = stoppedByPerson || said.trim() ? withRefusal(result.told ?? said) : isSystemEvent(envelope) ? "" : notice!;
+    const recorded = stoppedByPerson || said.trim() ? withRefusal(result.told ?? said) : isSystemEvent(envelope) || asked ? "" : notice!;
 
     /**
      * The settle: the conversation, the journal and the record move together.
@@ -296,7 +301,7 @@ export class TurnRunner {
 
     // Reset consecutive failure count on success.
     this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
-    return { stored, said, notice, withRefusal, stoppedByPerson };
+    return { stored, said, notice, withRefusal, stoppedByPerson, asked };
   }
 
   /**
@@ -332,7 +337,7 @@ export class TurnRunner {
   /** The answer into the chat — or, when the turn said nothing a person can use, the notice that says so. */
   private async reply(turn: TurnState, result: TurnResult, answer: Settled): Promise<void> {
     const { agent, envelope, controller, progress, preamble, record } = turn;
-    const { said, notice, withRefusal } = answer;
+    const { said, notice, withRefusal, asked } = answer;
     // Marks the reply as landed — now, or when a buffered copy is flushed (`TurnContext.markDelivered`).
     const delivered = (): void => this.ctx.markDelivered(record?.id);
 
@@ -342,6 +347,10 @@ export class TurnRunner {
       // Already in the chat, word for word, as the opening line — a turn cut off by its clock ends on those words.
       if (preamble?.alreadySaid(said)) delivered();
       else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered })) delivered();
+    } else if (asked) {
+      // Its answer was the question a tool sent: delivered then, and owed no more.
+      await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
+      delivered();
     } else {
       // Silence was the old behaviour: a warning in a log nobody is tailing, and nothing at all in
       // the chat. Found live — an approval expired, the model gave up with no text, and the sender

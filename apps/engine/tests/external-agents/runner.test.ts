@@ -129,14 +129,19 @@ function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: P
   return { service, agent, runner: service.runnerFor(agent, deps)!, req, asks, steps, deltas, plans, usages, audits, folder: privateWorkspace(dir, "coder") };
 }
 
+/** What a new session in the setup's conversation is told first: its one earlier message (`earlier-talk.ts`). */
+const EARLIER =
+  "[What was said in this conversation before your session began, oldest first. You were in it and answered already: it is here for you to know, not to answer again.]\n\nTo you: earlier\n\n[End of what was said before. The message to answer now follows.]\n\n";
+
 describe("a turn of an external agent", () => {
   test("its work lands as a model's would — steps, reply, plan — and Nouride keeps the transcript", async () => {
     const { runner, req, steps, deltas, plans, asks } = setup();
     // Where it came from, as a model's prompt says it: the platform, a DM, the agents `ask_agent` reaches (0.8.1).
     const asked = req("push the fix", { chatType: "dm", otherAgents: { names: ["nouva", "nox"], about: {}, mentions: {}, maxHops: 3, channel: "bus" } } as Partial<TurnRequest>);
     const result = await runner.run(asked);
-    // Opened with who is here (`situation.ts`), whose words have a test of their own below.
-    const opening = untold(situationOf(asked), undefined);
+    // Opened with what was said before the session began (`earlier-talk.ts`), then who is here (`situation.ts`): each
+    // has a test of its own.
+    const opening = `${EARLIER}${untold(situationOf(asked), undefined)}`;
     expect(steps).toEqual([
       "reasoning:Looking first.",
       "tool:echo hi",
@@ -144,6 +149,7 @@ describe("a turn of an external agent", () => {
       "tool:git push",
       "waiting:waiting for approval: fake:Bash",
       "tool_done:Bash ok",
+      "note:its session began new here, so it was told what was said before: the newest 1 of 1 turns",
     ]);
     // The turn's notes after its words, the clock first (0.8.10).
     expect(deltas.join("")).toBe(`Done: ${opening}[telegram · DM · ask_agent: nouva, nox] Mira: push the fix\n\n${CLOCK}`);
@@ -518,7 +524,8 @@ describe("a turn of an external agent", () => {
     const { runner, req, steps } = setup({ onPreamble: async (words, options) => (said.push({ words, own: options?.own === true, after: steps.length }), true) });
     let steered = false;
     const steer = () => (steered ? null : ((steered = true), { role: "user" as const, content: "also this" }));
-    const result = await runner.run(req("first", { steer }));
+    // A conversation with nothing said before: what a new session is told of it has a test of its own.
+    const result = await runner.run(req("first", { steer, history: [] }));
     // The first prompt's six steps, then its answer, then the second prompt's work.
     expect(said).toEqual([{ words: expect.stringMatching(/^Done: .*first\n\n\(Sent [^\n]*\)$/s), own: true, after: 6 }]);
     expect(steps).toHaveLength(12);
@@ -562,7 +569,8 @@ describe("a turn of an external agent", () => {
     // platform's line is there to stop.
     const TELEGRAM = "Formatting: this is usually read on a phone, so do not use tables.";
     const { runner, req } = setup();
-    const job = (text: string) => req(text, { systemEvent: true, formatting: TELEGRAM } as Partial<TurnRequest>);
+    // Nothing said before it: what a new session is told of earlier talk has a test of its own.
+    const job = (text: string) => req(text, { systemEvent: true, formatting: TELEGRAM, history: [] } as Partial<TurnRequest>);
     const person = (text: string) => req(text, { formatting: TELEGRAM } as Partial<TurnRequest>);
     expect((await runner.run(job("the morning report"))).text).toBe(`Done: [Nouride: who is here, the other agents and how to write here, said again only when it changes]\n${TELEGRAM}\n\n[telegram] the morning report\n\n${CLOCK}`);
     // A person speaks in it next: who is here is new to the session, how to write is not.

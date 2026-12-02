@@ -74,3 +74,25 @@ test("approving a new skill says it is on for the agent that learned it, not for
   expect(out).toContain("release-notes is in the pool, on for nouva from the next message");
   expect(out).not.toContain("every agent");
 });
+
+test("approving a draft whose agents could not be loaded again says so under it, with the daemon's reason", async () => {
+  const client = {
+    get: async <T>() => ({ enabled: true, pending: PENDING, recent: [] }) as T,
+    post: async <T>() =>
+      ({ ok: true, skill: "release-notes", path: "/pool/SKILL.md", warning: "kept, but the agents could not be loaded again: Error: EACCES: permission denied, scandir '/srv/agents'", plain: "It is kept, but the agents could not be loaded again." }) as T,
+  } as unknown as Client;
+  const lines: string[] = [];
+  const log = spyOn(console, "log").mockImplementation((line: string) => void lines.push(plain(String(line ?? ""))));
+  try {
+    await skills(client, ["approve", "dft_new"]);
+  } finally {
+    log.mockRestore();
+  }
+  const out = lines.join("\n");
+  expect(out).toContain("✓ release-notes is in the pool");
+  expect(out).toContain("! kept, but the agents could not be loaded again: Error: EACCES: permission denied, scandir '/srv/agents'");
+  // The page's words are the page's: the command line says its own, once.
+  expect(out).not.toContain("It is kept");
+  // An approval that went whole says nothing of it.
+  expect(await run(["approve", "dft_new"])).not.toContain("could not be loaded");
+});

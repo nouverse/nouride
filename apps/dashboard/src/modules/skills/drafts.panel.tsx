@@ -20,6 +20,7 @@ import { Check, ChevronDown, ChevronRight, FileCode, Lightbulb, Pencil, Trash2 }
 import { api } from "@/commons/lib/api";
 import type { SkillDraft } from "@nouride/wire";
 import { ErrorNote } from "@/commons/components/ui/ui";
+import { useToast } from "@/commons/components/ui/toast";
 import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
 import { diffCounts, diffLines } from "@/commons/lib/diff";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
@@ -93,6 +94,7 @@ function DraftRow({
   onExpand: () => void;
 }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   /**
    * The edited copy lives here, not in the query cache.
@@ -112,7 +114,12 @@ function DraftRow({
 
   const approve = useMutation({
     mutationFn: () => api.approveSkillDraft(draft.id, changed ? working : undefined),
-    onSuccess: refresh,
+    // Kept, and no agent has it yet: the row goes with the refresh, so what is wrong is said where it stays in view.
+    // In the page's words alone: the daemon's reason names a folder on the machine, and is the log's to say.
+    onSuccess: (kept) => {
+      if (kept.plain) toast.warning(kept.plain);
+      return refresh();
+    },
   });
   const deny = useMutation({ mutationFn: () => api.denySkillDraft(draft.id), onSuccess: refresh });
 

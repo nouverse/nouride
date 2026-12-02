@@ -210,6 +210,15 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   waits for as for a background job (§14.2) — as the agent's own user, from its own folder. A profile is a folder in it (`.cli/<cli>/<profile>`), pointed at by the
   CLI's own variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) — two agents can hold two accounts of one CLI. Each
   conversation keeps its session, reopened after a restart where the CLI can.
+- **A session begun new is told what was said (0.8.55, `external-agents/earlier-talk.ts`):** one opened, not
+  reopened, in a conversation that has turns (the kept one could not be reopened, its instructions changed, the agent
+  moved to another CLI or from a model to one) opens its first prompt with the conversation's newest turns: whole
+  turns, newest first, within 24,000 characters (ten turns took 15,143 at the median where a session began new, 22,228
+  at nine in ten, on one install's month), each message at most a sixth of it, its head and its end; what came in and
+  what the agent answered, and a compaction's summary as one, not a tool's call or its result. Said as earlier talk,
+  not as messages to answer, and not kept in the transcript; what did not fit is counted, with `memory_search` where
+  the turn holds it. Picked with no model asked. Marked told once a prompt of the session is answered: one the CLI
+  refused lets the session go, and reopened it is told again.
 - **Several accounts (0.8.38):** `profile` as a list is the accounts an agent moves through
   (`external-agents/rotation.ts`). Its folder stays the first one's, and the account is the token its CLI starts with.
   A refusal the adapter marks as a limit (`CliRow.limit`: the error's data, never its sentence) marks that account for
@@ -920,12 +929,13 @@ A pack that names no tools gets the read-only default set: `read`, `glob`, `grep
 | `web_search` (`kind: "image"`) | Image search, returning direct image URLs. Needs Brave or SearXNG; refuses on the keyless fallback rather than substituting a web search | ❌ Not required |
 | `web_fetch` | Fetch URL content. HTML is reduced to Markdown by default, with the page's `<head>` metadata as YAML frontmatter and every URL made absolute; `format: "html"` returns the markup untouched, for selectors and embedded JSON, and `format: "text"` gives flat prose. See [§7.5](#75-reading-a-web-page-web_fetch-output) | Auto |
 | `memory_read` | Re-read the agent's own `MEMORY.md`, open a past conversation by id, or read back an archived stretch of this one (§12) | Auto |
-| `memory_write` | Write the agent's own `MEMORY.md`, or keep one fact about the person speaking (§12.1) | Auto |
+| `memory_write` | Write the agent's own `MEMORY.md`, or keep one fact about the person speaking (§12.1). With `about = "knowledge"` it keeps a document in the knowledge base, and with `document`, the id of a file already kept whose own words are not read, it writes or corrects the line saying what that file is. Both go in at once where the collection's readers are no wider than the chat's people, and wait for an admin's yes where they are | Auto |
 | `memory_search` | Search the conversations and facts this chat may see — by words, and by meaning where `[memory.semantic]` is on (§12.3) | Auto |
 | `memory_analyze` | Counts over the conversations this chat may see: top tags or people, when something came up, trends per day / week / month, weekdays, importance. No model call | Auto |
 | `person_record` | Write the speaker's name and a one-line note into their person (`people/<key>.toml`) | ❌ Not required — it records an identity, and identity is never permission |
 | `person_notes` | Read and change the speaker's own notes in their person (`people/<key>.toml`), a line at a time — what does not change about them. Never anybody else's, whoever asks | ❌ Not required — what somebody says about themselves, into their own entry; it grants nothing |
 | `send_file` | Send a file into the conversation as a real attachment — from the workspace, fetched from a URL through the SSRF guard, or (`document`) a file kept in the knowledge base, by the id `memory_search` gave it: the daemon finds the file, and only in a collection the chat may be answered from, since the knowledge folder is none of an agent's directories. A kept file of any kind is found by its title and the line written about it where its own words are not read (§12.3). `paths` sends up to twenty files of the workspace as one set, in order, each checked before any is sent: the message says its files belong together (`OutboundMessage.together`), and an adapter that has albums sends them as one (Telegram's media group of two to ten of one family, Discord's one message of up to ten files), the others one after another | ❌ Not required — it discloses nothing `read` does not, to nobody `read` would not already reach |
+| `ask_choice` | Ask the person in the chat a question with two to five answers to pick (0.8.55, `pipeline/choices.ts`): a button each, one to a row with the answer's words (`OutboundMessage.stacked`), where the connection has buttons, else a numbered list. The call sends it and ends the turn with no more words (`ToolControl` "end"; a coding CLI is told to end its own). A press is the next message of the person it was asked of, to the agent that asked (`requeue`), and settles the question with what was picked; anybody else's press is refused; an answer written instead works as any message does. A question of an earlier turn still open is settled when the agent asks again in that chat. Kept in memory, a hundred at most: after a restart a press says to answer in words. Refused in a mission, whose own `ask` waits for its answer. Comes with `send_file`, as `send_message` does, and is lent to a coding CLI | ❌ Not required — it speaks only in the chat the turn is in, as the turn's answer does |
 | `send_message` | Send a message into another chat this agent knows — `to` is a person's key or name (their one-to-one), a group's name, or an address `gateway:chat`; called with no `to` it lists the chats it can reach and sends nothing, with nobody asked, and one it cannot resolve is refused with the same list (0.7.23). Through the agent's own connections only: one it owns, or one with no owner where it already has a conversation — never another agent's bot, never the chat it is in. Once the platform took it, it is appended to the agent's conversation in that chat after a `[system]` line saying where it came from, so the next turn there has it; a scheduled job's output delivered into a chat is recorded the same way. Audited by where it went and its length, not its words. Comes with `send_file`; withheld from helpers | ✅ Required — its own gate asks at the agent's approval level, never as a standing grant |
 | `attachment_read` | Open a file that is **in this conversation**, by ref: an image goes to the vision model (with an optional question), a text file comes back whole. Called with no ref it lists what is there. Reaches files another agent sent and files in messages that addressed nobody — see [§7.6](#76-reading-a-file-that-is-in-the-conversation-attachment_read). Offered wherever the daemon keeps the index, whatever the pack lists | ❌ Not required — a file that arrives *with* a message is already described to the agent with no tool entry consulted, so this changes when a file is read, not whether |
 | `delegate` | Hand up to four briefs to blank helpers: in parallel and waited for, or with `background: true` each a job of its own whose result wakes the agent when it finishes (§13). `tier` picks which of the agent's models they run on — `small`, `default` (unsaid) or `high` (§20) | Auto — every tool a helper calls is gated as in the parent's turn |
@@ -2137,11 +2147,17 @@ repository, it works in a worktree of its own instead (`missions/worktree.ts`):
 - **Helpers that write:** `delegate` with `isolated` (§13.1) gives every helper a worktree of the mission's,
   `missions/<id>/helpers/<n>`, on a branch of its own, `<branch>-helper-<n>`; the result names the branches for the
   mission to merge. Offered only in a mission that works in a worktree.
-- **Afterwards:** the mission's own folder, its worktrees with it, is removed 7 days after the mission ends, and the
-  worktrees' entries are pruned from the repository. Not where a worktree in it — the mission's or a helper's — holds
-  changes nobody committed: then nothing is removed, and the log names them. An agent working in a worktree is told to
-  commit. A folder a person gave a mission is theirs and never removed. The branches stay in the repository: nothing
-  deletes a `mission/*` branch.
+- **Afterwards:** the mission's own folder, its worktrees with it, is removed 7 days after the mission ends with
+  whatever is in it, and its own worktrees' entries are taken out of the repository, by the folder each names and
+  never by `git worktree prune`, which drops every entry its caller cannot see the folder of (0.8.55; kept before where anything
+  in a worktree was uncommitted, which kept such a folder for good). The folder is a workbench: the agent is told so
+  on every turn's page, with where each thing to keep goes, and the notice of the mission's end names the files
+  nobody committed and the day the folder is removed (`leftLine`, `uncommittedFiles`), less the result files it
+  hands over. With the disk low a folder goes an hour after its mission ends, and then not over uncommitted changes.
+  A folder kept before 0.8.55 for uncommitted changes has a week from the first start with the rule
+  (`daemon_state` row `mission-folders`), and its mission's chat is told once, in the run that set it.
+  A folder a person gave a mission is theirs and never removed; the folder the daemon made for such a mission is.
+  The branches stay in the repository: nothing deletes a `mission/*` branch.
 
 ### 13.6 What a Mission Left Running (0.8.42, 0.8.43)
 
@@ -2162,9 +2178,10 @@ finished mission ran eighteen hours, each at a whole core.
   together. Everything it starts is born there. At the mission's end, its session let go (`letGoCli`), the daemon
   waits for that process to end (eight seconds at most) and three seconds more for what it kept, then sorts what is
   still in the group (`sortLeft`): what descends from a session process still running is the CLI's; what leads a
-  session of its own, or sits in one whose leader is there, set itself apart and is left, and named; the rest, in a
-  session whose leader is gone, is a command's leftovers, given by process group and ended as above. A group shared
-  with anything outside the cgroup is never signalled. The group is then removed, what is left in it moved back to
+  session of its own, or sits in one whose leader is there, set itself apart; the rest, in a session whose leader
+  is gone, is a command's leftovers. Both are given by process group and ended as above (0.8.55: what set itself
+  apart was left and named before, and a phone's adb server stood for days in an ended mission's folder). A group
+  shared with anything outside the cgroup is never signalled: what set itself apart in one is left, and named. The group is then removed, what is left in it moved back to
   `commands/`. Not followed: a chat's session, a CLI that serves every session from one process, an install with no
   commands cgroup (a container). After a restart nothing is followed until a session opens again.
 - **Said** (`leftEndedNotice`): the mission's chat is told what was ended, by name and count, and what set itself
@@ -2284,6 +2301,11 @@ Every save of a config file goes one way (`modules/config/config-file.ts`, since
 - Database schema changes
 
 **Trigger:** There is no file watcher. A pack is reloaded by `/reload` or `/reset` in a chat, `nouride agent reload <id>`, the dashboard (which reloads after every edit it makes), or a change to the skill pool, which reloads every pack.
+
+**A reload of every pack never leaves a running daemon with no agent (0.8.55).** A folder that cannot be listed reads
+as an empty one, and so does one that is gone: the reload then fails, naming the folder, and the agents loaded before
+stay. What asked for it says so: a skill saved, removed or approved is kept, with the word that the agents could not
+be loaded again. An install with no agent yet loads none; packs that are there and broken are each named as failed.
 
 ---
 

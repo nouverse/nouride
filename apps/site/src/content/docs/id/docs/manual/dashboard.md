@@ -463,7 +463,10 @@ keluaran panjang yang disimpan sebuah tool, dan log job latar. Baris folder sepe
 juga berkas yang terbuka. Halamannya bertanya dulu, menyebut berapa berkas dan berapa besar disk yang akan hilang, dan
 gak bisa dibatalkan. Berkas Nouride sendiri gak punya tombol itu: pengaturannya, database-nya, berkas persona dan memory
 para agent, folder yang ia siapkan untuk tiap agent, dan di dalamnya folder coding CLI agent itu beserta akun-akunnya
-(`.cli`), yang menyimpan login dan percakapannya. Selama sebuah mission atau job latar masih bekerja di sebuah
+(`.cli`), yang menyimpan login dan percakapannya. Sejak 0.8.55, yang berada di antara folder para agent dan bukan
+milik agent mana pun juga bisa dihapus: berkas yang tertinggal di sana, dan folder milik agent yang sudah dihapus.
+Folder seperti itu yang sudah tidak berisi berkas dihapus sendiri oleh Nouride, saat pembersihan hariannya. Selama
+sebuah mission atau job latar masih bekerja di sebuah
 folder, folder itu dan isinya menunggu sampai selesai, dan halamannya bilang yang mana dari keduanya. Setiap
 penghapusan dicatat di audit log (**Logs**, **Audit**) beserta siapa yang melakukannya.
 

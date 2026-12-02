@@ -92,6 +92,13 @@ export class CliConnection {
   authenticateMs = AUTHENTICATE_MS;
   private readonly stderr: string[] = [];
   private readonly sessions = new Map<string, string>();
+  /**
+   * Sessions begun new here that were not yet told what their conversation said before them (`earlier-talk.ts`): until
+   * a prompt of one is answered. Not cleared when a session is let go: one whose first prompt the CLI refused is let
+   * go, and reopened from what was kept at the conversation's next turn, and a CLI need not keep a prompt it refused.
+   * So the set holds only sessions no prompt of which was ever answered, a few a process at most.
+   */
+  private readonly anew = new Set<string>();
   /** What Nouride last set each session to, by session id: a change on the Brain tab is set again where it differs. */
   private readonly settings = new Map<string, { mode?: string; model?: string; effort?: string; ownEffort?: string }>();
   /** Each session's options as the CLI last said them — opened, reopened, or after one was set. */
@@ -263,6 +270,7 @@ export class CliConnection {
     const { value: opened, born: started } = await this.bornWhile(() => this.signedIn(() => client.newSession(cwd, mcpServers)), born !== undefined);
     born?.(started);
     this.sessions.set(key, opened.sessionId);
+    this.anew.add(opened.sessionId);
     this.offers(opened.sessionId, opened.configOptions);
     this.offersModes(opened.modes);
     await setUp(opened.sessionId, opened);
@@ -306,6 +314,18 @@ export class CliConnection {
   /** The session this process has open for a conversation, if it has one. */
   sessionOf(key: string): string | undefined {
     return this.sessions.get(key);
+  }
+
+  /**
+   * Whether a session began new here, not reopened, and its first prompt has not been answered yet: it holds nothing
+   * of its conversation, and is told what was said before. `toldEarlier` once a prompt of it was answered.
+   */
+  beganNew(sessionId: string): boolean {
+    return this.anew.has(sessionId);
+  }
+
+  toldEarlier(sessionId: string): void {
+    this.anew.delete(sessionId);
   }
 
   /**

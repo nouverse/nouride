@@ -38,6 +38,17 @@ export function ownFolders(privateDir: string): { id: string; changedAt: number 
   });
 }
 
+/**
+ * The agent's own folder a mission's own folder is under, where the mission works in the folder the daemon made for it
+ * (that folder or a worktree inside it); null where it works in one a person named. By the folder's own shape, as
+ * `worktreeBranch` reads it: what a mission's page says of its folder is written from the mission alone.
+ */
+export function ownFolderHome(mission: { id: string; workdir: string }): string | null {
+  const at = mission.workdir.indexOf(`/missions/${mission.id}`);
+  const rest = at < 0 ? "x" : mission.workdir.slice(at + `/missions/${mission.id}`.length);
+  return rest === "" || rest.startsWith("/") ? mission.workdir.slice(0, at) : null;
+}
+
 /** Whether a mission's folder is the daemon's own for it — the default folder, or a worktree inside it. */
 export function inOwnFolder(workdir: string, own: string): boolean {
   return workdir === own || workdir.startsWith(`${own}/`);
@@ -145,9 +156,11 @@ export async function helperWorktreeFor(input: { mission: { id: string; workdir:
 
 /**
  * Remove a mission's own folder — its worktree with it — once it has been kept long enough: the worktree's entry in the
- * repository pruned, its branch left there. `keepUnsaved`: not where a worktree in it — the mission's, or a helper's —
- * holds work nobody committed; those are named, and nothing is removed. Removed with no look, the work was deleted a
- * week after the mission ended, and the branch its notice named held none of it. Null where the folder is not there:
+ * repository pruned, its branch left there. The folder is a workbench, and goes whatever is in it: the agent is told
+ * so as it works, and the notice of the mission's end names what was never committed and the day
+ * (`uncommittedFiles`, `notices.ts`). `keepUnsaved`: not where a worktree in it — the mission's, or a helper's — holds
+ * work nobody committed; those are named, and nothing is removed. For the two that come before the day: a person
+ * deleting the mission now, and a disk that is low. Null where the folder is not there:
  * after every restart the sweep comes to each mission of the last thirty days again, and "removed" was logged for
  * every one, gone long ago or never made here.
  */
@@ -159,18 +172,33 @@ export async function removeOwnFolder(own: string, run: AsAgent, how: { keepUnsa
     if (unsaved.length > 0) return unsaved;
   }
   const common = await run(["git", "-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  // Where the folder really is, read while it is there: an entry names its worktree by that, whatever links lead to it.
+  const real = await run(["sh", "-c", 'cd "$1" && pwd -P', "sh", own]);
   const removed = await run(["rm", "-rf", own]);
   if (!removed.ok) throw new Error(removed.out.trim() || `${own} could not be removed`);
-  if (common.ok && common.out.trim()) await run(["git", "--git-dir", common.out.trim(), "worktree", "prune"]);
+  const written = own.replace(/\/+$/, "");
+  if (common.ok && common.out.trim()) await run(["sh", "-c", PRUNE_OWN, "sh", common.out.trim(), written, (real.ok && real.out.trim()) || written]);
   return [];
 }
 
 /**
- * Remove a mission's own folder that no mission's record names any more: as an ended mission's, and never over work
- * nobody committed, whose worktrees are named. Nobody is left to ask what the work was.
+ * Of a repository's worktree entries, the ones whose worktree stood inside the folder just removed, and no other.
+ *
+ * `git worktree prune` judges every entry of the repository by whether its caller can see the worktree it names. Run
+ * as one agent, it dropped the entries of every other agent's worktrees of the same repository: their own folders
+ * are closed to it, so each read as gone. On a live box a worktree of one agent's was found with no entry left, its
+ * submodules' repositories gone with it, after another agent's mission folder was removed. So nothing is asked of git
+ * here: an entry names its worktree (`gitdir`), and the ones under the folder are this mission's.
  */
-export function removeLeftFolder(own: string, run: AsAgent): Promise<string[] | null> {
-  return removeOwnFolder(own, run, { keepUnsaved: true });
+const PRUNE_OWN = 'for entry in "$1"/worktrees/*/; do [ -f "$entry/gitdir" ] || continue; case "$(cat "$entry/gitdir")" in "$2"/*|"$3"/*) rm -rf "$entry";; esac; done';
+
+/**
+ * Remove a mission's own folder that no mission's record names any more, as an ended mission's past its week:
+ * whatever is in it. Kept for work nobody committed, such a folder stayed for good: nobody is left to ask what the
+ * work was, and on a live box seven held 1.4 GB for a file a framework writes again and the mission's own report.
+ */
+export function removeLeftFolder(own: string, run: AsAgent, how: { keepUnsaved?: boolean } = {}): Promise<string[] | null> {
+  return removeOwnFolder(own, run, how);
 }
 
 /**
@@ -185,6 +213,25 @@ export async function uncommittedIn(own: string, run: AsAgent): Promise<string[]
     const status = await run(["git", "-C", path, "status", "--porcelain"]);
     if (!status.ok) return found;
     if (status.out.trim()) found.push(path);
+  }
+}
+
+/**
+ * The files in a mission's folder nobody committed, by name: its own worktree's as git names them, a helper's under
+ * `helpers/<n>/`. It only reads. What the notice of its end tells a person, the one time they can still have them
+ * committed: a week on the folder goes with them.
+ */
+export async function uncommittedFiles(own: string, run: AsAgent): Promise<string[]> {
+  const found: string[] = [];
+  for (let n = 0; ; n += 1) {
+    const path = n === 0 ? join(own, "worktree") : join(own, "helpers", String(n));
+    const status = await run(["git", "-C", path, "status", "--porcelain"]);
+    if (!status.ok) return found;
+    for (const line of status.out.split("\n")) {
+      // `XY name`, or `XY old -> new` for one renamed: the name it has now.
+      const name = line.slice(3).split(" -> ").at(-1)?.trim().replace(/^"|"$/g, "");
+      if (name) found.push(n === 0 ? name : `helpers/${n}/${name}`);
+    }
   }
 }
 

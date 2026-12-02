@@ -4,12 +4,14 @@
  * orchestrator, the request already written; the package's name is under Details.
  *
  * Newest first, each saying when it was added (0.8.23): sorted by name, a file just dropped landed somewhere down the
- * list, and nothing said which one was new. Its title, what search finds it by, is set on its row.
+ * list, and nothing said which one was new. Its title, what search finds it by, is set on its row. A file whose own
+ * words are not read shows what is written about it there, and it is written or changed there: it is found by its
+ * title and by that line, and a file dropped on the page had none, with nowhere on the page to write one.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { FileText, FileWarning, Loader2, Pencil, Trash2 } from "lucide-react";
+import { FileText, FileWarning, Loader2, Pencil, PenLine, Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { KnowledgeCollection, KnowledgeDocument } from "@nouride/wire";
 import { formatBytes } from "@/commons/lib/format";
@@ -18,6 +20,7 @@ import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { Details } from "@/commons/components/ui/Details";
 import { useToast } from "@/commons/components/ui/toast";
+import { NoteDialog } from "./note.dialog";
 import { TitleDialog } from "./title.dialog";
 import { addedLine, installMessage, statusOf } from "./words";
 import { Leaving } from "@/commons/components/ui/OverPage";
@@ -64,6 +67,7 @@ function DocumentRow({
   const toast = useToast();
   const confirm = useConfirm();
   const [titling, setTitling] = useState(false);
+  const [noting, setNoting] = useState(false);
   const status = statusOf(document);
   const file = fileName(document);
   const remove = useMutation({
@@ -97,6 +101,22 @@ function DocumentRow({
           <span title={new Date(document.mtime).toLocaleString()}>{addedLine(document.mtime)}</span>
         </p>
         {document.reason ? <p className="text-base-content/70 text-xs">{document.reason}</p> : null}
+        {/* What a file whose words are not read is: shown, and written here by whoever may change the collection. */}
+        {status.tone === "not-read" && (document.note || editable) ? (
+          <div className="space-y-1 pt-0.5" data-note>
+            {document.note ? (
+              <p className="text-xs break-words">
+                <span className="text-base-content/65">What it is: </span>
+                {document.note}
+              </p>
+            ) : null}
+            {editable ? (
+              <button type="button" className="btn btn-ghost btn-xs -ml-2 gap-1 rounded-lg" onClick={() => setNoting(true)}>
+                <PenLine size={12} aria-hidden="true" /> {document.note ? "Change what it is" : "Say what it is"}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {document.needs ? (
           <div className="space-y-1.5 pt-0.5">
             <AskAgentButton task="to install it" message={installMessage(document.needs, document.title, collection.name)} />
@@ -118,6 +138,7 @@ function DocumentRow({
       ) : null}
       {confirm.dialog}
       <Leaving value={titling}>{() => <TitleDialog collection={collection} document={document} onClose={() => setTitling(false)} />}</Leaving>
+      <Leaving value={noting}>{() => <NoteDialog collection={collection} document={document} onClose={() => setNoting(false)} />}</Leaving>
     </li>
   );
 }

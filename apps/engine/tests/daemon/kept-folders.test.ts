@@ -3,11 +3,11 @@
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { migrate } from "@/db/index.ts";
-import { keptFolders, settleKeptFolders } from "@/boot/kept-folders.ts";
+import { keptFolders, removeEmptyOfGone, settleKeptFolders } from "@/boot/kept-folders.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -93,4 +93,48 @@ test("rows a move left behind — stopped between the folder and the rows — ar
   );
   settleKeptFolders(config, db);
   expect(db.prepare<{ local_path: string }>("SELECT local_path FROM chat_attachments").get()!.local_path).toBe(join(nouride, "attachments/nouva/a.jpg"));
+});
+
+test("an empty folder of an agent that is gone is removed from each kept folder; what holds a file, a living agent's and a loose file stay", () => {
+  const { config, nouride } = install();
+  const kept = keptFolders(config);
+  // Emptied by retention: the folders of the days it removed may be left, with no file in any.
+  mkdirSync(join(kept.attachments, "gone/2026-11/a"), { recursive: true });
+  mkdirSync(join(kept.toolOutput, "gone"), { recursive: true });
+  mkdirSync(join(kept.jobs, "gone"), { recursive: true });
+  // A gone agent's that still holds a file is a person's to delete.
+  put(join(kept.attachments, "left/2026-11/photo.png"), "png");
+  // A living agent's own, empty or not; and one whose pack did not load.
+  mkdirSync(join(kept.attachments, "nouva"), { recursive: true });
+  mkdirSync(join(kept.toolOutput, "broken"), { recursive: true });
+  // A log from before each agent had a folder there.
+  put(join(kept.jobs, "job_1.log"), "old\n");
+
+  const removed = removeEmptyOfGone(kept, new Set(["nouva", "broken"]));
+
+  expect(removed.map((path) => path.slice(nouride.length + 1)).sort()).toEqual(["attachments/gone", "jobs/gone", "tool-output/gone"]);
+  expect(existsSync(join(kept.attachments, "gone"))).toBe(false);
+  expect(existsSync(join(kept.toolOutput, "gone"))).toBe(false);
+  expect(existsSync(join(kept.jobs, "gone"))).toBe(false);
+  expect(readFileSync(join(kept.attachments, "left/2026-11/photo.png"), "utf8")).toBe("png");
+  expect(existsSync(join(kept.attachments, "nouva"))).toBe(true);
+  expect(existsSync(join(kept.toolOutput, "broken"))).toBe(true);
+  expect(existsSync(join(kept.jobs, "job_1.log"))).toBe(true);
+  // Nothing more to do the next day.
+  expect(removeEmptyOfGone(kept, new Set(["nouva", "broken"]))).toEqual([]);
+});
+
+test("a gone agent's folder that is a link, or holds one, is not looked through and stays", () => {
+  const { config, nouride } = install();
+  const kept = keptFolders(config);
+  const elsewhere = join(nouride, "elsewhere");
+  mkdirSync(elsewhere, { recursive: true });
+  mkdirSync(kept.attachments, { recursive: true });
+  symlinkSync(elsewhere, join(kept.attachments, "linked"));
+  mkdirSync(join(kept.jobs, "gone"), { recursive: true });
+  symlinkSync(elsewhere, join(kept.jobs, "gone/out"));
+
+  expect(removeEmptyOfGone(kept, new Set(["nouva"]))).toEqual([]);
+  expect(existsSync(elsewhere)).toBe(true);
+  expect(existsSync(join(kept.jobs, "gone/out"))).toBe(true);
 });

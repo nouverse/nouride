@@ -18,13 +18,15 @@ const PER_ROW = 5;
 
 /**
  * The buttons as Discord draws them — a yes green, a no red, anything else grey — five to a row. A mission's question
- * carries up to six answers; as one row of six Discord refused the message, question and all.
+ * carries up to six answers; as one row of six Discord refused the message, question and all. `stacked`: one to a row
+ * (`OutboundMessage.stacked`), and Discord takes five rows under a message, so five such buttons at most.
  */
-export function buttonRow(buttons: readonly MessageButton[]) {
+export function buttonRow(buttons: readonly MessageButton[], stacked = false) {
   const style = (button: MessageButton) => (button.style === "positive" ? ButtonStyle.Success : button.style === "negative" ? ButtonStyle.Danger : ButtonStyle.Secondary);
+  const perRow = stacked ? 1 : PER_ROW;
   const rows = [];
-  for (let at = 0; at < buttons.length; at += PER_ROW) {
-    rows.push({ type: ComponentType.ActionRow, components: buttons.slice(at, at + PER_ROW).map((button) => ({ type: ComponentType.Button, style: style(button), label: button.label, custom_id: button.data })) });
+  for (let at = 0; at < buttons.length; at += perRow) {
+    rows.push({ type: ComponentType.ActionRow, components: buttons.slice(at, at + perRow).map((button) => ({ type: ComponentType.Button, style: style(button), label: button.label, custom_id: button.data })) });
   }
   return rows;
 }

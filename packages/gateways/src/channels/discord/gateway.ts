@@ -453,7 +453,7 @@ export class DiscordGateway extends BaseGateway {
             ? { reply: { messageReference: msg.replyTo, failIfNotExists: false } }
             : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.
-          ...(msg.buttons?.length && index === textParts.length - 1 ? { components: buttonRow(msg.buttons) } : {}),
+          ...(msg.buttons?.length && index === textParts.length - 1 ? { components: buttonRow(msg.buttons, msg.stacked === true) } : {}),
         });
         // One id per chunk: a long answer is several messages and a human can reply to any of them.
         ids.push(sent.id);

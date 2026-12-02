@@ -21,7 +21,8 @@ export function missionLeft(deps: {
   tell: (mission: Mission, text: string) => Promise<void>;
   /**
    * What the mission's coding-CLI session left, its session let go: what its commands started and did not wait for,
-   * to be ended with the rest, and what set itself apart, which stays and is said. Null where it had no such session.
+   * and what set itself apart, each to be ended with the rest; and what of the last sits in a group shared with
+   * something else, which stays and is said. Null where it had no such session.
    */
   cliLeft?: (mission: Mission) => Promise<{ left: LeftRunning[]; apart: LeftProcess[] } | null>;
 }): { endLeft: (mission: Mission) => void; commandLeft: (at: { gatewayId: string; chatId: string }) => ((left: LeftRunning) => void) | undefined } {

@@ -53,6 +53,9 @@ Before the outline, know these; ask only what the request and the conversation d
   from. Theirs beats anything found (pictures: §4)
 - **Language** of the slides, and **PDF or PowerPoint** (PDF unless they say they will edit it)
 
+When PDF or PowerPoint is the one thing left to ask, ask it with `ask_choice` ("PDF", "PowerPoint, to edit it"):
+where the chat has buttons they press one. Questions with open answers stay in your message.
+
 Then write the **outline** (the slide titles, one line of content each, and where each fact comes from) and send it:
 
 ```text

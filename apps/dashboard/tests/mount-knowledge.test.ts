@@ -322,6 +322,72 @@ describe("documents", () => {
     ]);
   });
 
+  test("a file whose words are not read shows what is written about it, and it is written, changed and taken off on its row; a document that is read has no such line", async () => {
+    const PORCH = HOUSE.documents[0] as Record<string, unknown>;
+    const LINE = "The porch light's switch, behind the front door.";
+    const pdf = { ...HOUSE.documents[1], path: "lab.pdf", title: "lab", status: "unreadable", reason: "It has no text to read, as a scanned page has none. It is kept as it is, and found by its title.", sections: 1 };
+    answer({ "/knowledge/house/documents": ok({ documents: [{ ...PORCH, note: LINE }, ...HOUSE.documents.slice(1), pdf] }) });
+    const sent = watch({ "PATCH /knowledge/house/documents": { status: 200, body: { document: { ...pdf, note: "Lab results of October." } } } });
+    await renderPage("/memories", async () => {
+      await open("House");
+      const row = (title: string) => [...body().querySelectorAll("li")].find((candidate) => candidate.querySelector("button")?.textContent === title)!;
+      await eventually(() => row("lab") !== undefined, 3_000, "the documents");
+      const offered = (title: string) => [...row(title).querySelectorAll("button")].map((one) => one.textContent?.trim()).filter((label) => label?.includes("what it is"));
+      // One that has a line shows it and offers to change it; one that has none offers to say it; one that is read, neither.
+      expect(row("porch").querySelector("[data-note]")?.textContent).toContain(`What it is: ${LINE}`);
+      expect(offered("porch")).toEqual(["Change what it is"]);
+      expect(row("lab").querySelector("[data-note]")?.textContent?.trim()).toBe("Say what it is");
+      expect(offered("lab")).toEqual(["Say what it is"]);
+      expect(row("Router").querySelector("[data-note]")).toBeNull();
+      expect(offered("Router")).toEqual([]);
+
+      const dialog = () => body().querySelector('[role="dialog"] textarea[aria-label="What it is"]') as HTMLTextAreaElement | null;
+      (row("lab").querySelector("[data-note] button") as HTMLButtonElement).click();
+      await eventually(() => dialog() !== null, 2_000, "the dialog");
+      expect(body().querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("What lab is");
+      expect(text()).toContain("Say what this file is and what it shows. Your agents find it by these words. You can also tell an agent in a chat, and it writes them for you.");
+      expect(dialog()!.value).toBe("");
+      expect(dialog()!.maxLength).toBe(600);
+      type(dialog()!, "  Lab results of October.  ");
+      click("Save");
+      await shows("Saved. lab is found by these words now.");
+      await eventually(() => dialog() === null, 2_000, "the dialog closed");
+
+      // The one there is opens with it; emptied and saved, it is taken off.
+      (row("porch").querySelector("[data-note] button") as HTMLButtonElement).click();
+      await eventually(() => dialog() !== null, 2_000, "the dialog again");
+      expect(dialog()!.value).toBe(LINE);
+      type(dialog()!, "   ");
+      click("Save");
+      await shows("Taken off. porch is found by its title.");
+    });
+    expect(sent.filter((request) => request.method === "PATCH")).toEqual([
+      { method: "PATCH", path: "/knowledge/house/documents", query: "?path=lab.pdf", body: { note: "Lab results of October." } },
+      { method: "PATCH", path: "/knowledge/house/documents", query: "?path=porch.jpg", body: { note: null } },
+    ]);
+  });
+
+  test("a line the server turns down is said in the page's words, and the dialog stays with what was typed", async () => {
+    const PORCH = HOUSE.documents[0] as Record<string, unknown>;
+    answer({ "/knowledge/house/documents": ok({ documents: [{ ...PORCH, note: "The porch light's switch." }, ...HOUSE.documents.slice(1)] }) });
+    watch({ "PATCH /knowledge/house/documents": { status: 400, body: { error: "note is at most 600 characters", plain: "Nothing was saved. Check what it is, and try again." } } });
+    await renderPage("/memories", async () => {
+      await open("House");
+      const row = () => [...body().querySelectorAll("li")].find((candidate) => candidate.querySelector("button")?.textContent === "porch")!;
+      await eventually(() => row() !== undefined, 3_000, "the documents");
+      (row().querySelector("[data-note] button") as HTMLButtonElement).click();
+      const dialog = () => body().querySelector('[role="dialog"] textarea[aria-label="What it is"]') as HTMLTextAreaElement | null;
+      await eventually(() => dialog() !== null, 2_000, "the dialog");
+      type(dialog()!, "The switch by the door.");
+      click("Save");
+      await shows("Nothing was saved. Check what it is, and try again.");
+      expect(dialog()!.value).toBe("The switch by the door.");
+      expect(text()).not.toContain("Saved. porch");
+      click("Cancel");
+      await eventually(() => dialog() === null, 2_000, "the dialog closed");
+    });
+  });
+
   test("written on the page: a title, Markdown and its preview, saved under the title", async () => {
     const sent = watch({ "POST /knowledge/house/documents": { status: 201, body: { saved: [{ path: "Bins.md", status: "indexed" }] } } });
     await renderPage("/memories", async () => {
@@ -386,6 +452,46 @@ describe("waiting for an admin's yes", () => {
     expect(sent.filter((request) => request.method === "POST").map(({ path, body }) => ({ path, body }))).toEqual([
       { path: "/knowledge/house/pending/approve", body: { path: "prices.md" } },
       { path: "/knowledge/house/pending/decline", body: { path: "prices.md" } },
+    ]);
+  });
+
+  test("what an agent wrote about a file already there waits as what it is: the file and the words, approved or declined in their own words; a waiting file shows the words that come with it", async () => {
+    answer({
+      "/knowledge/house/pending": ok({
+        pending: [
+          { path: "porch.jpg.line.txt", title: "porch", savedAt: Date.now() - 3_600_000, agent: "nouva", from: "Gading, in a chat with Nouva", noteFor: "porch.jpg", note: "The porch light's switch, behind the front door." },
+          { path: "gate.jpg", title: "The side gate", savedAt: Date.now() - 1_800_000, agent: "nouva", from: "Gading, in a chat with Nouva", note: "The side gate, which sticks in the rain." },
+        ],
+      }),
+    });
+    const sent = watch({
+      "POST /knowledge/house/pending/approve": ok({ saved: { path: "porch.jpg", status: "listed" } }),
+      "POST /knowledge/house/pending/decline": ok({ ok: true }),
+    });
+    await renderPage("/memories", async () => {
+      await open("House");
+      await shows("Waiting for your yes");
+      const rows = () => [...body().querySelectorAll('section[aria-label="Waiting for a yes"] li')] as HTMLElement[];
+      await eventually(() => rows().length === 2, 2_000, "what waits");
+      const [line, file] = rows() as [HTMLElement, HTMLElement];
+      expect(line.querySelector("p")?.textContent).toBe("What porch is");
+      expect(line.querySelector("[data-waiting-note]")?.textContent).toBe("The porch light's switch, behind the front door.");
+      expect(line.textContent).toContain("From Gading, in a chat with Nouva, 1 h ago");
+      expect(file.querySelector("p")?.textContent).toBe("The side gate");
+      expect(file.querySelector("[data-waiting-note]")?.textContent).toBe("What it is: The side gate, which sticks in the rain.");
+      const press = (row: HTMLElement, label: string) => ([...row.querySelectorAll("button")].find((one) => one.textContent?.trim() === label) as HTMLButtonElement).click();
+      press(line, "Approve");
+      await shows("Saved. porch is found by these words now.");
+      press(line, "Decline");
+      await shows("Declined. porch is as it was.");
+      // A document that joins is said as one, as it always was.
+      press(file, "Approve");
+      await shows("The side gate added to House");
+    });
+    expect(sent.filter((request) => request.method === "POST").map(({ path, body }) => ({ path, body }))).toEqual([
+      { path: "/knowledge/house/pending/approve", body: { path: "porch.jpg.line.txt" } },
+      { path: "/knowledge/house/pending/decline", body: { path: "porch.jpg.line.txt" } },
+      { path: "/knowledge/house/pending/approve", body: { path: "gate.jpg" } },
     ]);
   });
 

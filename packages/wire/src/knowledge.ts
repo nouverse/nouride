@@ -51,6 +51,8 @@ export interface KnowledgeDocument {
   needs?: string;
   sections: number;
   indexedAt: number;
+  /** What a file whose words are not read is, written beside it: search finds it by this line and its title. */
+  note?: string;
 }
 
 /** A section of a document as search sees it: the headings it sits under, the pages, its words. */
@@ -95,6 +97,10 @@ export interface PendingDocument {
   from: string;
   /** The web address it was read from, when it was a page. */
   source?: string;
+  /** What the agent said the file is. With `noteFor`, the whole of what waits: a line about a document already there. */
+  note?: string;
+  /** The document already in the collection that `note` is about: nothing new joins on a yes, the line is written beside it. */
+  noteFor?: string;
 }
 
 /** What a collection's settings change to: a field left out stays as it is. */

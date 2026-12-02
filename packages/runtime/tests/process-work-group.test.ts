@@ -130,12 +130,22 @@ describe("what a work group holds at its work's end, sorted", () => {
     expect(sorted.unsure).toEqual([]);
   });
 
-  test("what set itself apart, a session of its own making, and what it started: left running, and said", () => {
+  test("what set itself apart, a session of its own making, and what it started: the work's too, ended by its group", () => {
+    // Left on purpose before, and a phone's adb server stood for days in the folder of a mission long ended.
     const gradle = p(7300, "java", 1, 7300, 7300);
     const kotlin = p(7340, "java", 7300, 7300, 7300);
     const sorted = sortLeft([gradle, kotlin], [], machine([gradle, kotlin]));
+    expect(sorted.left).toEqual([{ group: 7300, members: [{ pid: 7300, started: "97300", name: "java" }, { pid: 7340, started: "97340", name: "java" }] }]);
+    expect(sorted.apart).toEqual([]);
+    expect(sorted.unsure).toEqual([]);
+  });
+
+  test("what set itself apart in a group something outside the work shares is never signalled: left, and named apart", () => {
+    const daemon = p(7300, "adb", 1, 7300, 7300);
+    const sorted = sortLeft([daemon], [], machine([daemon], [{ pid: 9000, group: 7300 }]));
     expect(sorted.left).toEqual([]);
-    expect(sorted.apart.map((one) => one.pid)).toEqual([7300, 7340]);
+    expect(sorted.apart).toEqual([{ pid: 7300, started: "97300", name: "adb" }]);
+    expect(sorted.unsure).toEqual([]);
   });
 
   test("while the session's own process runs, what descends from it is its own: a command at work, a shell it keeps", () => {
@@ -156,7 +166,7 @@ describe("what a work group holds at its work's end, sorted", () => {
     expect(sortLeft(all, [{ pid: 7010, started: "97010" }], machine(all)).held.map((one) => one.pid)).toEqual([7010, 7400, 7455]);
   });
 
-  test("the session's process gone, the shells it kept are nobody's: each a leader that is still there is apart, what a dead one led is left", () => {
+  test("the session's process gone, the shells it kept are nobody's: one whose leader is still there and what a dead one led are both left, each by its group", () => {
     // The session closed and its process ended; a background shell not yet ended leads its session still.
     const shell = p(7400, "bash", 1, 7400, 7400);
     const child = p(7401, "sleep", 7400, 7400, 7400);
@@ -164,8 +174,8 @@ describe("what a work group holds at its work's end, sorted", () => {
     const all = [shell, child, tail];
     const sorted = sortLeft(all, [{ pid: 7010, started: "97010" }], machine(all));
     expect(sorted.held).toEqual([]);
-    expect(sorted.apart.map((one) => one.pid)).toEqual([7400, 7401]);
-    expect(sorted.left.map((one) => one.group)).toEqual([7188]);
+    expect(sorted.apart).toEqual([]);
+    expect(sorted.left.map((one) => [one.group, one.members.map((member) => member.pid)])).toEqual([[7188, [7189]], [7400, [7400, 7401]]]);
   });
 
   test("a number used again is not the process that was moved in: nothing is held by it", () => {

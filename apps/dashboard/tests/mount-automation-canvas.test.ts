@@ -5,6 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { AutomationStep, AutomationSummary } from "@nouride/wire";
 import { answer, dom, dropdown, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { STEPS, TWO_AGENTS, addStep, automation, barButton, closeStep, detail, drawn, editStep, field, flowDrawn, labelled, ok, openWhose, saveBar, stepCard } from "./automation-fixtures.ts";
@@ -38,6 +40,25 @@ async function atWidth(px: number, during: () => Promise<void>): Promise<void> {
     await during();
   } finally {
     view.matchMedia = was;
+  }
+}
+
+/**
+ * The page laid out that many pixels across, for as long as `during` runs. A happy-dom window lays nothing out, so
+ * every element measures nothing there, and the page is one that was never measured: what the window says stands.
+ */
+async function atPageWidth(px: number, during: () => Promise<void>): Promise<void> {
+  const proto = (dom.window as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
+  const was = proto.getBoundingClientRect;
+  proto.getBoundingClientRect = function measured(this: HTMLElement) {
+    // The page itself: what `<main>` holds.
+    if (this.parentElement?.tagName !== "MAIN") return was.call(this);
+    return { x: 0, y: 0, top: 0, left: 0, bottom: 0, right: px, width: px, height: 0, toJSON: () => ({}) };
+  };
+  try {
+    await during();
+  } finally {
+    proto.getBoundingClientRect = was;
   }
 }
 
@@ -76,10 +97,10 @@ describe("a pressed box's fields", () => {
     // It stays where it is, as tall as the window has room for (measured, with the old guess until it is), and it is
     // not what scrolls: a card scrolled under its edge lost its top and its Done. The card clips, its fields scroll
     // inside it, and its head and foot stand outside them.
-    expect(seen.panel).toEqual(expect.arrayContaining(["xl:sticky", "xl:top-4", "xl:max-h-[var(--panel-room,calc(100dvh-13rem))]", "xl:-mb-[var(--panel-room,calc(100dvh-13rem))]", "xl:flex-col", "xl:w-[23.5rem]"]));
+    expect(seen.panel).toEqual(expect.arrayContaining(["beside:sticky", "beside:top-4", "beside:max-h-[var(--panel-room,calc(100dvh-13rem))]", "beside:-mb-[var(--panel-room,calc(100dvh-13rem))]", "beside:flex-col", "beside:w-[23.5rem]"]));
     expect(seen.panel.filter((name) => name.includes("overflow"))).toEqual([]);
-    expect(seen.card).toEqual(expect.arrayContaining(["xl:flex", "xl:min-h-0", "xl:flex-col", "xl:overflow-hidden"]));
-    expect(seen.scrolls).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "xl:overflow-y-auto", "xl:overscroll-contain"]));
+    expect(seen.card).toEqual(expect.arrayContaining(["beside:flex", "beside:min-h-0", "beside:flex-col", "beside:overflow-hidden"]));
+    expect(seen.scrolls).toEqual(expect.arrayContaining(["min-h-0", "flex-1", "beside:overflow-y-auto", "beside:overscroll-contain"]));
     expect(seen.held).toEqual(["header stays", "[data-fields-foot] stays", "Done in the foot", "the answers in the fields"]);
     expect(seen.step).toBe("Step 2 · Ask an agentNouva works on it");
     expect(seen.inBox).toBe(false);
@@ -127,20 +148,73 @@ describe("a pressed box's fields", () => {
 });
 
 describe("the room the canvas has", () => {
-  test("a laptop's window has none beside the canvas: with the menu and a panel there its boxes were too narrow for their titles, so a box opens in place up to a desktop's width", async () => {
+  /** Where a pressed box's fields open, and whether the page says it has the room (what the panel's own classes read). */
+  async function pressed(): Promise<{ inBox: boolean; beside: boolean; said: boolean }> {
+    let seen = { inBox: false, beside: false, said: false };
+    await renderPage(PAGE, async (host) => {
+      await flowDrawn(host);
+      editStep(host, 2).click();
+      await eventually(() => host.querySelector("main [data-step-fields]") !== null, 2_000, "the fields");
+      seen = { inBox: stepCard(host, "find").querySelector("[data-step-fields]") !== null, beside: panel(host) !== null, said: host.querySelector("main > [data-beside]") !== null };
+    });
+    return seen;
+  }
+  const BESIDE = { inBox: false, beside: true, said: true };
+  const IN_BOX = { inBox: true, beside: false, said: false };
+
+  test("the fields stand beside the canvas where the page itself has the room, asked of the page and not of the window: with the menu folded that is a narrower window, and with the menu expanded again they go back into the box", async () => {
     shown();
-    const seen: Record<number, { inBox: boolean; beside: boolean }> = {};
-    for (const px of [1024, 1279, 1280, 1440]) {
-      await atWidth(px, async () => {
-        await renderPage(PAGE, async (host) => {
-          await flowDrawn(host);
-          editStep(host, 2).click();
-          await eventually(() => host.querySelector("main [data-step-fields]") !== null, 2_000, "the fields");
-          seen[px] = { inBox: stepCard(host, "find").querySelector("[data-step-fields]") !== null, beside: panel(host) !== null };
-        });
-      });
+    const seen: Record<string, { inBox: boolean; beside: boolean; said: boolean }> = {};
+    // A window, and the page's own width in it: 1224px leaves a page 1072px beside the folded menu and 904px beside
+    // the whole one. The page's width decides whatever the window says, to the pixel where it turns (58rem).
+    // And only where the menu stands beside the page: a window under a laptop's width gives a page as much room
+    // (952px of 1000), in a phone's shell, whose header comes back over the place the panel stands in.
+    for (const [view, page] of [[1224, 1072], [1224, 904], [1080, 928], [1080, 927.5], [1440, 900], [1024, 930], [1000, 952]] as const) {
+      await atWidth(view, () => atPageWidth(page, async () => void (seen[`${view} ${page}`] = await pressed())));
     }
-    expect(seen).toEqual({ 1024: { inBox: true, beside: false }, 1279: { inBox: true, beside: false }, 1280: { inBox: false, beside: true }, 1440: { inBox: false, beside: true } });
+    expect(seen).toEqual({ "1224 1072": BESIDE, "1224 904": IN_BOX, "1080 928": BESIDE, "1080 927.5": IN_BOX, "1440 900": IN_BOX, "1024 930": BESIDE, "1000 952": IN_BOX });
+  });
+
+  test("what lays the panel out beside the canvas reads the page's own word, nothing of the window: every class of the panel's, and the stylesheet's rule for them", async () => {
+    // With runs to list: the panel at rest lays them out to scroll in their card.
+    answer({ [PAGE]: detail(automation(), [{ id: "run_1", jobId: "cron_e", startedAt: Date.now() - 60_000, finishedAt: Date.now() - 59_000, status: "success", result: "All is well." }]), ...TWO_AGENTS });
+    const byWindow: string[] = [];
+    const named: number[] = [];
+    await renderPage(PAGE, async (host) => {
+      const read = () => {
+        const classes = [...host.querySelectorAll("main > div, main > div *")].flatMap((element) => (element.getAttribute("class") ?? "").split(/\s+/));
+        byWindow.push(...classes.filter((name) => /^(max-)?(xl|2xl):/.test(name)));
+        named.push(classes.filter((name) => name.startsWith("beside:")).length);
+      };
+      await flowDrawn(host);
+      // At rest, the last runs in it; then a pressed box's fields.
+      await eventually(() => host.querySelector('main aside section[aria-label="Recent runs"] li') !== null, 2_000, "the last runs");
+      read();
+      editStep(host, 2).click();
+      await eventually(() => panel(host) !== null, 2_000, "the panel");
+      read();
+    });
+    expect(byWindow).toEqual([]);
+    expect(named.length).toBe(2);
+    expect(Math.min(...named)).toBeGreaterThan(10);
+    // And in what the page did not draw this time (a card only some automations have): no file of the page's own
+    // asks the window for a desktop's width.
+    const SRC = join(dirname(import.meta.path), "..", "src");
+    const own = (readdirSync(join(SRC, "modules", "automations"), { recursive: true }) as string[]).filter((file) => /\.tsx?$/.test(file));
+    expect(own.length).toBeGreaterThan(20);
+    expect(own.filter((file) => /(?<![\w-])(max-)?2?xl:/.test(readFileSync(join(SRC, "modules", "automations", file), "utf8")))).toEqual([]);
+    // The name the classes carry is the page's `data-beside`, on whatever is inside it.
+    const css = readFileSync(join(SRC, "styles", "main.css"), "utf8");
+    expect(css).toContain("@custom-variant beside (&:where([data-beside] *));");
+  });
+
+  test("a page nothing has measured goes by the window: beside the canvas from a desktop's width, in the box under it", async () => {
+    shown();
+    const seen: Record<number, { inBox: boolean; beside: boolean; said: boolean }> = {};
+    for (const px of [1024, 1279, 1280, 1440]) {
+      await atWidth(px, async () => void (seen[px] = await pressed()));
+    }
+    expect(seen).toEqual({ 1024: IN_BOX, 1279: IN_BOX, 1280: BESIDE, 1440: BESIDE });
   });
 
   test("a lane stands beside its step where the canvas itself has the room, asked of the canvas and not of the window; short of it the lane hangs under its step and every box keeps its width", async () => {

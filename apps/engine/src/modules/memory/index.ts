@@ -48,7 +48,7 @@ import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type 
 import { vaultAt } from "./vault.ts";
 import { idsOf } from "@/modules/people/match.ts";
 import type { Collection } from "./knowledge/collections.ts";
-import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps } from "./knowledge/surface.ts";
+import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps, type NoteRequest, type NoteResult } from "./knowledge/surface.ts";
 
 export type { Recall, RecalledFact } from "./recall.ts";
 
@@ -72,7 +72,7 @@ export type { TidyChange } from "./tidy.ts";
 export { WEEKLY_ACTOR } from "./tidy-weekly.ts";
 export type { PassBacklog } from "./backlog.ts";
 export type { Collection, CollectionSettings, KnowledgeReaders } from "./knowledge/collections.ts";
-export { TITLE_MAX } from "./knowledge/collections.ts";
+export { NOTE_MAX, TITLE_MAX } from "./knowledge/collections.ts";
 export type { IndexedSection, KnowledgeDocument } from "./knowledge/knowledge.store.ts";
 export type { KnowledgeSyncReport } from "./knowledge/sync.ts";
 export type { CollectionView, KeepRequest, KeepResult, KnowledgeDeps } from "./knowledge/surface.ts";
@@ -438,6 +438,13 @@ export function createMemory(deps: MemoryDeps) {
         const { name, where, ...rest } = request;
         const chat = { agentId: speaker.agentId, gatewayId: speaker.gatewayId, chatId: speaker.chatId, chatType: speaker.chatType };
         return knowledge.keep(who(speaker), { ...rest, chat, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
+      },
+      /** What a file already kept is, written from this chat (`memory_write` about knowledge, with `document`): saved, or waiting as a kept document does. */
+      note: (speaker: Speaker, request: Omit<NoteRequest, "from" | "chat"> & { name?: string; where: string }): Promise<NoteResult> => {
+        if (isPublic(speaker)) return Promise.resolve({ refused: PUBLIC_KEEPS_NOTHING });
+        const { name, where, ...rest } = request;
+        const chat = { agentId: speaker.agentId, gatewayId: speaker.gatewayId, chatId: speaker.chatId, chatType: speaker.chatType };
+        return knowledge.note(who(speaker), { ...rest, chat, from: `${situate(speaker).person?.name ?? name ?? "Someone"}, ${where}` });
       },
     },
 

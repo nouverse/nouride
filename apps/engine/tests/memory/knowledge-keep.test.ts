@@ -12,6 +12,7 @@ import { AttachmentStore, isStored, sentName } from "@/modules/attachments/store
 import { renderMemory } from "@/modules/llm/prompt/harness-memory.ts";
 import { createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 import { registerKnowledgeRoutes } from "@/modules/web/control/routes/knowledge.ts";
+import { registerKnowledgeWaitingRoutes } from "@/modules/web/control/routes/knowledge-waiting.ts";
 import { FAMILY, GADING_DM, household, SAM_DM, speaker, type Household } from "./fixture.ts";
 
 const open: Household[] = [];
@@ -87,7 +88,7 @@ describe("keeping a document from a chat", () => {
       isError: false,
       content:
         'Kept in "Legal" as blank.txt, a collection made now for the people in this chat. It has no text to read, as a scanned page has none. It is kept as it is, and found by its title. ' +
-        'Say what it shows in `content`, kept with the same `file`, and it is found by that too. `send_file` with document="knowledge:legal/blank.txt#0" sends the file itself, here or in any chat that may read this collection. This collection is its people\'s: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.',
+        'Say what it shows: `memory_write` about=knowledge with document="knowledge:legal/blank.txt#0" and `content`, and it is found by that too. `send_file` with document="knowledge:legal/blank.txt#0" sends the file itself, here or in any chat that may read this collection. This collection is its people\'s: used in a direct chat with one of them, and in a group on the turns one of them is the one speaking.',
     });
     expect(existsSync(join(h.knowledgeRoot, "legal", "blank.txt"))).toBe(true);
   });
@@ -98,7 +99,7 @@ describe("keeping a document from a chat", () => {
     const { h } = await home();
     const tool = createMemoryWriteTool(h.memory);
     expect(tool.definition.description).toContain(
-      "A PDF, Word, Excel or PowerPoint file is read for its text, so give the file itself, not text taken out of it. A picture, a video, a scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. A link is kept as `content` saying what it is and `source`.",
+      "A PDF, Word, Excel or PowerPoint file is read for its text, so give the file itself, not text taken out of it. A picture, a video, a scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, which search finds it by. For such a file already kept, `document` (its id from `memory_search`) with `content` writes or corrects what it is. A link is kept as `content` saying what it is and `source`.",
     );
     expect(JSON.stringify(tool.definition.parameters)).not.toContain("as it is");
   });
@@ -159,6 +160,7 @@ describe("keeping a document from a chat", () => {
       await next();
     });
     registerKnowledgeRoutes(hono as never, { ctx: { config: h.config }, memory: h.memory, registry: { get: () => undefined }, audit: { record: () => undefined } } as never);
+    registerKnowledgeWaitingRoutes(hono as never, { ctx: { config: h.config }, memory: h.memory, registry: { get: () => undefined }, audit: { record: () => undefined } } as never);
     const pending = (await (await hono.request("/knowledge/house/pending")).json()) as { pending: { path: string; title: string; from: string; agent: string }[] };
     expect(pending.pending).toEqual([expect.objectContaining({ path: "Wifi.md", title: "Wifi", from: "Gading, in a one-to-one chat with nouva", agent: "nouva" })]);
     const post = (path: string) => ({ method: "POST", body: JSON.stringify({ path }), headers: { "content-type": "application/json" } });
@@ -196,6 +198,7 @@ describe("keeping a document from a chat", () => {
     });
     const pipeline = { sayInChat: async (chat: unknown, text: string, note: string) => (said.push({ chat, text, note }), true) };
     registerKnowledgeRoutes(hono as never, { ctx: { config: h.config }, memory: h.memory, registry: { get: () => undefined }, audit: { record: () => undefined }, pipeline } as never);
+    registerKnowledgeWaitingRoutes(hono as never, { ctx: { config: h.config }, memory: h.memory, registry: { get: () => undefined }, audit: { record: () => undefined }, pipeline } as never);
     const post = (decision: string, path: string) => hono.request(`/knowledge/house/pending/${decision}`, { method: "POST", body: JSON.stringify({ path }), headers: { "content-type": "application/json" } });
 
     expect((await post("approve", "Wifi.md")).status).toBe(200);

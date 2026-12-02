@@ -10,14 +10,16 @@ import { buildKnowledgeLayer, type DocumentsShown, type KnowledgeLayer } from ".
 import type { CatchUpReport, Semantic } from "../semantic.ts";
 import { fuse, rankByMeaning, rankingModel, rankingVectors } from "../semantic.ts";
 import { ftsQuery } from "../terms.ts";
+import { writtenBeside } from "./beside.ts";
 import { goesWithItsReader, mayUse, readCollection, readCollections, type Collection, type CollectionSettings } from "./collections.ts";
-import { addDocument, approvePending, createCollection, declinePending, pendingOf, removeCollection, removeDocument, writeNote, writeSettings, writeTitle, type KnowledgeRefusal, type PendingDocument } from "./files.ts";
-import { keepFromChat, keptFile, type Keeping, type KeepRequest, type KeepResult } from "./kept.ts";
+import { addDocument, createCollection, declinePending, pendingOf, removeCollection, removeDocument, writeNote, writeSettings, writeTitle, type KnowledgeRefusal } from "./files.ts";
+import { keepFromChat, keptFile, noteFromChat, type Keeping, type KeepRequest, type KeepResult, type NoteRequest, type NoteResult } from "./kept.ts";
 import { parseItem, type IndexedSection, type KnowledgeDocument, type KnowledgePort } from "./knowledge.store.ts";
 import type { OfficeReader } from "./office.ts";
 import { documentIndex, linksIn, resolveLink } from "./links.ts";
 import { documentKey, documentOf, documentVectors, nearest } from "./related.ts";
 import { syncKnowledge, type KnowledgeSyncReport } from "./sync.ts";
+import { waitingAnswers } from "./waiting.ts";
 
 export interface KnowledgeDeps {
   /** `.nouride/knowledge/`. */
@@ -51,7 +53,7 @@ export interface RelatedDocument {
 }
 
 /** Who is asking: the agent, and what its conversation may see. */
-export type { KeepRequest, KeepResult } from "./kept.ts";
+export type { KeepRequest, KeepResult, NoteRequest, NoteResult } from "./kept.ts";
 
 export interface Asker {
   agentId: string;
@@ -141,6 +143,7 @@ export function createKnowledge(input: {
   const keeping = (knowledge: KnowledgeDeps): Keeping => ({ knowledge, usable: (asker) => [...usableCollections(asker), ...broughtCollections(asker)], sync: syncKnowledgeNow, now });
   const keep = async (asker: Asker, request: KeepRequest): Promise<KeepResult> => (deps.knowledge ? await keepFromChat(keeping(deps.knowledge), asker, request) : { refused: "This Nouride keeps no knowledge base." });
   const fileOf = (asker: Asker, item: string) => (deps.knowledge ? keptFile(keeping(deps.knowledge), asker, item) : { refused: `no document "${item}" that this chat may read` });
+  const note = async (asker: Asker, request: NoteRequest): Promise<NoteResult> => (deps.knowledge ? await noteFromChat(keeping(deps.knowledge), asker, request) : { refused: "This Nouride keeps no knowledge base." });
 
   /**
    * The memory graph's knowledge layer as last built, and what it was built from: built again only when a document was
@@ -150,20 +153,8 @@ export function createKnowledge(input: {
   let layered: { key: string; layer: KnowledgeLayer } | null = null;
 
   const surface = {
-    /** Documents saved from a chat that wait for an admin's yes. */
-    pending: (id: string): PendingDocument[] => (deps.knowledge ? pendingOf(deps.knowledge.root, id) : []),
-    /** An admin's yes: the document joins its collection and is read. */
-    async approve(id: string, path: string): Promise<{ path: string; document: KnowledgeDocument | null } | null> {
-      const knowledge = deps.knowledge;
-      const waiting = knowledge ? pendingOf(knowledge.root, id).find((document) => document.path === path) : undefined;
-      const joined = knowledge ? approvePending(knowledge.root, id, path) : null;
-      if (!knowledge || !joined) return null;
-      // The title it was kept with goes with it, unless it was only its name: a page's is its heading already.
-      if (waiting && waiting.title !== path && waiting.title !== path.replace(/\.[^.]+$/, "")) await writeTitle(knowledge.root, id, joined, waiting.title);
-      await syncKnowledgeNow(id);
-      return { path: joined, document: knowledge.store.document(id, joined) };
-    },
-    decline: (id: string, path: string): boolean => (deps.knowledge ? declinePending(deps.knowledge.root, id, path) : false),
+    /** What waits for an admin's yes, and the answer: `waiting.ts`. */
+    ...waitingAnswers({ knowledge: deps.knowledge, sync: syncKnowledgeNow }),
     /** Whether this daemon keeps one: a folder and an index. */
     enabled: (): boolean => deps.knowledge !== undefined,
     /** Every collection, archived ones too, with what its index holds. */
@@ -294,24 +285,13 @@ export function createKnowledge(input: {
       if (!deps.knowledge || !removeDocument(deps.knowledge.root, id, path)) return false;
       if (readCollection(deps.knowledge.root, id).settings.titles?.[path] !== undefined) await writeTitle(deps.knowledge.root, id, path, null);
       if (readCollection(deps.knowledge.root, id).settings.notes?.[path] !== undefined) await writeNote(deps.knowledge.root, id, path, null);
+      // A line that waited for it has no file to be written beside.
+      for (const waiting of pendingOf(deps.knowledge.root, id)) if (waiting.noteFor === path) declinePending(deps.knowledge.root, id, waiting.path);
       await syncKnowledgeNow(id);
       return true;
     },
-    /**
-     * A document's title set, or taken off with null (0.8.23), and the document read again with it: its sections' trails
-     * carry it into search. The file keeps its name.
-     */
-    async retitle(id: string, path: string, title: string | null): Promise<{ document: KnowledgeDocument | null } | KnowledgeRefusal> {
-      const knowledge = deps.knowledge;
-      if (!knowledge) return { refused: "This Nouride keeps no knowledge base.", why: "missing" };
-      if (!knowledge.store.document(id, path)) return { refused: `There is no document "${path}" in "${id}".`, why: "missing" };
-      const written = await writeTitle(knowledge.root, id, path, title);
-      if ("refused" in written) return written;
-      // Taken off, the title the file gives itself comes back only from a read: the row goes, and the sync reads it anew.
-      if (title === null) knowledge.store.remove(id, path);
-      await syncKnowledgeNow(id);
-      return { document: knowledge.store.document(id, path) };
-    },
+    /** A document's title and, for a file whose words are not read, what it is: `beside.ts`. */
+    ...writtenBeside({ knowledge: deps.knowledge, sync: syncKnowledgeNow }),
     async removeCollection(id: string): Promise<boolean> {
       if (!deps.knowledge || !removeCollection(deps.knowledge.root, id)) return false;
       await syncKnowledgeNow();
@@ -319,5 +299,5 @@ export function createKnowledge(input: {
     },
   };
 
-  return { usable: usableCollections, brought: broughtCollections, read, keep, fileOf, surface };
+  return { usable: usableCollections, brought: broughtCollections, read, keep, note, fileOf, surface };
 }

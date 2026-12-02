@@ -301,6 +301,12 @@ session, reopened after a restart where the CLI can. Where each agent is
 [its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the CLI runs as that user, with the agent's
 folder as its HOME.
 
+A session that begins new in a conversation that already has turns is told what was said (0.8.55): the session could
+not be reopened, the agent's persona changed, the agent moved to another CLI or from a model to one. Its first message
+opens with the newest turns, what came in and what the agent answered, about ten of them, said as earlier talk and not
+as messages to answer; what did not fit is counted, and the agent can search it with `memory_search`. Nothing is asked
+of a model to pick them. A conversation started over with `/new` begins with nothing, as before.
+
 What the CLI says by itself between turns reaches the chat. Claude Code goes on with no message when a command it
 left running in the background ends: it reads the output and says what came of it. That arrives as the agent's own
 message, as a background job's result does. The same holds for a helper that Claude Code starts in the background

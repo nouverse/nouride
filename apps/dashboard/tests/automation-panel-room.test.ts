@@ -5,7 +5,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { PANEL_MARGIN, panelRoom } from "@/modules/automations/lib/panel-room";
+import { PANEL_MARGIN, panelRoom, roomBeside } from "@/modules/automations/lib/panel-room";
 
 const panel = { left: 1121, right: 1497 };
 const view = (rowTop: number, more: Partial<Parameters<typeof panelRoom>[0]> = {}) => panelRoom({ rowTop, viewHeight: 932, panel, chat: null, ...more });
@@ -32,4 +32,24 @@ test("where the chat's button floats over its corner it ends over the button, si
 
 test("in a window too short for a few fields it keeps a least height, and the page scrolls to the rest", () => {
   expect(panelRoom({ rowTop: 144, viewHeight: 380, panel, chat: null })).toBe(280);
+});
+
+test("it stands beside the canvas from a page of 58rem: what a window of 1280px leaves a page beside the whole menu with a scrollbar drawn, and a window 168px narrower beside the folded one", () => {
+  const MENU = 256;
+  const FOLDED = 88;
+  const MARGINS = 64;
+  const pageIn = (view: number, menu: number, scrollbar = 0) => view - menu - MARGINS - scrollbar;
+  // Where it has always stood: a window of 1280px with the whole menu, a scrollbar drawn or not.
+  expect(roomBeside(pageIn(1280, MENU), 16)).toBe(true);
+  expect(roomBeside(pageIn(1280, MENU, 17), 16)).toBe(true);
+  // The same window with less: a laptop's, where a panel left the canvas too narrow for its boxes.
+  expect(roomBeside(pageIn(1024, MENU), 16)).toBe(false);
+  // With the menu folded the page has that room in a narrower window: 1224px with room to spare, down to 1080px.
+  expect(roomBeside(pageIn(1224, FOLDED), 16)).toBe(true);
+  expect(roomBeside(pageIn(1224, MENU), 16)).toBe(false);
+  expect(roomBeside(pageIn(1080, FOLDED), 16)).toBe(true);
+  expect(roomBeside(pageIn(1079, FOLDED), 16)).toBe(false);
+  // To the pixel, and in the reader's own rems: larger type needs a wider page, as the panel and the boxes are wider.
+  expect([roomBeside(928, 16), roomBeside(927.99, 16)]).toEqual([true, false]);
+  expect([roomBeside(1160, 20), roomBeside(1159, 20), roomBeside(928, 20)]).toEqual([true, false, false]);
 });

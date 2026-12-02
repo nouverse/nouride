@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
@@ -55,6 +55,77 @@ describe("POST /agents/:id/reload", () => {
     expect(res.status).toBe(200);
     expect(registry.get("e2e")?.config.id).toBe("e2e");
     expect(registry.loadFailures()).toEqual([]);
+  });
+
+  test("a pack that did not load is still an agent there is: its folders are its own, not ones left by an agent that is gone", async () => {
+    pack("works", FIXED);
+    await registry.reloadAll();
+    expect([...registry.everyId()].sort()).toEqual(["e2e", "works"]);
+    expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+    // Removed from the registry, as a deleted agent is, it is gone from both.
+    registry.remove("e2e");
+    expect([...registry.everyId()]).toEqual(["works"]);
+  });
+
+  test("a reload that finds no agent where there were some keeps the ones it had and says why: the folder gone, or empty", async () => {
+    pack("works", FIXED);
+    await registry.reloadAll();
+    const aside = `${agentsDir}-aside`;
+    // The folder gone, as one whose volume fell away or that a hand moved: it lists as empty.
+    renameSync(agentsDir, aside);
+    try {
+      await expect(registry.reloadAll()).rejects.toThrow(`no agent was found in ${agentsDir}`);
+      expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+      expect(registry.loadFailures().map((failure) => failure.id)).toEqual(["e2e"]);
+      // There, and holding nothing.
+      mkdirSync(agentsDir);
+      await expect(registry.reloadAll()).rejects.toThrow("The agents loaded before are kept");
+      expect(registry.get("works")?.config.id).toBe("works");
+      rmSync(agentsDir, { recursive: true });
+    } finally {
+      renameSync(aside, agentsDir);
+    }
+    // Put right, the same reload goes through.
+    await registry.reloadAll();
+    expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+  });
+
+  // Root lists a folder whatever its mode says: nothing to see there.
+  test.skipIf(process.getuid?.() === 0)("a folder that can be written to and not listed, as one a root-side copy left: the reload says so and the agents stay", async () => {
+    pack("works", FIXED);
+    await registry.reloadAll();
+    chmodSync(agentsDir, 0o311);
+    try {
+      await expect(registry.reloadAll()).rejects.toThrow("the folder cannot be read, or holds none now");
+      expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+    } finally {
+      chmodSync(agentsDir, 0o755);
+    }
+    await registry.reloadAll();
+    expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+  });
+
+  test("an install with no agent yet loads none, and one whose every pack is broken says each: neither is a folder gone", async () => {
+    const empty = mkdtempSync(join(tmpdir(), "nouride-reload-none-"));
+    try {
+      const fresh = await AgentRegistry.create({ agentsDir: empty, llmDefaults: { ...DEFAULT_CONFIG.llm.defaults, provider: "p", model: "m" } });
+      await fresh.reloadAll();
+      expect(fresh.all()).toEqual([]);
+    } finally {
+      rmSync(empty, { recursive: true, force: true });
+    }
+    // Every pack whole: an ordinary reload, with agents held and nothing failed.
+    pack("e2e", FIXED);
+    pack("works", FIXED);
+    await registry.reloadAll();
+    await registry.reloadAll();
+    expect(registry.all().map((agent) => agent.config.id)).toEqual(["e2e", "works"]);
+    // Then every pack broken: each is there and named as failed, which is not a folder that reads as empty.
+    pack("e2e", BROKEN);
+    pack("works", BROKEN);
+    await registry.reloadAll();
+    expect(registry.all()).toEqual([]);
+    expect(registry.loadFailures().map((failure) => failure.id)).toEqual(["e2e", "works"]);
   });
 
   test("still broken, it says why it does not load — not that there is no such agent", async () => {

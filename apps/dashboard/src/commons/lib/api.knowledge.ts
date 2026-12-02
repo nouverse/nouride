@@ -37,12 +37,16 @@ export const knowledgeApi = {
   setDocumentTitle: (id: string, path: string, title: string | null) =>
     request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ title }) }),
 
+  /** What a file whose own words are not read is, written beside it: search finds it by this line. Null takes it off. */
+  setDocumentNote: (id: string, path: string, note: string | null) =>
+    request<{ document: KnowledgeDocument | null }>(`${control}/knowledge/${encodeURIComponent(id)}/documents?path=${encodeURIComponent(path)}`, { method: "PATCH", body: JSON.stringify({ note }) }),
+
   /** What search finds in every collection: the sections, best first. */
   searchKnowledge: (words: string) => request<{ hits: KnowledgeHit[] }>(`${control}/knowledge/search?q=${encodeURIComponent(words)}`),
 
   pendingDocuments: (id: string) => request<{ pending: PendingDocument[] }>(`${control}/knowledge/${encodeURIComponent(id)}/pending`),
-  /** An admin's: the document joins the collection and is read. */
+  /** An admin's: the document joins the collection and is read; a line that waited is written beside its file. */
   approvePending: (id: string, path: string) => post<{ saved: SavedDocument }>(`${control}/knowledge/${encodeURIComponent(id)}/pending/approve`, { path }),
-  /** An admin's: the document is deleted. */
+  /** An admin's: what waited is deleted. */
   declinePending: (id: string, path: string) => post<{ ok: true }>(`${control}/knowledge/${encodeURIComponent(id)}/pending/decline`, { path }),
 };

@@ -1,12 +1,13 @@
 /**
- * A document kept from a chat, and a kept file handed back to one: what an agent's `memory_write` (about knowledge)
- * and `send_file` (`document`) do in the knowledge base. Their own file since a file of any kind is kept with a line
- * saying what it is and sent back as it is: `surface.ts` is what the dashboard and the command line read and change.
+ * A document kept from a chat, a line written about a file already kept, and a kept file handed back to a chat: what
+ * an agent's `memory_write` (about knowledge) and `send_file` (`document`) do in the knowledge base. Their own file
+ * since a file of any kind is kept with a line saying what it is and sent back as it is: `surface.ts` is what the
+ * dashboard and the command line read and change.
  */
 
 import { join, statFile } from "@nouride/runtime";
 import { readCollections, readersOfConversation, widens, type Collection } from "./collections.ts";
-import { addDocument, addPending, collectionIdOf, createCollection, writeNote, writeTitle, type PendingChat } from "./files.ts";
+import { addDocument, addPending, addPendingNote, collectionIdOf, createCollection, declinePending, pendingOf, writeNote, writeTitle, type PendingChat } from "./files.ts";
 import { parseItem, sectionItem } from "./knowledge.store.ts";
 import type { Asker, KnowledgeDeps } from "./surface.ts";
 
@@ -88,6 +89,8 @@ export async function keepFromChat(keeping: Keeping, asker: Asker, request: Keep
       from: request.from,
       ...(request.source ? { source: request.source } : {}),
       ...(request.chat ? { chat: request.chat } : {}),
+      // What the agent said a file is waits with it: approved without it, a picture joined with nothing to be found by.
+      ...(request.file && request.text?.trim() ? { note: request.text.trim() } : {}),
     });
     return "refused" in waiting ? waiting : { waiting: { collection: target.settings.name, path: waiting.path } };
   }
@@ -121,6 +124,47 @@ export async function keepFromChat(keeping: Keeping, asker: Asker, request: Keep
     },
     made,
   };
+}
+
+/** A line an agent writes about a file already kept (`memory_write` about knowledge, with `document`). */
+export interface NoteRequest {
+  /** The file, by the id search gave it. */
+  item: string;
+  /** What the file is and shows: the line search finds it by. */
+  text: string;
+  from: string;
+  chat?: PendingChat;
+}
+
+export type NoteResult = { noted: { collection: string; title: string } } | { waiting: { collection: string; title: string } } | { refused: string };
+
+/**
+ * What a file already kept is, written or corrected from a chat: for a file whose own words are not read, put in the
+ * folder by hand, added on the dashboard, or kept with a line that is wrong. Only in a collection this conversation
+ * may be answered from, and under keeping's rule: at once where the collection's readers are no wider than the chat's
+ * people, and waiting for an admin's yes where they are. The line is what those readers are told the file is.
+ */
+export async function noteFromChat(keeping: Keeping, asker: Asker, request: NoteRequest): Promise<NoteResult> {
+  const { knowledge, now } = keeping;
+  const parsed = parseItem(request.item) ?? parseItem(`${request.item.trim()}#all`);
+  const nothing = { refused: `no document "${request.item}" that this chat may read` };
+  if (!parsed) return nothing;
+  const collection = keeping.usable(asker).find((candidate) => candidate.id === parsed.collection);
+  const document = collection ? knowledge.store.document(parsed.collection, parsed.path) : null;
+  if (!collection || !document) return nothing;
+  if (document.status === "indexed") return { refused: `"${document.title}" is read for its own words and found by them. A line is for a file whose words are not read: a picture, a video, a scan.` };
+  const note = request.text.trim();
+  const told = { collection: collection.settings.name, title: document.title };
+  if (widens(collection.settings.readers, readersOfConversation(asker.audience), knowledge.admins())) {
+    // One line waits for a file at a time: a second one is the first, corrected.
+    for (const before of pendingOf(knowledge.root, collection.id)) if (before.noteFor === document.path) declinePending(knowledge.root, collection.id, before.path);
+    const waiting = await addPendingNote(knowledge.root, collection.id, { title: document.title, savedAt: now(), agent: asker.agentId, from: request.from, ...(request.chat ? { chat: request.chat } : {}), note, noteFor: document.path });
+    return "refused" in waiting ? waiting : { waiting: told };
+  }
+  const written = await writeNote(knowledge.root, collection.id, document.path, note);
+  if ("refused" in written) return written;
+  await keeping.sync(collection.id);
+  return { noted: told };
 }
 
 /**

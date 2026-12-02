@@ -101,6 +101,12 @@ export const groupKey = (gatewayId: string, chatId: string): string => `${gatewa
  */
 export const TITLE_HINT = "A few words saying what it is. Written in English, your agents find it whatever language they search in.";
 
+/**
+ * Under what a file is, for a file whose own words are not read: what the line does, in plain words, and that an
+ * agent can be told to write it.
+ */
+export const NOTE_HINT = "Say what this file is and what it shows. Your agents find it by these words. You can also tell an agent in a chat, and it writes them for you.";
+
 /** When a document came in: the time its file was saved here, which a later change to it moves. */
 export function addedLine(mtime: number, now = Date.now()): string {
   return `Added ${ago(mtime, now)}`;

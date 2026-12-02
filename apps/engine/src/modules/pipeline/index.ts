@@ -54,6 +54,7 @@ import { senderIsAdmin } from "@/modules/people/match.ts";
 import type { PipelineDeps } from "./deps.ts";
 import { Voice } from "./voice.ts";
 import { wayOnPresses } from "./way-on.ts";
+import { choicePresses } from "./choices.ts";
 import { Admission } from "./admission.ts";
 import { RoomMemory } from "./room-memory.ts";
 import { Batcher } from "./batcher.ts";
@@ -333,10 +334,8 @@ export class Pipeline {
    * under handed-over work that ended early, and what Continue under that work asks of the press that carries on.
    */
   waysOn() {
-    const agent = (id: string) => (this.deps.registry.isPaused(id) ? undefined : this.deps.registry.enabled().find((one) => one.config.id === id));
-    // Whoever may write to the agent in that chat may press: an admin, or a sender its allowlist takes.
-    const mayAsk = (press: ButtonPress, to: LoadedAgent) =>
-      this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId } as MessageEnvelope);
+    const agent = (id: string) => this.pressedFor(id);
+    const mayAsk = (press: ButtonPress, to: LoadedAgent) => this.mayPress(press, to);
     return {
       presses: wayOnPresses({
         ctx: this.turnContext,
@@ -355,6 +354,21 @@ export class Pipeline {
         settle: (turnId: string) => this.turnContext.waysOn.settle(turnId),
       },
     };
+  }
+
+  /** A press on a choice an agent asked with (`choices.ts`): the next message of the person who pressed. */
+  choicePresses() {
+    return choicePresses({ ctx: this.turnContext, agent: (id) => this.pressedFor(id), mayAsk: (press, to) => this.mayPress(press, to), platform: (gatewayId) => this.deps.gateways.get(gatewayId)?.platform });
+  }
+
+  /** The agent a press is for, while it can take work. */
+  private pressedFor(id: string): LoadedAgent | undefined {
+    return this.deps.registry.isPaused(id) ? undefined : this.deps.registry.enabled().find((one) => one.config.id === id);
+  }
+
+  /** Whoever may write to the agent in that chat may press: an admin, or a sender its allowlist takes. */
+  private mayPress(press: ButtonPress, to: LoadedAgent): boolean {
+    return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId } as MessageEnvelope);
   }
 
   /**
@@ -494,6 +508,7 @@ export class Pipeline {
 
   // What the built-in tools are handed — `tool-ports.ts`.
   sendAttachment(...args: Parameters<ToolPorts["sendAttachment"]>) { return this.toolPorts.sendAttachment(...args); }
+  askChoice(...args: Parameters<ToolPorts["askChoice"]>) { return this.toolPorts.askChoice(...args); }
   messageSender() { return this.toolPorts.messageSender(); }
   chatNotice() { return this.toolPorts.chatNotice(); }
   attachmentReader() { return this.toolPorts.attachmentReader(); }

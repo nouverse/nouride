@@ -291,6 +291,10 @@ number for each: press one to read that draft, with Approve and Deny under it. A
 type the command. Once a draft is decided, wherever that was, its messages in the chat say so and their buttons go.
 Where a chat carries no buttons (WhatsApp, the dashboard's chat, `nouride chat`), the notice names the commands.
 
+Approving writes the skill and then loads every agent again. If they cannot be loaded right then, because the agents
+folder cannot be read at that moment, the draft is decided all the same: the skill is kept, the answer says that no
+agent has it yet, and the agents that were running go on running. Put the folder right and restart Nouride.
+
 Or the Skills Workshop, whose tabs are one workflow:
 
 | Tab | Shows |

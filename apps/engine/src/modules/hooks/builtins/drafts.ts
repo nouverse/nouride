@@ -11,7 +11,7 @@
  * not only by `dft_` and twenty characters of base32.
  */
 
-import { plural, approvedSentence, draftVerb } from "@nouride/shared";
+import { plural, approvedSentence, draftVerb, NOT_LOADED_AFTER_APPROVAL } from "@nouride/shared";
 import { draftButtons, draftInFull, listButtons } from "@/modules/reflection/draft-cards.ts";
 import type { SkillDraft } from "@/modules/reflection/types.ts";
 import type { Hook, HookContext, HookResult } from "../types.ts";
@@ -59,10 +59,12 @@ export const draftHooks: Hook[] = [
 
           const done: string[] = [];
           const failed: string[] = [];
+          let notLoaded = false;
           for (const one of waiting) {
             const outcome = await drafts.approve(one.id, ctx.senderId);
             if (outcome.ok) done.push(one.name);
             else failed.push(`${one.name}: ${outcome.error}`);
+            if (outcome.ok && outcome.notLoaded) notLoaded = true;
           }
           return {
             handled: true,
@@ -73,6 +75,7 @@ export const draftHooks: Hook[] = [
               // Named individually, because a count would leave the operator to work out which of
               // the ones they just approved is not actually in the pool.
               ...(failed.length > 0 ? ["", `Could not approve:`, ...failed.map((f) => `· ${f}`)] : []),
+              ...(notLoaded ? ["", `⚠️ ${NOT_LOADED_AFTER_APPROVAL}`] : []),
             ].join("\n"),
           };
         }
@@ -89,6 +92,7 @@ export const draftHooks: Hook[] = [
             ? [
                 `✅ **${draft.name}** ${approvedSentence(draft)}.`,
                 ...(result.path ? [`\`${result.path}\``] : []),
+                ...(result.notLoaded ? ["", `⚠️ ${NOT_LOADED_AFTER_APPROVAL}`] : []),
               ].join("\n")
             : `Could not approve it: ${result.error}`,
         };

@@ -196,8 +196,8 @@ milik siapa lewat dropdown di samping pencarian, seperti di
 atau Nobody's.
 
 **Misi yang dihentikan tetap menyimpan pemakaian giliran terakhirnya** (0.8.39): misi yang dihentikan di tengah
-giliran tetap dihitung gilirannya, tokennya dan token helper-nya. Notifikasinya menyebut pekerjaan di foldernya yang
-belum di-commit siapa pun, beserta branch-nya.
+giliran tetap dihitung gilirannya, tokennya dan token helper-nya. Notifikasinya menyebut berkas di foldernya yang
+belum di-commit siapa pun, beserta branch-nya dan hari foldernya dihapus.
 
 Sejak 0.8.13, misi yang sudah berakhir bisa dihapus (**Delete** di halamannya, atau `nouride mission delete <id>`)
 beserta percakapannya, checklist-nya dan folder yang dibuat Nouride untuknya; folder yang kamu tentukan sendiri dan
@@ -354,10 +354,20 @@ restart tanpa satu langkah pun selesai akan berhenti.
 
 Setiap misi dapat folder di bawah folder privat agent-nya, dihapus seminggu setelah misi berakhir. Kalau dimulai dengan
 `workdir` (folder atau repositori yang sudah ada), ia bekerja di sana, atau di repositori git di worktree-nya sendiri
-(lihat di bawah), dan folder yang diberikan itu gak pernah dihapus. Folder misi yang masih menyimpan kerjaan yang
-belum di-commit ditahan, dan disebut di log. Folder yang misinya sudah gak tercatat sama sekali dihapus setelah
-seminggu gak disentuh (0.8.36), dengan aturan yang sama soal kerjaan yang belum di-commit. Waktu berakhir, ia dicatat
-sekali di memori agent-nya, dari laporannya.
+(lihat di bawah), dan folder yang diberikan itu gak pernah dihapus.
+
+**Folder milik misi itu meja kerja, bukan tempat menyimpan (0.8.55).** Folder itu dihapus seminggu setelah misi
+berakhir beserta apa pun isinya, dan apa yang dijalankan dari sana dihentikan saat misi berakhir. Yang mau disimpan
+harus keluar dari sana sebelum misi berakhir, dan agent diberi tahu ke mana tiap hal pergi: kode lewat commit ke
+branch misi, hasil sebagai berkas yang diserahkan saat misi berakhir, berkas atau alat yang akan dipakai lagi ke
+foldernya sendiri di luar `missions/` atau ke folder bersama, hal yang perlu diingat ke memorinya. Program yang harus
+terus berjalan bukan urusan misi: itu dipasang sebagai layanan di mesinnya. Kalau misi berakhir dengan berkas yang
+belum di-commit, notifikasinya menyebut berkas itu dan hari foldernya dihapus: minta agent meng-commit yang perlu
+disimpan sebelum hari itu. Sebelum 0.8.55 folder seperti itu ditahan selamanya, dan begitulah beberapa berkas hasil
+generate bisa memakan bergiga-giga; folder yang ditahan dari masa itu punya waktu seminggu sejak pertama kali jalan di
+0.8.55, dan chat misinya diberi tahu sekali berkas apa isinya dan harinya. Kalau disk hampir penuh, folder dihapus sejam setelah misinya berakhir, dan hanya
+kalau gak ada yang belum di-commit di dalamnya. Folder yang misinya sudah gak tercatat sama sekali dihapus setelah
+seminggu gak disentuh (0.8.36). Waktu misi berakhir, ia dicatat sekali di memori agent-nya, dari laporannya.
 
 Misi punya percakapan sendiri, bukan percakapanmu: `/new`, `/reset` atau menghapus chat tempat ia dimulai gak
 menghentikannya, dan ia tetap melapor ke sana. Percakapan itu ada di halaman misinya, bukan di daftar Chat. Setelah
@@ -373,16 +383,17 @@ seperti hal lainnya, dan bisa melihat daftar misinya sendiri.
 
 Saat misi berakhir, yang sedang dijalankannya ikut berakhir: job latar belakangnya, dan (0.8.42) apa pun yang
 dimulai salah satu perintahnya tanpa ditunggu, misalnya worker build yang tertinggal. Masing-masing diminta berhenti
-dan, sesaat kemudian, dihentikan, lalu chat-nya diberi tahu apa yang dihentikan. Program yang sengaja memisahkan diri
-tetap jalan: process manager, container, service sistem. Begitulah cara membuat sesuatu tetap hidup setelah misi
-selesai.
+dan, sesaat kemudian, dihentikan, lalu chat-nya diberi tahu apa yang dihentikan. Program yang memisahkan diri dari
+perintah milik Nouride sendiri, yaitu daemon di sesinya sendiri, tidak terlihat di sana dan tetap jalan. Supaya sesuatu
+tetap hidup setelah misi selesai, pasang sebagai layanan di mesinnya: container, atau service sistem.
 
 Agent di coding CLI menjalankan perintahnya dari shell CLI itu sendiri, jadi Nouride gak memegang satu pun
 perintahnya. Sejak 0.8.43 yang dimulai misi seperti itu tetap diikuti: proses yang melayani sesi misi itu ditaruh
 di kelompoknya sendiri, dan saat misi berakhir dan sesinya ditutup, apa pun yang dimulai sebuah perintahnya tanpa
-ditunggu ikut dihentikan bersama yang lain, dalam pemberitahuan yang sama. Yang sengaja memisahkan diri, misalnya
-daemon milik build yang tetap hidup untuk build berikutnya, dibiarkan jalan, dan pemberitahuannya menyebut namanya,
-karena gak ada tempat lain yang bilang ia masih ada. Ini butuh instalasi yang service-nya menyerahkan control
+ditunggu ikut dihentikan bersama yang lain, dalam pemberitahuan yang sama. Sejak 0.8.55 itu termasuk yang memisahkan
+diri, misalnya daemon milik build atau server adb sebuah HP: dulu program seperti itu dibiarkan jalan dan disebut
+namanya, dan satu pernah bertahan berhari-hari di folder misi yang sudah lama selesai. Ia dibiarkan, dan disebut
+namanya, hanya kalau process group-nya dipakai bersama sesuatu di luar misi. Ini butuh instalasi yang service-nya menyerahkan control
 group-nya, seperti instalasi systemd; di container, dan di tempat lain, perintah coding CLI gak diikuti, dan yang
 ditinggalkannya dibiarkan. CLI yang melayani semua sesinya dari satu proses juga gak diikuti: di sana gak ada yang
 milik satu misi saja.
@@ -402,8 +413,8 @@ apa yang mau dijadikan titik mulai misi. Dengan begitu dua misi di repositori ya
 
 Notifikasi yang minta persetujuan kamu, notifikasi selesai, dan halaman misi menyebut branch-nya. Merge atau push
 branch itu keputusan agent, lewat approval gate seperti push lainnya. Seminggu setelah misi berakhir, folder-nya dihapus
-beserta worktree di dalamnya, kecuali ada worktree di sana yang menyimpan kerjaan yang belum di-commit: folder itu
-disimpan, dan log-nya bilang begitu. Branch-nya tetap ada di repositori, apa pun yang terjadi.
+beserta worktree di dalamnya dan apa pun yang belum di-commit di sana, yang disebut di notifikasi akhir misinya
+(0.8.55). Branch-nya tetap ada di repositori.
 
 Kalau box gak cukup lega, misi kerja di folder yang diberikan, dan satu repositori dikerjakan satu misi dalam satu
 waktu: yang berikutnya menunggu di antrean dan bilang misi mana yang ditunggunya. Misi yang sedang menunggu kamu tetap

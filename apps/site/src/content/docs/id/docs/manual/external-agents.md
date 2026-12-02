@@ -318,6 +318,12 @@ punya sesi CLI-nya sendiri, dibuka lagi setelah restart kalau CLI-nya bisa. Kala
 tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
 itu, dengan folder agent sebagai HOME-nya.
 
+Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
+tidak bisa dibuka lagi, persona agent berubah, agent pindah ke CLI lain atau dari model ke CLI. Pesan pertamanya diawali
+giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, disebut sebagai obrolan sebelumnya, bukan
+pesan untuk dijawab; yang tidak muat dihitung, dan agent bisa mencarinya dengan `memory_search`. Tidak ada model yang
+ditanya untuk memilihnya. Percakapan yang dimulai ulang dengan `/new` tetap mulai kosong, seperti sebelumnya.
+
 Yang dibilang CLI sendiri di antara giliran sampai ke chat. Claude Code lanjut tanpa pesan saat perintah yang ia
 tinggal di background selesai: ia baca hasilnya dan bilang apa jadinya. Itu datang sebagai pesan agent sendiri,
 seperti hasil job background. Begitu juga helper yang dinyalakan Claude Code di background (0.8.39): giliran agent di

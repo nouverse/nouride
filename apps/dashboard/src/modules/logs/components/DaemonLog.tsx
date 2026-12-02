@@ -1,7 +1,7 @@
 /** Logs → Daemon: every line the process printed, filtered and paged from the stored log. */
 
 import { useState } from "react";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { AlertTriangle, ChevronDown, Info, Loader2, RefreshCw, ScrollText, Search, TriangleAlert, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { StoredLogEntry } from "@nouride/wire";
@@ -48,6 +48,9 @@ export function DaemonLog() {
     // and only the pages already loaded are refreshed.
     refetchInterval: 5_000,
     retry: false,
+    // A level, a component or a search picked is a new key: without the last answer kept, the page read "Reading…"
+    // until the daemon answered, and the Component list held nothing to pick.
+    placeholderData: keepPreviousData,
   });
 
   const pages = logs.data?.pages ?? [];

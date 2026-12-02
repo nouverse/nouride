@@ -13,10 +13,10 @@ export function FieldsFrame({ head, foot, children, mark }: { head?: ReactNode; 
   return (
     <div className="flex min-h-0 flex-1 flex-col" {...mark}>
       {head ? <header className="shrink-0 pb-4">{head}</header> : null}
-      <div data-fields-body className="min-h-0 flex-1 space-y-4 xl:-mx-5 xl:overflow-y-auto xl:overscroll-contain xl:px-5 xl:py-0.5 xl:[scrollbar-width:thin]">
+      <div data-fields-body className="min-h-0 flex-1 space-y-4 beside:-mx-5 beside:overflow-y-auto beside:overscroll-contain beside:px-5 beside:py-0.5 beside:[scrollbar-width:thin]">
         {children}
       </div>
-      <div data-fields-foot className="mt-4 shrink-0 xl:-mx-5 xl:border-t xl:border-base-content/[0.08] xl:px-5 xl:pt-3.5">
+      <div data-fields-foot className="mt-4 shrink-0 beside:-mx-5 beside:border-t beside:border-base-content/[0.08] beside:px-5 beside:pt-3.5">
         {foot}
       </div>
     </div>

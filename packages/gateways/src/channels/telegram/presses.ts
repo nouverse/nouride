@@ -10,11 +10,15 @@ import { chatTypeOf, displayName, foldChatId } from "./envelope.ts";
 /** How many buttons stand in one row: past it a button is too narrow for a thumb, a list's numbers above all. */
 const PER_ROW = 8;
 
-/** The buttons as Telegram draws them under a message, eight to a row: an answer's two or three are one row, as before. */
-export function inlineKeyboard(buttons: readonly MessageButton[]): InlineKeyboardMarkup {
+/**
+ * The buttons as Telegram draws them under a message, eight to a row: an answer's two or three are one row, as before.
+ * `stacked`: one to a row, each as wide as the message (`OutboundMessage.stacked`).
+ */
+export function inlineKeyboard(buttons: readonly MessageButton[], stacked = false): InlineKeyboardMarkup {
+  const perRow = stacked ? 1 : PER_ROW;
   const rows = [];
-  for (let at = 0; at < buttons.length; at += PER_ROW) {
-    rows.push(buttons.slice(at, at + PER_ROW).map((button) => ({ text: button.label, callback_data: button.data })));
+  for (let at = 0; at < buttons.length; at += perRow) {
+    rows.push(buttons.slice(at, at + perRow).map((button) => ({ text: button.label, callback_data: button.data })));
   }
   return { inline_keyboard: rows };
 }

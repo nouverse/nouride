@@ -3,15 +3,17 @@
  * Knowledge tab and `nouride knowledge`. Everything goes through `Memory.knowledge`, so a name is made safe and a
  * folder written in one place.
  *
+ * What waits for an admin's yes, and the answer, is `knowledge-waiting.ts`.
+ *
  * Roles: reading is an operator's, as memory's reads are: a collection may be kept for one person, and a viewer reading
  * it through these routes read what its rule keeps from every chat but theirs. Making a collection and adding or
  * removing a document is an operator's too, the role memory's own writes need. Who may be answered from a collection beyond the person who made it, and deleting one, is an
  * admin's (opened on purpose, by someone who may).
  */
 
-import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, PendingDocument, RelatedDocument, SavedDocument } from "@nouride/wire";
+import type { KnowledgeCollection, KnowledgeDocument, KnowledgeHit, KnowledgeSection, RelatedDocument, SavedDocument } from "@nouride/wire";
 import { idsOf } from "@/modules/people/match.ts";
-import { collectionIdOf, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders } from "@/modules/memory/index.ts";
+import { collectionIdOf, NOTE_MAX, TITLE_MAX, type CollectionSettings, type CollectionView, type KnowledgeReaders } from "@/modules/memory/index.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -31,16 +33,6 @@ const COLLECTION_FIELDS = {
 
 /** Why a collection's settings cannot be, and in which field of its form. */
 type SettingsRefused = { error: string; field?: keyof typeof COLLECTION_FIELDS };
-
-/** Said in the chat a document waited from, once an admin approved it (0.8.23). */
-function approvedLine(title: string, collection: string): string {
-  return `An admin added "${title}" to ${collection}, so your agents can find it now.`;
-}
-
-/** Said there once an admin declined it. */
-function declinedLine(title: string, collection: string): string {
-  return `An admin did not add "${title}" to ${collection}, so it was not kept.`;
-}
 
 /** The dashboard's words for a change the knowledge folder refused, by why (`KnowledgeRefusal`). */
 function refusedWords(why: "name" | "taken" | "missing"): string {
@@ -90,16 +82,17 @@ function onlyThem(readers: KnowledgeReaders, person: string | null): boolean {
   return readers.kind === "people" && person !== null && readers.people.length === 1 && readers.people[0] === person;
 }
 
+/** The refusal for a knowledge route that needs this role and a knowledge base, or null to go on. */
+export function knowledgeRefusal(deps: ControlDeps, principal: Principal, role: "operator" | "admin"): [string, 403 | 503] | null {
+  if (!atLeast(principal, role)) return [`${role} only`, 403];
+  if (!deps.memory?.knowledge.enabled()) return ["the knowledge base is not wired in this process", 503];
+  return null;
+}
+
 export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps): void {
   const memory = () => deps.memory!;
   const people = () => deps.ctx.config.people;
-
-  /** The refusal for a route that needs this role and a knowledge base, or null to go on. */
-  function refusal(principal: Principal, role: "operator" | "admin"): [string, 403 | 503] | null {
-    if (!atLeast(principal, role)) return [`${role} only`, 403];
-    if (!deps.memory?.knowledge.enabled()) return ["the knowledge base is not wired in this process", 503];
-    return null;
-  }
+  const refusal = (principal: Principal, role: "operator" | "admin") => knowledgeRefusal(deps, principal, role);
 
   /** The person whose dashboard account this is, by key: who a collection made here is for. */
   function personOf(principal: Principal): string | null {
@@ -213,7 +206,9 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     if (no) return c.json({ error: no[0] }, no[1]);
     const id = c.req.param("id");
     if (!memory().knowledge.collection(id)) return c.json({ error: `no collection "${id}"` }, 404);
-    return c.json({ documents: memory().knowledge.documents(id) } satisfies { documents: KnowledgeDocument[] });
+    // With what is written beside each file that has a line: the page shows it on the file's row.
+    const notes = memory().knowledge.notes(id);
+    return c.json({ documents: memory().knowledge.documents(id).map((document) => (notes[document.path] ? { ...document, note: notes[document.path]! } : document)) } satisfies { documents: KnowledgeDocument[] });
   });
 
   /** One document and its sections, as search sees them. */
@@ -306,7 +301,8 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
 
   /**
    * A document's title, what search finds it by in any language (0.8.23): `{ "title": "…" }` sets it, `null` or "" takes
-   * it off. The file keeps its name.
+   * it off. The file keeps its name. Or, for a file whose own words are not read, what it is: `{ "note": "…" }` writes
+   * the line search finds it by beside its title, `null` or "" takes it off.
    */
   control.patch("/knowledge/:id/documents", async (c) => {
     const principal = c.get("principal");
@@ -315,6 +311,18 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     const id = c.req.param("id");
     const path = c.req.query("path") ?? "";
     const body = await jsonBody(c);
+    if (body && "note" in body) {
+      if (body.note !== null && typeof body.note !== "string") return c.json({ error: "note is a line of words, or null to take it off" }, 400);
+      const note = typeof body.note === "string" && body.note.trim() ? body.note.trim() : null;
+      if (note && note.length > NOTE_MAX) return c.json({ error: `note is at most ${NOTE_MAX} characters`, plain: notSaved("what it is") }, 400);
+      const done = await memory().knowledge.renote(id, path, note);
+      if ("refused" in done) {
+        if (done.why === "read") return c.json({ error: done.refused, plain: "Nouride reads this document's own words, so it is found by them. It needs no line." }, 400);
+        return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
+      }
+      deps.audit.record({ action: "knowledge_document_noted", actor: principal.actor, details: { collection: id, document: path, noted: note !== null } });
+      return c.json({ document: done.document ? { ...done.document, ...(note ? { note } : {}) } : null } satisfies { document: KnowledgeDocument | null });
+    }
     if (!body || (body.title !== null && typeof body.title !== "string")) return c.json({ error: "title is a line of words, or null to take it off" }, 400);
     const title = typeof body.title === "string" && body.title.trim() ? body.title.trim() : null;
     if (title && title.length > TITLE_MAX) return c.json({ error: `title is at most ${TITLE_MAX} characters`, plain: notSaved("the title") }, 400);
@@ -322,45 +330,6 @@ export function registerKnowledgeRoutes(control: ControlApp, deps: ControlDeps):
     if ("refused" in done) return c.json({ error: done.refused, plain: refusedWords(done.why) }, done.why === "missing" ? 404 : 400);
     deps.audit.record({ action: "knowledge_document_titled", actor: principal.actor, details: { collection: id, document: path, titled: title !== null } });
     return c.json({ document: done.document } satisfies { document: KnowledgeDocument | null });
-  });
-
-  /** Documents saved from a chat into a collection wider than that chat, waiting for an admin's yes. */
-  control.get("/knowledge/:id/pending", (c) => {
-    const no = refusal(c.get("principal"), "operator");
-    if (no) return c.json({ error: no[0] }, no[1]);
-    const id = c.req.param("id");
-    if (!memory().knowledge.collection(id)) return c.json({ error: `no collection "${id}"` }, 404);
-    return c.json({ pending: memory().knowledge.pending(id) } satisfies { pending: PendingDocument[] });
-  });
-
-  control.post("/knowledge/:id/pending/:decision", async (c) => {
-    const principal = c.get("principal");
-    const no = refusal(principal, "admin");
-    if (no) return c.json({ error: no[0] }, no[1]);
-    const id = c.req.param("id");
-    const decision = c.req.param("decision");
-    if (decision !== "approve" && decision !== "decline") return c.json({ error: "approve or decline" }, 404);
-    const body = await jsonBody(c);
-    const path = typeof body?.path === "string" ? body.path : "";
-    // Read before the answer moves or deletes it: the chat it came from is told, and its agent knows (0.8.23).
-    const waiting = memory().knowledge.pending(id).find((document) => document.path === path);
-    const collection = memory().knowledge.collection(id)?.settings.name ?? id;
-    const tell = (said: string) => {
-      if (!waiting?.chat || !deps.pipeline) return;
-      const note = `An admin answered about the document "${waiting.title}" you kept for ${collection}, which waited for a yes. The line below was posted in this chat.`;
-      void deps.pipeline.sayInChat(waiting.chat, said, note);
-    };
-    if (decision === "decline") {
-      if (!memory().knowledge.decline(id, path)) return c.json({ error: `nothing called "${path}" waits in "${id}"` }, 404);
-      deps.audit.record({ action: "knowledge_document_declined", actor: principal.actor, details: { collection: id, document: path } });
-      if (waiting) tell(declinedLine(waiting.title, collection));
-      return c.json({ ok: true } satisfies { ok: true });
-    }
-    const joined = await memory().knowledge.approve(id, path);
-    if (!joined) return c.json({ error: `nothing called "${path}" waits in "${id}"` }, 404);
-    deps.audit.record({ action: "knowledge_document_approved", actor: principal.actor, details: { collection: id, document: joined.path } });
-    if (waiting) tell(approvedLine(waiting.title, collection));
-    return c.json({ saved: { path: joined.path, status: joined.document?.status ?? "indexed", ...(joined.document?.reason ? { reason: joined.document.reason } : {}) } } satisfies { saved: SavedDocument });
   });
 
   /** The index brought in line with the folder: every collection, or one. */

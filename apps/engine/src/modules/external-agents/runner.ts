@@ -19,6 +19,7 @@ import { askPermission, lentToolNamed } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
 import { offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
 import { folderReady } from "./launch.ts";
+import { newSessionOpens } from "./earlier-talk.ts";
 import { lookForHeld } from "./held.ts";
 import { UpdateReader } from "./updates.ts";
 import { situationOf, untold, type Situation } from "./situation.ts";
@@ -466,7 +467,9 @@ export class ExternalTurnRunner {
           // and each note said "where the conversation does not hold it yet" was said again on every message.
           const clock = first ? clockNote(this.deps.now?.() ?? new Date(), this.deps.timezone) : undefined;
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
-          const blocks = await promptOf(message, first ? opening : undefined, first ? untold(situation, this.host.told?.get(sessionId)) : "", promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
+          const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"));
+          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;
@@ -494,6 +497,7 @@ export class ExternalTurnRunner {
           let answered: PromptAnswer & { held?: true };
           try {
             answered = await cli.prompt(sessionId, blocks, (update) => read.read(update), permit(read), lookout?.ended);
+            earlier?.answered(agentId, (line) => void inOrder(() => this.deps.onActivity?.("note", line)));
           } finally {
             lookout?.stop();
             unlisten?.();

@@ -184,6 +184,7 @@ export function buildTools(deps: {
       fallbackBackends: config.security.web.fallbackBackends,
       fallbackApiKeys: fallbackKeys,
     },
+    askChoice: { ask: (toolCtx, question, choices) => pipeline.askChoice(toolCtx, question, choices) },
     sendFile: {
       send: (toolCtx, attachment) => pipeline.sendAttachment(toolCtx, attachment),
       sendTogether: (toolCtx, attachments) => pipeline.sendAttachment(toolCtx, attachments),

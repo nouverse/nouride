@@ -16,7 +16,7 @@ import { WhoseItIs } from "./WhoseItIs";
 /** A card of the panel: a pressed box's fields, or whose the automation is. */
 export function PanelCard({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5 xl:flex xl:min-h-0 xl:flex-col xl:overflow-hidden">
+    <section aria-label={label} className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5 beside:flex beside:min-h-0 beside:flex-col beside:overflow-hidden">
       {children}
     </section>
   );
@@ -88,7 +88,7 @@ export function AtRest({
     <>
       {automation.proposal ? null : <RecentRuns jobId={automation.id} runs={runs} picked={picked} onPick={onPick} canAllow={canAllow} whom={answeredBy(automation)} />}
       {automation.allowed?.length ? (
-        <section className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft xl:shrink-0">
+        <section className="rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft beside:shrink-0">
           <Allowed job={automation} canEdit={canAllow} />
         </section>
       ) : null}

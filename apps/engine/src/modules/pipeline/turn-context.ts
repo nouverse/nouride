@@ -49,6 +49,7 @@ import type { HarnessFacts } from "@/modules/llm/prompt/types.ts";
 import { ActiveTurns } from "./active-turns.ts";
 import { Asleep } from "./asleep.ts";
 import { WaysOn } from "./way-on.ts";
+import { OpenChoices } from "./choices.ts";
 import { FallbackOutages } from "./fallback-alert.ts";
 import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
 
@@ -103,6 +104,8 @@ export class TurnContext extends ActiveTurns {
   readonly asleep = new Asleep();
   /** What the buttons under a stopped chain and under handed-over work that ended early need (`way-on.ts`). */
   readonly waysOn = new WaysOn();
+  /** The questions agents asked with choices, open to a press, and the turns that asked one (`choices.ts`). */
+  readonly choices = new OpenChoices();
   /** Which models are falling back now, so the operator hears of each outage once (`fallback-alert.ts`). */
   readonly outages = new FallbackOutages();
   /** Which agents' models are passed over for their fallback a while, so the next turns start there (`fallback-holds.ts`). */

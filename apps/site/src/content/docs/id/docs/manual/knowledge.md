@@ -64,8 +64,13 @@ halaman menawarkan untuk memasangnya; setelah terpasang, dokumen terbaca dalam l
 **File jenis apa pun bisa disimpan.** Gambar, video, atau PDF hasil scan yang tidak berisi teks disimpan apa adanya.
 Nouride tidak membaca kata-katanya, jadi file itu ditemukan lewat judulnya dan lewat satu kalimat tentang isinya: agent
 yang menyimpan foto kiriman Anda menulis kalimat itu dari yang dilihatnya ("kode QR yang dipindai petugas SPBU, mobil BG
-1234 XY"). File yang ditaruh langsung di folder ditemukan lewat namanya, dan Anda bisa menulis kalimatnya di bawah
-`[notes]` di `knowledge.toml` milik koleksinya.
+1234 XY").
+
+File yang ditaruh langsung di folder atau diseret ke dashboard ditemukan lewat namanya sampai punya kalimat itu. Tulis
+di baris filenya dengan tombol **Say what it is** (0.8.55), atau bilang ke agent di chat ("foto di Mobil itu kode
+BBM-nya"): agent menulis kalimatnya, atau memperbaiki yang salah, tanpa menyimpan file baru. Di koleksi yang terbuka
+untuk lebih banyak orang daripada chat itu, tulisan agent menunggu persetujuan admin di tab Knowledge, sama seperti
+dokumen. Secara manual, kalimatnya ada di bawah `[notes]` di `knowledge.toml` milik koleksinya.
 
 Di dashboard, dokumen sebuah koleksi diurutkan dari yang terbaru, masing-masing dengan kapan ditambahkan.
 

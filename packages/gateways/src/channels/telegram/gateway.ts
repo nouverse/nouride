@@ -435,7 +435,7 @@ export class TelegramGateway extends BaseGateway {
           ...(threadId ? { message_thread_id: threadId } : {}),
           ...(msg.suppressPreview ? { link_preview_options: { is_disabled: true } } : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.
-          ...(msg.buttons?.length && index === textParts.length - 1 ? { reply_markup: inlineKeyboard(msg.buttons) } : {}),
+          ...(msg.buttons?.length && index === textParts.length - 1 ? { reply_markup: inlineKeyboard(msg.buttons, msg.stacked === true) } : {}),
           // Only the first chunk quotes the triggering message; repeating the quote on every
           // part of a long answer is unreadable.
           ...(index === 0 && msg.replyTo && replyParameters(msg.replyTo)

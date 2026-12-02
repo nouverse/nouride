@@ -204,6 +204,19 @@ same agent meanwhile joins the first, so both are done in one turn. One that has
 message may wait in the queue (`queue_timeout_ms`, an hour by default) is left, and the agent it was
 for says so in the room.
 
+## When an agent asks you to pick
+
+An agent that needs you to pick one of a few answers asks with them as buttons (0.8.55), on Telegram and Discord: one
+button to a row, each with the answer's words. Press one and it is your answer: the question is rewritten to say what
+you picked, its buttons go, and the agent answers it as your next message. Writing your answer instead works as well.
+
+- **The question is yours.** In a group, a press by anybody else is told the question is for you, and nothing happens.
+- **Once.** A question already answered, or from before a restart, says to answer in words.
+- **Asked again.** When the agent asks something new in the chat, an older question still waiting there is closed:
+  its buttons would answer what is no longer asked.
+- **Without buttons** (WhatsApp, the dashboard's chat, `nouride chat`), the answers come as a numbered list under the
+  question: reply with the number, or in your own words.
+
 ## Editing a message you sent
 
 On Telegram, Discord and WhatsApp an edit reaches the agent, and where your message is decides what it

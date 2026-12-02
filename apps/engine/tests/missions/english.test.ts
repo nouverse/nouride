@@ -53,6 +53,27 @@ describe("an agent's mission is written in English", () => {
 });
 
 describe("the mission's page", () => {
+  test("says the mission's own folder is a workbench, with where each thing to keep goes; of a folder a person named it says none of it", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start("fix the parser");
+    const home = "/srv/ws/private/nova";
+    const inWorktree = missionPage({ mission: { ...mission, workdir: `${home}/missions/${mission.id}/worktree` }, why: "the mission starts.", plan: undefined, parked: [], now: h.now() });
+    expect(inWorktree).toContain("This folder is a workbench, not a place to keep things: it is removed a week after the mission ends, with whatever is in it, and what you started running from it is ended when the mission ends.");
+    expect(inWorktree).toContain(`What is to be kept leaves it before you call \`mission\` done: code by a commit on mission/${mission.id};`);
+    expect(inWorktree).toContain("a result for the person as a file you name with `mission` done;");
+    expect(inWorktree).toContain(`a file, a tool or data you will need again in your own folder (${home}, outside \`missions/\`), or in the shared folder where other agents need it;`);
+    expect(inWorktree).toContain("what is worth remembering in your memory.");
+    expect(inWorktree).toContain("A program that has to keep running after the mission is not the mission's to leave: say so in your report, and it is set up as a service of the machine's own.");
+    // Its own folder with no repository in it: the same, with no branch to name.
+    const plain = missionPage({ mission: { ...mission, workdir: `${home}/missions/${mission.id}` }, why: "x", plan: undefined, parked: [], now: h.now() });
+    expect(plain).toContain("This folder is a workbench");
+    expect(plain).toContain("code by a commit, where the folder is a repository's;");
+    // A folder a person named is theirs: nothing of it is removed, and nothing says it is.
+    const named = missionPage({ mission: { ...mission, workdir: "/opt/projects/site" }, why: "x", plan: undefined, parked: [], now: h.now() });
+    expect(named).toContain("Folder: /opt/projects/site (work here; it is yours for this mission).");
+    expect(named).not.toContain("workbench");
+  });
+
   test("asks for English in everything written in a turn, thinking included, and the person's language only for what reaches them", async () => {
     const h = await missionsHarness();
     const mission = await h.start("fix the parser");

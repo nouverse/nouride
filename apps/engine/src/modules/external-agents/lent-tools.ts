@@ -41,6 +41,7 @@ const LENT = new Set([
   "work",
   "send_message",
   "send_file",
+  "ask_choice",
   // Its own model and effort (0.8.7): asked to think harder, a CLI agent had no way to — its config is not its user's.
   "agent_configure",
   // Its own persona (0.8.8): the pack is the daemon's, so a change it proposes goes to an admin, as an internal agent's does.

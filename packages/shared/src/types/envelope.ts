@@ -333,6 +333,11 @@ export interface OutboundMessage {
    * the text alone. A press comes back as a `ButtonPress` (`Gateway.onPress`) carrying the button's `data`.
    */
   buttons?: MessageButton[];
+  /**
+   * Each button on a row of its own, the width of the message: choices a person reads, each in its own words, where a
+   * row of them left a few letters of each on a phone. A row is a yes and a no; this is a list.
+   */
+  stacked?: true;
 }
 
 /** One button under a message: what it says, and what a press on it reports back — opaque to the gateway. */

@@ -446,7 +446,9 @@ people sent in a chat, the long output a tool kept, and the logs of background j
 button at its end, and so does an open file. The page asks first, naming how many files and how much of the disk
 would go, and it cannot be undone. Nouride's own files have no such button: its settings, its database, its agents'
 persona and memory files, the folder it keeps for each agent, and in it the folders of the agent's coding CLI and its
-accounts (`.cli`), which hold its sign-in and its conversations. While a mission or a background job is still working
+accounts (`.cli`), which hold its sign-in and its conversations. From 0.8.55, what sits among the agents' folders and
+is no agent's can go as well: a file left there, and the folder of an agent that was deleted. Such a folder with no
+file left in it is removed by Nouride itself, at its daily tidy. While a mission or a background job is still working
 in a folder, it and what is in it wait until that has ended, and the page says which of the two it is. Each delete is
 written to the audit log (**Logs**, **Audit**) with who did it.
 

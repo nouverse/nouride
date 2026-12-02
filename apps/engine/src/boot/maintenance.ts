@@ -19,6 +19,7 @@ import { backupKnowledge, backupVault, newestKnowledgeBackupAt, newestVaultBacku
 import { knowledgeDirOf } from "@/modules/memory/index.ts";
 import { backupConfig, backupSkillPool, newestSnapshotOf } from "@/modules/config/snapshot.ts";
 import { sweepScratchpads } from "@nouride/persona";
+import { removeEmptyOfGone, type KeptFolders } from "@/boot/kept-folders.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
@@ -127,6 +128,11 @@ export function startRetentionSweep(deps: {
   notes?: { sweep(now?: number): Promise<number> };
   /** The weekly review of the skill library, run when a week has passed since the last (`reflection/curator.ts`). */
   skillReview?: { reviewIfDue(): Promise<unknown> };
+  /**
+   * The folders kept per agent and the agents there are, a pack that did not load among them: an empty folder of an
+   * agent that is gone is removed after the attachments' own sweep, which is what empties one.
+   */
+  goneAgents?: { folders: Pick<KeptFolders, "jobs" | "attachments" | "toolOutput">; agentsThere: () => ReadonlySet<string> };
 }): ReturnType<typeof setInterval> {
   const { config, attachments, attachmentIndex, usage, sessions, turns, chatEvents, roomMessages, jobs, spill, uploads, audit, approvals, logs, cron, drafts } =
     deps;
@@ -162,6 +168,11 @@ export function startRetentionSweep(deps: {
      */
     const removed = swept("attachments", () => attachments.sweep(config.retention.sessionDays).removed);
     if (removed > 0) log.info("old attachments removed", { directories: removed });
+    // With no agent at all nothing is told apart: an install before its setup, or a registry not read yet.
+    const gone = deps.goneAgents;
+    const agentsThere = gone?.agentsThere() ?? new Set<string>();
+    const emptied = gone && agentsThere.size > 0 ? swept("gone agents' folders", () => removeEmptyOfGone(gone.folders, agentsThere).length) : 0;
+    if (emptied > 0) log.info("empty folders of agents that are gone removed", { folders: emptied });
     /**
      * Usage on the audit window, not the attachment one.
      *

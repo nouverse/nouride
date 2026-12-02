@@ -14,6 +14,7 @@ import type { LearningSeen } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
 import { AuditLog } from "@/commons/audit.store.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
+import { NOT_LOADED_AFTER_APPROVAL } from "@nouride/shared";
 import { registerDraftRoutes } from "@/modules/web/control/routes/drafts.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -44,6 +45,12 @@ beforeEach(async () => {
       return { ok: true as const, draft: { id: "dft_1", name, files: [], carries: [], retire: [], removeFiles: [] } };
     },
     forgetCandidate: (name: string, by: string) => (calls.push(`forget ${name} by ${by}`), name === "restart-stuck-ingress"),
+    approve: async (id: string) => ({
+      ok: true as const,
+      draft: { id, name: "restart-stuck-ingress" },
+      path: "/pool/restart-stuck-ingress/SKILL.md",
+      ...(id === "dft_stale" ? { notLoaded: "Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'" } : {}),
+    }),
     tryOut: async (asked: { agentId: string; transcript: string }) => (calls.push(`try ${asked.agentId}`), asked.agentId === "nobody" ? { error: 'no agent "nobody"' } : { decision: "nothing", why: "nothing done", calls: 1 }),
   } as unknown as ReflectionEngine;
   app = new Hono<{ Variables: { principal: unknown } }>();
@@ -177,5 +184,21 @@ describe("the replay of a recorded conversation", () => {
   test("it spends a model on what the caller sends, so an operator may not", async () => {
     expect((await post("/skills/learning/try", { agent: "nouva", transcript: "user: hi" })).status).toBe(403);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("a draft approved", () => {
+  test("answers the skill and where it is; kept while the agents could not be loaded again, it says so in the page's words with the reason beside", async () => {
+    expect(await (await post("/skills/drafts/dft_1/approve")).json()).toEqual({ ok: true, skill: "restart-stuck-ingress", path: "/pool/restart-stuck-ingress/SKILL.md" });
+    const stale = await post("/skills/drafts/dft_stale/approve");
+    expect(stale.status).toBe(200);
+    expect(await stale.json()).toEqual({
+      ok: true,
+      skill: "restart-stuck-ingress",
+      path: "/pool/restart-stuck-ingress/SKILL.md",
+      // For the command line, the reason in it; for the page, the words a chat is told too.
+      warning: "kept, but the agents could not be loaded again: Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'",
+      plain: NOT_LOADED_AFTER_APPROVAL,
+    });
   });
 });

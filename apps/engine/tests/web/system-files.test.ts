@@ -274,6 +274,67 @@ describe("what an admin may delete", () => {
     expect(removableAt(path, kind)).toBe(false);
   });
 
+  const THERE: ReadonlySet<string> = new Set(["nix", "nouva"]);
+
+  test.each([
+    // A file where only the agents' folders belong.
+    ["workspace/private/photo.png", "file"],
+    // The folder of an agent that is gone, wherever one is kept for each agent.
+    ["workspace/private/gone", "folder"],
+    ["attachments/gone", "folder"],
+    ["tool-output/gone", "folder"],
+    ["jobs/gone", "folder"],
+    ["data/attachments/gone", "folder"],
+  ] as const)("%s, a %s, is nobody's once the agents there are are told", (path, kind) => {
+    expect(removableAt(path, kind, THERE)).toBe(true);
+  });
+
+  test.each([
+    ["workspace/private/nix", "folder"],
+    // A link that stands for an agent's folder is listed as a file, and is that agent's.
+    ["workspace/private/nix", "file"],
+    ["attachments/nouva", "folder"],
+    ["jobs/nix", "folder"],
+    ["data/tool-output/nix", "folder"],
+    ["workspace/private/nix/.cli/claude-code/work", "folder"],
+    ["workspace/private", "folder"],
+    ["attachments", "folder"],
+  ] as const)("%s, a %s, is an agent's own still, told who is there", (path, kind) => {
+    expect(removableAt(path, kind, THERE)).toBe(false);
+  });
+
+  test("untold, a file directly among the agents' folders may go, and a folder there is taken for an agent's", () => {
+    expect(removableAt("workspace/private/photo.png", "file")).toBe(true);
+    expect(removableAt("workspace/private/gone", "folder")).toBe(false);
+    expect(removableAt("attachments/gone", "folder")).toBe(false);
+    expect(removableAt("jobs/gone", "folder")).toBe(false);
+  });
+
+  test("told the agents there are, a listing marks a loose file and a gone agent's folder, and each is found to delete", () => {
+    put("workspace/private/stray.png");
+    put("attachments/gone/2026-11/old.png");
+    try {
+      const there: ReadonlySet<string> = new Set(["nix"]);
+      const marked = (path: string, agents?: ReadonlySet<string>) => {
+        const listing = listFolder(root, path, undefined, agents);
+        if (!listing.ok) throw new Error(`${path}: ${listing.reason}`);
+        return Object.fromEntries(listing.entries.map((entry) => [entry.name, entry.removable === true]));
+      };
+      expect(marked("workspace/private", there)).toEqual({ nix: false, "stray.png": true });
+      expect(marked("attachments", there)).toEqual({ nix: false, gone: true });
+      // Untold, the folder is taken for an agent's; the loose file is nobody's either way.
+      expect(marked("attachments")).toEqual({ nix: false, gone: false });
+      expect(marked("workspace/private")).toEqual({ nix: false, "stray.png": true });
+      expect(findRemovable(root, "attachments/gone", there)).toMatchObject({ ok: true, entry: { kind: "folder", path: "attachments/gone" } });
+      expect(findRemovable(root, "workspace/private/stray.png", there)).toMatchObject({ ok: true, entry: { kind: "file" } });
+      expect(findRemovable(root, "attachments/nix", there)).toEqual({ ok: false, reason: "kept" });
+      expect(findRemovable(root, "attachments/gone")).toEqual({ ok: false, reason: "kept" });
+    } finally {
+      rmSync(join(root, "workspace/private/stray.png"), { force: true });
+      rmSync(join(root, "attachments/gone"), { recursive: true, force: true });
+    }
+  });
+
   test("a listing marks what may be deleted, and nothing else", () => {
     const marked = (path: string) => {
       const listing = listFolder(root, path);

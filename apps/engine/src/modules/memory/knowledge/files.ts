@@ -124,6 +124,8 @@ export function removeCollection(root: string, id: string): boolean {
 /**
  * Documents an agent saved from a chat into a collection wider than that chat, waiting for an admin's yes: in the
  * collection's hidden `.pending/` folder, which the index never reads, each with what it is and where it came from.
+ * A line an agent wrote about a file already in such a collection waits there too, as a file of its own that holds the
+ * line: it changes what the collection's readers are told as a new document would.
  */
 const PENDING = ".pending";
 
@@ -145,6 +147,10 @@ export interface PendingDocument {
   source?: string;
   /** Absent on what waited from before 0.8.23: nobody is told of its answer. */
   chat?: PendingChat;
+  /** What the file is, said by the agent that kept it: written beside it once it joins the collection. */
+  note?: string;
+  /** For a line that waits by itself: the document already in the collection that `note` is about. Nothing joins. */
+  noteFor?: string;
 }
 
 const isChat = (value: unknown): value is PendingChat =>
@@ -154,7 +160,8 @@ const isChat = (value: unknown): value is PendingChat =>
 const isPending = (value: unknown): value is Omit<PendingDocument, "path"> =>
   typeof value === "object" && value !== null && typeof (value as PendingDocument).title === "string" && typeof (value as PendingDocument).savedAt === "number" &&
   typeof (value as PendingDocument).agent === "string" && typeof (value as PendingDocument).from === "string" &&
-  ((value as PendingDocument).chat === undefined || isChat((value as PendingDocument).chat));
+  ((value as PendingDocument).chat === undefined || isChat((value as PendingDocument).chat)) &&
+  [(value as PendingDocument).note, (value as PendingDocument).noteFor].every((line) => line === undefined || typeof line === "string");
 
 export async function addPending(root: string, id: string, name: string, bytes: Uint8Array, about: Omit<PendingDocument, "path">): Promise<{ path: string } | KnowledgeRefusal> {
   if (!isCollectionId(id) || !dirExists(join(root, id))) return { refused: `There is no collection called "${id}".`, why: "missing" };
@@ -181,7 +188,18 @@ export function pendingOf(root: string, id: string): PendingDocument[] {
     .sort((a, b) => a.savedAt - b.savedAt);
 }
 
-/** An admin's yes: the document joins the collection under a name of its own there. Its path, or null when none waits. */
+/**
+ * A line about a document already in the collection, kept aside until an admin says yes: `about.noteFor` is the
+ * document, `about.note` the line. The file that holds it is named after the document's, and is never one itself.
+ */
+export async function addPendingNote(root: string, id: string, about: Omit<PendingDocument, "path"> & { note: string; noteFor: string }): Promise<{ path: string } | KnowledgeRefusal> {
+  return await addPending(root, id, `${about.noteFor.split("/").at(-1)!}.line.txt`, new TextEncoder().encode(`${about.note}\n`), about);
+}
+
+/**
+ * An admin's yes: the document joins the collection under a name of its own there. Its path, or null when none waits.
+ * Not for a line that waits by itself (`noteFor`): that is written beside its document, and then taken out as a no is.
+ */
 export function approvePending(root: string, id: string, path: string): string | null {
   const dir = join(root, id, PENDING);
   if (!isCollectionId(id) || path.includes("/") || path.startsWith(".") || !statFile(join(dir, path))) return null;
@@ -191,7 +209,7 @@ export function approvePending(root: string, id: string, path: string): string |
   return target;
 }
 
-/** An admin's no: the document is deleted. */
+/** An admin's no: what waited is deleted. So is a line that was written beside its document: it waits no more. */
 export function declinePending(root: string, id: string, path: string): boolean {
   const dir = join(root, id, PENDING);
   if (!isCollectionId(id) || path.includes("/") || path.startsWith(".") || !statFile(join(dir, path))) return false;

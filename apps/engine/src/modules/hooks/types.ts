@@ -288,7 +288,7 @@ export interface HookDeps {
     pendingAllByName(name: string): SkillDraft[];
     /** The newest draft under a name that waits no more: what `show` reads once nothing of that name waits. */
     decidedByName(name: string): SkillDraft | null;
-    approve(id: string, by: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+    approve(id: string, by: string): Promise<{ ok: true; path: string; notLoaded?: string } | { ok: false; error: string }>;
     deny(id: string, by: string): boolean;
     /** A reply went out with a draft's buttons: rewritten once the draft is decided, wherever that was. */
     posted(id: string, where: { gatewayId: string; chatId: string; messageId: string }): void;
