@@ -32,9 +32,10 @@ const CHOICES = ["Keep the old router", "Buy the new one", "Ask me again next we
 const ask = (id: string, question = QUESTION, choices = CHOICES) => ({ toolCalls: [{ id, name: "ask_choice", args: { question, choices } }] });
 
 /** A one-to-one chat on a fake Telegram with Nouva, who may ask with choices; the presses routed as the boot routes them. */
-async function chat(turns: Parameters<typeof scriptedOpenAI>[0], buttons = true) {
+async function chat(turns: Parameters<typeof scriptedOpenAI>[0], buttons = true, progressStyle: "live" | "summary" = "live") {
   const gateway = new FakeGateway("telegram:main");
   gateway.buttons = buttons;
+  gateway.progressStyle = progressStyle;
   const bench = await pipelineBench({
     turns,
     agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["ask_choice"]\napproval_required = []\n',
@@ -95,6 +96,14 @@ describe("asked where the chat has buttons", () => {
     // Once: the same press again, or another of its buttons, is not open any more.
     expect(await h.press(0, data[2]!)).toEqual({ notice: "That question is not open any more: answer it in words." });
     expect(h.bench.requests).toHaveLength(2);
+  });
+
+  test("where a turn's steps are summed up in one line at its end, none is posted under the question: it stays the last thing in the chat", async () => {
+    const h = await chat([ask("c1"), { text: "Buying it, then." }], true, "summary");
+    h.say("m1", "should I replace the router?");
+    await eventually(() => h.gateway.sent.length >= 1, 4_000, "the question");
+    await h.askingTurnOver();
+    expect(h.gateway.sent.map((message) => message.text)).toEqual([QUESTION]);
   });
 
   test("a question of an earlier turn, still open, is settled when the agent asks again: its buttons would answer what is no longer asked", async () => {

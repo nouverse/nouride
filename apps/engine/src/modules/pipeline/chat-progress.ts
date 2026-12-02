@@ -463,6 +463,16 @@ export class ChatProgress {
   }
 
   /**
+   * Over, and what the steps led to went out by itself before the turn's end: a question sent with its choices
+   * (`choices.ts`). Nothing is posted under it, where the steps are summed up only at the end, so the question stays
+   * the last thing in the chat; a live line already there is closed as `finish` closes it.
+   */
+  async closeQuietly(outcome: "ok" | "failed"): Promise<void> {
+    if (this.summaryOnly) return this.drop();
+    await this.finish(outcome);
+  }
+
+  /**
    * Replace the live line with a one-line record of what happened.
    *
    * Kept rather than deleted. The trace is the useful part afterwards — "it ran four tools and took

@@ -346,8 +346,8 @@ export class TurnRunner {
       if (preamble?.alreadySaid(said)) delivered();
       else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered })) delivered();
     } else if (asked) {
-      // Its answer was the question a tool sent: delivered then, and owed no more.
-      await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
+      // Its answer was the question a tool sent: delivered then, and owed no more, with nothing posted under it.
+      await progress?.closeQuietly(turn.failed ? "failed" : "ok");
       delivered();
     } else {
       // Silence was the old behaviour: a warning in a log nobody is tailing, and nothing at all in
