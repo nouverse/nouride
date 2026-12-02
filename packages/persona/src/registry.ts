@@ -317,4 +317,12 @@ export class AgentRegistry {
   loadFailures(): AgentFailure[] {
     return [...this.failures];
   }
+
+  /**
+   * The id of every agent there is, a pack that did not load among them: what tells an agent's own folders from one
+   * left by an agent that is gone. A broken pack is still an agent's, and what is its stays its.
+   */
+  everyId(): ReadonlySet<string> {
+    return new Set([...this.agents.keys(), ...this.failures.map((failed) => failed.id)]);
+  }
 }

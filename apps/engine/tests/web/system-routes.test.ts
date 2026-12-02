@@ -80,7 +80,8 @@ beforeAll(() => {
   registerSystemRoutes(control as unknown as ControlApp, {
     ctx: { config, configSource: join(root, "config.toml"), startedAt: Date.now() - 90_000 },
     secrets: { knownValues: () => ({ GATEWAY_KEY: STORED, SHORT: "abc" }) },
-    registry: { all: () => [{ config: { id: "nix" } }] },
+    // `broken`: a pack that did not load, which is an agent there is still.
+    registry: { all: () => [{ config: { id: "nix" } }], everyId: () => new Set(["nix", "broken"]) },
     missions: { running: () => missions },
     jobs: { list: () => jobs },
     audit: { record: (entry: (typeof audited)[number]) => audited.push(entry) },
@@ -425,6 +426,32 @@ describe("deleting what agents left behind", () => {
       { action: "system_file_deleted", actor: "gading", details: { path: "workspace/shared/single.txt", kind: "file", deleted: true } },
       { action: "system_file_deleted", actor: "gading", details: { path: "workspace/shared/old", kind: "folder", deleted: true } },
     ]);
+  });
+
+  test("what is left among the agents' folders goes: a loose file, the folder of an agent that is gone; a living agent's and a broken pack's stay", async () => {
+    put("workspace/private/stray.png");
+    put("workspace/private/nix/notes.md");
+    put("attachments/gone/2026-11/old.png");
+    put("attachments/nix/2026-11/new.png");
+    put("attachments/broken/2026-11/kept.png");
+    try {
+      const marked = async (path: string) => Object.fromEntries(((await ask(`/system/files?path=${path}`)).body as unknown as SystemFolderListing).entries.map((entry) => [entry.name, entry.removable === true]));
+      // `nix-old` and `nox` are folders an earlier test left: named for no agent there is, they are nobody's too.
+      expect(await marked("workspace/private")).toEqual({ nix: false, "nix-old": true, nox: true, "stray.png": true });
+      expect(await marked("attachments")).toEqual({ broken: false, gone: true, nix: false });
+      expect(await weighed("attachments/gone")).toMatchObject({ status: 200, body: { files: 1 } });
+      expect(await erase("workspace/private/stray.png")).toMatchObject({ status: 200, body: { ok: true } });
+      expect(await erase("attachments/gone")).toMatchObject({ status: 200, body: { ok: true } });
+      for (const path of ["attachments/nix", "attachments/broken", "workspace/private/nix", "workspace/private"]) {
+        for (const answer of [await weighed(path), await erase(path)]) expect({ path, status: answer.status, reason: answer.body?.reason }).toEqual({ path, status: 403, reason: "kept" });
+      }
+      expect(["workspace/private/stray.png", "attachments/gone", "attachments/nix/2026-11/new.png", "attachments/broken/2026-11/kept.png", "workspace/private/nix/notes.md"].map((path) => existsSync(join(root, path)))).toEqual([false, false, true, true, true]);
+      expect(audited.map((entry) => [entry.details?.path, entry.details?.kind, entry.details?.deleted])).toEqual([["workspace/private/stray.png", "file", true], ["attachments/gone", "folder", true]]);
+    } finally {
+      rmSync(join(root, "attachments"), { recursive: true, force: true });
+      rmSync(join(root, "workspace/private/stray.png"), { force: true });
+      rmSync(join(root, "workspace/private/nix/notes.md"), { force: true });
+    }
   });
 
   test("what Nouride keeps for itself is not deleted: its config, its database, the folders it lays out, a secret", async () => {

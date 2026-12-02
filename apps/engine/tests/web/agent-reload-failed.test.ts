@@ -57,6 +57,16 @@ describe("POST /agents/:id/reload", () => {
     expect(registry.loadFailures()).toEqual([]);
   });
 
+  test("a pack that did not load is still an agent there is: its folders are its own, not ones left by an agent that is gone", async () => {
+    pack("works", FIXED);
+    await registry.reloadAll();
+    expect([...registry.everyId()].sort()).toEqual(["e2e", "works"]);
+    expect(registry.all().map((agent) => agent.config.id)).toEqual(["works"]);
+    // Removed from the registry, as a deleted agent is, it is gone from both.
+    registry.remove("e2e");
+    expect([...registry.everyId()]).toEqual(["works"]);
+  });
+
   test("still broken, it says why it does not load — not that there is no such agent", async () => {
     const res = await reload("e2e");
     expect(res.status).toBe(400);

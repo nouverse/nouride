@@ -8,7 +8,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
-import { rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { addLogSink, type GlobalConfig, type LogEntry } from "@nouride/shared";
 import { startDatabaseBackups, startDiskAlerts, startRetentionSweep } from "@/boot/maintenance.ts";
@@ -73,6 +73,39 @@ describe("the retention sweep", () => {
     } as never as Parameters<typeof startRetentionSweep>[0];
     return { deps, swept };
   }
+
+  test("an empty folder of an agent that is gone goes at the sweep, after the attachments' own; with no agent told, nothing does", () => {
+    const { deps } = stores({ from: 99 });
+    const kept = { jobs: `${dir}/jobs`, attachments: `${dir}/attachments`, toolOutput: `${dir}/tool-output` };
+    mkdirSync(`${kept.attachments}/gone/2026-11`, { recursive: true });
+    writeFileSync(`${kept.attachments}/gone/2026-11/old.png`, "png");
+    mkdirSync(`${kept.attachments}/nouva`, { recursive: true });
+    mkdirSync(`${kept.jobs}/gone`, { recursive: true });
+    // Retention is what empties a gone agent's folder, here on the second day: that same sweep then removes it.
+    let days = 0;
+    const attachments = {
+      sweep: () => {
+        days += 1;
+        if (days === 2) rmSync(`${kept.attachments}/gone/2026-11/old.png`);
+        return { removed: 0, freedBytes: 0 };
+      },
+    };
+    let agents: ReadonlySet<string> = new Set();
+    const timer = startRetentionSweep({ ...(deps as object), attachments, goneAgents: { folders: kept, agentsThere: () => agents } } as never);
+    try {
+      // The sweep at boot, with no agent told (an install before its setup): nothing is told apart, and nothing goes.
+      expect(existsSync(`${kept.jobs}/gone`)).toBe(true);
+      agents = new Set(["nouva"]);
+      jest.advanceTimersByTime(DAY);
+    } finally {
+      clearInterval(timer);
+    }
+    expect(days).toBe(2);
+    expect(existsSync(`${kept.attachments}/gone`)).toBe(false);
+    expect(existsSync(`${kept.jobs}/gone`)).toBe(false);
+    expect(existsSync(`${kept.attachments}/nouva`)).toBe(true);
+    expect(errors).toEqual([]);
+  });
 
   test("a store whose sweep throws is logged by name, the stores after it are swept, and the next day comes", () => {
     const { deps, swept } = stores({ from: 2 });

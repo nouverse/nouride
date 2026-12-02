@@ -121,6 +121,9 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     return read;
   };
 
+  /** The agents there are, read at each ask: one made or deleted since is counted at once (`AgentRegistry.everyId`). */
+  const agentsThere = () => deps.registry.everyId();
+
   control.get("/system/files", (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json(ADMINS_ONLY, 403);
     const asked = c.req.query("path") ?? "";
@@ -128,13 +131,14 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     // A view held to one folder (a Workspace tab) says which: what it is given is that folder's or under it, as the
     // path is once read, links followed and `..` gone. Held here, not only by the page's own crumbs.
     const view = c.req.query("root");
-    const listing = listFolder(root, asked);
+    const agents = agentsThere();
+    const listing = listFolder(root, asked, undefined, agents);
     if (!listing.ok && listing.reason === "not-a-folder") {
       // A path to a file, as a link from a chat is: the page learns it is one, and opens it.
       const found = findFile(root, asked);
       if (!found.ok) return c.json(refusal(found.reason).body, refusal(found.reason).status);
       if (view !== undefined && !within(found.entry.path, view)) return c.json(OUTSIDE_VIEW, 400);
-      const removable = findRemovable(root, asked).ok;
+      const removable = findRemovable(root, asked, agents).ok;
       return c.json({ path: found.entry.path, entries: [], more: 0, leftOut: false, file: { ...found.entry, ...(removable ? { removable: true as const } : {}) } } satisfies SystemFolderListing);
     }
     if (!listing.ok) return c.json(refusal(listing.reason).body, refusal(listing.reason).status);
@@ -212,7 +216,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
   control.get("/system/files/weigh", async (c) => {
     if (!atLeast(c.get("principal"), "admin")) return c.json(ADMINS_ONLY, 403);
     const root = rootOf();
-    const found = findRemovable(root, c.req.query("path") ?? "");
+    const found = findRemovable(root, c.req.query("path") ?? "", agentsThere());
     if (!found.ok) return c.json(refusal(found.reason).body, refusal(found.reason).status);
     const by = usedBy(found, root, working);
     if (by) return c.json(refusal("in-use", WORKING[by]).body, 409);
@@ -225,7 +229,7 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     const asked = (await jsonBody(c))?.path;
     if (typeof asked !== "string" || asked === "") return c.json({ error: "path required", plain: "Nothing was named to delete." }, 400);
     const root = rootOf();
-    const found = findRemovable(root, asked);
+    const found = findRemovable(root, asked, agentsThere());
     if (!found.ok) return c.json(refusal(found.reason).body, refusal(found.reason).status);
     const by = usedBy(found, root, working);
     if (by) return c.json(refusal("in-use", WORKING[by]).body, 409);

@@ -24,6 +24,48 @@ export interface KeptFolders {
   credentials: string;
 }
 
+/** A folder is looked into this far for a file before it is taken to hold something: an empty one is a handful of entries. */
+const EMPTY_LOOK = 2_000;
+
+/** Whether nothing but folders is under `path`: no file, no link, and few enough entries to have looked at them all. */
+function holdsNoFile(path: string): boolean {
+  let seen = 0;
+  const folders = [path];
+  for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
+    for (const entry of listDir(folder)) {
+      seen += 1;
+      if (!entry.isDirectory || seen > EMPTY_LOOK) return false;
+      folders.push(join(folder, entry.name));
+    }
+  }
+  return true;
+}
+
+/**
+ * In each folder kept per agent, the folder of an agent that is gone, once no file is in it: removed, and named.
+ *
+ * Deleting an agent leaves its attachments on purpose: its chats stay, and their files with them. Retention empties
+ * the folder in time, and the empty folder then stood for good under a name nothing answers to. One that still holds
+ * a file is a person's to delete, from System's Files. `agents` are the ids of every agent there is, a pack that did
+ * not load among them: its folders carry its group, and would come back without it.
+ */
+export function removeEmptyOfGone(folders: Pick<KeptFolders, "jobs" | "attachments" | "toolOutput">, agents: ReadonlySet<string>): string[] {
+  const removed: string[] = [];
+  for (const folder of [folders.jobs, folders.attachments, folders.toolOutput]) {
+    for (const entry of listDir(folder)) {
+      const path = join(folder, entry.name);
+      if (!entry.isDirectory || agents.has(entry.name) || !holdsNoFile(path)) continue;
+      try {
+        removePath(path);
+        removed.push(path);
+      } catch {
+        // Another user's on this machine: it stays, and the next sweep meets it again.
+      }
+    }
+  }
+  return removed;
+}
+
 /** Each folder's name, inside `data/` before 0.8.0 and beside it since. */
 const NAMES: Record<keyof KeptFolders, string> = { jobs: "jobs", attachments: "attachments", toolOutput: "tool-output", credentials: "credentials" };
 
