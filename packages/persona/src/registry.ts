@@ -162,6 +162,15 @@ export class AgentRegistry {
 
   async reloadAll(): Promise<void> {
     const { agents, failures } = await discoverAgents(this.loadOptions());
+    /**
+     * A reload never leaves a running daemon with no agent. A folder that cannot be listed reads as an empty one, and
+     * so does one that is gone or whose volume fell away: taken at its word, every agent a daemon had was dropped at
+     * the next skill kept or changed, with "agents loaded, count 0" as the only word of it. The agents loaded before
+     * stay, and whoever asked for the reload is told. An install that has none yet, before its setup, loads none.
+     */
+    if (this.agents.size > 0 && agents.length === 0 && failures.length === 0) {
+      throw new ConfigError(`no agent was found in ${this.options.agentsDir}: the folder cannot be read, or holds none now. The agents loaded before are kept; put the folder right, then reload them or restart Nouride.`);
+    }
 
     this.agents = new Map(agents.map((agent) => [agent.config.id, agent]));
     this.failures = failures;

@@ -2285,6 +2285,11 @@ Every save of a config file goes one way (`modules/config/config-file.ts`, since
 
 **Trigger:** There is no file watcher. A pack is reloaded by `/reload` or `/reset` in a chat, `nouride agent reload <id>`, the dashboard (which reloads after every edit it makes), or a change to the skill pool, which reloads every pack.
 
+**A reload of every pack never leaves a running daemon with no agent (0.8.55).** A folder that cannot be listed reads
+as an empty one, and so does one that is gone: the reload then fails, naming the folder, and the agents loaded before
+stay. What asked for it says so: a skill saved, removed or approved is kept, with the word that the agents could not
+be loaded again. An install with no agent yet loads none; packs that are there and broken are each named as failed.
+
 ---
 
 ## 15. Health Check & Monitoring
