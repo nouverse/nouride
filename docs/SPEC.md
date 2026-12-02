@@ -210,6 +210,15 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   waits for as for a background job (§14.2) — as the agent's own user, from its own folder. A profile is a folder in it (`.cli/<cli>/<profile>`), pointed at by the
   CLI's own variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) — two agents can hold two accounts of one CLI. Each
   conversation keeps its session, reopened after a restart where the CLI can.
+- **A session begun new is told what was said (0.8.55, `external-agents/earlier-talk.ts`):** one opened, not
+  reopened, in a conversation that has turns (the kept one could not be reopened, its instructions changed, the agent
+  moved to another CLI or from a model to one) opens its first prompt with the conversation's newest turns: whole
+  turns, newest first, within 24,000 characters (ten turns took 15,143 at the median where a session began new, 22,228
+  at nine in ten, on one install's month), each message at most a sixth of it, its head and its end; what came in and
+  what the agent answered, and a compaction's summary as one, not a tool's call or its result. Said as earlier talk,
+  not as messages to answer, and not kept in the transcript; what did not fit is counted, with `memory_search` where
+  the turn holds it. Picked with no model asked. Marked told once a prompt of the session is answered: one the CLI
+  refused lets the session go, and reopened it is told again.
 - **Several accounts (0.8.38):** `profile` as a list is the accounts an agent moves through
   (`external-agents/rotation.ts`). Its folder stays the first one's, and the account is the token its CLI starts with.
   A refusal the adapter marks as a limit (`CliRow.limit`: the error's data, never its sentence) marks that account for

@@ -97,6 +97,8 @@ const handshakes = new Set<unknown>();
 const text = (blocks: ContentBlock[]) => blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
 /** The sign-in method it was told, where it must be told one (`FAKE_NEEDS_TOLD`). */
 let told: string | null = null;
+/** Whether the first prompt was refused already (`FAKE_FAIL_FIRST`). */
+let refusedOnce = false;
 
 const server = new AcpServer({
   transport: {
@@ -138,11 +140,18 @@ const server = new AcpServer({
         configOptions: optionsOf(`s${sessions}`),
       };
     },
-    loadSession: async ({ sessionId }, channel) => {
-      process.stderr.write(`loaded:${sessionId}\n`);
-      closed.delete(sessionId);
-      if (mode === "background") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Said long ago." } });
-    },
+    // `FAKE_LOAD=none`: a CLI that reopens no session, and says so at its handshake. `gone`: one that does, and no
+    // longer has the session it is asked for.
+    ...(process.env.FAKE_LOAD === "none"
+      ? {}
+      : {
+          loadSession: async ({ sessionId }: { sessionId: string }, channel: SessionChannel) => {
+            if (process.env.FAKE_LOAD === "gone") throw new Error(`Session not found: ${sessionId}`);
+            process.stderr.write(`loaded:${sessionId}\n`);
+            closed.delete(sessionId);
+            if (mode === "background") channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Said long ago." } });
+          },
+        }),
     setMode: async (_sessionId, modeId) => void process.stderr.write(`mode:${modeId}\n`),
     setConfigOption: async (sessionId, configId, value) => {
       const option = optionsOf(sessionId).find((entry) => entry.id === configId);
@@ -159,6 +168,11 @@ const server = new AcpServer({
     },
     prompt: async ({ sessionId, prompt }, channel) => {
       if (closed.has(sessionId)) throw new Error(`Session not found: ${sessionId}`);
+      // `FAKE_FAIL_FIRST=1`: the process's first prompt is refused as an overloaded model's is, and the ones after it are answered.
+      if (process.env.FAKE_FAIL_FIRST === "1" && !refusedOnce) {
+        refusedOnce = true;
+        throw new Error("the model is overloaded, try again later");
+      }
       if (mode === "mcp") {
         if (!(await mayCallNouride(channel))) {
           channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "refused before the call" } });
