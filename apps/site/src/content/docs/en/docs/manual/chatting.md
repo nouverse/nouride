@@ -214,8 +214,11 @@ you picked, its buttons go, and the agent answers it as your next message. Writi
 - **Once.** A question already answered, or from before a restart, says to answer in words.
 - **Asked again.** When the agent asks something new in the chat, an older question still waiting there is closed:
   its buttons would answer what is no longer asked.
-- **Without buttons** (WhatsApp, the dashboard's chat, `nouride chat`), the answers come as a numbered list under the
-  question: reply with the number, or in your own words.
+- **In the dashboard's chat** the question is drawn with a button for each answer (0.8.56). A press sends its words as
+  your message, and the buttons hold while the agent answers. On a question with anything said after it, the buttons
+  are still shown, for reading.
+- **Without buttons** (WhatsApp, `nouride chat`), the answers come as a numbered list under the question: reply with
+  the number, or in your own words.
 
 ## Editing a message you sent
 

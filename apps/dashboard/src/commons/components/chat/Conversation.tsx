@@ -334,6 +334,12 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const canSend =
     writable && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0);
 
+  /** A choice pressed under a question: sent as the person's message, as typing it would. */
+  const choose = (choice: string) => {
+    conversation.send(choice);
+    scroll.toEnd();
+  };
+
   const submit = () => {
     if (!canSend) return;
     conversation.send(input.trim(), attachments.ready, page?.());
@@ -431,7 +437,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                   dropped" means nothing above the whole conversation and everything between the
                   message before it and the one after.
                 */}
-                {stream.map(({ key, item: entry, motion }) => {
+                {stream.map(({ key, item: entry, motion }, index) => {
                   if (entry.kind === "message") {
                     /*
                       What somebody typed, once, whether or not it was answered. In a room this is
@@ -467,6 +473,9 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                       showPrompt={prompted(entry.turn)}
                       asker={elsewhere ? (entry.turn.senderName ?? "") : undefined}
                       motion={motion}
+                      // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work
+                      // is drawn after it, and so is a message sent and not yet answered.
+                      onChoose={entry.turn.question && index === stream.length - 1 && writable && !conversation.pending ? choose : undefined}
                     />
                   );
                 })}

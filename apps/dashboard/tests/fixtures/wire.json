@@ -1491,6 +1491,7 @@
           "person_notes",
           "send_file",
           "send_message",
+          "ask_choice",
           "session_status",
           "exec",
           "session",
@@ -1656,7 +1657,8 @@
       {
         "label": "Other",
         "tools": [
-          "send_message"
+          "send_message",
+          "ask_choice"
         ]
       }
     ]

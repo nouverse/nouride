@@ -194,6 +194,17 @@ export interface ChatTurn {
    * daemon older than the field. Not one where the room read the answer as that agent's own message already.
    */
   answers?: AskAnswer[];
+  /**
+   * The question with choices the agent asked (`ask_choice`): its answer, drawn with a button for each choice. What the
+   * agent said after it is not drawn, as on a chat app, where nothing more is sent. Absent from a daemon before it.
+   */
+  question?: ChatQuestion;
+}
+
+/** A question an agent asked with the choices to pick from. */
+export interface ChatQuestion {
+  text: string;
+  choices: string[];
 }
 
 /** One asked agent's answer, as its own turn record keeps it. */

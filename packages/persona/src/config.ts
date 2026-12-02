@@ -51,7 +51,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "web_fetch", "web_search",
   "memory_read", "memory_write", "memory_search", "memory_analyze",
   "person_record", "person_notes",
-  "send_file", "send_message", "session_status",
+  "send_file", "send_message", "ask_choice", "session_status",
   "attachment_read",
   "exec", "session", "secret_save",
   "nouride", "update",

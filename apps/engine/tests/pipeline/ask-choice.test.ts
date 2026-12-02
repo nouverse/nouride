@@ -19,6 +19,7 @@ import { resolveToolset } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CHOICE_CHARS, CHOICES_MAX, createAskChoiceTool } from "@/modules/tools/builtins/ask-choice.ts";
 import { AutoApprovalGate, conversationOf, envelope, fakeAgent, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
+import { toTurnPayload } from "@/modules/turns/transcript.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
 
@@ -144,6 +145,24 @@ describe("asked where the chat has no buttons", () => {
     await eventually(() => h.gateway.sent.length === 2, 4_000, "the answer");
     expect(h.lastAsked()).toContain("2");
     expect(JSON.stringify(h.bench.requests[1]!.messages)).toContain("Asked, with the answers numbered: this chat has no buttons.");
+  });
+});
+
+describe("kept on the turn that asked", () => {
+  test("its words and choices on the record, which is what the dashboard reads; the turn after asked nothing", async () => {
+    // The dashboard's connection keeps nothing it sends: the question was in no conversation there, only what the
+    // agent said after it ("Waiting for your choice.").
+    const h = await chat([ask("c1"), { text: "Buying it, then." }], false);
+    h.say("m1", "should I replace the router?");
+    await h.askingTurnOver();
+    h.say("m2", "2");
+    await eventually(() => h.gateway.sent.length === 2, 4_000, "the answer");
+    await eventually(() => h.bench.turns.forChat("telegram:main", "100").every((turn) => turn.status !== "running"), 4_000, "both turns over");
+    const [asked, answered] = h.bench.turns.forChat("telegram:main", "100");
+    expect(asked!.question).toEqual({ text: QUESTION, choices: CHOICES });
+    expect(toTurnPayload(asked!).question).toEqual({ text: QUESTION, choices: CHOICES });
+    expect(answered!.question).toBeUndefined();
+    expect("question" in toTurnPayload(answered!)).toBe(false);
   });
 });
 

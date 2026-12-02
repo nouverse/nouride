@@ -44,6 +44,7 @@ function everyBuiltin(): string[] {
       mcpCatalog: { catalog: {} as never, linkFor: () => null },
       sendFile: { send: stub } as never,
       sendMessage: { targets: stub, post: stub },
+      askChoice: { ask: stub } as never,
       attachmentRead: { find: stub, list: stub, open: stub, describe: stub } as never,
       memory: {} as never,
       nourideCli: { installDir: "/srv/nouride", command: "nouride" },

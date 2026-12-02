@@ -226,8 +226,11 @@ berikutnya. Menulis jawabanmu sendiri juga tetap bisa.
 - **Sekali.** Pertanyaan yang sudah dijawab, atau dari sebelum restart, meminta dijawab dengan kata-kata.
 - **Ditanya lagi.** Saat agent menanyakan hal baru di chat itu, pertanyaan lama yang masih menunggu di sana ditutup:
   tombolnya akan menjawab sesuatu yang tidak ditanyakan lagi.
-- **Tanpa tombol** (WhatsApp, chat di dashboard, `nouride chat`), jawabannya muncul sebagai daftar bernomor di bawah
-  pertanyaan: balas dengan nomornya, atau dengan kata-katamu sendiri.
+- **Di chat dashboard** pertanyaannya tampil dengan satu tombol per jawaban (0.8.56). Menekannya mengirim kata-katanya
+  sebagai pesanmu, dan tombolnya tertahan selama agent menjawab. Pada pertanyaan yang sudah disusul pesan lain,
+  tombolnya tetap terlihat, untuk dibaca.
+- **Tanpa tombol** (WhatsApp, `nouride chat`), jawabannya muncul sebagai daftar bernomor di bawah pertanyaan: balas
+  dengan nomornya, atau dengan kata-katamu sendiri.
 
 ## Mengedit pesan yang sudah kamu kirim
 

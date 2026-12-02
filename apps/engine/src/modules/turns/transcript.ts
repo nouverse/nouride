@@ -86,6 +86,8 @@ export interface TurnPayload {
   steps: StepPayload[];
   /** What the agents it asked answered (`ChatTurn.answers`), added by the routes that read them (`TurnsPort.answersFor`). */
   answers?: AskAnswer[];
+  /** The question with choices it asked (`ChatTurn.question`). */
+  question?: { text: string; choices: string[] };
 }
 
 /** One message of the earlier part `messagesToTranscript` reads back — sent as the transcript's `earlier`. */
@@ -130,6 +132,7 @@ export function toTurnPayload(view: TurnView): TurnPayload {
     ...(view.attachments?.length
       ? { attachments: view.attachments.map((file, index) => toAttachmentPayload(view.id, file, index)) }
       : {}),
+    ...(view.question ? { question: view.question } : {}),
     steps: withDurations(view.steps, view.startedAt),
   };
 }
