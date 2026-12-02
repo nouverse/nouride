@@ -304,6 +304,7 @@ export async function prepareTurn(
     now: at,
     timezone: deps.timezone,
     ...(req.systemEvent ? { systemEvent: true } : {}),
+    ...(req.fromPeer ? { fromPeer: req.fromPeer } : {}),
     ...(req.senderName ? { senderName: req.senderName } : {}),
     ...(req.senderVerified ? { senderVerified: true } : {}),
     ...(req.person ? { person: req.person } : {}),

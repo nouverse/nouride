@@ -12,7 +12,7 @@ import { notesOf } from "@/modules/notes/tail.ts";
 import { speakerName } from "@/modules/people/match.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
-import { isSystemEvent } from "./deps.ts";
+import { isSystemEvent, peerSender } from "./deps.ts";
 import { editedQuestionNote, isEdit } from "./edit-rules.ts";
 import { arrivingQuestion, composeContent, composeQuestion, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
 import { missionQuestions } from "./mission-questions.ts";
@@ -306,6 +306,11 @@ export function turnRequest(
     })(),
     // A schedule's, a job's or a resume's turn says so, rather than reading as a stranger's (#13).
     ...(isSystemEvent(envelope) ? { systemEvent: true } : {}),
+    // Another agent's tag says whose it is, rather than reading as a stranger's.
+    ...((): { fromPeer?: string } => {
+      const peer = peerSender(envelope, ctx.deps.registry);
+      return peer ? { fromPeer: peer } : {};
+    })(),
     ...(cause?.via === OWN_WORDS ? { ownWords: true } : {}),
     /**
      * An *unverified* display name stays group-only: in a DM there is nobody else in the room, so

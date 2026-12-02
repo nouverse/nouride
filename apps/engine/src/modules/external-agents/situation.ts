@@ -88,6 +88,7 @@ export function situationOf(req: TurnRequest, told?: Situation): Situation {
   const who = renderDynamic({
     tools: req.toolset.definitions,
     gateway: req.gateway,
+    ...(req.fromPeer ? { fromPeer: req.fromPeer } : {}),
     ...(req.person ? { person: req.person } : {}),
     ...(req.senderName ? { senderName: req.senderName } : {}),
     ...(req.senderVerified ? { senderVerified: true } : {}),
