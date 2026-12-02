@@ -25,6 +25,8 @@ export interface DecisionDeps {
   audit?: AuditPort;
   /** A skill was changed by an approved draft: its reads are counted from here. */
   skillChanged?: (path: string) => void;
+  /** The draft's messages in a chat that carry its buttons: rewritten once it is decided, wherever that was. */
+  cards?: { decided(draft: SkillDraft, how: "approved" | "denied"): void };
   now: () => number;
 }
 
@@ -122,6 +124,7 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
   }
 
   deps.drafts.markApproved(id, by, written.path || archivedTo[0] || "");
+  deps.cards?.decided(draft, "approved");
   if (draft.target && written.path) deps.skillChanged?.(written.path);
   deps.audit?.record({
     action: draft.target ? "skill_draft_updated" : "skill_draft_approved",
@@ -148,11 +151,12 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
 }
 
 /** Discard: the row goes, transcript and all. */
-export function denyDraft(deps: Pick<DecisionDeps, "drafts" | "audit">, id: string, by: string): boolean {
+export function denyDraft(deps: Pick<DecisionDeps, "drafts" | "audit" | "cards">, id: string, by: string): boolean {
   const draft = deps.drafts.get(id);
   if (!draft || draft.status !== "pending") return false;
 
   deps.drafts.deny(id);
+  deps.cards?.decided(draft, "denied");
   deps.audit?.record({
     action: "skill_draft_denied",
     agentId: draft.agentId,

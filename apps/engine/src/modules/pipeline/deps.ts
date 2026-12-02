@@ -45,6 +45,7 @@ import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { Notifier } from "@/commons/notify.ts";
+import type { PairAsks } from "@/modules/access/pair-asks.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import type { Machine } from "@/commons/machine.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
@@ -89,6 +90,12 @@ export const DROP_NOTICE_CAP = 1000;
 
 export interface PipelineDeps {
   config: GlobalConfig;
+  /**
+   * How long one copy of a message waits for the others to say whom it was for, in place of the daemon's own waits
+   * (`FRONT_DESK_WAIT_MS` in `inbound.ts`, `DESK_FIRST_MS` in `room-mention.ts`). Given by a test, which hands every
+   * copy over in one go: at the real wait, sixty messages to a shared room were ninety seconds of one test file.
+   */
+  copiesWaitMs?: number;
   /**
    * The machine as boot read it (`commons/machine.ts`): what an agent is told of it, and how many helpers it may have
    * in the background where no number is set. Given, never read here: a test names the machine it is about.
@@ -168,6 +175,8 @@ export interface PipelineDeps {
   toolGrants?: ToolGrantsPort;
   /** The daemon's own voice — approval notices and alerts. Absent in tests. */
   notifier?: Notifier;
+  /** Told each request to be let in that the operator was asked about, for its buttons (`access/pair-asks.ts`). */
+  pairAsks?: Pick<PairAsks, "asking">;
   /** Told each spend check, it says a day's step toward the cap once (`llm/spend-alerts.ts`). Absent in tests. */
   spendAlerts?: Pick<SpendAlerts, "check">;
   /** Inbound attachment storage. Absent means attachments are reported as unavailable, not ignored. */

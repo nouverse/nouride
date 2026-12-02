@@ -71,6 +71,14 @@ dengan aturan yang sama seperti episode yang sudah dipotong; kalau recall dimati
 untuk seluruh install, percakapan itu tidak dibaca. Ditanya di chat pribadi soal apa yang diputuskan di grup sejam
 lalu, ia gak perlu lagi ditanya ulang di grup itu.
 
+Prompt menyebut empat yang terbaru, dengan baris pertamanya. Pencarian menjangkau semuanya (sejak 0.8.54):
+lewat kata yang diucapkan di sana, dalam bahasa aslinya, dan kalau ditanya tanpa kata sama sekali, ia
+mendaftar semuanya, terbaru dulu, masing-masing dengan hari dan jamnya, di mana, siapa yang ikut, dan
+baris pembukanya. Gak ada yang ditulis untuk itu dan gak ada model yang ditanya: obrolannya dibaca dari
+turn log saat pencarian dilakukan, dan tetap diarsipkan malam itu seperti biasa. Agent di coding CLI gak
+pernah diberi daftar itu di prompt, karena sesinya menyimpan setiap prompt yang pernah diterimanya; ia
+diberi tahu sekali, saat sesinya dibuka, bahwa pencarian adalah tempat mencarinya.
+
 Episode dibangun dari turn log daemon dan log pesan ruangannya, bukan dari konteks percakapan, jadi
 compaction dan `/new` gak menghilangkan apa pun. Group chat dengan beberapa bot adalah satu episode
 yang menyebut semuanya. Episode butuh setidaknya satu giliran agent: orang yang mengobrol di antara
@@ -143,6 +151,16 @@ nama yang digabung sebagai alias tag yang dipertahankan (jadi malam berikutnya m
 vault lebih dulu dan mencatat perubahan di `tags/_tidy/`, yang dibaca oleh **Undo**. Catatan itu
 menyebut percakapan lewat id dan stub lewat nama tag, dan Undo menolak catatan yang menyebut hal lain:
 catatan itu ada di vault yang disinkronkan dan diedit tangan, dan Undo menulis apa yang disebutnya.
+
+**Perapian yang sama jalan sendiri seminggu sekali** (sejak 0.8.54), setelah pass malam, kalau sudah lewat
+seminggu sejak perapian terakhir, punyamu atau punyanya sendiri. Semua perubahan yang ditemukan aturan
+diterapkan: penggabungan, tag sekali-pakai, batasnya, dan tag yang lebih spesifik dilipat ke tag umum di
+sampingnya, yang di dialog ditawarkan tanpa centang supaya kamu yang menilai. Model pass ditanya sekali soal tag
+yang maknanya satu topik, dan dengan `tidy_tags_proposals = "apply"` semua kelompoknya dilipat di perapian yang
+sama; dengan `"review"` gak ada yang diterapkan, dan usulannya menunggu di halaman Knowledge & Memory, di kartu
+di atas tab dan di **Tidy tags**, sampai kamu melihatnya. Tiap kali jalan jadi satu catatan di `tags/_tidy/` dan
+satu baris di Recent changes yang menyebut apa dilipat ke apa, dan **Undo** mengembalikan seluruhnya seperti
+perapian lain. `tidy_tags = false` mematikannya; kalau pass malam mati, ia gak jalan, karena gak ada tag baru.
 Graph punya **Merge into…** di setiap tag.
 
 ## Fakta
@@ -177,7 +195,11 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab
 People. Pengetahuan bersama dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah
-langsung diterapkan, dan hanya dengan `propose_shared`.
+langsung diterapkan, dan hanya dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
+siapa pun secara khusus: di rumah tangga, aturan rumah, siapa yang tinggal di sana dan perangkat
+rumahnya; di tim (0.8.54), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
+dan keputusan serta aturan yang dipegang semua orang. Cara software dipasang, dan kemajuan satu
+tugas, gak pernah diusulkan: itu catatan kerja agent sendiri.
 
 Setiap perubahan (oleh pass, perapian, agent, atau proposal yang disetujui) dicatat beserta apa yang
 digantikannya dan alasannya, dan ditampilkan sebagai Recent changes. Tiap profil menyimpan versi
@@ -244,7 +266,11 @@ agent tetap bisa membuka memori lewat tool di bawah.
 3. **Makna**, kalau pencarian semantik menyala: cosine atas vektor int8 dari item yang sama, digabung
    dengan peringkat kata kunci (RRF). Tiga teratas peringkat kata kunci tetap mendapat bonus, jadi hit
    yang persis (alamat, port, nama) gak tergeser oleh sesuatu yang sekadar mirip.
-4. **Skor:** relevansi 0,5, kepentingan 0,3, kebaruan 0,2.
+4. **Skor:** relevansi 0,5, kepentingan 0,3, kebaruan 0,2. Relevansi adalah posisi hit di tiap peringkat
+   dan, sejak 0.8.54, seberapa kuat ia dibanding yang terbaik di peringkat itu: percakapan yang memuat
+   satu dari dua kata yang ditanya gak senilai dengan yang memuat keduanya, dan tetangga jauh menurut
+   makna gak senilai dengan yang terdekat. Yang gak lebih dekat dari rata-rata semua yang dibandingkan
+   bukan hit menurut makna.
 5. **Dua lompatan** lewat `related`, ke dua arah, dengan 0,7 dari skor per lompatan, paling banyak lima per hasil.
 
 Episode terkait dipilih oleh pass dari 90 hari terakhir: yang berbagi satu orang dan satu tag, tiga
@@ -327,10 +353,11 @@ Graph ini dibuat supaya cepat terbuka bahkan di Pi, dan itu membentuk apa yang k
   apa pun, dan di vault sungguhan tiga dari empat tag seperti itu.
 - **Dibangun sekali tiap memori berubah**, praktisnya sekali semalam setelah pass, seberapa sering
   pun dibuka.
-- **Percakapan, dan dokumen kalau diminta.** Tombol **Documents** menampilkan knowledge base di atasnya: tiap
-  koleksi dan dokumennya, link di antara dokumen, orang yang menjadi topik sebuah koleksi, dokumen yang maknanya
-  dekat, garis dari tiap percakapan ke dokumen yang dibukanya, dan dari tiap dokumen ke tag dari frontmatter-nya,
-  satu titik dengan tag percakapan yang bernama sama. Fakta ada di profil, di tab People.
+- **Conversations, Documents, atau Both.** Pilihan di awal baris menentukan apa yang tampil. **Documents** adalah
+  knowledge base saja: tiap koleksi dan dokumennya, link di antara dokumen, orang yang menjadi topik sebuah koleksi,
+  dokumen yang maknanya dekat, dan tag tiap dokumen dari frontmatter-nya. Gak ada percakapan yang dibaca untuk itu.
+  **Both** menaruhnya di atas percakapan, dengan garis dari tiap percakapan ke dokumen yang dibukanya, dan tag yang
+  dimiliki keduanya jadi satu titik. Fakta ada di profil, di tab People.
 
 Cara membacanya: tag yang dikelilingi banyak titik adalah topik yang terus muncul; rantai pendek
 percakapan yang tersambung langsung adalah satu urusan selama beberapa hari; orang atau agent dengan
@@ -339,13 +366,28 @@ awan titik di sekitarnya adalah semua yang pernah melibatkan mereka.
 Cara memakainya:
 
 - **Filter** berdasarkan agent, orang, tag, dan rentang waktu. Beberapa pilihan dari satu jenis
-  cocok dengan salah satunya; jenis yang berbeda harus cocok semua: "Nouva atau Ren, dan `#homelab`".
-- Legend menampilkan atau menyembunyikan satu jenis titik; kotak pencarian menyorot titik yang
-  labelnya cocok.
+  cocok dengan salah satunya; jenis yang berbeda harus cocok semua: "Nouva atau Ren, dan `#homelab`". Kalau dokumen
+  tampil, **Collections** menyaringnya ke koleksi yang dicentang, dan tag yang dicentang menyaring dokumen ke yang
+  membawanya, sama seperti percakapan. Kalau hanya dokumen, filter yang gak dimiliki dokumen (agent, orang, rentang
+  waktu) disimpan dulu.
+- **Legend mematikan satu jenis titik**, percakapan juga. Dengan percakapan dimatikan, mereka dilipat jadi garis:
+  orang, tag, dan agent yang berbagi satu percakapan disambung langsung, dan garisnya makin tebal makin banyak
+  percakapan yang mereka bagi. Itu tampilan untuk "siapa membicarakan apa".
+- **Lines**, di legend, menampilkan jenis garis yang ada, masing-masing bisa dimatikan: dengan agent-nya, ikut
+  serta, dibicarakan, ber-tag, related, membuka dokumen, dan garis milik dokumen sendiri. Matikan garis tag kalau
+  cuma itu yang kelihatan.
+- Titik yang gak punya garis lagi setelah sesuatu dimatikan gak digambar, dan baris di bawah graph bilang berapa.
+- Strip di sebelah judul menghitung yang digambar, bukan yang diambil.
+- **Alamat halaman menyimpan seluruh tampilan**: apa yang tampil, semua filter, dan apa yang dimatikan. Salin untuk
+  menyimpan sebuah tampilan atau mengirimnya.
+- Kotak pencarian menyorot titik yang labelnya cocok.
 - **Klik satu titik**, sambungannya menyala dan sebuah panel terbuka. Di percakapan, **Read
   conversation** membukanya (ringkasan, tag, orang, dan transkrip selama masih disimpan), dengan
   daftar percakapan terkaitnya di bawah. Di orang, tag, atau agent, panel menampilkan percakapan
-  yang memuatnya, dan **Only this** menyaring graph ke percakapan itu saja.
+  yang memuatnya, dan **Only this** menyaring graph ke percakapan itu saja. Di koleksi, **Only this** menampilkan
+  koleksi itu saja. Di dokumen, yang tampil adalah dokumen itu dengan dokumen yang disambungkan sebuah link
+  kepadanya, dan dari percakapan hanya yang membukanya; barisnya lalu menyebut dokumennya, dengan tanda silang
+  untuk menampilkan semuanya lagi.
 - **Tag bisa digabung** dari panelnya lewat **Merge into…**: penggabungan yang sama dengan **Tidy
   tags**: vault di-backup dulu, nama lama disimpan sebagai alias supaya malam berikutnya ikut
   dilipat, dan baris tidy di halaman Knowledge & Memory bisa membatalkannya.
@@ -401,6 +443,8 @@ pass_model      = ""
 max_attempts    = 3
 facts           = "off"       # off | ask | auto; per orang di tab People
 propose_shared  = false
+tidy_tags       = true          # tag dirapikan seminggu sekali, setelah pass malam
+tidy_tags_proposals = "apply"   # apply | review: usulan model, langsung dilipat atau kamu lihat dulu
 prompt_recent   = 3
 recall          = true          # yang diingat, masuk ke tiap prompt
 private_in_groups = true        # fakta milik seseorang, di grup, pada pesannya sendiri

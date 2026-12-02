@@ -1,8 +1,9 @@
 /**
  * Tags, in one card above the tabs — shown only when there is something to act on: the tags last
  * night's pass coined (each with Merge into the known tag it is nearest), tags the rules can tidy
- * (Review opens the dialog), or a tidy of the last week (Undo). A tidy vault shows nothing: an R5
- * merge alone does not count, since it is offered unticked and may be declined for good.
+ * (Review opens the dialog), groups the weekly tidy's model proposed that wait to be seen, or a tidy of
+ * the last week, a person's or the weekly one's (Undo). A tidy vault shows nothing: an R5 merge alone
+ * does not count, since it is offered unticked and may be declined for good.
  *
  * {@link TidyTagsButton}, in the page header, opens the same dialog at any time — the way to ask the
  * model for tags that mean one subject when the rules have nothing left to offer.
@@ -14,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Sparkles, Tags, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/commons/lib/api";
-import type { TagTidyChange } from "@nouride/wire";
+import type { TagTidyChange, TagTidyPlan } from "@nouride/wire";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote } from "@/commons/components/ui/ui";
@@ -58,7 +59,7 @@ export function TidyTagsButton() {
       <button type="button" className="btn btn-ghost btn-sm gap-1 rounded-xl" disabled={!plan.data} onClick={() => setOpen(true)}>
         <Tags size={14} /> Tidy tags
       </button>
-      <Leaving value={open && plan.data?.changes}>{(changes) => <ReviewDialog changes={changes} onClose={() => setOpen(false)} onDone={refresh} />}</Leaving>
+      <Leaving value={open && plan.data}>{(shown) => <ReviewDialog changes={shown.changes} waiting={shown.waiting} onClose={() => setOpen(false)} onDone={refresh} />}</Leaving>
     </>
   );
 }
@@ -93,7 +94,9 @@ export function TagsCard() {
   // What Review would apply as it opens. An R5 merge is shown in the dialog but does not call for it.
   const ready = changes.filter((change) => change.why !== "R5");
   const last = plan.data?.last && Date.now() - Date.parse(plan.data.last.at) < UNDO_DAYS * 86_400_000 ? plan.data.last : null;
-  if (!fresh.length && !ready.length && !last) return null;
+  // What the weekly tidy's model proposed and did not apply: it waits here until a person has looked.
+  const waiting = plan.data?.waiting?.changes.length ?? 0;
+  if (!fresh.length && !ready.length && !last && !waiting) return null;
 
   return (
     <div className="border-base-content/[0.08] bg-base-100/80 space-y-2 rounded-2xl border px-4 py-3 text-sm">
@@ -128,10 +131,23 @@ export function TagsCard() {
         </div>
       ) : null}
 
-      {last && !ready.length ? (
-        <div className="text-base-content/65 flex flex-wrap items-center gap-2">
+      {waiting && !ready.length ? (
+        <div className="flex flex-wrap items-center gap-2" data-tags-waiting>
+          <Tags size={16} className="text-primary shrink-0" />
           <span>
-            Tidied {last.changes} change(s) on {last.episodes} conversation(s) · {new Date(last.at).toLocaleString()}
+            <span className="font-medium">{waiting === 1 ? "1 group of tags waits for you to look" : `${waiting} groups of tags wait for you to look`}</span>
+            <span className="text-base-content/65"> · proposed by the weekly tidy, not applied</span>
+          </span>
+          <button type="button" className="btn btn-primary btn-xs rounded-lg" onClick={() => setOpen(true)}>
+            Review
+          </button>
+        </div>
+      ) : null}
+
+      {last && !ready.length ? (
+        <div className="text-base-content/65 flex flex-wrap items-center gap-2" data-tags-last>
+          <span>
+            {last.byItself ? "The weekly tidy made" : "Tidied"} {last.changes} change(s) on {last.episodes} conversation(s) · {new Date(last.at).toLocaleString()}
           </span>
           <button
             type="button"
@@ -146,24 +162,29 @@ export function TagsCard() {
         </div>
       ) : null}
 
-      <Leaving value={open && plan.data ? changes : null}>{(shown) => <ReviewDialog changes={shown} onClose={() => setOpen(false)} onDone={refresh} />}</Leaving>
+      <Leaving value={open && plan.data ? plan.data : null}>{(shown) => <ReviewDialog changes={shown.changes} waiting={shown.waiting} onClose={() => setOpen(false)} onDone={refresh} />}</Leaving>
       {confirm.dialog}
     </div>
   );
 }
 
-function ReviewDialog({ changes, onClose, onDone }: { changes: TagTidyChange[]; onClose: () => void; onDone: () => Promise<void> }) {
+function ReviewDialog({ changes, waiting, onClose, onDone }: { changes: TagTidyChange[]; waiting?: TagTidyPlan["waiting"]; onClose: () => void; onDone: () => Promise<void> }) {
   const toast = useToast();
   const confirm = useConfirm();
   // R5 is a rule, but not a certain one: `home-assistant` is not `home`, and the alias a merge leaves folds the
   // narrower tag every night after. So it is offered unticked, like the model's groups.
   const [ticked, setTicked] = useState<string[]>(changes.filter((change) => change.why !== "R5").map((change) => change.id));
-  const [suggested, setSuggested] = useState<TagTidyChange[]>([]);
+  // What the weekly tidy's model proposed and did not apply is here as the dialog opens, unticked like any of the
+  // model's groups; asking the model now replaces it with what it says today.
+  const [suggested, setSuggested] = useState<TagTidyChange[]>(waiting?.changes ?? []);
+  const [fromWeekly, setFromWeekly] = useState(Boolean(waiting?.changes.length));
   const [kept, setKept] = useState<string[]>([]);
   const ask = useMutation({
     mutationFn: api.suggestTagMerges,
     onSuccess: (result) => {
       setSuggested(result.changes);
+      setFromWeekly(false);
+      setKept([]);
       const dropped = result.dropped ?? [];
       if (result.readable === false) toast.error("The model's answer could not be read", "Nothing was suggested. Try again, or set a stronger model for the pass.");
       // What the checks said of each group is theirs (0.8.23): the page says it in its own words.
@@ -183,6 +204,12 @@ function ReviewDialog({ changes, onClose, onDone }: { changes: TagTidyChange[]; 
   });
   const toggle = (list: string[], set: (next: string[]) => void, id: string) => set(list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
   const count = ticked.length + kept.length;
+  // Closed on what the weekly tidy held: a person has looked, so it waits no longer, whatever they ticked. The card
+  // then stops asking; the groups can be had again from "Also ask the model".
+  const close = () => {
+    if (waiting?.changes.length) void api.tagTidySeen().then(onDone, () => undefined);
+    onClose();
+  };
 
   const row = (change: TagTidyChange, on: boolean, flip: () => void) => (
     <label key={change.id} className="hover:bg-base-200/60 flex cursor-pointer items-start gap-3 rounded-xl px-2 py-1.5">
@@ -206,7 +233,7 @@ function ReviewDialog({ changes, onClose, onDone }: { changes: TagTidyChange[]; 
             <h3 className="font-semibold">Tidy tags</h3>
             <p className="text-base-content/65 text-xs">Only the tags line of each conversation changes. The vault is backed up first, and Undo puts it back.</p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm rounded-xl" aria-label="Close" onClick={onClose}>
+          <button type="button" className="btn btn-ghost btn-sm rounded-xl" aria-label="Close" onClick={close}>
             <X size={16} />
           </button>
         </div>
@@ -216,13 +243,17 @@ function ReviewDialog({ changes, onClose, onDone }: { changes: TagTidyChange[]; 
               <p className="text-base-content/65 px-2 py-3 text-sm">The rules find nothing to tidy. The model can still look for tags that mean one subject: spellings the rules cannot see, synonyms, a narrow tag that only ever means a broad one.</p>
             ) : null}
             {changes.map((change) => row(change, ticked.includes(change.id), () => toggle(ticked, setTicked, change.id)))}
-            {suggested.length ? <p className="text-base-content/65 px-2 pt-3 text-xs font-medium">Suggested by the model: read before ticking</p> : null}
+            {suggested.length ? (
+              <p className="text-base-content/65 px-2 pt-3 text-xs font-medium" data-tags-suggested>
+                {fromWeekly && waiting ? `Proposed by the weekly tidy on ${new Date(waiting.at).toLocaleDateString()}, not applied: read before ticking` : "Suggested by the model: read before ticking"}
+              </p>
+            ) : null}
             {suggested.map((change) => row(change, kept.includes(change.id), () => toggle(kept, setKept, change.id)))}
           </div>
         </Expandable>
         {ask.error ? <ErrorNote error={ask.error} /> : null}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-          <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={ask.isPending || suggested.length > 0} onClick={() => ask.mutate()}>
+          <button type="button" className="btn btn-ghost btn-sm rounded-xl" disabled={ask.isPending || (suggested.length > 0 && !fromWeekly)} onClick={() => ask.mutate()}>
             <Sparkles size={14} /> {ask.isPending ? "Asking…" : "Also ask the model"}
           </button>
           <button

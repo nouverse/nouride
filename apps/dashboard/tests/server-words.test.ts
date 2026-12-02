@@ -16,6 +16,9 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { TestResult } from "@/modules/web-search/components/TestResult";
 import { needsClientId } from "@/commons/components/mcp/McpServerLogin";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
+
+const borrow = useBorrowedGlobals();
 
 const realFetch = globalThis.fetch;
 afterEach(() => {
@@ -113,7 +116,7 @@ describe("a toast of a refusal", () => {
   let dom: Window;
   beforeAll(() => {
     dom = new Window({ url: "http://localhost/dashboard/" });
-    for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+    borrow(dom, GLOBALS);
   });
 
   test("says the page's words, and the route's own under Details; a string as the line it is", async () => {

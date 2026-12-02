@@ -14,7 +14,7 @@ import { TransientSecrets } from "@nouride/secrets";
 import type { MessageEnvelope } from "@nouride/shared";
 import { frontDeskFor, unaddressedFallback } from "@/modules/router/front-desk.ts";
 import { envelope as envelopeAt, FakeGateway } from "../helpers.ts";
-import { pipelineBench } from "../pipeline-bench.ts";
+import { COPIES_WAIT_IN_A_TEST_MS, pipelineBench } from "../pipeline-bench.ts";
 
 let cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -29,7 +29,7 @@ const conversationsOf = (db: SqliteDb, agent: string): string[] =>
   db.prepare<{ id: string }>("SELECT id FROM sessions WHERE agent_id = ?").all(agent).map((row) => row.id);
 
 /** Three agents, a Telegram bot each, all in one group. `nox` is the orchestrator, so its own bot is not the first one. */
-async function room(options: { orchestrator: boolean; groupsRequireMention?: boolean; turns?: number }) {
+async function room(options: { orchestrator: boolean; groupsRequireMention?: boolean; turns?: number; daemonsWait?: boolean }) {
   const connections = Object.fromEntries(BOTS.map((id) => [id, new FakeGateway(`telegram:${id}`, "telegram")]));
   const bench = await pipelineBench({
     turns: Array.from({ length: options.turns ?? 3 }, (_, i) => ({ text: `answer ${i + 1}` })),
@@ -45,7 +45,8 @@ async function room(options: { orchestrator: boolean; groupsRequireMention?: boo
     },
     gateways: Object.values(connections),
     // What takes a credential out of a message and keeps it as it was written, for `/secret undo`.
-    deps: { heldSecrets: new TransientSecrets() },
+    // And the wait for a message's other copies, a test's own unless the case is about the daemon's.
+    deps: { heldSecrets: new TransientSecrets(), ...(options.daemonsWait ? {} : { copiesWaitMs: COPIES_WAIT_IN_A_TEST_MS }) },
   });
   cleanup.push(bench.dispose);
   bench.pipeline.setTools(new Map());
@@ -75,6 +76,20 @@ describe("with an orchestrator", () => {
     // And in the conversation its own bot keeps, the one a tag to it continues: Nouva's bot had the message first, and
     // the orchestrator's talk in the room was kept under whichever bot's copy won.
     expect(conversationsOf(h.db, "nox")).toEqual(["ses_nox:telegram:nox:room-1"]);
+  });
+
+  test("it waits for the other copies before it answers: a second and a half on a person's daemon, less where a shorter wait is given", async () => {
+    // The wait is what lets a copy that names somebody be heard before the desk answers for nobody. Every other case
+    // here hands its copies over in one go and gives a tenth of a second; this one holds the daemon's own to its length.
+    const answeredIn = async (daemonsWait: boolean) => {
+      const h = await room({ orchestrator: true, daemonsWait });
+      const began = Date.now();
+      await h.say({ text: "ada yang bisa bantu?" });
+      expect(h.said()).toEqual({ nouva: [], nox: ["answer 1"], nero: [] });
+      return Date.now() - began;
+    };
+    expect(await answeredIn(true)).toBeGreaterThanOrEqual(1_450);
+    expect(await answeredIn(false)).toBeLessThan(1_000);
   });
 
   test("a message put back with `/secret undo` is read again in the orchestrator's own conversation, as an edit reaches every bot", async () => {

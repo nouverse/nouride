@@ -37,8 +37,8 @@ export const memoryApi = {
     ),
   memoryGraph: (filter: GraphFilter) => {
     // Repeated, not joined: `?agent=nouva&agent=nix`, so no value needs a separator it cannot contain.
-    const params = new URLSearchParams(q({ since: filter.since, limit: filter.limit ? String(filter.limit) : undefined, knowledge: filter.knowledge ? "1" : undefined }));
-    for (const [name, values] of [["agent", filter.agents], ["person", filter.people], ["tag", filter.tags]] as const) {
+    const params = new URLSearchParams(q({ since: filter.since, limit: filter.limit ? String(filter.limit) : undefined, show: filter.show, document: filter.document }));
+    for (const [name, values] of [["agent", filter.agents], ["person", filter.people], ["tag", filter.tags], ["collection", filter.collections]] as const) {
       for (const value of values ?? []) params.append(name, value);
     }
     return request<MemoryGraph>(`${control}/memory/graph?${params.toString()}`);
@@ -69,5 +69,7 @@ export const memoryApi = {
   applyTagTidy: (ids: string[], model: TagTidyChange[]) => post<{ at: string; changes: number; episodes: number }>(`${control}/memory/tags/tidy`, { ids, model }, { timeoutMs: 5 * 60_000 }),
   mergeTags: (from: string[], into: string) => post<{ at: string; episodes: number }>(`${control}/memory/tags/merge`, { from, into }, { timeoutMs: 5 * 60_000 }),
   undoTagTidy: () => post<{ restored: number; skipped: string[] }>(`${control}/memory/tags/tidy/undo`, {}, { timeoutMs: 5 * 60_000 }),
+  /** The groups the weekly tidy held were looked at: they wait no longer, ticked or not. */
+  tagTidySeen: () => post<{ ok: true }>(`${control}/memory/tags/tidy/seen`, {}),
 
 };

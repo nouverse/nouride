@@ -7,9 +7,16 @@ import type { CallbackQuery, InlineKeyboardMarkup } from "grammy/types";
 import type { ButtonPress, MessageButton } from "@nouride/shared";
 import { chatTypeOf, displayName, foldChatId } from "./envelope.ts";
 
-/** The buttons, one row of them, as Telegram draws them under a message. */
+/** How many buttons stand in one row: past it a button is too narrow for a thumb, a list's numbers above all. */
+const PER_ROW = 8;
+
+/** The buttons as Telegram draws them under a message, eight to a row: an answer's two or three are one row, as before. */
 export function inlineKeyboard(buttons: readonly MessageButton[]): InlineKeyboardMarkup {
-  return { inline_keyboard: [buttons.map((button) => ({ text: button.label, callback_data: button.data }))] };
+  const rows = [];
+  for (let at = 0; at < buttons.length; at += PER_ROW) {
+    rows.push(buttons.slice(at, at + PER_ROW).map((button) => ({ text: button.label, callback_data: button.data })));
+  }
+  return { inline_keyboard: rows };
 }
 
 /** No buttons: what a settled message is edited with, so its keyboard goes rather than being left as it was. */

@@ -23,7 +23,7 @@ import { UserStore } from "@/modules/users/users.store.ts";
 import { stripLeadingSelfMention, writtenMentions } from "../../../../packages/gateways/src/channels/discord/envelope.ts";
 import { foldChatId, telegramMentions } from "../../../../packages/gateways/src/channels/telegram/envelope.ts";
 import { cheapPasswords, envelope as envelopeAt, FakeGateway, tempDir } from "../helpers.ts";
-import { pipelineBench, type Bench } from "../pipeline-bench.ts";
+import { COPIES_WAIT_IN_A_TEST_MS, pipelineBench, type Bench } from "../pipeline-bench.ts";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
@@ -158,7 +158,7 @@ function asDiscordDelivers(content: string, self: string): Pick<MessageEnvelope,
  * `writes` counts what reached the store, so "one change" is asserted on the store and not on the replies.
  */
 async function group(
-  options: { bots?: string[]; daemonRequires?: boolean; instanceRequires?: boolean; turns?: number; orchestrator?: string; platform?: "telegram" | "discord" } = {},
+  options: { bots?: string[]; daemonRequires?: boolean; instanceRequires?: boolean; turns?: number; orchestrator?: string; platform?: "telegram" | "discord"; daemonsWait?: boolean } = {},
 ) {
   const bots = options.bots ?? ["nouva", "nox", "nero"];
   const platform = options.platform ?? "telegram";
@@ -208,7 +208,8 @@ async function group(
           return real.clear(platform, chatId);
         },
       };
-      return { users: users!, roomMention: counted };
+      // The wait for a message's other copies: a test's own, unless the case is about the daemon's.
+      return { users: users!, roomMention: counted, ...(options.daemonsWait ? {} : { copiesWaitMs: COPIES_WAIT_IN_A_TEST_MS }) };
     },
     gateways: Object.values(connections),
   });
@@ -284,6 +285,20 @@ describe("/mention in a group several of our bots share", () => {
 
     expect(h.speakers()).toEqual(["nero"]);
     expect(h.writes).toEqual(["set telegram:room-1 required"]);
+  });
+
+  test("another bot's copy waits for the orchestrator's own: a second and a half on a person's daemon, less where a shorter wait is given", async () => {
+    // The wait is what makes the case above hold on a real connection, where the orchestrator's copy may be the last
+    // to arrive. Every other case here gives a tenth of a second; this one holds the daemon's own to its length.
+    const answeredIn = async (daemonsWait: boolean) => {
+      const h = await group({ daemonRequires: false, orchestrator: "nero", daemonsWait });
+      const began = Date.now();
+      await h.say({ text: "/mention required" });
+      expect(h.speakers()).toEqual(["nero"]);
+      return Date.now() - began;
+    };
+    expect(await answeredIn(true)).toBeGreaterThanOrEqual(1_450);
+    expect(await answeredIn(false)).toBeLessThan(1_000);
   });
 
   test("where each bot numbers the message its own way, it quotes the copy its own bot saw", async () => {

@@ -5,6 +5,7 @@
  */
 
 import { SetupImport } from "@/commons/components/transfer/SetupImport";
+import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
@@ -75,7 +76,7 @@ export default function SetupPage({ place = {} }: { place?: SetupPlace }) {
   const navigate = useNavigate();
   const at = (next: SetupPlace) => void navigate({ to: "/setup", search: next, replace: true });
   // The coding app gone on with is the address's, read against the server: the same list the step itself reads.
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), retry: false, enabled: place.app !== undefined });
+  const accounts = useCliAccounts({ enabled: place.app !== undefined });
   const cli = keptCli(place, accounts.data?.clis);
   const reading = place.app !== undefined && accounts.isPending;
   const [held, setHeld] = useState(place.via === "subscription");

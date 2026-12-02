@@ -59,7 +59,20 @@ chat, at every approval level, `trusted` too, because a project's skills become 
 
 `[skills] off` in the daemon config is the other axis: names nobody loads, whatever their own
 `skills.toml` says. That is a removal rather than a preference, and it exists mainly for the
-built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it.
+built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it. The same
+button brings it back, and both ways ask first (0.8.54): on the way back, the question names the agents whose
+own switch is on, since they are given the skill again from the next message.
+
+A Workshop row carries one switch per agent and a count, "4/7 on". The count is the row's ticks (0.8.54): the agents
+whose own switch is on and that have every tool the skill needs. An agent whose switch is on without such a tool wears
+a "!" instead, which says which tool to switch on under Tools in that agent's settings, and it is not counted. Before,
+the count was every switch that was on, whoever was really given the skill.
+
+An agent's **Skills** tab shows both axes on one row. A skill off for every agent is drawn off there with its switch
+locked, and its **Off for every agent** badge leads to the Workshop, where it is turned back on. Above the list,
+**All**, **Live**, **Off** and **Needs setup** show the skills of that kind, each with its count: **Live** is what
+reaches the agent's prompt, **Off** is what is switched off here or for every agent, and **Needs setup** is a live
+skill that names a program this server does not have.
 
 ## Built in
 
@@ -270,7 +283,15 @@ nouride skills deny <id>         # discarded, transcript and all
 ```
 
 `approve` and `deny` also take the skill's name. Or `/drafts` in a chat, where `/drafts approve` on its
-own approves everything waiting, or the Skills Workshop, whose tabs are one workflow:
+own approves everything waiting.
+
+On Telegram and Discord a draft is answered with a press. The notice of a draft carries **Approve**, **Deny** and
+**Show**, and so does `/drafts` while one draft waits. With several waiting, `/drafts` numbers them and carries a
+number for each: press one to read that draft, with Approve and Deny under it. A press is taken from whoever could
+type the command. Once a draft is decided, wherever that was, its messages in the chat say so and their buttons go.
+Where a chat carries no buttons (WhatsApp, the dashboard's chat, `nouride chat`), the notice names the commands.
+
+Or the Skills Workshop, whose tabs are one workflow:
 
 | Tab | Shows |
 |---|---|

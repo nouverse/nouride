@@ -19,6 +19,7 @@ export type MemoryField =
   | "transcriptDays"
   | "passAt"
   | "facts"
+  | "tidyTagsProposals"
   | "passPerNight"
   | "passMaxTokens"
   | "maxAttempts"
@@ -61,6 +62,10 @@ function validatePass(config: Pick<GlobalConfig, "memory"> & Partial<Pick<Global
   const facts: readonly string[] = CONFIG_ENUMS["memory.facts"];
   if (!facts.includes(memory.facts)) {
     throw new MemoryConfigError("facts", `[memory] facts must be one of ${facts.join(", ")}, got "${memory.facts}"`);
+  }
+  const proposals: readonly string[] = CONFIG_ENUMS["memory.tidy_tags_proposals"];
+  if (!proposals.includes(memory.tidyTagsProposals)) {
+    throw new MemoryConfigError("tidyTagsProposals", `[memory] tidy_tags_proposals must be one of ${proposals.join(", ")}, got "${memory.tidyTagsProposals}"`);
   }
   if (!Number.isInteger(memory.passPerNight) || memory.passPerNight < 1 || memory.passPerNight > MAX_PER_NIGHT) {
     throw new MemoryConfigError("passPerNight", `[memory] pass_per_night must be a whole number from 1 to ${MAX_PER_NIGHT}, got ${memory.passPerNight}`);

@@ -63,7 +63,21 @@ sebuah project jadi instruksi yang diikuti agent itu.
 
 `[skills] off` di config daemon adalah sumbu yang lain: nama yang gak dimuat siapa pun, apa pun isi
 `skills.toml` mereka. Itu penghapusan, bukan preferensi, dan ada terutama untuk skill bawaan, yang gak
-bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya.
+bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya. Tombol yang sama
+menyalakannya lagi, dan dua arah itu sama-sama bertanya dulu (0.8.54): waktu dinyalakan lagi, pertanyaannya
+menyebut agent yang sakelarnya sendiri menyala, karena mereka diberi skill itu lagi mulai pesan berikutnya.
+
+Satu baris Workshop memuat satu sakelar per agent dan satu hitungan, "4/7 on". Hitungan itu adalah jumlah centang di
+baris tersebut (0.8.54): agent yang sakelarnya sendiri menyala dan punya semua tool yang dibutuhkan skill itu. Agent
+yang sakelarnya menyala tapi gak punya tool tersebut diberi tanda "!", yang bilang tool mana yang perlu dinyalakan di
+Tools pada settings agent itu, dan dia gak ikut dihitung. Dulu hitungannya semua sakelar yang menyala, siapa pun yang
+benar-benar diberi skill itu.
+
+Tab **Skills** milik agent menampilkan kedua sumbu itu di satu baris. Skill yang mati untuk semua agent digambar mati
+di sana dengan sakelar terkunci, dan badge **Off for every agent**-nya membawa ke Workshop, tempat skill itu
+dinyalakan lagi. Di atas daftarnya, **All**, **Live**, **Off** dan **Needs setup** menampilkan skill dari jenis itu,
+masing-masing dengan jumlahnya: **Live** adalah yang sampai ke prompt agent, **Off** adalah yang dimatikan di sini
+atau untuk semua agent, dan **Needs setup** adalah skill yang live tapi menyebut program yang belum ada di server ini.
 
 ## Bawaan
 
@@ -286,8 +300,16 @@ nouride skills deny <id>         # dibuang, beserta transkripnya
 ```
 
 `approve` dan `deny` juga menerima nama skill-nya. Atau `/drafts` di chat, di mana `/drafts approve`
-tanpa apa-apa lagi menyetujui semua yang menunggu, atau Skills Workshop, yang tab-tab-nya adalah satu
-alur kerja:
+tanpa apa-apa lagi menyetujui semua yang menunggu.
+
+Di Telegram dan Discord, sebuah draft dijawab dengan menekan tombol. Pemberitahuan sebuah draft membawa **Approve**,
+**Deny** dan **Show**, begitu juga `/drafts` selagi satu draft menunggu. Kalau ada beberapa, `/drafts` memberi nomor
+dan membawa satu tombol nomor untuk tiap draft: tekan satu untuk membaca draft itu, dengan Approve dan Deny di
+bawahnya. Tekanan diterima dari siapa pun yang boleh mengetik perintahnya. Begitu sebuah draft diputuskan, di mana
+pun itu, pesan-pesannya di chat bilang begitu dan tombolnya hilang. Kalau chat-nya gak bisa membawa tombol (WhatsApp,
+chat di dashboard, `nouride chat`), pemberitahuannya menyebut perintahnya.
+
+Atau Skills Workshop, yang tab-tab-nya adalah satu alur kerja:
 
 | Tab | Menampilkan |
 |---|---|

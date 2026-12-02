@@ -16,17 +16,18 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { sleep } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 let dom: Window;
 let realFetch: typeof fetch;
 
 const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of DOM_GLOBALS) {
-    (globalThis as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
-  }
+  borrow(dom, DOM_GLOBALS);
   realFetch = globalThis.fetch;
 });
 

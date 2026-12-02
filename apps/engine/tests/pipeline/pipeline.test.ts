@@ -147,6 +147,11 @@ async function harness(options: {
       notices.alerts.push(text);
       return true;
     },
+    // An alert that asks: kept as it reads where the owner's chat carries its buttons.
+    alertAsk: async (_key: string, text: (buttons: boolean) => string) => {
+      notices.alerts.push(text(true));
+      return true;
+    },
   } as unknown as ConstructorParameters<typeof Pipeline>[0]["notifier"];
 
   let memory: Memory | undefined;

@@ -181,6 +181,52 @@ export function cliAccountsState(rows: StateRows): { load(): Record<string, stri
   return { load: () => row.load() ?? {}, save: (accounts) => row.save(accounts) };
 }
 
+/** What a sign-in check found, as it is kept: signed in, signed out or not told, why, and when. */
+interface SignInKept {
+  signedIn: boolean | null;
+  reason: string | null;
+  at: number;
+}
+
+/**
+ * What each agent's coding CLI last said of its sign-in on each account, by `agent|account`
+ * (`external-agents/sign-in-checks.ts`): a restart forgot every answer, and the first look at the accounts after one
+ * waited for every CLI to be asked again, with nothing drawn. A row that is not of this shape is left out.
+ */
+export function cliSignInChecksState(rows: StateRows): { load(): Record<string, SignInKept>; save(kept: Record<string, SignInKept>): void } {
+  const row = new StateRow<Record<string, SignInKept>>(rows, "cli-sign-ins", "what the coding CLIs' sign-in checks found", (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const kept = (entry: unknown): entry is SignInKept => {
+      const one = entry as Partial<SignInKept> | null;
+      return Boolean(one) && typeof one === "object" && (one!.signedIn === null || typeof one!.signedIn === "boolean") && (one!.reason === null || typeof one!.reason === "string") && typeof one!.at === "number";
+    };
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, SignInKept] => kept(entry[1])));
+  });
+  return { load: () => row.load() ?? {}, save: (kept) => row.save(kept) };
+}
+
+/**
+ * What the weekly tidy of memory's tags keeps between its runs (`memory/tidy-weekly.ts`): when it last looked, so a
+ * vault with nothing to tidy is not asked about every night, and the groups the model proposed that wait for a person
+ * to see. The groups are kept as they were written and checked again by memory when they are read.
+ */
+export interface TagTidyKept {
+  lookedAt?: number;
+  waiting?: { at: number; changes: unknown[] };
+}
+
+export function tagTidyState(rows: StateRows): { load(): TagTidyKept; save(kept: TagTidyKept): void } {
+  const row = new StateRow<TagTidyKept>(rows, "tag-tidy", "what the weekly tidy of tags keeps", (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const { lookedAt, waiting } = value as { lookedAt?: unknown; waiting?: { at?: unknown; changes?: unknown } };
+    return {
+      ...(typeof lookedAt === "number" ? { lookedAt } : {}),
+      ...(waiting && typeof waiting.at === "number" && Array.isArray(waiting.changes) ? { waiting: { at: waiting.at, changes: waiting.changes } } : {}),
+    };
+  });
+  return { load: () => row.load() ?? {}, save: (kept) => row.save(kept) };
+}
+
 /** A coding-CLI account's mark as it is kept: at a limit until then, or near one by the share of it used (`near`). */
 interface CliLimitMark {
   until: number;

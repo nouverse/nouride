@@ -5,6 +5,7 @@
  */
 
 import { useQuery } from "@tanstack/react-query";
+import { signInStands, useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import { Cpu, Terminal } from "lucide-react";
@@ -74,7 +75,7 @@ export function AnsweredBy({ value, onChange }: { value: string | null; onChange
  * signed in on the Models page, which the field links to: one place for it, not here too.
  */
 export function AccountPicker({ cli, value, onChange }: { cli: string; value: string; onChange: (account: string) => void }) {
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), staleTime: 60_000, retry: false });
+  const accounts = useCliAccounts({ staleTime: 60_000 });
   const row = accounts.data?.clis.find((entry) => entry.id === cli);
   // The account an agent starts on where none is added yet.
   const known = row?.accounts.length ? row.accounts : [{ name: "default", signedIn: false, agents: [] }];
@@ -82,7 +83,16 @@ export function AccountPicker({ cli, value, onChange }: { cli: string; value: st
     if (!known.some((account) => account.name === value)) onChange(known[0]!.name);
   }, [known, value, onChange]);
   const state = (account: (typeof known)[number]) =>
-    account.signedIn === true ? "signed in" : account.signedIn === false ? (account.agents.length > 0 && account.agents.every((agent) => agent.signedIn) ? "its agents signed in" : "not signed in yet") : "signs in per agent";
+    account.signedIn === true
+      ? "signed in"
+      : account.signedIn === false
+        ? account.agents.length > 0 && account.agents.every((agent) => agent.signedIn)
+          ? "its agents signed in"
+          // Nothing found yet of an agent's own sign-in, and no agent known to be signed out: being asked, not "not yet".
+          : account.agents.some((agent) => signInStands(agent) === "asking") && !account.agents.some((agent) => signInStands(agent) === "cannot")
+            ? "checking the sign-in"
+            : "not signed in yet"
+        : "signs in per agent";
   return (
     <Field label="Account" hint="Agents on one account share its sign-in and its limits.">
       <div className="flex flex-wrap items-center gap-3">

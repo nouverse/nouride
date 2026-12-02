@@ -24,6 +24,7 @@ const MEMORY_FIELDS: Record<MemoryField, string> = {
   transcriptDays: "the days a transcript is kept",
   passAt: "the time of the nightly pass",
   facts: "what the nightly pass may learn about people",
+  tidyTagsProposals: "what the weekly tidy does with the groups the model proposes",
   passPerNight: "the conversations per night",
   // Its label is Tokens per night, a word the page keeps on its own line: said here by what it counts.
   passMaxTokens: "the nightly pass's limit on model use",
@@ -56,6 +57,8 @@ const SETTING_TYPES: Record<keyof StoredMemorySettings, "boolean" | "number" | "
   maxAttempts: "number",
   facts: "string",
   proposeShared: "boolean",
+  tidyTags: "boolean",
+  tidyTagsProposals: "string",
   promptRecent: "number",
   recall: "boolean",
   privateInGroups: "boolean",

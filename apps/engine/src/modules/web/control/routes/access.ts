@@ -5,6 +5,7 @@
 import type { AccessEvent, AccessImported, AccessListing, AccessMode } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { ACCESS_ACTIONS } from "@/modules/access/access.store.ts";
+import { tellLetIn } from "@/modules/access/pair-asks.ts";
 import { accountIdentity, personOf, type LinkTarget } from "@/modules/config/settings/identities.ts";
 import { idFormsFor } from "@/modules/people/match.ts";
 import { sendersIn, type Person } from "@nouride/shared";
@@ -194,13 +195,7 @@ export function registerAccessRoutes(control: ControlApp, deps: ControlDeps): vo
         }
         person = linked.person;
       }
-      // Told in the conversation they used, so they know to try again rather than waiting.
-      if (record.chatId) {
-        void deps.notifier?.toChat(
-          { gatewayId: record.gatewayId, chatId: record.chatId },
-          "You are approved. Go ahead, message me again.",
-        );
-      }
+      tellLetIn(deps.notifier, record);
       const approved = { ok: true, sender: record, person };
       return c.json(approved satisfies { ok: boolean; warning?: string; plain?: string });
     }

@@ -428,7 +428,7 @@ export class InboundRouter {
       // only that copy goes on at all (`admit`), so the rest need not wait.
       const own = this.ctx.voice.voiceGatewayId(decision.agent.config.id, envelope.gatewayId, envelope.chatId) === envelope.gatewayId;
       if (own || !envelope.idsPerConnection) {
-        await new Promise<void>((resolve) => setTimeout(resolve, FRONT_DESK_WAIT_MS));
+        await new Promise<void>((resolve) => setTimeout(resolve, this.ctx.deps.copiesWaitMs ?? FRONT_DESK_WAIT_MS));
         if (this.admission.routedElsewhere(envelope, decision.agent.config.id)) {
           const said = { chat_id: envelope.chatId, desk: decision.agent.config.id };
           if (own) log.info("the front desk stands back: another copy of the message was for someone", said);
@@ -716,7 +716,9 @@ export class InboundRouter {
       const result = (stranger ? strangerCommand(command.command, envelope.chatType !== "dm") : null) ?? (await this.hooks.run(command.command, command.args, agent, envelope));
       if (!result.handled && result.prompt) asked = result.prompt;
       if (result.reply) {
-        await this.ctx.voice.reply(envelope, result.reply);
+        // With its buttons where the connection carries them, and whoever settles them told where the reply went.
+        const sent = result.sent;
+        await this.ctx.voice.reply(envelope, result.reply, undefined, result.buttons?.length ? { buttons: result.buttons, ...(sent ? { onSent: (gatewayId: string, ids: readonly string[]) => sent(gatewayId, envelope.chatId, ids) } : {}) } : undefined);
         /**
          * Written down like a turn, because from the conversation's side it is one.
          *

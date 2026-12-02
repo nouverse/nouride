@@ -348,13 +348,13 @@ function renderRecord(record: TidyRecord, status: "applying" | "applied"): strin
 }
 
 /** The newest tidy that has not been undone, if any. */
-export async function lastTidy(vault: Vault): Promise<{ file: string; at: string; changes: number; episodes: number } | null> {
+export async function lastTidy(vault: Vault): Promise<{ file: string; at: string; actor: string; changes: number; episodes: number } | null> {
   const names = listDir(recordsDir(vault)).filter((entry) => !entry.isDirectory && entry.name.endsWith(".md") && !entry.name.endsWith(".undone.md")).map((entry) => entry.name).sort();
   const name = names.at(-1);
   if (!name) return null;
   const file = join(recordsDir(vault), name);
   const front = parseFront((await readTextFileIfExists(file)) ?? "")?.front ?? {};
-  return { file, at: String(front.at ?? ""), changes: Number(front.changes ?? 0), episodes: Number(front.episodes ?? 0) };
+  return { file, at: String(front.at ?? ""), actor: String(front.actor ?? ""), changes: Number(front.changes ?? 0), episodes: Number(front.episodes ?? 0) };
 }
 
 /**

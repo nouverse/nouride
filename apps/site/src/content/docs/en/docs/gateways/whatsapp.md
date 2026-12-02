@@ -149,6 +149,10 @@ another: [update it](/en/docs/deployment/updating/). That is also the answer on 
 which asked the library's repository alone and tried the same version again each time: its row said only
 "Error: Connection Failure".
 
+Since 0.8.54 the released bridge is tried against WhatsApp once a day, with no number and no login: a connection of
+its own, which WhatsApp must answer with a QR to scan. The day that stops, the maintainers hear of it from that
+check, and a release that brings a fix can follow.
+
 ## Error 463, the failure that reads like a bug
 
 ```

@@ -1236,7 +1236,7 @@ describe("an agent's skills", () => {
     expect(html).toContain("Off for every agent");
     expect(html).toMatch(/line-through[^"]*">github</);
     expect(html).not.toMatch(/line-through[^"]*">deploy</);
-    expect(html).toContain("1 of 2 not carried by this agent.");
+    expect(html).toContain("1 of 2 off.");
   });
 });
 

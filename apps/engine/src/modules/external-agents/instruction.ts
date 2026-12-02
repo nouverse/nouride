@@ -27,13 +27,22 @@ const CLI_MEMORY =
   "Your coding CLI may keep a memory of its own; Nouride and the other agents do not read it. What should last goes in MEMORY.md with `memory_write` (about=agent), and what you learn about a person with about=person.";
 
 /**
+ * Where what was said before is found, said to a CLI in a line that never changes: a model's harness has it
+ * (`harness-memory.ts`) and a CLI had the line on writing alone. The tools were lent and worked, and the busiest agent
+ * on a coding CLI did not search once in 822 turns. What today's other chats said is not put in a CLI's prompt (its
+ * session keeps every prompt it was given, `situation.ts`), so the search is the one way it has to it.
+ */
+const CLI_RECALL =
+  "What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that). `memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
+
+/**
  * What runs the agent, and how that is updated, said to the agent its CLI runs. Asked "can you update Claude Code here",
  * one read the version of another copy of the CLI on its PATH, named that, and proposed the CLI's own updater, which
- * changes nothing an agent runs on. It cannot run the update itself (the update stops its own CLI), so it is told who
- * can. Whether a newer one is out is not said here: that changes daily, and this file is read when a session opens.
+ * changes nothing an agent runs on. One without the `nouride` tool cannot run the update, so it is told who can.
+ * Whether a newer one is out is not said here: that changes daily, and this file is read when a session opens.
  *
- * `mine`: the agent is the orchestrator and holds the `nouride` tool, so the update is its own to start. It waits for
- * the turn that asked to end, which is said, or the agent goes on working for the ten minutes the wait is given.
+ * `mine`: the agent holds the `nouride` tool, so the update is its own to start. It stops the agent's own CLI, so it
+ * waits for the turn that asked to end, which is said, or the agent goes on working for the ten minutes the wait is given.
  */
 export function whatRuns(named: string, cliId: string, mine = false): string {
   const how = mine
@@ -47,8 +56,8 @@ export function whatRuns(named: string, cliId: string, mine = false): string {
 }
 
 /**
- * What the orchestrator on a coding CLI is told of the tool only it is lent: a model orchestrator reads the same in
- * the tool's own description and its prompt's lines on programs every agent runs, and a CLI reads an MCP tool's
+ * What the orchestrator on a coding CLI is told of the `nouride` tool it is lent: a model orchestrator reads the same
+ * in the tool's own description and its prompt's lines on programs every agent runs, and a CLI reads an MCP tool's
  * description only once it looks the tool up. Asked to add a connection or to update a CLI, one that did not know it
  * held the tool said it could not.
  */
@@ -56,6 +65,16 @@ export const ORCHESTRATORS_TOOL =
   "You are the orchestrator, and hold the `nouride` tool: Nouride's own command line, for what a person asks you to do to this install " +
   "(its agents, connections, people, access, skills, secrets, the coding CLIs every agent runs: `agents install|update <cli>`). `help` lists every command. " +
   "The other agents come to you for a program they all run: `tools run -- <the install command>`. What changes the install asks an admin first. " +
+  "A restart or an update of Nouride waits for your turn to end: say with `--then` what to check when it is back.";
+
+/**
+ * And what any other agent on a coding CLI is told of it, where its own toolset holds the tool: the same, less the
+ * programs every agent runs. Those stay the orchestrator's, so who to ask is said here, before one is tried and refused.
+ */
+export const NOURIDE_TOOL =
+  "You hold the `nouride` tool: Nouride's own command line, for what a person asks you to do to this install " +
+  "(its agents, connections, people, access, skills, secrets). `help` lists every command. " +
+  "A program every agent runs is the orchestrator's to install (`tools run`, `agents install|uninstall <cli>`): ask it with `ask_agent`. What changes the install asks a person first. " +
   "A restart or an update of Nouride waits for your turn to end: say with `--then` what to check when it is back.";
 
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
@@ -72,7 +91,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; links: boolean; admin: boolean; runs?: string; tiers?: string[] }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[] }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -86,9 +105,10 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     manual("Fetch that with your own tool"),
     ...(input.runs ? [input.runs] : []),
     ...(input.tiers ?? []),
-    ...(input.admin ? [ORCHESTRATORS_TOOL] : []),
+    ...(input.admin ? [ORCHESTRATORS_TOOL] : input.nouride ? [NOURIDE_TOOL] : []),
     ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
+    ...(input.recall ? [CLI_RECALL] : []),
     ...(input.links ? [DASHBOARD_LINKS] : []),
     ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
@@ -169,16 +189,16 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; links?: boolean; admin?: boolean; delegate?: boolean; ask?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean } = {},
 ): Promise<string> {
-  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, links: can.links === true, admin: can.admin === true };
+  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.admin) } : {}), ...(tiers ? { tiers } : {}) });
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
   if (profile) await rewrite(agent, join(own, row.instructionFile), withoutBlock);
   const { identity, soul, agents } = agent.persona;
-  return sha256Text(instructionBlock({ ...input, missions: false, work: false, memory: false, links: false, admin: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
+  return sha256Text(instructionBlock({ ...input, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
 }

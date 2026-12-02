@@ -10,6 +10,7 @@
 
 import { plural } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
+import { draftButtons, shownButton, type DraftCards } from "./draft-cards.ts";
 import { lessonOf } from "./drafts.store.ts";
 import type { SkillDraft } from "./types.ts";
 
@@ -17,6 +18,8 @@ export interface NotifyDeps {
   /** `[skills.learning] notify_chat`. Off leaves the dashboard and `nouride skills drafts` as the only way in. */
   notifyChat: boolean;
   notifier?: Notifier;
+  /** A draft's buttons under its notice, and the notice rewritten once it is decided. Absent, the notice names the commands. */
+  cards?: Pick<DraftCards, "post">;
 }
 
 /**
@@ -37,9 +40,12 @@ export async function announceDraft(deps: NotifyDeps, draft: SkillDraft, superse
    * nothing happens until you approve. All true, and all of it read once — by the tenth of these
    * the paragraph is scenery, and the description is the skill's *trigger* line rather than
    * anything that helps decide. What is left is the two facts a decision needs: which skill, and
-   * what it learned. `/drafts show` is right there for the rest.
+   * what it learned. Show is right there for the rest.
+   *
+   * The commands only where the connection carries no buttons: under Approve, Deny and Show they were a line to
+   * type on a phone that nobody needed to type.
    */
-  const lines = [
+  const lines = (buttons: boolean) => [
     superseded
       // Said plainly, because otherwise a second message about the same skill reads as the daemon
       // repeating itself — and the reviewer needs to know the earlier one is gone.
@@ -55,11 +61,12 @@ export async function announceDraft(deps: NotifyDeps, draft: SkillDraft, superse
     ...(draft.carries.length > 0
       ? [`Carries ${draft.carries.length} earlier ${plural(draft.carries.length, "lesson")} too.`]
       : []),
-    "",
-    `\`/drafts approve ${draft.name}\`   ·   \`/drafts deny ${draft.name}\`   ·   \`/drafts show ${draft.name}\``,
-  ];
+    ...(buttons ? [] : ["", `\`/drafts approve ${draft.name}\`   ·   \`/drafts deny ${draft.name}\`   ·   \`/drafts show ${draft.name}\``]),
+  ].join("\n");
 
-  await deps.notifier.toChat({ gatewayId: draft.gatewayId, chatId: draft.chatId }, lines.join("\n"));
+  const target = { gatewayId: draft.gatewayId, chatId: draft.chatId };
+  if (deps.cards) await deps.cards.post(target, draft, lines, draftButtons(draft));
+  else await deps.notifier.toChat(target, lines(false));
 }
 
 /**
@@ -79,15 +86,16 @@ export async function announceAccepted(deps: NotifyDeps, draft: SkillDraft, supe
   if (!deps.notifier || !draft.gatewayId || !draft.chatId) return;
 
   // Trimmed alongside `announceDraft`, and one line shorter: there is no decision to support here,
-  // only a change to be told about and a way to look at what changed.
-  const lines = [
+  // only a change to be told about and a way to look at what changed: Show, where the connection carries a button.
+  const off = `\`nouride skills off ${draft.name} <agent>\` takes it back out`;
+  const lines = (buttons: boolean) => [
     superseded
       ? `✅ Learned more about **${draft.name}** and rewrote it. The pool has the newer version.`
       : `✅ Learned something just now and kept it as a skill: **${draft.name}**.`,
     lessonOf(draft.triggerReason),
     "",
-    `\`/drafts show ${draft.name}\`   ·   \`nouride skills off ${draft.name} <agent>\` takes it back out`,
-  ];
+    buttons ? off : `\`/drafts show ${draft.name}\`   ·   ${off}`,
+  ].join("\n");
 
-  await deps.notifier.toChat({ gatewayId: draft.gatewayId, chatId: draft.chatId }, lines.join("\n"));
+  await deps.notifier.ask({ gatewayId: draft.gatewayId, chatId: draft.chatId }, lines, [shownButton(draft)]);
 }

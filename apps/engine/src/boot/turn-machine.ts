@@ -38,6 +38,8 @@ import { Pipeline } from "@/modules/pipeline/index.ts";
 import { RoomMentionStore } from "@/modules/pipeline/room-mention.store.ts";
 import { WorkDoneStore } from "@/modules/pipeline/work-done.store.ts";
 import { CandidateStore, ReflectionEngine, ReviewStore, ToolMemory } from "@/modules/reflection/index.ts";
+import { DraftCards } from "@/modules/reflection/draft-cards.ts";
+import { PairAsks } from "@/modules/access/pair-asks.ts";
 import { RoomNameStore } from "@/modules/rooms/room-names.store.ts";
 import { setEffort } from "@/modules/setup/agent-effort.ts";
 import { FileService } from "@/modules/setup/files.ts";
@@ -156,7 +158,13 @@ export function buildTurnParts(
    * after somebody switches the loop off, and a queue that becomes unreachable is a queue that
    * silently keeps whatever was in it.
    */
-  const reflection = new ReflectionEngine({
+  // A draft's Approve, Deny and Show in a chat. Reads the engine and the pipeline, built below, only when a press comes.
+  const draftCards = new DraftCards({
+    notifier,
+    drafts: () => reflection,
+    mayAnswer: (press) => input.pipeline().isAdmin(press) || input.pipeline().takesCommandsFrom(press),
+  });
+  const reflection: ReflectionEngine = new ReflectionEngine({
     config: config.skills.learning,
     // Held by reference, as the section above: a save changes it in place (`config/follow.ts`).
     llmDefaults: config.llm.defaults,
@@ -176,6 +184,7 @@ export function buildTurnParts(
     usage,
     spend: () => todaysVerdict(usage, config),
     notifier,
+    cards: draftCards,
   });
 
   // The prompt in the chat — with Approve and Deny where the connection carries buttons — its presses, and its rewrite
@@ -247,7 +256,7 @@ export function buildTurnParts(
       input.pipeline().resumeAfterApproval(request, decision, by);
     },
   });
-  return { linkFor, missions, notifier, spendAlerts, reflection, prompts, proposals, reach, approvals, liveEdits };
+  return { linkFor, missions, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
 /** What the machine reads of the stores. */
@@ -321,10 +330,12 @@ export async function buildTurnMachine(
   const packFiles = new FileService({ agentsDir: config.daemon.agentsDir, configPath: input.configPath, registry, config, audit });
   const skillRoots = new SkillRoots({ registry, files: packFiles, credentialsDir: stores.credentialsDir, projectSkills: input.projectSkills });
 
+  // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
+  const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });
   // The pipeline is constructed before the tools that reference it: `session_status` needs
   // live session facts, and the pipeline needs the tool map. The cycle is broken by passing
   // a closure rather than the object.
-  const pipeline = new Pipeline({
+  const pipeline: Pipeline = new Pipeline({
     // Read for a role only: whether a chat sender is an admin, for `/daemon-restart`.
     users: stores.accounts,
     memory: input.memory,
@@ -348,6 +359,7 @@ export async function buildTurnMachine(
     grants: stores.grants,
     toolGrants: stores.toolGrants,
     notifier: parts.notifier,
+    pairAsks,
     spendAlerts: parts.spendAlerts,
     attachments: stores.attachments,
     attachmentIndex: stores.attachmentIndex,
@@ -444,6 +456,6 @@ export async function buildTurnMachine(
   // handed-over work that ended early.
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
-  routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses]);
+  routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, parts.draftCards, pairAsks]);
   return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, pipeline, scheduler, tools };
 }

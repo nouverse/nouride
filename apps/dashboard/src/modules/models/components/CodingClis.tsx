@@ -17,7 +17,9 @@
  * the server. One Details a CLI: what its installer printed goes in it too (`CliJobLog`).
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ago } from "@/commons/lib/format";
+import { signInStands, useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ExternalLink, Info, KeyRound, LogIn, Plus, RefreshCw, Terminal, Trash2, TriangleAlert } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -60,8 +62,8 @@ export function CodingClis({ open: linked, onOpen }: { open?: string | undefined
   const me = useMe();
   const admin = isAdmin(me.data ?? null);
   const queryClient = useQueryClient();
-  // The daemon asks each CLI on each account's agents — seconds — so the answer is kept a minute here.
-  const accounts = useQuery({ queryKey: ["cli-accounts"], queryFn: () => api.cliAccounts(), staleTime: 60_000, retry: false });
+  // Answered at once with what was last found, and asked again by the hook while a row is still being checked.
+  const accounts = useCliAccounts({ staleTime: 60_000 });
   const recheck = useMutation({ mutationFn: () => api.cliAccounts(true), onSuccess: (answer) => queryClient.setQueryData(["cli-accounts"], answer) });
   const clis = accounts.data?.clis ?? [];
   const [open, setOpen] = useState<string | null>(linked ?? null);
@@ -131,16 +133,32 @@ export function CodingClis({ open: linked, onOpen }: { open?: string | undefined
   );
 }
 
-/** An account as its row says it: signed in here, answering on each agent's own sign-in, or not signed in. */
-const accountStands = (account: CliAccountView): "in" | "own" | "out" =>
-  account.signedIn === true ? "in" : account.signedIn === false && account.agents.length > 0 && account.agents.every((agent) => agent.signedIn) ? "own" : "out";
+/**
+ * An account as its row says it: signed in here, answering on each agent's own sign-in, not signed in, or, where it
+ * is not signed in here and nothing is known yet of an agent's own sign-in, being asked. Not "not signed in" until a
+ * CLI has said so: the list answers before the CLIs have.
+ */
+export const accountStands = (account: CliAccountView): "in" | "own" | "out" | "asking" => {
+  if (account.signedIn === true) return "in";
+  if (account.signedIn !== false || account.agents.length === 0) return "out";
+  const stands = account.agents.map(signInStands);
+  if (stands.every((one) => one === "answers")) return "own";
+  return stands.includes("cannot") ? "out" : "asking";
+};
 
 /** The accounts of a CLI in a few words, for its closed row: how many, and whether any needs a sign-in. */
 export function accountsGlance(accounts: readonly CliAccountView[]): { words: string; out: boolean } | null {
   if (accounts.length === 0) return null;
   const out = accounts.filter((account) => accountStands(account) === "out").length;
   if (out > 0) return { words: out === accounts.length && out === 1 ? "Not signed in" : `${out} of ${accounts.length} not signed in`, out: true };
+  if (accounts.some((account) => accountStands(account) === "asking")) return { words: "Checking the sign-in", out: false };
   return { words: accounts.length === 1 ? "1 account signed in" : `${accounts.length} accounts signed in`, out: false };
+}
+
+/** When an agent's sign-in was last found, and that it is asked again now: said on its chip, for a pointer over it. */
+export function checkedWords(agent: Pick<CliAccountView["agents"][number], "checkedAt" | "checking">, now = Date.now()): string {
+  const found = agent.checkedAt === undefined ? "Not checked yet" : `Checked ${ago(agent.checkedAt, now)}`;
+  return agent.checking ? `${found}, checking now` : found;
 }
 
 function CliRow({ cli, admin, open, linked, onToggle, onChanged, onRecheck }: { cli: CliAccountsView; admin: boolean; open: boolean; linked: boolean; onToggle: () => void; onChanged: () => void; onRecheck: () => void }) {
@@ -318,6 +336,10 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
         ) : stands === "own" ? (
           // Its agents signed in on their own before accounts were shared (0.8.1, the live box): they answer.
           <span className="text-base-content/65 text-xs">Each agent signed in on its own. Sign in here once to share one sign-in</span>
+        ) : stands === "asking" ? (
+          <span className="text-base-content/65 flex items-center gap-1.5 text-xs" data-account-asking>
+            <span className="loading loading-spinner loading-xs" aria-hidden="true" /> Checking the sign-in…
+          </span>
         ) : (
           <Amber text="Not signed in" />
         )}
@@ -342,9 +364,17 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
       {account.agents.length > 0 ? (
         <ul className="flex flex-wrap gap-2">
           {account.agents.map((agent) => (
-            <li key={agent.id} className="flex items-center gap-1.5 rounded-lg border border-base-content/10 px-2 py-1 text-xs">
-              {agent.signedIn ? <CheckCircle2 size={13} className="text-success" aria-label="answers" /> : <KeyRound size={13} className="text-warning" aria-label="cannot answer" />}
+            <li key={agent.id} className="flex items-center gap-1.5 rounded-lg border border-base-content/10 px-2 py-1 text-xs" title={checkedWords(agent)} data-agent-sign-in={signInStands(agent)}>
+              {/* What was last found, kept while its CLI is asked again; a spinner only where nothing is known yet. */}
+              {signInStands(agent) === "answers" ? (
+                <CheckCircle2 size={13} className="text-success" aria-label="answers" />
+              ) : signInStands(agent) === "asking" ? (
+                <span className="loading loading-spinner loading-xs" aria-label="checking" />
+              ) : (
+                <KeyRound size={13} className="text-warning" aria-label="cannot answer" />
+              )}
               <span>{agent.name}</span>
+              {agent.checking && agent.signedIn !== null ? <span className="text-base-content/65" data-agent-checking>checking…</span> : null}
               {/* Moved to another of its accounts while this one is at its limit. */}
               {agent.on ? <span className="text-info">on {agent.on} now</span> : null}
             </li>

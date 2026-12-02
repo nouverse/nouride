@@ -1,7 +1,7 @@
 /**
  * The whole menu with its names: beside every page from a laptop's width up, and More's sheet on a phone. Its head is
- * Nouride's name and version, its foot the box, who is signed in, the look and signing out. On Chats it can fold to its
- * icons (`CompactSidebar`), and its head offers that. Inside Nouride Home its last row closes the dashboard: the back
+ * Nouride's name and version, its foot the box, who is signed in, the look and signing out. Where it can fold to its
+ * icons (`CompactSidebar`, `side-menu-fold.ts`), its head offers that. Inside Nouride Home its last row closes the dashboard: the back
  * gesture walks the dashboard's history, and after a while of moving about it took as many presses to leave.
  */
 
@@ -55,7 +55,7 @@ export function Sidebar({
   reload?: () => void;
   /** Drawn in More's sheet on a phone, under the sheet's head. */
   inSheet?: boolean;
-  /** Folds the menu to its icons: offered on Chats only. */
+  /** Folds the menu to its icons: offered on the pages where it folds (`side-menu-fold.ts`). */
   onFold?: () => void;
 }) {
   const label = principal?.user?.displayName?.trim() ?? "";

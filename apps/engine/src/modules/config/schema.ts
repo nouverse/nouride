@@ -61,6 +61,7 @@ export const CONFIG_ENUMS = {
   "llm.context.truncation_strategy": ["sliding_window", "summary"],
   "rollover.mode": ["none", "daily", "idle"],
   "memory.facts": ["auto", "ask", "off"],
+  "memory.tidy_tags_proposals": ["apply", "review"],
   "cron.unattended_approval": ["auto", "deny"],
   // Linted rather than refused: an unknown mode is read as `ask` (`reflection/index.ts`), never as `auto`.
   "skills.learning.mode": ["off", "ask", "auto"],

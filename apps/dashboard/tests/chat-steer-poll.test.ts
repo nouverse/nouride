@@ -13,17 +13,18 @@ import type { ChatTurn, LiveTurn, TurnStep } from "@nouride/wire";
 import type { Conversation } from "@/commons/hooks/use-conversation";
 import { saidWhileWorking } from "@/commons/lib/steps";
 import { eventually, sleep } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 let dom: Window;
 let realFetch: typeof fetch;
 
 const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of DOM_GLOBALS) {
-    (globalThis as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
-  }
+  borrow(dom, DOM_GLOBALS);
   realFetch = globalThis.fetch;
 });
 

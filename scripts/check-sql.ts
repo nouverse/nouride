@@ -257,6 +257,7 @@ export const SCANS_ALLOWED: Record<string, string> = {
   memory_episode_agents: "the facet counts read every row by design — the counts are the question",
   memory_files: "`signature()` sums every file's size and mtime — one row per vault file, read whole on purpose",
   memory_groups: "one row per named group chat, read whole into a map",
+  memory_episode_documents: "one row for each document a conversation opened; the graph's \"Only this\" on a document reads it by the document, a person's press on one dot, and every other read is by the conversation, through the key",
   memory_pass_runs: "trimmed to the last `RUNS_KEPT` runs on every insert",
   skill_reviews: "one row a week, the weekly skill review's; `last()` reads the newest",
   memory_attempts: "one row per episode that failed to summarise — a handful",

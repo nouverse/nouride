@@ -23,8 +23,7 @@ import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
  * The built-ins a CLI is lent: Nouride's own reach. Left out is what the CLI does as well itself — its files, shell and
  * web, `CLI_OWN`'s eight names (`skills.ts`), and `session` and `multi_edit`, the same shell and files — and two that
  * stay a Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its
- * turn, and `session_status`, which reports the Nouride model's session, none of it the CLI's. `nouride` is the
- * orchestrator's alone (`ORCHESTRATORS`).
+ * turn, and `session_status`, which reports the Nouride model's session, none of it the CLI's.
  */
 const LENT = new Set([
   "ask_agent",
@@ -62,18 +61,16 @@ const LENT = new Set([
   "mcp_search",
   "secret_save",
   "attachment_read",
+  // Nouride's own command line, lent as the rest are: where the agent's own toolset holds it. It was the orchestrator's
+  // alone, and the tool switched on for any other agent on a coding CLI did nothing, with the skill that needs it shown
+  // as on. Its restart and its update wait for the turn that asked to end, what would stop the CLI under its own turn
+  // the tool holds to that end, and the programs every agent runs stay the orchestrator's, whichever agent asks
+  // (`tools/builtins/nouride-cli.ts`).
+  "nouride",
 ]);
 
-/**
- * What an orchestrator on a coding CLI is lent beside the rest: Nouride's own command line, which a person asks the
- * orchestrator to use on their install, whatever answers as it. Its restart and its update wait for the turn that
- * asked to end, as they do for a model's, and what would stop the CLI under its own turn the tool holds to that end
- * (`tools/builtins/nouride-cli.ts`). No other CLI agent has it: what one reached for it to see is `work`'s.
- */
-const ORCHESTRATORS = new Set(["nouride"]);
-
-/** Whether a CLI is lent this tool of Nouride's; `orchestrator`: the agent asking is the orchestrator. */
-export const lends = (name: string, orchestrator = false): boolean => LENT.has(name) || isMcpToolName(name) || (orchestrator && ORCHESTRATORS.has(name));
+/** Whether a CLI is lent this tool of Nouride's. */
+export const lends = (name: string): boolean => LENT.has(name) || isMcpToolName(name);
 
 export interface Session {
   agentId: string;
@@ -123,13 +120,6 @@ export class LentTools {
   /** What the running turn's lent calls made, by conversation, until the CLI's step that made it ends (`takeMade`). */
   private readonly made = new Map<string, LentMade>();
   private calls = 0;
-
-  /** `orchestrator`: the orchestrator's id now, read at each use, as it is changed while the daemon runs. */
-  constructor(private readonly orchestrator: () => string | undefined = () => undefined) {}
-
-  private lends(agentId: string, name: string): boolean {
-    return lends(name, this.orchestrator() === agentId);
-  }
 
   /** The bearer a conversation's session carries to `/mcp/agent`: the same one for its every session. */
   tokenFor(agentId: string, key: string): string {
@@ -197,7 +187,7 @@ export class LentTools {
     const conversation = `${agentId}|${key}`;
     const running = { req, caller: new ToolCaller(deps) };
     this.running.set(conversation, running);
-    this.lastLent.set(conversation, req.toolset.definitions.filter((definition) => this.lends(agentId, definition.name)));
+    this.lastLent.set(conversation, req.toolset.definitions.filter((definition) => lends(definition.name)));
     return () => {
       if (this.running.get(conversation) !== running) return;
       this.running.delete(conversation);
@@ -220,13 +210,13 @@ export class LentTools {
   definitions(session: Session): ToolDefinition[] {
     const conversation = `${session.agentId}|${session.key}`;
     const running = this.running.get(conversation);
-    return running ? running.req.toolset.definitions.filter((definition) => this.lends(session.agentId, definition.name)) : (this.lastLent.get(conversation) ?? []);
+    return running ? running.req.toolset.definitions.filter((definition) => lends(definition.name)) : (this.lastLent.get(conversation) ?? []);
   }
 
   async call(session: Session, name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const running = this.running.get(`${session.agentId}|${session.key}`);
     if (!running) return { content: `${name}: no turn of this conversation is running, and Nouride's tools answer inside one`, isError: true };
-    if (!this.lends(session.agentId, name)) return { content: `${name} is not one of the tools Nouride lends. Use your own`, isError: true };
+    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends. Use your own`, isError: true };
     this.calls += 1;
     const conversation = `${session.agentId}|${session.key}`;
     const result = await running.caller.run(running.req, { id: `lent_${this.calls}`, name, arguments: args }, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });

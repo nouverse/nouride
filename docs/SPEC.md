@@ -222,6 +222,12 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   the connector says an account's use (`CliRow.use`, the limits' windows in a session update's `_meta`), a turn's end
   marks the account as near a limit once that share of it is used, until that limit starts again, and the agent's next
   turn starts on its next account (`external-agents/use.ts`). Read by each agent's own share; near is never spent.
+- **Whether an account is signed in (0.8.54):** asked of the CLI as the agent (its status words, or a session opened),
+  and what was found is kept by `agent|account` (`external-agents/sign-in-checks.ts`; `cli-sign-ins` in
+  `daemon_state`, so a restart keeps it). The lists (`GET /cli-accounts`, `GET /agents/:id/cli/profiles`) answer at
+  once with the last answer, `checkedAt`, and `checking` where its CLI is asked again behind it: after ten minutes,
+  on `fresh`, or where nothing was ever found. One ask at a time for an agent, agents side by side. A sign-in made, a
+  turn that found the CLI signed out and a change of CLI forget what was found.
 - **What it runs on (0.8.38):** a built-in CLI's row names what its adapter carries (`CliRow.carries`). The scan reads
   Node, the adapter, the CLI inside it and the adapter's dependencies from the files installed
   (`external-agents/parts.ts`); the dashboard, `agents scan`, `/status` and the agent's own instruction file name the
@@ -258,9 +264,11 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   `secret_save`, `attachment_read` and the agent's own MCP servers — each call run through the executor's own path,
   gated and audited, and marked lent (`ToolContext.lent`): `attachment_read` answers it with a path in the agent's own
   folder, since the reply carries text alone. Its files, shell and web are the CLI's; `update` and `session_status`
-  stay a Nouride agent's (0.8.11), and `nouride` is lent to the orchestrator alone (0.8.50): its `restart --now` and
-  `update --now` are refused there, as they would stop its own CLI under the turn that asked, and an update, install or
-  uninstall of the CLI it answers through runs in the background and waits for that turn to end. Its shell keeps the environment its process started with: a
+  stay a Nouride agent's (0.8.11). `nouride` is lent as the rest are, where the agent's `[tools] enabled` holds it
+  (0.8.54; to the orchestrator alone from 0.8.50, when the tool switched on for any other agent on a coding CLI did
+  nothing): its `restart --now` and `update --now` are refused there, as they would stop the agent's own CLI under the
+  turn that asked, an update, install or uninstall of the CLI it answers through runs in the background and waits for
+  that turn to end, and what installs a program for every agent stays the orchestrator's, as for a model's agent. Its shell keeps the environment its process started with: a
   credential's handle is not in it, and the CLI is started again at a turn where the secrets it starts with changed
   and nothing else of the agent is at work.
 - **What it reads about itself:** a block between Nouride's markers in the CLI's instruction file — in its profile where
@@ -1807,7 +1815,7 @@ An agent with more conversations a day than `pass_per_night` falls further behin
 For each one the model writes a summary, tags, importance, who was mentioned, and changes to people's facts, in English.
 Facts follow `[memory] facts` — `auto` applies them, `ask` proposes each, `off` (the default) files conversations only — and a `[[people]]` entry's own `facts` overrides it for that person.
 A fact is stamped with the conversation it came from and that conversation's audience, so it is readable exactly where the conversation is.
-`shared.md` is never changed by the pass on its own say: with `propose_shared` it proposes, and a person approves (`nouride memory proposals`, or the dashboard).
+`shared.md` is never changed by the pass on its own say: with `propose_shared` it proposes, and a person approves (`nouride memory proposals`, or the dashboard). The pass is told what shared knowledge is for a household (house rules, who lives there, the home's devices) and, since 0.8.54, for a team (what it makes and for whom, who is responsible for what, the decisions and rules everyone works to), and what is not: what anyone could look up, how software is installed or configured, one task's progress.
 Each episode is linked to up to three earlier ones that share its people and tags, from the last 90 days, ordered by meaning when vectors are on.
 An episode is marked summarized last, so a crash means it is filed again; after `max_attempts` failures it waits for a person (`nouride memory failed`, `retry`).
 The pass also merges a profile that has grown past what a prompt can carry (never removing more than a third of it in one go), compacts episodes older than `transcript_days` — keeping the summary forever, and the whole file as `.md.gz` under `archive/` when `archive` is on — redraws the day hubs that changed, and embeds what it filed in the background.
@@ -1826,6 +1834,7 @@ Every change to a fact is recorded with its cause (`nouride memory changes`), an
 The tags already written are tidied with the same rules, from **Tidy tags** on the Memory page or `nouride memory tags tidy`: merged spellings, a narrower tag folded into the broad one beside it (only when asked for), tags only one conversation has trimmed, and more than four on a conversation capped.
 A person ticks what to apply; **Also ask the model** (`nouride memory tags suggest`) adds merges by meaning, unticked.
 Applying backs the vault up first and changes only each episode's `tags:` line; a tag merged away keeps working as an alias, and **Undo** (`nouride memory tags undo`) puts the newest tidy back.
+The daemon runs the same tidy itself once a week (`memory/tidy-weekly.ts`, 0.8.54; `[memory] tidy_tags`, on unless turned off), after a night's pass, a week after the newest tidy and after it last looked. It applies every change the rules find, the narrower-into-broad merge the dialog offers unticked among them, and, with `tidy_tags_proposals = "apply"`, every group the pass's model proposes; `"review"` applies none of the model's. What it then holds back of the model's waits in a row of the daemon's state, is in the plan the dialog reads (`waiting`), and is let go of when a person applies a tidy or closes the dialog on it. Each run is one record, undone like a person's, and one line in the changes (`subject` `tags`, `cause` `tidy`).
 The morning after a pass, the Memory page lists the tags it coined, each beside the tag it is nearest, with **Merge into**; the graph has **Merge into…** on every tag, and `nouride memory tags merge <tag…> --into <tag>` does the same.
 
 **Forgetting a person** (`nouride memory forget <person>`) deletes their profile, every conversation they took part in, the facts those conversations taught, and what is proposed about them; with `--anonymize`, other conversations keep the information with their name replaced, and without it each summary that names them is rewritten without them. A conversation is someone else's about them when it mentions them, or names them by key, full name or alias; a single word of their name, matched only as written, is replaced inside those and never decides one — so forgetting "Claude Test" leaves every other "test" alone.
@@ -1857,10 +1866,10 @@ The same fact learned in several chats is a line for each — readable where eac
 
 It changes only when a pass, a cut or a `memory_write` does, and in a group when somebody new has spoken, so it is cached — a block of its own after the harness, so that what moves it costs only itself.
 
-**`memory_search`** reaches the rest — conversations, people's facts and shared facts — with optional `since`, `until`, `people` and `agents` filters and at most 30 results (10 by default):
+**`memory_search`** reaches the rest — conversations, people's facts and shared facts — with optional `since`, `until`, `people` and `agents` filters and at most 30 results (10 by default). Ahead of what is filed it puts the talk of the last day in other chats the speaker may see, read from the turn log and matched by the words as they were said (`memory/live.ts`): every such conversation, not only the four a prompt names (0.8.54). With an empty query it is a list, at no model call: those conversations newest first, each with when, where, with whom and its first line, then the newest filed ones, up to 30. A coding CLI's instruction file says so once a session (`external-agents/instruction.ts`), since its prompt is never given them.
 1. **Keywords**, through SQLite's own full-text engine (FTS5, TD-015), ranked by BM25: a word in a conversation's summary counts twice what it does in its transcript, and Indonesian words also match by their root.
-2. **Meaning**, when `[memory.semantic]` is on: cosine similarity over the same visible items.
-3. The two orderings fused, then scored by relevance (0.5), importance (0.3) and recency (0.2).
+2. **Meaning**, when `[memory.semantic]` is on: cosine similarity over the same visible items, the newest fifty thousand conversations at the most (five thousand until 0.8.54; `tests/memory/search-bench.test.ts` measures it).
+3. The two orderings fused, then scored by relevance (0.5), importance (0.3) and recency (0.2). In each ordering a hit counts by its place and, since 0.8.54, by how strong it is beside that ordering's best (`strengthsOf`): by words its BM25 score as a share of the best one's; by meaning how far its cosine stands above the mean of everything scored, as a share of the nearest's, and one at that mean or under is not a hit. A place alone was worth a sixtieth less than the place above it, so a conversation with one of two words asked, or the thirtieth nearest by meaning, counted nearly as the best did and went above it when it was newer or rated higher. Where everything scored is kept (thirty items or fewer) there is no such mean to read, and a hit counts by its share of the nearest from nothing.
 4. **Related conversations**, both ways: what a hit continues and what continued it, up to two links out, at most five per hit, nearest first, each worth 0.7 of the one it came from.
 5. **One conversation, one result**: the pieces a cut split one conversation into (at a day, or at what one nightly call reads) are one hit — the best match, naming the other pieces' ids — and a piece the hop brings does not count against its five.
 

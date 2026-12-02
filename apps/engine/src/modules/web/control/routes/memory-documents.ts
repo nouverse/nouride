@@ -11,7 +11,7 @@
  * never names a path; `modules/memory/manage.ts` maps a subject to its file.
  */
 
-import type { AgentNotes, Episode, EpisodeSummary, MemoryFacets, MemoryGraph, PersonSummary } from "@nouride/wire";
+import type { AgentNotes, Episode, EpisodeSummary, GraphShow, MemoryFacets, MemoryGraph, PersonSummary } from "@nouride/wire";
 import { gzipText, join, readTextFileIfExists, statFile } from "@nouride/runtime";
 import type { EpisodeStatus } from "@/modules/memory/index.ts";
 import { atLeast } from "@/modules/users/auth.ts";
@@ -126,8 +126,11 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
 
   /**
    * Conversations and the people, tags and agents they link to — the dashboard's graph. Ids, short
-   * labels and pairs only; the page opens a conversation through the route below. `knowledge=1` lays the
-   * knowledge base's collections and documents over it (0.8.20), off unless asked for.
+   * labels and pairs only; the page opens a conversation through the route below. `show=documents` is the knowledge
+   * base's collections and documents alone, with no conversation read for it, and `show=both` lays them over the
+   * conversations (`knowledge=1` is that, as a page from before 0.8.54 asks it). `collection`, repeated, narrows the
+   * documents to those collections, as `tag` narrows them with the conversations; `document` is one document with
+   * the ones a link joins it to, and the conversations that opened it.
    */
   control.get("/memory/graph", (c) => {
     const no = refusal(c.get("principal"));
@@ -143,6 +146,11 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
     const agents = many("agent");
     const people = many("person");
     const tags = many("tag");
+    const collections = many("collection");
+    const asked = c.req.query("show");
+    if (asked !== undefined && asked !== "conversations" && asked !== "documents" && asked !== "both") return c.json({ error: "show is conversations, documents or both" }, 400);
+    const show: GraphShow = asked ?? (c.req.query("knowledge") === "1" ? "both" : "conversations");
+    const document = c.req.query("document");
     const limit = Math.min(GRAPH_MAX, Math.max(1, Number(c.req.query("limit") ?? GRAPH_DEFAULT) || GRAPH_DEFAULT));
     const graph = deps.memory!.graph(
       {
@@ -153,7 +161,7 @@ export function registerMemoryDocumentRoutes(control: ControlApp, deps: ControlD
         ...(until ? { until } : {}),
       },
       limit,
-      { knowledge: c.req.query("knowledge") === "1" },
+      { show, ...(collections.length ? { collections } : {}), ...(document ? { document } : {}) },
     );
     return jsonGzipped(c, graph satisfies MemoryGraph);
   });

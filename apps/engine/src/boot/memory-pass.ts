@@ -16,7 +16,7 @@
  * read and counts toward the same ceilings.
  */
 
-import { contained, createLogger, helperModel, type GlobalConfig, type LoadedAgent, type SystemBlock, tiersOf } from "@nouride/shared";
+import { contained, crashDetail, createLogger, helperModel, type GlobalConfig, type LoadedAgent, type SystemBlock, tiersOf } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { SqliteDb } from "@nouride/runtime";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
@@ -29,7 +29,7 @@ import type { HelperAnswer } from "@/modules/external-agents/helper-prompt.ts";
 import { atLocal, localTime, startOfLocalDay } from "@/commons/clock.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import { RoomWait } from "@/commons/room-wait.ts";
-import type { Memory } from "@/modules/memory/index.ts";
+import { backupVault, type Memory } from "@/modules/memory/index.ts";
 import type { PassReport } from "@/modules/memory/run.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 
@@ -53,7 +53,8 @@ export interface MemoryPassDeps {
   providers: Pick<ProviderRegistry, "get">;
   usage?: Pick<UsagePort, "record" | "since">;
   turns?: Pick<TurnsPort, "runningSessions">;
-  memory: Pick<Memory, "passing" | "pass" | "embedCatchUp" | "passRuns" | "backlog" | "releaseVectors">;
+  /** `tags`: the weekly tidy alone. A test's memory may leave it out: no tidy is run then. */
+  memory: Pick<Memory, "passing" | "pass" | "embedCatchUp" | "passRuns" | "backlog" | "releaseVectors"> & { tags?: Pick<Memory["tags"], "weekly"> };
   /** The database, for the one thing the night is the right time for — see `settleWal`. */
   db?: Pick<SqliteDb, "checkpoint">;
   /** Whether the machine is busy, for the scheduled night to wait while it is. Absent, it never waits. */
@@ -163,6 +164,21 @@ async function throughCli(cli: NonNullable<MemoryPassDeps["cli"]>, agent: Loaded
     log.warn(PASS_CALL_FAILED, { agent_id: agent.config.id, provider: agent.config.external?.cli ?? "", model: agent.config.external?.model ?? "", error: String(err) });
     return null;
   }
+}
+
+/**
+ * The tidy of tags once a week (`memory/tidy-weekly.ts`), after a night's filing, when the tags are as new as they get
+ * and the maintenance turn is free. With the pass's model, on the pass's terms; the vault is copied first, as before a
+ * person's tidy. Most nights it finds a week has not passed and does nothing.
+ */
+async function tidyTagsWeekly(memory: MemoryPassDeps["memory"], config: GlobalConfig, ask: MemoryPass["ask"]): Promise<void> {
+  const tidied = await memory.tags?.weekly({
+    on: config.memory.tidyTags,
+    proposals: config.memory.tidyTagsProposals,
+    ask,
+    backup: () => backupVault({ vaultDir: config.memory.dir, dataDir: config.daemon.dataDir, keep: config.daemon.backupKeep, before: "tidy" }),
+  });
+  if (tidied?.ran) log.info("tags tidied by the weekly run", { changes: tidied.changes, conversations: tidied.episodes, model: tidied.model });
 }
 
 export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
@@ -307,8 +323,10 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
       // Last, and never a reason for the pass to fail or to keep its caller waiting: what was just filed
       // gets its vectors in the background. After a tag tidy that is every conversation it retagged —
       // hundreds, minutes of embedding — and `nouride memory pass` timed out on an answer it already had.
-      void deps.memory
-        .embedCatchUp(roomed)
+      // The weekly tidy first, in the background too: what it retags is embedded with the rest.
+      void tidyTagsWeekly(deps.memory, config, (prompt, maxTokens) => ask(deps.registry.enabled()[0]?.config.id ?? "", prompt, maxTokens))
+        .catch((err: unknown) => log.error("the weekly tidy of tags failed", crashDetail(err)))
+        .then(() => deps.memory.embedCatchUp(roomed))
         .then((embedded) => {
           if (embedded && (embedded.embedded || embedded.pruned)) log.info("memory embedded", { ...embedded });
         })

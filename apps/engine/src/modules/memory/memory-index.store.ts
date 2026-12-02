@@ -151,9 +151,9 @@ export class MemoryIndexStore {
 
   /**
    * Items the words match, best first, and only what `filter` may see — episodes by scope, facts by id, and knowledge
-   * sections by the collections named (0.8.20).
+   * sections by the collections named (0.8.20). Each with how well it matched, more being better.
    */
-  rank(match: FtsQuery, filter: EpisodeFilter, facts: readonly string[], limit: number, collections: readonly string[] = []): string[] {
+  rank(match: FtsQuery, filter: EpisodeFilter, facts: readonly string[], limit: number, collections: readonly string[] = []): { item: string; score: number }[] {
     return this.fts.rank(match, where(filter), facts, limit, collections);
   }
 
@@ -476,6 +476,11 @@ export class MemoryIndexStore {
       .prepare<{ episode_id: string; document: string }>(`SELECT episode_id, document FROM memory_episode_documents WHERE episode_id IN (${marks(ids)})`)
       .all(...ids)
       .map((row) => [row.episode_id, row.document]);
+  }
+
+  /** The conversations that opened a document, by its key: what the graph shows for "Only this" on a document. */
+  episodesOpening(document: string): string[] {
+    return this.db.prepare<{ episode_id: string }>("SELECT episode_id FROM memory_episode_documents WHERE document = ? ORDER BY episode_id").all(document).map((row) => row.episode_id);
   }
 
   groups(): Map<string, string> {

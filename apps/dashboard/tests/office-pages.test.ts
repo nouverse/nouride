@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node", "MutationObserver", "requestAnimationFrame", "cancelAnimationFrame", "scrollTo"] as const;
 let dom: Window;
@@ -40,9 +41,11 @@ function paintable(canvas: Canvas): void {
   };
 }
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
   realFetch = globalThis.fetch;
   paintable((dom as unknown as { HTMLCanvasElement: Canvas }).HTMLCanvasElement);
 });

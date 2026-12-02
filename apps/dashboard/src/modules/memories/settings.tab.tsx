@@ -16,6 +16,7 @@ import { Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MemorySettings } from "@nouride/wire";
 import { useSaved } from "@/commons/hooks/use-saved";
+import { SETTINGS_SECTIONS } from "./sections";
 import { Card, ErrorNote, Field } from "@/commons/components/ui/ui";
 import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
 import { SEMANTIC_SEARCH_ASK } from "@/commons/components/agents/page-asks";
@@ -62,6 +63,96 @@ function WhatAgentsSee({ value, set, editable }: FormOf & { editable: boolean })
   );
 }
 
+/** The model that runs the nightly pass and summarizes long conversations: each agent's own, or one for all. Its own card: the model is the pass's and compaction's both (`summarizerRoute`), and its trouble is said here. */
+function HelperModel({ value, set, editable, admin, profiles, summaryModel }: FormOf & { editable: boolean; admin: boolean; profiles: string[]; summaryModel?: string }) {
+  return (
+  <Card title="Helper model" description="Runs the nightly pass, and summarizes conversations that get too long for an agent to carry whole.">
+    <div className="space-y-3">
+      <Field label="Model">
+        <select
+          className="select select-sm w-full rounded-xl sm:w-1/2"
+          disabled={!editable}
+          value={value("passProvider") ? "one" : "own"}
+          onChange={(event) => {
+            const own = event.target.value === "own";
+            set("passProvider", own ? "" : (profiles[0] ?? ""));
+            set("passModel", "");
+          }}
+        >
+          <option value="own">Each agent's own model</option>
+          <option value="one" disabled={profiles.length === 0}>
+            One model for every agent
+          </option>
+        </select>
+      </Field>
+      {value("passProvider") ? (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field label="Provider">
+            <select className="select select-sm w-full rounded-xl" disabled={!editable} value={value("passProvider")} onChange={(event) => { set("passProvider", event.target.value); set("passModel", ""); }}>
+              {profiles.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Model" hint="A small, cheap model is enough.">
+            <ModelField provider={value("passProvider")} kind="chat" admin={admin} disabled={!editable} value={value("passModel")} onChange={(next) => set("passModel", next)} />
+          </Field>
+        </div>
+      ) : null}
+      {/* A tier (0.8.0) has no provider of its own: it is each agent's model of it, chosen on the Models page. */}
+      {!value("passProvider") && value("passModel") ? (
+        <p className="text-base-content/65 text-xs">
+          Runs on each agent's own <strong>{value("passModel")}</strong>-tier model, set under Model tiers on the Models page.
+        </p>
+      ) : null}
+      {summaryModel ? (
+        <div className="text-base-content/65 space-y-1 text-xs">
+          <p>
+            Long conversations are summarized with <b className="font-mono">{summaryModel}</b> instead, on each agent's own provider, set by whoever runs the server.
+          </p>
+          <Details>
+            <p>
+              <code className="font-mono">[llm.context] summary_model</code> in config.toml.
+            </p>
+          </Details>
+        </div>
+      ) : null}
+      <HelperStatus />
+    </div>
+  </Card>
+  );
+}
+
+/** The weekly tidy of tags: on unless turned off, and what becomes of what the helper model proposes. */
+function TagsTidy({ value, set, editable }: FormOf & { editable: boolean }) {
+  return (
+    <Card title="Tags" description="As conversations are filed, tags drift: a plural beside its singular, two words for one subject.">
+      <div className="space-y-4">
+        <ToggleRow
+          label="Tidy tags every week"
+          hint="Once a week, after a night's pass, tags that are plainly the same are folded together: what Tidy tags does when you press it. The card above the tabs says when it has run, and Undo puts it back."
+          disabled={!editable}
+          checked={value("tidyTags") ?? false}
+          onChange={(next) => set("tidyTags", next)}
+        />
+        {value("tidyTags") ? (
+          <Field
+            label="What the helper model proposes beyond that"
+            hint="The model also looks for tags that mean one subject in other words. Applied at once, they are folded in the same tidy, and Undo puts the whole of it back. Seen first, nothing of the model's is applied: what it proposed waits under Tidy tags."
+          >
+            <select className="select select-sm w-full rounded-xl sm:w-1/2" disabled={!editable} value={value("tidyTagsProposals") ?? "apply"} onChange={(event) => set("tidyTagsProposals", event.target.value === "review" ? "review" : "apply")}>
+              <option value="apply">Apply it at once</option>
+              <option value="review">Let me see it first</option>
+            </select>
+          </Field>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 /** Where semantic search stands, and a way to catch it up — beside the switch it is about. */
 function SemanticStatus({ editable }: { editable: boolean }) {
   const queryClient = useQueryClient();
@@ -93,7 +184,72 @@ function SemanticStatus({ editable }: { editable: boolean }) {
   );
 }
 
-export function SettingsTab({ editable, admin }: { editable: boolean; admin: boolean }) {
+/** The Semantic search card: the switch, the model that embeds, and how far the vectors have got. */
+function SemanticSearch({
+  semantic,
+  setSemantic,
+  embedders,
+  editable,
+  admin,
+}: {
+  semantic: <K extends keyof Semantic>(key: K) => Semantic[K];
+  setSemantic: <K extends keyof Semantic>(key: K, next: Semantic[K]) => void;
+  /** The providers that can embed; with none, the provider is typed. */
+  embedders: string[];
+  editable: boolean;
+  admin: boolean;
+}) {
+  return (
+    <div id={SETTINGS_SECTIONS.semantic} className="scroll-mt-28">
+    <Card title="Semantic search" actions={<AskAgentButton {...SEMANTIC_SEARCH_ASK} variant="soft" whole />}>
+      <div className="space-y-3">
+        <ToggleRow
+          label="Search by meaning"
+          hint="Optional. Finds memories by meaning, not just matching words. Needs an embedding model. It turns on once the model responds."
+          disabled={!editable}
+          checked={semantic("enabled")}
+          onChange={(next) => setSemantic("enabled", next)}
+        />
+        {semantic("enabled") ? (
+          <div className="ml-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Provider (one that embeds)" hint="OpenAI-compatible providers only. A provider that only chats may not offer this; the model is checked before it is switched on.">
+              {embedders.length > 0 ? (
+                <select className="select select-sm w-full rounded-xl" disabled={!editable} value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)}>
+                  <option value="">Choose a provider</option>
+                  {embedders.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input className="input input-sm w-full rounded-xl" disabled={!editable} placeholder="e.g. ollama" value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)} />
+              )}
+            </Field>
+            <Field label="Embedding model" hint="A model made for embeddings, not a chat model. Checked before it is switched on.">
+              <ModelField provider={semantic("provider")} kind="embedding" admin={admin} disabled={!editable} placeholder="e.g. bge-m3 or text-embedding-3-small" value={semantic("model")} onChange={(next) => setSemantic("model", next)} />
+            </Field>
+            <Field label="Dimensions" hint="Vector size, for models that can shorten theirs. Others keep their own.">
+              <input type="number" min={32} max={4096} className="input input-sm w-28 rounded-xl" disabled={!editable} value={semantic("dimensions")} onChange={(event) => setSemantic("dimensions", Number(event.target.value))} />
+            </Field>
+            <div className="sm:col-span-2">
+              <EmbeddingHelp hasEmbedder={embedders.length > 0} />
+            </div>
+          </div>
+        ) : null}
+        <SemanticStatus editable={editable} />
+      </div>
+    </Card>
+    </div>
+  );
+}
+
+/**
+ * `section`: the card a link led to, shown from its top once the tab is drawn. The page's own scroll goes to the top
+ * of a tab it opens, before this, so the card is where the page ends up. Under the row of tabs that stays at the top
+ * of the window, not behind it (`scroll-mt`).
+ */
+export function SettingsTab({ editable, admin, section }: { editable: boolean; admin: boolean; section?: string }) {
   const queryClient = useQueryClient();
   const saved = useSaved();
   const settings = useQuery({ queryKey: ["memory-settings"], queryFn: api.memorySettings });
@@ -118,6 +274,11 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
   });
 
   const current = settings.data;
+  // Once its cards are there: before the settings have come, the tab is empty and there is nothing to stand at.
+  const drawn = Boolean(current);
+  useEffect(() => {
+    if (drawn && section) document.getElementById(section)?.scrollIntoView({ block: "start" });
+  }, [drawn, section]);
   if (!current) return settings.error ? <ErrorNote error={settings.error} /> : null;
   const value = <K extends keyof Editable>(key: K): Editable[K] => (key in draft ? (draft[key] as Editable[K]) : current[key]);
   const set = <K extends keyof Editable>(key: K, next: Editable[K]) =>
@@ -142,6 +303,7 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
 
   return (
     <div className="space-y-4">
+      <div id={SETTINGS_SECTIONS.pass} className="scroll-mt-28">
       <Card title="Nightly pass" description="Once a night, each finished conversation becomes a summary with tags. What it learns about people is set on the People tab.">
         <div className="space-y-5">
           <div className="space-y-3">
@@ -168,105 +330,16 @@ export function SettingsTab({ editable, admin }: { editable: boolean; admin: boo
         </div>
       </Card>
 
-      {/* Its own card: the model is the pass's and compaction's both (`summarizerRoute`), and its trouble is said here. */}
-      <Card title="Helper model" description="Runs the nightly pass, and summarizes conversations that get too long for an agent to carry whole.">
-        <div className="space-y-3">
-          <Field label="Model">
-            <select
-              className="select select-sm w-full rounded-xl sm:w-1/2"
-              disabled={!editable}
-              value={value("passProvider") ? "one" : "own"}
-              onChange={(event) => {
-                const own = event.target.value === "own";
-                set("passProvider", own ? "" : (profiles[0] ?? ""));
-                set("passModel", "");
-              }}
-            >
-              <option value="own">Each agent's own model</option>
-              <option value="one" disabled={profiles.length === 0}>
-                One model for every agent
-              </option>
-            </select>
-          </Field>
-          {value("passProvider") ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Provider">
-                <select className="select select-sm w-full rounded-xl" disabled={!editable} value={value("passProvider")} onChange={(event) => { set("passProvider", event.target.value); set("passModel", ""); }}>
-                  {profiles.map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Model" hint="A small, cheap model is enough.">
-                <ModelField provider={value("passProvider")} kind="chat" admin={admin} disabled={!editable} value={value("passModel")} onChange={(next) => set("passModel", next)} />
-              </Field>
-            </div>
-          ) : null}
-          {/* A tier (0.8.0) has no provider of its own: it is each agent's model of it, chosen on the Models page. */}
-          {!value("passProvider") && value("passModel") ? (
-            <p className="text-base-content/65 text-xs">
-              Runs on each agent's own <strong>{value("passModel")}</strong>-tier model, set under Model tiers on the Models page.
-            </p>
-          ) : null}
-          {current.summaryModel ? (
-            <div className="text-base-content/65 space-y-1 text-xs">
-              <p>
-                Long conversations are summarized with <b className="font-mono">{current.summaryModel}</b> instead, on each agent's own provider, set by whoever runs the server.
-              </p>
-              <Details>
-                <p>
-                  <code className="font-mono">[llm.context] summary_model</code> in config.toml.
-                </p>
-              </Details>
-            </div>
-          ) : null}
-          <HelperStatus />
-        </div>
-      </Card>
+      <HelperModel value={value} set={set} editable={editable} admin={admin} profiles={profiles} summaryModel={current.summaryModel} />
+
+      </div>
+
+      {/* A daemon from before the weekly tidy answers without the setting: there is nothing to switch. */}
+      {current.tidyTags !== undefined ? <TagsTidy value={value} set={set} editable={editable} /> : null}
 
       <WhatAgentsSee value={value} set={set} editable={editable} />
 
-      <Card title="Semantic search" actions={<AskAgentButton {...SEMANTIC_SEARCH_ASK} variant="soft" whole />}>
-        <div className="space-y-3">
-          <ToggleRow
-            label="Search by meaning"
-            hint="Optional. Finds memories by meaning, not just matching words. Needs an embedding model. It turns on once the model responds."
-            disabled={!editable}
-            checked={semantic("enabled")}
-            onChange={(next) => setSemantic("enabled", next)}
-          />
-          {semantic("enabled") ? (
-            <div className="ml-12 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field label="Provider (one that embeds)" hint="OpenAI-compatible providers only. A provider that only chats may not offer this; the model is checked before it is switched on.">
-                {embedders.length > 0 ? (
-                  <select className="select select-sm w-full rounded-xl" disabled={!editable} value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)}>
-                    <option value="">Choose a provider</option>
-                    {embedders.map((name) => (
-                      <option key={name} value={name}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input className="input input-sm w-full rounded-xl" disabled={!editable} placeholder="e.g. ollama" value={semantic("provider")} onChange={(event) => setSemantic("provider", event.target.value)} />
-                )}
-              </Field>
-              <Field label="Embedding model" hint="A model made for embeddings, not a chat model. Checked before it is switched on.">
-                <ModelField provider={semantic("provider")} kind="embedding" admin={admin} disabled={!editable} placeholder="e.g. bge-m3 or text-embedding-3-small" value={semantic("model")} onChange={(next) => setSemantic("model", next)} />
-              </Field>
-              <Field label="Dimensions" hint="Vector size, for models that can shorten theirs. Others keep their own.">
-                <input type="number" min={32} max={4096} className="input input-sm w-28 rounded-xl" disabled={!editable} value={semantic("dimensions")} onChange={(event) => setSemantic("dimensions", Number(event.target.value))} />
-              </Field>
-              <div className="sm:col-span-2">
-                <EmbeddingHelp hasEmbedder={embedders.length > 0} />
-              </div>
-            </div>
-          ) : null}
-          <SemanticStatus editable={editable} />
-        </div>
-      </Card>
+      <SemanticSearch semantic={semantic} setSemantic={setSemantic} embedders={embedders} editable={editable} admin={admin} />
 
       {editable ? (
         <div className="flex items-center gap-2">

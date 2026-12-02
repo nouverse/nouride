@@ -15,6 +15,7 @@
  * so a person named mid-conversation is known from the next turn.
  */
 
+import type { TagTidyKept } from "@/commons/daemon-state.ts";
 import { dirname, join } from "@nouride/runtime";
 import { createLogger, type ChatType, type MemorySection, type MemorySemanticSection, type Person } from "@nouride/shared";
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
@@ -31,7 +32,7 @@ import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import type { PassDeps } from "./pass.ts";
 import { pruneTagStubs } from "./graph.ts";
-import { withKnowledge, type GraphFilter, type MemoryGraph } from "./graph-view.ts";
+import { graphShown, withCollections, type GraphAsked, type GraphFilter, type MemoryFacets, type MemoryGraph } from "./graph-view.ts";
 import { createTagTools } from "./memory-tags.ts";
 import { archiveSize } from "./maintain.ts";
 import { identityOf, personOf } from "./people.ts";
@@ -40,9 +41,9 @@ export type { FactReach } from "./own-fact.ts";
 import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall, withoutPublic } from "./public.ts";
 import { recallFor, type Recall } from "./recall.ts";
 import { cutActive, cutChat, runPass, type ActivitySource, type PassReport, type RunDeps } from "./run.ts";
-import { asWaiting, LIVE_ID, liveEpisodes, liveHits } from "./live.ts";
+import { asWaiting, LIVE_ID, LIVE_NAMED, liveEpisodes, liveHits } from "./live.ts";
 import { saveConversation, type SaveRequest } from "./saved.ts";
-import { LIMIT_DEFAULT as SEARCH_LIMIT, searchMemory, type SearchHit } from "./search.ts";
+import { LIMIT_DEFAULT as SEARCH_LIMIT, LIMIT_MAX as SEARCH_MOST, searchMemory, type SearchHit } from "./search.ts";
 import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type CatchUpReport, type Embedder, type Semantic } from "./semantic.ts";
 import { vaultAt } from "./vault.ts";
 import { idsOf } from "@/modules/people/match.ts";
@@ -68,6 +69,7 @@ export type { AnalyzeField, AnalyzeRequest } from "./analyze.ts";
 export type { Period } from "./memory-analytics.store.ts";
 export type { EpisodeStatus } from "./episode.ts";
 export type { TidyChange } from "./tidy.ts";
+export { WEEKLY_ACTOR } from "./tidy-weekly.ts";
 export type { PassBacklog } from "./backlog.ts";
 export type { Collection, CollectionSettings, KnowledgeReaders } from "./knowledge/collections.ts";
 export { TITLE_MAX } from "./knowledge/collections.ts";
@@ -120,6 +122,8 @@ export interface MemoryDeps {
   now?: () => number;
   /** The knowledge base (0.8.20): its folder, its index, and who the admins are, by person key. */
   knowledge?: KnowledgeDeps;
+  /** What the weekly tidy of tags keeps between its runs (`tidy-weekly.ts`): a row of the daemon's state. */
+  tagTidy?: { load(): TagTidyKept; save(kept: TagTidyKept): void };
 }
 
 export function createMemory(deps: MemoryDeps) {
@@ -227,7 +231,7 @@ export function createMemory(deps: MemoryDeps) {
       if (job?.done === done) job = null;
     }
   }
-  const tags = createTagTools({ vault, index, analytics, now, busy: () => job?.what ?? null, exclusive });
+  const tags = createTagTools({ vault, index, analytics, now, busy: () => job?.what ?? null, exclusive, ...(deps.tagTidy ? { kept: deps.tagTidy } : {}), record: (changes) => state.recordChanges(changes) });
 
   /** `room`, awaited before each batch — `catchUp`. A catch-up already running is joined as it is. */
   async function embedCatchUp(room?: () => Promise<unknown>): Promise<CatchUpReport | null> {
@@ -266,7 +270,7 @@ export function createMemory(deps: MemoryDeps) {
       if (isPublic(speaker)) return publicRecall(knowledge.usable(who(speaker)).map((collection) => ({ name: collection.settings.name, description: collection.settings.description })));
       const semantic = semanticNow();
       // What other chats it may see said since they were last cut (`live.ts`), under recall's own switches.
-      const elsewhere = () => live(speaker).map((episode) => asWaiting(episode, speaker.agentId, timeZone()));
+      const elsewhere = () => live(speaker).slice(0, LIVE_NAMED).map((episode) => asWaiting(episode, speaker.agentId, timeZone()));
       const recall = recallFor({ index, people: config.people, audience: situate(speaker).audience, agentId: speaker.agentId, recent: config.memory.promptRecent, recall: config.memory.recall, privateInGroups: config.memory.privateInGroups, timeZone: timeZone(), now: now(), elsewhere, ...(semantic ? { vectors: rankingVectors(semantic) } : {}) });
       // The collections it may search here, by name: never their documents. Those that went with the one speaking are
       // said with what else is theirs, apart from what the group's prompt caches.
@@ -289,7 +293,10 @@ export function createMemory(deps: MemoryDeps) {
       // An open agent's search is of the collections alone, whatever else the index would have matched.
       if (kind === "knowledge" || isPublic(speaker)) return hits.filter((hit) => hit.kind === "section");
       // Ahead of the index's: what other chats said since their last cut, which the index does not hold yet.
-      return [...liveHits(live(speaker), asked), ...hits].slice(0, Math.max(hits.length, asked.limit ?? SEARCH_LIMIT));
+      const elsewhere = liveHits(live(speaker), asked, timeZone());
+      // Asked with no words it is a list, and a list is not cut at ten: every one, up to the most a search gives.
+      if (!asked.query.trim()) return [...elsewhere, ...hits].slice(0, Math.min(SEARCH_MOST, Math.max(1, Math.floor(asked.limit ?? SEARCH_MOST))));
+      return [...elsewhere, ...hits].slice(0, Math.max(hits.length, asked.limit ?? SEARCH_LIMIT));
     },
 
     /** A knowledge section, or (`#all`) its whole document, if this agent may search its collection here. */
@@ -474,14 +481,11 @@ export function createMemory(deps: MemoryDeps) {
     // ─── the operator ───
 
     ...management,
-    /** The dashboard's graph (`graph-view.ts`), with the knowledge base's layer over it when it is asked for (0.8.20). */
-    graph(filter: GraphFilter, limit: number, options: { knowledge?: boolean } = {}): MemoryGraph {
-      const graph = management.graph(filter, limit);
-      const layer = options.knowledge ? knowledge.surface.layer(limit, config.people) : null;
-      if (!layer) return graph;
-      const shown = graph.nodes.filter((node) => node.kind === "episode").map((node) => node.id.slice("e:".length));
-      return withKnowledge(graph, layer, deps.index.documentsOpened(shown));
-    },
+    /** The dashboard's graph as it is asked for (`graphShown`): the conversations, the documents alone, or both. */
+    graph: (filter: GraphFilter, limit: number, asked: GraphAsked = {}): MemoryGraph =>
+      graphShown({ conversations: management.graph, layer: (only) => knowledge.surface.layer(limit, config.people, only), opening: (document) => deps.index.episodesOpening(document), opened: (ids) => deps.index.documentsOpened(ids) }, filter, limit, asked),
+    /** What the graph can be filtered by: the conversations' agents, people and tags, and the collections kept. */
+    graphFacets: (): MemoryFacets => withCollections(management.graphFacets(), deps.knowledge ? knowledge.surface.collections() : null),
     // The word index is cleared whole and rebuilt from the vault; the documents are not in it, so their words go back after.
     reindex: () =>
       exclusive("a reindex", async () => {

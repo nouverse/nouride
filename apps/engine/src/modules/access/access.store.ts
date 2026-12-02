@@ -272,8 +272,13 @@ export class AccessStore {
     );
   }
 
-  /** Approve by code. Returns the record so the caller can tell them in the chat they used. */
-  approveByCode(code: string, by: string): SenderRecord | null {
+  /**
+   * The request a code stands for, while it waits and the code still works: null once it was answered, or expired.
+   *
+   * Expiry is checked when a code is answered, not only at issue: a code that sat in a chat for a day should
+   * not still work, and the operator gets told it expired rather than silently granting access.
+   */
+  pendingByCode(code: string): SenderRecord | null {
     const normalized = code.trim().toUpperCase();
     const row = this.options.db
       .prepare<Row>(
@@ -281,13 +286,14 @@ export class AccessStore {
          WHERE status = 'pending' AND code IS NOT NULL AND UPPER(code) = ? LIMIT 1`,
       )
       .get(normalized);
-    if (!row) return null;
+    if (!row || (row.expires_at !== null && row.expires_at < this.now)) return null;
+    return this.get(row.gateway_id, row.sender_id);
+  }
 
-    // Expiry is checked at approval, not only at issue: a code that sat in a chat for a day should
-    // not still work, and the operator gets told it expired rather than silently granting access.
-    if (row.expires_at !== null && row.expires_at < this.now) return null;
-
-    return this.resolve(row.gateway_id, row.sender_id, "approved", by);
+  /** Approve by code. Returns the record so the caller can tell them in the chat they used. */
+  approveByCode(code: string, by: string): SenderRecord | null {
+    const waiting = this.pendingByCode(code);
+    return waiting ? this.resolve(waiting.gatewayId, waiting.senderId, "approved", by) : null;
   }
 
   /**

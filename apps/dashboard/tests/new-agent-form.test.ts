@@ -10,6 +10,7 @@
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { Window } from "happy-dom";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 // With what the Office at the top of the Agents page asks of a browser: its clock for the cats' frames, and its
 // measure of the column it is drawn in.
@@ -17,9 +18,11 @@ const GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement
 let dom: Window;
 let realFetch: typeof fetch;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
   realFetch = globalThis.fetch;
 });
 

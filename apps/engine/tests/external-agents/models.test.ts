@@ -201,7 +201,11 @@ describe("the CLIs' service, when a CLI's new version passes its check", () => {
     const gemini = [{ value: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", current: "gemini-4-hydrogen" }];
     const models = state({ nourider: gemini, nix: gemini });
     const efforts = state({ nourider: [{ value: "high", current: "high" }], nix: [{ value: "high", current: "high" }] });
-    const service = new ExternalAgents({ rows: () => [], workspaceDir: () => "/tmp", secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, models, efforts });
+    // What was last found of each one's sign-in, kept as a restart keeps it.
+    const found = { signedIn: true, reason: null, at: Date.now() };
+    let signIns: Record<string, typeof found> = { "nourider|default": found, "nourider|work": found, "nix|default": found };
+    const signInChecks = { load: () => signIns, save: (next: typeof signIns) => void (signIns = next) };
+    const service = new ExternalAgents({ rows: () => [], workspaceDir: () => "/tmp", secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, models, efforts, signInChecks });
     expect(service.models.runsOn("nourider")).toBe("gemini-4-hydrogen");
     service.letGoOffered("nourider");
     expect([service.models.of("nourider"), service.efforts.of("nourider"), service.models.runsOn("nourider")]).toEqual([[], [], null]);
@@ -210,11 +214,7 @@ describe("the CLIs' service, when a CLI's new version passes its check", () => {
     expect([Object.keys(models.read()), Object.keys(efforts.read())]).toEqual([["nix"], ["nix"]]);
     // And what was last found of its sign-in, which was the CLI before's on a profile of the same name: kept, the new
     // CLI was not asked for minutes, and its list stayed empty.
-    const checks = (service as unknown as { checks: Map<string, unknown> }).checks;
-    checks.set("nourider|default", {});
-    checks.set("nourider|work", {});
-    checks.set("nix|default", {});
-    service.letGoOffered("nourider");
-    expect([...checks.keys()]).toEqual(["nix|default"]);
+    // Forgotten where it is kept too, and the other agent's left.
+    expect(Object.keys(signIns)).toEqual(["nix|default"]);
   });
 });

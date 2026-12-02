@@ -37,8 +37,8 @@ function setup() {
   writeFileSync(join(folder, ".claude", "skills", "mine", "SKILL.md"), "The person's own.\n");
   const runs: string[][] = [];
   const run: typeof runCommand = (cmd, opts) => (runs.push(cmd), runCommand(cmd, { ...opts, agent: undefined }));
-  // Its Nouride tools: `send_file` is one a CLI is lent; `nouride` one it is not.
-  const agent = (skills: ReturnType<typeof skill>[]) => ({ config: { id: "coder", tools: { enabled: ["send_file", "nouride"] } }, skills }) as unknown as LoadedAgent;
+  // Its Nouride tools, both lent to a CLI where its pack holds them: `send_file`, and `nouride` unless a test leaves it out.
+  const agent = (skills: ReturnType<typeof skill>[], enabled = ["send_file", "nouride"]) => ({ config: { id: "coder", tools: { enabled } }, skills }) as unknown as LoadedAgent;
   return { folder, skill, run, runs, agent };
 }
 
@@ -73,23 +73,24 @@ describe("an external agent's skills in its CLI", () => {
   });
 
   test("not a skill that needs a tool the CLI neither has nor is lent (0.8.1, the live box)", async () => {
-    // Nix was given the nouride skill, which sends it to the `nouride` tool — not one a CLI has, nor is lent.
+    // Nix was given the nouride skill, which sends it to the `nouride` tool — not one a CLI has, nor one its pack held.
     const { folder, skill, run, agent } = setup();
     const cli = { ...skill("nouride"), needsTools: ["exec", "nouride"] };
     const deploy = { ...skill("deploy"), needsTools: ["exec", "read", "send_file"] };
-    await syncSkills(agent([cli, deploy]), ROW, folder, run);
+    await syncSkills(agent([cli, deploy], ["send_file"]), ROW, folder, run);
     expect(existsSync(join(folder, ".claude/skills/nouride"))).toBe(false);
     expect(existsSync(join(folder, ".claude/skills/deploy/SKILL.md"))).toBe(true);
   });
 
-  test("the orchestrator, which is lent `nouride`, is given the skill that needs it; a tool nobody on a CLI is lent still leaves a skill out", async () => {
+  test("an agent whose pack holds `nouride` is given the skill that needs it, the orchestrator or not; a tool nobody on a CLI is lent still leaves a skill out", async () => {
+    // The tool switched on for an agent that is not the orchestrator did nothing: its CLI was not given the skill.
     const { folder, skill, run, agent } = setup();
     const cli = { ...skill("nouride"), needsTools: ["exec", "nouride"] };
     const updater = { ...skill("updater"), needsTools: ["update"] };
-    await syncSkills(agent([cli, updater]), ROW, folder, run, [], true);
+    await syncSkills(agent([cli, updater]), ROW, folder, run);
     expect([existsSync(join(folder, ".claude/skills/nouride/SKILL.md")), existsSync(join(folder, ".claude/skills/updater"))]).toEqual([true, false]);
-    expect([neverForCli("nouride"), neverForCli("nouride", true), neverForCli("update", true), neverForCli("exec")]).toEqual([true, false, true, false]);
-    expect([toolsOfCli(["nouride", "send_file"]).includes("nouride"), toolsOfCli(["nouride", "send_file"], true).includes("nouride"), toolsOfCli(["send_file"], true).includes("nouride")]).toEqual([false, true, false]);
+    expect([neverForCli("nouride"), neverForCli("update"), neverForCli("session_status"), neverForCli("exec")]).toEqual([false, true, true, false]);
+    expect([toolsOfCli(["nouride", "send_file"]).includes("nouride"), toolsOfCli(["send_file"]).includes("nouride"), toolsOfCli(["update"]).includes("update")]).toEqual([true, false, false]);
   });
 
   test("a link in a skill is copied as a link, not read as a file — and the skill not left out (0.8.1, the live box)", async () => {

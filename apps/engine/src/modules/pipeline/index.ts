@@ -366,6 +366,14 @@ export class Pipeline {
   }
 
   /**
+   * Whether a command typed by this person would be taken (`Admission.takesCommandsFrom`): what a press on a button is
+   * asked where the command it stands for is asked nothing more than the door.
+   */
+  takesCommandsFrom(who: { gatewayId: string; chatId: string; senderId: string }): boolean {
+    return this.admission.takesCommandsFrom({ gatewayId: who.gatewayId, chatId: who.chatId, senderId: who.senderId });
+  }
+
+  /**
    * The connection id an agent should speak through, given where a message arrived.
    *
    * Public because an agent's identity has to hold on *everything* it says — the answer, the live

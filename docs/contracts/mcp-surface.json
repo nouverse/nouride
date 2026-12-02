@@ -10,7 +10,7 @@
           "properties": {
             "query": {
               "type": "string",
-              "description": "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back."
+              "description": "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back. Empty lists the last day's talk in other chats, then the newest conversations."
             },
             "since": {
               "type": "string",
@@ -314,7 +314,7 @@
           "properties": {
             "query": {
               "type": "string",
-              "description": "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back."
+              "description": "English keywords for what to find, e.g. `laptop` or `summer trip`, not a sentence. Try other words if nothing comes back. Empty lists the last day's talk in other chats, then the newest conversations."
             },
             "since": {
               "type": "string",

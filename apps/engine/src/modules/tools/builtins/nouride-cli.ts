@@ -65,8 +65,8 @@ export interface NourideCliOptions {
    */
   changesSharedTools?: (agentId: string) => boolean;
   /**
-   * The coding CLI an agent answers through, where it does: an orchestrator on one is lent this tool, and what would
-   * stop that CLI under the turn that asked is held to the turn's end. Absent: no agent is on one.
+   * The coding CLI an agent answers through, where it does: an agent on one is lent this tool where its toolset holds
+   * it, and what would stop that CLI under the turn that asked is held to the turn's end. Absent: no agent is on one.
    */
   ownCli?: (agentId: string) => string | undefined;
 }

@@ -83,9 +83,12 @@ describe("coding-CLI accounts", () => {
   test("a shared account signs in once: its token kept, never shown, and every agent on it can answer", async () => {
     const { service, secrets, agent, audits } = setup();
     const agents = [agent("nix", "fake", "team"), agent("nox", "fake", "team")];
+    // Each agent's CLI asked and answered first: the list says what was last found, and waits for no CLI itself.
+    for (const one of agents) await service.profiles(one);
     const before = (await service.accountList(agents)).find((cli) => cli.id === "fake")!;
     expect(before.shared).toBe(true);
-    expect(before.accounts).toEqual([{ name: "team", signedIn: false, agents: [{ id: "nix", name: "Nix", signedIn: false }, { id: "nox", name: "Nox", signedIn: false }] }]);
+    const found = (signedIn: boolean) => [{ id: "nix", name: "Nix", signedIn, checkedAt: expect.any(Number) }, { id: "nox", name: "Nox", signedIn, checkedAt: expect.any(Number) }];
+    expect(before.accounts).toEqual([{ name: "team", signedIn: false, agents: found(false) }]);
 
     service.startAccountLogin("fake", "team", "ada");
     await eventually(() => (service.login("@fake/team")?.output ?? "").includes("paste the code"), 10_000, "the sign-in to ask for its code");
@@ -112,8 +115,13 @@ describe("coding-CLI accounts", () => {
     expect(audits).toEqual([{ action: "cli_account_signed_in", actor: "ada", details: { cli: "fake", account: "team" } }]);
     for (const part of ["fk-tok", "AAAABBBB", "CCCCDDDD", "EEEEFFFF"]) expect(JSON.stringify(audits)).not.toContain(part);
 
-    const after = (await service.accountList(agents, true)).find((cli) => cli.id === "fake")!;
-    expect(after.accounts).toEqual([{ name: "team", signedIn: true, agents: [{ id: "nix", name: "Nix", signedIn: true }, { id: "nox", name: "Nox", signedIn: true }] }]);
+    // What was found of the account before its sign-in is forgotten with it: until its CLIs are asked again, the
+    // list has no answer for its agents, and says they are being asked. Not "not signed in", which was true before.
+    const during = (await service.accountList(agents)).find((cli) => cli.id === "fake")!;
+    expect(during.accounts).toEqual([{ name: "team", signedIn: true, agents: [{ id: "nix", name: "Nix", signedIn: null, checking: true }, { id: "nox", name: "Nox", signedIn: null, checking: true }] }]);
+    for (const one of agents) await service.profiles(one);
+    const after = (await service.accountList(agents)).find((cli) => cli.id === "fake")!;
+    expect(after.accounts).toEqual([{ name: "team", signedIn: true, agents: found(true) }]);
   });
 
   test("a sign-in drawn in raw mode gets its answer as Enter: the code is taken, and the token kept, never shown (0.8.8)", async () => {
@@ -272,10 +280,13 @@ describe("coding-CLI accounts", () => {
     const nix = { config: { id: "nix", displayName: "Nix", external: { cli: "fake", profile: "rina", accounts: ["rina", "work"] } } } as unknown as LoadedAgent;
     const nox = { config: { id: "nox", displayName: "Nox", external: { cli: "fake", profile: "rina" } } } as unknown as LoadedAgent;
     const turn = { says: (_cli: string, account: string) => (account === "rina" ? ["At its limit for `fable`: for about 5 days more."] : []), accountOf: (agentId: string) => (agentId === "nix" ? "work" : "rina") };
-    const [view] = await accounts.list([row], [], [nix, nox], async () => [{ name: "rina", inUse: true, signedIn: true, reason: null }], turn);
+    // What is known of each agent's sign-in now: one found a while ago and asked again, one never asked.
+    const known = (agent: LoadedAgent) => (agent.config.id === "nix" ? { signedIn: true, reason: null, checkedAt: 5_000, checking: true as const } : { signedIn: null, reason: null, checking: true as const });
+    const [view] = accounts.list([row], [], [nix, nox], known, turn);
     expect(view!.accounts).toEqual([
-      // Where its agents start; one of them moved off it, said beside it. Its limit in words.
-      { name: "rina", signedIn: true, agents: [{ id: "nix", name: "Nix", signedIn: true, on: "work" }, { id: "nox", name: "Nox", signedIn: true }], limits: ["At its limit for `fable`: for about 5 days more."] },
+      // Where its agents start; one of them moved off it, said beside it. Its limit in words. Each as last found, with
+      // when and whether it is asked again: the one never asked has no answer and no time.
+      { name: "rina", signedIn: true, agents: [{ id: "nix", name: "Nix", signedIn: true, checkedAt: 5_000, checking: true, on: "work" }, { id: "nox", name: "Nox", signedIn: null, checking: true }], limits: ["At its limit for `fable`: for about 5 days more."] },
       // Added by hand, used by none.
       { name: "spare", signedIn: true, agents: [] },
       // Named only in an agent's list: an account of the CLI all the same, here not signed in.
@@ -283,11 +294,12 @@ describe("coding-CLI accounts", () => {
     ]);
     // Its maker's terms are said where its row names the page, and not where it names none.
     expect(view!.terms).toBeUndefined();
-    const [termed] = await accounts.list([{ ...row, terms: "https://maker.example/terms" }], [], [nox], async () => []);
+    const found = () => ({ signedIn: true, reason: null, checkedAt: 7_000 });
+    const [termed] = accounts.list([{ ...row, terms: "https://maker.example/terms" }], [], [nox], found);
     expect(termed!.terms).toBe("https://maker.example/terms");
     // With nothing that says: as it was listed before.
-    const [plain] = await accounts.list([row], [], [nox], async () => [{ name: "rina", inUse: true, signedIn: true, reason: null }]);
-    expect(plain!.accounts).toEqual([{ name: "rina", signedIn: true, agents: [{ id: "nox", name: "Nox", signedIn: true }] }, { name: "spare", signedIn: true, agents: [] }]);
+    const [plain] = accounts.list([row], [], [nox], found);
+    expect(plain!.accounts).toEqual([{ name: "rina", signedIn: true, agents: [{ id: "nox", name: "Nox", signedIn: true, checkedAt: 7_000 }] }, { name: "spare", signedIn: true, agents: [] }]);
   });
 
   test("an account added on the Models page is one each agent of its CLI may pick", async () => {

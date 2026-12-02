@@ -7,8 +7,9 @@
  * 3. **Meaning**, when `[memory.semantic]` is on: cosine over the same visible items, by id — the ids this audience may
  *    see are asked of SQLite, their vectors are held in memory (`memory-vectors.store.ts`), and nothing is read whole
  *    until the end.
- * 4. The two orderings fused (RRF), then scored: relevance 0.5, importance 0.3, recency 0.2 — over the episodes either
- *    ranking put near its top, the only ones read whole.
+ * 4. The two orderings fused (RRF), each hit by its place and by how strong it is beside its ordering's best
+ *    (`strengthsOf`), then scored: relevance 0.5, importance 0.3, recency 0.2 — over the episodes either ranking put
+ *    near its top, the only ones read whole.
  * 5. Two hops over `related`, either way round — what a hit continues and what continued it — at 0.7
  *    of the score per hop, at most five per hit, nearest first.
  * 6. The pieces of one conversation as one hit (`collapsePieces`), so a long one split into parts does
@@ -24,18 +25,20 @@ import { localTime } from "@/commons/clock.ts";
 import { isOver } from "./fact-dates.ts";
 import type { EpisodeFilter } from "./episode-filter.ts";
 import type { IndexedEpisode, IndexedFact, MemoryIndexPort } from "./memory-index.store.ts";
-import { EMBEDDED_STATUSES, fuse, meanVector, meaningOf, rankAgainst, type Meaning, type Semantic } from "./semantic.ts";
+import { EMBEDDED_STATUSES, fuse, meanVector, meaningOf, rankAgainst, strengthsOf, type Meaning, type Semantic } from "./semantic.ts";
 import { ftsQuery, queryTerms } from "./terms.ts";
 import { SHARED } from "./vault.ts";
 import type { IndexedSection, KnowledgePort } from "./knowledge/knowledge.store.ts";
 
 export const LIMIT_DEFAULT = 10;
-const LIMIT_MAX = 30;
+export const LIMIT_MAX = 30;
 /**
- * Visible episodes considered by meaning, newest first — every one a household has, in practice. Ids only: what each
- * costs is a lookup and a cosine, so the bound is the arithmetic on the event loop, not a read.
+ * Visible episodes considered by meaning, newest first: every one an install has, up to what the bench measures
+ * (`search-bench.test.ts`, 50,000). Ids only: what each costs is a lookup and a cosine, so the bound is the arithmetic
+ * on the event loop, not a read. At five thousand a box that files a few hundred conversations a month reached the
+ * bound within a year, and an older conversation was then found by its words alone.
  */
-const SEMANTIC_CANDIDATES = 5_000;
+const SEMANTIC_CANDIDATES = 50_000;
 const WEIGHTS = { relevance: 0.5, importance: 0.3, recency: 0.2 };
 /** Recency halves about every six weeks. */
 const RECENCY_DAYS = 60;
@@ -90,6 +93,8 @@ export type SearchHit =
       via?: string;
       /** The other pieces of the same conversation that were found too, oldest first — one hit stands for them all. */
       parts?: string[];
+      /** Not filed yet (`live.ts`), read from another chat's turn log: when it began, on the install's clock, and its group. */
+      unfiled?: { time: string; group?: string };
     }
   /** `own`: found as the speaker's own in a group, which the group does not read: for that turn only. */
   | { kind: "fact"; fact: IndexedFact; score: number; own?: true }
@@ -158,9 +163,13 @@ export async function searchMemory(deps: SearchDeps, request: SearchRequest): Pr
 
   // Ranked inside SQLite, already scoped: episodes this audience may see, the facts it may read, the sections of the
   // collections it may search.
-  const byWords = deps.index.rank(match, filter, [...factsById.keys()], KEYWORD_CANDIDATES, collections);
+  const worded = deps.index.rank(match, filter, [...factsById.keys()], KEYWORD_CANDIDATES, collections);
+  const byWords = worded.map((hit) => hit.item);
+  // How well each matched beside the best: a hit with half of the words asked is not worth what one with all of them is.
+  const wordStrengths = strengthsOf(worded);
 
   let byMeaning: string[] = [];
+  let meaningStrengths: Map<string, number> | undefined;
   if (deps.semantic) {
     // The episodes this audience may see that can have a vector — by id, scoped in the same SQL as the words.
     const candidates = deps.index.episodeIds({ ...filter, statuses: EMBEDDED_STATUSES }, SEMANTIC_CANDIDATES);
@@ -171,7 +180,15 @@ export async function searchMemory(deps: SearchDeps, request: SearchRequest): Pr
       // Every section of those collections: a document does not age, so none is left out for being old.
       let sections = collections.length && deps.knowledge ? deps.knowledge.itemsOf(collections) : [];
       if (sections.length > SECTIONS_SCORED_WHOLE && deps.knowledge) sections = nearestDocumentsSections(meaning, sections, deps.knowledge.revision());
-      byMeaning = rankAgainst(meaning, [...visible, ...factsById.keys(), ...sections], limit * 3).map((hit) => hit.item);
+      // The nearest by meaning, each by how far it stands above what this model scores a thing with nothing in common
+      // with the question: the mean over all that was scored, where more was scored than is kept, so that most of it
+      // is such things. One at that mark or under it is not a hit: the nearest thirty were taken however far the
+      // farthest was, and the far ones came back as found. Where everything scored is kept, a handful on a new
+      // install, there is no such mark to read, and only what scores nothing at all is left out.
+      const seen = { sum: 0, count: 0 };
+      const nearest = rankAgainst(meaning, [...visible, ...factsById.keys(), ...sections], limit * 3, seen);
+      meaningStrengths = strengthsOf(nearest, seen.count > nearest.length ? seen.sum / seen.count : 0);
+      byMeaning = nearest.filter((hit) => (meaningStrengths!.get(hit.item) ?? 0) > 0).map((hit) => hit.item);
     }
   }
 
@@ -183,7 +200,9 @@ export async function searchMemory(deps: SearchDeps, request: SearchRequest): Pr
   const scopeById = new Map(scopes.map((scope) => [scope.id, scope]));
 
   // With one ranking there is nothing to protect from: the bonus would only rescale it.
-  const fused = byMeaning.length ? fuse([byWords, byMeaning], { exact: byWords }) : fuse([byWords]);
+  const fused = byMeaning.length
+    ? fuse([byWords, byMeaning], { exact: byWords, strengths: [wordStrengths, meaningStrengths], exactStrengths: wordStrengths })
+    : fuse([byWords], { strengths: [wordStrengths] });
   const top = Math.max(...fused.values(), 0) || 1;
   const now = deps.now();
   const hits = new Map<string, SearchHit>();

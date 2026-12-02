@@ -82,9 +82,13 @@ export interface CliProfile {
   name: string;
   /** The one the agent answers with. */
   inUse: boolean;
-  /** Null where the CLI did not get as far as saying. */
+  /** As last found. Null where the CLI did not get as far as saying, or was never asked yet (`checking`). */
   signedIn: boolean | null;
   reason: string | null;
+  /** When that was found; absent where the CLI was never asked. */
+  checkedAt?: number;
+  /** Being asked again now: what is shown is the answer before, until this one lands. */
+  checking?: true;
 }
 
 export type CliPreset = "folder" | "risky" | "all";
@@ -145,8 +149,11 @@ export interface CliAccountView {
   name: string;
   /** Whether it was signed in on the page, its token or its sign-in's files kept; null from a daemon before that was so. */
   signedIn: boolean | null;
-  /** `on`: the account the agent's CLI runs on now, where it moved off this one at a limit. */
-  agents: { id: string; name: string; signedIn: boolean | null; on?: string }[];
+  /**
+   * `signedIn`: as last found, null where its CLI was never asked or could not say; `checkedAt`, when; `checking`,
+   * asked again now. `on`: the account the agent's CLI runs on now, where it moved off this one at a limit.
+   */
+  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }

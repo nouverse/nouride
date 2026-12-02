@@ -1106,6 +1106,8 @@ People are named by their `[[people]] key`; the files live under `[memory] dir`,
 ```
 nouride memory                                   # the nightly pass and what waits for it, facts, semantic search
 nouride memory set pass_at 02:30                 # also pass, pass_per_night, pass_max_tokens, max_attempts, facts, propose_shared, archive
+nouride memory set tidy_tags off                 # the weekly tidy of tags, on unless turned off
+nouride memory set tidy_tags_proposals review    # what the model proposes for that tidy: seen first (review), or applied at once (apply)
 nouride memory set pass_model nougate/gemini-3.5-flash  # one model for every agent's pass, and its compaction summaries
 nouride memory set pass_model small              # each agent's own small-tier model, on its own provider (0.8.0)
 nouride memory set pass_model -                  # back to each agent's own

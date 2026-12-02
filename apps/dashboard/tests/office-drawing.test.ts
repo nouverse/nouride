@@ -15,6 +15,7 @@ import { layoutOffice, type Point } from "@/commons/office/lib/layout";
 import { route } from "@/commons/office/lib/route";
 import { paintRooms, SIGN, wallOf } from "@/commons/office/lib/rooms";
 import { OfficeScene } from "@/commons/office/lib/scene";
+import { borrowedGlobals } from "./borrowed-globals.ts";
 
 const LOOK: Look = { fur: "ginger", pattern: "plain", outfit: "none", outfitColor: "blue", hat: "none", accessory: "none", eyes: "round" };
 const count = (grid: (string | null)[][], color: string) => grid.flat().filter((cell) => cell === color).length;
@@ -222,9 +223,8 @@ describe("the sign", () => {
 describe("the other office", () => {
   test("has a door at the hall's end only when some agents are there", () => {
     // Its sign is a small canvas: a document of its own, not one another file left behind.
-    const globals = globalThis as unknown as { document?: unknown };
-    const had = globals.document;
-    globals.document = new Window().document;
+    const globals = borrowedGlobals();
+    globals.borrow({ document: new Window().document });
     const doorways = (away: number) => {
       const layout = layoutOffice([{ id: "nouva", status: "idle", lead: true }], new Map(), away);
       const rects: number[][] = [];
@@ -236,7 +236,7 @@ describe("the other office", () => {
       expect(doorways(38)).toBe(1);
       expect(doorways(0)).toBe(0);
     } finally {
-      globals.document = had;
+      globals.giveBack();
     }
   });
 });

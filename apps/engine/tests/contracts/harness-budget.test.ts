@@ -40,9 +40,12 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * and never a folder of its own, and a kept file comes back with `send_file`. Unsaid, an agent kept a person's photo
  * in its own folder and their standing request in the file every chat reads. 36,144 with one line under CHECK BEFORE
  * YOU ANSWER (~330) for an agent that can read the web: the manual's index on the site, and that it may be ahead of
- * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory.
+ * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory. 36,218
+ * with a clause under MEMORY (~74): `memory_search` reaches today's talk in other chats, not filed yet, and an empty
+ * query lists it. The prompt names the newest four of those conversations; on a box where eight to fifteen chats talk
+ * each day nothing reached the rest, and memory was searched 46 times in 3,054 turns.
  */
-const HARNESS = 36_200;
+const HARNESS = 36_230;
 /**
  * The eighteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs

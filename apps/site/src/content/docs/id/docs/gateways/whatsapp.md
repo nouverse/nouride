@@ -156,6 +156,10 @@ lebih baru yang membawa versi lain: [perbarui](/id/docs/deployment/updating/). I
 rilis sebelum 0.8.53, yang cuma bertanya ke repositori library dan mencoba versi yang sama terus:
 barisnya cuma bilang "Error: Connection Failure".
 
+Sejak 0.8.54, bridge yang dirilis dicoba ke WhatsApp sekali sehari, tanpa nomor dan tanpa login: satu koneksi
+miliknya sendiri, yang harus dijawab WhatsApp dengan QR untuk di-scan. Di hari itu berhenti, para maintainer tahu
+dari pengecekan itu, dan rilis yang membawa perbaikannya bisa menyusul.
+
 ## Error 463, kegagalan yang kelihatan seperti bug
 
 ```

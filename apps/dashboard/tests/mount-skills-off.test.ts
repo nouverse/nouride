@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CatalogSkill } from "@nouride/wire";
 import { skillIsLive } from "../src/modules/skills/pool.list.tsx";
-import { answer, overrides, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, overrides, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -87,6 +87,70 @@ describe("the Skills Workshop", () => {
     expect(badgeTitle).toContain("power button");
     expect(html).toContain("3 skills turned off");
     expect(html).toContain("One marked Off for every agent comes back with its power button; any other, by switching it on for an agent that can use it.");
+  });
+
+  test("a skill off for every agent comes back only after a yes, to a question that names whose own switch is on", async () => {
+    // One press of the power button in the Off list handed it back with nothing asked: every agent whose own switch
+    // was left on was given the skill again from the next message. Named are the agents the row ticks: Kuro's switch
+    // is on and it is never given a tool the skill needs, Nero's is on and it lacks one.
+    const back = skill("android-adb", [agent("nouva", true, { offered: false }), agent("nix", true, { offered: false }), agent("kuro", true, { notForCli: ["update"], offered: false }), agent("nero", true, { missingTools: ["exec"], offered: false })], true);
+    daemon([CARRIED, back, skill("deploy-k8s", [agent("nouva", false), agent("nix", false)], true)]);
+    const record = recordPosts({ "/skills/android-adb/global": { status: 200, body: { ok: true, skill: "android-adb", off: false } } });
+    const asked: string[] = [];
+    const sent: unknown[] = [];
+    try {
+      await renderPage("/skills", async (host) => {
+        await eventually(() => rows(host).length > 0, 3_000, "the list");
+        tab(host, "Off");
+        await eventually(() => rows(host).includes("android-adb"), 3_000, "the Off list");
+        const power = (name: string) => (host.querySelector(`button[aria-label="Switch on ${name} for every agent"]`) as HTMLElement).click();
+        const question = () => (host.querySelector("dialog[open] .modal-box")?.textContent ?? "").replace(/\s+/g, " ").trim();
+        power("android-adb");
+        await eventually(() => question().includes("android-adb"), 3_000, "the question");
+        asked.push(question());
+        sent.push([...record.posts]);
+        press(host, "Cancel");
+        await eventually(() => host.querySelector("dialog[open]") === null, 3_000, "the question gone");
+        sent.push([...record.posts]);
+        // One that no agent has its own switch on for: the question says nothing comes of it yet.
+        power("deploy-k8s");
+        await eventually(() => question().includes("deploy-k8s"), 3_000, "the second question");
+        asked.push(question());
+        press(host, "Cancel");
+        await eventually(() => host.querySelector("dialog[open]") === null, 3_000, "the second question gone");
+        power("android-adb");
+        await eventually(() => question().includes("android-adb"), 3_000, "the question again");
+        press(host, "Switch on");
+        await eventually(() => record.posts.length === 1, 3_000, "the switch sent");
+        sent.push([...record.posts]);
+      });
+    } finally {
+      record.restore();
+    }
+    expect(asked).toEqual([
+      "Switch android-adb back on?Each agent's own switch decides again, from the next message. It is on for Nouva and Nix.CancelSwitch on",
+      "Switch deploy-k8s back on?Each agent's own switch decides again. It is on for none of them, so no agent is given it until you switch it on for one.CancelSwitch on",
+    ]);
+    expect(sent).toEqual([[], [], [{ path: "/skills/android-adb/global", body: { off: false } }]]);
+  });
+
+  test("switching a skill off for every agent, or deleting it, counts the agents given it now, not every switch that is on", async () => {
+    // Three switches on, one agent given it: Kuro's CLI lacks a tool it needs, and Nero is turned off.
+    daemon([skill("pdf-tools", [agent("nouva", true), agent("kuro", true, { missingTools: ["send_file"], offered: false }), agent("nero", true, { offered: false }), agent("nix", false)])]);
+    const asked: string[] = [];
+    await renderPage("/skills", async (host) => {
+      await eventually(() => rows(host).length > 0, 3_000, "the list");
+      const question = () => (host.querySelector("dialog[open] .modal-box")?.textContent ?? "").replace(/\s+/g, " ").trim();
+      for (const [label, title] of [["Switch off pdf-tools for every agent", "Switch pdf-tools off"], ["Delete pdf-tools", "Delete pdf-tools?"]] as const) {
+        (host.querySelector(`button[aria-label="${label}"]`) as HTMLElement).click();
+        await eventually(() => question().includes(title), 3_000, `the question of ${label}`);
+        asked.push(question());
+        press(host, "Cancel");
+        await eventually(() => host.querySelector("dialog[open]") === null, 3_000, "the question gone");
+      }
+    });
+    expect(asked[0]).toContain("1 agent would stop being offered it from the next message.");
+    expect(asked[1]).toContain("1 of 4 agents are carrying it right now and will stop.");
   });
 
   test("the filter narrows the list that is showing, and not the other", async () => {

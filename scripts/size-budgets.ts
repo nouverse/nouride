@@ -27,8 +27,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a security classifier: what an agent may never do without a human, and the credential paths read word by word, asked of a path too (Files). It grows by a rule; a second way goes in its own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
-    lines: 491,
-    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (`memory.private_in_groups`, now), and splitting it would hide the list it is",
+    lines: 495,
+    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the weekly tidy's two, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
     lines: 462,
@@ -99,8 +99,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit and a written id, files as a set, buttons, presence, reconnect, a login's timeout with why",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 402,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room (by what each connection sees), the door, the claim, commands",
+    lines: 403,
+    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply with its buttons",
+  },
+  "apps/engine/src/modules/reflection/index.ts": {
+    lines: 403,
+    why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
     lines: 417,
@@ -111,8 +115,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: the edition this checkout can build, compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam",
   },
   "scripts/check-sql.ts": {
-    lines: 500,
-    why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line; the plan half is the seam",
+    lines: 501,
+    why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
     lines: 483,
@@ -123,12 +127,12 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_214,
-    why: "a CLI's turns against the fake CLI, every case on the one `setup` that starts it: accounts, limits by refusal or use, sign-in kept, presets and modes, efforts with a level of the CLI's own",
+    lines: 1_229,
+    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, what its instruction file says of a lent tool, `nouride` to any",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
-    lines: 3_849,
-    why: "the pipeline's first suite, from before it was split, its cases on the one `harness` it builds; new cases go beside their module, but a job wake-up's steps line sits with the wake-up cases here",
+    lines: 3_853,
+    why: "the pipeline's first suite, from before it was split, on the one `harness` it builds, whose stand-in notifier now answers an alert that asks; new cases go beside their module",
   },
   "apps/engine/tests/persona/reflection.test.ts": {
     lines: 2_079,

@@ -129,6 +129,8 @@ describe("linking an identity", () => {
 });
 
 describe("the routes", () => {
+  /** What the daemon said in a chat of its own accord: where, and the words. */
+  const told: { gatewayId: string; chatId: string; text: string }[] = [];
   function app(role: "operator" | "admin", userId = "usr_1") {
     const hono = new Hono<{ Variables: { principal: unknown } }>();
     hono.use("*", async (c, next) => {
@@ -142,6 +144,7 @@ describe("the routes", () => {
       users: { byId: (id: string) => (id === "usr_2" ? { id } : null) },
       access: { approveByCode: (code: string) => (code === "ABC" ? pending : null) },
       registry: { active: () => [] },
+      notifier: { toChat: async (target: { gatewayId: string; chatId: string }, text: string) => (told.push({ ...target, text }), true) },
     } as never;
     registerPeopleRoutes(hono as never, deps);
     registerAccessRoutes(hono as never, deps);
@@ -161,9 +164,12 @@ describe("the routes", () => {
     expect((await app("admin").request("/access/approve?code=ABC&as=me", { method: "POST" })).status).toBe(400);
 
     await app("admin").request("/people/me", post({ name: "Gading" }));
+    told.length = 0;
     const approved = await app("admin").request("/access/approve?code=ABC&as=me", { method: "POST" });
     expect(await approved.json()).toMatchObject({ ok: true, person: { name: "Gading" } });
     expect(findPerson(config.people, { gatewayId: "telegram:nouva", senderId: "814" })?.name).toBe("Gading");
+    // Told in the chat they wrote from, so they try again and do not go on waiting.
+    expect(told).toEqual([{ gatewayId: "telegram:nero", chatId: "814", text: "You are approved. Go ahead, message me again." }]);
   });
 
   test("revoking or denying somebody drops their 'stop asking me' with their access", async () => {

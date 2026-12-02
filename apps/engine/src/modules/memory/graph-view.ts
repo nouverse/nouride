@@ -58,8 +58,29 @@ export interface MemoryGraph {
   knowledge?: { documents: number; total: number; byMeaning: boolean };
 }
 
-/** Several of one kind match any of them; different kinds must all match — Nouva or Nix, and #homelab. */
-export type GraphFilter = Pick<EpisodeFilter, "agents" | "people" | "tags" | "since" | "until">;
+/**
+ * Several of one kind match any of them; different kinds must all match — Nouva or Nix, and #homelab. `ids`, the
+ * conversations themselves: the ones that opened a document, for "Only this" on it.
+ */
+export type GraphFilter = Pick<EpisodeFilter, "agents" | "people" | "tags" | "since" | "until" | "ids">;
+
+/**
+ * What the graph is asked to show: the conversations (as it always did), the documents alone, or both, one over the
+ * other. Documents alone reads no conversation at all: a vault of thousands is not sorted and cut to draw twenty
+ * documents.
+ */
+export type GraphShow = "conversations" | "documents" | "both";
+
+/**
+ * Which documents the knowledge layer shows: those of these collections, those carrying any of these tags, or one
+ * document with the ones a link joins it to ("Only this"). None given: all of them.
+ */
+export interface DocumentsShown {
+  collections?: readonly string[];
+  tags?: readonly string[];
+  /** One document, by `documentKey`. */
+  document?: string;
+}
 
 /** What the graph can be filtered by, across the whole vault — not just what a filter shows. */
 export interface MemoryFacets {
@@ -67,6 +88,8 @@ export interface MemoryFacets {
   /** A person by name where they have a profile, else by the identity the index has. */
   people: (Facet & { label: string })[];
   tags: Facet[];
+  /** The collections not archived, each by its name, with how many documents it holds. Absent without a knowledge base. */
+  collections?: (Facet & { label: string })[];
 }
 
 const LABEL_MAX = 110;
@@ -194,9 +217,10 @@ const pairOf = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
  * search by meaning on, a dashed line from each document to its nearest. Bounded as the conversations are: the most
  * linked documents first, then the newest, at most `limit` and `DOCUMENTS_MAX`, their labels cut short.
  */
-export function buildKnowledgeLayer(input: KnowledgeGraphInput, limit: number, people: readonly Person[]): KnowledgeLayer {
+export function buildKnowledgeLayer(input: KnowledgeGraphInput, limit: number, people: readonly Person[], only: DocumentsShown = {}): KnowledgeLayer {
   const collections = new Map(input.collections.map((collection) => [collection.id, collection]));
-  const documents = input.documents.filter((document) => collections.has(document.collection)).map((document) => ({ ...document, key: documentKey(document.collection, document.path) }));
+  const all = input.documents.filter((document) => collections.has(document.collection)).map((document) => ({ ...document, key: documentKey(document.collection, document.path) }));
+  const documents = all.filter(documentsShown(only, input.links));
   const kept = new Set(documents.map((document) => document.key));
 
   // One line per pair, between two documents both kept; a document's reach is how many it links with.
@@ -254,6 +278,73 @@ export function buildKnowledgeLayer(input: KnowledgeGraphInput, limit: number, p
     }
   }
   return { nodes: [...nodes.values()], links, documents: shown.length, total: documents.length, byMeaning: input.vectors !== undefined };
+}
+
+/**
+ * Whether a document is among the ones asked for. Each kind of narrowing given must hold: a collection of the ones
+ * named, a tag of the ones named, and, for one document alone, that document or one a link joins it to, whichever
+ * way the link was written.
+ */
+function documentsShown(only: DocumentsShown, links: KnowledgeGraphInput["links"]): (document: { collection: string; key: string; tags?: readonly string[] }) => boolean {
+  const inCollections = only.collections?.length ? new Set(only.collections) : null;
+  const tagged = only.tags?.length ? new Set(only.tags) : null;
+  const around = only.document === undefined ? null : new Set([only.document, ...links.flatMap(([a, b]) => (a === only.document ? [b] : b === only.document ? [a] : []))]);
+  return (document) =>
+    (!inCollections || inCollections.has(document.collection)) &&
+    (!tagged || (document.tags ?? []).some((tag) => tagged.has(tag))) &&
+    (!around || around.has(document.key));
+}
+
+/** The knowledge layer by itself, as a graph: what "Documents" shows. No conversation is in it, and none was read for it. */
+export function layerAlone(layer: KnowledgeLayer | null): MemoryGraph {
+  if (!layer) return { nodes: [], links: [], episodes: 0, total: 0 };
+  return { nodes: layer.nodes, links: layer.links, episodes: 0, total: 0, knowledge: { documents: layer.documents, total: layer.total, byMeaning: layer.byMeaning } };
+}
+
+/** What a look at the graph asks besides its filter: what to show, and which documents. */
+export interface GraphAsked {
+  show?: GraphShow;
+  collections?: readonly string[];
+  /** "Only this" on a document, by `documentKey`. */
+  document?: string;
+}
+
+/**
+ * The graph as it is asked for: the conversations, the knowledge base's documents alone, or both, one over the other.
+ * `collections` and the filter's tags narrow the documents shown; `document` is "Only this" on one: that document with
+ * the ones a link joins it to, and of the conversations only those that opened it. `from` is what memory reads each
+ * from, so the documents alone read no conversation: none is asked for.
+ */
+export function graphShown(
+  from: {
+    conversations: (filter: GraphFilter, limit: number) => MemoryGraph;
+    layer: (only: DocumentsShown) => KnowledgeLayer | null;
+    /** The conversations that opened a document, and the documents these conversations opened. */
+    opening: (document: string) => string[];
+    opened: (episodes: readonly string[]) => readonly (readonly [string, string])[];
+  },
+  filter: GraphFilter,
+  limit: number,
+  asked: GraphAsked = {},
+): MemoryGraph {
+  const show = asked.show ?? "conversations";
+  if (show === "conversations") return from.conversations(filter, limit);
+  const layer = from.layer({
+    ...(asked.collections?.length ? { collections: asked.collections } : {}),
+    ...(filter.tags?.length ? { tags: filter.tags } : {}),
+    ...(asked.document ? { document: asked.document } : {}),
+  });
+  if (show === "documents") return layerAlone(layer);
+  const graph = from.conversations(asked.document ? { ...filter, ids: from.opening(asked.document) } : filter, limit);
+  if (!layer) return graph;
+  const shown = graph.nodes.filter((node) => node.kind === "episode").map((node) => node.id.slice("e:".length));
+  return withKnowledge(graph, layer, from.opened(shown));
+}
+
+/** The facets with the collections kept beside them, each by its name with how many documents it holds; as they were with no knowledge base. */
+export function withCollections(facets: MemoryFacets, collections: readonly { id: string; documents: number; settings: { name: string; archived?: boolean } }[] | null): MemoryFacets {
+  if (!collections) return facets;
+  return { ...facets, collections: collections.filter((collection) => !collection.settings.archived).map((collection) => ({ value: collection.id, label: collection.settings.name, count: collection.documents })) };
 }
 
 /**

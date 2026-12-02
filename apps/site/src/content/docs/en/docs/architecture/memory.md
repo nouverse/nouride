@@ -69,6 +69,13 @@ yesterday at the furthest, finds them with `memory_search`, and opens them with 
 same rule a cut episode is read by; where recall is off, for the person or the install, they are not read.
 Asked in a direct chat what was decided in a group an hour ago, it no longer has to be asked there.
 
+The prompt names the newest four of them, by their first line. The search reaches every one (since
+0.8.54): by a word said there, in the language it was said, and asked with no words at all it lists them,
+newest first, each with its day and time, where it was, who took part and the line it begins with. Nothing
+is written for it and no model is asked: the talk is read from the turn log when the search is made, and
+filed that night as before. An agent on a coding CLI is never given that list in a prompt, since its session
+keeps every prompt it was given; it is told once, when its session opens, that the search is where to look.
+
 Episodes are built from the daemon's turn log and the room's message log, not from the conversation's
 context, so compaction and `/new` lose nothing. A group chat with several bots is one episode naming
 all of them. An episode needs at least one agent turn: people talking among themselves is not memory,
@@ -138,6 +145,16 @@ the vault up first and records the change under `tags/_tidy/`, which is what **U
 names conversations by id and stubs by tag, and Undo refuses one that names anything else: it is a note
 in a vault that is synced and edited by hand, and Undo writes what it names. The graph has **Merge into…** on every tag.
 
+**The same tidy runs by itself once a week** (since 0.8.54), after a night's pass, when a week has gone by
+since the last tidy, yours or its own. It applies every change the rules find: the merges, the one-off tags, the
+cap, and a narrower tag folded into the broad one beside it, which the dialog leaves unticked for you to judge. The
+pass's model is asked once for tags that mean one subject, and with `tidy_tags_proposals = "apply"` its groups are
+folded in the same tidy, every one; with `"review"` none is applied, and what it proposed waits on the Knowledge
+& Memory page, in the card above the tabs and in **Tidy tags**, until you have looked. Each run is one record
+under `tags/_tidy/` and a line under Recent changes that says what was folded into what, and **Undo** puts the
+whole run back like any tidy. `tidy_tags = false` turns it off; with the nightly pass off it does not run, since
+nothing new is tagged.
+
 ## Facts
 
 A profile is facts under headings. Each line says where it came from and who may read it:
@@ -169,6 +186,10 @@ A profile is facts under headings. Each line says where it came from and who may
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
 `auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
 is read in every chat, so it is only ever proposed, never applied, and only with `propose_shared`.
+What the pass proposes is what belongs to nobody in particular: in a household the house rules, who
+lives there and the home's devices; in a team (0.8.54) what it makes and for whom, who is responsible
+for what, and the decisions and rules everyone works to. How software is set up, and one task's
+progress, are never proposed: those are an agent's own notes.
 
 Every change (by the pass, a tidy-up, an agent, an approved proposal) is recorded with what it
 replaced and why, and shown as Recent changes. Each profile keeps its previous versions: one undo away.
@@ -230,7 +251,10 @@ the agents still reach memory through the tools below.
 3. **Meaning**, if semantic search is on: cosine over int8 vectors of the same items, fused with the
    keyword ranking (RRF). The keyword ranking's first three keep a bonus, so an exact hit (an address,
    a port, a name) is not pushed down by something merely similar.
-4. **Score:** relevance 0.5, importance 0.3, recency 0.2.
+4. **Score:** relevance 0.5, importance 0.3, recency 0.2. Relevance is a hit's place in each ranking
+   and, since 0.8.54, how strong it is beside that ranking's best: a conversation with one of the two
+   words asked is not worth what one with both is, and a far neighbour by meaning is not worth what
+   the nearest is. One no nearer than the average of everything compared is not a hit by meaning.
 5. **Two hops** over `related`, either way round, at 0.7 of the score per hop, at most five per result.
 
 Related episodes are chosen by the pass from the last 90 days: those sharing a person and a tag, the
@@ -309,10 +333,11 @@ It is built to open quickly on a Pi, and that shapes what you see:
   vault three tags in four are like that.
 - **Built once per change to memory**, in practice once a night after the pass, however often it is
   opened.
-- **Conversations, and documents when asked.** The **Documents** switch lays the knowledge base over them: each
-  collection and its documents, the links between them, the people a collection is about, documents close in
-  meaning, a line from each conversation to the documents it opened, and from each document to the tags its
-  frontmatter gives it, one dot with the conversations' tag of the same name. Facts live in profiles, on the People tab.
+- **Conversations, Documents, or Both.** The switch at the start of the row says what is shown. **Documents** is the
+  knowledge base by itself: each collection and its documents, the links between them, the people a collection is
+  about, documents close in meaning, and each document's tags from its frontmatter. No conversation is read for it.
+  **Both** lays that over the conversations, with a line from each conversation to the documents it opened, and a
+  tag both have as one dot. Facts live in profiles, on the People tab.
 
 How to read it: a tag with many dots around it is a subject that keeps coming back; a short chain of
 conversations joined directly is one matter over several days; a person or an agent with a cloud
@@ -321,12 +346,26 @@ around it is everything they were part of.
 How to use it:
 
 - **Filter** by agent, person, tag and time range. Several of one kind match any of them; different
-  kinds must all match: "Nouva or Ren, and `#homelab`".
-- The legend shows or hides a kind; the search box lights up the dots whose label matches.
+  kinds must all match: "Nouva or Ren, and `#homelab`". Where documents are shown, **Collections** narrows them to
+  the collections ticked, and a tag ticked narrows the documents to the ones that carry it, as it does the
+  conversations. With the documents alone, the filters a document has nothing of (agent, person, range) are put away.
+- **The legend switches a kind of dot off**, conversations too. With conversations off, they are folded into lines:
+  a person, a tag and an agent that share a conversation are joined directly, and the line is thicker the more
+  conversations they share. That is the view for "who talks about what".
+- **Lines**, in the legend, lists the kinds of line there are to draw, each a switch: with its agent, took part,
+  talked about, tagged, related, opened a document, and the documents' own. Switch the tag lines off when they are
+  all you can see.
+- A dot left with no line once something is switched off is not drawn, and the line under the graph says how many.
+- The strip beside the title counts what is drawn, not what was fetched.
+- **The address holds the whole view**: what is shown, every filter, and what is switched off. Copy it to keep a
+  view or send it.
+- The search box lights up the dots whose label matches.
 - **Click a dot** and its links light up while a panel opens. On a conversation, **Read conversation**
   opens it (summary, tags, people, and the transcript while it is kept) with its related ones listed
   below. On a person, tag or agent, the panel lists the conversations it is in, and **Only this**
-  filters the graph down to them.
+  filters the graph down to them. On a collection, **Only this** shows that collection alone. On a document, it
+  shows the document with the documents a link joins it to, and of the conversations only those that opened it;
+  the row then says which document, with a cross to show them all again.
 - **A tag can be merged** from its panel with **Merge into…**: the same merge as **Tidy tags**. The
   vault is backed up first, the old name is kept as an alias so the next night folds it, and the Memory
   page's tidy line can undo it.
@@ -386,6 +425,8 @@ pass_model      = ""
 max_attempts    = 3
 facts           = "off"       # off | ask | auto; per person on the People tab
 propose_shared  = false
+tidy_tags       = true          # the tags tidied once a week, after a night's pass
+tidy_tags_proposals = "apply"   # apply | review: what the model proposes, folded at once or seen by you first
 prompt_recent   = 3
 recall          = true          # what is remembered, in each prompt
 private_in_groups = true        # a person's own facts, in a group, on their own messages

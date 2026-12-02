@@ -13,6 +13,7 @@ import { join, relative } from "node:path";
 import { Window } from "happy-dom";
 import { LEAVE_MS } from "@/commons/lib/motion";
 import { eventually } from "./wait.ts";
+import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
 const css = readFileSync(join(import.meta.dir, "..", "src", "styles", "main.css"), "utf8");
 /** Each `--animate-*` of main.css's `@theme`, by name: what `var(--animate-…)` stands for once Tailwind has built it. */
@@ -60,9 +61,11 @@ describe("what main.css draws for a dialog", () => {
 const GLOBALS = ["window", "document", "navigator", "HTMLElement", "Element", "Node", "Event", "MouseEvent", "getComputedStyle"] as const;
 let dom: Window;
 
+const borrow = useBorrowedGlobals();
+
 beforeAll(() => {
   dom = new Window({ url: "http://localhost/dashboard/" });
-  for (const key of GLOBALS) (globalThis as unknown as Record<string, unknown>)[key] = (dom as unknown as Record<string, unknown>)[key];
+  borrow(dom, GLOBALS);
 });
 
 /** A React root in a host of its own, rendered at once, and how to draw it again and take it away. */

@@ -136,6 +136,12 @@ bun run audit         # the packages in bun.lock against published advisories, c
 day, and would turn a push red that did nothing wrong. It runs once a day (`.github/workflows/audit.yml`) and before a
 release.
 
+So does `bun run whatsapp:pairs` (`.github/workflows/whatsapp.yml`): the bridge's own connection on a folder with no
+login, which WhatsApp answers with a QR to scan. It asks whether WhatsApp still accepts what the bridge says of itself,
+which no test can: the day WhatsApp retired an app version, every install was refused within the hour. Exit 0 a QR was
+offered, 1 none was, with why. `--as 2.3000.1043857760` makes every source name that retired version, which is how the
+check is seen to fail. A push to a release branch runs it too, where the push changes the bridge or the check.
+
 | Script | Holds |
 |---|---|
 | `lint:arch` | the import boundaries in [ARCHITECTURE.md §3](./ARCHITECTURE.md#3-dependency-rules) — notably that `Bun.*` appears only in `packages/runtime` |
@@ -230,14 +236,24 @@ one job, `checks` on a pull request and `verify` when the suite is asked for, is
 passed, and is what a release reads. Each part is the suite as it always ran, on a quarter of the files, so a test
 meets nothing there it did not meet before. Where there is one machine, `bun run test:parts <parts>` runs that many
 parts side by side and prints each one's output whole (`scripts/test-parts.ts`): the build runner that tests the Pro
-code runs two, and a laptop with eight cores runs four in about five minutes. Take fewer parts than the machine has
-cores: with every core busy a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
+code, with four cores, runs three (twelve and a half minutes in two, under nine in three, measured), and a laptop
+with eight cores runs four in about five minutes. Take fewer parts than the machine has cores: with every core busy
+a test that measures time fails. `bun test --parallel` is not used: on a hosted runner
 one of its workers never answered after a test's stream failed, and the run waited on it until the job's limit.
 
 Each file runs in a global scope of its own (`bun test --isolate`, in `bun run test` and `bun run test:contracts`).
 A file that sets a DOM's globals and leaves them was harmless only by the order of the files after it, and a part of
 the suite has other neighbours than the whole: without it a part failed that the whole run passed. Write a test as
 if its file ran alone, first or last: it does.
+
+And a file leaves `globalThis` as it found it, since a folder run by hand (`bun test ./apps/engine/tests/<area>/`)
+is one scope for all its files. What every `bun test` loads first checks it as each file ends
+(`apps/engine/tests/globals-kept.ts`, in `bunfig.toml`): a name set and not taken back, one changed and not put
+back, or one that was there and is gone fails the file, by name. Put back what was there and remove only what was
+not: Bun has a `navigator`, an `Event`, a `CustomEvent` and a `fetch` of its own, and a harness that deleted
+whatever it had set took them from every file after it. In the dashboard's tests `borrowed-globals.ts` does both
+(`useBorrowedGlobals()` at a file's top, then `borrow(dom, GLOBALS)`). What a library keeps on `globalThis` for
+itself is let through, by the two underscores its name starts with or by name in that file.
 
 ## Where CI runs: one switch
 

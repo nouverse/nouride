@@ -444,7 +444,7 @@ describe("golden files in the vault's hidden folders", () => {
       stubs: { "cron-jobs": '---\ntype: tag\naliases: ["cronjobs"]\n---\n\nScheduled jobs.\n', "cron-job": null },
     });
     put("tags/_tidy/2026-10-02T09-15-00-000Z.md", TIDY);
-    expect(await lastTidy(vault)).toEqual({ file: join(dir, "tags", "_tidy", "2026-10-02T09-15-00-000Z.md"), at: "2026-10-02T09:15:00.000Z", changes: 1, episodes: 2 });
+    expect(await lastTidy(vault)).toEqual({ file: join(dir, "tags", "_tidy", "2026-10-02T09-15-00-000Z.md"), at: "2026-10-02T09:15:00.000Z", actor: "gading", changes: 1, episodes: 2 });
   });
 
   test("a tidy record from before 0.7.7, its stubs keyed by where they were, is not read — 0.7.x rekeyed it by tag", () => {

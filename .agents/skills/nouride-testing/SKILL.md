@@ -32,6 +32,7 @@ The maintainers' release gate, and the live checks they run on their own box and
 | A config key, a refusal, a default | The loader refuses it by its path; `nouride config check` shows it; **if an older install can hold it, an upgrade from that install** |
 | A migration, the vault format | A test on a database of the previous schema; an upgrade from the previous release on real data, including the way back (`nouride db restore`) |
 | Memory search, the vector store, a memory migration | The above where it applies + the bench at 1k, 10k and 50k items before and after, both in the change: `references/memory-at-scale.md` |
+| What memory search ranks first, what the pass files, who may read what | Memory's exam: its numbers before and after, in the release's RFC: `references/memory-exam.md` |
 | Boot order, anything that can refuse a start | A refusal writes nothing first (schema, `config.toml`, vault), seen on an upgrade |
 | A pack's loading | `config check` and `doctor` name a pack that will not load; `agent reload` loads it once fixed |
 | A gateway, a platform's behaviour | `FakeGateway` test + a real send on that platform, from a test bot in a real chat |

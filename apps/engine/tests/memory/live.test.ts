@@ -7,7 +7,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { recordDeleted } from "@/modules/memory/deleted.ts";
+import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -69,6 +71,112 @@ describe("from the direct chat of someone who took part", () => {
     expect(await h.memory.search(speaker(GADING_DM), { query: "the what and" })).toEqual([]);
     expect((await h.memory.search(speaker(GADING_DM), { query: "durian prepaid" })).length).toBe(1);
     expect(await h.memory.search(speaker(GADING_DM), { query: "durian mango papaya prepaid" })).toEqual([]);
+  });
+});
+
+describe("a day with more talk than the prompt names", () => {
+  /** Five more chats this afternoon beside the family's: four groups the person spoke in and a direct chat with another agent, each with a word of its own. */
+  const elsewhere = () => {
+    h.group({ ...FAMILY, chatId: "2001@g.us" }, "nix, the rambutan order is forty kilos", at(13, 0), { agentId: "nix", text: "Forty kilos of rambutan, noted." });
+    h.group({ ...FAMILY, chatId: "2002@g.us" }, "nouva, book the badminton court for saturday", at(14, 0), { agentId: "nouva", text: "The badminton court is booked." });
+    h.group({ ...FAMILY, chatId: "2003@g.us" }, "nouva, the plumber comes on tuesday", at(15, 0), { agentId: "nouva", text: "Tuesday, for the plumber." });
+    h.group({ ...FAMILY, chatId: "2004@g.us" }, "nouva, remind everyone about the vaccine", at(16, 0), { agentId: "nouva", text: "I will remind them about the vaccine." });
+    h.dm({ ...GADING_DM, gatewayId: "telegram:nix" }, "nix", "the invoice for the greenhouse is paid", "Paid, the greenhouse invoice.", at(18, 30));
+  };
+  const ids = (hits: Awaited<ReturnType<Household["memory"]["search"]>>) => hits.map((hit) => (hit.kind === "episode" ? hit.episode.chat : hit.kind));
+
+  test("the prompt names the newest four, and a search finds and opens the oldest of the six all the same", async () => {
+    elsewhere();
+    const named = h.memory.recall(speaker(GADING_DM)).waiting;
+    expect(named.map((one) => one.preview)).toEqual([
+      "the invoice for the greenhouse is paid",
+      "nouva, which provider for the client pods? dalang or sumopod?",
+      "nouva, remind everyone about the vaccine",
+      "nouva, the plumber comes on tuesday",
+    ]);
+    // Said at one o'clock in a fifth chat, named to nobody: found by a word of it, and read by the id the search gave.
+    const found = await h.memory.search(speaker(GADING_DM), { query: "rambutan" });
+    expect(ids(found)).toEqual(["whatsapp:main:2001@g.us"]);
+    const hit = found[0]!;
+    expect(hit.kind === "episode" && hit.unfiled).toEqual({ time: "13:00", group: expect.any(String) });
+    const opened = await h.memory.read(speaker(GADING_DM), hit.kind === "episode" ? hit.episode.id : "");
+    expect((opened as { transcript: string }).transcript).toContain("Forty kilos of rambutan, noted.");
+  });
+
+  test("asked with no words, a search lists every one of them, newest first, and nothing of a chat the person was not in", async () => {
+    elsewhere();
+    // Another group this afternoon, where Sam spoke and this person did not.
+    h.group({ ...FAMILY, chatId: "3001@g.us", senderId: "62877" }, "nix, the durian stays a surprise", at(17, 0), { agentId: "nix", text: "Not a word about the durian." });
+    const listed = await h.memory.search(speaker(GADING_DM), { query: "" });
+    expect(ids(listed)).toEqual(["telegram:nix:814", "whatsapp:main:1203@g.us", "whatsapp:main:2004@g.us", "whatsapp:main:2003@g.us", "whatsapp:main:2002@g.us", "whatsapp:main:2001@g.us"]);
+    expect(listed.every((hit) => hit.kind === "episode" && hit.unfiled !== undefined)).toBe(true);
+    // Spaces are no words either.
+    expect(ids(await h.memory.search(speaker(GADING_DM), { query: "   " }))).toHaveLength(6);
+    // Narrowed as a search is: by who took part, and by the agent it was with.
+    expect(ids(await h.memory.search(speaker(GADING_DM), { query: "", agents: ["nix"] }))).toEqual(["telegram:nix:814", "whatsapp:main:2001@g.us"]);
+    // Sam, from Sam's own direct chat, is listed the one Sam was in and none of these.
+    expect(ids(await h.memory.search(speaker(SAM_DM, "nix"), { query: "" }))).toEqual(["whatsapp:main:3001@g.us"]);
+    // And from a group, none: a group reads its own talk only.
+    expect(await h.memory.search(speaker(FAMILY), { query: "" })).toEqual([]);
+  });
+
+  test("a list is not cut at a search's ten: every one up to the most a search gives, or as many as asked", async () => {
+    for (let n = 0; n < 12; n += 1) h.group({ ...FAMILY, chatId: `40${String(n).padStart(2, "0")}@g.us` }, `nouva, note number ${n}`, at(9, n), { agentId: "nouva", text: `Noted, ${n}.` });
+    expect(await h.memory.search(speaker(GADING_DM), { query: "" })).toHaveLength(13);
+    expect(await h.memory.search(speaker(GADING_DM), { query: "", limit: 5 })).toHaveLength(5);
+  });
+
+  test("within dates: talk begun last night and gone on with today is today's, and yesterday's alone is not", async () => {
+    h.clock.now = at(9, 0, 26);
+    // Begun at 23:50 on the 25th in one group and answered after midnight; another group's talk ended that evening.
+    h.group({ ...FAMILY, chatId: "5001@g.us" }, "nouva, is the gate locked?", at(23, 50), undefined);
+    h.group({ ...FAMILY, chatId: "5001@g.us" }, "nouva?", at(0, 10, 26), { agentId: "nouva", text: "The gate is locked." });
+    const today = await h.memory.search(speaker(GADING_DM), { query: "", since: "2026-09-26" });
+    expect(ids(today)).toEqual(["whatsapp:main:5001@g.us"]);
+    // Talk begun this morning is not yesterday's: up to the 25th, the two begun then and not this one.
+    h.group({ ...FAMILY, chatId: "6001@g.us" }, "nouva, good morning", at(8, 0, 26), { agentId: "nouva", text: "Good morning." });
+    expect(ids(await h.memory.search(speaker(GADING_DM), { query: "" }))).toHaveLength(3);
+    expect(ids(await h.memory.search(speaker(GADING_DM), { query: "", until: "2026-09-25" })).sort()).toEqual(["whatsapp:main:1203@g.us", "whatsapp:main:5001@g.us"]);
+  });
+
+  test("no model is asked for the list, where a search by words asks the one that reads meaning, as it always did", async () => {
+    h.close();
+    let embedded = 0;
+    h = await household({ embed: (texts) => ((embedded += texts.length), texts.map(() => [1, 0, 0, 0])) });
+    h.clock.now = at(20, 0);
+    h.group(FAMILY, "nouva, which provider for the client pods? dalang or sumopod?", at(17, 20), { agentId: "nouva", text: "Dalang." });
+    expect(await h.memory.search(speaker(GADING_DM), { query: "" })).toHaveLength(1);
+    expect(embedded).toBe(0);
+    // The count is a real one: the words of a search are read for their meaning, for what the index holds.
+    expect(await h.memory.search(speaker(GADING_DM), { query: "sumopod" })).toHaveLength(1);
+    expect(embedded).toBe(1);
+  });
+
+  test("the tool says each one's day and time, where, with whom and the line it begins with, apart from what is filed", async () => {
+    elsewhere();
+    const search = createMemorySearchTool(h.memory);
+    // What the model is told the tool does, and, where it writes the words to find, how to ask for the list.
+    expect(search.definition.description).toContain("the talk of the last day in other chats you may see, not filed yet");
+    expect((search.definition.parameters as { properties: { query: { description: string } } }).properties.query.description).toContain("Empty lists the last day's talk in other chats, then the newest conversations.");
+    const ctx = { agentId: "nouva", agentDir: join(h.dir, "agents", "nouva"), sessionId: "s", signal: new AbortController().signal, ...GADING_DM } as never;
+    const listed = (await search.execute({ query: "" }, ctx)).content;
+    expect(listed).toContain("Talk of the last day in other chats, not filed yet, newest first. Only where each begins is shown: `memory_read` one before you rely on it:");
+    // Another agent's, labelled; a group by its name; the first line and no more of it.
+    expect(listed).toMatch(/^- \[nix's conversation\] 2026-09-25 18:30 · a direct chat · with gading · begins: "the invoice for the greenhouse is paid" ⟨live-[^⟩]+⟩$/m);
+    expect(listed).toMatch(/^- 2026-09-25 17:20 · the group [^ ]+ · with gading · begins: "nouva, which provider for the client pods\? dalang or sumopod\?" ⟨live-[^⟩]+⟩$/m);
+    expect(listed).not.toContain("Paid, the greenhouse invoice.");
+    // Once one of them is cut it is memory's own, under its own heading: newest first in a list, best match first in a search.
+    await h.memory.cut(FAMILY.gatewayId, FAMILY.chatId);
+    const after = (await search.execute({ query: "" }, ctx)).content;
+    expect(after).toContain("Conversations, newest first. A label says when one was another agent's or from the old archive:");
+    expect(after).toContain('\n- 2026-09-25 · with gading · begins: "nouva, which provider for the client pods? dalang or sumopod?" (not summarized yet: memory_read it) ⟨2026-09-25-1720-nouva⟩');
+    // And is no longer among the talk not filed: five of the six are left there.
+    expect(after.match(/⟨live-/g)).toHaveLength(5);
+    // Nothing to list says so in its own words, not a search's.
+    h.close();
+    h = await household();
+    h.clock.now = at(20, 0);
+    expect((await createMemorySearchTool(h.memory).execute({ query: "" }, ctx)).content).toBe("No talk in other chats since yesterday that this chat may see, and no conversation in that range.");
   });
 });
 

@@ -97,3 +97,35 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     throw err;
   }
 }
+
+/**
+ * The scan of what is installed, kept: read again once it is older than `standsMs`, behind the answer before.
+ *
+ * A look takes what was last read and does not wait for each CLI to say its version, a second and a half on a box
+ * just started. `fresh` waits for the new read; so does the first look of a process, which has no answer before it.
+ * The service makes that first read as it starts, so a person's first look finds it done.
+ */
+export class KeptScan {
+  /** The read on its way or done: when it began, its answer, and `found`, the last answer read, this one's or the one before's. */
+  private reading: { at: number; clis: Promise<ScannedCli[]>; found?: ScannedCli[] } | null = null;
+
+  constructor(private readonly deps: { rows: () => readonly CliRow[]; scan: (row: CliRow) => Promise<ScannedCli>; standsMs: number; now: () => number }) {}
+
+  async read(fresh = false): Promise<ScannedCli[]> {
+    const now = this.deps.now();
+    if (fresh || !this.reading || now - this.reading.at > this.deps.standsMs) {
+      const before = this.reading?.found;
+      const reading: NonNullable<typeof this.reading> = { at: now, clis: Promise.all(this.deps.rows().map(this.deps.scan)), ...(before ? { found: before } : {}) };
+      // Kept on the read's own record: one forgotten meanwhile is dropped with what it found.
+      void reading.clis.then((clis) => void (reading.found = clis), () => undefined);
+      this.reading = reading;
+    }
+    return fresh ? await this.reading.clis : (this.reading.found ?? (await this.reading.clis));
+  }
+
+  /** What was read is no longer true: a CLI installed, updated or taken off. The next look waits for a new read. */
+  forget(): void {
+    this.reading = null;
+  }
+}
+

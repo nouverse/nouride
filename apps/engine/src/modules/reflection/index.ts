@@ -40,7 +40,8 @@ import { approveDraft, denyDraft, type ApprovalOutcome } from "./decisions.ts";
 import { passInput } from "./pass-input.ts";
 import { tryOut, type TryOut } from "./try-out.ts";
 import { readPool, skillsRead } from "./pool.ts";
-import { announceAccepted, announceDraft } from "./notify.ts";
+import { announceAccepted, announceDraft, type NotifyDeps } from "./notify.ts";
+import type { DraftCards } from "./draft-cards.ts";
 import { proposeImprovement } from "./propose.ts";
 import type { InstallDeps } from "./install.ts";
 import { Cooldowns } from "./cooldown.ts";
@@ -110,6 +111,8 @@ export interface ReflectionDeps {
   spend?: () => BudgetVerdict;
   /** How a new draft reaches the person who just watched the work happen. */
   notifier?: Notifier;
+  /** A draft's buttons under what a chat is told of it, and those messages rewritten once it is decided. */
+  cards?: DraftCards;
   now?: () => number;
 }
 
@@ -160,8 +163,8 @@ export class ReflectionEngine {
   }
 
   /** The two fields `notify.ts` reads, so it needs nothing else from this class. */
-  private notifyDeps(): { notifyChat: boolean; notifier?: Notifier } {
-    return { notifyChat: this.deps.config.notifyChat, ...(this.deps.notifier ? { notifier: this.deps.notifier } : {}) };
+  private notifyDeps(): NotifyDeps {
+    return { notifyChat: this.deps.config.notifyChat, ...(this.deps.notifier ? { notifier: this.deps.notifier } : {}), ...(this.deps.cards ? { cards: this.deps.cards } : {}) };
   }
 
   private now(): number {
@@ -698,6 +701,16 @@ export class ReflectionEngine {
   /** Every pending draft under one name — see `DraftStore.pendingAllByName`. */
   pendingAllByName(name: string): SkillDraft[] {
     return this.deps.drafts.pendingAllByName(name);
+  }
+
+  /** The newest draft under a name that waits no more (`DraftStore.decidedByName`). */
+  decidedByName(name: string): SkillDraft | null {
+    return this.deps.drafts.decidedByName(name);
+  }
+
+  /** A command's reply went out with a draft's buttons: rewritten with the draft's other messages once it is decided. */
+  posted(id: string, where: { gatewayId: string; chatId: string; messageId: string }): void {
+    this.deps.cards?.remember(id, where);
   }
 
   pending(): SkillDraft[] {

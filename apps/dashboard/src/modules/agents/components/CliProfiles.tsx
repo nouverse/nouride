@@ -107,8 +107,14 @@ export function CliProfiles(props: CliProfilesProps) {
   );
 }
 
+/**
+ * What was last found of a profile's sign-in, kept while its CLI is asked again ("checking…" beside it); where
+ * nothing was ever found, that it is being asked, and not that it could not be.
+ */
 function ProfileState({ profile }: { profile: CliProfile }) {
-  if (profile.signedIn) return <span className="text-success flex items-center gap-1 text-xs"><CheckCircle2 size={14} aria-hidden="true" /> Signed in</span>;
-  if (profile.signedIn === false) return <span className="text-warning flex items-center gap-1 text-xs"><KeyRound size={14} aria-hidden="true" /> Not signed in</span>;
+  const again = profile.checking ? <span className="text-base-content/65 font-normal" data-profile-checking>checking…</span> : null;
+  if (profile.signedIn) return <span className="text-success flex items-center gap-1 text-xs"><CheckCircle2 size={14} aria-hidden="true" /> Signed in {again}</span>;
+  if (profile.signedIn === false) return <span className="text-warning flex items-center gap-1 text-xs"><KeyRound size={14} aria-hidden="true" /> Not signed in {again}</span>;
+  if (profile.checking) return <span className="text-base-content/65 flex items-center gap-1.5 text-xs" data-profile-asking><span className="loading loading-spinner loading-xs" aria-hidden="true" /> Checking the sign-in…</span>;
   return <span className="text-error text-xs">{profile.reason ?? "Could not ask it"}</span>;
 }

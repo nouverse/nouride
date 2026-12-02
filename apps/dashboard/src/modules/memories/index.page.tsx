@@ -46,7 +46,7 @@ export const MEMORY_TABS: { value: Tab; label: string }[] = [
   { value: "settings", label: "Settings" },
 ];
 
-export default function MemoriesPage({ tab: opened }: { tab?: MemoryTab } = {}) {
+export default function MemoriesPage({ tab: opened, section }: { tab?: MemoryTab; section?: string } = {}) {
   const me = useMe();
   const operator = canWrite(me.data ?? null);
   const admin = isAdmin(me.data ?? null);
@@ -103,7 +103,7 @@ export default function MemoriesPage({ tab: opened }: { tab?: MemoryTab } = {}) 
       {operator && tab === "shared" ? <SharedTab editable={operator} /> : null}
       {operator && tab === "notes" ? <NotesTab editable={operator} /> : null}
       {operator && tab === "proposals" ? <ProposalsTab editable={operator} /> : null}
-      {operator && tab === "settings" ? <SettingsTab editable={operator} admin={admin} /> : null}
+      {operator && tab === "settings" ? <SettingsTab editable={operator} admin={admin} {...(section ? { section } : {})} /> : null}
     </div>
   );
 }

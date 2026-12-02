@@ -6,6 +6,8 @@
  * asked for while one of those runs, it is refused by name rather than queued behind it.
  */
 
+import type { TagTidyKept } from "@/commons/daemon-state.ts";
+import type { MemoryChange } from "./changes.ts";
 import { syncIndex } from "./index-sync.ts";
 import { pruneTagStubs } from "./graph.ts";
 import type { MemoryAnalyticsPort } from "./memory-analytics.store.ts";
@@ -13,6 +15,7 @@ import type { MemoryIndexPort } from "./memory-index.store.ts";
 import { parseSuggestions, SUGGEST_TOKENS, suggestPrompt, type Suggestions } from "./tag-suggest.ts";
 import { normalizeTag, qualifiedAtFor } from "./tags.ts";
 import { applyTidy, lastTidy, planTidy, undoTidy, type Tagged, type TidyChange, type TidyPlan, type TidyRecord } from "./tidy.ts";
+import { keptChange, stillToDo, tidyWeekly, type WeeklyTidy } from "./tidy-weekly.ts";
 import type { Vault } from "./vault.ts";
 
 export interface TagToolsDeps {
@@ -24,6 +27,10 @@ export interface TagToolsDeps {
   busy: () => string | null;
   /** Run as the one maintenance job. */
   exclusive: <T>(what: string, run: () => Promise<T>) => Promise<T>;
+  /** What the weekly tidy keeps between its runs; without it nothing is kept, and no group waits. */
+  kept?: { load(): TagTidyKept; save(kept: TagTidyKept): void };
+  /** Where the weekly tidy's line for a person is written (Recent changes). */
+  record?: (changes: readonly MemoryChange[]) => void;
 }
 
 export function createTagTools(deps: TagToolsDeps) {
@@ -45,6 +52,19 @@ export function createTagTools(deps: TagToolsDeps) {
       if (!(result && typeof result === "object" && "refused" in result)) await settle();
       return result;
     });
+  }
+
+  const kept = deps.kept ?? { load: (): TagTidyKept => ({}), save: () => undefined };
+  const inUse = (): ReadonlySet<string> => new Set(deps.analytics.tagCounts().counts.keys());
+  /**
+   * The model's groups the weekly tidy holds for a person, as they were kept: each checked again as it is read, and
+   * left out once none of its tags is in use, as after a merge by hand since.
+   */
+  function waiting(): { at: number; changes: TidyChange[] } | null {
+    const held = kept.load().waiting;
+    const used = inUse();
+    const changes = (held?.changes ?? []).map(keptChange).filter((change): change is TidyChange => change !== null && stillToDo(change, used));
+    return held && changes.length ? { at: held.at, changes } : null;
   }
 
   /**
@@ -104,6 +124,19 @@ export function createTagTools(deps: TagToolsDeps) {
     },
 
     last: () => lastTidy(deps.vault),
+
+    /** The tidy by itself, when a week has passed (`tidy-weekly.ts`): after a night's pass, with the pass's model. */
+    weekly(options: Parameters<typeof tidyWeekly>[1]): Promise<WeeklyTidy> {
+      return tidyWeekly({ plan: () => this.plan(), apply, suggest: (ask) => this.suggest(ask), last: () => lastTidy(deps.vault), busy: deps.busy, inUse, kept, record: deps.record ?? (() => undefined), now: deps.now }, options);
+    },
+
+    waiting,
+
+    /** A person applied a tidy from its dialog, where the waiting groups were shown: ticked or not, they were seen. */
+    seen(): void {
+      const { waiting: _seen, ...rest } = kept.load();
+      kept.save(rest);
+    },
   };
 }
 

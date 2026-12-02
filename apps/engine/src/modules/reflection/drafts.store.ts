@@ -292,6 +292,17 @@ export class DraftStore {
       .map(toDraft);
   }
 
+  /**
+   * The newest draft under this name that waits no more: what `/drafts show <name>` reads once nothing of that name
+   * waits. A skill kept without asking is told to its chat with that command, and by name it found pending drafts only.
+   */
+  decidedByName(name: string): SkillDraft | null {
+    const row = this.db
+      .prepare<DraftRow>("SELECT * FROM skill_drafts WHERE status != 'pending' AND name = ? ORDER BY created_at DESC LIMIT 1")
+      .get(name);
+    return row ? toDraft(row) : null;
+  }
+
   /** A pending draft under this name, if there is one — what a new proposal for the same skill builds on. */
   pendingByName(name: string): SkillDraft | null {
     const row = this.db

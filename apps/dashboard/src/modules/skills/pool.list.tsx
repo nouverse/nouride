@@ -35,11 +35,24 @@ export const readsSaid = (reads: number, sinceChange: number): string =>
  */
 export const skillIsLive = (skill: CatalogSkill): boolean => skill.agents.some((agent) => agent.offered);
 
+/**
+ * An agent's tick on a row: its own switch on, with every tool the skill needs. A row's count is its ticks, and the
+ * question on the way back on names the same agents. Counted by the switch alone, a row read "7/7 on" beside three
+ * agents marked as not given it.
+ */
+const ticked = (agent: CatalogSkill["agents"][number]): boolean => agent.enabled && agent.missingTools.length === 0 && !(agent.notForCli && agent.notForCli.length > 0);
+
+/** How many agents are given the skill now, by the daemon's word: what switching it off or deleting it takes from. */
+const givenTo = (skill: CatalogSkill): number => skill.agents.filter((agent) => agent.offered).length;
+
 /** A skill's text as typed and not saved, by name, and a write to it: null takes the name out. */
 export interface UnsavedTexts {
   texts: Record<string, string>;
   keep: (name: string, next: string | null) => void;
 }
+
+/** Names as a person says them: "Nouva", "Nouva and Nix", "Nouva, Nix and Nero". */
+const listed = (names: string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
 
 export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
@@ -69,18 +82,29 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
   });
 
   /**
-   * Confirmed on the way off, not on the way back on.
+   * Confirmed both ways, with what each does.
    *
-   * Switching it off changes what every agent can do; switching it back on hands the decision back
-   * to the per-agent switches, which is where it was. Asking twice would teach the operator to click
-   * through the dialog, which is how the delete confirmation stops working too.
+   * Switching it off changes what every agent can do. Switching it back on does too: each agent whose own switch was
+   * left on is given the skill again from the next message, and one press in the Off list did that with nothing
+   * asked. The question on the way back names those agents, so it is not the first question asked twice: the ones
+   * the row ticks, not one whose switch is on and that lacks a tool the skill needs.
    */
   const confirmGlobal = async (skill: CatalogSkill) => {
     if (skill.offGlobally) {
-      global_.mutate({ name: skill.name, off: false });
+      const on = skill.agents.filter(ticked).map((agent) => agent.displayName);
+      const ok = await ask({
+        title: `Switch ${skill.name} back on?`,
+        confirmLabel: "Switch on",
+        danger: false,
+        body:
+          on.length === 0
+            ? "Each agent's own switch decides again. It is on for none of them, so no agent is given it until you switch it on for one."
+            : `Each agent's own switch decides again, from the next message. It is on for ${listed(on)}.`,
+      });
+      if (ok) global_.mutate({ name: skill.name, off: false });
       return;
     }
-    const carriers = skill.agents.filter((agent) => agent.enabled).length;
+    const carriers = givenTo(skill);
     const ok = await ask({
       title: `Switch ${skill.name} off for every agent?`,
       confirmLabel: "Switch off",
@@ -106,7 +130,7 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
    * directory and this is the only copy unless somebody committed it.
    */
   const confirmDelete = async (skill: CatalogSkill) => {
-    const carriers = skill.agents.filter((agent) => agent.enabled).length;
+    const carriers = givenTo(skill);
     const ok = await ask({
       title: `Delete ${skill.name}?`,
       confirmLabel: "Delete",
@@ -185,7 +209,7 @@ function SkillRow({
   onDelete: () => void;
   onToggleGlobal: () => void;
 }) {
-  const on = skill.agents.filter((agent) => agent.enabled);
+  const on = skill.agents.filter(ticked);
   const orchestrator = useOrchestrator();
   const agents = useOrchestratorFirst(skill.agents, (agent) => agent.id);
   const Icon = skill.scope === "builtin" ? Package : BookOpen;
@@ -213,7 +237,7 @@ function SkillRow({
                 Built in
               </span>
             ) : null}
-            {/* Its "3/8 on" are the agents' own switches, kept for when it is switched back on: without this, a row
+            {/* Its "3/8 on" are the agents' own ticks, kept for when it is switched back on: without this, a row
                 under Off saying three agents have it on reads as a mistake. */}
             {skill.offGlobally ? (
               <span className="badge badge-warning badge-sm shrink-0 font-mono" title="Its power button, at the end of the row, switches it back on: each agent's own switch then decides.">
@@ -243,7 +267,7 @@ function SkillRow({
         </div>
 
         <div className="mt-1 hidden shrink-0 text-right text-xs text-base-content/65 sm:block">
-          <div>
+          <div title="The agents whose own switch is on, with every tool this skill needs.">
             {on.length}/{skill.agents.length} on
           </div>
           <div>{skill.lastUsedAt ? `read ${new Date(skill.lastUsedAt).toISOString().slice(0, 10)}` : "no read on record"}</div>
@@ -315,8 +339,8 @@ function SkillRow({
 }
 
 /**
- * The row's switches, one per agent: on, off, or a quiet mark for a coding CLI's agent that is never given a tool the
- * skill needs.
+ * The row's switches, one per agent: on, off, on without a tool the skill needs, or a quiet mark for a coding CLI's
+ * agent that is never given such a tool.
  */
 function SkillAgents({
   skill,
@@ -368,7 +392,7 @@ function SkillAgents({
               }`}
               title={
                 agent.missingTools.length > 0 && agent.enabled
-                  ? `${agent.displayName} has this skill but not ${agent.missingTools.join(", ")}, so it will fail partway through. Add the tool to its pack, or switch the skill off here.`
+                  ? `On for ${agent.displayName}, but ${agent.displayName} does not have ${agent.missingTools.join(", ")}, which this skill needs, so it cannot use it. Switch ${agent.missingTools.length === 1 ? "that tool" : "those tools"} on under Tools in ${agent.displayName}'s settings, or switch the skill off here.`
                   : agent.enabled
                     ? `On for ${agent.displayName}${agent.decided ? " (chosen)" : " (default)"}. Click to switch off`
                     : `Off for ${agent.displayName}. Click to switch on`
