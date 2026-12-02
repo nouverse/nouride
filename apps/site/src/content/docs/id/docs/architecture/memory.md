@@ -195,7 +195,11 @@ Profil adalah fakta di bawah heading. Tiap baris menyebut asalnya dan siapa yang
 Apakah fakta dipelajari adalah pilihan: `facts` bernilai `off`, `ask` (tiap perubahan menjadi
 Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa per orang di tab
 People. Pengetahuan bersama dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah
-langsung diterapkan, dan hanya dengan `propose_shared`.
+langsung diterapkan, dan hanya dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
+siapa pun secara khusus: di rumah tangga, aturan rumah, siapa yang tinggal di sana dan perangkat
+rumahnya; di tim (0.8.55), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
+dan keputusan serta aturan yang dipegang semua orang. Cara software dipasang, dan kemajuan satu
+tugas, gak pernah diusulkan: itu catatan kerja agent sendiri.
 
 Setiap perubahan (oleh pass, perapian, agent, atau proposal yang disetujui) dicatat beserta apa yang
 digantikannya dan alasannya, dan ditampilkan sebagai Recent changes. Tiap profil menyimpan versi

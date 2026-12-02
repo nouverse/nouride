@@ -111,4 +111,17 @@ describe("the nightly pass is told", () => {
     expect(system).toContain("before When is over: remove it");
     expect(system).toContain('Section "Follow-ups"');
   });
+
+  test("what shared knowledge is in a household and in a team, and what of a team's work is not", () => {
+    // It named a household's only: house rules, who lives here, the home's devices. On an install a team works on, a
+    // month of filed conversations proposed nothing, its standing decisions among them.
+    const system = buildPassPrompt({ agents: ["nouva"], day: "2026-09-25", time: "09:00", kind: "dm", participants: [], transcript: "", people: [], known: [], shared: [], sharedWaiting: [], vocabulary: [], chatTags: [] }).system[0]!.text;
+    expect(system).toContain("In a household: house rules, who lives here, the home's devices and how the household uses them.");
+    expect(system).toContain("In a team: what it makes and for whom, who is responsible for what, and the decisions and rules everyone works to.");
+    // What keeps a team's every working day out of it.
+    expect(system).toContain("a team's rule about its work is shared, the steps of carrying it out are not");
+    expect(system).toContain("the progress of one task, or a decision that holds for that task alone");
+    expect(system).toContain("how software is installed or configured (paths, ports, mounts, versions, commands, deploy steps)");
+    expect(system).toContain("Only when importance is 3 or more, at most 2; usually none.");
+  });
 });

@@ -186,6 +186,10 @@ A profile is facts under headings. Each line says where it came from and who may
 Whether facts are learned is a choice: `facts` is `off`, `ask` (every change becomes a Proposal) or
 `auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
 is read in every chat, so it is only ever proposed, never applied, and only with `propose_shared`.
+What the pass proposes is what belongs to nobody in particular: in a household the house rules, who
+lives there and the home's devices; in a team (0.8.55) what it makes and for whom, who is responsible
+for what, and the decisions and rules everyone works to. How software is set up, and one task's
+progress, are never proposed: those are an agent's own notes.
 
 Every change (by the pass, a tidy-up, an agent, an approved proposal) is recorded with what it
 replaced and why, and shown as Recent changes. Each profile keeps its previous versions: one undo away.
