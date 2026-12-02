@@ -13,6 +13,7 @@ import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
 import { steerReach } from "./steering.ts";
+import type { WaitedWork } from "./waited.ts";
 
 export class TurnControl {
   constructor(
@@ -63,6 +64,20 @@ export class TurnControl {
 
   cancelTurnsInChat(gatewayId: string, chatId: string): number {
     return this.o.turnContext.cancelTurnsInChat(gatewayId, chatId);
+  }
+
+  /** What a chat's turns wait on now, the asks and helpers not yet in the background: the chat's strip (`waited.ts`). */
+  waitedIn(gatewayId: string, chatId: string): WaitedWork[] {
+    return this.o.turnContext.waited.in(gatewayId, chatId);
+  }
+
+  findWaited(id: string): WaitedWork | undefined {
+    return this.o.turnContext.waited.find(id);
+  }
+
+  /** Stop one ask or helper a turn waits on, from the strip's Stop: the turn reads it stopped and goes on. */
+  stopWaited(id: string): boolean {
+    return this.o.turnContext.waited.stop(id);
   }
 
   /**

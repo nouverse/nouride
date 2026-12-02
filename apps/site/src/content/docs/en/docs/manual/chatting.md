@@ -465,6 +465,13 @@ An answer that came back from the background is on the turn it woke, under the n
 room already shows as that agent's own message has no second line. Telegram, Discord and WhatsApp are as
 before.
 
+**What a chat waits on, above the box you type in (0.8.56).** While an agent waits on another it asked, or
+on a helper, the dashboard's chat shows it from the first second, in the strip that lists background jobs:
+the asked agent's face and name, what it was asked, and how it stands: working, needs you (an approval of
+its waits in this chat), done or failed. Each has its own Stop: the agent that asked is told that one was
+stopped and goes on without it. Once an ask or a helper moves to the background it is listed as a job, with
+the same Stop.
+
 **When handed-over work fails.** If the agent that took the work fails or runs out of time, the line
 it leaves carries **Continue** and **Hand to** for up to three other agents of the room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.

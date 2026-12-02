@@ -1,0 +1,91 @@
+/**
+ * What the conversation waits on, above the composer (`JobStrip`): the agents and helpers a turn asked, from the first
+ * second, beside the background jobs. Through the whole app, on a conversation whose live read hands the rows: each
+ * row's face or icon, who, how it stands and what it was asked; the strip's line; and each Stop, to the route its row
+ * names, absent on one that has ended.
+ */
+
+import { describe, expect, test } from "bun:test";
+import type { RunningJob } from "@nouride/wire";
+import { waitLine } from "../src/commons/components/chat/Jobs.tsx";
+import { answer, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { eventually } from "./wait.ts";
+
+useMountHarness();
+
+const LIVE = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown>; jobs: RunningJob[] };
+const STATUS = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+const nouva = STATUS.agents[0]!;
+const status = { ...STATUS, agents: [nouva, { ...nouva, id: "nox", displayName: "Nox" }, { ...nouva, id: "nera", displayName: "Nera" }] };
+const AT = Date.now() - 12_000;
+
+const ROWS: RunningJob[] = [
+  { id: "wait_1", kind: "ask", command: "ask nox: Which step failed?", agentId: "nox", task: "Which step failed?", state: "working", startedAt: AT, waited: true },
+  { id: "wait_2", kind: "ask", command: "ask nera: Did the tests pass?", agentId: "nera", task: "Did the tests pass?", state: "needs you", startedAt: AT, waited: true },
+  { id: "wait_3", kind: "helper", command: "helper: Read the build log", agentId: "nouva", task: "Read the build log", state: "done", startedAt: AT, waited: true },
+  { id: "wait_4", kind: "ask", command: "ask nox: And the deploy?", agentId: "nox", task: "And the deploy?", state: "failed", startedAt: AT, waited: true },
+  { id: "job_1", kind: "command", command: "bun run build", startedAt: AT },
+];
+
+const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
+const stopOf = (row: HTMLElement) => row.querySelector<HTMLButtonElement>("button[aria-label^='Stop']");
+
+describe("what the conversation waits on", () => {
+  test("each row: who, how it stands, what it was asked; a face for an agent asked; Stop only on one still at work", async () => {
+    answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { ...LIVE, jobs: ROWS } } });
+    const seen = { line: "", rows: [] as { id: string; text: string; state: string; face: boolean; stop: string | null }[] };
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => rows(host).length === ROWS.length, 3_000, "the strip's rows");
+      seen.line = host.querySelector("[data-waiting-strip] > button")?.textContent ?? "";
+      seen.rows = rows(host).map((row) => ({
+        id: row.dataset.waiting!,
+        text: row.textContent ?? "",
+        state: row.dataset.state!,
+        face: row.querySelector('span[aria-hidden="true"] > span.grid') !== null,
+        stop: stopOf(row)?.getAttribute("aria-label") ?? null,
+      }));
+    });
+    expect(seen.line).toBe("Waiting for 2 answers, 1 background job running· 1 needs you");
+    const byId = Object.fromEntries(seen.rows.map((row) => [row.id, row]));
+    expect(byId.wait_1).toMatchObject({ state: "working", face: true, stop: "Stop Nox" });
+    expect(byId.wait_1!.text).toStartWith("NoxworkingWhich step failed?");
+    expect(byId.wait_2).toMatchObject({ state: "needs you", face: true, stop: "Stop Nera" });
+    expect(byId.wait_2!.text).toStartWith("Neraneeds youDid the tests pass?");
+    expect(byId.wait_3).toMatchObject({ state: "done", face: false, stop: null });
+    expect(byId.wait_3!.text).toStartWith("HelperdoneRead the build log");
+    expect(byId.wait_4).toMatchObject({ state: "failed", stop: null });
+    expect(byId.wait_4!.text).toStartWith("NoxfailedAnd the deploy?");
+    expect(byId.job_1).toMatchObject({ face: false, stop: "Stop this job" });
+    expect(byId.job_1!.text).toStartWith("bun run build");
+  });
+
+  test("Stop sends the row's own stop: a waited one to its wait, a job to its job", async () => {
+    answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { ...LIVE, jobs: ROWS } } });
+    const record = recordPosts({ "/waits/wait_1/stop": { status: 200, body: { ok: true, id: "wait_1" } }, "/jobs/job_1/kill": { status: 200, body: { ok: true, id: "job_1" } } });
+    let disabled = false;
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => rows(host).length === ROWS.length, 3_000, "the strip's rows");
+        const nox = rows(host).find((row) => row.dataset.waiting === "wait_1")!;
+        stopOf(nox)!.click();
+        await eventually(() => record.posts.some((post) => post.path === "/waits/wait_1/stop"), 2_000, "the wait's stop");
+        disabled = stopOf(nox)!.disabled;
+        stopOf(rows(host).find((row) => row.dataset.waiting === "job_1")!)!.click();
+        await eventually(() => record.posts.some((post) => post.path === "/jobs/job_1/kill"), 2_000, "the job's stop");
+      });
+    } finally {
+      record.restore();
+    }
+    // Pressed once: it waits for the row to go rather than sending again.
+    expect(disabled).toBe(true);
+    expect(record.posts.filter((post) => post.path.includes("stop") || post.path.includes("kill")).map((post) => post.path)).toEqual(["/waits/wait_1/stop", "/jobs/job_1/kill"]);
+  });
+
+  test("the strip's line", () => {
+    expect(waitLine([ROWS[0]!]).words).toBe("Waiting for 1 answer");
+    expect(waitLine([ROWS[4]!, { ...ROWS[4]!, id: "job_2" }]).words).toBe("2 background jobs running");
+    // Every answer in and the turn still writing: the rows are still there, and the line says they are in.
+    expect(waitLine([ROWS[2]!, ROWS[3]!]).words).toBe("Answers in");
+    expect(waitLine(ROWS).needsYou).toBe(1);
+  });
+});

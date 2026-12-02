@@ -727,7 +727,7 @@
   "apps/engine/src/modules/web/control/routes/agent-tools.ts": { "version": 2 },
   "apps/engine/src/modules/web/control/routes/agents.ts": { "version": 5 },
   "apps/engine/src/modules/web/control/routes/auth.ts": { "version": 1 },
-  "apps/engine/src/modules/web/control/routes/chat.ts": { "version": 4, "date": 2 },
+  "apps/engine/src/modules/web/control/routes/chat.ts": { "version": 3, "date": 1 },
   "apps/engine/src/modules/web/control/routes/conversations.ts": { "version": 3, "date": 1 },
   "apps/engine/src/modules/web/control/routes/cron.ts": { "version": 2 },
   "apps/engine/src/modules/web/control/routes/delegate.ts": { "version": 1 },

@@ -380,7 +380,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
   const prompted = (turn: ChatTurn) => !room && !(elsewhere && askedInLog(turn, oldest));
-  const helpers = conversation.jobs.filter((job) => job.kind === "helper").length;
+  // In the background: one a turn still waits on is that turn's work, and its status says so already.
+  const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
   const working = workingWords(busy, helpers);
   const doing = currentAgent ? doingNow(currentAgent) : undefined;
   const now: ConversationNow = {
@@ -472,7 +473,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
                 {conversation.pending && <UserBubble text={conversation.pending} motion={ENTER} />}
                 {/* Still running after the turn that started it ended. */}
-                <JobStrip jobs={conversation.jobs} />
+                <JobStrip jobs={conversation.jobs} onStop={conversation.stopWaiting} />
 
                 <ApprovalStrip
                   requests={pendingApprovals}

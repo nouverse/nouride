@@ -251,7 +251,10 @@ export interface TurnAttachment {
   url?: string;
 }
 
-/** Work still running in the background of this conversation. */
+/**
+ * What this conversation waits on: work still running in the background of it, and the agents and helpers a turn
+ * asked and waits on, before their work moves there (`waited`).
+ */
 export interface RunningJob {
   id: string;
   /** `helper: <goal>` for a helper `delegate` started (0.7.15); `ask <agent>: <task>` for an ask that moved there (0.7.19). */
@@ -259,7 +262,20 @@ export interface RunningJob {
   startedAt: number;
   /** Absent from a daemon before 0.7.15; `ask` from 0.7.19. */
   kind?: "command" | "helper" | "ask";
+  /** The agent asked; for a helper, the agent whose helper it is. Absent on a command, and from an older daemon. */
+  agentId?: string;
+  /** What it was asked, or the helper's goal, without the `command` form's prefix. */
+  task?: string;
+  /**
+   * `needs you` while an approval of its waits in this chat. `done` and `failed` only on one waited on that has ended
+   * while the turn still waits on another it asked. Absent from an older daemon: working.
+   */
+  state?: WaitState;
+  /** Waited on by the turn that asked, not a job yet: stopped by `POST /waits/:id/stop`, a job by `/jobs/:id/kill`. */
+  waited?: true;
 }
+
+export type WaitState = "working" | "needs you" | "done" | "failed";
 
 export interface ChatSession {
   id: string;

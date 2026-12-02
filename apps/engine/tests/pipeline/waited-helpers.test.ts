@@ -193,6 +193,28 @@ const toldAtWrapUp = (d: Daemon) => toolResults(parents(d).find((request) => !re
 // ── the tests ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 describe("a helper in the foreground", () => {
+  test("waited on, it is in the chat's strip from its start with its goal; once it moves, its job is", async () => {
+    const helperFinishes = gate();
+    const d = await daemon({
+      answer: async (who, body) => {
+        if (who.kind === "helper") {
+          await helperFinishes.opened;
+          return { text: "No broken links." };
+        }
+        if (toolResults(body).length > 0 || lastUser(body).includes("[System event")) return { text: "Ok." };
+        return delegate(["Find every broken link on the docs site"]);
+      },
+    });
+    const waits = () => d.bench.pipeline.waitedIn("telegram:main", "chat-1").map((work) => [work.kind, work.agentId, work.task, work.state]);
+    say(d.gateway, "cek link docs", "m1");
+    await eventually(() => waits().length > 0, 4_000, "the helper listed");
+    expect(waits()).toEqual([["helper", "nouva", "Find every broken link on the docs site", "working"]]);
+    await eventually(() => d.jobs.running("nouva").length > 0, 4_000, "its job");
+    expect(waits()).toEqual([]);
+    helperFinishes.open();
+    await eventually(() => d.jobs.running("nouva").length === 0, 4_000, "the job's end");
+  });
+
   test("that answers inside the wait is answered in the turn, as before: no job", async () => {
     const d = await daemon({
       answer: (who, body) => {

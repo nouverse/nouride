@@ -129,6 +129,8 @@ export interface Conversation {
   send: (text: string, attachments?: { path: string; mimeType: string; filename: string }[], page?: OpenPage) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
+  /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. */
+  stopWaiting: (job: RunningJob) => void;
   clearError: () => void;
 }
 
@@ -611,6 +613,13 @@ export function useConversation(input: {
     [chatId, stopMutation],
   );
 
+  const stopWaitingMutation = useMutation({
+    mutationFn: (job: RunningJob) => (job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
+    // Looked at again at once: the row goes, or says it ended, without waiting for the next poll.
+    onSettled: () => wake.current(),
+  });
+  const stopWaiting = useCallback((job: RunningJob) => stopWaitingMutation.mutate(job), [stopWaitingMutation]);
+
   // One decision, in one place — see `lib/display.ts` for what splitting it in two cost.
   const { history, live: liveShown } = splitForDisplay(transcript.data?.turns ?? [], live, revealing);
 
@@ -643,6 +652,7 @@ export function useConversation(input: {
     error: startError ?? (sendMutation.error as Error | null),
     send,
     stop,
+    stopWaiting,
     clearError: () => {
       setStartError(null);
       sendMutation.reset();

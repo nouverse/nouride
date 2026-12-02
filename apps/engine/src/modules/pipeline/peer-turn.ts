@@ -404,9 +404,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       return close({ report }, result);
     } catch (err) {
       failed = true;
-      // Stopped in the middle of a call once it is a job — a stop, its clock, a shutdown: what happened is the stop, not
-      // the abort the call threw on its way out, which would read as the peer having failed.
-      if (job && controller.signal.aborted) return close({ report: stopped(peer.config.id, startedAt, controller.signal.reason) });
+      // Stopped in the middle of a call — a stop of its own from the chat's strip, its job's, its clock, a shutdown: what
+      // happened is the stop, not the abort the call threw on its way out, which would read as the peer having failed.
+      if (controller.signal.aborted) return close({ report: stopped(peer.config.id, startedAt, controller.signal.reason) });
       log.error("peer turn failed", {
         from: request.from,
         agent_id: peer.config.id,

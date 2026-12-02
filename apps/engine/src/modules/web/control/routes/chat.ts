@@ -14,6 +14,7 @@
  */
 
 import type { AskAnswer, ChatTurn, LiveTurn, RunningJob, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -107,52 +108,6 @@ const INLINE_TYPES = new Set([
 
 export function rendersInline(mimeType: string): boolean {
   return INLINE_TYPES.has(mimeType.split(";")[0]?.trim().toLowerCase() ?? "");
-}
-
-/** Background jobs still running in one conversation, newest first. */
-function runningJobs(
-  deps: ControlDeps, sessionId: string,
-  /**
-   * Who and where, from the turn, for a conversation whose session is not stored yet.
-   *
-   * A new conversation's session is written when its first turn ends. Looked up by session alone,
-   * every job that first turn started was invisible until the turn finished — so the strip "appeared
-   * out of nowhere" exactly when the agent stopped, and only in new conversations (2026-10-07).
-   */
-  fallback?: { agentId: string; gatewayId: string; chatId: string },
-): RunningJob[] {
-  const session = deps.sessions?.find(sessionId) ?? fallback;
-  if (!session || !deps.jobs) return [];
-  return deps.jobs
-    .running(session.agentId)
-    // Scoped to this conversation, not the agent: a build started from Discord is not this chat's
-    // business, and showing it here would make every window claim every job.
-    .filter((job) => job.gatewayId === session.gatewayId && job.chatId === session.chatId)
-    // `kind`, so the strip can say a helper is one (0.7.15) — its `command` is its goal.
-    .map((job) => ({ id: job.id, command: job.command, startedAt: job.startedAt, kind: job.kind }));
-}
-
-/**
- * The same question for a room: every member's running jobs in this chat.
- *
- * A room has no single session to look up, and a job belongs to the agent that started it. Asked per
- * member and filtered on the chat, so a build one agent started from Discord does not appear in a
- * dashboard room that happens to contain it — the same scoping the per-session version does, said
- * once per member.
- */
-function roomJobs(
-  deps: ControlDeps,
-  gatewayId: string,
-  chatId: string,
-  members: string[],
-): RunningJob[] {
-  if (!deps.jobs) return [];
-  return members.flatMap((agentId) =>
-    deps
-      .jobs!.running(agentId)
-      .filter((job) => job.gatewayId === gatewayId && job.chatId === chatId)
-      .map((job) => ({ id: job.id, command: job.command, startedAt: job.startedAt, kind: job.kind })),
-  );
 }
 
 /**

@@ -483,6 +483,13 @@ ada di turn yang dibangunkannya, di bawah catatan yang menyebutkannya. Jawaban y
 sebagai pesan agent itu sendiri gak dapat baris kedua. Telegram, Discord dan WhatsApp tetap seperti
 sebelumnya.
 
+**Apa yang sedang ditunggu chat, di atas kotak ketik (0.8.56).** Selama sebuah agent menunggu agent lain
+yang ditanyanya, atau menunggu helper, chat di dashboard menampilkannya sejak detik pertama, di strip yang
+juga mendaftar job background: wajah dan nama agent yang ditanya, apa yang ditanyakan, dan keadaannya:
+working, needs you (ada approval darinya yang menunggu di chat ini), done atau failed. Masing-masing punya
+tombol Stop sendiri: agent yang bertanya diberi tahu bahwa yang itu dihentikan, lalu lanjut tanpanya. Begitu
+sebuah pertanyaan atau helper pindah ke background, ia tampil sebagai job, dengan Stop yang sama.
+
 **Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal atau kehabisan
 waktu, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to** untuk paling banyak tiga
 agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent

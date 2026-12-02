@@ -28,7 +28,7 @@ import { childSessionId, createLogger, resolveToolIterations, resolveTurnDuratio
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { BackgroundStart, HelperView, SubagentRequest } from "@/modules/tools/builtins/delegate.ts";
 import type { MovableRun } from "@/modules/tools/builtins/wait-then-move.ts";
-import { renderBrief, type HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
+import { goalLine, renderBrief, type HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { buildHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts";
 import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
@@ -88,7 +88,9 @@ export function startBackgroundHelper(ctx: TurnContext, request: SubagentRequest
  */
 export function startWaitedHelper(ctx: TurnContext, request: SubagentRequest): MovableRun {
   const parent = ctx.deps.registry.get(request.ctx.agentId);
-  const turn = startSubagent(ctx, request, { detachable: true });
+  const turn = ctx.waited.watch(request.ctx, { kind: "helper", agentId: request.ctx.agentId, task: goalLine(request.brief) }, (signal) =>
+    startSubagent(ctx, { ...request, ctx: { ...request.ctx, signal } }, { detachable: true }),
+  );
   return {
     answer: turn.ended.then((outcome) => outcome.report),
     detach: () =>

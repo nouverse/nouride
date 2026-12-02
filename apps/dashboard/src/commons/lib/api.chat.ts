@@ -19,6 +19,9 @@ export const chatApi = {
   stop: (chatId: string, agent?: string) =>
     post<{ stopped: number }>(`${control}/stop`, { chatId, ...(agent ? { agent } : {}) }),
 
+  /** One agent asked, or one helper, that a turn waits on: the Stop on its row of the waiting strip. A job's is `stopJob`. */
+  stopWaited: (id: string) => post<{ ok: true; id: string }>(`${control}/waits/${encodeURIComponent(id)}/stop`, {}),
+
   approvals: () => request<{ pending: ApprovalRequest[]; settled?: ApprovalRequest[] }>(`${control}/approvals`),
 
   answerApproval: (id: string, decision: ApprovalDecision) =>

@@ -109,6 +109,29 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
   });
 
   /**
+   * Stop one agent asked, or one helper, that a turn waits on: the Stop on its row of the chat's strip. The turn that
+   * asked reads it as stopped and goes on with the rest. One already ended, or in the background since (a job's is
+   * `/jobs/:id/kill`), is answered as not running; one in a chat this reader may not open, as one not there.
+   */
+  control.post("/waits/:id/stop", (c) => {
+    const id = c.req.param("id");
+    const work = deps.pipeline.findWaited(id);
+    const reader = readerOf(c.get("principal"), deps.ctx.config.people);
+    if (!work || !mayOpen(deps, reader, { gatewayId: work.gatewayId, chatId: work.chatId, openedBy: deps.sessions?.openerOfChat(work.gatewayId, work.chatId) })) {
+      return c.json({ error: "no such wait", id }, 404);
+    }
+    if (!deps.pipeline.stopWaited(id)) return c.json({ error: "not running", id }, 409);
+    deps.audit.record({
+      action: "turn_cancelled",
+      actor: c.get("principal").actor,
+      chatId: work.chatId,
+      agentId: work.agentId,
+      details: { stopped: 1, wait: id, kind: work.kind },
+    });
+    return c.json({ ok: true, id } satisfies { ok: true; id: string });
+  });
+
+  /**
    * The conversation list.
    *
    * Two facts are joined on here that the sessions table does not hold, and both are things a person
