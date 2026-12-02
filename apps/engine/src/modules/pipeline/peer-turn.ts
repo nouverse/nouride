@@ -569,6 +569,7 @@ function shownBriefing(request: PeerTurnRequest, spoken?: string): string {
     // favourite colour") was answered by the agent asked too, and one that says "deploy it" would be done twice.
     ...(spoken ? [`${ROOM_LANGUAGE} "${spoken}"`, NOT_A_REQUEST] : []),
     ASKED_TO_SAY,
+    BLOCKED_FORM,
   ].join("\n");
 }
 
@@ -593,6 +594,17 @@ export const ASKED_TO_SAY =
   "If you do anything outside this brief, or the brief cannot be followed as written, say so explicitly in your report.";
 
 /**
+ * How an asked agent reports a wall: what stops it and the one thing a person can do, under two labels the daemon reads
+ * back (`isBlocked`, `tools/handoff.ts`) to tell the agent that asked what to do with it. Without a form it wrote a
+ * paragraph the asker read as a failure to retry, or handed to another agent that met the same wall. The labels stay
+ * in English in a room's language too: they are read by the daemon, and they are two words.
+ */
+export const BLOCKED_FORM =
+  "If something outside your reach stops you (a sign-in, a permission, an approval refused, a service you have no tool " +
+  "for), stop there and do not work around it. End your report with two lines, their labels in English whatever language " +
+  "you write in: `Blocked:` what stops you, and `To unblock:` the one action a person can take.";
+
+/**
  * What the peer is actually asked.
  *
  * Framed as a message from another agent rather than from a person, and it has to be: the peer's
@@ -615,5 +627,6 @@ function briefing(request: PeerTurnRequest, shown = false, spoken?: string): str
     // 0.8.7: a relayed report described a brief nobody wrote. The brief is kept with the job (`work` job) to check
     // against; the asked agent says where it went past it, or could not follow it, so the check has words to find.
     ASKED_TO_SAY,
+    BLOCKED_FORM,
   ].join("\n");
 }

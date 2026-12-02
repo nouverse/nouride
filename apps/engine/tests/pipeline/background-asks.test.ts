@@ -19,7 +19,7 @@ import { readTextFileIfExists } from "@nouride/runtime";
 import type { ApprovalRequest, GlobalConfig, Tool, ToolContext } from "@nouride/shared";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
-import { ASKED_TO_SAY } from "@/modules/pipeline/peer-turn.ts";
+import { ASKED_TO_SAY, BLOCKED_FORM } from "@/modules/pipeline/peer-turn.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
@@ -447,6 +447,27 @@ describe("an ask that runs long", () => {
   });
 });
 
+describe("an asked agent that is blocked", () => {
+  test("its answer in the blocked form reaches the agent that asked with what to do: tell the person, ask nobody again", async () => {
+    let told = "";
+    const d = await daemon({
+      answer: (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") return { text: "Tried the deploy.\nBlocked: the registry sign-in has expired.\nTo unblock: sign in to the registry again." };
+        if (toolResults(body).length > 0) {
+          told = toolResults(body)[0]!;
+          return { text: "Nox is blocked: the registry sign-in has expired. Sign in again and I will ask it once more." };
+        }
+        return askNox();
+      },
+    });
+    say(d.gateway, "deploy v2 ke staging", "m1");
+    await eventually(() => told !== "", 4_000, "the answer read by the agent that asked");
+    expect(told).toContain("Blocked: the registry sign-in has expired.");
+    expect(told).toContain("nox is blocked by something only a person can change. Do not ask it again, or another agent or a helper, for the same thing");
+    await eventually(() => replies(d.gateway).some((text) => text.startsWith("Nox is blocked")), 4_000, "the person told");
+  });
+});
+
 describe("the brief an ask was given (0.8.7)", () => {
   test("is kept with its job, whole, and read back through `work`; the asked agent is told to say where it went past it", async () => {
     const noxFinishes = gate();
@@ -470,6 +491,7 @@ describe("the brief an ask was given (0.8.7)", () => {
     await eventually(() => noxWasAsked !== "", 4_000, "nox asked");
     expect(noxWasAsked).toContain(brief);
     expect(noxWasAsked).toContain(ASKED_TO_SAY);
+    expect(noxWasAsked).toContain(BLOCKED_FORM);
     const [job] = d.jobs.backgroundTurns("nouva");
     const work = createWorkTool({ missions: { now: () => Date.now() } as never, jobs: d.jobs, approvals: {} as never });
     const shown = await work.execute({ action: "job", id: job!.id }, { agentId: "nouva" } as ToolContext);

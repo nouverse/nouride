@@ -225,6 +225,7 @@ export function renderHandoff(handoff: SubAgentHandoff): string {
 
   if (handoff.reason) lines.push("", handoff.reason);
   if (handoff.shown) lines.push("", SHOWN_TO_THE_ROOM(handoff.agentId));
+  if (isBlocked(handoff.summary)) lines.push("", BLOCKED_NOTE(handoff.agentId));
 
   if (handoff.files.length > 0) {
     lines.push("", `Files it changed: ${handoff.files.join(", ")}`);
@@ -243,6 +244,20 @@ export function renderHandoff(handoff: SubAgentHandoff): string {
 
   return lines.join("\n");
 }
+
+/**
+ * A report in the form an asked agent is given for a wall (`BLOCKED_FORM`, `peer-turn.ts`): both labels, each at the
+ * start of a line, bold or not. Both, so a report that only mentions being blocked on the way is not taken for one.
+ */
+export function isBlocked(summary: string | undefined): boolean {
+  if (!summary) return false;
+  return /^[\s*_>-]*blocked[\s*_]*:/im.test(summary) && /^[\s*_>-]*to unblock[\s*_]*:/im.test(summary);
+}
+
+/** What the agent that asked is told under a blocked report: the person is the one who can move it. */
+const BLOCKED_NOTE = (agent: string) =>
+  `${agent} is blocked by something only a person can change. Do not ask it again, or another agent or a helper, for the ` +
+  "same thing: tell the person what blocks it and the action that unblocks it, in their words, and wait for them.";
 
 /** Whether the coordinator should treat this as a tool error. */
 export function isHandoffError(handoff: SubAgentHandoff): boolean {
