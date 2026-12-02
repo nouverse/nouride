@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileExistsSync, runCommand } from "@nouride/runtime";
@@ -220,6 +220,43 @@ describe("the missions' own folders an agent has", () => {
     // Its entry is gone from the repository it was a worktree of, and the agent's own work there is as it was.
     expect(await git(repo, "worktree", "list")).not.toContain("missions");
     expect(readFileSync(join(repo, "app", "draft.ts"), "utf8")).toBe("unsaved\n");
+  }, GIT_MS);
+
+  test("removed, a mission's folder takes its own entries out of the repository and no other worktree's", async () => {
+    const { root, repo, own } = await repository();
+    await makeWorktree(input({ mission: { id: "m1", workdir: repo, branch: null }, own }));
+    // Another agent's worktree of the same repository, in a folder of its own.
+    const others = join(root, "private", "another");
+    mkdirSync(others, { recursive: true });
+    const theirs = join(others, "wt");
+    await git(repo, "worktree", "add", "-q", "-b", "their-branch", theirs);
+    writeFileSync(join(theirs, "app", "theirs.ts"), "in progress\n");
+    expect(await git(repo, "worktree", "list")).toContain(theirs);
+    expect(await removeOwnFolder(own, run)).toEqual([]);
+    const listed = await git(repo, "worktree", "list");
+    expect(listed).not.toContain(join(own, "worktree"));
+    expect(listed).toContain(theirs);
+    expect(await git(theirs, "status", "--porcelain")).toContain("app/theirs.ts");
+  }, GIT_MS);
+
+  // Root sees into every folder: the agents' own users do not, and that is the case this holds.
+  test.skipIf(process.getuid?.() === 0)("…nor one in a folder the mission's agent cannot see: it read as gone, and its entry went with every removal", async () => {
+    const { root, repo, own } = await repository();
+    await makeWorktree(input({ mission: { id: "m1", workdir: repo, branch: null }, own }));
+    const others = join(root, "private", "another");
+    mkdirSync(others, { recursive: true });
+    const theirs = join(others, "wt");
+    await git(repo, "worktree", "add", "-q", "-b", "their-branch", theirs);
+    writeFileSync(join(theirs, "app", "theirs.ts"), "in progress\n");
+    chmodSync(others, 0o000);
+    try {
+      expect(await removeOwnFolder(own, run)).toEqual([]);
+    } finally {
+      chmodSync(others, 0o755);
+    }
+    expect(await git(repo, "worktree", "list")).toContain(theirs);
+    expect(await git(theirs, "status", "--porcelain")).toContain("app/theirs.ts");
+    expect(await git(repo, "worktree", "list")).not.toContain(join(own, "worktree"));
   }, GIT_MS);
 
   test("the files nobody committed are read by name: changed, new, renamed, a folder git never saw, and a helper's under its own", async () => {

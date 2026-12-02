@@ -172,11 +172,25 @@ export async function removeOwnFolder(own: string, run: AsAgent, how: { keepUnsa
     if (unsaved.length > 0) return unsaved;
   }
   const common = await run(["git", "-C", worktree, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
+  // Where the folder really is, read while it is there: an entry names its worktree by that, whatever links lead to it.
+  const real = await run(["sh", "-c", 'cd "$1" && pwd -P', "sh", own]);
   const removed = await run(["rm", "-rf", own]);
   if (!removed.ok) throw new Error(removed.out.trim() || `${own} could not be removed`);
-  if (common.ok && common.out.trim()) await run(["git", "--git-dir", common.out.trim(), "worktree", "prune"]);
+  const written = own.replace(/\/+$/, "");
+  if (common.ok && common.out.trim()) await run(["sh", "-c", PRUNE_OWN, "sh", common.out.trim(), written, (real.ok && real.out.trim()) || written]);
   return [];
 }
+
+/**
+ * Of a repository's worktree entries, the ones whose worktree stood inside the folder just removed, and no other.
+ *
+ * `git worktree prune` judges every entry of the repository by whether its caller can see the worktree it names. Run
+ * as one agent, it dropped the entries of every other agent's worktrees of the same repository: their own folders
+ * are closed to it, so each read as gone. On a live box a worktree of one agent's was found with no entry left, its
+ * submodules' repositories gone with it, after another agent's mission folder was removed. So nothing is asked of git
+ * here: an entry names its worktree (`gitdir`), and the ones under the folder are this mission's.
+ */
+const PRUNE_OWN = 'for entry in "$1"/worktrees/*/; do [ -f "$entry/gitdir" ] || continue; case "$(cat "$entry/gitdir")" in "$2"/*|"$3"/*) rm -rf "$entry";; esac; done';
 
 /**
  * Remove a mission's own folder that no mission's record names any more, as an ended mission's past its week:

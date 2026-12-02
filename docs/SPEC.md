@@ -2138,7 +2138,8 @@ repository, it works in a worktree of its own instead (`missions/worktree.ts`):
   `missions/<id>/helpers/<n>`, on a branch of its own, `<branch>-helper-<n>`; the result names the branches for the
   mission to merge. Offered only in a mission that works in a worktree.
 - **Afterwards:** the mission's own folder, its worktrees with it, is removed 7 days after the mission ends with
-  whatever is in it, and the worktrees' entries are pruned from the repository (0.8.55; kept before where anything
+  whatever is in it, and its own worktrees' entries are taken out of the repository, by the folder each names and
+  never by `git worktree prune`, which drops every entry its caller cannot see the folder of (0.8.55; kept before where anything
   in a worktree was uncommitted, which kept such a folder for good). The folder is a workbench: the agent is told so
   on every turn's page, with where each thing to keep goes, and the notice of the mission's end names the files
   nobody committed and the day the folder is removed (`leftLine`, `uncommittedFiles`), less the result files it
