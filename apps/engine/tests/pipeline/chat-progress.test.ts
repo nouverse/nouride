@@ -157,6 +157,36 @@ describe("the live line", () => {
   });
 });
 
+describe("after a question the turn sent went out (`holdNew`)", () => {
+  test("no line is begun under it: the summed-up line at the end is not posted", async () => {
+    const held = summaryRecorder();
+    const progress = new ChatProgress({ gateway: held.gateway, chatId: "chat-1", minIntervalMs: 0, holdNew: () => true });
+    progress.step("ask_choice");
+    await progress.finish("ok");
+    expect(held.sent).toEqual([]);
+    // Not held, the same turn posts its line.
+    const free = summaryRecorder();
+    const other = new ChatProgress({ gateway: free.gateway, chatId: "chat-1", minIntervalMs: 0, holdNew: () => false });
+    other.step("ask_choice");
+    await other.finish("ok");
+    expect(free.sent.map((message) => message.text)).toEqual([expect.stringMatching(/^✓ 1 step · \d+s$/)]);
+  });
+
+  test("a line already in the chat, above the question, is still written and tidied", async () => {
+    const { gateway, sent, edits } = fakeGateway();
+    let asked = false;
+    const progress = new ChatProgress({ gateway, chatId: "chat-1", minIntervalMs: 0, holdNew: () => asked });
+    progress.step("read a.txt");
+    await eventually(() => sent.length === 1, 2_000, "the line posted");
+    asked = true;
+    progress.step("ask_choice");
+    await eventually(() => edits.some((line) => line.includes("ask_choice")), 2_000, "the line edited");
+    await progress.finish("ok");
+    expect(sent).toHaveLength(1);
+    expect(edits.at(-1)).toMatch(/^✓ 2 steps · \d+s$/);
+  });
+});
+
 describe("one message, not many", () => {
   test("later steps edit the first message", async () => {
     const { gateway, sent, edits } = fakeGateway();

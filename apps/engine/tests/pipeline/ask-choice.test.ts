@@ -239,18 +239,31 @@ describe("what a press needs", () => {
     expect(await owner(again).presses.press(press(`choice:${again.keep(asked({ of: { id: "100", name: "" } }))}:0`, { senderId: "200" }))).toEqual({ notice: "That question is for the person it was asked of." });
   });
 
-  test("what is kept is bounded: the oldest question goes, and a turn's having asked is read once", () => {
+  test("what is kept is bounded: the oldest question goes, and so does the oldest turn that asked", () => {
     const choices = new OpenChoices();
     const first = choices.keep(asked());
     for (let n = 0; n < 100; n += 1) choices.keep(asked());
     expect(choices.get(first)).toBeUndefined();
-    choices.asks("t9");
-    expect(choices.answeredWithQuestion("t9")).toBe(true);
-    expect(choices.answeredWithQuestion("t9")).toBe(false);
-    expect(choices.answeredWithQuestion(undefined)).toBe(false);
-    for (let n = 0; n <= 100; n += 1) choices.asks(`t${n}`);
-    expect(choices.answeredWithQuestion("t0")).toBe(false);
-    expect(choices.answeredWithQuestion("t100")).toBe(true);
+    choices.asks("first");
+    expect(choices.hasAsked("first")).toBe(true);
+    expect(choices.hasAsked(undefined)).toBe(false);
+    for (let n = 0; n < 100; n += 1) choices.asks(`t${n}`);
+    expect(choices.hasAsked("first")).toBe(false);
+    expect(choices.hasAsked("t0")).toBe(true);
+    expect(choices.hasAsked("t99")).toBe(true);
+  });
+
+  test("the turn counts as asking before the question is sent, so no progress line begins under it while it goes out", async () => {
+    const choices = new OpenChoices();
+    const gateway = new FakeGateway("telegram:main");
+    gateway.buttons = true;
+    const seen: boolean[] = [];
+    const send = gateway.send.bind(gateway);
+    gateway.send = async (msg) => (seen.push(choices.hasAsked("t1")), send(msg));
+    const turns = { deps: { gateways: new Map([["telegram:main", gateway]]) }, voice: { voiceGatewayId: (_: string, id: string) => id }, choices } as never;
+    expect(await askInChat(turns, { agentId: "nouva", gatewayId: "telegram:main", chatId: "100", senderId: "100", turnId: "t1" } as ToolContext, QUESTION, CHOICES)).toEqual({ buttons: true });
+    expect(seen).toEqual([true]);
+    expect(choices.hasAsked("t1")).toBe(true);
   });
 
   test("a question the connection refused is not kept, and the turn did not ask", async () => {
@@ -262,7 +275,7 @@ describe("what a press needs", () => {
     const ctx = { agentId: "nouva", gatewayId: "telegram:main", chatId: "100", senderId: "100", turnId: "t1" } as ToolContext;
     expect(await askInChat(turns, ctx, QUESTION, CHOICES)).toEqual({ refused: "the question could not be sent: Forbidden: bot was blocked by the user" });
     expect(choices.earlier({ agentId: "nouva", gatewayId: "telegram:main", chatId: "100", turnId: "t2" })).toEqual([]);
-    expect(choices.answeredWithQuestion("t1")).toBe(false);
+    expect(choices.hasAsked("t1")).toBe(false);
   });
 
   test("it comes with send_file, as send_message does, and is lent to an agent on a coding CLI", () => {

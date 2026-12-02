@@ -176,6 +176,8 @@ export class TurnRunner {
             ...(isSystemEvent(envelope) ? { summary: true } : {}),
             ...(this.ctx.deps.progressIntervalMs ? { minIntervalMs: this.ctx.deps.progressIntervalMs } : {}),
             ...(this.ctx.deps.progressQuietMs ? { quietTickMs: this.ctx.deps.progressQuietMs } : {}),
+            // Once its question went out (`choices.ts`), no line is begun under it.
+            holdNew: () => this.ctx.choices.hasAsked(turn.record?.id),
             onPosted: (messageId) => this.ctx.voice.outbound.record({ platform: envelope.gateway, chatId: envelope.chatId, messageId, agentId: agent.config.id }),
           })
         : undefined);
@@ -260,7 +262,7 @@ export class TurnRunner {
     // they were said, so they are the answer (`writtenBesideCalls`). A person's turn too: its answer was then a dot.
     const owed = hasWords(result.text) ? "" : writtenBesideCalls(result.turnMessages, (words) => !preamble?.alreadySaid(words));
     const said = owed || (isSystemEvent(envelope) && !hasWords(result.text) ? "" : result.text);
-    const asked = !said.trim() && this.ctx.choices.answeredWithQuestion(record?.id);
+    const asked = !said.trim() && this.ctx.choices.hasAsked(record?.id);
     const notice = said.trim()
       ? null
       : emptyTurnMessage(result.stopReason, result.toolCalls, controller.signal.aborted, result.approvalsRefused, !isOpenAgent(agent));
@@ -346,8 +348,8 @@ export class TurnRunner {
       if (preamble?.alreadySaid(said)) delivered();
       else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered })) delivered();
     } else if (asked) {
-      // Its answer was the question a tool sent: delivered then, and owed no more, with nothing posted under it.
-      await progress?.closeQuietly(turn.failed ? "failed" : "ok");
+      // Its answer was the question a tool sent: delivered then, and owed no more.
+      await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
       delivered();
     } else {
       // Silence was the old behaviour: a warning in a log nobody is tailing, and nothing at all in

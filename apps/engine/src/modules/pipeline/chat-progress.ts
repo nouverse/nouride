@@ -154,6 +154,12 @@ export interface ChatProgressOptions {
    */
   summary?: boolean;
   /**
+   * Whether a line not posted yet stays so: what the turn says went out by itself (a question sent with its choices,
+   * `choices.ts`), and a line posted after it is posted under it, where the question is no longer the last thing in the
+   * chat. A line already in the chat is still written and tidied.
+   */
+  holdNew?: () => boolean;
+  /**
    * The bubble is on the platform, under this id.
    *
    * So it can be recorded as the agent's. While a turn works, its bubble is the newest thing the agent has
@@ -463,16 +469,6 @@ export class ChatProgress {
   }
 
   /**
-   * Over, and what the steps led to went out by itself before the turn's end: a question sent with its choices
-   * (`choices.ts`). Nothing is posted under it, where the steps are summed up only at the end, so the question stays
-   * the last thing in the chat; a live line already there is closed as `finish` closes it.
-   */
-  async closeQuietly(outcome: "ok" | "failed"): Promise<void> {
-    if (this.summaryOnly) return this.drop();
-    await this.finish(outcome);
-  }
-
-  /**
    * Replace the live line with a one-line record of what happened.
    *
    * Kept rather than deleted. The trace is the useful part afterwards — "it ran four tools and took
@@ -531,6 +527,10 @@ export class ChatProgress {
     // A cron session (`cron:<jobId>`) is an address on no platform: a status line there is a failed send
     // per step. The turn's reply finds its way out through `Voice.reply`; the progress line has nowhere to go.
     if (cronJobOfChat(this.options.chatId) !== null) {
+      this.pending = undefined;
+      return this.inFlight;
+    }
+    if (!this.messageId && this.options.holdNew?.()) {
       this.pending = undefined;
       return this.inFlight;
     }

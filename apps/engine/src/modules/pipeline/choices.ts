@@ -47,7 +47,7 @@ interface Asked {
 /** The questions asked with buttons and still open, and the turns that asked one. */
 export class OpenChoices {
   private readonly asked = new Map<string, Asked>();
-  /** Turns whose answer was a question: they end with nothing more to say (`turn.ts`). */
+  /** Turns that asked a question: their answer was it, and they end with nothing more posted (`turn.ts`). Bounded. */
   private readonly askedIn = new Set<string>();
 
   keep(asked: Asked): string {
@@ -65,16 +65,21 @@ export class OpenChoices {
     this.asked.delete(key);
   }
 
-  /** A turn that asked: said once its question went out. */
+  /** A turn that asks: said before its question is sent, so its progress line begins none under it meanwhile. */
   asks(turnId: string | undefined): void {
     if (!turnId) return;
     this.askedIn.add(turnId);
     while (this.askedIn.size > KEPT) this.askedIn.delete(this.askedIn.values().next().value!);
   }
 
-  /** Whether this turn's answer was a question a tool sent: asked once, by the turn's end. */
-  answeredWithQuestion(turnId: string | undefined): boolean {
-    return turnId !== undefined && this.askedIn.delete(turnId);
+  /** The question did not go out: the turn has asked nothing. */
+  unasks(turnId: string | undefined): void {
+    if (turnId) this.askedIn.delete(turnId);
+  }
+
+  /** Whether this turn sent a question: its answer was it, and its progress line begins none under it. */
+  hasAsked(turnId: string | undefined): boolean {
+    return turnId !== undefined && this.askedIn.has(turnId);
   }
 
   /** This agent's questions in this chat from another turn than this one, still open: taken. */
@@ -114,6 +119,7 @@ export async function askInChat(turns: Pick<TurnContext, "deps" | "voice" | "cho
     if (before.messageId) void gateway.settleButtons?.(before.chatId, before.messageId, `${before.question.trim()}\n\n(Not answered here: a later question took its place.)`).catch(() => false);
   }
   const key = buttons ? turns.choices.keep(asked) : null;
+  turns.choices.asks(ctx.turnId);
   let ids: string[];
   try {
     ids = await gateway.send({
@@ -124,11 +130,11 @@ export async function askInChat(turns: Pick<TurnContext, "deps" | "voice" | "cho
     });
   } catch (err) {
     if (key) turns.choices.take(key);
+    turns.choices.unasks(ctx.turnId);
     log.warn("a question with choices was refused", { gateway_id: gatewayId, error: String(err) });
     return { refused: `the question could not be sent: ${err instanceof Error ? err.message : String(err)}` };
   }
   asked.messageId = ids.at(-1) ?? null;
-  turns.choices.asks(ctx.turnId);
   return { buttons: key !== null };
 }
 
