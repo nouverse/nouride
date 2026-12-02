@@ -13,7 +13,7 @@ import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import type { ActiveTurn } from "@/modules/pipeline/active-turns.ts";
-import { boxNote, roomNote, WORK_SHOWN, workNotes, workNow, type WorkNow, type WorkSources } from "@/modules/pipeline/work-now.ts";
+import { boxNote, peersNote, roomNote, WORK_SHOWN, workNotes, workNow, type WorkNow, type WorkSources } from "@/modules/pipeline/work-now.ts";
 import { AutoApprovalGate, conversationOf, envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
 
@@ -67,6 +67,8 @@ const mission = (overrides: Partial<Mission> = {}): Mission =>
     ...overrides,
   }) as Mission;
 
+const FREE = { unavailable: null, approvalsElsewhere: 0, missionsWaiting: 0 };
+
 /** A room on Telegram: the orchestrator reading, two agents beside it. */
 function sources(overrides: Partial<WorkSources> = {}): WorkSources {
   return {
@@ -79,6 +81,7 @@ function sources(overrides: Partial<WorkSources> = {}): WorkSources {
     turnHere: () => undefined,
     parkedHere: () => false,
     asleep: () => false,
+    standing: () => FREE,
     jobs: () => [],
     missions: [],
     samePerson: (a, b) => a.gatewayId === b.gatewayId && a.senderId === b.senderId,
@@ -231,6 +234,52 @@ describe("the rest of the box", () => {
   });
 });
 
+describe("how the other agents stand, for the agent that may ask them", () => {
+  const dm = { gatewayId: "telegram:nouva", chatId: "100", room: false };
+  const peers = (src: WorkSources) => {
+    const { mates, work } = workNow(src);
+    return peersNote(src, mates, work);
+  };
+
+  test("in a one-to-one chat one asleep is named, and the agent told to tell the person rather than ask it", () => {
+    expect(peers(sources({ at: dm, asleep: (id) => id === "nero" }))).toBe(
+      "(Among the other agents: nero is asleep and takes no work until a person wakes it. An ask to one asleep is refused: tell the person instead of asking it.)",
+    );
+  });
+
+  test("in a room the room's line names one asleep; this line keeps only what to do about it", () => {
+    expect(peers(sources({ asleep: (id) => id === "nero" }))).toBe("(An ask to one asleep is refused: tell the person instead of asking it.)");
+  });
+
+  test("one that cannot answer is named with why", () => {
+    expect(peers(sources({ at: dm, standing: (id) => (id === "nox" ? { ...FREE, unavailable: "its coding CLI is not signed in" } : FREE) }))).toBe(
+      "(Among the other agents: nox cannot answer now: its coding CLI is not signed in.)",
+    );
+  });
+
+  test("one waiting on a person elsewhere is named with what it waits on, and the agent told to ask it all the same", () => {
+    const note = peers(sources({ at: dm, standing: (id) => (id === "nox" ? { ...FREE, approvalsElsewhere: 2, missionsWaiting: 1 } : FREE) }));
+    expect(note).toBe(
+      "(Among the other agents: nox is waiting on a person in another chat (2 approvals, a mission waiting for an answer). " +
+        "An agent at work or waiting on a person can still be asked: ask the one whose work it is, and do not hand the same work to another agent because it is busy.)",
+    );
+  });
+
+  test("a peer at work elsewhere, named by the box's line, brings only what to do about it", () => {
+    const elsewhere = turn({ agentId: "nox", chatId: "900", trigger: message({ chatId: "900", text: "deploy" }) });
+    expect(peers(sources({ at: dm, turns: [elsewhere] }))).toBe(
+      "(An agent at work or waiting on a person can still be asked: ask the one whose work it is, and do not hand the same work to another agent because it is busy.)",
+    );
+    // Work of an agent this chat cannot reach is not a peer's.
+    expect(peers(sources({ at: dm, turns: [{ ...elsewhere, agentId: "nix" }] }))).toBeNull();
+  });
+
+  test("nothing is said while every peer is free", () => {
+    expect(peers(sources({ at: dm }))).toBeNull();
+    expect(workNotes(sources({ at: dm }), NOW)).toEqual([]);
+  });
+});
+
 // ── through the real pipeline ─────────────────────────────────────────────────────────────────────────────────────
 
 const cleanup: (() => void)[] = [];
@@ -296,5 +345,32 @@ describe("on a turn's message, through the pipeline", () => {
     expect(system(beside)).toBe(system(after));
     // And the line is kept with the message as it was sent, so the next request repeats it byte for byte.
     expect(textOf(after.messages.find((one) => one.role === "user" && textOf(one.content).includes("what is nox doing?"))?.content)).toBe(lastUser(beside));
+  });
+
+  test("a peer waiting on an approval in another chat is told to the agent in a one-to-one chat, read from the daemon's own approvals", async () => {
+    const waiting = {
+      id: "apr_1", agentId: "nox", chatId: "900", gateway: "telegram:nouva", tool: "exec", params: {}, status: "pending", requestedAt: NOW,
+    } as never;
+    class OneWaiting extends AutoApprovalGate {
+      override pending(agentId?: string) {
+        return agentId === undefined || agentId === "nox" ? [waiting] : [];
+      }
+    }
+    const made = await pipelineBench({
+      turns: [{ text: "Nox is waiting on you." }],
+      agents: ["nouva", "nox"],
+      config: { agents: { mentions_enabled: true, mention_max_hops: 4 } },
+      gateway: new FakeGateway("telegram:nouva"),
+      deps: () => ({ approvals: new OneWaiting() }),
+    });
+    cleanup.push(made.dispose);
+    made.pipeline.setTools(new Map());
+    made.pipeline.attach();
+    made.gateway.receive(envelope({ id: "d1", gatewayId: "telegram:nouva", chatId: "100", chatType: "dm", text: "nouva: ask nox to check the backup", timestamp: Date.now() }));
+    await made.pipeline.idle();
+
+    const sent = lastUser((made.requests as unknown as Body[])[0]!);
+    expect(sent).toContain("nox is waiting on a person in another chat (1 approval)");
+    expect(sent).toContain("ask the one whose work it is, and do not hand the same work to another agent because it is busy");
   });
 });

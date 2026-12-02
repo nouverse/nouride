@@ -10,7 +10,7 @@ import type { StoppedInBackground } from "@/modules/hooks/types.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
-import { agentStatus, type AgentStatus } from "./agent-status.ts";
+import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
 import { steerReach } from "./steering.ts";
 
@@ -111,20 +111,6 @@ export class TurnControl {
 
   /** What this agent is doing now — `agent-status.ts`. */
   agentStatus(agentId: string): AgentStatus {
-    const { deps } = this.o;
-    const agent = deps.registry.get(agentId);
-    const provider = agent ? deps.providers.available().find((profile) => profile.name === agent.config.llm.provider) : undefined;
-    return agentStatus({
-      state: deps.registry.status(agentId),
-      enabled: agent?.config.enabled ?? false,
-      turns: this.o.turnContext.running().filter((turn) => turn.agentId === agentId),
-      // A command its coding CLI left running is work too: Nix's `sleep 30` showed it idle on the sofa (2026-11-03).
-      jobs: (deps.jobs?.running(agentId).length ?? 0) + (deps.externalAgents?.working?.().filter((cli) => cli.id === `cli:${agentId}`).length ?? 0),
-      missions: deps.missionCommands?.forStatus(agentId) ?? { atWork: 0, waiting: 0 },
-      waiting: deps.approvals.pending(agentId).length,
-      // An external agent answers on its CLI's sign-in, not its model profile's credential.
-      credential: provider && !agent?.config.external ? provider.hasCredential : null,
-      cli: agent?.config.external ? (deps.externalAgents?.unavailable?.(agentId) ?? null) : null,
-    });
+    return statusOf(this.o.deps, this.o.turnContext.running(), agentId);
   }
 }
