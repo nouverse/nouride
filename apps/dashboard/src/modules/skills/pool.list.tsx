@@ -41,6 +41,9 @@ export interface UnsavedTexts {
   keep: (name: string, next: string | null) => void;
 }
 
+/** Names as a person says them: "Nouva", "Nouva and Nix", "Nouva, Nix and Nero". */
+const listed = (names: string[]): string => (names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
+
 export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]; editable: boolean; unsaved: UnsavedTexts }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<string | null>(null);
@@ -69,15 +72,25 @@ export function PoolList({ skills, editable, unsaved }: { skills: CatalogSkill[]
   });
 
   /**
-   * Confirmed on the way off, not on the way back on.
+   * Confirmed both ways, with what each does.
    *
-   * Switching it off changes what every agent can do; switching it back on hands the decision back
-   * to the per-agent switches, which is where it was. Asking twice would teach the operator to click
-   * through the dialog, which is how the delete confirmation stops working too.
+   * Switching it off changes what every agent can do. Switching it back on does too: each agent whose own switch was
+   * left on is given the skill again from the next message, and one press in the Off list did that with nothing
+   * asked. The question on the way back names those agents, so it is not the first question asked twice.
    */
   const confirmGlobal = async (skill: CatalogSkill) => {
     if (skill.offGlobally) {
-      global_.mutate({ name: skill.name, off: false });
+      const on = skill.agents.filter((agent) => agent.enabled).map((agent) => agent.displayName);
+      const ok = await ask({
+        title: `Switch ${skill.name} back on?`,
+        confirmLabel: "Switch on",
+        danger: false,
+        body:
+          on.length === 0
+            ? "Each agent's own switch decides again. It is on for none of them, so no agent is given it until you switch it on for one."
+            : `Each agent's own switch decides again, from the next message. It is on for ${listed(on)}.`,
+      });
+      if (ok) global_.mutate({ name: skill.name, off: false });
       return;
     }
     const carriers = skill.agents.filter((agent) => agent.enabled).length;

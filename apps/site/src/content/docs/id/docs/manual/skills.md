@@ -63,7 +63,9 @@ sebuah project jadi instruksi yang diikuti agent itu.
 
 `[skills] off` di config daemon adalah sumbu yang lain: nama yang gak dimuat siapa pun, apa pun isi
 `skills.toml` mereka. Itu penghapusan, bukan preferensi, dan ada terutama untuk skill bawaan, yang gak
-bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya.
+bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya. Tombol yang sama
+menyalakannya lagi, dan dua arah itu sama-sama bertanya dulu (0.8.54): waktu dinyalakan lagi, pertanyaannya
+menyebut agent yang sakelarnya sendiri menyala, karena mereka diberi skill itu lagi mulai pesan berikutnya.
 
 Tab **Skills** milik agent menampilkan kedua sumbu itu di satu baris. Skill yang mati untuk semua agent digambar mati
 di sana dengan sakelar terkunci, dan badge **Off for every agent**-nya membawa ke Workshop, tempat skill itu

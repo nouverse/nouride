@@ -59,7 +59,9 @@ chat, at every approval level, `trusted` too, because a project's skills become 
 
 `[skills] off` in the daemon config is the other axis: names nobody loads, whatever their own
 `skills.toml` says. That is a removal rather than a preference, and it exists mainly for the
-built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it.
+built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it. The same
+button brings it back, and both ways ask first (0.8.54): on the way back, the question names the agents whose
+own switch is on, since they are given the skill again from the next message.
 
 An agent's **Skills** tab shows both axes on one row. A skill off for every agent is drawn off there with its switch
 locked, and its **Off for every agent** badge leads to the Workshop, where it is turned back on. Above the list,
