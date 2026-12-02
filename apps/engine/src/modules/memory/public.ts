@@ -43,7 +43,10 @@ export const PUBLIC_KEEPS_NOTHING = "This agent is open to everyone and keeps no
  * agent is closed, deleted or no longer loads: by the agent alone, the next pass after any of those filed every
  * conversation it had had with strangers.
  */
-export function withoutPublic<Source extends Pick<ChatSource, "exchangesBetween">>(source: Source, isPublic: (agentId: string) => boolean): Source {
+export function withoutPublic<Source extends Pick<ChatSource, "exchangesBetween" | "asksBetween">>(source: Source, isPublic: (agentId: string) => boolean): Source {
   const exchangesBetween: ChatSource["exchangesBetween"] = (...window) => source.exchangesBetween(...window).filter((exchange) => exchange.public !== true && !isPublic(exchange.agentId));
-  return Object.assign(Object.create(source) as Source, { exchangesBetween });
+  // An ask of an open agent, or from one: its turns are left out by their mark already (`earlier-asks.store.ts`).
+  const asks = source.asksBetween?.bind(source);
+  const asksBetween: ChatSource["asksBetween"] = asks && ((...window) => asks(...window).filter((ask) => !isPublic(ask.agentId) && !(ask.by && isPublic(ask.by))));
+  return Object.assign(Object.create(source) as Source, { exchangesBetween, ...(asksBetween ? { asksBetween } : {}) });
 }

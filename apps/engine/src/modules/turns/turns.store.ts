@@ -23,6 +23,7 @@ export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
 import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
 import { askAnswers } from "./ask-answers.store.ts";
+import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
 
 const log = createLogger("turns");
 
@@ -614,6 +615,16 @@ export abstract class TurnStore {
       )
       .all(gatewayId, chatId);
     return this.withSteps(rows);
+  }
+
+  /** The asks one conversation made of one agent that have ended, the newest first (`earlier-asks.store.ts`). */
+  earlierAsks(askingSession: string, agentId: string, limit: number): EarlierAsk[] {
+    return earlierAsks(this.db, askingSession, agentId, limit);
+  }
+
+  /** Every ask answered in a chat in a window, oldest first, for the cut into memory. */
+  asksBetween(gatewayId: string, chatId: string, after: number, until: number): ChatAsk[] {
+    return asksBetween(this.db, gatewayId, chatId, after, until);
   }
 
   /** What the agents these turns asked answered, by the turn each is drawn on (`ask-answers.store.ts`). */

@@ -61,7 +61,7 @@ export async function bootMemory(
   config: GlobalConfig,
   db: SqliteDb,
   with_: {
-    turns: Pick<TurnsPort, "exchangesBetween" | "chatsActiveSince">;
+    turns: Pick<TurnsPort, "exchangesBetween" | "asksBetween" | "chatsActiveSince">;
     roomMessages: Pick<RoomMessagesPort, "between" | "isRoom" | "forChat">;
     providers: Pick<ProviderRegistry, "get">;
     usage?: Pick<UsagePort, "record" | "since">;
@@ -103,6 +103,7 @@ export async function bootMemory(
         })),
       roomMessagesBetween: (gatewayId, chatId, after, until) =>
         roomMessages.between(gatewayId, chatId, after, until).filter((message) => message.senderId !== SYSTEM_SENDER),
+      asksBetween: (gatewayId, chatId, after, until) => turns.asksBetween(gatewayId, chatId, after, until),
       isRoom: (gatewayId, chatId) => roomMessages.isRoom(gatewayId, chatId),
       chatsActiveSince: (after) => turns.chatsActiveSince(after),
       ...(with_.audit ? { documentsOpenedBetween: with_.audit.documentsOpened.bind(with_.audit) } : {}),

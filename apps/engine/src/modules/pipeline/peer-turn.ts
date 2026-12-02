@@ -50,6 +50,7 @@ import { logLine, quotable, sayingWho, stopped } from "./background-turn.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
+import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -352,7 +353,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         userMessage: {
           role: "user",
           // In a room it is a member of, its answer is also said there (`peer-shown.ts`), and it is told so.
-          content: [briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
+          content: [earlierFor(ctx, request), briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
             .filter((part): part is string => Boolean(part))
             .join("\n\n"),
           timestamp: Date.now(),
@@ -464,6 +465,12 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       before.length = 0;
     },
   };
+}
+
+/** What this agent asked the one it asks now, earlier in this conversation, and what that one answered (`earlier-asks.ts`). */
+function earlierFor(ctx: TurnContext, request: PeerTurnRequest): string | null {
+  const asks = ctx.deps.turns?.earlierAsks(request.ctx.sessionId, request.to, EARLIER_ASKS_READ) ?? [];
+  return earlierAsksText(asks, request.from);
 }
 
 /** An answer that was waited for, kept as the asked agent's own record where the asking turn is (`keepAnswer`). */

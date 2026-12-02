@@ -472,6 +472,13 @@ its waits in this chat), done or failed. Each has its own Stop: the agent that a
 stopped and goes on without it. Once an ask or a helper moves to the background it is listed as a job, with
 the same Stop.
 
+**An agent asked again knows what it was asked before (0.8.56).** An agent asked by another runs with
+nothing of its own conversation. Asked again in the same conversation, it is handed what that agent asked
+it there before and what it answered, as work already done, so "check again" starts from what it found.
+Up to 12,000 characters, the newest kept first. Only the asks of the agent asking now, in this conversation:
+another agent's are not handed, and `/new` takes them with the conversation. What was asked and answered is
+kept in the chat's memory in the asked agent's name, found from the next day as the rest of the chat is.
+
 **When handed-over work fails.** If the agent that took the work fails or runs out of time, the line
 it leaves carries **Continue** and **Hand to** for up to three other agents of the room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.

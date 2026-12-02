@@ -79,8 +79,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once and kept across a restart, over one set of maps every step reads and writes",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 489,
-    why: "the turn record, its causes, the clause every read of a conversation uses to leave a delegate's turns out, the queries that use it, asked agents' answers handed on, its marks: restart, public, held",
+    lines: 496,
+    why: "the turn record, its causes, the clause that leaves a delegate's turns out of a conversation, the queries using it, asks and answers handed on (to a chat, an asked agent, memory), marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 606,

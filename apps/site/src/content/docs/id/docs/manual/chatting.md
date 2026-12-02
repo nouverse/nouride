@@ -490,6 +490,14 @@ working, needs you (ada approval darinya yang menunggu di chat ini), done atau f
 tombol Stop sendiri: agent yang bertanya diberi tahu bahwa yang itu dihentikan, lalu lanjut tanpanya. Begitu
 sebuah pertanyaan atau helper pindah ke background, ia tampil sebagai job, dengan Stop yang sama.
 
+**Agent yang ditanya lagi tahu apa yang ditanyakan sebelumnya (0.8.56).** Agent yang ditanya agent lain
+jalan tanpa percakapannya sendiri. Kalau ditanya lagi di percakapan yang sama, ia diberi apa yang agent itu
+tanyakan padanya di sana sebelumnya dan apa jawabannya, sebagai pekerjaan yang sudah selesai, jadi "cek lagi"
+mulai dari apa yang sudah ditemukannya. Paling banyak 12.000 karakter, yang terbaru didahulukan. Hanya
+pertanyaan dari agent yang sedang bertanya, di percakapan ini: pertanyaan agent lain gak diberikan, dan
+`/new` ikut membawa pergi pertanyaan-pertanyaan itu bersama percakapannya. Apa yang ditanyakan dan dijawab
+disimpan di memory chat atas nama agent yang ditanya, dan bisa ditemukan mulai besok seperti isi chat lainnya.
+
 **Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal atau kehabisan
 waktu, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to** untuk paling banyak tiga
 agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent
