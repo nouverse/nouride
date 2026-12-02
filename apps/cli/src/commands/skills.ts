@@ -343,13 +343,14 @@ async function decide(client: Client, verb: "approve" | "deny", reference: strin
 
   // `approve` answers with the pooled skill's name and where it landed; `deny` answers `{ ok }`
   // and the CLI prints the name it already had.
-  const result = await client.post<{ ok: boolean; skill?: string; path?: string }>(
+  const result = await client.post<{ ok: boolean; skill?: string; path?: string; warning?: string }>(
     `/skills/drafts/${encodeURIComponent(target.id)}/${verb}`,
     {},
   );
   if (verb === "approve") {
     say(`${GREEN}✓${RESET} ${BOLD}${target.name}${RESET} ${approvedSentence(target)}`);
     if (result.path) say(`${DIM}${result.path}${RESET}`);
+    if (result.warning) say(`${YELLOW}!${RESET} ${result.warning}`);
   } else {
     say(`${GREEN}✓${RESET} discarded ${BOLD}${target.name}${RESET}${DIM}: the draft and its transcript are gone${RESET}`);
   }

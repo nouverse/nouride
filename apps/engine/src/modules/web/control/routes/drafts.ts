@@ -284,7 +284,15 @@ export function registerDraftRoutes(control: ControlApp, deps: ControlDeps): voi
     const result = await deps.reflection.approve(c.req.param("id"), principal.actor, readEdits(body));
     if (!result.ok) return c.json({ error: result.error, plain: "The skill was not kept. Check its name and what you changed, and try again." }, 400);
 
-    return c.json({ ok: true, skill: result.draft.name, path: result.path } satisfies { ok: true; skill: string; path: string });
+    // Kept, and the agents not loaded again: said with the answer, the command line's words with the reason in them,
+    // and the page's. The page's are a chat's too (`NOT_LOADED_AFTER_APPROVAL`), held to these by the route's test.
+    const stale = result.notLoaded
+      ? {
+          warning: `kept, but the agents could not be loaded again: ${result.notLoaded}`,
+          plain: "It is kept, but the agents could not be loaded again, so none of them has it yet. The log says why; once that is put right, restart Nouride.",
+        }
+      : {};
+    return c.json({ ok: true, skill: result.draft.name, path: result.path, ...stale } satisfies { ok: true; skill: string; path: string; warning?: string; plain?: string });
   });
 
   /** Discard. The row and its transcript are deleted, leaving nothing of the draft behind. */

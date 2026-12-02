@@ -34,3 +34,11 @@ export function approvedSentence(draft: Moved): string {
   if (draft.triggerKind === "external_install") return "is in the pool, on for every agent from the next message";
   return `is in the pool, on for ${draft.agentId} from the next message (\`nouride skills on ${draft.name} <agent>\` gives it to another)`;
 }
+
+/**
+ * Said with an approval whose skill was written and whose agents could not be loaded again after it: the draft is
+ * decided all the same, and nobody has the skill until they are. Why is the log's to say: the reason names a folder
+ * on the machine, which a chat is not told.
+ */
+export const NOT_LOADED_AFTER_APPROVAL =
+  "It is kept, but the agents could not be loaded again, so none of them has it yet. The log says why; once that is put right, restart Nouride.";

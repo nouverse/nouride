@@ -8,9 +8,9 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ButtonPress } from "@nouride/shared";
+import { NOT_LOADED_AFTER_APPROVAL, type ButtonPress } from "@nouride/shared";
 import { Notifier } from "@/commons/notify.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { draftHooks } from "@/modules/hooks/builtins/drafts.ts";
@@ -177,22 +177,57 @@ describe("a press", () => {
   });
 
   test("on Approve that cannot be carried out says why and keeps every button", async () => {
-    let fails = true;
-    const b = bench({ reloadAll: async () => { if (fails) throw new Error("a pack will not load"); } });
+    const b = bench();
     const { draft, notice } = await drafted(b);
+    // A skill of that name written by somebody while the draft waited: the draft's own is refused, and nothing is written.
+    const taken = join(b.agentsDir, "skills", draft.name);
+    mkdirSync(taken, { recursive: true });
+    writeFileSync(join(taken, "SKILL.md"), `---\nname: ${draft.name}\ndescription: A person's own.\n---\n\n## Procedure\n1. theirs\n`);
     const answer = await b.press(notice, "yes", draft);
 
     expect(answer.notice).toStartWith("Could not approve it: ");
-    expect(answer.notice).toContain("a pack will not load");
+    expect(answer.notice).toContain(draft.name);
     expect(answer.settled).toBeUndefined();
     expect(b.gateway.settled).toEqual([]);
     expect(labels(b.gateway.sent[0])).toEqual(["Approve", "Deny", "Show"]);
     expect(b.engine.pending()).toHaveLength(1);
     // Decided elsewhere after that: the notice, kept through the failed press, is still rewritten.
-    fails = false;
     expect(b.engine.deny(draft.id, "cli")).toBe(true);
     await eventually(() => b.gateway.settled.length === 1);
     expect(b.gateway.settled[0]!.messageId).toBe(notice);
+  });
+
+  /** The agents' folder unreadable after the skill is written: the one way a reload throws. Its reason names a folder. */
+  const cannotLoad = { reloadAll: async () => { throw new Error("EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'"); } };
+
+  test("on Approve whose skill is written while the agents cannot be loaded again: the draft is decided, the press is told, a second press too", async () => {
+    const b = bench(cannotLoad);
+    const { draft, notice } = await drafted(b);
+    const answer = await b.press(notice, "yes", draft);
+
+    expect(answer.notice).toBe("Approved, but the agents could not be loaded again: none has it until Nouride is restarted.");
+    // A press's answer is a line: the reason, with the folder it names, is the log's.
+    expect(answer.notice).not.toContain("/srv/");
+    expect(answer.settled).toStartWith("✅ **restart-stuck-ingress**");
+    expect(b.engine.pending()).toEqual([]);
+    expect(existsSync(join(b.agentsDir, "skills", "restart-stuck-ingress", "SKILL.md"))).toBe(true);
+    // It waited beside its own skill before, and this press was refused for the skill being there.
+    expect(await b.press(notice, "yes", draft)).toEqual({ notice: "restart-stuck-ingress was already approved.", settled: "⌛ **restart-stuck-ingress**: already approved." });
+  });
+
+  test("approved from anywhere while the agents cannot be loaded again, the outcome is a yes that says why they were not", async () => {
+    const b = bench(cannotLoad);
+    const { draft, notice } = await drafted(b);
+    const outcome = await b.engine.approve(draft.id, "cli");
+
+    expect(outcome).toMatchObject({ ok: true, notLoaded: "Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'" });
+    expect(b.engine.pending()).toEqual([]);
+    // Written down as approved, with why nobody has it yet: what somebody reads to put it right.
+    expect(b.audited.at(-1)).toMatchObject({ action: "skill_draft_approved", actor: "cli", details: { agents_not_loaded: "Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'" } });
+    // Its notice loses its buttons as any decided draft's does.
+    await eventually(() => b.gateway.settled.length === 1);
+    expect(b.gateway.settled[0]!.messageId).toBe(notice);
+    expect(await b.engine.approve(draft.id, "cli")).toEqual({ ok: false, error: 'draft "restart-stuck-ingress" was already approved' });
   });
 
   test("that carries no draft's data is answered as a button not known", async () => {
@@ -295,6 +330,26 @@ describe("/drafts", () => {
   }
   // Each skill's work is looked at twice before it is written: two triage answers a skill, one writing.
   const answers = { triage: [createAnswer(), createAnswer(), CERTS_TRIAGE], written: [SKILL_ANSWER, CERTS] };
+
+  test("approve, with the agents not loaded again after it: the skill is kept and the reply says what to do, once, with no folder named", async () => {
+    const stale = { reloadAll: async () => { throw new Error("EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'"); } };
+    const one = bench(stale);
+    await seenTwice(one, "s1");
+    const named = (await hook.handler(ctx(one, ["approve", "restart-stuck-ingress"], true))).reply ?? "";
+    expect(named).toStartWith("✅ **restart-stuck-ingress**");
+    expect(named).toEndWith(`⚠️ ${NOT_LOADED_AFTER_APPROVAL}`);
+    expect(named).not.toContain("EACCES");
+    expect(one.engine.pending()).toEqual([]);
+    // Decided: a second command finds nothing waiting under the name, where it was refused before for the skill being there.
+    expect((await hook.handler(ctx(one, ["approve", "restart-stuck-ingress"], true))).reply ?? "").not.toContain("✅");
+
+    const both = bench({ ...stale, ...answers });
+    await two(both);
+    const all = (await hook.handler(ctx(both, ["approve"], true))).reply ?? "";
+    expect(all).toStartWith("✅ Approved 2 drafts: ");
+    expect(all.split(NOT_LOADED_AFTER_APPROVAL)).toHaveLength(2);
+    expect(both.engine.pending()).toEqual([]);
+  });
 
   test("with one draft waiting carries its three buttons, and no command to type", async () => {
     const b = bench();

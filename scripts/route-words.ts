@@ -62,6 +62,8 @@ export const PAGE_WORDS: Readonly<Record<string, readonly string[]>> = {
   "POST /skills/hub/install": ["notes", "refused", "drafts"],
   // A sender approved but not linked to the person chosen: the toast under Approve.
   "POST /access/:action": ["warning"],
+  // A draft kept while the agents could not be loaded again: the toast under Keep.
+  "POST /skills/drafts/:id/approve": ["warning"],
   // The model's suggestions that did not pass the checks: the toast under Ask the model.
   "POST /memory/tags/tidy/model": ["dropped"],
   // Why a coding CLI cannot answer: the box on the agent's Coding CLI tab.

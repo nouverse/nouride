@@ -107,3 +107,33 @@ test("Web Search: a search that is not working says what it needs in the page's 
   // There, and folded: not what the page says.
   expect(folded).toBe(true);
 });
+
+test("Skills, Pending: a draft kept while the agents could not be loaded again says so where it stays in view, in the page's words alone", async () => {
+  const draft = {
+    id: "dft_1", createdAt: 1, agentId: "nouva", gatewayId: null, chatId: null, triggerKind: "error_recovery", triggerReason: "a fix that worked", name: "wake-pc",
+    description: "Wake the PC", requires: "", body: "## Procedure\n1. wake it", target: null, files: [], carries: [], model: null, status: "pending", decidedAt: null, decidedBy: null, publishedPath: null,
+  };
+  answer({ "/skills/drafts": ok({ enabled: true, pending: [draft], recent: [] }) });
+  let toast = "";
+  await renderPage("/skills", async (host) => {
+    ([...host.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent?.includes("Pending")) as HTMLElement).click();
+    await eventually(() => buttons(host).some((label) => label.includes("Keep")), 2_000, "the draft's Keep");
+    const record = recordPosts({
+      "/skills/drafts/dft_1/approve": ok({
+        ok: true,
+        skill: "wake-pc",
+        path: "/pool/wake-pc/SKILL.md",
+        warning: "kept, but the agents could not be loaded again: Error: EACCES: permission denied, scandir '/srv/nouride/.nouride/agents'",
+        plain: "It is kept, but the agents could not be loaded again, so none of them has it yet. The log says why; once that is put right, restart Nouride.",
+      }),
+    });
+    ([...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Keep") as HTMLElement).click();
+    await eventually(() => document.body.textContent?.includes("could not be loaded again") === true, 2_000, "the toast");
+    toast = document.body.textContent ?? "";
+    record.restore();
+  });
+  expect(toast).toContain("It is kept, but the agents could not be loaded again, so none of them has it yet.");
+  // The daemon's reason names a folder on the machine: it is the log's to say, not the page's.
+  expect(toast).not.toContain("EACCES");
+  expect(toast).not.toContain("/srv/");
+});

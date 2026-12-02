@@ -103,7 +103,7 @@ export const skillsApi = {
   approveSkillDraft: (
     id: string,
     edits?: { name?: string; description?: string; requires?: string; body?: string },
-  ) => post<{ ok: true; skill: string; path: string }>(`${control}/skills/drafts/${encodeURIComponent(id)}/approve`, edits ?? {}),
+  ) => post<{ ok: true; skill: string; path: string; warning?: string; plain?: string }>(`${control}/skills/drafts/${encodeURIComponent(id)}/approve`, edits ?? {}),
   denySkillDraft: (id: string) =>
     post<{ ok: true }>(`${control}/skills/drafts/${encodeURIComponent(id)}/deny`, {}),
   // What learning holds until it comes back, and what it did lately.

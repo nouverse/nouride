@@ -309,6 +309,10 @@ bawahnya. Tekanan diterima dari siapa pun yang boleh mengetik perintahnya. Begit
 pun itu, pesan-pesannya di chat bilang begitu dan tombolnya hilang. Kalau chat-nya gak bisa membawa tombol (WhatsApp,
 chat di dashboard, `nouride chat`), pemberitahuannya menyebut perintahnya.
 
+Menyetujui berarti menulis skill-nya lalu memuat ulang semua agent. Kalau saat itu mereka tidak bisa dimuat ulang,
+karena folder agents sedang tidak bisa dibaca, draft-nya tetap diputuskan: skill-nya disimpan, jawabannya bilang belum
+ada agent yang memilikinya, dan agent yang sedang berjalan tetap berjalan. Perbaiki foldernya, lalu restart Nouride.
+
 Atau Skills Workshop, yang tab-tab-nya adalah satu alur kerja:
 
 | Tab | Menampilkan |

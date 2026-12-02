@@ -31,7 +31,7 @@ export interface DecisionDeps {
 }
 
 export type ApprovalOutcome =
-  | { ok: true; draft: SkillDraft; path: string }
+  | { ok: true; draft: SkillDraft; path: string; /** Why the agents could not be loaded again after it, where they could not: nobody has the skill yet. */ notLoaded?: string }
   | { ok: false; error: string };
 
 /**
@@ -40,9 +40,13 @@ export type ApprovalOutcome =
  * Exactly what `skill_create` does, through the same writer. A new skill is on for the agent that learned it
  * (`agents:`), an update reaches whoever has it, and a merge or an archive moves the retired skills to `.archive/`.
  *
- * The row is marked approved only after the write succeeded and the reload did. A draft marked
- * approved beside a pool that does not have the skill is the one state nobody could diagnose from
- * either surface.
+ * The row is marked approved only after the write succeeded. A draft marked approved beside a pool that does not
+ * have the skill is the one state nobody could diagnose from either surface.
+ *
+ * And once it has, whatever the reload does: the skill is in the pool, so the draft is decided. Marked only after a
+ * reload that worked, a failed one left the draft waiting beside its own skill, and a second approval was refused
+ * for the skill being there. Only a deny cleared it, and the skill stayed. That the agents were not loaded again is
+ * said with the approval (`notLoaded`): the prompts are stale, and somebody has to know to put it right.
  */
 export async function approveDraft(deps: DecisionDeps, id: string, by: string, edits?: DraftEdits): Promise<ApprovalOutcome> {
   const draft = deps.drafts.get(id);
@@ -115,12 +119,12 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
     } else log.warn("an approved draft could not archive a skill", { draft: id, skill: name, error: moved.error });
   }
 
+  let notLoaded: string | undefined;
   try {
     await deps.registry.reloadAll();
   } catch (err) {
-    // Said plainly rather than reported as success. The file is on disk and the prompts are stale,
-    // which is a state somebody has to know about to fix.
-    return { ok: false, error: `wrote ${written.path} but reloading the agents failed: ${String(err)}` };
+    notLoaded = String(err);
+    log.warn("a draft's skill was written, and the agents could not be loaded again", { draft: id, skill: fields.name, path: written.path, error: notLoaded });
   }
 
   deps.drafts.markApproved(id, by, written.path || archivedTo[0] || "");
@@ -138,6 +142,7 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
       ...(draft.files.length > 0 ? { files: draft.files.map((file) => file.path) } : {}),
       // What left the pool — the audit row of an archive otherwise names a skill and an empty path.
       ...(archived.length > 0 ? { archived } : {}),
+      ...(notLoaded ? { agents_not_loaded: notLoaded } : {}),
     },
   });
   log.info(archiveOnly ? "skill archived" : draft.target ? "skill improved" : "skill draft approved", {
@@ -147,7 +152,7 @@ export async function approveDraft(deps: DecisionDeps, id: string, by: string, e
     ...(archived.length > 0 ? { archived } : {}),
   });
 
-  return { ok: true, draft: deps.drafts.get(id)!, path: written.path };
+  return { ok: true, draft: deps.drafts.get(id)!, path: written.path, ...(notLoaded ? { notLoaded } : {}) };
 }
 
 /** Discard: the row goes, transcript and all. */

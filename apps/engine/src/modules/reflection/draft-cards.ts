@@ -21,6 +21,8 @@ const log = createLogger("reflection.cards");
 
 /** What a press carries: `draft:yes:<id>`, `draft:no:<id>`, `draft:show:<id>`, well under Telegram's 64 bytes. */
 const PRESS = /^draft:(yes|no|show):(dft_[A-Za-z0-9]+)$/;
+/** What a press is told where the skill was written and the agents could not be loaded again: short, as a press's answer is. */
+const NOT_LOADED_PRESSED = "Approved, but the agents could not be loaded again: none has it until Nouride is restarted.";
 
 /**
  * How many of a list's drafts get a number to press. Discord draws twenty-five buttons under a message at most, five
@@ -77,7 +79,7 @@ export interface DraftCardsDeps {
   /** The drafts as a person decides them: read when a press comes, since the engine is built with these cards. */
   drafts: () => {
     get(id: string): SkillDraft | null;
-    approve(id: string, by: string): Promise<{ ok: true; path: string } | { ok: false; error: string }>;
+    approve(id: string, by: string): Promise<{ ok: true; path: string; notLoaded?: string } | { ok: false; error: string }>;
     deny(id: string, by: string): boolean;
   };
   /** Whether this person's typed `/drafts` would be taken: an admin, or somebody the door lets in to type commands. */
@@ -166,7 +168,8 @@ export class DraftCards {
     }
     log.info("a draft approved from a button", { draft: draft.id, by: press.senderId });
     this.settle(draft, others, "approved", who);
-    return { notice: "Approved.", settled: decidedLine(draft, "approved", who) };
+    // A press's answer is a line: the whole of it is in the log, and in what the dashboard and the command say.
+    return { notice: outcome.notLoaded ? NOT_LOADED_PRESSED : "Approved.", settled: decidedLine(draft, "approved", who) };
   }
 
   private settle(draft: SkillDraft, cards: readonly Posted[], how: "approved" | "denied", by: string): void {
