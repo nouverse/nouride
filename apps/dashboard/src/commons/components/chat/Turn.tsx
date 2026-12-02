@@ -20,6 +20,7 @@ import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { PersonMessage } from "@/commons/components/chat/PersonMessage";
 import { AgentReply } from "@/commons/components/chat/AgentReply";
+import { AskAnswers } from "@/commons/components/chat/AskAnswers";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
 import { TaggedText } from "@/commons/components/chat/AgentTag";
 import { useToast } from "@/commons/components/ui/toast";
@@ -240,6 +241,7 @@ export function TurnView({
           {...(turn.error ? { error: turn.error } : {})}
         />
         <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
+        <AskAnswers answers={turn.answers} />
         <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
           {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
           <HtmlBlocks.Provider value={previews}>
@@ -440,6 +442,7 @@ export function LiveTurnView({
           }
         />
         <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
+        <AskAnswers answers={turn.answers} />
         {revealed && (
           <>
             <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">

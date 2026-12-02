@@ -188,6 +188,27 @@ export interface ChatTurn {
   endedAt?: number;
   durationMs?: number;
   steps: TurnStep[];
+  /**
+   * What the agents this turn asked (`ask_agent`) answered, oldest first: inside the asking turn for an answer it waited
+   * for, and on the turn it woke for one that came back from the background. Absent when it asked nobody, and from a
+   * daemon older than the field. Not one where the room read the answer as that agent's own message already.
+   */
+  answers?: AskAnswer[];
+}
+
+/** One asked agent's answer, as its own turn record keeps it. */
+export interface AskAnswer {
+  /** The asked agent's own turn: `GET /turns/:id` has its steps once it worked in the background. */
+  turnId: string;
+  agentId: string;
+  /** What it was asked. */
+  task: string;
+  /** Its own words, as it handed them back. */
+  text: string;
+  status: Exclude<TurnStatus, "running">;
+  /** Why it is short of an answer, when it is. */
+  error?: string;
+  endedAt: number;
 }
 
 /** The running (or most recent) turn, plus the cursor to ask from next time. */

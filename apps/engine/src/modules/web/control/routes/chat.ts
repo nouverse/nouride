@@ -13,7 +13,7 @@
  * is the history, with the steps and the timings that used to be lost. Nothing here waits for a model.
  */
 
-import type { ChatTurn, LiveTurn, RunningJob, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import type { AskAnswer, ChatTurn, LiveTurn, RunningJob, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { sessionIdFor } from "@nouride/shared";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
@@ -516,9 +516,11 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     }
 
     const running = deps.turns.runningForChat(deps.local.id, chatId);
+    const answers = deps.turns.answersFor(running);
     return c.json({
       turns: running.map((view) => ({
         ...toTurnPayload(view),
+        ...answersOn(answers, view.id),
         // Measured from the turn's own start, as the per-session feed does — the client draws a clock
         // that has to agree with the one the daemon will record.
         steps: withDurations(view.steps, view.startedAt),
@@ -580,6 +582,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       turn: {
         ...toTurnPayload({ ...turn, steps: [] }),
         ...askedBy(deps, turn),
+        ...answersOn(deps.turns.answersFor([turn]), turn.id),
         steps: withDurations(steps, anchor?.at ?? turn.startedAt),
         /** The client's next `after`. Sent rather than inferred, so an empty batch is unambiguous. */
         cursor: window.length > 0 ? window[window.length - 1]!.seq : after,
@@ -748,6 +751,12 @@ function sendToRoom(
 }
 
 
+/** A turn's asked agents' answers, as its payload carries them: nothing where it asked nobody. */
+function answersOn(answers: Map<string, AskAnswer[]>, turnId: string): { answers?: AskAnswer[] } {
+  const found = answers.get(turnId);
+  return found ? { answers: found } : {};
+}
+
 /**
  * What a client is handed when it opens a conversation: the recorded turns, whatever came before
  * them, and the room's own events.
@@ -838,6 +847,7 @@ function transcript(
      * harness's own scaffolding as something a person had said and repeated the other agents' replies
      * back as the reader's own words.
      */
+    const answers = stores.turns.answersFor(turns);
     const first = turns[0];
     const earlier = isRoom
       ? []
@@ -905,6 +915,6 @@ function transcript(
         : null,
       earlier,
       messages,
-      turns: turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn) })),
+      turns: turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) })),
     };
   }

@@ -458,6 +458,13 @@ worked, and it stays. Where the asked agent answers for itself, its answer is th
 not sent. It is still sent when the answer could not be said after all: its bot could not deliver there,
 or it ended with nothing to say.
 
+**What an asked agent said, in the dashboard's chat (0.8.56).** Above the reply of an agent that asked
+another, the dashboard's chat has a line for each agent it asked: that agent's face and "Answer from Nox",
+closed until you open it, then what it was asked and its own words. Several asked at once have a line each.
+An answer that came back from the background is on the turn it woke, under the note that says so. One the
+room already shows as that agent's own message has no second line. Telegram, Discord and WhatsApp are as
+before.
+
 **When handed-over work fails.** If the agent that took the work fails or runs out of time, the line
 it leaves carries **Continue** and **Hand to** for up to three other agents of the room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.

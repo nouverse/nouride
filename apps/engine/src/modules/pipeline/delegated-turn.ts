@@ -56,6 +56,53 @@ export interface DelegatedTurn {
   finish(outcome: HelperOutcome, end?: DelegatedEnd): void;
 }
 
+/** How a delegate's turn ended, from what it handed back and whether a stop ended it. */
+function endStatus(outcome: HelperOutcome, stopped: boolean): Exclude<TurnStatus, "running"> {
+  return outcome.paused ? "interrupted" : outcome.report.status === "failed" ? "failed" : stopped ? "cancelled" : "done";
+}
+
+/** An answer an asked agent gave while it was waited for: where it was asked, and what it handed back. */
+export interface KeptAnswer {
+  by: string;
+  /** The asking turn, which the chat draws the answer in. Without one there is nowhere to draw it, and nothing is kept. */
+  parent?: string;
+  sessionId: string;
+  gatewayId: string;
+  chatId: string;
+  senderId?: string;
+  prompt: string;
+  outcome: HelperOutcome;
+  stopped: boolean;
+  model?: string;
+}
+
+/**
+ * Keep an answer that was waited for as the asked agent's own turn, begun and ended at once: its steps are the asking
+ * turn's rows already, and its model calls are counted there. The record is what the chat reads the answer from
+ * (`turns/ask-answers.store.ts`): it went back to the agent that asked as a tool's result, kept nowhere a person could read
+ * it. An answer that moved to the background has a record of its own already (`beginDelegated`).
+ */
+export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): void {
+  if (!kept.parent) return;
+  const record = TurnRecorder.begin(turns, {
+    sessionId: kept.sessionId,
+    agentId: kept.by,
+    gatewayId: kept.gatewayId,
+    chatId: kept.chatId,
+    ...(kept.senderId ? { senderId: kept.senderId } : {}),
+    prompt: kept.prompt,
+    cause: { via: "ask_agent", parent: kept.parent },
+  });
+  const { report } = kept.outcome;
+  const status = endStatus(kept.outcome, kept.stopped);
+  record?.finish({
+    status,
+    reply: report.summary,
+    ...(status !== "done" && report.reason ? { error: report.reason } : {}),
+    ...(kept.model ? { model: kept.model } : {}),
+  });
+}
+
 /** Start one, and name it in the job's log. Undefined where nothing records turns, or the record could not be begun. */
 export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedStart): DelegatedTurn | undefined {
   const record = TurnRecorder.begin(turns, {
@@ -81,7 +128,7 @@ export function beginDelegated(turns: TurnsPort | undefined, start: DelegatedSta
       const { report } = outcome;
       // How it handed back, said as its last step: `success` and its reason, or why it is short of one.
       record.step("note", `handed back ${report.status}${report.reason ? ` (${report.reason})` : ""}`);
-      const status: Exclude<TurnStatus, "running"> = outcome.paused ? "interrupted" : report.status === "failed" ? "failed" : end.stopped ? "cancelled" : "done";
+      const status = endStatus(outcome, end.stopped === true);
       record.finish({
         status,
         reply: report.summary,

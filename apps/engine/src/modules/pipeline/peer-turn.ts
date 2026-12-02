@@ -51,7 +51,7 @@ import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, wat
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import type { TurnContext } from "./turn-context.ts";
-import { beginDelegated, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
+import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { contextInto, stepsInto } from "@/modules/turns/recorder.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
@@ -329,7 +329,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     let said = false;
     /** How it ended — written to its own record too, when it moved and has one. */
     const close = (outcome: HelperOutcome, result?: DelegatedEnd["result"]): HelperOutcome => {
-      record?.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
+      // One waited for has no record of its own: it is kept now, for the chat to draw what it said (`keepAnswer`).
+      if (record) record.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
+      else keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
       // Kept for both agents' own chats once it has ended (`work-done.ts`).
       keepDone(ctx.deps.workDone, askDone({ helper: peer.config.id, asker: request.from, from: request.ctx, task: request.task, report: outcome.report, job: job?.id, paused: outcome.paused }));
       return outcome;
@@ -462,6 +464,22 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       before.length = 0;
     },
   };
+}
+
+/** An answer that was waited for, kept as the asked agent's own record where the asking turn is (`keepAnswer`). */
+function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): void {
+  keepAnswer(ctx.deps.turns, {
+    by: end.by,
+    ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}),
+    sessionId: end.sessionId,
+    gatewayId: request.ctx.gatewayId,
+    chatId: request.ctx.chatId,
+    ...(request.ctx.senderId ? { senderId: request.ctx.senderId } : {}),
+    prompt: request.task,
+    outcome: end.outcome,
+    stopped: end.stopped,
+    ...(end.model ? { model: end.model } : {}),
+  });
 }
 
 /** Why it cannot be asked here now: it is answering in this chat itself, a turn of its own. */

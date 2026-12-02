@@ -21,7 +21,8 @@ import { createLogger, DELEGATED, EDITED, isDelegated, newId, TURN_SECONDS_MAX, 
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
-import type { TurnCause, TurnStatus } from "@nouride/wire";
+import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
+import { askAnswers } from "./ask-answers.store.ts";
 
 const log = createLogger("turns");
 
@@ -613,6 +614,11 @@ export abstract class TurnStore {
       )
       .all(gatewayId, chatId);
     return this.withSteps(rows);
+  }
+
+  /** What the agents these turns asked answered, by the turn each is drawn on (`ask-answers.store.ts`). */
+  answersFor(turns: readonly Pick<TurnRecord, "id" | "gatewayId" | "chatId" | "startedAt" | "cause">[]): Map<string, AskAnswer[]> {
+    return turns.length === 0 ? new Map() : askAnswers(this.db, turns);
   }
 
   /** The newest turn of a conversation, whether or not it is still running. */

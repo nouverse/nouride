@@ -475,6 +475,14 @@ ditanya ikut bekerja, jadi tetap ada. Di tempat agent yang ditanya menjawab send
 jadi tandanya dan baris itu gak dikirim. Baris itu tetap dikirim kalau jawabannya ternyata gak bisa
 disampaikan: bot-nya gak bisa mengirim ke situ, atau ia selesai tanpa ada yang dikatakan.
 
+**Jawaban agent yang ditanya, di chat dashboard (0.8.56).** Di atas balasan agent yang bertanya ke agent
+lain, chat di dashboard punya satu baris untuk tiap agent yang ditanya: wajah agent itu dan "Answer from
+Nox", tertutup sampai kamu buka, lalu apa yang ditanyakan dan jawabannya dengan kata-katanya sendiri. Kalau
+beberapa agent ditanya sekaligus, masing-masing punya barisnya sendiri. Jawaban yang datang dari background
+ada di turn yang dibangunkannya, di bawah catatan yang menyebutkannya. Jawaban yang sudah tampil di room
+sebagai pesan agent itu sendiri gak dapat baris kedua. Telegram, Discord dan WhatsApp tetap seperti
+sebelumnya.
+
 **Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal atau kehabisan
 waktu, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to** untuk paling banyak tiga
 agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent
