@@ -74,7 +74,7 @@ describe("a picture kept from a chat", () => {
   test("with no line about it, it is found by its title, and the agent is told what to give to be found by more", async () => {
     const { keep, found } = await home();
     const kept = await keep({ collection: "Car", title: TITLE, file: "brv-qr.jpg" });
-    expect(String(kept.content)).toContain("It is kept as it is, and found by its title. Say what it shows in `content`, kept with the same `file`, and it is found by that too.");
+    expect(String(kept.content)).toContain(`It is kept as it is, and found by its title. Say what it shows: \`memory_write\` about=knowledge with document="${ITEM}" and \`content\`, and it is found by that too.`);
     expect(await found(GADING_DM, "pertamina")).toEqual([ITEM]);
     expect(await found(GADING_DM, "attendant")).toEqual([]);
   });

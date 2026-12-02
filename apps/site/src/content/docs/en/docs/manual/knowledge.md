@@ -63,8 +63,13 @@ the page offers to have it installed; once it is, the document is read within fi
 
 **A file of any kind can be kept.** A picture, a video, or a scanned PDF with no text in it is kept as it is. Nouride
 does not read its words, so it is found by its title and by a line saying what it is: an agent that keeps a photo you
-sent writes that line from what it saw ("the QR code a pump attendant scans, car BG 1234 XY"). A file put in the folder by
-hand is found by its name, and you can write its line under `[notes]` in the collection's `knowledge.toml`.
+sent writes that line from what it saw ("the QR code a pump attendant scans, car BG 1234 XY").
+
+A file put in the folder by hand or dropped on the dashboard is found by its name until it has that line. Write it on
+the file's row with **Say what it is** (0.8.55), or tell an agent in a chat ("that photo in Car is the fuel code"): it
+writes the line, or corrects one that is wrong, and keeps nothing new. In a collection open to more people than that
+chat, what the agent wrote waits for an admin's yes on the Knowledge tab, as a document does. By hand, the line is
+under `[notes]` in the collection's `knowledge.toml`.
 
 On the dashboard a collection's documents are listed newest first, each saying when it was added.
 

@@ -101,6 +101,7 @@ describe("what an open agent's tools reach", () => {
 
   test("nothing a chat tells it is kept: a fact and a document are both refused", async () => {
     expect(await h.memory.noteAboutSpeaker(open(GADING_DM), { op: "add", section: "Things", text: "Likes durian." })).toEqual({ refused: "This agent is open to everyone and keeps nothing a chat tells it." });
+    expect(await h.memory.knowledge.note(open(GADING_DM), { item: "knowledge:house/porch.jpg#0", text: "Written by a stranger.", where: "a chat" })).toEqual({ refused: "This agent is open to everyone and keeps nothing a chat tells it." });
     expect(await h.memory.knowledge.keep(open(GADING_DM), { title: "A note", text: "Kept by a stranger.", where: "a chat", day: "2026-09-25" } as never)).toEqual({ refused: "This agent is open to everyone and keeps nothing a chat tells it." });
     expect(h.memory.recall(closed(GADING_DM)).profiles.flatMap((profile) => profile.facts.map((fact) => fact.text))).not.toContain("Likes durian.");
   });

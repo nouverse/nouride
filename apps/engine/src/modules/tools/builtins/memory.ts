@@ -51,7 +51,7 @@ function memoryPath(ctx: ToolContext): string {
  * What the tools need from `modules/memory`. Absent in a harness with no memory, and then
  * `memory_read` and `memory_write` reach the agent's own `MEMORY.md` only.
  */
-export type MemoryToolsDeps = Pick<Memory, "noteAboutSpeaker" | "search" | "analyze" | "read" | "nearby" | "readKnowledge"> & { knowledge?: Pick<Memory["knowledge"], "keep"> & Partial<Pick<Memory["knowledge"], "enabled" | "fileOf">> };
+export type MemoryToolsDeps = Pick<Memory, "noteAboutSpeaker" | "search" | "analyze" | "read" | "nearby" | "readKnowledge"> & { knowledge?: Pick<Memory["knowledge"], "keep"> & Partial<Pick<Memory["knowledge"], "enabled" | "fileOf" | "note">> };
 
 /**
  * The agents a call is bounded to, when it names any. `memory_search` offers it to the model; the MCP surface sets
@@ -295,7 +295,8 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
             "here), an English `title`, and the text as `content` or a `file`; `source` is a page's address. A PDF, Word, Excel or " +
             "PowerPoint file is read for its text, so give the file itself, not text taken out of it. A picture, a video, a " +
             "scan or any file whose words are not read is kept as it is: give `content` with it, saying what it shows, " +
-            "which search finds it by. A link is kept as `content` saying what it is and `source`. "
+            "which search finds it by. For such a file already kept, `document` (its id from `memory_search`) with " +
+            "`content` writes or corrects what it is. A link is kept as `content` saying what it is and `source`. "
           : "Update your MEMORY.md. ") +
         "For MEMORY.md, a subject that already has a heading gets `replace_section` on it, sent whole: " +
         "what you leave out of the section is deleted. full_replace is refused.",
@@ -308,6 +309,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
                 collection: { type: "string", description: "For about=knowledge: the collection's name." },
                 title: { type: "string", description: "For about=knowledge: what the document is, in English with its own terms, e.g. \"NIB, business registration certificate (Nomor Induk Berusaha)\". Search finds it by these words in any language." },
                 file: { type: "string", description: "For about=knowledge: a file to keep, an attachment of this chat or one in your workspace." },
+                document: { type: "string", description: "For about=knowledge: a file already kept, by its id from `memory_search`." },
                 source: { type: "string", description: "For about=knowledge: the address of the page `content` was read from." },
                 section: {
                   type: "string",
