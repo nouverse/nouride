@@ -111,11 +111,19 @@ export interface MissionsDeps {
   /** A mission another agent started has ended: kept, so both agents are told of it in their own chats (`pipeline/work-done.ts`). */
   helped?: (mission: Mission) => void;
   /**
-   * Remove an ended mission's own folder, past `KEEP_MS` — only ever the folder the daemon made for it. `keepUnsaved`:
-   * not where a worktree in it holds work nobody committed — those worktrees are named, and nothing is removed. Null:
-   * it had no folder of its own there, so nothing was removed and nothing is said to have been.
+   * Remove an ended mission's own folder, past `KEEP_MS` — only ever the folder the daemon made for it, whatever is in
+   * it. `keepUnsaved`, for a removal before that day: not where a worktree in it holds work nobody committed — those
+   * worktrees are named, and nothing is removed. Null: it had no folder of its own there, so nothing was removed and
+   * nothing is said to have been.
    */
   remove?: (mission: Mission, how?: { keepUnsaved: boolean }) => Promise<string[] | null>;
+  /**
+   * The files in its own folder nobody committed, by name, read and nothing else: what the notice of its end names,
+   * with the day the folder goes. Empty where it has no folder of its own, or all of it is committed.
+   */
+  leftBehind?: (mission: Mission) => Promise<string[]>;
+  /** A moment's day as the install's clock has it, year, month and day: the day a notice names. The day in UTC without it. */
+  dayOf?: (at: number) => string;
   /**
    * The worktrees in its own folder that hold work nobody committed, read and nothing else: what the notice of a mission
    * that stopped or failed names. Empty where it has no folder of its own, or all of it is committed.
@@ -127,7 +135,13 @@ export interface MissionsDeps {
    */
   folders?: () => { agentId: string; id: string; changedAt: number }[];
   /** Remove such a folder as `remove` does an ended mission's, never over work nobody committed: those worktrees are named. */
-  removeLeft?: (agentId: string, missionId: string) => Promise<string[] | null>;
+  removeLeft?: (agentId: string, missionId: string, how?: { keepUnsaved: boolean }) => Promise<string[] | null>;
+  /**
+   * When this install first ran with a mission's own folder a workbench, and whether that is this run. A folder kept
+   * before then for work nobody committed was said to be kept while the work was there: it has a week from that
+   * moment, and its chat is told once, in the run that began it. Without it, no folder is from before.
+   */
+  workbenchSince?: () => { at: number; first: boolean };
   /**
    * The free megabytes where missions work, when they are below the daemon's disk warning — null when there is room or
    * it cannot be read. Low, an ended mission's folder goes an hour after it ended instead of a week.

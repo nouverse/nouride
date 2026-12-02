@@ -38,14 +38,15 @@ export const SETTINGS: MissionsInForce = { perAgent: 1, maxRunning: 2, limitHour
 function leftFolders(options: { left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null }) {
   const asked: string[] = [];
   const removed: string[] = [];
-  const removeLeft = async (agentId: string, missionId: string) => {
+  const removeLeft = async (agentId: string, missionId: string, how?: { keepUnsaved: boolean }) => {
     asked.push(`${agentId}:${missionId}`);
-    const unsaved = options.unsavedInLeft?.(missionId) ?? [];
+    // As the daemon's: what is uncommitted holds a folder only where the removal asks first.
+    const unsaved = how?.keepUnsaved ? (options.unsavedInLeft?.(missionId) ?? []) : [];
     if (unsaved.length === 0) removed.push(missionId);
     return unsaved;
   };
   // What an ended mission's notice reads of its folder: only where a test says what is there.
-  const unsaved = options.leftUncommitted ? { unsaved: options.leftUncommitted } : {};
+  const unsaved = options.leftUncommitted ? { leftBehind: options.leftUncommitted } : {};
   // How an answer reaches a turn at work, where a test is about the words `ask` gives for it.
   const reach = options.answerReach !== undefined ? { answerReach: () => options.answerReach ?? null } : {};
   return { asked, removed, ports: { ...(options.left ? { folders: options.left, removeLeft } : {}), ...unsaved, ...reach } };
@@ -70,7 +71,7 @@ function handedOver(options: Pick<MissionsDeps, "sourceRepository" | "runsOnCli"
   };
 }
 
-export async function missionsHarness(options: { settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: (mission: Mission, told: Told) => SteerOutcome; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
+export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: (mission: Mission, told: Told) => SteerOutcome; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
   const db = await openAndMigrate(join(tempDir("missions"), "nouride.db"));
   const store = new MissionStore(db);
   const told: { mission: string; text: string; buttons?: MessageButton[] }[] = [];
@@ -152,6 +153,7 @@ export async function missionsHarness(options: { settings?: Partial<MissionsInFo
     ...(options.steerTurn ? { steerTurn: options.steerTurn } : {}),
     ...(options.pageOf ? { pageOf: options.pageOf } : {}),
     ...(options.diskLow ? { diskLow: options.diskLow } : {}),
+    ...(options.workbenchSince ? { workbenchSince: options.workbenchSince } : {}),
     ...left.ports,
     prepare: options.prepare ?? (async () => {}),
     check: (mission) => checks(mission),

@@ -2137,11 +2137,16 @@ repository, it works in a worktree of its own instead (`missions/worktree.ts`):
 - **Helpers that write:** `delegate` with `isolated` (§13.1) gives every helper a worktree of the mission's,
   `missions/<id>/helpers/<n>`, on a branch of its own, `<branch>-helper-<n>`; the result names the branches for the
   mission to merge. Offered only in a mission that works in a worktree.
-- **Afterwards:** the mission's own folder, its worktrees with it, is removed 7 days after the mission ends, and the
-  worktrees' entries are pruned from the repository. Not where a worktree in it — the mission's or a helper's — holds
-  changes nobody committed: then nothing is removed, and the log names them. An agent working in a worktree is told to
-  commit. A folder a person gave a mission is theirs and never removed. The branches stay in the repository: nothing
-  deletes a `mission/*` branch.
+- **Afterwards:** the mission's own folder, its worktrees with it, is removed 7 days after the mission ends with
+  whatever is in it, and the worktrees' entries are pruned from the repository (0.8.55; kept before where anything
+  in a worktree was uncommitted, which kept such a folder for good). The folder is a workbench: the agent is told so
+  on every turn's page, with where each thing to keep goes, and the notice of the mission's end names the files
+  nobody committed and the day the folder is removed (`leftLine`, `uncommittedFiles`), less the result files it
+  hands over. With the disk low a folder goes an hour after its mission ends, and then not over uncommitted changes.
+  A folder kept before 0.8.55 for uncommitted changes has a week from the first start with the rule
+  (`daemon_state` row `mission-folders`), and its mission's chat is told once, in the run that set it.
+  A folder a person gave a mission is theirs and never removed; the folder the daemon made for such a mission is.
+  The branches stay in the repository: nothing deletes a `mission/*` branch.
 
 ### 13.6 What a Mission Left Running (0.8.42, 0.8.43)
 

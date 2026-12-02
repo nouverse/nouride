@@ -11,7 +11,7 @@ import type { MissionTokens } from "@nouride/wire";
 import { clip, hoursAndMinutes, hoursLimit, oneLine, turnsSaid } from "@nouride/shared";
 
 export { hoursLimit, turnsSaid };
-import { worktreeBranch } from "./worktree.ts";
+import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { toldBy, type Mission, type Told } from "./types.ts";
 
@@ -164,6 +164,25 @@ function saidLine(said: string): string {
   return clip(oneLine(said), SAID_CHARS);
 }
 
+/**
+ * What an agent is told of the folder the daemon made for its mission: it is a workbench. The folder goes a week after
+ * the mission ends, whatever is in it, and what was started from it ends with the mission; so what is to be kept has
+ * to leave it before the end, and each kind of thing has its place. Said on every turn's page, at no model call: an
+ * agent that is not told keeps things where it stands, and on a live box that was a phone's adb server alive for days
+ * in an ended mission's folder, and folders nobody dared remove. `home`: the agent's own folder, which stays.
+ */
+function workbenchRule(home: string, branch: string | null): string {
+  return [
+    "This folder is a workbench, not a place to keep things: it is removed a week after the mission ends, with whatever is in it, and what you started running from it is ended when the mission ends.",
+    "What is to be kept leaves it before you call `mission` done:",
+    `${branch ? `code by a commit on ${branch}` : "code by a commit, where the folder is a repository's"};`,
+    "a result for the person as a file you name with `mission` done;",
+    `a file, a tool or data you will need again in your own folder (${home}, outside \`missions/\`), or in the shared folder where other agents need it;`,
+    "what is worth remembering in your memory.",
+    "A program that has to keep running after the mission is not the mission's to leave: say so in your report, and it is set up as a service of the machine's own.",
+  ].join(" ");
+}
+
 export function missionPage(input: PageInput): string {
   const { mission, now } = input;
   const lines = [
@@ -191,6 +210,8 @@ export function missionPage(input: PageInput): string {
       ? `Folder: ${mission.workdir} (work here; it is yours for this mission). It is a worktree on the branch ${branch}, from the repository's last commit. What was not committed there is not in it. The mission ends with this branch; merging it is yours to decide, as a push is. Commit your work on ${branch} before you call \`mission\` done: the person is pointed to the branch, and what is not committed is not on it.`
       : `Folder: ${mission.workdir} (work here; it is yours for this mission).`,
   );
+  const home = ownFolderHome(mission);
+  if (home !== null) lines.push(workbenchRule(home, branch));
   if (mission.jobId) lines.push("A run of a scheduled job: the summary and the report you give with `mission` done are what its chat receives.");
   if (mission.untrusted) {
     lines.push(

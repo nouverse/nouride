@@ -24,10 +24,11 @@ export const STATE_FILES = [
 ] as const;
 
 /**
- * A row's name: a state that was a file, where this install is (`boot/install-root.ts`), the record of the move, and
- * what an import brought with whether it has gone live (`modules/transfer/held.ts`).
+ * A row's name: a state that was a file, where this install is (`boot/install-root.ts`), the record of the move,
+ * what an import brought with whether it has gone live (`modules/transfer/held.ts`), and since when a mission's own
+ * folder is a workbench here (`boot/mission-folders.ts`).
  */
-export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported";
+export type StateName = (typeof STATE_FILES)[number] | "install-root" | "files-moved" | "cli-newest" | "model-windows" | "cli-account-limits" | "cli-sign-ins" | "tag-tidy" | "imported" | "mission-folders";
 
 /** What reads and writes the rows: the store, or a stand-in a test holds. */
 export interface StateRows {

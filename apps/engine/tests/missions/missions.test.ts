@@ -7,7 +7,7 @@ import { workedMs } from "@/modules/missions/page.ts";
 import { describe, expect, test } from "bun:test";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
-import { addLogSink, type LogEntry, type ToolContext } from "@nouride/shared";
+import type { ToolContext } from "@nouride/shared";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { carryInto } from "@/modules/missions/carry.ts";
 import type { Mission } from "@/modules/missions/types.ts";
@@ -791,138 +791,6 @@ describe("an ended mission", () => {
     h.missions.stop(mission.id, "Gading");
     await h.settle();
     expect(h.remembered).toEqual([mission.id]);
-  });
-
-  test("a week on, its own folder is removed — never a folder a person named", async () => {
-    const h = await missionsHarness({ settings: { maxRunning: 4, perAgent: 4 } });
-    const own = await h.start("own folder");
-    const named = await h.start("in the repo", { workdir: "/srv/repo" });
-    h.missions.stop(own.id, "Gading");
-    h.missions.stop(named.id, "Gading");
-    h.tick(6 * 24 * 60 * 60_000);
-    h.missions.tick();
-    expect(h.removed).toEqual([]);
-    h.tick(2 * 24 * 60 * 60_000);
-    h.missions.tick();
-    await h.settle();
-    expect(h.removed).toEqual([own.id]);
-    // Not over work nobody committed — which deleting its conversation, a person's own say, does not ask.
-    expect(h.keepingUnsaved).toEqual([own.id]);
-    h.missions.forget(named.id, "Gading");
-    await h.settle();
-    expect(h.removed).toEqual([own.id, named.id]);
-    expect(h.keepingUnsaved).toEqual([own.id]);
-  });
-});
-
-describe("what the sweep says", () => {
-  const said: LogEntry[] = [];
-  addLogSink((entry) => void (entry.component === "missions.timers" && said.push(entry)));
-
-  test("removed, of a folder it removed; nothing of an ended mission whose folder was not there", async () => {
-    // After every restart the sweep came to each mission of the last thirty days again and logged "removed" for all
-    // of them: 41 lines a sweep on the box, for folders gone a week or more. In a sandbox over a copy of the live data
-    // the same lines read as the copy deleting the live install's folders.
-    const gone = new Set<string>();
-    const h = await missionsHarness({ settings: { maxRunning: 4, perAgent: 4 }, noFolder: (mission) => gone.has(mission.id) });
-    const there = await h.start("its folder is there");
-    const not = await h.start("its folder went long ago");
-    gone.add(not.id);
-    h.missions.stop(there.id, "Gading");
-    h.missions.stop(not.id, "Gading");
-    said.length = 0;
-    h.tick(8 * 24 * 60 * 60_000);
-    h.missions.tick();
-    await h.settle();
-    expect(said.filter((entry) => entry.message.includes("folder")).map((entry) => [entry.message, (entry.data as { mission: string }).mission])).toEqual([["an ended mission's folder removed", there.id]]);
-    // Both were looked at, and one was removed.
-    expect([...h.keepingUnsaved].sort()).toEqual([there.id, not.id].sort());
-    expect(h.removed).toEqual([there.id]);
-  });
-});
-
-describe("an ended mission's folder, with the disk low", () => {
-  test("goes an hour after it ended, oldest first — only its own, and not over work nobody committed", async () => {
-    // Sixteen ended missions' folders held 1.9 GB on the live box; a Box on a small eMMC cannot keep a week.
-    let freeMb: number | null = null;
-    const h = await missionsHarness({ settings: { maxRunning: 4, perAgent: 4 }, diskLow: () => freeMb });
-    const older = await h.start("older");
-    const named = await h.start("in the repo", { workdir: "/srv/repo" });
-    h.missions.stop(older.id, "Gading");
-    h.missions.stop(named.id, "Gading");
-    h.tick(30 * 60_000);
-    const newer = await h.start("newer");
-    h.missions.stop(newer.id, "Gading");
-    h.tick(2 * 60 * 60_000);
-    h.missions.tick();
-    await h.settle();
-    // Room on the disk: a week, as ever.
-    expect(h.removed).toEqual([]);
-    freeMb = 600;
-    h.tick(2 * 60 * 60_000);
-    h.missions.tick();
-    await h.settle();
-    expect(h.removed).toEqual([older.id, newer.id]);
-    expect(h.keepingUnsaved).toEqual([older.id, newer.id]);
-  });
-});
-
-describe("a folder no mission's record names", () => {
-  const DAY = 24 * 60 * 60_000;
-
-  test("a week untouched, is removed: not a newer one, not one a record still names, and not over work nobody committed", async () => {
-    // On the live box fourteen such folders had stayed since their missions' records went, and nothing looked at them.
-    let folders: { agentId: string; id: string; changedAt: number }[] = [];
-    const h = await missionsHarness({ left: () => folders, unsavedInLeft: (id) => (id === "msn_unsaved" ? ["/w/nova/missions/msn_unsaved/worktree"] : []) });
-    const recorded = await h.start("still on record");
-    h.missions.stop(recorded.id, "Gading");
-    // The folders are looked at once an hour.
-    h.tick(61 * 60_000);
-    const at = h.now();
-    folders = [
-      { agentId: "nova", id: "msn_gone", changedAt: at - 8 * DAY },
-      { agentId: "nox", id: "msn_another", changedAt: at - 30 * DAY },
-      { agentId: "nova", id: "msn_fresh", changedAt: at - 6 * DAY },
-      { agentId: "nova", id: "msn_unsaved", changedAt: at - 40 * DAY },
-      // Its record is still there: the sweep of ended missions is the one that decides for it.
-      { agentId: "nova", id: recorded.id, changedAt: at - 40 * DAY },
-    ];
-    h.missions.tick();
-    await h.settle();
-    expect(h.removedLeft).toEqual(["msn_gone", "msn_another"]);
-    expect(h.askedLeft).toEqual(["nova:msn_gone", "nox:msn_another", "nova:msn_unsaved"]);
-    // Each is looked at once while it is there: an hour on, the one kept is not asked about again.
-    h.tick(61 * 60_000);
-    h.missions.tick();
-    await h.settle();
-    expect(h.askedLeft).toHaveLength(3);
-    // The newer one, once its week has passed.
-    h.tick(2 * DAY);
-    h.missions.tick();
-    await h.settle();
-    expect(h.removedLeft).toEqual(["msn_gone", "msn_another", "msn_fresh"]);
-  });
-
-  test("what was looked at is let go once the folder is gone", async () => {
-    let folders = [{ agentId: "nova", id: "msn_gone", changedAt: 0 }];
-    const h = await missionsHarness({ left: () => folders });
-    h.tick(8 * DAY);
-    h.missions.tick();
-    await h.settle();
-    expect(h.removedLeft).toEqual(["msn_gone"]);
-    expect(h.missions.tables().swept).toBe(1);
-    folders = [];
-    h.tick(61 * 60_000);
-    h.missions.tick();
-    expect(h.missions.tables().swept).toBe(0);
-  });
-
-  test("a daemon that cannot list or remove them looks at none", async () => {
-    const h = await missionsHarness();
-    h.tick(8 * DAY);
-    h.missions.tick();
-    await h.settle();
-    expect(h.askedLeft).toEqual([]);
   });
 });
 

@@ -156,11 +156,36 @@ export function goesOnNotice(mission: Pick<Mission, "id" | "title">, tries: numb
   return `▶ ${called(mission)} goes on: its model answered again${tries > 1 ? ` after ${tries} tries` : ""}.`;
 }
 
+/** The files a notice names of what was left uncommitted: the first few say what kind of thing it is, the count says the rest. */
+const LEFT_NAMED = 6;
+
+/**
+ * What a mission left uncommitted in its own folder, and the day the folder goes with it: said once, as it ends, the
+ * one time a person can still have it committed. The folder is a workbench and is removed whatever it holds; kept for
+ * good where anything was uncommitted, seven such folders held 1.4 GB on a live box for a file a framework writes
+ * again and the missions' own reports. `left`: the files by name; `goes`: that day. Nothing where nothing was left.
+ */
+export function leftLine(mission: Pick<Mission, "id" | "workdir" | "branch">, left: readonly string[], goes: string): string {
+  if (left.length === 0) return "";
+  const named = left.slice(0, LEFT_NAMED).join(", ");
+  const more = left.length > LEFT_NAMED ? ` and ${left.length - LEFT_NAMED} more` : "";
+  const branch = worktreeBranch(mission);
+  return `Not committed in its folder${branch ? `, so not on ${branch}` : ""}: ${named}${more}. The folder is removed on ${goes} with whatever is in it: have what should be kept committed before then.`;
+}
+
+/**
+ * Told once to the chat of a mission that ended before its folder was a workbench and was kept for files nobody
+ * committed: its own notice said the folder was kept while they were there. It has a day now, and this says which.
+ */
+export function keptUntilNotice(mission: Pick<Mission, "id" | "title" | "workdir" | "branch">, left: readonly string[], goes: string): string {
+  return `${called(mission)} ended a while ago, and its folder was kept for files nobody committed. A mission's folder is now removed a week after it ends, whatever is in it. ${leftLine(mission, left, goes)}`;
+}
+
 /**
  * *Done* (0.8.11): how it ended, its result, its branch. Its whole report follows as `report.md`, then its files; the
  * report cut to 1,500 characters here, and a `Files:` line naming the code it changed, are gone.
  */
-export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean): string {
+export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
   // What happened, not what was asked for: a reviewer that could not run left a person to accept, and is not "reviewed".
   // A done mission has a reason only when a person closed it without its checks passing — done outside them, or
   // accepted as it stood (`person.ts`): the reason says which, and by whom. Saying they passed would be the one claim
@@ -173,20 +198,18 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
   const note = at < 0 ? "" : reason.slice(at + OUTSIDE.length + 2).trim();
   // A mission in a worktree of its own ends with its branch: where its work is, whether or not it was merged.
   const branch = worktreeBranch(mission);
-  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : ""].filter(Boolean).join(GAP);
+  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
 }
 
 /**
- * *Ended*, failed or stopped: why, in place of a result. A report it has follows as `report.md`. `left`: the worktrees
- * of its folder that hold work nobody committed. A stop cuts its turn in the middle of whatever it was doing: Nix's
- * mission was stopped with seven files staged and the notice said "stopped by agent nix" and nothing of them. Said, the
- * person knows the work is there and where; the folder is kept while it is.
+ * *Ended*, failed or stopped: why, in place of a result. A report it has follows as `report.md`. `left`: the files of
+ * its folder nobody committed, with the day the folder goes. A stop cuts its turn in the middle of whatever it was
+ * doing: Nix's mission was stopped with seven files staged and the notice said "stopped by agent nix" and nothing of
+ * them. Said, the person knows the work is there, what it is, and until when.
  */
-export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: readonly string[] = []): string {
+export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
   const first = `✗ ${called(mission)} ${mission.status === "stopped" ? "stopped" : "ended"}: ${clip(why.trim(), 600)}`;
-  if (left.length === 0) return first;
-  const branch = worktreeBranch(mission);
-  return `${first}${GAP}Not committed: work is left in ${left.join(", ")}${branch ? `, on the branch ${branch}` : ""}. The folder is kept while it is there.`;
+  return [first, leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
 }
 
 /** A progress line, written from the checklist — never by the model, so it costs nothing and claims nothing more. */

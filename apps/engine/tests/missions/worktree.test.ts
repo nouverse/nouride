@@ -6,12 +6,12 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileExistsSync, runCommand } from "@nouride/runtime";
 import { blockedBy, repositoryOf } from "@/modules/missions/decide.ts";
-import { branchOf, branchRefusal, helperWorktreeFor, makeWorktree, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, removeOwnFolder, trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
+import { branchOf, branchRefusal, helperWorktreeFor, makeWorktree, ownFolderHome, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, uncommittedFiles, removeOwnFolder, trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
 import { doneNotice } from "@/modules/missions/notices.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { missionsHarness } from "./harness.ts";
@@ -210,18 +210,48 @@ describe("the missions' own folders an agent has", () => {
     expect(existsSync(own)).toBe(false);
   }, GIT_MS);
 
-  test("one no mission names is kept while work in it is not committed, and named; it goes once the work is", async () => {
+  test("one no mission names goes with whatever is in it: kept for work nobody committed, it stayed for good", async () => {
     // Its mission's record is gone, and with it anyone to ask what the work was.
     const { repo, own } = await repository();
     await makeWorktree(input({ mission: { id: "m1", workdir: repo, branch: null }, own }));
     writeFileSync(join(own, "worktree", "app", "fix.ts"), "half done\n");
-    expect(await removeLeftFolder(own, run)).toEqual([join(own, "worktree")]);
-    expect(existsSync(join(own, "worktree", "app", "fix.ts"))).toBe(true);
-    await git(join(own, "worktree"), "add", ".");
-    await git(join(own, "worktree"), "commit", "-q", "-m", "the fix");
     expect(await removeLeftFolder(own, run)).toEqual([]);
     expect(existsSync(own)).toBe(false);
+    // Its entry is gone from the repository it was a worktree of, and the agent's own work there is as it was.
+    expect(await git(repo, "worktree", "list")).not.toContain("missions");
+    expect(readFileSync(join(repo, "app", "draft.ts"), "utf8")).toBe("unsaved\n");
   }, GIT_MS);
+
+  test("the files nobody committed are read by name: changed, new, renamed, a folder git never saw, and a helper's under its own", async () => {
+    const { repo, own } = await repository();
+    await makeWorktree(input({ mission: { id: "m1", workdir: repo, branch: null }, own }));
+    const tree = join(own, "worktree");
+    expect(await uncommittedFiles(own, run)).toEqual([]);
+    writeFileSync(join(tree, "app", "main.ts"), "export const ok = false;\n");
+    writeFileSync(join(tree, "REPORT.md"), "# Report\n");
+    mkdirSync(join(tree, "out"));
+    writeFileSync(join(tree, "out", "chart.png"), "png");
+    await git(tree, "mv", "app/main.ts", "app/start.ts");
+    expect((await uncommittedFiles(own, run)).sort()).toEqual(["REPORT.md", "app/start.ts", "out/"]);
+    // A helper's worktree is its own, and its files are named under it.
+    const helper = join(own, "helpers", "1");
+    mkdirSync(helper, { recursive: true });
+    await git(helper, "init", "-q", "-b", "side");
+    writeFileSync(join(helper, "probe.ts"), "export {};\n");
+    expect((await uncommittedFiles(own, run)).sort()).toEqual(["REPORT.md", "app/start.ts", "helpers/1/probe.ts", "out/"]);
+    // Where there is no worktree in the folder, none.
+    expect(await uncommittedFiles(join(own, "..", "msn_none"), run)).toEqual([]);
+  }, GIT_MS);
+
+  test("a mission's own folder is told from one a person named by its place under the agent's `missions/`", () => {
+    expect(ownFolderHome({ id: "msn_1", workdir: "/srv/ws/private/nix/missions/msn_1/worktree" })).toBe("/srv/ws/private/nix");
+    expect(ownFolderHome({ id: "msn_1", workdir: "/srv/ws/private/nix/missions/msn_1/worktree/apps/site" })).toBe("/srv/ws/private/nix");
+    expect(ownFolderHome({ id: "msn_1", workdir: "/srv/ws/private/nix/missions/msn_1" })).toBe("/srv/ws/private/nix");
+    // A person's own folder, another mission's, and one whose name only begins the same.
+    expect(ownFolderHome({ id: "msn_1", workdir: "/opt/projects/nouride" })).toBeNull();
+    expect(ownFolderHome({ id: "msn_1", workdir: "/srv/ws/private/nix/missions/msn_2/worktree" })).toBeNull();
+    expect(ownFolderHome({ id: "msn_1", workdir: "/srv/ws/private/nix/missions/msn_12" })).toBeNull();
+  });
 });
 
 describe("a branch named at start", () => {
