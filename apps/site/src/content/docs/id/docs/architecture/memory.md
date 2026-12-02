@@ -71,7 +71,7 @@ dengan aturan yang sama seperti episode yang sudah dipotong; kalau recall dimati
 untuk seluruh install, percakapan itu tidak dibaca. Ditanya di chat pribadi soal apa yang diputuskan di grup sejam
 lalu, ia gak perlu lagi ditanya ulang di grup itu.
 
-Prompt menyebut empat yang terbaru, dengan baris pertamanya. Pencarian menjangkau semuanya (sejak 0.8.55):
+Prompt menyebut empat yang terbaru, dengan baris pertamanya. Pencarian menjangkau semuanya (sejak 0.8.54):
 lewat kata yang diucapkan di sana, dalam bahasa aslinya, dan kalau ditanya tanpa kata sama sekali, ia
 mendaftar semuanya, terbaru dulu, masing-masing dengan hari dan jamnya, di mana, siapa yang ikut, dan
 baris pembukanya. Gak ada yang ditulis untuk itu dan gak ada model yang ditanya: obrolannya dibaca dari
@@ -152,7 +152,7 @@ vault lebih dulu dan mencatat perubahan di `tags/_tidy/`, yang dibaca oleh **Und
 menyebut percakapan lewat id dan stub lewat nama tag, dan Undo menolak catatan yang menyebut hal lain:
 catatan itu ada di vault yang disinkronkan dan diedit tangan, dan Undo menulis apa yang disebutnya.
 
-**Perapian yang sama jalan sendiri seminggu sekali** (sejak 0.8.55), setelah pass malam, kalau sudah lewat
+**Perapian yang sama jalan sendiri seminggu sekali** (sejak 0.8.54), setelah pass malam, kalau sudah lewat
 seminggu sejak perapian terakhir, punyamu atau punyanya sendiri. Semua perubahan yang ditemukan aturan
 diterapkan: penggabungan, tag sekali-pakai, batasnya, dan tag yang lebih spesifik dilipat ke tag umum di
 sampingnya, yang di dialog ditawarkan tanpa centang supaya kamu yang menilai. Model pass ditanya sekali soal tag
@@ -197,7 +197,7 @@ Proposal) atau `auto` (langsung diterapkan), untuk semua orang, dan bisa ditimpa
 People. Pengetahuan bersama dibaca di setiap chat, jadi ia hanya pernah diusulkan, gak pernah
 langsung diterapkan, dan hanya dengan `propose_shared`. Yang diusulkan pass adalah yang bukan milik
 siapa pun secara khusus: di rumah tangga, aturan rumah, siapa yang tinggal di sana dan perangkat
-rumahnya; di tim (0.8.55), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
+rumahnya; di tim (0.8.54), apa yang dibuatnya dan untuk siapa, siapa yang bertanggung jawab atas apa,
 dan keputusan serta aturan yang dipegang semua orang. Cara software dipasang, dan kemajuan satu
 tugas, gak pernah diusulkan: itu catatan kerja agent sendiri.
 
@@ -267,7 +267,7 @@ agent tetap bisa membuka memori lewat tool di bawah.
    dengan peringkat kata kunci (RRF). Tiga teratas peringkat kata kunci tetap mendapat bonus, jadi hit
    yang persis (alamat, port, nama) gak tergeser oleh sesuatu yang sekadar mirip.
 4. **Skor:** relevansi 0,5, kepentingan 0,3, kebaruan 0,2. Relevansi adalah posisi hit di tiap peringkat
-   dan, sejak 0.8.55, seberapa kuat ia dibanding yang terbaik di peringkat itu: percakapan yang memuat
+   dan, sejak 0.8.54, seberapa kuat ia dibanding yang terbaik di peringkat itu: percakapan yang memuat
    satu dari dua kata yang ditanya gak senilai dengan yang memuat keduanya, dan tetangga jauh menurut
    makna gak senilai dengan yang terdekat. Yang gak lebih dekat dari rata-rata semua yang dibandingkan
    bukan hit menurut makna.

@@ -70,7 +70,7 @@ same rule a cut episode is read by; where recall is off, for the person or the i
 Asked in a direct chat what was decided in a group an hour ago, it no longer has to be asked there.
 
 The prompt names the newest four of them, by their first line. The search reaches every one (since
-0.8.55): by a word said there, in the language it was said, and asked with no words at all it lists them,
+0.8.54): by a word said there, in the language it was said, and asked with no words at all it lists them,
 newest first, each with its day and time, where it was, who took part and the line it begins with. Nothing
 is written for it and no model is asked: the talk is read from the turn log when the search is made, and
 filed that night as before. An agent on a coding CLI is never given that list in a prompt, since its session
@@ -145,7 +145,7 @@ the vault up first and records the change under `tags/_tidy/`, which is what **U
 names conversations by id and stubs by tag, and Undo refuses one that names anything else: it is a note
 in a vault that is synced and edited by hand, and Undo writes what it names. The graph has **Merge into…** on every tag.
 
-**The same tidy runs by itself once a week** (since 0.8.55), after a night's pass, when a week has gone by
+**The same tidy runs by itself once a week** (since 0.8.54), after a night's pass, when a week has gone by
 since the last tidy, yours or its own. It applies every change the rules find: the merges, the one-off tags, the
 cap, and a narrower tag folded into the broad one beside it, which the dialog leaves unticked for you to judge. The
 pass's model is asked once for tags that mean one subject, and with `tidy_tags_proposals = "apply"` its groups are
@@ -187,7 +187,7 @@ Whether facts are learned is a choice: `facts` is `off`, `ask` (every change bec
 `auto` (applied at once), for everyone, and overridden per person on the People tab. Shared knowledge
 is read in every chat, so it is only ever proposed, never applied, and only with `propose_shared`.
 What the pass proposes is what belongs to nobody in particular: in a household the house rules, who
-lives there and the home's devices; in a team (0.8.55) what it makes and for whom, who is responsible
+lives there and the home's devices; in a team (0.8.54) what it makes and for whom, who is responsible
 for what, and the decisions and rules everyone works to. How software is set up, and one task's
 progress, are never proposed: those are an agent's own notes.
 
@@ -252,7 +252,7 @@ the agents still reach memory through the tools below.
    keyword ranking (RRF). The keyword ranking's first three keep a bonus, so an exact hit (an address,
    a port, a name) is not pushed down by something merely similar.
 4. **Score:** relevance 0.5, importance 0.3, recency 0.2. Relevance is a hit's place in each ranking
-   and, since 0.8.55, how strong it is beside that ranking's best: a conversation with one of the two
+   and, since 0.8.54, how strong it is beside that ranking's best: a conversation with one of the two
    words asked is not worth what one with both is, and a far neighbour by meaning is not worth what
    the nearest is. One no nearer than the average of everything compared is not a hit by meaning.
 5. **Two hops** over `related`, either way round, at 0.7 of the score per hop, at most five per result.
