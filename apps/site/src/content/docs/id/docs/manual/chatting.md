@@ -214,6 +214,21 @@ berikutnya. Serah terima kedua dari agent yang sama digabung ke yang pertama, ja
 dikerjakan dalam satu giliran. Yang menunggu lebih lama dari batas tunggu pesan di antrean
 (`queue_timeout_ms`, satu jam secara default) ditinggal, dan agent yang dituju mengatakannya di room.
 
+## Ketika agent memintamu memilih
+
+Agent yang butuh kamu memilih salah satu dari beberapa jawaban bertanya dengan tombol (0.8.55), di Telegram dan
+Discord: satu tombol per baris, masing-masing berisi kata-kata jawabannya. Tekan satu dan itulah jawabanmu:
+pertanyaannya ditulis ulang dengan apa yang kamu pilih, tombolnya hilang, dan agent menjawabnya sebagai pesanmu
+berikutnya. Menulis jawabanmu sendiri juga tetap bisa.
+
+- **Pertanyaannya untukmu.** Di grup, tombol yang ditekan orang lain dibalas bahwa pertanyaan itu untukmu, dan tidak
+  terjadi apa-apa.
+- **Sekali.** Pertanyaan yang sudah dijawab, atau dari sebelum restart, meminta dijawab dengan kata-kata.
+- **Ditanya lagi.** Saat agent menanyakan hal baru di chat itu, pertanyaan lama yang masih menunggu di sana ditutup:
+  tombolnya akan menjawab sesuatu yang tidak ditanyakan lagi.
+- **Tanpa tombol** (WhatsApp, chat di dashboard, `nouride chat`), jawabannya muncul sebagai daftar bernomor di bawah
+  pertanyaan: balas dengan nomornya, atau dengan kata-katamu sendiri.
+
 ## Mengedit pesan yang sudah kamu kirim
 
 Di Telegram, Discord dan WhatsApp sebuah edit sampai ke agent, dan posisi pesan kamu menentukan apa yang

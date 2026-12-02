@@ -70,6 +70,14 @@ describe("a message with buttons", () => {
     expect((t.called("sendMessage")[1]!.payload.reply_markup as { inline_keyboard: unknown[][] }).inline_keyboard.map((row) => row.length)).toEqual([8]);
   });
 
+  test("stacked, one to a row, each as wide as the message: a person's choices in their own words", async () => {
+    const t = await started();
+    const choices: MessageButton[] = ["Keep the old router", "Buy the new one", "Ask me again next week"].map((label, index) => ({ label, data: `choice:c1:${index}` }));
+    await t.gateway.send({ gatewayId: "telegram:main", chatId: "42", text: "Which way?", buttons: choices, stacked: true });
+    const rows = (t.called("sendMessage")[0]!.payload.reply_markup as { inline_keyboard: { text: string; callback_data: string }[][] }).inline_keyboard;
+    expect(rows).toEqual(choices.map((choice) => [{ text: choice.label, callback_data: choice.data }]));
+  });
+
   test("keeps them when its formatting is refused and it is sent again plain", async () => {
     let refused = false;
     const t = await started((call) =>

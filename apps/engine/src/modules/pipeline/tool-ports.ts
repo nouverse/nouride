@@ -23,6 +23,7 @@ import type { TurnContext, SendAttachmentResult } from "./turn-context.ts";
 import { attachmentReadOptions } from "./attachment-reader.ts";
 import type { RoomSources } from "./known-rooms.ts";
 import { postMessage, sendTargets, tellChat } from "./send-message.ts";
+import { askInChat, type AskOutcome } from "./choices.ts";
 import { runSubagent } from "./subagent.ts";
 import { startBackgroundHelper, startWaitedHelper } from "./background-helper.ts";
 import { runPeerTurn } from "./peer-turn.ts";
@@ -58,6 +59,11 @@ export class ToolPorts {
       targets: (ctx) => sendTargets(this.o.deps, ctx.agentId, this.o.chatTypes),
       post: (ctx, chat, text) => postMessage(this.o.turnContext, ctx, chat, text),
     };
+  }
+
+  /** `ask_choice`'s send: a question with its choices, into the chat the call is from and no other (`choices.ts`). */
+  async askChoice(ctx: ToolContext, question: string, choices: readonly string[]): Promise<AskOutcome> {
+    return await askInChat(this.o.turnContext, ctx, question, choices);
   }
 
   /** A line from the daemon into the chat a tool call came from (`send-message.ts`). */

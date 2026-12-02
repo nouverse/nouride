@@ -136,6 +136,8 @@ export class TurnExecutor {
       let wrapped = false;
       /** Why the first wrap-up was asked for — `TurnResult.wrappedUp`. */
       let wrappedUp: string | undefined;
+      /** A tool ended the turn with its reply written (`endWith`). */
+      let endedByTool = false;
       /** Stopped at a step boundary for a shutdown — see `TurnRequest.pause`. */
       let paused = false;
       /** How summing up this turn's own steps last went: one that failed is not asked for again this turn. */
@@ -492,6 +494,7 @@ export class TurnExecutor {
         // Over with its reply already written: no call after it, since nothing more is wanted from the model.
         if (endWith !== null) {
           finalText = endWith.reply;
+          endedByTool = true;
           wrapped = true;
           wrappedUp ??= endWith.note;
           stopReason = "stop";
@@ -564,7 +567,7 @@ export class TurnExecutor {
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true });
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool });
         if (!rescue) continue;
         sayRequest(working);
         finalText = await this.provider.wrapUp(req, prompt, working, usage, rescue.instruction, rescue.reason, { notApproved });

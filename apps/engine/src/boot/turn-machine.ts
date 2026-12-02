@@ -456,6 +456,6 @@ export async function buildTurnMachine(
   // handed-over work that ended early.
   const waysOn = pipeline.waysOn();
   const carryOn = continuePresses({ turns: stores.turns, resume: (turn, why) => pipeline.resumeTurn(turn, why), isAdmin: (who) => pipeline.isAdmin(who), handedOver: waysOn.handedOver });
-  routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, parts.draftCards, pairAsks]);
+  routePresses(input.gateways.values(), [parts.prompts, proposals.cards, stepAsks, ...missions.presses(pipeline), carryOn, waysOn.presses, pipeline.choicePresses(), parts.draftCards, pairAsks]);
   return { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, pipeline, scheduler, tools };
 }

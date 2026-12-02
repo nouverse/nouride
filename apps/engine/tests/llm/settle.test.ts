@@ -74,6 +74,13 @@ describe("before a turn is over", () => {
     expect(fired({ finalText: "", aborted: true })).toEqual([]);
   });
 
+  test("silence a tool ended the turn with is what it meant: a question sent with its choices was the answer", () => {
+    expect(fired({ finalText: "", endedByTool: true })).toEqual([]);
+    expect(fired({ finalText: "", endedByTool: false })).toEqual(["empty reply after tool calls"]);
+    // It quiets nothing else: a turn out of rounds is still wrapped up.
+    expect(fired({ iterations: 25, stopReason: "tool_calls", finalText: "", endedByTool: true })).toEqual(["iteration cap"]);
+  });
+
   test("the cap is checked before the empty reply, in that order", () => {
     expect(fired({ iterations: 25, stopReason: "tool_calls", finalText: "" })).toEqual([
       "iteration cap",

@@ -68,6 +68,8 @@ export interface SettleState {
   finalText: string;
   toolCallCount: number;
   aborted: boolean;
+  /** A tool ended the turn with its reply written (`ToolControl` "end"): an empty one is what it meant to say. */
+  endedByTool?: boolean;
 }
 
 /** One more call, tools withheld, with this instruction — or nothing, and the turn is over. */
@@ -100,10 +102,11 @@ function iterationCap(state: SettleState): Rescue {
  * The rescue already existed for the iteration cap, which is the same problem arrived at from
  * the other direction, so it is the same call. Skipped when the turn was aborted: the signal is
  * already dead, the provider call would fail on it, and "I ran out of time" is something the
- * pipeline can say without asking the model.
+ * pipeline can say without asking the model. And when a tool ended the turn with no words on purpose: a question sent
+ * with its choices was the turn's answer (`ask_choice`), and asked again the model said a second thing after it.
  */
 function emptyReply(state: SettleState): Rescue {
-  return !state.finalText.trim() && state.toolCallCount > 0 && !state.aborted
+  return !state.finalText.trim() && state.toolCallCount > 0 && !state.aborted && state.endedByTool !== true
     ? { instruction: EMPTY_REPLY_PROMPT, reason: "empty reply after tool calls" }
     : null;
 }

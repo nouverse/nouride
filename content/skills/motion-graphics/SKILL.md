@@ -124,6 +124,10 @@ The probe measures the clock. Nobody receives it.
 When their words already say it ("reels", "for TikTok", "an intro for my talk"), do not ask it again: say in one
 line what you took as the answer. With nothing said and nobody to ask, it is 16:9 with no sound.
 
+When where it is watched is the one thing left to ask, ask it with `ask_choice` ("A screen or YouTube (16:9)",
+"Reels, TikTok or Shorts (9:16)", "A feed post (4:5)"): where the chat has buttons they press one. Questions with
+open answers, and the assets, stay in your message.
+
 **Ask the person about the assets first, every time** (their logo, screenshots, photos, footage, music, brand font
 and colours) before you look for any. Theirs beat anything found; find only what they say to find, or what they do
 not have. How to ask, where to find with a licence, and the commands that crop, resize, cut and trim them are in

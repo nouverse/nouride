@@ -96,6 +96,11 @@ Before I draw it, three things:
 When their words already say it ("send me a picture", "send me the link", "just make it"), do not ask: say in one
 line what you took as the answer. With nothing said and nobody to ask, it is pictures (2).
 
+When the form is the one thing left to ask, ask it with `ask_choice`: the question, and the four forms as its choices
+("A link to open and click", "Pictures, desktop and phone", "Inside a phone and a laptop", "The HTML file"). Where
+the chat has buttons they press one, and they can still write "1 and 4". Questions with open answers stay in your
+message.
+
 More than about four screens, or screens that need research first, is long work: from a chat, draft it as a mission
 with `mission`, the screens and the form in its brief.
 

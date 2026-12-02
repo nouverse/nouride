@@ -100,6 +100,14 @@ describe("a message with buttons", () => {
     expect(buttonRow(BUTTONS)).toHaveLength(1);
   });
 
+  test("stacked, one to a row (a person's choices in their own words), and sent so", async () => {
+    const choices: MessageButton[] = ["Keep the old router", "Buy the new one", "Ask me again next week"].map((label, index) => ({ label, data: `choice:c1:${index}` }));
+    expect(buttonRow(choices, true).map((row) => row.components.map((button) => button.label))).toEqual([["Keep the old router"], ["Buy the new one"], ["Ask me again next week"]]);
+    const { deliver, sent } = withChannel();
+    await deliver({ gatewayId: "discord:main", chatId: "42", text: "Which way?", buttons: choices, stacked: true });
+    expect((sent[0]!.components as { components: unknown[] }[]).map((row) => row.components.length)).toEqual([1, 1, 1]);
+  });
+
   test("is settled by rewriting it with no components, pinging nobody — and says so when it cannot be", async () => {
     const { discord, edits } = withChannel();
     expect(await discord.settleButtons("42", "7", "✅ Approved by Ann")).toBe(true);
