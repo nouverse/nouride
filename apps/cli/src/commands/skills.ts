@@ -69,9 +69,11 @@ export async function skills(client: Client, args: string[]): Promise<void> {
       if (skill.missing?.length > 0) {
         say(`       ${RED}missing:${RESET} ${skill.missing.join(", ")}`);
       }
-      // The tool axis. Per agent, so it belongs on the agent's own view rather than only in `--all`.
+      // The tool axis. Per agent, so it belongs on the agent's own view rather than only in `--all`. Said as what is
+      // true of both kinds of agent: one on a Nouride model is shown the skill as unavailable, and a coding CLI is not
+      // given it.
       if (skill.missingTools?.length > 0) {
-        say(`       ${RED}no tool:${RESET} ${skill.missingTools.join(", ")} (this agent will fail partway through)`);
+        say(`       ${RED}no tool:${RESET} ${skill.missingTools.join(", ")} (this agent cannot use the skill until it holds ${skill.missingTools.length === 1 ? "it" : "them"})`);
       }
       // Not a gap to fill (0.8.13): no coding CLI is given these, and its CLI is not given the skill.
       if ((skill.notForCli?.length ?? 0) > 0) {

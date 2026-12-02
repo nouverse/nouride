@@ -46,7 +46,7 @@ di bagian bawah halaman ini.
 | Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
 | Biayanya | Dihitung per token, di dalam batas harian kamu | Dibayar dari paketnya. Token chat di luar batas harian dan gak ada harga yang ditampilkan; yang dipakai kerjaan malam ikut dihitung |
 | Misi | Dibatasi jam, giliran dan token | Dibatasi jam dan token |
-| Restart atau update Nouride | Tool `update` dan command line, kalau dinyalakan | Cuma orchestrator yang memegang command line, dan restart menunggu gilirannya selesai |
+| Restart atau update Nouride | Tool `update` dan command line, kalau dinyalakan | Command line, kalau dinyalakan, dan restart menunggu gilirannya selesai |
 | Pencarian memory | Dengan kata kunci, dan dengan makna kalau model embedding diatur | Sama. Coding app gak menyediakan model embedding, jadi pencarian dengan makna butuh provider untuk itu |
 | Di server | Nouride saja | Ditambah memori app-nya sendiri: saat diam, sekitar 330 MB untuk Claude Code dan 190 MB untuk Codex |
 
@@ -120,9 +120,10 @@ menyalakan CLI-nya lagi dan mengecek handshake-nya untuk hal yang dipakai Nourid
 preset-nya. Pengecekannya gak mengirim prompt. Versi yang gak lolos cuma menghentikan agent-agent CLI itu, dengan
 alasannya, dan versi sebelumnya ditawarkan kembali: **Go back to** versi itu, di tempat Update tadi, atau
 `nouride agents update <cli> <versi>`. Setelah update, daftar model tiap agent dibaca ulang dari versi baru, di sesi
-berikutnya. Updater bawaan CLI-nya tetap mati, dan agent yang dijawab CLI gak bisa menjalankan update itu sendiri,
-karena update menghentikan CLI-nya sendiri: dia minta ke orchestrator, atau menyuruh kamu. Orchestrator yang dijawab
-coding CLI memulainya sendiri (0.8.50): update-nya menunggu giliran dia selesai, lalu dia diberi tahu hasilnya.
+berikutnya. Updater bawaan CLI-nya tetap mati. Agent di coding CLI memulai update itu sendiri kalau dia memegang tool
+`nouride` (orchestrator sejak 0.8.50, agent mana pun yang tool-nya dinyalakan sejak 0.8.54): update itu menghentikan
+CLI-nya sendiri, jadi dia menunggu giliran agent itu selesai, lalu agent itu diberi tahu hasilnya. Agent yang gak
+memegang tool itu minta ke orchestrator, atau menyuruh kamu.
 
 Apa yang dicetak installer ada di bawah **Details** baris itu, bersama nomor versinya, selama dia jalan dan sepuluh
 menit sesudahnya. Details itu terbuka sendiri kalau install atau update-nya gak selesai.
@@ -440,10 +441,11 @@ Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, ata
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau
 lebih kuat kalau helper itu dimulai di tingkat tersebut dan tab Brain menyebutnya (0.8.52). `update` dan `session_status` tetap milik agent Nouride: yang pertama me-restart daemon, dan CLI ikut mati di
 tengah giliran; yang kedua melaporkan sesi model Nouride, yang bukan milik CLI. `nouride`, command line milik Nouride
-sendiri, dipinjamkan ke satu agent CLI saja: orchestrator (0.8.50), jadi apa pun yang kamu minta orchestrator lakukan
-pada install ini tetap bisa dia lakukan, siapa pun yang menjawab sebagai dia. Restart atau update Nouride yang dia minta
-menunggu gilirannya selesai, seperti agent lain; kalau diminta langsung saat itu juga, ditolak, karena itu akan
-mematikan CLI-nya sendiri di tengah giliran.
+sendiri, dipinjamkan seperti tool lain: ke agent yang menyalakannya di Tools pada settings-nya (0.8.54). Sejak 0.8.50
+dia cuma dipinjamkan ke orchestrator, dan dinyalakan untuk agent lain di coding CLI gak berefek apa-apa. Restart atau
+update Nouride yang diminta agent seperti itu menunggu gilirannya selesai, seperti agent lain; kalau diminta langsung
+saat itu juga, ditolak, karena itu akan mematikan CLI-nya sendiri di tengah giliran. Memasang program untuk semua agent
+tetap urusan orchestrator, sama seperti di antara agent yang memakai model Nouride.
 
 ## Yang diputuskan Nouride, dan yang diputuskan CLI
 

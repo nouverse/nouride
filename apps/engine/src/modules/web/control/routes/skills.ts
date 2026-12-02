@@ -99,7 +99,7 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
           needsTools: skill.needsTools ?? [],
           // Per agent, unlike `missing`: two agents on one daemon can disagree about this while
           // agreeing about every binary on the box.
-          ...toolsGap(agent, skill, deps.ctx.config.daemon.orchestrator === agent.config.id),
+          ...toolsGap(agent, skill),
           lastUsedAt: usage.get(skill.path)?.readAt ?? null,
         })),
       });
@@ -488,16 +488,13 @@ export function registerSkillRoutes(control: ControlApp, deps: ControlDeps): voi
   });
 }
 
-/**
- * The tools an agent's skills can count on: its own, or — a coding CLI answering it — the CLI's (`toolsOfCli`), with
- * what the orchestrator on one is lent beside.
- */
-const toolsHeld = (agent: LoadedAgent, orchestrator: boolean): readonly string[] => (agent.config.external ? toolsOfCli(agent.config.tools.enabled, orchestrator) : agent.config.tools.enabled);
+/** The tools an agent's skills can count on: its own, or — a coding CLI answering it — the CLI's (`toolsOfCli`). */
+const toolsHeld = (agent: LoadedAgent): readonly string[] => (agent.config.external ? toolsOfCli(agent.config.tools.enabled) : agent.config.tools.enabled);
 
 /** What the agent lacks of a skill's tools: what a pack edit would give it, and — a coding CLI's — what nothing will. */
-function toolsGap(agent: LoadedAgent, skill: Skill, orchestrator: boolean): { missingTools: string[]; notForCli?: string[] } {
-  const missing = missingToolsFor(skill, toolsHeld(agent, orchestrator));
-  const never = agent.config.external ? missing.filter((tool) => neverForCli(tool, orchestrator)) : [];
+function toolsGap(agent: LoadedAgent, skill: Skill): { missingTools: string[]; notForCli?: string[] } {
+  const missing = missingToolsFor(skill, toolsHeld(agent));
+  const never = agent.config.external ? missing.filter((tool) => neverForCli(tool)) : [];
   return never.length > 0 ? { missingTools: missing.filter((tool) => !never.includes(tool)), notForCli: never } : { missingTools: missing };
 }
 
@@ -551,7 +548,7 @@ async function catalog(deps: ControlDeps, agents: LoadedAgent[]): Promise<Catalo
     offGlobally: skill.offGlobally,
     agents: agents.map((agent) => {
       const enabled = skillEnabled(agent.config.skills, skill, agent.config.id);
-      const gap = toolsGap(agent, skill, deps.ctx.config.daemon.orchestrator === agent.config.id);
+      const gap = toolsGap(agent, skill);
       return {
         id: agent.config.id,
         displayName: agent.config.displayName,

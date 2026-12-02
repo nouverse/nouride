@@ -46,7 +46,7 @@ down this page.
 | When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
 | What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
 | A mission | Held to its hours, turns and tokens | Held to its hours and tokens |
-| Restarting or updating Nouride | The `update` tool and the command line, where switched on | The orchestrator alone holds the command line, and a restart waits for its turn to end |
+| Restarting or updating Nouride | The `update` tool and the command line, where switched on | The command line, where switched on, and a restart waits for its turn to end |
 | Memory search | By keywords, and by meaning where an embedding model is set | The same. A coding app serves no embedding model, so by meaning needs a provider for one |
 | On the server | Nouride alone | The app's own memory on top: idle, about 330 MB for Claude Code and 190 MB for Codex |
 
@@ -115,9 +115,10 @@ as `nouride tools run` installs; then starts the CLI again and checks its handsh
 the modes its presets set. No prompt is sent for the check. A version that fails it stops only that CLI's agents, saying
 why, and the version before is offered back: **Go back to** that version, where Update was, or
 `nouride agents update <cli> <version>`. After an update the models each agent offers are read again from the new
-version, at its next session. The CLIs' own updaters stay off, and an agent a CLI answers cannot run the update itself,
-since the update stops its own CLI: it asks the orchestrator, or tells you to. An orchestrator on a coding CLI starts
-it itself (0.8.50): the update waits for its turn to end, and it is told how it went.
+version, at its next session. The CLIs' own updaters stay off. An agent on a coding CLI starts the update itself where
+it holds the `nouride` tool (the orchestrator since 0.8.50, any agent with the tool switched on since 0.8.54): the
+update stops its own CLI, so it waits for the agent's turn to end, and the agent is told how it went. One without the
+tool asks the orchestrator, or tells you to.
 
 What the installer printed is under the row's **Details**, with the version numbers, while it runs and for ten minutes
 after. It opens by itself when an install or an update did not finish.
@@ -419,10 +420,11 @@ A helper started with `delegate` runs on the agent's own model, or, for an agent
 [subscription alone](#on-a-subscription-alone), through its coding CLI (0.8.50), on the CLI's lighter or stronger model
 where the helper was started on that tier and the Brain tab names one (0.8.52). `update` and `session_status` stay a Nouride agent's: the
 first restarts the daemon, and the CLI with it, mid-turn; the second reports the Nouride model's session, none of which
-is the CLI's. `nouride`, Nouride's own command line, is lent
-to one CLI agent alone: the orchestrator (0.8.50), so what you ask your orchestrator to do to the install it can do
-whatever answers as it. A restart or an update of Nouride it asks for waits for its turn to end, as for any agent;
-asked to do either at once it is refused, since that would stop its own CLI in the middle of the turn.
+is the CLI's. `nouride`, Nouride's own command line, is lent like any other tool: to an agent that has it switched on
+under Tools in its settings (0.8.54). From 0.8.50 it was lent to the orchestrator alone, and switched on for any other
+agent on a coding CLI it did nothing. A restart or an update of Nouride such an agent asks for waits for its turn to
+end, as for any agent; asked to do either at once it is refused, since that would stop its own CLI in the middle of
+the turn. Installing a program for every agent stays the orchestrator's, as it is among agents on a Nouride model.
 
 ## What Nouride decides, and what the CLI decides
 

@@ -624,7 +624,7 @@ describe("a turn of an external agent", () => {
     expect(readFileSync(join(folder, "AGENTS.md"), "utf8")).toContain("The `work` tool shows your own missions, background jobs and approvals.");
   });
 
-  test("the orchestrator's instructions say it holds the `nouride` tool, where the turn holds it; no other agent's do", async () => {
+  test("an agent's instructions say it holds the `nouride` tool, where the turn holds it: the orchestrator in its own words, any other in theirs", async () => {
     // A CLI reads an MCP tool's description only once it looks the tool up: asked to add a connection, one that did
     // not know it held the tool said it could not.
     const admin = { definitions: [{ name: "nouride", description: "", parameters: {} }], get: () => undefined };
@@ -634,9 +634,14 @@ describe("a turn of an external agent", () => {
     expect(told(orchestrator.folder)).toBe(false);
     await orchestrator.runner.run(orchestrator.req("two", { toolset: admin } as unknown as Partial<TurnRequest>));
     expect(told(orchestrator.folder)).toBe(true);
+    // Any other agent whose toolset holds it is told too, less what stays the orchestrator's; one without it, nothing.
+    const holds = (folder: string) => readFileSync(join(folder, "AGENTS.md"), "utf8").includes("You hold the `nouride` tool");
+    expect(holds(orchestrator.folder)).toBe(false);
     const other = setup({ orchestrator: "someone-else" });
-    await other.runner.run(other.req("one", { toolset: admin } as unknown as Partial<TurnRequest>));
-    expect(told(other.folder)).toBe(false);
+    await other.runner.run(other.req("one"));
+    expect([told(other.folder), holds(other.folder)]).toEqual([false, false]);
+    await other.runner.run(other.req("two", { toolset: admin } as unknown as Partial<TurnRequest>));
+    expect([told(other.folder), holds(other.folder)]).toEqual([false, true]);
   });
 
   test("a preset or model changed between turns reaches the session already open (0.8.1)", async () => {
@@ -692,20 +697,21 @@ describe("a turn of an external agent", () => {
     expect((usages as { model: string }[]).map((usage) => usage.model)).toEqual(["big", "small", "big"]);
   });
 
-  test("the orchestrator's CLI is given the skill that needs `nouride`, which it is lent; another agent's CLI is not", async () => {
-    const copied = async (orchestrator: string) => {
+  test("a CLI is given the skill that needs `nouride` where its agent's pack holds the tool, the orchestrator or not", async () => {
+    // Given to the orchestrator's alone, the tool switched on for another agent on a coding CLI did nothing.
+    const copied = async (orchestrator: string, enabled: string[]) => {
       const { service, folder } = setup({ orchestrator, row: { skillsDir: ".fake/skills" } });
       const pool = join(folder, "..", "pool", "nouride");
       mkdirSync(pool, { recursive: true });
       writeFileSync(join(pool, "SKILL.md"), "---\nname: nouride\n---\nUse the nouride tool.\n");
-      const skilled = { config: { id: "coder", external: { cli: "fake" }, tools: { enabled: ["nouride"] } }, skills: [{ name: "nouride", description: "x", path: join(pool, "SKILL.md"), needsTools: ["nouride"] }] } as unknown as LoadedAgent;
+      const skilled = { config: { id: "coder", external: { cli: "fake" }, tools: { enabled } }, skills: [{ name: "nouride", description: "x", path: join(pool, "SKILL.md"), needsTools: ["nouride"] }] } as unknown as LoadedAgent;
       // The CLI's profile folder, which its first start makes.
       const profile = join(folder, ".cli", "fake", "default");
       mkdirSync(profile, { recursive: true });
       expect(await service.syncSkills(skilled, service.row("fake")!)).toEqual([]);
       return existsSync(join(profile, ".fake", "skills", "nouride", "SKILL.md"));
     };
-    expect([await copied("coder"), await copied("someone-else")]).toEqual([true, false]);
+    expect([await copied("coder", ["nouride"]), await copied("someone-else", ["nouride"]), await copied("someone-else", ["send_file"])]).toEqual([true, true, false]);
   });
 
   test("the idle sweep leaves a CLI whose turn is still opening its session (0.8.1)", async () => {

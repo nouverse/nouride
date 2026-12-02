@@ -264,9 +264,11 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   `secret_save`, `attachment_read` and the agent's own MCP servers — each call run through the executor's own path,
   gated and audited, and marked lent (`ToolContext.lent`): `attachment_read` answers it with a path in the agent's own
   folder, since the reply carries text alone. Its files, shell and web are the CLI's; `update` and `session_status`
-  stay a Nouride agent's (0.8.11), and `nouride` is lent to the orchestrator alone (0.8.50): its `restart --now` and
-  `update --now` are refused there, as they would stop its own CLI under the turn that asked, and an update, install or
-  uninstall of the CLI it answers through runs in the background and waits for that turn to end. Its shell keeps the environment its process started with: a
+  stay a Nouride agent's (0.8.11). `nouride` is lent as the rest are, where the agent's `[tools] enabled` holds it
+  (0.8.54; to the orchestrator alone from 0.8.50, when the tool switched on for any other agent on a coding CLI did
+  nothing): its `restart --now` and `update --now` are refused there, as they would stop the agent's own CLI under the
+  turn that asked, an update, install or uninstall of the CLI it answers through runs in the background and waits for
+  that turn to end, and what installs a program for every agent stays the orchestrator's, as for a model's agent. Its shell keeps the environment its process started with: a
   credential's handle is not in it, and the CLI is started again at a turn where the secrets it starts with changed
   and nothing else of the agent is at work.
 - **What it reads about itself:** a block between Nouride's markers in the CLI's instruction file — in its profile where

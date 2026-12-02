@@ -91,8 +91,10 @@ describe("the Skills Workshop", () => {
 
   test("a skill off for every agent comes back only after a yes, to a question that names whose own switch is on", async () => {
     // One press of the power button in the Off list handed it back with nothing asked: every agent whose own switch
-    // was left on was given the skill again from the next message.
-    daemon([CARRIED, OFF_FOR_EVERY, skill("deploy-k8s", [agent("nouva", false), agent("nix", false)], true)]);
+    // was left on was given the skill again from the next message. Named are the agents the row ticks: Kuro's switch
+    // is on and it is never given a tool the skill needs, Nero's is on and it lacks one.
+    const back = skill("android-adb", [agent("nouva", true, { offered: false }), agent("nix", true, { offered: false }), agent("kuro", true, { notForCli: ["update"], offered: false }), agent("nero", true, { missingTools: ["exec"], offered: false })], true);
+    daemon([CARRIED, back, skill("deploy-k8s", [agent("nouva", false), agent("nix", false)], true)]);
     const record = recordPosts({ "/skills/android-adb/global": { status: 200, body: { ok: true, skill: "android-adb", off: false } } });
     const asked: string[] = [];
     const sent: unknown[] = [];
@@ -130,6 +132,25 @@ describe("the Skills Workshop", () => {
       "Switch deploy-k8s back on?Each agent's own switch decides again. It is on for none of them, so no agent is given it until you switch it on for one.CancelSwitch on",
     ]);
     expect(sent).toEqual([[], [], [{ path: "/skills/android-adb/global", body: { off: false } }]]);
+  });
+
+  test("switching a skill off for every agent, or deleting it, counts the agents given it now, not every switch that is on", async () => {
+    // Three switches on, one agent given it: Kuro's CLI lacks a tool it needs, and Nero is turned off.
+    daemon([skill("pdf-tools", [agent("nouva", true), agent("kuro", true, { missingTools: ["send_file"], offered: false }), agent("nero", true, { offered: false }), agent("nix", false)])]);
+    const asked: string[] = [];
+    await renderPage("/skills", async (host) => {
+      await eventually(() => rows(host).length > 0, 3_000, "the list");
+      const question = () => (host.querySelector("dialog[open] .modal-box")?.textContent ?? "").replace(/\s+/g, " ").trim();
+      for (const [label, title] of [["Switch off pdf-tools for every agent", "Switch pdf-tools off"], ["Delete pdf-tools", "Delete pdf-tools?"]] as const) {
+        (host.querySelector(`button[aria-label="${label}"]`) as HTMLElement).click();
+        await eventually(() => question().includes(title), 3_000, `the question of ${label}`);
+        asked.push(question());
+        press(host, "Cancel");
+        await eventually(() => host.querySelector("dialog[open]") === null, 3_000, "the question gone");
+      }
+    });
+    expect(asked[0]).toContain("1 agent would stop being offered it from the next message.");
+    expect(asked[1]).toContain("1 of 4 agents are carrying it right now and will stop.");
   });
 
   test("the filter narrows the list that is showing, and not the other", async () => {

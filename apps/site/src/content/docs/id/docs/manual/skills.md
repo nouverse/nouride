@@ -67,6 +67,12 @@ bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menul
 menyalakannya lagi, dan dua arah itu sama-sama bertanya dulu (0.8.54): waktu dinyalakan lagi, pertanyaannya
 menyebut agent yang sakelarnya sendiri menyala, karena mereka diberi skill itu lagi mulai pesan berikutnya.
 
+Satu baris Workshop memuat satu sakelar per agent dan satu hitungan, "4/7 on". Hitungan itu adalah jumlah centang di
+baris tersebut (0.8.54): agent yang sakelarnya sendiri menyala dan punya semua tool yang dibutuhkan skill itu. Agent
+yang sakelarnya menyala tapi gak punya tool tersebut diberi tanda "!", yang bilang tool mana yang perlu dinyalakan di
+Tools pada settings agent itu, dan dia gak ikut dihitung. Dulu hitungannya semua sakelar yang menyala, siapa pun yang
+benar-benar diberi skill itu.
+
 Tab **Skills** milik agent menampilkan kedua sumbu itu di satu baris. Skill yang mati untuk semua agent digambar mati
 di sana dengan sakelar terkunci, dan badge **Off for every agent**-nya membawa ke Workshop, tempat skill itu
 dinyalakan lagi. Di atas daftarnya, **All**, **Live**, **Off** dan **Needs setup** menampilkan skill dari jenis itu,

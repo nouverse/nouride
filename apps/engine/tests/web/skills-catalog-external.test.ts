@@ -2,8 +2,9 @@
  * The Skills page's per-agent row for an agent a coding CLI answers (0.8.1): a skill that needs `exec` is one its CLI
  * runs with its own shell, not one it lacks. Counted against its Nouride toolset, every such skill was marked yellow —
  * "has this skill but not exec" — for Kuro, a Codex agent, on the live box. And (0.8.13) one needing a tool no coding
- * CLI is ever given is not "missing" it either: no pack edit clears that, so it is said apart — the yellow "!" on the
- * `nouride` skill for Kuro, Nix and Nox, which told the person to add a tool that could never be added.
+ * CLI is ever given is not "missing" it either: no pack edit clears that, so it is said apart. `nouride` was such a tool
+ * for every agent but the orchestrator, and is not one any more: a person switched it on for Nix, and the skill that
+ * needs it stayed not Nix's, with the row counting it as on.
  */
 
 import { afterAll, expect, test } from "bun:test";
@@ -18,7 +19,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 test("an external agent's skill needing the shell or a file tool is not missing it; one no CLI is given is said apart", async () => {
   const agentsDir = join(root, "agents");
-  for (const [name, needs] of [["deployment", "exec, read"], ["self-update", "exec, nouride"]] as const) {
+  for (const [name, needs] of [["deployment", "exec, read"], ["self-update", "exec, nouride"], ["updater", "update"]] as const) {
     mkdirSync(join(agentsDir, "skills", name), { recursive: true });
     writeFileSync(join(agentsDir, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: ${name}.\nneeds_tools: ${needs}\n---\nDo it.\n`);
   }
@@ -28,7 +29,7 @@ test("an external agent's skill needing the shell or a file tool is not missing 
     c.set("principal", { kind: "user", actor: "gading", role: "operator" });
     await next();
   });
-  // Nexa is the orchestrator, on a coding CLI: lent `nouride`, as no other CLI agent is.
+  // Nexa is the orchestrator, on a coding CLI; Kuro is on one too, and is not.
   registerSkillRoutes(app as never, {
     ctx: { config: { daemon: { agentsDir, orchestrator: "nexa" }, skills: { off: [] } } },
     registry: { all: () => [agent("nouva", false), agent("kuro", true), agent("nexa", true)] },
@@ -38,10 +39,12 @@ test("an external agent's skill needing the shell or a file tool is not missing 
   const row = (skill: string, id: string) => skills.find((entry) => entry.name === skill)!.agents.find((entry) => entry.id === id)!;
   expect(row("deployment", "nouva").missingTools).toEqual(["exec"]);
   expect(row("deployment", "kuro").missingTools).toEqual([]);
-  // `nouride` is not a CLI's own, nor lent: not a gap a pack edit fills for Kuro, but a skill that is not its.
-  expect(row("self-update", "kuro")).toMatchObject({ missingTools: [], notForCli: ["nouride"] });
-  // The orchestrator on a CLI is lent it: the skill is its, with nothing said apart.
-  expect({ missingTools: row("self-update", "nexa").missingTools, notForCli: row("self-update", "nexa").notForCli }).toEqual({ missingTools: [], notForCli: undefined });
+  // `nouride` is lent to each of them, its pack holding the tool: the skill is its, with nothing said apart, the
+  // orchestrator or not.
+  for (const id of ["kuro", "nexa"]) expect({ missingTools: row("self-update", id).missingTools, notForCli: row("self-update", id).notForCli, offered: row("self-update", id).offered }).toEqual({ missingTools: [], notForCli: undefined, offered: true });
+  // `update` is not a CLI's own, nor lent to any: not a gap a pack edit fills, but a skill that is not its.
+  for (const id of ["kuro", "nexa"]) expect(row("updater", id)).toMatchObject({ missingTools: [], notForCli: ["update"], offered: false });
+  expect({ missingTools: row("updater", "nouva").missingTools, notForCli: row("updater", "nouva").notForCli }).toEqual({ missingTools: ["update"], notForCli: undefined });
   // One whose pack leaves the tool out lacks it, as an agent Nouride runs would: a gap a pack edit fills, not one nothing will.
   const without = new Hono<{ Variables: { principal: unknown } }>();
   without.use("*", async (c, next) => {
@@ -59,7 +62,7 @@ test("an external agent's skill needing the shell or a file tool is not missing 
 
 test("a skill is offered to an agent only where it is given: on, not off for every agent, the agent running, a coding CLI holding each tool", async () => {
   const agentsDir = join(root, "agents-offered");
-  for (const [name, needs] of [["deployment", "exec, read"], ["self-update", "exec, nouride"], ["slides", "send_file"], ["paused", "read"]] as const) {
+  for (const [name, needs] of [["deployment", "exec, read"], ["self-update", "exec, nouride"], ["updater", "update"], ["slides", "send_file"], ["paused", "read"]] as const) {
     mkdirSync(join(agentsDir, "skills", name), { recursive: true });
     writeFileSync(join(agentsDir, "skills", name, "SKILL.md"), `---\nname: ${name}\ndescription: ${name}.\nneeds_tools: ${needs}\n---\nDo it.\n`);
   }
@@ -85,8 +88,10 @@ test("a skill is offered to an agent only where it is given: on, not off for eve
   const offered = (skill: string) => Object.fromEntries(skills.find((entry) => entry.name === skill)!.agents.map((entry) => [entry.id, entry.offered]));
   // Nouride's own agent is given a skill it lacks a tool for, marked unavailable; a coding CLI is given what it can run.
   expect(offered("deployment")).toEqual({ nouva: true, kuro: true, nero: false, sleepy: false });
-  // One needing a tool no coding CLI is given, and one needing a tool this CLI is not lent: on for Kuro, not given.
-  expect(offered("self-update")).toEqual({ nouva: true, kuro: false, nero: true, sleepy: false });
+  // One needing `nouride`, which Kuro's pack holds and its CLI is lent: given.
+  expect(offered("self-update")).toEqual({ nouva: true, kuro: true, nero: true, sleepy: false });
+  // One needing a tool no coding CLI is given, and one needing a tool Kuro's pack leaves out: on for Kuro, not given.
+  expect(offered("updater")).toEqual({ nouva: true, kuro: false, nero: true, sleepy: false });
   expect(offered("slides")).toEqual({ nouva: true, kuro: false, nero: true, sleepy: false });
   expect(skills.find((entry) => entry.name === "slides")!.agents.find((entry) => entry.id === "kuro")).toMatchObject({ enabled: true, missingTools: ["send_file"] });
   // Off for every agent: given to none, whatever each one's own switch says.

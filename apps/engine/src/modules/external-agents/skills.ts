@@ -27,20 +27,19 @@ const CLI_OWN = new Set(["exec", "read", "write", "edit", "multi_edit", "glob", 
 /**
  * The tools a skill can count on where a coding CLI answers: the CLI's own files, shell and web, and the agent's tools
  * Nouride lends it. Read for the copy, and by the Skills page — which counted an external agent's Nouride toolset, and
- * marked every skill needing `exec` as one it lacked (seen on a live box). `orchestrator`: the agent is the
- * orchestrator, which is lent `nouride` too.
+ * marked every skill needing `exec` as one it lacked (seen on a live box).
  */
-export function toolsOfCli(enabled: readonly string[], orchestrator = false): string[] {
-  return [...CLI_OWN, ...enabled.filter((name) => lends(name, orchestrator))];
+export function toolsOfCli(enabled: readonly string[]): string[] {
+  return [...CLI_OWN, ...enabled.filter((name) => lends(name))];
 }
 
 /**
- * A tool this coding CLI's agent is never given — neither its own nor lent: `update`, `session_status`, and `nouride`
- * for any but the orchestrator (`lent-tools.ts` says why). A skill needing one is not copied to the CLI (`syncSkills`),
- * and no pack edit changes that — so the Skills page says so (0.8.13) rather than warning that the agent lacks it and
- * telling the person to add it: the yellow "!" on Kuro, Nix and Nox for the `nouride` skill, which nothing could clear.
+ * A tool a coding CLI's agent is never given — neither its own nor lent: `update` and `session_status` (`lent-tools.ts`
+ * says why). A skill needing one is not copied to the CLI (`syncSkills`), and no pack edit changes that — so the Skills
+ * page says so (0.8.13) rather than warning that the agent lacks it and telling the person to add it, which nothing
+ * could clear. A tool that is lent and that the agent's pack leaves out is not one of these: switching it on gives it.
  */
-export const neverForCli = (tool: string, orchestrator = false): boolean => !CLI_OWN.has(tool) && !lends(tool, orchestrator);
+export const neverForCli = (tool: string): boolean => !CLI_OWN.has(tool) && !lends(tool);
 
 /** A skill is a few files; one that is not is not copied whole into every agent's folder. */
 const MOST_FILES = 200;
@@ -127,12 +126,12 @@ async function filesOf(root: string): Promise<SkillFiles | null> {
  * it (0.8.9). A project skill named like one of the agent's own is left out, as the prompt leaves it out
  * (`skillsInScope`): a repository somebody else writes to does not replace what the operator gave the agent.
  */
-export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string, run: typeof runCommand = runCommand, project: readonly Skill[] = [], orchestrator = false): Promise<string[]> {
+export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string, run: typeof runCommand = runCommand, project: readonly Skill[] = []): Promise<string[]> {
   if (!row.skillsDir) return [];
   const target = join(folder, row.skillsDir);
-  // Not one that needs a tool the CLI neither has nor is lent — `nouride` for any but the orchestrator: it would send
-  // the CLI to a tool it cannot call (Nix was given the nouride skill, on the live box).
-  const held = toolsOfCli(agent.config.tools.enabled, orchestrator);
+  // Not one that needs a tool the CLI neither has nor is lent — one its pack leaves out, or one no CLI is given: it
+  // would send the CLI to a tool it cannot call (Nix was given the nouride skill without the tool, on the live box).
+  const held = toolsOfCli(agent.config.tools.enabled);
   // Nor one whose folder is gone since the agent loaded: archived by a merge while this copy waited behind an earlier
   // reload's. It is gone, not unreadable — taken out here as the next reload's copy would — and was said as a skill the
   // CLI could not be given (0.8.8, the live box: three approvals, github-pr named for each CLI agent).

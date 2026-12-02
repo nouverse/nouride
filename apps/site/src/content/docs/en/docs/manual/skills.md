@@ -63,6 +63,11 @@ built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop
 button brings it back, and both ways ask first (0.8.54): on the way back, the question names the agents whose
 own switch is on, since they are given the skill again from the next message.
 
+A Workshop row carries one switch per agent and a count, "4/7 on". The count is the row's ticks (0.8.54): the agents
+whose own switch is on and that have every tool the skill needs. An agent whose switch is on without such a tool wears
+a "!" instead, which says which tool to switch on under Tools in that agent's settings, and it is not counted. Before,
+the count was every switch that was on, whoever was really given the skill.
+
 An agent's **Skills** tab shows both axes on one row. A skill off for every agent is drawn off there with its switch
 locked, and its **Off for every agent** badge leads to the Workshop, where it is turned back on. Above the list,
 **All**, **Live**, **Off** and **Needs setup** show the skills of that kind, each with its count: **Live** is what

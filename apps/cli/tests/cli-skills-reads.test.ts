@@ -28,3 +28,23 @@ test("a skill with no read is 'none on record', and the total says the same", as
   expect(out).toContain("1 of 2 with no read on record");
   expect(out).not.toContain("never");
 });
+
+test("a skill whose tool the agent lacks says the agent cannot use it; one no coding CLI is given is said apart", async () => {
+  // "this agent will fail partway through" was said of both: a coding CLI is not given such a skill at all.
+  const skill = (name: string, more: Record<string, unknown>) => ({ name, description: "", scope: "builtin", path: `/x/${name}/SKILL.md`, requires: [], missing: [], needsTools: [], missingTools: [], lastUsedAt: null, ...more });
+  const agents = [{ agentId: "kuro", skills: [skill("nouride", { missingTools: ["nouride"] }), skill("slides", { missingTools: ["send_file", "write"] }), skill("updater", { notForCli: ["update"] }), skill("research", {})] }];
+  const client = { get: async <T>() => ({ agents }) as T } as unknown as Client;
+  const lines: string[] = [];
+  const log = spyOn(console, "log").mockImplementation((line: string) => void lines.push(plain(String(line ?? ""))));
+  try {
+    await skills(client, ["kuro"]);
+  } finally {
+    log.mockRestore();
+  }
+  const out = lines.join("\n");
+  expect(out).toContain("no tool: nouride (this agent cannot use the skill until it holds it)");
+  expect(out).toContain("no tool: send_file, write (this agent cannot use the skill until it holds them)");
+  expect(out).toContain("not its CLI's: needs update, which no coding CLI is given");
+  expect(out.split("no tool:")).toHaveLength(3);
+  expect(out).not.toContain("fail partway");
+});
