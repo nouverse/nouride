@@ -116,7 +116,7 @@ describe("a session followed for the work it is", () => {
 });
 
 describe("what a followed session left, its work over", () => {
-  test("waits for the session's process to end and for what it kept to end with it, then gives what is left and what set itself apart", async () => {
+  test("waits for the session's process to end and for what it kept to end with it, then gives what is left, what set itself apart with it", async () => {
     const shell = p(7400, "bash", 7010, 7400, 7400);
     const m = machine({
       at: (waited, table) => {
@@ -131,8 +131,8 @@ describe("what a followed session left, its work over", () => {
     m.table.get("m-msn_1")!.push(shell, tail, gradle);
     const left = await groups.left("nix|mission:msn_1");
     expect(left).toEqual({
-      left: [{ group: 7188, members: [{ pid: 7189, started: "97189", name: "tail" }] }],
-      apart: [{ pid: 7300, started: "97300", name: "java" }],
+      left: [{ group: 7188, members: [{ pid: 7189, started: "97189", name: "tail" }] }, { group: 7300, members: [{ pid: 7300, started: "97300", name: "java" }] }],
+      apart: [],
     });
     expect(m.waited()).toBe(600 + SETTLE_MS);
     // Done with: the group is let go, and it answers for nothing twice.

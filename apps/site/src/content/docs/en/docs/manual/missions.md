@@ -363,14 +363,17 @@ everything else, and can look its missions up.
 
 When a mission ends, what it was running ends with it: its background jobs, and (0.8.42) whatever one of its commands
 started and did not wait for, a build's workers left behind, say. Each is asked to end and, after a moment, made to,
-and the chat is told what was ended. A program that sets itself apart keeps running: a process manager, a container,
-a system service. That is how to keep something up past a mission.
+and the chat is told what was ended. A program that sets itself apart from one of Nouride's own commands, a daemon
+in a session of its own, is not seen there and keeps running. To keep something up past a mission, have it set up as
+a service of the machine's own: a container, or a system service.
 
 An agent on a coding CLI runs its commands from the CLI's own shell, where Nouride holds none of them. Since 0.8.43
 what such a mission started is still followed: the process that serves the mission's session is kept in a group of
 its own, and when the mission ends and its session is closed, whatever a command of it started and did not wait for
-is ended with the rest, in the same notice. What set itself apart, a build's own daemon that goes on for the next
-build, is left running, and the notice names it, since nothing else would say it is still there. This needs an
+is ended with the rest, in the same notice. From 0.8.55 that takes in what set itself apart, a build's own daemon or
+a phone's adb server: such a program was left running and named before, and one stood for days in the folder of a
+mission long ended. It is left, and named, only where its process group is shared with something outside the
+mission. This needs an
 install whose service hands its control group over, which a systemd install does; in a container, and anywhere
 else, a coding CLI's commands are not followed, and what they leave is left. A CLI that serves all its sessions
 from one process is not followed either: nothing there is one mission's.

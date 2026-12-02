@@ -135,12 +135,17 @@ export interface LeftInGroup {
  * a command at work, a background shell the program itself will end. So is anything in a session one of those leads,
  * whose own parent has gone: it is still that running command's.
  *
- * Of the rest, nothing holds them. One that leads a session of its own, or sits in a session whose leader is such a
- * process, set itself apart on purpose, as a build daemon or a process manager does, and is left: the rule a command
- * of the daemon's has (`process-left.ts`). What remains is in a session whose leader is gone, a command's shell that
- * ended: what the command started and did not wait for. It is given by process group, the unit a signal reaches, and
- * only a group every member of which is here: `inGroup` says who is in a group on the whole machine, and a group
- * shared with anything else is never signalled.
+ * Of the rest, nothing holds them, and all of it is this work's: it was born in the work's own group. What is in a
+ * session whose leader is gone, a command's shell that ended, is what the command started and did not wait for. One
+ * that leads a session of its own, or sits in a session whose leader is such a process, set itself apart, as a build
+ * daemon or a phone's adb server does. That was left on purpose, and named: the rule a command of the daemon's has
+ * (`process-left.ts`), which cannot see such a program. Here it can be seen, and what a work started ends with the
+ * work: a phone's adb server stood for days in the folder of a mission long ended, and held that folder. To keep a
+ * program running past a work's end it is set up as a service of the machine's own, which is born outside this group.
+ *
+ * Both are given by process group, the unit a signal reaches, and only a group every member of which is here:
+ * `inGroup` says who is in a group on the whole machine, and a group shared with anything else is never signalled.
+ * What set itself apart in such a shared group is `apart`, left and named; a command's leftover in one is `unsure`.
  */
 export function sortLeft(processes: readonly GroupProcess[], roots: readonly Pick<LeftProcess, "pid" | "started">[], inGroup: (group: number) => readonly Pick<LeftProcess, "pid">[]): LeftInGroup {
   const byPid = new Map(processes.map((one) => [one.pid, one]));
@@ -167,14 +172,19 @@ export function sortLeft(processes: readonly GroupProcess[], roots: readonly Pic
   const orphans = free.filter((one) => !leads.has(one.session));
   const left: LeftRunning[] = [];
   const unsure: LeftProcess[] = [];
-  for (const group of new Set(orphans.map((one) => one.group))) {
-    const members = orphans.filter((one) => one.group === group);
-    const mine = new Set(members.map((one) => one.pid));
-    const whole = inGroup(group).every((one) => mine.has(one.pid));
-    if (whole && group > 1) left.push({ group, members: members.map(plain) });
-    else unsure.push(...members.map(plain));
-  }
-  return { left, apart: apart.map(plain), held: processes.filter((one) => held.has(one.pid)).map(plain), unsure };
+  const stillApart: LeftProcess[] = [];
+  const give = (from: readonly GroupProcess[], otherwise: LeftProcess[]): void => {
+    for (const group of new Set(from.map((one) => one.group))) {
+      const members = from.filter((one) => one.group === group);
+      const mine = new Set(members.map((one) => one.pid));
+      const whole = inGroup(group).every((one) => mine.has(one.pid));
+      if (whole && group > 1) left.push({ group, members: members.map(plain) });
+      else otherwise.push(...members.map(plain));
+    }
+  };
+  give(orphans, unsure);
+  give(apart, stillApart);
+  return { left, apart: stillApart, held: processes.filter((one) => held.has(one.pid)).map(plain), unsure };
 }
 
 const plain = (one: GroupProcess): LeftProcess => ({ pid: one.pid, started: one.started, name: one.name });

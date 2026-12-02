@@ -383,16 +383,17 @@ seperti hal lainnya, dan bisa melihat daftar misinya sendiri.
 
 Saat misi berakhir, yang sedang dijalankannya ikut berakhir: job latar belakangnya, dan (0.8.42) apa pun yang
 dimulai salah satu perintahnya tanpa ditunggu, misalnya worker build yang tertinggal. Masing-masing diminta berhenti
-dan, sesaat kemudian, dihentikan, lalu chat-nya diberi tahu apa yang dihentikan. Program yang sengaja memisahkan diri
-tetap jalan: process manager, container, service sistem. Begitulah cara membuat sesuatu tetap hidup setelah misi
-selesai.
+dan, sesaat kemudian, dihentikan, lalu chat-nya diberi tahu apa yang dihentikan. Program yang memisahkan diri dari
+perintah milik Nouride sendiri, yaitu daemon di sesinya sendiri, tidak terlihat di sana dan tetap jalan. Supaya sesuatu
+tetap hidup setelah misi selesai, pasang sebagai layanan di mesinnya: container, atau service sistem.
 
 Agent di coding CLI menjalankan perintahnya dari shell CLI itu sendiri, jadi Nouride gak memegang satu pun
 perintahnya. Sejak 0.8.43 yang dimulai misi seperti itu tetap diikuti: proses yang melayani sesi misi itu ditaruh
 di kelompoknya sendiri, dan saat misi berakhir dan sesinya ditutup, apa pun yang dimulai sebuah perintahnya tanpa
-ditunggu ikut dihentikan bersama yang lain, dalam pemberitahuan yang sama. Yang sengaja memisahkan diri, misalnya
-daemon milik build yang tetap hidup untuk build berikutnya, dibiarkan jalan, dan pemberitahuannya menyebut namanya,
-karena gak ada tempat lain yang bilang ia masih ada. Ini butuh instalasi yang service-nya menyerahkan control
+ditunggu ikut dihentikan bersama yang lain, dalam pemberitahuan yang sama. Sejak 0.8.55 itu termasuk yang memisahkan
+diri, misalnya daemon milik build atau server adb sebuah HP: dulu program seperti itu dibiarkan jalan dan disebut
+namanya, dan satu pernah bertahan berhari-hari di folder misi yang sudah lama selesai. Ia dibiarkan, dan disebut
+namanya, hanya kalau process group-nya dipakai bersama sesuatu di luar misi. Ini butuh instalasi yang service-nya menyerahkan control
 group-nya, seperti instalasi systemd; di container, dan di tempat lain, perintah coding CLI gak diikuti, dan yang
 ditinggalkannya dibiarkan. CLI yang melayani semua sesinya dari satu proses juga gak diikuti: di sana gak ada yang
 milik satu misi saja.

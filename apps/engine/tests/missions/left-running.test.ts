@@ -137,7 +137,7 @@ describe("a mission's end", () => {
 
   test("the chat is told what was ended, and how to keep something running past a mission", () => {
     expect(leftEndedNotice("The site build (msn_ab12cd)", ["node (3)"])).toBe(
-      "The site build (msn_ab12cd): 3 processes its commands had left running were ended with it (node (3)). To keep something running after a mission ends, start it as a service of its own: a process manager, a container, or the system's.",
+      "The site build (msn_ab12cd): 3 processes its commands had left running were ended with it (node (3)). To keep something running after a mission ends, have it set up as a service of the machine's own: a container, or the system's.",
     );
     expect(leftEndedNotice("Mission msn_ab12cd", ["sleep"])).toStartWith("Mission msn_ab12cd: 1 process its commands had left running was ended with it (sleep).");
   });
@@ -232,7 +232,7 @@ describe("the mission and the command", () => {
     take!(left);
     wired.endLeft({ id: "msn_d20ba6b0706043ada14f", agentId: "nova", title: "The site build" } as never);
     await eventually(() => told.length > 0 && groupMembers(left.group).length === 0, 8_000, "ended and told");
-    expect(told).toEqual(["msn_d20ba6b0706043ada14f: The site build (msn_d20ba6): 1 process its commands had left running was ended with it (sleep). To keep something running after a mission ends, start it as a service of its own: a process manager, a container, or the system's."]);
+    expect(told).toEqual(["msn_d20ba6b0706043ada14f: The site build (msn_d20ba6): 1 process its commands had left running was ended with it (sleep). To keep something running after a mission ends, have it set up as a service of the machine's own: a container, or the system's."]);
     // A mission that left nothing ends with no word of it.
     wired.endLeft({ id: "msn_other", agentId: "nova", title: null } as never);
     const boot = readFileSync(join(import.meta.dir, "../../src/boot/missions.ts"), "utf8");
@@ -264,7 +264,7 @@ describe("the mission and the command", () => {
     await eventually(() => told.length > 0 && groupMembers(cli.group).length === 0 && groupMembers(own.group).length === 0, 8_000, "both ended, and told");
     expect(asked).toEqual(["msn_a1b2c3d4e5"]);
     expect(told).toEqual([
-      "The app build (msn_a1b2c3): 2 processes its commands had left running were ended with it (sleep (2)). To keep something running after a mission ends, start it as a service of its own: a process manager, a container, or the system's. 2 processes it started are still running, set apart in a session of their own, and were left (java (2)).",
+      "The app build (msn_a1b2c3): 2 processes its commands had left running were ended with it (sleep (2)). To keep something running after a mission ends, have it set up as a service of the machine's own: a container, or the system's. 2 processes it started are still running, set apart in a session of their own, and were left (java (2)).",
     ]);
   }, 15_000);
 

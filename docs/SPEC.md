@@ -2168,9 +2168,10 @@ finished mission ran eighteen hours, each at a whole core.
   together. Everything it starts is born there. At the mission's end, its session let go (`letGoCli`), the daemon
   waits for that process to end (eight seconds at most) and three seconds more for what it kept, then sorts what is
   still in the group (`sortLeft`): what descends from a session process still running is the CLI's; what leads a
-  session of its own, or sits in one whose leader is there, set itself apart and is left, and named; the rest, in a
-  session whose leader is gone, is a command's leftovers, given by process group and ended as above. A group shared
-  with anything outside the cgroup is never signalled. The group is then removed, what is left in it moved back to
+  session of its own, or sits in one whose leader is there, set itself apart; the rest, in a session whose leader
+  is gone, is a command's leftovers. Both are given by process group and ended as above (0.8.55: what set itself
+  apart was left and named before, and a phone's adb server stood for days in an ended mission's folder). A group
+  shared with anything outside the cgroup is never signalled: what set itself apart in one is left, and named. The group is then removed, what is left in it moved back to
   `commands/`. Not followed: a chat's session, a CLI that serves every session from one process, an install with no
   commands cgroup (a container). After a restart nothing is followed until a session opens again.
 - **Said** (`leftEndedNotice`): the mission's chat is told what was ended, by name and count, and what set itself

@@ -5,7 +5,8 @@
  * job of its own that had ended, started and did not wait for was nobody's: on a live box three build workers of a mission that had ended done ran on for eighteen hours, each at a
  * whole core, with no job on record. A command that ends with something still in its own process group is noted here
  * (`@nouride/runtime` `leftRunning`), and at the mission's end what is provably still that group is ended: asked
- * first, then made to. A program that set itself apart, a process manager or a daemon in a session of its own, is in
+ * first, then made to. A program that set itself apart from a command of the daemon's own, a daemon in a session of
+ * its own, is in
  * no command's group and is never noted.
  *
  * Kept in memory: after a restart nothing is noted, and nothing is ended. A restart ends the commands' cgroup anyway
@@ -102,14 +103,15 @@ const processes = (count: number): string => (count === 1 ? "1 process" : `${cou
 
 /**
  * What the mission's chat is told when something was ended, or left: said, never done in silence. `apart` is what a
- * coding CLI's commands started that set itself apart, a session of its own making: left running by the rule, and
- * named, since nothing else says a build's daemon is still there.
+ * coding CLI's commands started that set itself apart and could not be ended, its group shared with something else:
+ * left running, and named, since nothing else says it is still there. What set itself apart in a group of its own is
+ * among the ended.
  */
 export function leftEndedNotice(called: string, ended: readonly string[], apart: readonly string[] = []): string {
   const said: string[] = [];
   if (ended.length > 0) {
     const count = total(ended);
-    said.push(`${processes(count)} its commands had left running ${count === 1 ? "was" : "were"} ended with it (${ended.join(", ")}). To keep something running after a mission ends, start it as a service of its own: a process manager, a container, or the system's.`);
+    said.push(`${processes(count)} its commands had left running ${count === 1 ? "was" : "were"} ended with it (${ended.join(", ")}). To keep something running after a mission ends, have it set up as a service of the machine's own: a container, or the system's.`);
   }
   if (apart.length > 0) {
     const count = total(apart);
