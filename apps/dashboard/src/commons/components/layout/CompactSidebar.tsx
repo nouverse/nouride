@@ -1,8 +1,8 @@
 /**
- * The side menu folded to its icons, on Chats from a laptop's width up: the list of chats and the conversation beside it
- * need the width the names took. Each page keeps its icon and a short name under it, and Expand gives the menu back —
- * a choice kept in this browser, so Chats opens the way it was left. Every other page keeps the whole menu, and a
- * phone keeps its tab bar.
+ * The side menu folded to its icons, from a laptop's width up, on the pages that need the width the names took
+ * (`side-menu-fold.ts`): Chats, for its list beside the conversation, and an automation's canvas. Each page keeps its icon
+ * and a short name under it, and Expand gives the menu back — a choice kept in this browser for that place, so it opens
+ * the way it was left. Every other page keeps the whole menu, and a phone keeps its tab bar.
  */
 
 import { Link } from "@tanstack/react-router";

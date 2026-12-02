@@ -28,14 +28,12 @@ import { CompactSidebar } from "@/commons/components/layout/CompactSidebar";
 import { FloatingChat } from "@/commons/components/floating-chat/FloatingChat";
 import { isBoolean, useKept } from "@/commons/hooks/use-kept";
 import { chatOpen, onChats } from "@/commons/lib/chat-place";
+import { menuOpenKey } from "@/commons/lib/side-menu-fold";
 import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
-
-/** Where this browser keeps whether the menu is expanded beside Chats. */
-const CHAT_MENU_KEY = "nouride-chat-menu-open";
 
 /** The browser tab says how many things wait for you, so a tab in the background still tells you. */
 function useTitle(total: number) {
@@ -127,8 +125,12 @@ export function RootLayout() {
   // The history's own name for the visit drawn: a page gone back to is shown where it was left, one opened new from its top.
   const drawnVisit = useRouterState({ select: (s) => (s.resolvedLocation ?? s.location).state.__TSR_key ?? "" });
   useTopOnChange(scroller, `${drawnPath}?${drawnTab}`, drawnVisit);
-  /** The menu expanded beside Chats, where it is folded to icons unless this browser chose otherwise (`CompactSidebar`). */
-  const [menuOpen, setMenuOpen] = useKept(CHAT_MENU_KEY, false, isBoolean);
+  /**
+   * The menu expanded on a page where it folds to icons unless this browser chose otherwise (`side-menu-fold.ts`,
+   * `CompactSidebar`). On a page where it never folds, the key is one nothing writes.
+   */
+  const foldsUnder = menuOpenKey(pathname);
+  const [menuOpen, setMenuOpen] = useKept(foldsUnder ?? "nouride-menu-never-folds", false, isBoolean);
   const { total } = useNeedsYou();
   useTitle(total);
   // Whether this is a paired Box decides whether My Box exists (see `NavItem.boxOnly`). Stale for a
@@ -189,10 +191,10 @@ export function RootLayout() {
   }
 
   const where = { admin: isAdmin(gate.principal), onBox };
-  // On Chats the menu folds to its icons from a laptop up, unless it was expanded there; on a phone a conversation is
-  // the whole screen (`chat-place.ts`).
+  // On Chats and beside an automation's canvas the menu folds to its icons from a laptop up, unless it was expanded
+  // there; on a phone a conversation is the whole screen (`chat-place.ts`).
   const chats = onChats(pathname);
-  const compact = chats && !menuOpen;
+  const compact = foldsUnder !== null && !menuOpen;
   const phoneChat = chatOpen(pathname, search);
 
   /**
@@ -227,7 +229,7 @@ export function RootLayout() {
       toggleTheme={toggleTheme}
       signOut={signOut}
       inSheet={!laptop}
-      {...(chats && laptop ? { onFold: () => setMenuOpen(false) } : {})}
+      {...(foldsUnder !== null && laptop ? { onFold: () => setMenuOpen(false) } : {})}
     />
   );
 
@@ -235,7 +237,7 @@ export function RootLayout() {
     /* The page's edges kept clear of a phone's notch, side and top, with `viewport-fit=cover` in index.html: on a
        desktop each inset is 0. The bottom is each page's own (`PAGE_BOTTOM`), past the tab bar that floats there. */
     <div className="bg-app flex h-dvh flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-base-content selection:bg-secondary/20">
-      {/* Beside the menu, not in it: folded on Chats, the menu that holds Sign out on a phone is not drawn on a laptop. */}
+      {/* Beside the menu, not in it: folded, the menu that holds Sign out on a phone is not drawn on a laptop. */}
       {signOutDialog}
       {/* The sidebar, drawn once: fixed beside the page from a laptop's width up, and below it More, a sheet as every
           sheet is (`Sheet`): its head Nouride's name and a close, a swipe down on it puts it away. */}

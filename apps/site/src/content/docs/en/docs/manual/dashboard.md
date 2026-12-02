@@ -117,8 +117,9 @@ Screen**. The app keeps its own sign-in, so you sign in once inside it. After th
 version, as the browser does.
 
 **On Chats** the menu folds to its icons, so the list of chats and the conversation fit side by side. **Expand**, at
-the foot of the folded menu, gives it back, and the browser remembers which way you left it. Every other page keeps the
-whole menu, and a phone keeps its tab bar.
+the foot of the folded menu, gives it back, and the browser remembers which way you left it. It folds the same way
+while you make or change an automation (0.8.54), so its canvas has the room, and remembers that choice apart from
+Chats'. Every other page keeps the whole menu, and a phone keeps its tab bar.
 
 **The look** is a soft cream by day and a violet grey by night. It follows your device until you choose with the sun or
 moon button beside your name. The Nouride cat greets you on Home, keeps you company on an empty page, and sits beside the title of pages such as

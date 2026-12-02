@@ -119,8 +119,9 @@ Aplikasinya punya login sendiri, jadi kamu login sekali di dalamnya. Setelah box
 versi baru, sama seperti di browser.
 
 **Di Chats** menunya dilipat jadi ikon saja, supaya daftar chat dan percakapannya muat berdampingan. **Expand** di bawah
-menu yang terlipat membukanya lagi, dan browser mengingat pilihan itu. Halaman lain tetap dengan menu penuh, dan HP tetap
-dengan bar tab-nya.
+menu yang terlipat membukanya lagi, dan browser mengingat pilihan itu. Menunya juga terlipat sendiri waktu kamu membuat
+atau mengubah automation (0.8.54), supaya kanvasnya lega, dan pilihan di sana diingat terpisah dari Chats. Halaman lain
+tetap dengan menu penuh, dan HP tetap dengan bar tab-nya.
 
 **Tampilannya** krem lembut di siang hari dan ungu keabuan di malam hari. Ia mengikuti setelan perangkatmu sampai kamu
 memilih sendiri lewat tombol matahari atau bulan di sebelah namamu. Kucing Nouride menyapa kamu di Home, menemani
