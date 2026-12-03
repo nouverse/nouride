@@ -10,7 +10,8 @@
  * which is why it is addressed by its chat id.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
@@ -32,7 +33,7 @@ function NewRoomBox({ onClose, data }: { onClose: () => void; data: ChatListData
   const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState("");
 
-  const create = useMutation({
+  const create = useShownMutation({
     mutationFn: () => api.createRoom({ agentIds: picked, ...(title.trim() ? { title: title.trim() } : {}) }),
     onSuccess: (result) => {
       onClose();

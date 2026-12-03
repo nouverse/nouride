@@ -8,7 +8,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { Code, FlaskConical } from "lucide-react";
 import type { TriedStep } from "@nouride/wire";
 import { AskAgentButton } from "@/commons/components/agents/AskAgentButton";
@@ -91,7 +91,7 @@ export function ScriptRead({ step, agentName }: { step: Scripted; agentName: (id
 /** "Try it": the script run once, for real, on what it is given to read, and what it printed. */
 function TryIt({ step, agentId, sample }: { step: Scripted; agentId: string; sample: string | undefined }) {
   const [input, setInput] = useState(sample ?? "");
-  const tried = useMutation({ mutationFn: () => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
+  const tried = useShownMutation({ mutationFn: () => api.cronTry({ agentId, step, ...(input ? { input } : {}) }) });
   const result = tried.data?.tried;
   return (
     <section aria-label="Try it" className="space-y-2.5 rounded-[18px] bg-base-200/60 p-3.5">

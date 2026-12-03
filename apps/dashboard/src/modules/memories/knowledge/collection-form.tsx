@@ -7,7 +7,8 @@
  * the rest and reads who may be answered as it stands.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -120,7 +121,7 @@ export function CollectionForm({ collection, names, admin, onClose, onSaved }: {
           ? "Choose at least one agent, or let every agent look in it."
           : null;
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: async () => {
       if (making) {
         const made = await api.createCollection({ name: name.trim(), description: description.trim(), agents, about, ...(readers ? { readers } : {}), ...(inGroups ? { inGroups: inGroupsSent(inGroups) } : {}) });

@@ -3,7 +3,8 @@
  * change. Emptied and saved, the title the document gives itself comes back.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Save, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -18,7 +19,7 @@ export function TitleDialog({ collection, document, onClose }: { collection: Kno
   const toast = useToast();
   const [title, setTitle] = useState(document.title);
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setDocumentTitle(collection.id, document.path, title.trim() || null),
     onSuccess: async ({ document: saved }) => {
       toast.success(title.trim() ? `Title saved: ${saved?.title ?? title.trim()}` : `${saved?.title ?? document.path} has its own title again`);

@@ -9,8 +9,8 @@
  * at which it goes on with the next account, once the message it is answering is done. Off unless switched on.
  */
 
-import { useMutation } from "@tanstack/react-query";
 import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { AgentCli } from "@nouride/wire";
@@ -30,7 +30,7 @@ export function NextAccounts({ agentId, agentName, data, admin, onSaved }: { age
   useEffect(() => setEarly(data.moveAt === undefined ? null : String(data.moveAt)), [data.moveAt]);
   const moveAt = early === null ? null : moveAtOf(early);
   const earlyChanged = (early === null ? undefined : (moveAt ?? undefined)) !== data.moveAt;
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setAgentCli(agentId, { profile: accountList(data.profile, next), ...(earlyChanged ? { move_at: moveAt } : {}) }),
     onSuccess: onSaved,
   });

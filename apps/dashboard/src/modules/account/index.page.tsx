@@ -4,7 +4,8 @@
  * and tactile submit buttons.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Check, KeyRound, LogOut } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -79,7 +80,7 @@ function ProfileCard({
   const [nextUsername, setNextUsername] = useState(username);
   const [name, setName] = useState(displayName);
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.saveProfile({ username: nextUsername, displayName: name }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
   });
@@ -153,7 +154,7 @@ function PasswordCard() {
   const [confirm, setConfirm] = useState("");
   const queryClient = useQueryClient();
 
-  const change = useMutation({
+  const change = useShownMutation({
     mutationFn: () => api.changePassword(current, next),
     onSuccess: async () => {
       setCurrent("");

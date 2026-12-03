@@ -10,6 +10,7 @@
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Globe } from "lucide-react";
@@ -67,7 +68,7 @@ function OpenForm({ agent, open, onClose }: { agent: AgentSummary; open: AgentOp
   const maxDailyMessagesPerPerson = limitTyped(messages);
   // Asked when it is opened: an agent open already was opened past this question.
   const needsNotes = open.notes && !isOpen;
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () =>
       api.openAgent(agent.id, {
         maxDailyTokens: maxDailyTokens ?? 0,

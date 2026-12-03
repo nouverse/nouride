@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { HeadlineField } from "@/commons/components/ui/HeadlineField";
 import { useEffect, useRef, useState } from "react";
 import { offeredProfiles } from "@/commons/lib/bundled-gateway";
@@ -109,7 +110,7 @@ export function NewAgentForm({
   // Nothing to send until it has an id, a name and a model: Create was pressed on an empty form.
   const ready = idOk && displayName.trim() !== "" && (cli !== null ? /^[a-z0-9][a-z0-9-]{0,23}$/.test(account) : model.trim() !== "");
 
-  const create = useMutation({
+  const create = useShownMutation({
     mutationFn: () =>
       api.createAgent({
         id: id.trim().toLowerCase(),

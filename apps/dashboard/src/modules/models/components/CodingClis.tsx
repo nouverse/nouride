@@ -18,6 +18,7 @@
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { ago } from "@/commons/lib/format";
 import { signInStands, useCliAccounts } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useRef, useState } from "react";
@@ -324,8 +325,8 @@ function CliGlance({ cli, job, signing }: { cli: CliAccountsView; job: ReturnTyp
 }
 
 function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli: CliAccountsView; account: CliAccountView; admin: boolean; signing: boolean; onSignIn: () => void; onChanged: () => void }) {
-  const start = useMutation({ mutationFn: () => api.startAccountLogin(cli.id, account.name), onSuccess: onSignIn });
-  const remove = useMutation({ mutationFn: () => api.removeCliAccount(cli.id, account.name), onSuccess: onChanged });
+  const start = useShownMutation({ mutationFn: () => api.startAccountLogin(cli.id, account.name), onSuccess: onSignIn });
+  const remove = useShownMutation({ mutationFn: () => api.removeCliAccount(cli.id, account.name), onSuccess: onChanged });
   const stands = accountStands(account);
   return (
     <li className="space-y-2 p-3">

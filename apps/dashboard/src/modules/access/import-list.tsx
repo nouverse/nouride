@@ -11,7 +11,8 @@
  * connection chosen, asks for a new check.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useRef, useState } from "react";
 import { FileUp, ListPlus, X } from "lucide-react";
 import type { AccessImported, GatewayInstance } from "@nouride/wire";
@@ -48,11 +49,11 @@ function ImportBox({ gateways, onClose }: { gateways: readonly GatewayInstance[]
   const how = HOW_TO_WRITE[gateways.find((one) => one.id === gateway)?.platform ?? "whatsapp"];
   const current = checked && checked.gateway === gateway && checked.text === text ? checked.result : null;
 
-  const check = useMutation({
+  const check = useShownMutation({
     mutationFn: () => api.importSenders({ gateway, text, dryRun: true }),
     onSuccess: (result) => setChecked({ gateway, text, result }),
   });
-  const letIn = useMutation({
+  const letIn = useShownMutation({
     mutationFn: () => api.importSenders({ gateway, text, dryRun: false }),
     onSuccess: async (result) => {
       toast.success(letInSaid(result));

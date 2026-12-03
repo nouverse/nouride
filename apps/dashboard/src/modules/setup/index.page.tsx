@@ -6,7 +6,8 @@
 
 import { SetupImport } from "@/commons/components/transfer/SetupImport";
 import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useTopOnChange } from "@/commons/hooks/use-top-on-change";
@@ -177,7 +178,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
 
   const [tested, setTested] = useState(false);
 
-  const probe = useMutation({
+  const probe = useShownMutation({
     mutationFn: () => api.probeProvider({ kind, base_url: baseUrl, api_key: apiKey }),
     onSuccess: (result) => {
       if (!result.ok) throw new Error(result.plain || result.error || "Connection failed.");
@@ -190,7 +191,7 @@ function KeyForm({ state, onSaved, onUseSubscription }: { state: SetupState | un
     },
   });
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: async () => {
       const result = await api.saveProvider({ kind, name, base_url: baseUrl, api_key: apiKey, headers: draft.sentHeaders(), skip_probe: true });
       const modelsResult = await api.setupModels();

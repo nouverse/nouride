@@ -6,6 +6,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useAgentCliProfiles } from "@/commons/hooks/use-cli-accounts";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Terminal } from "lucide-react";
@@ -248,7 +249,7 @@ function Settings({ agentId, data, cliName, models, asking, admin, onSaved }: { 
   // Its effort only when it changed: unchanged, a save of the model leaves `[llm]` as it was. Its lighter and stronger
   // models the same: a page saved by someone who never touched them writes neither.
   const tiers = { ...(smallModel !== (data.smallModel ?? "") ? { small_model: smallModel } : {}), ...(highModel !== (data.highModel ?? "") ? { high_model: highModel } : {}) };
-  const save = useMutation({ mutationFn: () => api.setAgentCli(agentId, { permissions, model, ...tiers, ...(effort !== ownEffort(data) ? { effort } : {}) }), onSuccess: onSaved });
+  const save = useShownMutation({ mutationFn: () => api.setAgentCli(agentId, { permissions, model, ...tiers, ...(effort !== ownEffort(data) ? { effort } : {}) }), onSuccess: onSaved });
   const same = model.trim() ? "the model above" : `${cliName}'s default`;
   // What the two are for depends on where this agent's helpers run: through its coding app where that is its only
   // model, on Nouride's own model for it where it has one. What another agent asks of it reaches the coding app either way.

@@ -7,6 +7,7 @@
  */
 
 import { useMutation } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { KeyRound, LogIn, LogOut } from "lucide-react";
 import { api, ApiError } from "@/commons/lib/api";
@@ -61,7 +62,7 @@ export function McpServerLogin({
   const [clientSecret, setClientSecret] = useState("");
   const { ask, dialog } = useConfirm();
 
-  const connect = useMutation({
+  const connect = useShownMutation({
     mutationFn: async () => {
       // Opened in the click, before the request: a tab opened after an await is a popup the browser blocks.
       const tab = window.open("", "_blank");
@@ -80,7 +81,7 @@ export function McpServerLogin({
       }
     },
   });
-  const finish = useMutation({
+  const finish = useShownMutation({
     mutationFn: () => api.finishMcpLogin({ url: landed.trim() }),
     onSuccess: () => {
       setStarted(null);

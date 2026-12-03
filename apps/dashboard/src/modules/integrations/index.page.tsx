@@ -13,6 +13,7 @@
 
 import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { KeyRound, Trash2 } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -61,7 +62,7 @@ function Tokens() {
       return refresh();
     },
   });
-  const create = useMutation({
+  const create = useShownMutation({
     mutationFn: () => api.createMcpToken({ person: person || people[0]?.key || "", agents: chosen, label, scopes }),
     onSuccess: async (result) => {
       setMade({ value: result.value, label: result.token.label });
