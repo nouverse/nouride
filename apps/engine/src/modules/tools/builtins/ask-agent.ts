@@ -102,6 +102,11 @@ export interface AskAgentToolOptions {
   /** How long an ask waits before it moves: `FOREGROUND_WAIT_MS`. A test's is shorter. */
   waitMs?: number;
   /**
+   * Told the jobs one call of several moved to the background, so their answers wake the asking agent once, together
+   * (`pipeline/answers-together.ts`). Absent: each answer wakes it on its own.
+   */
+  together?: (jobIds: readonly string[]) => void;
+  /**
    * Who can be asked right now, excluding the caller.
    *
    * A function, not a list: agents are created, paused and reloaded while the daemon runs, and a set
@@ -417,12 +422,14 @@ async function askSeveral(options: AskAgentToolOptions, args: Record<string, unk
     // Each still working moves, one after another, so the limit counts the ones this call moved too.
     if ((await within(answers, waitMs)) === null) for (const [index, one] of begun.entries()) if ("run" in one) moved[index] = one.run.detach();
   }
+  // Named before anything awaits again, so no answer can end before its group is known.
+  options.together?.(moved.flatMap((one) => (one && "job" in one ? [one.job] : [])));
   const ends = await Promise.all(begun.map((one, index) => endOf(one, moved[index] ?? null, waitMs)));
-  return severalResult(ends, background ? null : waitMs, ctx);
+  return severalResult(ends, background ? null : waitMs, ctx, options.together !== undefined);
 }
 
 /** What the model reads of several asks: each answer under its agent, each agent still at work, and what to do then. */
-function severalResult(ends: AskEnd[], waitedMs: number | null, ctx: ToolContext): ToolResult {
+function severalResult(ends: AskEnd[], waitedMs: number | null, ctx: ToolContext, together: boolean): ToolResult {
   const rendered = ends
     .map((end) => {
       const said =
@@ -442,7 +449,7 @@ function severalResult(ends: AskEnd[], waitedMs: number | null, ctx: ToolContext
   const failed = ends.filter((end) => "refused" in end || ("handoff" in end && end.handoff.status === "failed")).length;
   log.info("handoffs returned", { from: ctx.agentId, answered: answers.length, moved: working.length, failed });
   return {
-    content: working.length > 0 ? `${rendered}\n\n${stillWorking(working, answers.length > 0)}` : rendered,
+    content: working.length > 0 ? `${rendered}\n\n${stillWorking(working, answers.length > 0, together && working.length > 1)}` : rendered,
     // An error only when nobody answered and nobody is working on it: three answers of four are three to work with.
     isError: failed === ends.length,
     metadata: {
@@ -459,16 +466,22 @@ function severalResult(ends: AskEnd[], waitedMs: number | null, ctx: ToolContext
 
 /**
  * The agents still at work: where they are, and where their answers will come from. The asking agent has not seen those,
- * so the one thing its reply must not do is say what they will be; what the others said it can say now.
+ * so the one thing its reply must not do is say what they will be; what the others said it can say now. Two or more
+ * whose answers come together (`together`) are said to: one message, not one each.
  */
-function stillWorking(working: { agent: string; job: string }[], someAnswered: boolean): string {
+function stillWorking(working: { agent: string; job: string }[], someAnswered: boolean, together: boolean): string {
+  const coming = together
+    ? "Their answers come to you together, in one message, once they have all ended (or after a few minutes, with the ones " +
+      "that have): you have not seen them, so do not say what they will be. "
+    : "Each answer comes to you as a message of its own when that agent finishes: you have not seen it, so do not say what it will be. ";
+  const passOn = together ? "pass their answers on when they come" : "pass each answer on when it comes";
   return [
     `Still working, now in the background: ${working.map((end) => `${end.agent} as ${end.job}`).join("; ")}.`,
-    "Your turn ends now, so the person can talk to you meanwhile. Each answer comes to you as a message of its own when " +
-      "that agent finishes: you have not seen it, so do not say what it will be. " +
+    "Your turn ends now, so the person can talk to you meanwhile. " +
+      coming +
       (someAnswered
-        ? "Tell the person what the agents that answered said, and that the others are still on it and you will pass each answer on when it comes."
-        : "Tell the person who is on what, and that you will pass each answer on when it comes."),
+        ? `Tell the person what the agents that answered said, and that the others are still on it and you will ${passOn}.`
+        : `Tell the person who is on what, and that you will ${passOn}.`),
     "Stop one with `nouride jobs kill <id>` if the person asks.",
   ].join("\n");
 }

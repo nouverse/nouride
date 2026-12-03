@@ -105,6 +105,8 @@ export function answerHeading(status: AskAnswer["status"]): { before: string; af
 export function systemHeading(cause: TurnCause | undefined): string {
   // An agent asked with `ask_agent` that answered from the background (0.7.19): named, since its answer is what this
   // turn passes on.
+  // Several agents asked in one call, whose answers came together: one turn passes on all of them.
+  if (cause?.via === "job completion" && cause.jobs && cause.jobs.length > 1) return `${cause.jobs.length} agents answered from the background`;
   if (cause?.via === "job completion" && cause.asked) {
     switch (cause.outcome) {
       case "finished":

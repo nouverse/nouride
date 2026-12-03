@@ -7,6 +7,7 @@ import { join } from "node:path";
 import type { GlobalConfig, Tool } from "@nouride/shared";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
+import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
@@ -129,6 +130,8 @@ export async function daemon(options: {
   /** The agents on the daemon, where they are not nouva, nox and nera. */
   agents?: string[];
   waitMs?: number;
+  /** How long the background answers of one call wait for the rest (`answers-together.ts`), where not five minutes. */
+  answersWaitMs?: number;
   configure?: (config: GlobalConfig) => void;
   /** A process over the same install, after a restart. */
   after?: Bench;
@@ -141,7 +144,8 @@ export async function daemon(options: {
   const notifier = { toChat: async (_target: unknown, text: string) => (notices.push(text), true), alert: async () => true };
   const deps = ({ db, dataDir, config }: { db: Bench["db"]; dataDir: string; config: GlobalConfig }) => {
     jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => config.security.jobMaxMs });
-    return { jobs, notifier: notifier as never, ...(options.approvals ? { approvals: options.approvals } : {}) };
+    // As boot keeps it: which jobs' ends a turn has taken (`jobs.woke_at`).
+    return { jobs, jobWakes: new JobWakeStore(db), notifier: notifier as never, ...(options.approvals ? { approvals: options.approvals } : {}), ...(options.answersWaitMs ? { answersWaitMs: options.answersWaitMs } : {}) };
   };
   const bench = options.after
     ? await options.after.reboot({ fetch: () => fetchImpl, gateway, deps })
@@ -166,7 +170,7 @@ export async function daemon(options: {
     runSubagent: bench.pipeline.subagentRunner(),
     startHelper: bench.pipeline.backgroundHelpers(),
     // As `boot/tools.ts` wires it, with a wait a test can sit through.
-    askAgent: { run: bench.pipeline.peerTurnRunner(), start: bench.pipeline.askRunner(), waitMs: options.waitMs ?? WAIT_MS, ...peersFrom(bench.registry, () => true) },
+    askAgent: { run: bench.pipeline.peerTurnRunner(), start: bench.pipeline.askRunner(), together: bench.pipeline.asksTogether(), waitMs: options.waitMs ?? WAIT_MS, ...peersFrom(bench.registry, () => true) },
     // Audited, as boot does: the wrapper once cost a helper's turn the `ask_agent` that waits (`wrapBoth`).
     audit: new AuditLog(bench.db),
   });
@@ -174,8 +178,13 @@ export async function daemon(options: {
   bench.pipeline.setTools(tools);
   bench.pipeline.attach();
   // As boot joins them (`boot/jobs.ts`): a job's end wakes the pipeline.
-  jobs.setOnComplete((completion) => bench.pipeline.wakeForJob(completion));
-  return { bench, gateway, asked, jobs, ran, askers, notices };
+  // The jobs whose end the pipeline has been handed, in order: what a test waits on before saying nothing woke yet.
+  const ended: string[] = [];
+  jobs.setOnComplete((completion) => {
+    bench.pipeline.wakeForJob(completion);
+    ended.push(completion.job.id);
+  });
+  return { bench, gateway, asked, jobs, ran, askers, notices, ended };
 }
 
 export type Daemon = Awaited<ReturnType<typeof daemon>>;

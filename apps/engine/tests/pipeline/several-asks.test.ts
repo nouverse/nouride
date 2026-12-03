@@ -5,12 +5,13 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ToolContext } from "@nouride/shared";
+import type { GlobalConfig, ToolContext } from "@nouride/shared";
+import { ONE_REPLY_FOR_ALL } from "@/modules/jobs/answers-together-text.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import { conversationOf } from "../helpers.ts";
 import { eventually, sleep } from "../wait.ts";
-import { cleanUp, type Body, PACK, type Said, WAIT_MS, type Who, daemon, gate, lastUser, never, nouvas, replies, say, toolResults } from "./ask-bench.ts";
+import { cleanUp, type Body, type Daemon, PACK, type Said, WAIT_MS, type Who, daemon, gate, lastUser, never, nouvas, replies, say, toolResults } from "./ask-bench.ts";
 
 afterEach(cleanUp);
 
@@ -131,7 +132,7 @@ describe("several agents asked in one call", () => {
         }
         const asked = lastUser(body);
         if (!body.stream) return { text: `wrapped up: ${toolResults(body).at(-1)}` };
-        if (asked.includes("[System event")) return { text: `passed on: ${/The answer from (\w+) has arrived/.exec(asked)?.[1] ?? "?"}` };
+        if (asked.includes("[System event")) return { text: `passed on: ${[...asked.matchAll(/── (\w+): /g)].map((match) => match[1]).join(",")}` };
         return askSeveral(THREE);
       },
     });
@@ -148,17 +149,19 @@ describe("several agents asked in one call", () => {
     expect(result).toContain(`── nera: ${LOGS}\nNo answer after 300ms: still working on it, now in the background, as ${nera!.id}.`);
     expect(result).toContain(`── nero: ${INCIDENTS}\nNo answer after 300ms: still working on it, now in the background, as ${nero!.id}.`);
     expect(result).toContain(`Still working, now in the background: nera as ${nera!.id}; nero as ${nero!.id}.`);
-    expect(result).toContain("Each answer comes to you as a message of its own when that agent finishes: you have not seen it, so do not say what it will be.");
-    expect(result).toContain("Tell the person what the agents that answered said, and that the others are still on it and you will pass each answer on when it comes.");
+    expect(result).toContain("Their answers come to you together, in one message, once they have all ended (or after a few minutes, with the ones that have): you have not seen them, so do not say what they will be.");
+    expect(result).toContain("Tell the person what the agents that answered said, and that the others are still on it and you will pass their answers on when they come.");
     // The turn ended on it, as a single ask's does.
     expect(lastUser(nouvas(d).find((request) => !request.body.stream)!.body)).toContain("An agent you asked is still working, now in the background");
 
-    // Each answer wakes the asking agent as it comes, one by one.
+    // Moved by one call, their answers come together: nero's waits for nera's, and one wake-up passes on both.
     finish.nero.open();
-    await eventually(() => replies(d.gateway).includes("passed on: nero"), 6_000, "nero's answer");
-    expect(d.jobs.get(nera!.id)?.status).toBe("running");
+    await eventually(() => d.ended.includes(nero!.id), 6_000, "nero's answer in");
+    await d.bench.pipeline.idle();
+    expect(replies(d.gateway).filter((text) => text.startsWith("passed on"))).toEqual([]);
     finish.nera.open();
-    await eventually(() => replies(d.gateway).includes("passed on: nera"), 6_000, "nera's answer");
+    await eventually(() => replies(d.gateway).includes("passed on: nero,nera"), 6_000, "both answers in one wake-up");
+    expect(nouvas(d).filter((request) => lastUser(request.body).includes("[System event"))).toHaveLength(1);
   });
 
   test("the one limit holds for each: with room for one, the first still working moves and the next is waited for, saying why", async () => {
@@ -219,7 +222,7 @@ describe("several agents asked in one call", () => {
       `── nero: ${INCIDENTS}\nNot started: you already have 2 jobs working in the background (helpers and asks), the most this agent may have (2, what this machine has room for: \`[delegate] max_background\` is not set): `,
     );
     expect(result).toContain("leave `background` off to wait for nero's answer.");
-    expect(result).toContain("Tell the person who is on what, and that you will pass each answer on when it comes.");
+    expect(result).toContain("Tell the person who is on what, and that you will pass their answers on when they come.");
     expect(d.asked.some((request) => peer(request.who) === "nero")).toBe(false);
   });
 
@@ -249,5 +252,131 @@ describe("several agents asked in one call", () => {
     expect(report).not.toContain("in the background");
     // One job: the helper's. Neither ask became one.
     expect(d.jobs.list({}).map((job) => job.kind)).toEqual(["helper"]);
+  });
+
+  describe("their answers from the background, together", () => {
+    /** Room for three in the background, where the bench's machine gives two. */
+    const roomForThree = (config: GlobalConfig) => void (config.delegate.maxBackground = 3);
+    const wakes = (d: Daemon) => nouvas(d).filter((request) => lastUser(request.body).includes("[System event"));
+
+    test("three answers wake the asking agent once, each under its agent, and one that failed is named as ending with nothing", async () => {
+      const finish = { nox: gate(), nera: gate(), nero: gate() };
+      const d = await daemon({
+        agents: FOUR,
+        configure: roomForThree,
+        answer: async (who, body) => {
+          const id = peer(who);
+          if (id === "nox" || id === "nera" || id === "nero") {
+            await finish[id].opened;
+            if (id === "nera") throw new Error("upstream unavailable");
+            return { text: `${id}: all clear.` };
+          }
+          if (!body.stream) return { text: "on it" };
+          if (lastUser(body).includes("[System event")) return { text: "one summary for the three" };
+          return askSeveral(THREE, { background: true });
+        },
+      });
+      say(d.gateway, "check staging", "m1");
+      await eventually(() => d.jobs.backgroundTurns("nouva").length === 3 && replies(d.gateway).includes("on it"), 6_000, "three in the background");
+      const [nox, nera, nero] = d.jobs.backgroundTurns("nouva");
+
+      finish.nox.open();
+      finish.nera.open();
+      await eventually(() => d.ended.includes(nox!.id) && d.ended.includes(nera!.id), 6_000, "two in");
+      await d.bench.pipeline.idle();
+      expect(wakes(d)).toHaveLength(0);
+      finish.nero.open();
+      await eventually(() => replies(d.gateway).includes("one summary for the three"), 6_000, "one wake-up");
+
+      expect(wakes(d)).toHaveLength(1);
+      const wake = lastUser(wakes(d)[0]!.body);
+      expect(wake).toContain("in one call, have come back: 3 of 3, in this one message rather than one each.");
+      expect(wake).toContain("Ended with nothing to pass on as an answer: nera (stopped before it finished");
+      expect(wake).toContain(`── nox: "${HEALTH}" (${nox!.id}, answered)\n[nox · success]\nnox: all clear.`);
+      expect(wake).toContain(`── nera: "${LOGS}" (${nera!.id}, stopped before it finished`);
+      expect(wake).toContain(`── nero: "${INCIDENTS}" (${nero!.id}, answered)\n[nero · success]\nnero: all clear.`);
+      expect(wake).toContain(ONE_REPLY_FOR_ALL);
+      // The daemon's own line for the failed one, before the turn; every job taken, so a restart does not tell them again.
+      expect(d.notices).toEqual([expect.stringMatching(new RegExp(`^⚠️ nera stopped before finishing ${nera!.id}`))]);
+      await eventually(() => d.bench.db.prepare<{ n: number }>("SELECT count(*) AS n FROM jobs WHERE woke_at IS NOT NULL").get()?.n === 3, 2_000, "all three marked woken");
+      // The chat draws the three answers on the one turn that passed them on.
+      const [woken] = d.bench.turns.forChat(nox!.gatewayId, nox!.chatId).filter((turn) => turn.agentId === "nouva" && turn.cause?.jobs);
+      expect(woken!.cause?.via).toBe("job completion");
+      expect([...woken!.cause!.jobs!].sort()).toEqual([nox!.id, nera!.id, nero!.id].sort());
+      expect(d.bench.turns.answersFor([woken!]).get(woken!.id)?.map((answer) => answer.agentId).sort()).toEqual(["nera", "nero", "nox"]);
+    });
+
+    test("past the bound the ones in go, naming the one still at work, whose answer then comes on its own", async () => {
+      const finish = { nox: gate(), nera: gate() };
+      const d = await daemon({
+        agents: FOUR,
+        answersWaitMs: 400,
+        answer: async (who, body) => {
+          const id = peer(who);
+          if (id === "nox" || id === "nera") {
+            await finish[id].opened;
+            return { text: `${id}: done.` };
+          }
+          const asked = lastUser(body);
+          if (!body.stream) return { text: "on it" };
+          if (asked.includes("[System event")) return { text: asked.includes("have come back") ? "together" : "alone" };
+          return askSeveral(THREE.slice(0, 2), { background: true });
+        },
+      });
+      say(d.gateway, "check staging", "m1");
+      await eventually(() => d.jobs.backgroundTurns("nouva").length === 2 && replies(d.gateway).includes("on it"), 6_000, "two in the background");
+
+      finish.nox.open();
+      await eventually(() => replies(d.gateway).includes("together"), 6_000, "the bound runs out");
+      const wake = lastUser(wakes(d)[0]!.body);
+      expect(wake).toContain("have come back: 1 of 2, in this one message rather than one each.");
+      expect(wake).toContain("Still at work after the wait: nera. Each of those answers comes to you as a message of its own");
+      finish.nera.open();
+      await eventually(() => replies(d.gateway).includes("alone"), 6_000, "nera's answer on its own");
+      expect(lastUser(wakes(d)[1]!.body)).toContain("The answer from nera has arrived");
+    });
+
+    test("a person's message does not wait: its turn takes the answer in, and the other comes on its own", async () => {
+      const finish = { nox: gate(), nera: gate() };
+      const d = await daemon({
+        agents: FOUR,
+        answer: async (who, body) => {
+          const id = peer(who);
+          if (id === "nox" || id === "nera") {
+            await finish[id].opened;
+            return { text: `${id}: done.` };
+          }
+          const asked = lastUser(body);
+          if (!body.stream) return { text: "on it" };
+          if (asked.includes("[System event")) return { text: "the rest" };
+          if (asked.includes("any news?")) return { text: "news given" };
+          return askSeveral(THREE.slice(0, 2), { background: true });
+        },
+      });
+      say(d.gateway, "check staging", "m1");
+      await eventually(() => d.jobs.backgroundTurns("nouva").length === 2 && replies(d.gateway).includes("on it"), 6_000, "two in the background");
+      const [nox, nera] = d.jobs.backgroundTurns("nouva");
+
+      finish.nox.open();
+      await eventually(() => d.ended.includes(nox!.id), 6_000, "nox's answer in");
+      await d.bench.pipeline.idle();
+      say(d.gateway, "any news?", "m2");
+      await eventually(() => replies(d.gateway).includes("news given"), 6_000, "the person answered at once");
+      const turn = nouvas(d).find((request) => lastUser(request.body).includes("any news?"))!;
+      const message = lastUser(turn.body);
+      expect(message).toContain("[Before this message came, these answers arrived from agents you asked together with ask_agent");
+      expect(message).toContain(`── nox: "${HEALTH}" (${nox!.id}, answered)\n[nox · success]\nnox: done.`);
+      expect(message.indexOf("nox: done.")).toBeLessThan(message.indexOf("any news?"));
+      expect(wakes(d)).toHaveLength(0);
+      const [took] = d.bench.turns.forChat(nox!.gatewayId, nox!.chatId).filter((one) => one.agentId === "nouva" && one.cause?.jobs);
+      expect(took!.cause).toEqual({ via: "answers in", jobs: [nox!.id] });
+
+      finish.nera.open();
+      await eventually(() => replies(d.gateway).includes("the rest"), 6_000, "nera's answer");
+      expect(wakes(d)).toHaveLength(1);
+      expect(lastUser(wakes(d)[0]!.body)).toContain("The answer from nera has arrived");
+      expect(lastUser(wakes(d)[0]!.body)).not.toContain("nox: done.");
+      expect(d.jobs.get(nera!.id)?.status).toBe("succeeded");
+    });
   });
 });

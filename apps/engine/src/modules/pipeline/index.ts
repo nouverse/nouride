@@ -185,7 +185,9 @@ export class Pipeline {
       admission: this.admission,
       chatTypes: this.chatTypes,
       turnContext: this.turnContext,
+      ...(deps.answersWaitMs === undefined ? {} : { togetherWaitMs: deps.answersWaitMs }),
     });
+    this.turnContext.takeAnswers = (at) => this.wakes.takeAnswers(at);
     this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
     this.turnContext.requeue = (envelope) => void this.queue.push(envelope);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
@@ -526,5 +528,7 @@ export class Pipeline {
   /** What pages hold open for an agent to change, and the changes held for them: the control API's to read. */
   liveEdits() { return this.deps.liveEdits; }
   askRunner() { return this.toolPorts.askRunner(); }
+  /** `ask_agent`'s word that one call moved these jobs to the background: their answers come together. */
+  asksTogether(): (jobIds: readonly string[]) => void { return (jobIds) => this.wakes.asksTogether(jobIds); }
   sessionStatus(...args: Parameters<ToolPorts["sessionStatus"]>) { return this.toolPorts.sessionStatus(...args); }
 }

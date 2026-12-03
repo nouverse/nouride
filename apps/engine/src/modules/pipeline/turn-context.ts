@@ -101,6 +101,8 @@ export class TurnContext extends ActiveTurns {
   settleMessage?: (envelope: MessageEnvelope) => void;
   /** Tell the agent a job of its reports to, in that job's chat, how long it has run — set by the pipeline (`JobWakes.quiet`). */
   nudgeLead?: (jobId: string, text: string) => void;
+  /** A person's turn takes the answers held for the rest of their call — set by the pipeline (`JobWakes.takeAnswers`). */
+  takeAnswers?: (at: { agentId: string; gatewayId: string; chatId: string }) => { note: string; jobs: string[] } | null;
   /** What each conversation's provider counted per estimated token, for its next turn to start from — `context-scale.ts`. */
   readonly tokenScales = new TokenScales();
   /** What an asleep agent is sent meanwhile — `asleep.ts`. Its requeue is the pipeline's. */

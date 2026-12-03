@@ -135,6 +135,11 @@ export interface TurnCause {
    * for `shown answer`, the agent that asked this one: the turn is its answer, said in the room it was asked in.
    */
   asked?: string;
+  /**
+   * The jobs of agents asked together in one call whose answers this turn passes on: a wake-up with several answers, or
+   * a person's turn that took the ones in while the rest were at work (`via` "answers in" when nothing else caused it).
+   */
+  jobs?: string[];
 }
 
 /**

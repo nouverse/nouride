@@ -30,6 +30,16 @@ export class WakeUps {
     this.jobs = new JobWakes({ ...o, pending: this.pending });
   }
 
+  /** The jobs one `ask_agent` call moved to the background, whose answers come together — `answers-together.ts`. */
+  asksTogether(jobIds: readonly string[]): void {
+    this.jobs.asksTogether(jobIds);
+  }
+
+  /** What a person's turn takes of answers held for the rest of their call — `JobWakes.takeAnswers`. */
+  takeAnswers(at: { agentId: string; gatewayId: string; chatId: string }): { note: string; jobs: string[] } | null {
+    return this.jobs.takeAnswers(at);
+  }
+
   /**
    * A finished background job re-enters the pipeline as a message.
    *

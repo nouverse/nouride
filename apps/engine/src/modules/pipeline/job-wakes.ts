@@ -18,6 +18,8 @@ import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { jobFailureNotice, jobReportRequirement, jobWakeMessage } from "@/modules/jobs/wake-text.ts";
 import { helperFailureNotice, helperReportRequirement, helperWakeMessage } from "@/modules/jobs/helper-wake-text.ts";
 import { askFailureNotice, askReportRequirement, askWakeMessage } from "@/modules/jobs/ask-wake-text.ts";
+import { ANSWERS_TOGETHER_OWED, answersTakenNote, answersTogetherMessage } from "@/modules/jobs/answers-together-text.ts";
+import { AnswersTogether } from "./answers-together.ts";
 import { maskSecrets } from "@nouride/secrets";
 import type { TurnCause } from "@nouride/wire";
 import { execHint } from "@/modules/tools/builtins/exec-hints.ts";
@@ -29,19 +31,21 @@ import type { TurnContext } from "./turn-context.ts";
 const log = createLogger("pipeline");
 
 export interface JobWakesDeps {
-  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns">;
+  deps: Pick<PipelineDeps, "childEnv" | "config" | "gateways" | "ownSecrets" | "turns" | "jobs" | "jobWakes">;
   queue: Pick<KeyedQueue<MessageEnvelope>, "push">;
   admission: Pick<Admission, "noteJobWake">;
   chatTypes: Pick<ChatTypes, "of">;
   turnContext: Pick<TurnContext, "waitUntilFree">;
   /** The pipeline's own set, so `idle()` and `drain()` wait for a wake still waiting on a turn. */
   pending: Set<Promise<void>>;
+  /** How long answers of one call wait for the rest (`answers-together.ts`); a test's is shorter. */
+  togetherWaitMs?: number;
 }
 
 /** Why the daemon pushed this envelope, when it did — what its turn is headed with (`TurnCause`). */
 export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
   if (envelope.senderId !== SYSTEM_SENDER) return undefined;
-  const raw = envelope.raw as { via?: unknown; job?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown } | null | undefined;
+  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown } | null | undefined;
   if (typeof raw?.via !== "string") return undefined;
   const outcome = OUTCOMES.find((known) => known === raw.outcome);
   return {
@@ -50,7 +54,13 @@ export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
     ...(outcome ? { outcome } : {}),
     ...(raw.helper === true ? { helper: true } : {}),
     ...(typeof raw.asked === "string" ? { asked: raw.asked } : {}),
+    ...(jobsOf(raw.jobs).length > 0 ? { jobs: jobsOf(raw.jobs) } : {}),
   };
+}
+
+/** The jobs a wake-up passes several answers of, from its envelope's `raw`. */
+function jobsOf(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
 const OUTCOMES = ["finished", "failed", "stopped", "interrupted"] as const satisfies readonly NonNullable<TurnCause["outcome"]>[];
@@ -61,17 +71,50 @@ function outcomeOf(completion: JobCompletion): NonNullable<TurnCause["outcome"]>
   return completion.job.status === "succeeded" ? "finished" : completion.job.status === "killed" ? "stopped" : completion.job.status === "interrupted" ? "interrupted" : "failed";
 }
 
-/** The job a queued envelope reports the end of, when it is that — what `jobs.woke_at` records. */
-export function jobOfCompletionWake(envelope: MessageEnvelope): string | null {
-  const raw = envelope.raw as { via?: unknown; job?: unknown } | null | undefined;
-  return raw?.via === "job completion" && typeof raw.job === "string" ? raw.job : null;
+/** The jobs a queued envelope reports the end of, when it is that — what `jobs.woke_at` records: one, or a call's several. */
+export function jobsOfCompletionWake(envelope: MessageEnvelope): string[] {
+  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown } | null | undefined;
+  if (raw?.via !== "job completion") return [];
+  const several = jobsOf(raw.jobs);
+  return several.length > 0 ? several : typeof raw.job === "string" ? [raw.job] : [];
 }
 
 export class JobWakes {
-  constructor(private readonly o: JobWakesDeps) {}
+  /** The answers of one `ask_agent` call that moved to the background, held to come together. */
+  private readonly together: AnswersTogether;
 
-  /** A job ended: its result, and a failure said by the daemon itself when the model might not. */
+  constructor(private readonly o: JobWakesDeps) {
+    this.together = new AnswersTogether(
+      (completions, waiting) => (completions.length === 1 && waiting.length === 0 ? this.wake(completions[0]!) : this.several(completions, waiting)),
+      (id) => this.o.deps.jobs?.get(id)?.ask?.agent,
+      o.togetherWaitMs,
+    );
+  }
+
+  /** The jobs one `ask_agent` call moved to the background: their answers come together (`answers-together.ts`). */
+  asksTogether(jobIds: readonly string[]): void {
+    this.together.together(jobIds);
+  }
+
+  /**
+   * What a person's turn for this agent in this chat takes of answers held for the rest of their call: the block its
+   * message carries and the jobs it passes on, or null when none was held. The jobs are marked taken as a wake's are.
+   */
+  takeAnswers(at: { agentId: string; gatewayId: string; chatId: string }): { note: string; jobs: string[] } | null {
+    const taken = this.together.take(at);
+    if (taken.length === 0) return null;
+    const jobs = taken.map((completion) => completion.job.id);
+    for (const id of jobs) this.o.deps.jobWakes?.markWoken(id, Date.now());
+    return { note: answersTakenNote(taken.map((completion) => ({ ...completion, tail: this.mask(completion.job, completion.tail) }))), jobs };
+  }
+
+  /** A job ended: its result, and a failure said by the daemon itself when the model might not — or held for its call's others. */
   completion(raw: JobCompletion): void {
+    if (this.together.hold(raw)) return;
+    this.wake(raw);
+  }
+
+  private wake(raw: JobCompletion): void {
     const { job } = raw;
     // Its text addresses the agent it wakes (`@name`) — the one that asked, for an asked agent's job: addressing the
     // job's own agent there ran it too, from the same message (0.7.17's live test of #10).
@@ -98,6 +141,21 @@ export class JobWakes {
     // `pip install` that hit a wall in the background is exactly where the hint is needed.
     const hint = job.status === "killed" ? null : execHint(completion.tail ?? "", job.exitCode ?? null);
     return wake(`${jobWakeMessage(completion, chain)}${hint ? `\n\n${hint}` : ""}`, jobReportRequirement(completion), jobFailureNotice(completion));
+  }
+
+  /**
+   * The answers of one call in one wake-up: each masked as its own would be, the failure notices together, counted as one
+   * wake-up of the chain. Woken in the chat of the first, by its asking agent: one call's jobs share both.
+   */
+  private several(completions: JobCompletion[], waiting: string[]): void {
+    const first = completions[0]!.job;
+    const masked = completions.map((completion) => ({ ...completion, tail: this.mask(completion.job, completion.tail) }));
+    const notices = masked.map((completion) => askFailureNotice(completion)).filter((line): line is string => line !== null);
+    this.enqueue(first, "job completion", undefined, () => {
+      const chain = this.o.admission.noteJobWake(first.gatewayId, first.chatId);
+      const text = answersTogetherMessage(masked, waiting, { chain, timeZone: this.o.deps.config.daemon.timezone, now: Date.now() });
+      return wake(this.mask(first, text), ANSWERS_TOGETHER_OWED, notices.length > 0 ? this.mask(first, notices.join("\n")) : null);
+    }, completions.map((completion) => completion.job.id));
   }
 
   /**
@@ -146,6 +204,8 @@ export class JobWakes {
     via: string,
     outcome: TurnCause["outcome"],
     body: () => Pick<MessageEnvelope, "text" | "owedReport" | "announce">,
+    /** The jobs of a call whose answers this one wake-up passes on together. */
+    jobs?: string[],
   ): void {
     const gateway = this.o.deps.gateways.get(job.gatewayId);
     if (!gateway) {
@@ -169,7 +229,7 @@ export class JobWakes {
         mentions: [to],
         ...made,
         ...(to !== job.agentId ? { text: `${askedJobNote(job.agentId)}\n\n${made.text}` } : {}),
-        raw: { via, job: job.id, ...(outcome ? { outcome } : {}), ...(job.kind === "helper" ? { helper: true } : {}), ...(job.ask ? { asked: job.ask.agent } : {}) },
+        raw: { via, job: job.id, ...(outcome ? { outcome } : {}), ...(job.kind === "helper" ? { helper: true } : {}), ...(job.ask ? { asked: job.ask.agent } : {}), ...(jobs ? { jobs } : {}) },
       });
     };
     const wake = this.o.turnContext.waitUntilFree(to, job.chatId, job.gatewayId).then(push);

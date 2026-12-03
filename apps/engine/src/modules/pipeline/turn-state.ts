@@ -25,6 +25,10 @@ import { turnClock, type TurnClock } from "./turn-clock.ts";
 import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
 import { wakeCause } from "./job-wakes.ts";
+import { isSystemEvent } from "./deps.ts";
+
+/** The cause of a person's turn that took answers held for the rest of their call, when nothing else caused it. */
+const ANSWERS_IN = "answers in";
 
 const log = createLogger("pipeline.turn");
 
@@ -56,6 +60,8 @@ export interface TurnState extends TurnGiven {
   readonly gateway: Gateway | undefined;
   /** What the daemon pushed this for, when nobody typed it — or the edit it answers. */
   readonly cause: TurnCause | undefined;
+  /** The answers of agents asked together that this person's turn took while the rest were at work (`answers-together.ts`). */
+  readonly answersIn: string | undefined;
   /** The durable record of this turn — see `modules/turns/turns.store.ts`. */
   readonly record: TurnRecorder | undefined;
   /** Told once, however the turn ends — the mission decides its next step from it. */
@@ -122,7 +128,11 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   const asPerson: MessageEnvelope = shape ? { ...envelope, gatewayId: person.gatewayId, senderId: person.senderId } : envelope;
   const gateway = ctx.deps.gateways.get(envelope.gatewayId);
   // Or the edit it answers: a message corrected while it waited, or an edit of one already answered.
-  const cause = wakeCause(envelope) ?? editCause(envelope);
+  // A person's message does not wait for answers held for the rest of their call: its turn takes the ones in.
+  const taken = !shape && !isSystemEvent(envelope) && !envelope.senderIsBot ? (ctx.takeAnswers?.({ agentId: agent.config.id, gatewayId: envelope.gatewayId, chatId: envelope.chatId }) ?? null) : null;
+  const caused = wakeCause(envelope) ?? editCause(envelope);
+  // Its record names the jobs whose answers it passed on, so the chat draws them on it (`ask-answers.store.ts`).
+  const cause: TurnCause | undefined = taken ? { ...(caused ?? { via: ANSWERS_IN }), jobs: taken.jobs } : caused;
   const record = TurnRecorder.begin(ctx.deps.turns, {
     sessionId: session.id,
     agentId: agent.config.id,
@@ -155,7 +165,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
       : {}),
   }, ctx.deps.appliance?.() ? APPLIANCE_REPLY_FLUSH : undefined);
   return {
-    ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record,
+    ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };

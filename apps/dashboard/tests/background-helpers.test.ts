@@ -19,6 +19,13 @@ describe("a turn an asked agent's answer started (0.7.19)", () => {
   });
 });
 
+describe("a turn the answers of several agents asked together started", () => {
+  test("says how many answered, not the first of them; one answer of such a call keeps its own heading", () => {
+    expect(systemHeading({ via: "job completion", job: "job_1", asked: "nox", jobs: ["job_1", "job_2", "job_3"] })).toBe("3 agents answered from the background");
+    expect(systemHeading({ via: "job completion", job: "job_1", outcome: "finished", asked: "nox", jobs: ["job_1"] })).toBe("nox answered from the background");
+  });
+});
+
 describe("a turn a helper's report started", () => {
   test("is headed as a helper's, and a command's job keeps its own heading", () => {
     expect(systemHeading({ via: "job completion", job: "job_1", outcome: "finished", helper: true })).toBe("a background helper finished");
