@@ -13,11 +13,10 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { Fragment, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ChatTurn, LiveTurn, OpenPage, Room, SlashCommand } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
-import { PersonMessage } from "@/commons/components/chat/PersonMessage";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
 import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
@@ -32,7 +31,6 @@ import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { doingNow, orchestratorFirst, workingWords } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
-import { eventWords } from "@/commons/lib/event-words";
 import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import { interleave } from "@/commons/lib/interleave";
 import { useMe } from "@/commons/lib/session";
@@ -41,13 +39,15 @@ import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { Composer } from "./Composer";
 import { EmptyState } from "./EmptyState";
-import { EventPill } from "./EventPill";
 import { JobStrip } from "./Jobs";
 import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
 import { PlanStrip } from "./PlanStrip";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 import { ToNewest } from "./ToNewest";
-import { EarlierMessage, LiveTurnView, TurnView, UserBubble } from "./Turn";
+import { DayLine } from "./DayLine";
+import { dayLines, readerTimeZone } from "@/commons/lib/day-lines";
+import { EarlierMessage, UserBubble } from "./Turn";
+import { StreamEntry, type StreamContext } from "./StreamEntry";
 
 /** What the composer says under a room's box about a message that tags nobody: the router's answer, in words. */
 function untaggedWords(untagged: string | undefined, nameOf: (agentId: string) => string): string {
@@ -371,6 +371,9 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere },
   );
 
+  // Where the conversation crosses into a new day, in the reader's own time zone.
+  const days = dayLines(stream.map(({ item }) => item.at), { now: Date.now(), timeZone: readerTimeZone() });
+
   const empty =
     conversation.turns.length === 0 &&
     conversation.earlier.length === 0 &&
@@ -399,6 +402,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     elsewhere,
     gone,
   };
+
+  const streamAt: StreamContext = { elsewhere, transcriptId, viewer: user?.username, nameOf: chat.nameOf, prompted, onStop: (agentId) => conversation.stop(agentId), onRevealing: conversation.reveals };
 
   return (
     <div className="relative flex flex-col h-full w-full overflow-hidden">
@@ -437,48 +442,19 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                   dropped" means nothing above the whole conversation and everything between the
                   message before it and the one after.
                 */}
-                {stream.map(({ key, item: entry, motion }, index) => {
-                  if (entry.kind === "message") {
-                    /*
-                      What somebody typed, once, whether or not it was answered. In a room this is
-                      the only place a message comes from — a turn draws its reply and nothing else,
-                      so a message two agents answered is one bubble and a message nobody answered
-                      is still a bubble.
-                    */
-                    return elsewhere ? <PersonMessage key={key} name={entry.message.senderName} text={entry.message.text} motion={motion} /> : <UserBubble key={key} text={entry.message.text} sessionId={transcriptId} motion={motion} />;
-                  }
-                  if (entry.kind === "event") {
-                    return <EventPill key={key} event={entry.event} words={eventWords(entry.event, { viewer: user?.username, nameOf: chat.nameOf })} motion={motion} />;
-                  }
-                  if (entry.kind === "live") {
-                    return (
-                      <LiveTurnView
-                        key={key}
-                        turn={entry.turn}
-                        sessionId={transcriptId}
-                        showPrompt={prompted(entry.turn)}
-                        asker={elsewhere ? (entry.turn.senderName ?? "") : undefined}
-                        onStop={(agentId) => conversation.stop(agentId)}
-                        onRevealing={conversation.reveals}
-                        motion={motion}
-                      />
-                    );
-                  }
-                  return (
-                    <TurnView
-                      key={key}
-                      turn={entry.turn}
-                      sessionId={transcriptId}
-                      // In a room the question is a message of its own, above.
-                      showPrompt={prompted(entry.turn)}
-                      asker={elsewhere ? (entry.turn.senderName ?? "") : undefined}
+                {stream.map(({ key, item: entry, motion }, index) => (
+                  <Fragment key={key}>
+                    {days[index] ? <DayLine label={days[index]} /> : null}
+                    <StreamEntry
+                      entry={entry}
                       motion={motion}
+                      at={streamAt}
                       // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work
                       // is drawn after it, and so is a message sent and not yet answered.
-                      onChoose={entry.turn.question && index === stream.length - 1 && writable && !conversation.pending ? choose : undefined}
+                      onChoose={entry.kind === "turn" && entry.turn.question && index === stream.length - 1 && writable && !conversation.pending ? choose : undefined}
                     />
-                  );
-                })}
+                  </Fragment>
+                ))}
                 {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
                 {conversation.pending && <UserBubble text={conversation.pending} motion={ENTER} />}
                 {/* Still running after the turn that started it ended. */}
