@@ -447,7 +447,7 @@ Helper yang dimulai lewat `delegate` jalan di model milik agent itu sendiri, ata
 [hanya memakai langganan](#hanya-dengan-langganan), lewat coding CLI-nya (0.8.50), di model CLI yang lebih ringan atau
 lebih kuat kalau helper itu dimulai di tingkat tersebut dan tab Brain menyebutnya (0.8.52). `update` dan `session_status` tetap milik agent Nouride: yang pertama me-restart daemon, dan CLI ikut mati di
 tengah giliran; yang kedua melaporkan sesi model Nouride, yang bukan milik CLI. `nouride`, command line milik Nouride
-sendiri, dipinjamkan seperti tool lain: ke agent yang menyalakannya di Tools pada settings-nya (0.8.54). Sejak 0.8.50
+sendiri, dipinjamkan seperti tool lain: ke agent yang menyalakannya di tab Tools-nya (0.8.54). Sejak 0.8.50
 dia cuma dipinjamkan ke orchestrator, dan dinyalakan untuk agent lain di coding CLI gak berefek apa-apa. Restart atau
 update Nouride yang diminta agent seperti itu menunggu gilirannya selesai, seperti agent lain; kalau diminta langsung
 saat itu juga, ditolak, karena itu akan mematikan CLI-nya sendiri di tengah giliran. Memasang program untuk semua agent

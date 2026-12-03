@@ -103,7 +103,7 @@ tersimpan, dan kalau daemon kembali dalam 15 menit ia melanjutkan sendiri, sekal
 "continue" dan ia melanjutkan dari situ; perintah yang terpotong ditandai begitu.
 
 **Menjawab "saya gak bisa" untuk sesuatu yang seharusnya bisa.** Tool-nya gak ada di daftar agent
-itu. Tab **Settings** milik agent itu di dashboard menampilkan tool apa saja yang dimilikinya, dan
+itu. Tab **Tools** milik agent itu di dashboard menampilkan tool apa saja yang dimilikinya, dan
 `[tools] enabled` di `.nouride/agents/<id>/config.toml` yang memberikannya.
 
 **Setiap pesan gagal dengan error model.** Provider profile-nya gak punya kredensial, atau salah.

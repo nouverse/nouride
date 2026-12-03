@@ -25,6 +25,7 @@ import {
   SlidersHorizontal,
   Target,
   Terminal,
+  Wrench,
 } from "lucide-react";
 import { usePageSubject } from "@/commons/hooks/use-page-subject";
 import { api } from "@/commons/lib/api";
@@ -41,6 +42,7 @@ interface Tab {
     | "/agents/$agentId/model"
     | "/agents/$agentId/gateways"
     | "/agents/$agentId/access"
+    | "/agents/$agentId/tools"
     | "/agents/$agentId/skills"
     | "/agents/$agentId/mcp"
     | "/agents/$agentId/cli"
@@ -57,6 +59,7 @@ const TABS: Tab[] = [
   { to: "/agents/$agentId/model", label: "Model", icon: Cpu },
   { to: "/agents/$agentId/gateways", label: "Connections", icon: Radio },
   { to: "/agents/$agentId/access", label: "Access", icon: KeyRound },
+  { to: "/agents/$agentId/tools", label: "Tools", icon: Wrench },
   { to: "/agents/$agentId/skills", label: "Skills", icon: BookOpen },
   { to: "/agents/$agentId/mcp", label: "Connectors", icon: Plug },
   { to: "/agents/$agentId/settings", label: "Settings", icon: SlidersHorizontal },

@@ -440,8 +440,8 @@ talks to it.
 | **Developer** | Files, the terminal, tests, web fetch for docs. |
 | **Custom** | The tools you pick. |
 
-Afterwards its tools are switches on the agent's **Settings** tab (written to `[tools] enabled`), beside
-its tool and turn budgets and how many helpers it may run in the background. **Make orchestrator** on
+Afterwards its tools are switches on the agent's **Tools** tab (written to `[tools] enabled`); its tool and
+turn budgets and how many helpers it may run in the background are on its **Settings** tab. **Make orchestrator** on
 an agent's page sets `daemon.orchestrator`: the agent a message reaches when nothing names another, the front desk of
 rooms several of your bots share, listed first everywhere.
 

@@ -2,6 +2,7 @@
  * An external agent's tabs say what of them its CLI uses (0.8.1). Model: the CLI answers on its own model, chosen on the
  * Brain tab, and what the model here is for: the two read as one, and nothing said whether a fallback would answer when
  * the CLI ran out. Skills: whether Nouride's reach the CLI, and when a change does. Settings: the tool budget does not apply.
+ * Tools: what is picked there is lent to the CLI.
  */
 
 import { afterEach, beforeAll, describe, expect, test } from "bun:test";
@@ -101,7 +102,8 @@ describe("an external agent's tabs", () => {
     const page = (name: string) => readFileSync(join(import.meta.dir, "../src/modules/agents", name), "utf8");
     expect(page("skills.page.tsx")).toContain("`${cli} gets the skills switched on here. A change reaches a conversation as it starts. In a chat already going, send /new or /reset.`");
     expect(page("skills.page.tsx")).toContain("`Nouride's skills do not reach ${cli} yet: it uses its own. What you switch here applies when ${name} goes back to its model.`");
-    expect(page("agent-settings.page.tsx")).toContain("`${cli} runs its own tool loop, so the tool budget does not apply to it. The tools picked here are the Nouride tools lent to it");
+    expect(page("agent-settings.page.tsx")).toContain("`${cli} runs its own tool loop, so the tool budget does not apply to it.`");
+    expect(page("agent-tools.page.tsx")).toContain("`${cli} runs its own tools. The ones picked here are the Nouride tools lent to it: memory, asking another agent, missions, schedules.`");
   });
 
   test("its card says the CLI, its model and account, and why it cannot answer; its page has one Brain tab for CLI and Model", async () => {

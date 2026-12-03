@@ -323,7 +323,7 @@ describe("where else an open agent is said", () => {
   test("its Tools are shown switched off while it is open, with why and the way to close it; a closed agent's are its own to switch", async () => {
     answer(withNora(OPEN, "open"));
     const seen = { said: "", off: false, save: false };
-    await renderPage("/agents/nora/settings", async (host) => {
+    await renderPage("/agents/nora/tools", async (host) => {
       await eventually(() => host.querySelector("[data-tools-locked]") !== null, 3_000, "the notice");
       seen.said = host.querySelector("[data-tools-locked]")?.textContent ?? "";
       const tools = [...host.querySelectorAll<HTMLElement>("section")].find((card) => card.querySelector("h2")?.textContent === "Tools")!;
@@ -338,7 +338,7 @@ describe("where else an open agent is said", () => {
     answer(withNora(CAN));
     let locked = true;
     let on = false;
-    await renderPage("/agents/nora/settings", async (host) => {
+    await renderPage("/agents/nora/tools", async (host) => {
       const tools = () => [...host.querySelectorAll<HTMLElement>("section")].find((card) => card.querySelector("h2")?.textContent === "Tools");
       await eventually(() => (tools()?.querySelectorAll("input").length ?? 0) > 0, 3_000, "the switches");
       locked = host.querySelector("[data-tools-locked]") !== null;

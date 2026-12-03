@@ -217,7 +217,7 @@ export function NewAgentForm({
           />
         </Field>
 
-        <Field label="What it can do" hint="Where it starts. Its tools can be changed later on its Settings tab; every agent checks with you before anything risky.">
+        <Field label="What it can do" hint="Where it starts. Its tools can be changed later on its Tools tab; every agent checks with you before anything risky.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(presets.data?.presets ?? []).map((option) => (
               <button

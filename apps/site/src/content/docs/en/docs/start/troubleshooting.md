@@ -98,7 +98,7 @@ the daemon was back within 15 minutes it carries on by itself, once. If it does 
 and it picks up from there; a command that was cut off is marked as such.
 
 **It replies "I cannot do that" to something it should be able to do.** The tool is not on that
-agent's list. The agent's **Settings** tab in the dashboard shows which tools it has, and the agent's
+agent's list. The agent's **Tools** tab in the dashboard shows which tools it has, and the agent's
 `[tools] enabled` in `.nouride/agents/<id>/config.toml` is what grants them.
 
 **Every message fails with a model error.** The provider profile has no credential, or the wrong one.

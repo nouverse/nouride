@@ -427,7 +427,7 @@ A helper started with `delegate` runs on the agent's own model, or, for an agent
 where the helper was started on that tier and the Brain tab names one (0.8.52). `update` and `session_status` stay a Nouride agent's: the
 first restarts the daemon, and the CLI with it, mid-turn; the second reports the Nouride model's session, none of which
 is the CLI's. `nouride`, Nouride's own command line, is lent like any other tool: to an agent that has it switched on
-under Tools in its settings (0.8.54). From 0.8.50 it was lent to the orchestrator alone, and switched on for any other
+on its Tools tab (0.8.54). From 0.8.50 it was lent to the orchestrator alone, and switched on for any other
 agent on a coding CLI it did nothing. A restart or an update of Nouride such an agent asks for waits for its turn to
 end, as for any agent; asked to do either at once it is refused, since that would stop its own CLI in the middle of
 the turn. Installing a program for every agent stays the orchestrator's, as it is among agents on a Nouride model.

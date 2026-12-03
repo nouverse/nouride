@@ -1,6 +1,6 @@
 /**
  * Every tool this daemon has, grouped, each one a switch — for a Custom agent on the New Agent form
- * and for an existing agent's tools on its Settings tab. One component, so choosing tools at creation and
+ * and for an existing agent's tools on its Tools tab. One component, so choosing tools at creation and
  * changing them later look the same.
  */
 
