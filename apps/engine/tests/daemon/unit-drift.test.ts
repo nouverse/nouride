@@ -31,7 +31,7 @@ delete BOX.env;
 /** A box's unit as flash wrote it before 2026-10-15 and before 0.7.9: the guard without `frontend`, no OOM policy. */
 const flashedBefore = (params: UnitParams) =>
   systemdUnit(params)
-    .replace("skills frontend run config.example.toml; do", "skills wa-bridge; do")
+    .replace("skills frontend run lib config.example.toml; do", "skills wa-bridge; do")
     .replace(/^.*OOMPolicy.*\n/gm, "")
     .replace(/^# A command the kernel kills for memory.*\n/gm, "");
 
