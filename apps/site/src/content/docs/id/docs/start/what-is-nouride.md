@@ -36,7 +36,7 @@ Kebanyakan framework AI agent modern butuh runtime Python yang berat, container 
 
 Nouride dirancang dari hari pertama dengan filosofi sebaliknya, **ringan, satu binary**:
 
-- **Binary ARM64 native**: Dirilis sebagai binary mandiri untuk `linux-arm64` (Raspberry Pi OS 64-bit, Ubuntu ARM, Armbian, DietPi) dan `linux-x64`, plus `darwin-arm64` untuk Mac dengan Apple Silicon.
+- **Binary ARM64 native**: Dirilis sebagai binary mandiri untuk `linux-arm64` (Raspberry Pi OS 64-bit, Ubuntu ARM, Armbian, DietPi) dan `linux-x64`, plus `darwin-arm64` dan `darwin-x64` untuk Mac, Apple Silicon maupun Intel.
 - **Batas bawah memori cuma 64 MB**: Seluruh daemon jalan di RAM 64 MB, start pertamanya juga (diukur 2026-10-17), dan idle di bawah 1% CPU. SBC hemat daya mana pun tetap adem, responsif, dan senyap.
 - **Ramah MicroSD & flash**: State disimpan di SQLite lokal dengan Write-Ahead Logging (WAL) dan pembersihan retensi terbatas, jadi siklus tulis gak berlebihan dan kartu SD lebih awet.
 - **Gak wajib pakai container**: Jalan langsung di bare metal sebagai service `systemd` yang ringan.

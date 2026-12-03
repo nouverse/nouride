@@ -73,7 +73,8 @@ The dashboard binds to loopback by default, so the script prints the `ssh -L` li
 Re-running the script upgrades the binary, rewrites the unit and the launcher, and leaves `.nouride/`
 alone. A `--host` or `--port` given on a re-run replaces what `.env` has; one not given leaves it as it
 is, and the script waits for, and prints, the address the daemon will actually use. On macOS a release
-carries Apple Silicon builds only (`darwin-arm64`); an Intel Mac builds its own and passes `--tarball`.
+carries both Macs (`darwin-arm64`, `darwin-x64`), each with its own SQLite in `lib/`: macOS 13's is older than
+the schema needs.
 
 | Flag | |
 |---|---|
@@ -422,8 +423,7 @@ repository, in one directory — the internal release carries the signature from
 sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 ```
 
-An Intel Mac is told the same about its platform, with the command that builds one: a release carries
-macOS builds for Apple Silicon only. Whatever the channel offers, `nouride update` installs only a build for
+Whatever the channel offers, `nouride update` installs only a build for
 the platform and architecture the running process reports — a Linux tarball is refused on a Mac before
 anything is swapped.
 

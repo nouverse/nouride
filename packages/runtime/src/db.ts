@@ -8,6 +8,13 @@
 
 import { Database } from "bun:sqlite";
 import { setFileMode, statFile } from "./fs.ts";
+import { chooseSqlite } from "./sqlite-library.ts";
+
+/** Every connection, on the SQLite this build carries where it carries one (`sqlite-library.ts`). */
+function sqlite(path: string, options: { create?: boolean; readonly?: boolean }): Database {
+  chooseSqlite();
+  return new Database(path, options);
+}
 
 /** SQLite's page cache per connection, in KiB — 16 MB where SQLite's default is 2 MB. See `openDatabase`. */
 const PAGE_CACHE_KIB = 16_000;
@@ -119,7 +126,7 @@ export interface SqliteDb {
 export function openDatabase(path: string): SqliteDb {
   let db: Database;
   try {
-    db = new Database(path, { create: true });
+    db = sqlite(path, { create: true });
     // Before anything that takes a lock. Switching to WAL reads the file's header, and a process that opened it while
     // another was starting it up or checkpointing met that lock with no wait, and was told below that the file was
     // not a database: sixteen CLIs opening one database at once had 13 of 320 refused so (2026-11-04).
@@ -274,7 +281,7 @@ export function openDatabase(path: string): SqliteDb {
 export function checkDatabaseFile(path: string): { ok: boolean; detail: string } {
   let db: Database | undefined;
   try {
-    db = new Database(path, { readonly: true });
+    db = sqlite(path, { readonly: true });
     // The live database is checked while the daemon writes it: a lock held for a moment is waited out, not reported as
     // a database that "does not check out".
     db.exec("PRAGMA busy_timeout = 5000");
@@ -309,7 +316,7 @@ export function restrictDatabaseFiles(path: string): void {
 export function databaseVersion(path: string): number | null {
   let db: Database | undefined;
   try {
-    db = new Database(path, { readonly: true });
+    db = sqlite(path, { readonly: true });
     db.exec("PRAGMA busy_timeout = 5000");
     const row = db.prepare("PRAGMA user_version").get() as { user_version?: number } | null;
     return typeof row?.user_version === "number" ? row.user_version : null;
@@ -329,7 +336,7 @@ export function databaseVersion(path: string): number | null {
 export function queryDatabaseFile<T>(path: string, sql: string, ...params: unknown[]): T[] | null {
   let db: Database | undefined;
   try {
-    db = new Database(path, { readonly: true });
+    db = sqlite(path, { readonly: true });
     db.exec("PRAGMA busy_timeout = 5000");
     return (db.prepare(sql) as unknown as SqliteStatement<T>).all(...params);
   } catch {

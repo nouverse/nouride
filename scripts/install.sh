@@ -170,14 +170,6 @@ detect_target() {
 
 step "Checking this machine"
 detect_target
-# The public editions are published for Apple Silicon only on a Mac (darwin-arm64). An Intel Mac has no public build, so
-# a download there only ever 404'd, and said "if no release exists yet" about a release that existed. Pro has an Intel
-# build (0.8.4), which its licence link hands this script as --tarball.
-# >>> mac target
-if [ "$OS" = "Darwin" ] && [ "$TARGET" != "darwin-arm64" ] && [ -z "$TARBALL" ]; then
-  die "no build is published for an Intel Mac: macOS releases are Apple Silicon only. Build one here (\`bun run build:binary --target ${TARGET}\`) and pass --tarball dist/nouride-${TARGET}.tar.gz"
-fi
-# <<< mac target
 # >>> editions
 # The three editions — `EDITIONS` in scripts/targets.ts, which a test holds this list to — and no other name. Every
 # name they had before (`device`, `device-pro`, `cloud`, `pro-router`) is refused like any other. `basic` is the
@@ -697,7 +689,7 @@ fi
 # (apps/engine/src/service/update-guard.ts), which `nouride update` swaps and the unit's guard puts back. A test holds
 # this copy to that list, as it does the release keys above: a script piped to a shell cannot import it. `pkg/` is not
 # in it — that is installed as root, outside the install directory, further down.
-SWAPPED="nouride dashboard skills frontend run config.example.toml"
+SWAPPED="nouride dashboard skills frontend run lib config.example.toml"
 
 # The build being replaced goes to `.nouride-previous/`, where `nouride update` keeps it too, so
 # `nouride update --rollback` puts back this one and not whatever an earlier update left there. Moved,

@@ -273,9 +273,8 @@ jobs:
           #
           # `pro` produces both: the tarball for a Box, the image for a pod. It carries the LLM gateway, off unless
           # `[nougate] in_process = true` — Pro Router was the same build with it, and became Pro in 0.7.20 (the
-          # owner, 2026-10-19: one Pro for every Box). Its targets are every Linux one and macOS (0.8.3 Apple Silicon, 0.8.4
-          # Intel): a Box and a pod are Linux, and a Pro server licensed from Nouverse may be a Mac — a buyer's was Intel.
-          # The public editions stay Apple Silicon only on a Mac.
+          # owner, 2026-10-19: one Pro for every Box). Its targets are every Linux one and both Macs: a Box and a pod are
+          # Linux, and a Pro server licensed from Nouverse may be a Mac. The public editions have both Macs too (`all`).
           #
           # The public rows build their tarballs here, where the source and its private maps are; their images are
           # built from a signed kit in nouverse/nouride (made by `binaries`), on GitHub's free runners, natively

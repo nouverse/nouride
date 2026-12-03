@@ -17,7 +17,7 @@ manager. Docker cuma salah satu cara menjalankannya, bukan syarat.
 Ya, dengan OS **64-bit**. `uname -m` harus menjawab `aarch64`. Gak ada build ARM 32-bit.
 
 **Jalan di Mac?**
-Ya, di Apple Silicon (M1 ke atas), sejak 0.7.20: installer yang sama, tanpa `sudo`, memasangnya sebagai
+Ya, di Apple Silicon maupun Intel, macOS 13 ke atas: installer yang sama, tanpa `sudo`, memasangnya sebagai
 LaunchAgent yang jalan selama kamu login. [Pasang →](/id/docs/start/install/)
 
 **Berapa biaya menjalankannya?**

@@ -33,6 +33,7 @@ import {
   ensureDir,
   join,
   openDatabase,
+  sqliteLibrary,
   restrictDatabaseFiles,
   type SqliteDb,
 } from "@nouride/runtime";
@@ -168,8 +169,10 @@ export async function migrate(db: SqliteDb, hooks: MigrateHooks = {}, manifest: 
  * What this build's schema needs from the SQLite it runs on, by name — empty when it has all of it.
  *
  * 3.43 for FTS5's `contentless_delete`, which is what lets the memory index replace one item's text
- * (`memory_fts` in `069_baseline.sql`). Every release binary bundles a SQLite that has both; a source checkout on
- * an old system SQLite is the case this names, before SQLite's own "no such module: fts5" could.
+ * (`memory_fts` in `069_baseline.sql`). A Linux build carries Bun's own SQLite, which has both. A Mac build runs on
+ * the one it carries beside the binary (`lib/`, `runtime/sqlite-library.ts`), and without it on macOS's own, which is
+ * 3.39.5 on macOS 13: a Mac on it installed a build that carried none and it never started. That, and a source
+ * checkout on an old system SQLite, are what this names, before SQLite's own "no such module: fts5" could.
  */
 export function missingCapabilities(info: { version: string; compileOptions: readonly string[] }): string[] {
   const missing: string[] = [];
@@ -179,12 +182,20 @@ export function missingCapabilities(info: { version: string; compileOptions: rea
   return missing;
 }
 
-/** The SQLite this binary carries and what it lacks for the schema — for `nouride doctor`, daemon running or not. */
-export function sqliteCapabilities(): { version: string; fts5: boolean; missing: string[] } {
+/** What to do about a SQLite that lacks what the schema needs: the same words at boot and in `nouride doctor`. */
+export const SQLITE_HINT =
+  "This is the build, not the data. Install a release: it carries a SQLite that has both (on a Mac, as lib/libsqlite3.dylib beside the binary).";
+
+/**
+ * The SQLite this binary runs on and what it lacks for the schema — for `nouride doctor`, daemon running or not — and
+ * the file it came from where a Mac build opened its own.
+ */
+export function sqliteCapabilities(): { version: string; fts5: boolean; missing: string[]; library?: string } {
   const db = openDatabase(":memory:");
   try {
     const info = db.sqliteInfo();
-    return { version: info.version, fts5: info.compileOptions.includes("ENABLE_FTS5"), missing: missingCapabilities(info) };
+    const library = sqliteLibrary();
+    return { version: info.version, fts5: info.compileOptions.includes("ENABLE_FTS5"), missing: missingCapabilities(info), ...(library ? { library } : {}) };
   } finally {
     db.close();
   }
@@ -197,7 +208,7 @@ function assertSqliteCapabilities(db: SqliteDb): void {
   throw new Error(
     `refusing to start: the SQLite inside this build cannot hold the memory index.\n` +
       missing.map((line) => `  ${line}\n`).join("") +
-      `This is the build, not the data. Use a release binary: they bundle a SQLite that has both.`,
+      SQLITE_HINT,
   );
 }
 

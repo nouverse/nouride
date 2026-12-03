@@ -20,6 +20,15 @@ for part in dashboard skills config.example.toml; do
   [ -e "$dir/$part" ] || { echo "$tarball lacks $part" >&2; exit 1; }
 done
 
+# A Mac build opens the SQLite it carries, not macOS's own: 3.39.5 on macOS 13 is too old for the schema.
+case "$tarball" in *darwin-*) mac=yes ;; *) mac="" ;; esac
+if [ -n "$mac" ]; then
+  [ -f "$dir/lib/libsqlite3.dylib" ] || { echo "$tarball lacks lib/libsqlite3.dylib, its own SQLite" >&2; exit 1; }
+  sqlite="$(cd "$dir" && NOURIDE_HOME="$dir" ./nouride doctor 2>&1 | grep 'sqlite:' || true)"
+  echo "doctor: $sqlite"
+  case "$sqlite" in *"/lib/libsqlite3.dylib"*) ;; *) echo "the daemon does not open the SQLite beside it" >&2; exit 1 ;; esac
+fi
+
 said="$("$dir/nouride" --version)"
 echo "--version: $said"
 case "$said" in *"$version"*) ;; *) echo "--version says '$said', not $version" >&2; exit 1 ;; esac

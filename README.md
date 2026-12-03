@@ -84,7 +84,7 @@ is what an agent sends to the models and services you chose.</td>
 curl -fsSL https://get.nouride.com/install.sh | sudo sh
 ```
 
-**macOS** (Apple Silicon), as yourself, no `sudo`:
+**macOS** (Apple Silicon or Intel, macOS 13 or later), as yourself, no `sudo`:
 
 ```bash
 curl -fsSL https://get.nouride.com/install.sh | sh
@@ -132,14 +132,14 @@ Once installed, open `http://127.0.0.1:18254/` on that machine (or `http://<your
 
 <br>
 
-On a Mac with Apple Silicon (M1 and later), since 0.7.20:
+On a Mac, Apple Silicon or Intel, with macOS 13 or later:
 
 ```bash
 curl -fsSL https://get.nouride.com/install.sh | sh
 ```
 
 It installs into `~/nouride` and runs as a LaunchAgent while you are logged in. The first-run password is in
-`~/nouride/.nouride/data/nouride.log`. Intel Macs are not a published target.
+`~/nouride/.nouride/data/nouride.log`.
 
 </details>
 
@@ -231,6 +231,7 @@ latest directly, or browse every version on the [Releases](https://github.com/no
 | Linux (Alpine) | `x86_64` | musl | [`nouride-linux-x64-musl.tar.gz`](https://get.nouride.com/latest/nouride-linux-x64-musl.tar.gz) |
 | Linux (Alpine) | `aarch64` | musl | [`nouride-linux-arm64-musl.tar.gz`](https://get.nouride.com/latest/nouride-linux-arm64-musl.tar.gz) |
 | macOS | Apple Silicon | not applicable | [`nouride-darwin-arm64.tar.gz`](https://get.nouride.com/latest/nouride-darwin-arm64.tar.gz) |
+| macOS | Intel | not applicable | [`nouride-darwin-x64.tar.gz`](https://get.nouride.com/latest/nouride-darwin-x64.tar.gz) |
 
 > **Alpine / musl:** the `-musl` build needs `libstdc++` (`apk add libstdc++`).
 

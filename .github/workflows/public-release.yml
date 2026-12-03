@@ -96,16 +96,22 @@ jobs:
     if: github.repository_owner == 'nouverse'
     permissions:
       contents: write
-    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: darwin-arm64, os: macos-15 }
+          - { target: darwin-x64, os: macos-15-intel }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     continue-on-error: true
-    name: tarball (darwin-arm64)
+    name: tarball (${{ matrix.target }})
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download it, check its signature, start it and ask it what it is
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/release/tarball-test.sh darwin-arm64
+        run: sh scripts/release/tarball-test.sh "${{ matrix.target }}"
 
   images:
     if: github.repository_owner == 'nouverse'

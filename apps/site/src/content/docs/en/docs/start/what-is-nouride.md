@@ -36,7 +36,7 @@ Most modern AI agent frameworks require heavy Python runtimes, bloated container
 
 Nouride was engineered from day one with the opposite philosophy, **lightweight, single-binary execution**:
 
-- **Native ARM64 binaries**: Shipped as standalone single binaries for `linux-arm64` (Raspberry Pi OS 64-bit, Ubuntu ARM, Armbian, DietPi) and `linux-x64`, plus `darwin-arm64` for a Mac with Apple Silicon.
+- **Native ARM64 binaries**: Shipped as standalone single binaries for `linux-arm64` (Raspberry Pi OS 64-bit, Ubuntu ARM, Armbian, DietPi) and `linux-x64`, plus `darwin-arm64` and `darwin-x64` for a Mac, Apple Silicon or Intel.
 - **Tiny 64 MB memory floor**: The entire daemon runs in 64 MB of RAM, its first start included (measured 2026-10-17), and idles at < 1% CPU. Any low-power single-board computer stays cool, responsive, and quiet.
 - **MicroSD & flash-friendly**: State is stored in local SQLite using Write-Ahead Logging (WAL) and bounded retention sweeps, preventing excessive write cycles and prolonging your SD card's life.
 - **No container overhead required**: Runs directly on bare metal as a lightweight `systemd` service.

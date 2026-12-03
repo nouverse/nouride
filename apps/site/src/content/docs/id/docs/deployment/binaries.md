@@ -59,8 +59,9 @@ Kamu juga bisa mengunduh file rilis secara langsung:
 | Linux (Alpine) | `x86_64` | musl | [`nouride-linux-x64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-x64-musl.tar.gz) |
 | Linux (Alpine) | `aarch64` | musl | [`nouride-linux-arm64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-arm64-musl.tar.gz) |
 | macOS | Apple Silicon | tidak berlaku | [`nouride-darwin-arm64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-arm64.tar.gz) |
+| macOS | Intel | tidak berlaku | [`nouride-darwin-x64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-x64.tar.gz) |
 
-Tarball macOS untuk Apple Silicon (`darwin-arm64`).
+Tarball macOS untuk Apple Silicon (`darwin-arm64`) dan Intel (`darwin-x64`), macOS 13 ke atas. Masing-masing membawa SQLite sendiri di `lib/`, di samping binary-nya: SQLite bawaan macOS 13 terlalu lama untuk Nouride.
 
 ### Container Image (Docker)
 

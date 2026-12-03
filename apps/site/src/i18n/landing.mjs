@@ -32,7 +32,7 @@ export const en = {
     notes: {
       linux: 'A Raspberry Pi, an Orange Pi, a mini PC or any 64-bit Linux. It sets itself up as a service.',
       inspect: 'Read the script first:',
-      macos: 'A Mac with Apple Silicon. No sudo: it runs as you, while you are logged in.',
+      macos: 'A Mac, Apple Silicon or Intel. No sudo: it runs as you, while you are logged in.',
       docker: 'Your agents and settings stay in ./nouride, beside where you ran it.',
       dockerGuide: 'Docker guide',
       android:
@@ -178,7 +178,7 @@ export const id = {
     notes: {
       linux: 'Raspberry Pi, Orange Pi, mini PC, atau Linux 64-bit apa pun. Dia langsung terpasang sebagai service.',
       inspect: 'Mau baca script-nya dulu?',
-      macos: 'Mac dengan Apple Silicon. Tanpa sudo: jalan sebagai akunmu, selama kamu login.',
+      macos: 'Mac, Apple Silicon maupun Intel. Tanpa sudo: jalan sebagai akunmu, selama kamu login.',
       docker: 'Agent dan pengaturanmu tersimpan di ./nouride, di folder tempat kamu menjalankannya.',
       dockerGuide: 'Panduan Docker',
       android:

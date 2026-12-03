@@ -14,6 +14,7 @@
 export * from "./compress.ts";
 export * from "./crypto.ts";
 export * from "./db.ts";
+export { sqliteLibrary } from "./sqlite-library.ts";
 export * from "./fs.ts";
 export * from "./host.ts";
 export * from "./lock.ts";
