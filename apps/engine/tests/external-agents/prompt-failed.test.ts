@@ -25,6 +25,16 @@ describe("a message the CLI did not answer", () => {
     expect(promptFailed(row, new Error("the pipe broke\nat line 2"), false)).toBe("Claude Code refused the message: the pipe broke");
   });
 
+  test("the protocol's phrase alone: the CLI's words are its error's data, and the phrase stays where there are none", () => {
+    // Grok Build on an account in a mode it does not serve: the reason, and what to change, only in `data.message`.
+    const WALL = "API error (status 403 Forbidden): Grok Build is not supported in Legacy (no storage). Switch to Privacy Mode to use Grok Build.";
+    const grok = { ...row, name: "Grok Build" } as CliRow;
+    expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, "session/prompt: Internal error", { message: WALL, http_status: 403 }), false)).toBe(`Grok Build refused the message: ${WALL}`);
+    expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, "session/prompt: Internal error"), false)).toBe("Grok Build refused the message: Internal error");
+    // Words in the message win over the data's.
+    expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, `session/prompt: Internal error: ${LIMIT}`, { message: "other" }), false)).toBe(`Grok Build refused the message: ${LIMIT}`);
+  });
+
   test("the CLI gone while it worked is said as that", () => {
     expect(promptFailed(row, new AcpError(-32099, "session/prompt: the connection closed (exited with code 137)"), true)).toBe("Claude Code stopped while it answered: the connection closed (exited with code 137)");
   });

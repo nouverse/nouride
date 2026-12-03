@@ -65,11 +65,16 @@ export const failedInPrompt = (error: unknown): boolean => typeof error === "obj
  *
  * What the CLI said is kept as it said it. Two things of the protocol's own are taken off the front: the call's name,
  * which is ours, and JSON-RPC's standard phrase for its internal-error code, which says nothing the code does not.
+ * Where that phrase is all the message holds, the words are in the error's `data`: Grok Build refused with "Internal
+ * error" alone, and its account's setting to change was in `data.message`, so the chat said only "Internal error".
  */
 export function promptFailed(row: CliRow, error: unknown, closed: boolean): string {
   const line = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
   const named = line.replace(/^session\/prompt:\s*/, "");
-  const said = (error instanceof AcpError && error.code === INTERNAL_ERROR ? named.replace(/^Internal error:\s*/, "") : named).slice(0, 300);
+  const internal = error instanceof AcpError && error.code === INTERNAL_ERROR;
+  const stripped = internal ? named.replace(/^Internal error:?\s*/, "") : named;
+  const data = error instanceof AcpError && typeof error.data === "object" && error.data !== null ? (error.data as { message?: unknown }).message : undefined;
+  const said = (stripped === "" && typeof data === "string" && data.trim() !== "" ? data.trim().split("\n")[0]! : stripped || named).slice(0, 300);
   return closed ? `${row.name} stopped while it answered: ${said}` : `${row.name} refused the message: ${said}`;
 }
 
