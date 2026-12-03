@@ -234,4 +234,22 @@ describe("Coding CLIs on the Models page", () => {
       unmount();
     }
   });
+
+  test("a CLI whose own sandbox this server refuses says so inside its card, in plain words, with the presets it fails on and the way out", async () => {
+    // On Ubuntu 24.04 an agent on Codex set to "Ask when risky" failed every command, and nothing on its page said why.
+    const said = "unshare: write failed /proc/self/uid_map: Operation not permitted";
+    serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, sandboxRefused: { presets: ["risky", "all"], said } } : cli)));
+    const { host, unmount } = await mount();
+    try {
+      const notes = [...host.querySelectorAll("[data-sandbox-refused]")];
+      expect(notes.map((note) => [note.closest("[data-cli-row]")?.getAttribute("data-cli-row"), note.getAttribute("data-sandbox-refused")])).toEqual([["codex", said]]);
+      expect(notes[0]!.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        'This server does not let Codex start its own sandbox. An agent on Codex set to "Ask when risky" or "Ask for everything" cannot run a command. Set it to "Free in its folder" on its Brain tab, or ask whoever runs the server to allow it.',
+      );
+      // The kernel's words are for `nouride doctor`, not the card's reader.
+      expect(plainText(host)).not.toContain("uid_map");
+    } finally {
+      unmount();
+    }
+  });
 });

@@ -25,7 +25,7 @@ import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, ExternalLink, Info, KeyRound, LogIn, Plus, RefreshCw, Terminal, Trash2, TriangleAlert } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { cliLabel } from "@/commons/lib/api.external-agents";
-import type { CliAccountsView, CliAccountView } from "@nouride/wire";
+import type { CliAccountsView, CliAccountView, CliPreset } from "@nouride/wire";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { AccountSignIn } from "@/commons/components/agents/AccountSignIn";
 import { CliMemoryHint } from "@/commons/components/agents/CliMemoryHint";
@@ -251,6 +251,7 @@ function CliRow({ cli, admin, open, linked, onToggle, onChanged, onRecheck }: { 
           </div>
         )}
         {cli.loginNote && cli.installed ? <p className="text-base-content/65 text-xs">{cli.loginNote}</p> : null}
+        {cli.sandboxRefused ? <SandboxRefused name={cli.name} refused={cli.sandboxRefused} /> : null}
 
         {cli.accounts.length > 0 ? (
           <ul className="divide-y divide-base-content/10 rounded-xl border border-base-content/10">
@@ -397,6 +398,25 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
         ))}
       <ErrorNote error={start.error ?? remove.error} />
     </li>
+  );
+}
+
+/** A preset as the agent's Brain tab names it. */
+const PRESET_WORDS: Record<CliPreset, string> = { folder: "Free in its folder", risky: "Ask when risky", all: "Ask for everything" };
+
+/**
+ * This server will not let the CLI start its own sandbox (`ScannedCli.sandboxRefused`): an agent on it set to one of
+ * those presets fails every command. On Ubuntu 24.04 an agent on Codex failed them all, and nothing on its page said why.
+ */
+function SandboxRefused({ name, refused }: { name: string; refused: { presets: CliPreset[]; said: string } }) {
+  const presets = refused.presets.map((preset) => `"${PRESET_WORDS[preset]}"`).join(" or ");
+  return (
+    <p className="text-warning flex items-start gap-1.5 text-xs break-words" data-sandbox-refused={refused.said}>
+      <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        <span className="font-semibold">This server does not let {name} start its own sandbox.</span> An agent on {name} set to {presets} cannot run a command. Set it to "{PRESET_WORDS.folder}" on its Brain tab, or ask whoever runs the server to allow it.
+      </span>
+    </p>
   );
 }
 

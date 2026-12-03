@@ -8,7 +8,7 @@
 
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { BUILT_IN_CLIS, cliStanding, type CliRow } from "@nouride/acp";
-import { cliNamed, cliPartsChecks, cliVersionChecks, type Client } from "@nouride/cli-kit";
+import { cliNamed, cliPartsChecks, cliSandboxChecks, cliVersionChecks, type Client } from "@nouride/cli-kit";
 import { scanClis } from "../../../cli/src/commands/external-clis.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { NewestVersions, type NewestRead } from "@/modules/external-agents/newest.ts";
@@ -329,5 +329,24 @@ describe("what a CLI runs on, in `agents scan` and `doctor`", () => {
       "○ another Another CLI, not installed: curl x.example.test | bash Experimental",
       "    Not yet tried on a real account: it may not answer, or answer only in part.",
     ]);
+  });
+});
+
+describe("a CLI whose own sandbox this host refuses, in `doctor`", () => {
+  test("a warning naming the presets it fails on, what the kernel said, and the two ways out; nothing for one it starts on", () => {
+    const codex = { id: "codex", name: "Codex", command: "codex-acp", install: "npm i -g", login: true, installed: true } as ScannedCli;
+    const refused = { ...codex, sandboxRefused: { presets: ["risky", "all"], said: "unshare: write failed /proc/self/uid_map: Operation not permitted" } } as ScannedCli;
+    expect(cliSandboxChecks([refused, codex])).toEqual([
+      {
+        level: "warn",
+        message: 'coding CLI codex: this host refuses the user namespace Codex\'s own sandbox needs (unshare: write failed /proc/self/uid_map: Operation not permitted), so an agent on it set to "Ask when risky" or "Ask for everything" cannot run a command',
+        hint: 'Set those agents to "Free in its folder" on their Brain tab, or let unprivileged users make user namespaces (on Ubuntu 24.04: sysctl kernel.apparmor_restrict_unprivileged_userns=0).',
+      },
+    ]);
+    expect(cliSandboxChecks([{ ...refused, installed: false }])).toEqual([]);
+  });
+
+  test("Codex's row names the presets its bubblewrap sandbox runs on, and the one that runs without it is not among them", () => {
+    expect(BUILT_IN_CLIS.find((row) => row.id === "codex")?.ownSandbox).toEqual(["risky", "all"]);
   });
 });

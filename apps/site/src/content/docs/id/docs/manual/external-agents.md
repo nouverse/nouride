@@ -560,6 +560,13 @@ permitted`), dan setiap perintah gagal sebelum Codex sempat bertanya: orchestrat
 gak punya shell yang jalan di sana. Container bisa berperilaku sama. Claude Code sebagai orchestrator, disetel untuk
 bertanya, menjalankan perintahnya di Mac, tiap perintah ditanyakan dulu.
 
+Sandbox itu butuh user namespace yang dibuat user biasa, dan Ubuntu 24.04 menolaknya secara default
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride mencoba membuatnya waktu mencari coding CLI: kalau host
+menolak, kartu Codex di halaman **Models** dan `nouride doctor` bilang begitu, beserta setelan mana yang gagal. Setel
+agent-agent itu ke *Free in its folder*, yang menjalankan Codex tanpa sandbox-nya, atau minta yang mengelola server untuk
+mengizinkannya (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah
+`/etc/sysctl.d/` supaya tetap berlaku setelah restart).
+
 ## Di dalam misi
 
 Satu misi memakai satu sesi CLI dari awal sampai akhir dan kerja di folder misi; checklist-nya adalah plan CLI itu. Di

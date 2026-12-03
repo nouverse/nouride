@@ -4,7 +4,7 @@
  * ships no CLI; this only says what is there.
  */
 
-import { cliPart, cliStanding, type CliPart, type CliRow, type CliVersionView } from "@nouride/acp";
+import { cliPart, cliStanding, type CliPart, type CliPreset, type CliRow, type CliVersionView } from "@nouride/acp";
 import { fileExistsSync, join, runCommand } from "@nouride/runtime";
 import { buildEnv } from "@/modules/tools/builtins/exec.ts";
 import type { NewestVersions } from "./newest.ts";
@@ -40,6 +40,11 @@ export interface ScannedCli {
   installs?: true;
   /** Installed, and in the install's own bin, where Nouride's install puts it: what Uninstall takes off (`cli-jobs.ts`). */
   uninstalls?: true;
+  /**
+   * Its own sandbox cannot start here: this host refused the user namespace the scan tried (`userNamespaceRefused`). On
+   * these presets every command it runs fails. `said`: what the kernel answered. Absent where one was made, or not tried.
+   */
+  sandboxRefused?: { presets: CliPreset[]; said: string };
 }
 
 /**
@@ -61,10 +66,22 @@ export async function withStanding(clis: readonly ScannedCli[], newest: Pick<New
   });
 }
 
+/**
+ * What the kernel answered a user namespace asked for as an unprivileged user, the daemon's, as a CLI's sandbox asks
+ * for one (`CliRow.ownSandbox`); null where one was made, or where there is no `unshare` to ask with. Each agent's own
+ * user is as unprivileged as the daemon's, and a container's seccomp refuses root too. On Ubuntu 24.04 an agent on
+ * Codex set to ask before risky actions failed every command, and nothing said why.
+ */
+async function userNamespaceRefused(run: typeof runCommand, env: Record<string, string>): Promise<string | null> {
+  const out = await run(["unshare", "--user", "--map-root-user", "true"], { cwd: "/", env, timeoutMs: 10_000, maxOutputBytes: 4096 }).catch(() => null);
+  if (!out || out.exitCode === 0 || out.exitCode === 127 || out.exitCode === 126) return null;
+  return out.stderr.trim().split("\n")[0]?.trim() || `unshare exited ${out.exitCode}`;
+}
+
 const VERSION = /\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?/;
 const MISSING = /not found|No such file|ENOENT|executable file not found/i;
 
-export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, env: Record<string, string> = buildEnv({})): Promise<ScannedCli> {
+export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, env: Record<string, string> = buildEnv({}), linux = process.platform === "linux"): Promise<ScannedCli> {
   const base = {
     id: row.id,
     name: row.name,
@@ -91,7 +108,9 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     // Nouride's own install leaves the command in the install's bin (`toolchainEnv`, `script-install.ts`). One found
     // only further down the PATH is whoever runs the server's, and its card offers no Uninstall for it.
     const ours = base.installs && env.NOURIDE_BIN ? fileExistsSync(join(env.NOURIDE_BIN, row.command)) : false;
-    return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}) };
+    const refused = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env) : null;
+    const sandbox = refused && row.ownSandbox ? { sandboxRefused: { presets: [...row.ownSandbox], said: refused } } : {};
+    return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}), ...sandbox };
   } catch (err) {
     if (MISSING.test(String(err))) return { ...base, installed: false };
     throw err;

@@ -70,6 +70,12 @@ export interface CliRow {
    */
   modes?: Partial<Record<CliPreset, string | readonly string[]>>;
   /**
+   * The presets on which it runs each command in a sandbox of its own that makes an unprivileged user namespace on
+   * Linux (Codex's bubblewrap). A host that refuses one (Ubuntu 24.04's AppArmor, by default) fails every command there,
+   * so the scan tries one (`scan.ts`) and the CLI's card and `nouride doctor` say so.
+   */
+  ownSandbox?: readonly CliPreset[];
+  /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
    */

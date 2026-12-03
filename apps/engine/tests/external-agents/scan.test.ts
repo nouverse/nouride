@@ -54,3 +54,28 @@ describe("which installed CLI is Nouride's to take off", () => {
     }
   });
 });
+
+describe("a CLI whose own sandbox needs a user namespace", () => {
+  /** Its version from the CLI; `unshare`'s answer from the host, as `said`. */
+  const host = (unshare: { exitCode: number; stderr: string }, asked: string[][] = []) =>
+    (async (cmd: string[]) => (asked.push(cmd), cmd[0] === "unshare" ? { stdout: "", ...unshare } : { exitCode: 0, stdout: "codex-acp 2.6.0", stderr: "" })) as unknown as typeof runCommand;
+  const codexLike: CliRow = { ...row, ownSandbox: ["risky", "all"] };
+
+  test("on a host that refuses one, its scan says so, with the presets it fails on and what the kernel answered", async () => {
+    // Ubuntu 24.04 refuses an unprivileged user namespace by default: an agent on Codex set to ask before risky actions
+    // failed every command, and nothing said why.
+    const asked: string[][] = [];
+    const refused = await scanCli(codexLike, host({ exitCode: 1, stderr: "unshare: write failed /proc/self/uid_map: Operation not permitted\n" }, asked), {}, true);
+    expect(refused.sandboxRefused).toEqual({ presets: ["risky", "all"], said: "unshare: write failed /proc/self/uid_map: Operation not permitted" });
+    expect(asked[1]).toEqual(["unshare", "--user", "--map-root-user", "true"]);
+  });
+
+  test("nothing is said where one is made, where there is no `unshare` to ask, off Linux, or for a CLI with no sandbox of its own", async () => {
+    expect("sandboxRefused" in (await scanCli(codexLike, host({ exitCode: 0, stderr: "" }), {}, true))).toBe(false);
+    expect("sandboxRefused" in (await scanCli(codexLike, host({ exitCode: 127, stderr: "sh: unshare: not found" }), {}, true))).toBe(false);
+    const asked: string[][] = [];
+    expect("sandboxRefused" in (await scanCli(codexLike, host({ exitCode: 1, stderr: "refused" }, asked), {}, false))).toBe(false);
+    expect("sandboxRefused" in (await scanCli(row, host({ exitCode: 1, stderr: "refused" }, asked), {}, true))).toBe(false);
+    expect(asked.filter((cmd) => cmd[0] === "unshare")).toEqual([]);
+  });
+});

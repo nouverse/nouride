@@ -75,3 +75,25 @@ export function cliPartsChecks(clis: readonly ScannedCli[]): { level: "ok" | "wa
     return [{ level: "ok" as const, message: `coding CLI ${cli.id}: ${named}` }, ...cliPartsLines(cli).map((line) => ({ level: line.level, message: `coding CLI ${cli.id}: ${line.message}` }))];
   });
 }
+
+/** A preset as the agent's Brain tab names it. */
+const PRESET_WORDS = { folder: "Free in its folder", risky: "Ask when risky", all: "Ask for everything" } as const;
+
+/**
+ * `nouride doctor`'s warning for a CLI whose own sandbox this host refuses (`ScannedCli.sandboxRefused`): an agent on it
+ * set to one of those presets fails every command, and nothing else says why.
+ */
+export function cliSandboxChecks(clis: readonly ScannedCli[]): { level: "warn"; message: string; hint: string }[] {
+  return clis.flatMap((cli) => {
+    const refused = cli.installed ? cli.sandboxRefused : undefined;
+    if (!refused) return [];
+    const presets = refused.presets.map((preset) => `"${PRESET_WORDS[preset]}"`).join(" or ");
+    return [
+      {
+        level: "warn" as const,
+        message: `coding CLI ${cli.id}: this host refuses the user namespace ${cli.name}'s own sandbox needs (${refused.said}), so an agent on it set to ${presets} cannot run a command`,
+        hint: `Set those agents to "${PRESET_WORDS.folder}" on their Brain tab, or let unprivileged users make user namespaces (on Ubuntu 24.04: sysctl kernel.apparmor_restrict_unprivileged_userns=0).`,
+      },
+    ];
+  });
+}

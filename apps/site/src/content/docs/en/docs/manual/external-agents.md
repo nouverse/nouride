@@ -533,6 +533,13 @@ machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operat
 failed before Codex asked anything: an orchestrator on Codex set to ask had no working shell there. A container may
 behave the same. Claude Code as the orchestrator, set to ask, ran its commands on a Mac, each asked first.
 
+The sandbox needs a user namespace made by an ordinary user, and Ubuntu 24.04 refuses one by default
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride tries to make one when it looks for the coding CLIs: where
+the host refuses, Codex's card on the **Models** page and `nouride doctor` say so, and which settings it fails on. Set
+those agents to *Free in its folder*, which runs Codex without its sandbox, or have whoever runs the server allow it
+(`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and the same line in a file under `/etc/sysctl.d/` to keep
+it after a restart).
+
 ## In a mission
 
 A mission keeps one CLI session from start to end and works in the mission's folder; its checklist is the CLI's plan.
