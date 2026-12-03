@@ -185,7 +185,9 @@ export function pendingOf(root: string, id: string): PendingDocument[] {
       const why = statFile(join(dir, `${entry.name}.why.json`)) ? (JSON.parse(readTextFileSync(join(dir, `${entry.name}.why.json`))) as unknown) : null;
       return isPending(why) ? [{ path: entry.name, ...why }] : [];
     })
-    .sort((a, b) => a.savedAt - b.savedAt);
+    // Two saved in one millisecond keep the order they were written in by name: a folder's listing has none on Linux,
+    // and the page's list changed order between two reads.
+    .sort((a, b) => a.savedAt - b.savedAt || a.path.localeCompare(b.path));
 }
 
 /**

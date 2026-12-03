@@ -223,7 +223,8 @@ describe("in a collection wider than the chat, the line waits for an admin's yes
     await h.memory.knowledge.sync();
     await write({ document: "knowledge:house/gate.jpg#0", content: LINE });
     await write({ document: "knowledge:house/door.jpg#0", content: BETTER });
-    expect(h.memory.knowledge.pending("house").map((waiting) => waiting.noteFor)).toEqual(["gate.jpg", "door.jpg"]);
+    // Both may be saved in one millisecond, and then they are listed by name (knowledge-pending-order.test.ts).
+    expect(h.memory.knowledge.pending("house").map((waiting) => waiting.noteFor).toSorted()).toEqual(["door.jpg", "gate.jpg"]);
     // What says a waiting line is one must be words: a file written by hand that says otherwise is nothing that waits.
     writeFileSync(join(h.knowledgeRoot, "house", ".pending", "odd.txt"), "odd\n");
     writeFileSync(join(h.knowledgeRoot, "house", ".pending", "odd.txt.why.json"), JSON.stringify({ title: "Odd", savedAt: 1, agent: "nouva", from: "Gading", noteFor: 7 }));
