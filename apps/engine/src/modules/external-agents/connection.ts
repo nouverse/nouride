@@ -75,7 +75,9 @@ export function promptFailed(row: CliRow, error: unknown, closed: boolean): stri
   const stripped = internal ? named.replace(/^Internal error:?\s*/, "") : named;
   const data = error instanceof AcpError && typeof error.data === "object" && error.data !== null ? (error.data as { message?: unknown }).message : undefined;
   const said = (stripped === "" && typeof data === "string" && data.trim() !== "" ? data.trim().split("\n")[0]! : stripped || named).slice(0, 300);
-  return closed ? `${row.name} stopped while it answered: ${said}` : `${row.name} refused the message: ${said}`;
+  if (closed) return `${row.name} stopped while it answered: ${said}`;
+  // A CLI that names itself first ("Grok Build refused …") is said as it said it: the chat read its name twice.
+  return said.startsWith(row.name) ? said : `${row.name} refused the message: ${said}`;
 }
 
 /** The protocol's sign-in refusal, or the words a CLI uses for being signed out or not set up. */

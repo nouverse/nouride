@@ -35,6 +35,13 @@ describe("a message the CLI did not answer", () => {
     expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, `session/prompt: Internal error: ${LIMIT}`, { message: "other" }), false)).toBe(`Grok Build refused the message: ${LIMIT}`);
   });
 
+  test("words that open with the CLI's name already are said once, not behind it again", () => {
+    const own = "Grok Build refused the message: this account is not allowed to use it. Switch the account to its other mode.";
+    const grok = { ...row, name: "Grok Build" } as CliRow;
+    expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, "session/prompt: Internal error", { message: own }), false)).toBe(own);
+    expect(promptFailed(grok, new AcpError(INTERNAL_ERROR, "session/prompt: Grok Build is busy"), false)).toBe("Grok Build is busy");
+  });
+
   test("the CLI gone while it worked is said as that", () => {
     expect(promptFailed(row, new AcpError(-32099, "session/prompt: the connection closed (exited with code 137)"), true)).toBe("Claude Code stopped while it answered: the connection closed (exited with code 137)");
   });
