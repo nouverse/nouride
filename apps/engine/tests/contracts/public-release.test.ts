@@ -71,6 +71,8 @@ describe("what a release waits on", () => {
   });
 });
 
+const NO_OPENSSL = "#!/bin/sh\nexit 1\n";
+
 describe("tarball-test.sh", () => {
   let dir: string;
   beforeAll(() => {
@@ -79,13 +81,16 @@ describe("tarball-test.sh", () => {
     mkdirSync(join(dir, "scripts", "release"), { recursive: true });
     // The release's own scripts, as stand-ins that say what they were asked; the retry is the real one.
     const said = (name: string) => `#!/bin/sh\necho "${name} $*" >> "$CALLS"\n`;
-    writeFileSync(join(dir, "scripts/release/verify-sums.sh"), said("verify"));
+    // The checker also notes which openssl it would run: Homebrew's, where the script asked Homebrew for it.
+    writeFileSync(join(dir, "scripts/release/verify-sums.sh"), `${said("verify")}command -v openssl > "$CALLS.openssl"\n`);
     writeFileSync(join(dir, "scripts/release/smoke.sh"), said("smoke"));
     writeFileSync(join(dir, "scripts/release/gh-retry.sh"), readFileSync(join(ROOT, "scripts/release/gh-retry.sh"), "utf8"));
     // A `gh` that lists the draft's files and "downloads" the checksum file the test wrote; a `docker` that notes its call.
     writeFileSync(join(dir, "bin", "gh"), `#!/bin/sh\necho "gh $*" >> "$CALLS"\ncase "$2" in view) printf '%s\\n' CHECKSUMS CHECKSUMS.sig ;; download) mkdir -p assets && cp "$SUMS" assets/CHECKSUMS ;; esac\n`);
     writeFileSync(join(dir, "bin", "docker"), said("docker"));
-    for (const name of ["gh", "docker"]) chmodSync(join(dir, "bin", name), 0o755);
+    // A Homebrew with no OpenSSL: the Mac's real one takes seconds to answer, and every test here would wait on it.
+    writeFileSync(join(dir, "bin", "brew"), NO_OPENSSL);
+    for (const name of ["gh", "docker", "brew"]) chmodSync(join(dir, "bin", name), 0o755);
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -100,7 +105,7 @@ describe("tarball-test.sh", () => {
       encoding: "utf8",
       env: { PATH: `${join(dir, "bin")}:${process.env.PATH ?? "/usr/bin:/bin"}`, CALLS: calls, SUMS: sums, TAG: "v0.8.52", GITHUB_REPOSITORY: "nouverse/nouride", GH_RETRY_WAITS: "" },
     });
-    return { status: done.status, out: done.stdout, calls: readFileSync(calls, "utf8").trim().split("\n") };
+    return { status: done.status, out: done.stdout, file: calls, calls: readFileSync(calls, "utf8").trim().split("\n") };
   };
 
   test("takes the target's tarball from the draft, holds it to the signed checksums, then starts it as the free build", () => {
@@ -118,6 +123,22 @@ describe("tarball-test.sh", () => {
     expect(musl.calls.at(-1)).toContain("alpine:3.20");
     expect(musl.calls.at(-1)).toContain("smoke.sh 'assets/nouride-linux-x64-musl.tar.gz' '0.8.52' basic");
     expect(run(["darwin-arm64"], ["nouride-darwin-arm64.tar.gz"]).calls.at(-1)).toBe("smoke assets/nouride-darwin-arm64.tar.gz 0.8.52 basic");
+  });
+
+  test("on a Mac it checks the signature with the OpenSSL 3 Homebrew says it has, wherever its prefix is", () => {
+    // Intel's Homebrew lives under /usr/local, Apple Silicon's under /opt/homebrew: a stand-in answers with neither.
+    const ssl = join(dir, "brew-prefix", "openssl@3");
+    mkdirSync(join(ssl, "bin"), { recursive: true });
+    writeFileSync(join(ssl, "bin", "openssl"), "#!/bin/sh\n");
+    writeFileSync(join(dir, "bin", "brew"), `#!/bin/sh\n[ "$1 $2" = "--prefix openssl@3" ] && echo "${ssl}"\n`);
+    for (const name of ["brew", join("..", "brew-prefix", "openssl@3", "bin", "openssl")]) chmodSync(join(dir, "bin", name), 0o755);
+    try {
+      const done = run(["darwin-x64"], ["nouride-darwin-x64.tar.gz"]);
+      expect(done.status).toBe(0);
+      expect(readFileSync(`${done.file}.openssl`, "utf8").trim()).toBe(join(ssl, "bin", "openssl"));
+    } finally {
+      writeFileSync(join(dir, "bin", "brew"), NO_OPENSSL);
+    }
   });
 
   test("a target the release does not build is said and passed: nothing is downloaded or started for it", () => {

@@ -10,8 +10,12 @@ set -eu
 target=${1:?usage: tarball-test.sh <target> [alpine]}
 alpine=${2:-}
 
-# macOS ships LibreSSL, which cannot check an Ed25519 signature over raw bytes; the runner has OpenSSL 3.
-if [ -d /opt/homebrew/opt/openssl@3/bin ]; then PATH="/opt/homebrew/opt/openssl@3/bin:$PATH"; export PATH; fi
+# macOS ships LibreSSL, which cannot check an Ed25519 signature over raw bytes; the runner has Homebrew's OpenSSL 3,
+# under /opt/homebrew on Apple Silicon and /usr/local on Intel, so Homebrew is asked where: the Intel runner's job
+# stopped on "OpenSSL 3 is needed" when only the first was looked in.
+if command -v brew >/dev/null 2>&1 && ssl=$(brew --prefix openssl@3 2>/dev/null) && [ -d "$ssl/bin" ]; then
+  PATH="$ssl/bin:$PATH"; export PATH
+fi
 
 file="nouride-${target}.tar.gz"
 # `CHECKSUMS` from 0.8.0; a rehearsal of an older release carries its `SHA256SUMS`.
