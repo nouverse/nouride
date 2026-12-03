@@ -80,7 +80,7 @@ test("boot wakes the agent for those jobs, within the interrupted jobs' bounds",
   reportInterruptedJobs({
     jobs: { reportInterrupted: () => 0, get: () => record, tail: async () => "exit 2" } as unknown as JobStore,
     orphanedJobs: [],
-    pipeline: { wakeForJob: (completion) => void woken.push(completion as { job: JobRecord; tail: string }) },
+    pipeline: { wakeForJob: (completion) => void woken.push(completion as { job: JobRecord; tail: string }), startAgain: () => false },
     wakes: {
       unwoken: (since, limit) => {
         asked.push({ since, limit });
@@ -105,7 +105,7 @@ test("a job the deadline stopped keeps that reason — the row says only `killed
   reportInterruptedJobs({
     jobs: { reportInterrupted: () => 0, get: (id: string) => records[id], tail: async () => "" } as unknown as JobStore,
     orphanedJobs: [],
-    pipeline: { wakeForJob: (completion) => void woken.push(completion) },
+    pipeline: { wakeForJob: (completion) => void woken.push(completion), startAgain: () => false },
     wakes: { unwoken: () => ["timed", "chosen"] },
     audit: { ofActions: <A extends string>() => [{ id: "audit_1", action: "job_deadline" as A, details: { job: "timed", command: "make", max_ms: 7_200_000 }, timestamp: NOW }] },
     now: NOW,

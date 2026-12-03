@@ -77,13 +77,16 @@ export function wireJobs(params: {
 export function reportInterruptedJobs(params: {
   jobs: JobStore;
   orphanedJobs: JobRecord[];
-  pipeline: Pick<Pipeline, "wakeForJob">;
+  pipeline: Pick<Pipeline, "wakeForJob" | "startAgain">;
   wakes?: Pick<JobWakePort, "unwoken">;
   /** Where a stop the deadline made is still written down, when its wake-up was lost — the row says only `killed`. */
   audit?: Pick<AuditPort, "ofActions">;
   now?: number;
 }): void {
-  params.jobs.reportInterrupted(params.orphanedJobs, (completion) => params.pipeline.wakeForJob(completion));
+  // An ask or a helper is started again, once, where it can be (`pipeline/start-again.ts`); the rest are told as before.
+  params.jobs.reportInterrupted(params.orphanedJobs, (completion) => {
+    if (!params.pipeline.startAgain(completion)) params.pipeline.wakeForJob(completion);
+  });
   reportUnwokenJobs(params);
 }
 

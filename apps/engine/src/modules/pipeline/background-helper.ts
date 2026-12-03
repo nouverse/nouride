@@ -39,6 +39,7 @@ import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, wat
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, type DelegatedEnd } from "./delegated-turn.ts";
 import { RoomWait } from "@/commons/room-wait.ts";
+import { startedAgainNote } from "@/modules/jobs/again-text.ts";
 
 const log = createLogger("pipeline.background-helper");
 
@@ -70,6 +71,7 @@ export function startBackgroundHelper(ctx: TurnContext, request: SubagentRequest
     chatId: request.ctx.chatId,
     cwd: ctx.workspaceFor(parent.config.id).shared,
     brief: request.brief,
+    ...(request.again ? { again: request.again.job } : {}),
     ...(request.ctx.turnId ? { turnId: request.ctx.turnId } : {}),
     senderId: request.ctx.senderId,
     limit,
@@ -162,7 +164,7 @@ async function runBackgroundHelper(ctx: TurnContext, parent: LoadedAgent, reques
   };
   try {
     const result = await executor.run({
-      ...helperTurn(ctx, blank, request, sessionId, { notes: namedFiles(ctx, request), mode: { background: true } }),
+      ...helperTurn(ctx, blank, request, sessionId, { notes: [...(request.again ? [startedAgainNote(request.again)] : []), ...namedFiles(ctx, request)], mode: { background: true } }),
       signal: controller.signal,
       deadlineAt,
       // The turn that started it, for its calls' audit rows and its usage. Not its call ids: its steps are not

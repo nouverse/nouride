@@ -39,7 +39,7 @@ export function startAsk(ctx: TurnContext, request: PeerTurnRequest, background:
       // The asking agent's row, with the asked agent's turn in it, working in the asked agent's own workspace.
       detach: () =>
         moveToBackground(ctx, request.ctx, asker, turn, (jobs, adopted) =>
-          jobs.startAsk({ ...adopted, cwd: ctx.workspaceFor(request.to).shared, ask: { agent: request.to, task: request.task } }),
+          jobs.startAsk({ ...adopted, cwd: ctx.workspaceFor(request.to).shared, ask: { agent: request.to, task: request.task, ...(request.again ? { again: request.again.job } : {}) } }),
         ),
     },
   };

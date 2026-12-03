@@ -51,6 +51,7 @@ import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, wat
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
+import { startedAgainNote } from "@/modules/jobs/again-text.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -353,7 +354,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         userMessage: {
           role: "user",
           // In a room it is a member of, its answer is also said there (`peer-shown.ts`), and it is told so.
-          content: [earlierFor(ctx, request), briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
+          content: [earlierFor(ctx, request), request.again ? startedAgainNote(request.again) : null, briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
             .filter((part): part is string => Boolean(part))
             .join("\n\n"),
           timestamp: Date.now(),

@@ -10,7 +10,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { readTextFileIfExists } from "@nouride/runtime";
 import type { ApprovalRequest, Tool } from "@nouride/shared";
@@ -22,6 +22,7 @@ import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools
 import { saveAgentMaxBackground } from "@/modules/config/settings/jobs.ts";
 import type { SettingsDeps } from "@/modules/config/settings/types.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
+import { CHECK_BEFORE_AGAIN } from "@/modules/jobs/again-text.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
 import { eventually } from "../wait.ts";
@@ -660,7 +661,43 @@ describe("stopping it", () => {
 });
 
 describe("a restart", () => {
-  test("closes it as interrupted, and wakes the parent with what it had done and that it can be started again", async () => {
+  test("in the middle starts it again once, with its brief, handed its log and told to check what is done first", async () => {
+    const first = await daemon({
+      answer: async (who, body) => {
+        if (who.kind === "helper") {
+          if (!body.messages.some((message) => message.role === "tool")) return { toolCalls: [{ id: "h1", name: "probe", args: { what: "/srv/docs/guide" } }] };
+          return await new Promise<Said>(() => {});
+        }
+        if (!body.stream) return { text: "on it" };
+        return { toolCalls: [{ id: "d1", name: "delegate", args: { tasks: [brief("Find every broken link on the docs site")], background: true } }] };
+      },
+    });
+    say(first.gateway, "check the links", "m1");
+    await eventually(() => first.ran.length === 1, 4_000, "the helper's first step");
+    const [job] = first.jobs.backgroundTurns("nouva");
+    await first.jobs.killAll();
+
+    const next = await daemon({
+      after: first.bench,
+      answer: async (who, body) => {
+        if (who.kind === "helper") return { text: "Two broken links, both in the guide; the first pass had read the guide already." };
+        return { text: lastUser(body).includes("[System event") ? "Helper selesai: dua link rusak." : "?" };
+      },
+    });
+    reportInterruptedJobs({ jobs: next.jobs, orphanedJobs: next.jobs.interruptOrphaned(), pipeline: next.bench.pipeline });
+
+    await eventually(() => replies(next.gateway).includes("Helper selesai: dua link rusak."), 4_000, "the second try's report wakes the parent");
+    const told = lastUser(next.asked.find((request) => request.who.kind === "helper")!.body);
+    expect(told).toContain("GOAL\nFind every broken link on the docs site");
+    expect(told).toContain(`(${job!.id}). It is started again now, once: cut off again, it is not started a third time.]`);
+    expect(told).toContain(CHECK_BEFORE_AGAIN);
+    expect(told).toContain('→ probe {"what":"/srv/docs/guide"}');
+    const again = next.jobs.listSnapshots({ limit: 10 }).find((row) => row.id !== job!.id)!;
+    expect(again).toMatchObject({ kind: "helper", agentId: "nouva", again: job!.id, status: "succeeded", brief: { goal: "Find every broken link on the docs site" } });
+    expect(next.notices).toEqual([]);
+  });
+
+  test("cut off longer ago than a quarter of an hour, closes it as interrupted, and wakes the parent with what it had done and that it can be started again", async () => {
     const first = await daemon({
       answer: async (who, body) => {
         if (who.kind === "helper") {
@@ -678,6 +715,11 @@ describe("a restart", () => {
     // The daemon goes: the store closes and stops its helpers, and writes nothing.
     await first.jobs.killAll();
     expect(first.jobs.get(job!.id)?.status).toBe("running");
+    // Started half an hour ago, and its log's last line, where its work stopped, twenty minutes ago: a daemon down that
+    // long is not one to go on after.
+    first.bench.db.prepare("UPDATE jobs SET started_at = ? WHERE id = ?").run(Date.now() - 30 * 60_000, job!.id);
+    const past = new Date(Date.now() - 20 * 60_000);
+    utimesSync(job!.logPath, past, past);
 
     // The next process, over the same install, as boot brings it up.
     const next = await daemon({

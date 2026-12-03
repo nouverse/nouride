@@ -78,6 +78,8 @@ import { chatQueue } from "./chat-queue.ts";
 import { commandMenu, slashCommands } from "./slash-commands.ts";
 import type { RoomMentionChoice } from "./room-mention.store.ts";
 import { WakeUps } from "./wake-ups.ts";
+import { startAgain } from "./start-again.ts";
+import type { JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { TurnControl } from "./turn-control.ts";
 import { ChatDirectory } from "./chat-directory.ts";
 import { ToolPorts } from "./tool-ports.ts";
@@ -430,6 +432,8 @@ export class Pipeline {
 
   // The daemon's own messages into a chat's queue — `wake-ups.ts`.
   wakeForJob(...args: Parameters<WakeUps["wakeForJob"]>) { return this.wakes.wakeForJob(...args); }
+  /** An ask or a helper a restart cut off, started again once at boot — or false, and its agent is told (`start-again.ts`). */
+  startAgain(completion: JobCompletion): boolean { return startAgain(this.turnContext, completion); }
   wakeForQuietJob(...args: Parameters<WakeUps["wakeForQuietJob"]>) { return this.wakes.wakeForQuietJob(...args); }
   queueTurn(...args: Parameters<WakeUps["queueTurn"]>) { return this.wakes.queueTurn(...args); }
   wakeForOwnWords(...args: Parameters<WakeUps["wakeForOwnWords"]>) { return this.wakes.wakeForOwnWords(...args); }

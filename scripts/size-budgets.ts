@@ -55,8 +55,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
-    lines: 527,
-    why: "the background job table: a command's, a helper's and an ask's rows, every write to `jobs.status` in one class, its log sweep, which are services, who started a command, who is told what one left",
+    lines: 530,
+    why: "the background job table: a command's, a helper's and an ask's rows and the job each starts again, every write to `jobs.status` in one class, its log sweep, which are services, who started a command",
   },
   "apps/engine/src/boot/missions.ts": {
     lines: 414,

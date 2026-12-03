@@ -54,6 +54,7 @@ import { BRIEF_SCOPE } from "./delegate-brief.ts";
 import { FOREGROUND_WAIT_MS, limitReached, stayed, within, withWaiting, type MovableRun, type Moved, type MoveRefusal } from "./wait-then-move.ts";
 import { tierArg, tierParameter } from "./tier-arg.ts";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
+import type { StartedAgain } from "@/modules/jobs/again-text.ts";
 
 const log = createLogger("tools.ask_agent");
 
@@ -71,6 +72,8 @@ export interface PeerTurnRequest {
   ctx: ToolContext;
   /** Which of the asked agent's models it answers on (0.8.0). Absent: `default`, its own. */
   tier?: ModelTier;
+  /** An ask a restart cut off, started again at boot: what it is told of the first try. */
+  again?: StartedAgain;
 }
 
 /**

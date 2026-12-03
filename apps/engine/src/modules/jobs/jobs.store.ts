@@ -35,7 +35,7 @@ import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import { strayLogs } from "./stray-logs.ts";
 import { JobDeadlines } from "./deadline.ts";
-import { HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
+import { againOf, HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
 import { spawnJob } from "./job-spawn.ts";
 
 const log = createLogger("jobs");
@@ -58,6 +58,8 @@ export interface AskedWork {
   /** The agent asked — the one doing the work. The row's own agent is the one that asked, and is woken with the answer. */
   agent: string;
   task: string;
+  /** The job this one starts again, once, after a restart cut that one off (`again-text.ts`). */
+  again?: string;
 }
 
 export interface JobRecord {
@@ -80,6 +82,11 @@ export interface JobRecord {
   brief: HelperBrief | null;
   /** An ask's agent and task. Null for a command and a helper. */
   ask: AskedWork | null;
+  /**
+   * The job this one starts again after a restart cut it off, kept with what it was given. A job with one is not started
+   * a third time: cut off again, its agent is told, as before (`again-text.ts`). Absent on every other job.
+   */
+  again?: string;
   /** What a helper or an asked agent handed back when it ended — or stopped for a restart. Null for a command, and while it runs. */
   report: SubAgentHandoff | null;
   /**
@@ -851,6 +858,7 @@ function toRecord(row: Row): JobRecord {
     // One column, read by the row's kind: a helper's brief, or an ask's agent and task (`AskedWork`).
     brief: row.kind === "helper" ? parsed<HelperBrief>(row.brief) : null,
     ask: row.kind === "ask" ? parsed<AskedWork>(row.brief) : null,
+    ...againOf(row.kind, row.brief),
     report: parsed<SubAgentHandoff>(row.report),
     turnId: row.turn_id,
     senderId: row.sender_id,

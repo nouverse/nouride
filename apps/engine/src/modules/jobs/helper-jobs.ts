@@ -62,6 +62,8 @@ export interface StartHelper {
   limit: number;
   /** The helper's turn. Resolves when it ends; throwing is a helper that failed. */
   run: (job: RunningHelper) => Promise<HelperOutcome>;
+  /** The job this one starts again after a restart cut it off (`again-text.ts`), kept with its brief. */
+  again?: string;
   /**
    * When it began, for one adopted already running: a helper in the foreground that outlasted `delegate`'s wait. Its job
    * is counted from then, as an ask's is, so `job_max_ms` bounds the whole of it.
@@ -73,7 +75,7 @@ export interface StartHelper {
  * An ask that outlasted its wait, taken into the background (0.7.19): the asking agent's row, with the other agent's turn
  * in it. `run` adopts that turn — it is already running — and `startedAt` is when it was asked.
  */
-export interface StartAsk extends Omit<StartHelper, "brief" | "startedAt"> {
+export interface StartAsk extends Omit<StartHelper, "brief" | "startedAt" | "again"> {
   ask: AskedWork;
   startedAt: number;
 }
@@ -95,8 +97,8 @@ export interface HelperRow {
   logPath: string;
   startedAt: number;
   kind: "helper" | "ask";
-  /** What it was given — a helper's brief, an ask's agent and task — as the `brief` column keeps it. */
-  given: HelperBrief | AskedWork;
+  /** What it was given — a helper's brief, an ask's agent and task — as the `brief` column keeps it, with the job it starts again. */
+  given: (HelperBrief & { again?: string }) | AskedWork;
   turnId?: string;
   senderId: string;
 }
@@ -173,7 +175,7 @@ export class HelperJobs {
     if (twin) return { refused: "duplicate", running: twin };
     return this.begin(params, running, params.agentId, {
       kind: "helper",
-      given: params.brief,
+      given: params.again ? { ...params.brief, again: params.again } : params.brief,
       command: `helper: ${goalLine(params.brief, 200)}`,
       says: goalLine(params.brief, 300),
     });
@@ -375,4 +377,15 @@ function failed(agentId: string, startedAt: number, now: number, err: unknown): 
     metrics: { toolCalls: 0, steps: 0, ms: Math.max(0, now - startedAt) },
     reason: err instanceof Error ? err.message : String(err),
   };
+}
+
+/** The job a helper's or an ask's row starts again, from what it was given (its `brief` column): the key both kinds keep there. */
+export function againOf(kind: string, given: string | null): { again?: string } {
+  if ((kind !== "helper" && kind !== "ask") || !given) return {};
+  try {
+    const again = (JSON.parse(given) as { again?: unknown } | null)?.again;
+    return typeof again === "string" ? { again } : {};
+  } catch {
+    return {};
+  }
 }
