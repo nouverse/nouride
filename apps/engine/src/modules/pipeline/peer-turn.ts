@@ -40,7 +40,7 @@ import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
-import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier, type Tool } from "@nouride/shared";
+import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier } from "@nouride/shared";
 import { brainFor } from "./brain.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
@@ -52,6 +52,8 @@ import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
 import { startedAgainNote } from "@/modules/jobs/again-text.ts";
+import { tellAskerTool } from "./ask-update.ts";
+import { peerToolset } from "./peer-toolset.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -83,14 +85,6 @@ const log = createLogger("pipeline.peer-turn");
  */
 export function announceDelegation(chatType: ChatType, agentsInRoom: number): boolean {
   return chatType !== "dm" && agentsInRoom > 1;
-}
-
-/**
- * A tool as an asked agent calls it: told who asked (`ToolContext.askedBy`), so `exec` keeps its commands in the
- * foreground and says where a job it was asked to start reports — to the agent that asked, never to this one.
- */
-function askedBy(tool: Tool | undefined, asker: string): Tool | undefined {
-  return tool ? { ...tool, execute: (args, ctx) => tool.execute(args, { ...ctx, askedBy: asker }) } : undefined;
 }
 
 /** Run one peer turn to completion, as the peer, while the asking turn waits for it. */
@@ -203,18 +197,8 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   // No helpers in the background (0.7.15): a peer answers the agent that asked, and a helper's report would wake the
   // peer into the caller's conversation as itself. Its `delegate` waits for its helpers, inside this answer.
   const toolset = resolveToolset(peer, ctx.tools, ctx.deps.config.security, { ...ctx.toolsetDeps(), backgroundHelpers: () => 0 });
-  // One level, the same rule `delegate` follows and for the same reason: an agent that can ask an
-  // agent that can ask back is a chain of paid provider calls with no ceiling, started by a model.
-  // A peer that needs somebody else says so in its answer, and the caller decides. It holds for a peer
-  // working in the background too (0.7.19): it has no `ask_agent` at all, so it can neither wait on
-  // another agent nor move one behind itself — no ping-pong of agents asking each other in the background.
-  // Nor `notes`: the conversation's notes are the asker's, and it is handed a copy of the task (`workNotesCopy`).
-  const notForPeers = (name: string) => name === "ask_agent" || name === "notes";
-  const withoutAskAgent: typeof toolset = {
-    ...toolset,
-    definitions: toolset.definitions.filter((d) => !notForPeers(d.name)),
-    get: (name) => (notForPeers(name) ? undefined : askedBy(toolset.get(name), request.from)),
-  };
+  // Without `ask_agent` and `notes`, and with `tell_asker` lent to this turn alone (`peerToolset`).
+  const withoutAskAgent = peerToolset(toolset, request.from, tellAskerTool(ctx, request, { sessionId, moved: () => job !== undefined }));
 
   // Its own stop, which follows the asking turn's — `/stop`, its clock, a shutdown stop what it started — until it moves
   // to the background; then its job's (`detach`).

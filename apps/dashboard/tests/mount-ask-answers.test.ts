@@ -90,6 +90,26 @@ describe("an asked agent's answer, in the chat", () => {
     expect(seen.order).toEqual(["Nox is looking", "nox answered from the background", "Answer from Nox", "Nox is back: lint."]);
   });
 
+  test("a later word it sent is drawn as its update, on the turn it woke, under the daemon's note", async () => {
+    const woke = asking([said("nox", { text: "Correction: the Fokus list does not exist.", update: true })], {
+      id: "turn_9",
+      system: true,
+      prompt: "[System event] an update from nox",
+      cause: { via: "ask update", asked: "nox", update: "update_1" },
+      reply: "Nox meralat: list Fokus tidak ada.",
+    });
+    conversation([woke]);
+    const seen = { closed: "", text: "" };
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => lines(host).length === 1, 3_000, "the update's line");
+      seen.closed = lines(host)[0]!.textContent ?? "";
+      seen.text = host.textContent ?? "";
+    });
+    expect(seen.closed).toBe("Update from Nox");
+    expect(seen.text).toContain("an update from nox");
+    expect(seen.text.indexOf("an update from nox")).toBeLessThan(seen.text.indexOf("Update from Nox"));
+  });
+
   test("one that could not answer says so, and opened, why", async () => {
     conversation([asking([said("nox", { status: "failed", text: "", error: "the model is out of quota" })])]);
     const seen = { closed: "", opened: "" };
@@ -131,4 +151,7 @@ test("the words around the name, by how its turn ended", () => {
   expect(answerHeading("failed")).toEqual({ before: "", after: " could not answer" });
   expect(answerHeading("cancelled")).toEqual({ before: "", after: " was stopped before it answered" });
   expect(answerHeading("interrupted")).toEqual({ before: "", after: " was cut off by a restart" });
+  // A later word is an update, however the turn that sent it ended.
+  expect(answerHeading("done", true)).toEqual({ before: "Update from ", after: "" });
+  expect(answerHeading("failed", true)).toEqual({ before: "Update from ", after: "" });
 });

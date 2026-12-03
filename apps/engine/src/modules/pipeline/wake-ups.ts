@@ -8,13 +8,16 @@
  * dedup all apply without a second code path.
  */
 
-import { createLogger, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import { maskSecrets } from "@nouride/secrets";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
 import { JobWakes, type JobWakesDeps } from "./job-wakes.ts";
 import { cliStoppedEnvelope, ownWordsEnvelope } from "./own-words-wake.ts";
 import { approvalResumeEnvelope } from "./approval-resume.ts";
 import { restartResumeEnvelope, type Cut, type ResumeWhy } from "./restart-resume.ts";
+import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
+import { SYSTEM_SENDER } from "./deps.ts";
 
 const log = createLogger("pipeline");
 
@@ -66,6 +69,36 @@ export class WakeUps {
     if (!gateway) return;
     const push = () => void this.o.queue.push(made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm"));
     const wake = this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push);
+    this.pending.add(wake);
+    void wake.then(() => this.pending.delete(wake));
+  }
+
+  /**
+   * An asked agent's later word (`tell_asker`): into the chat it was asked from, for the agent that asked, once that agent
+   * is free there — the road a job's end takes. Masked of both agents' credentials, as an answer is; counted as a wake-up
+   * of the chain with no person in it.
+   */
+  wakeForAskUpdate(update: AskUpdate): void {
+    const gateway = this.o.deps.gateways.get(update.gatewayId);
+    if (!gateway) return;
+    const env = { ...this.o.deps.childEnv?.(update.to), ...this.o.deps.childEnv?.(update.from), ...this.o.deps.ownSecrets?.() };
+    const push = () => {
+      this.o.admission.noteJobWake(update.gatewayId, update.chatId);
+      this.o.queue.push({
+        id: newId("msg"),
+        timestamp: Date.now(),
+        gateway: gateway.platform,
+        gatewayId: update.gatewayId,
+        chatId: update.chatId,
+        chatType: this.o.chatTypes.of(update.gatewayId, update.chatId) ?? "dm",
+        senderId: SYSTEM_SENDER,
+        senderName: "Nouride",
+        mentions: [update.to],
+        text: maskSecrets(askUpdateMessage(update), env),
+        raw: { via: ASK_UPDATE, asked: update.from, update: update.update },
+      });
+    };
+    const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
   }

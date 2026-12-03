@@ -84,7 +84,9 @@ export function splitRoomForDisplay(recorded: ChatTurn[], atWork: LiveTurn[], he
  * The words around an asked agent's name on its answer's line (`AskAnswers`): what it handed back, or why there is less
  * than an answer. Around the name, which is drawn in the agent's colour.
  */
-export function answerHeading(status: AskAnswer["status"]): { before: string; after: string } {
+export function answerHeading(status: AskAnswer["status"], update = false): { before: string; after: string } {
+  // A later word, sent before the answer (`tell_asker`): what it is, whatever the turn that sent it went on to do.
+  if (update) return { before: "Update from ", after: "" };
   switch (status) {
     case "done":
       return { before: "Answer from ", after: "" };
@@ -134,6 +136,7 @@ export function systemHeading(cause: TurnCause | undefined): string {
     }
   }
   if (cause?.via === "job quiet") return "a background job is still running";
+  if (cause?.via === "ask update") return cause.asked ? `an update from ${cause.asked}` : "an update from an agent it asked";
   if (cause?.via === "cli own words") return "its coding CLI went on by itself";
   if (cause?.via === "cli stopped") return "a restart stopped a command its coding CLI had left running";
   if (cause?.via === "schedule") return "a scheduled job ran";

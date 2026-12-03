@@ -140,6 +140,11 @@ export interface TurnCause {
    * a person's turn that took the ones in while the rest were at work (`via` "answers in" when nothing else caused it).
    */
   jobs?: string[];
+  /**
+   * A later word an asked agent sent with `tell_asker`: on the turn it woke (`via` "ask update"), and on the asked agent's
+   * record of it (`via` "ask_agent"), the same name on both, which is how the chat draws one on the other.
+   */
+  update?: string;
 }
 
 /**
@@ -225,6 +230,8 @@ export interface AskAnswer {
   /** Why it is short of an answer, when it is. */
   error?: string;
   endedAt: number;
+  /** A word it sent before its answer (`tell_asker`), not the answer itself. */
+  update?: true;
 }
 
 /** The running (or most recent) turn, plus the cursor to ask from next time. */

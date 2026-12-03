@@ -10,7 +10,8 @@
  * one from the background, on the turn its job's end woke (`job`). Not one the room already read as that agent's own
  * message (`SHOWN_ANSWER`): drawn twice, it read as said twice. Several asked in one call whose answers came together are
  * drawn on the one turn that passed them on (`cause.jobs`): the wake-up with all of them, or a person's turn that took the
- * ones in while the rest were at work.
+ * ones in while the rest were at work. A later word an asked agent sent (`tell_asker`) is drawn on the turn it woke, by
+ * the name both carry (`cause.update`).
  */
 
 import type { SqliteDb } from "@nouride/runtime";
@@ -58,13 +59,14 @@ export function askAnswers(db: SqliteDb, turns: readonly Asking[]): Map<string, 
   const mine = turns.filter((turn) => turn.gatewayId === chat.gatewayId && turn.chatId === chat.chatId);
   // From its oldest turn on. A turn an answer from the background woke reads the chat from its start: that answer's
   // record began when its ask moved there, and a job has no clock unless the install set one (`job_max_ms`).
-  const since = Math.min(...mine.map((turn) => ((turn.cause?.job && turn.cause.asked) || turn.cause?.jobs?.length ? 0 : turn.startedAt)));
+  const since = Math.min(...mine.map((turn) => ((turn.cause?.job && turn.cause.asked) || turn.cause?.jobs?.length || turn.cause?.update ? 0 : turn.startedAt)));
   const own = new Set(mine.map((turn) => turn.id));
   // The turn a job's end woke, by that job: where an answer from the background reached the agent that asked.
   const woke = new Map<string, string>();
   for (const turn of mine) {
     if (turn.cause?.job && turn.cause.asked) woke.set(turn.cause.job, turn.id);
     for (const job of turn.cause?.jobs ?? []) woke.set(job, turn.id);
+    if (turn.cause?.update) woke.set(turn.cause.update, turn.id);
   }
 
   const rows = db
@@ -83,7 +85,7 @@ export function askAnswers(db: SqliteDb, turns: readonly Asking[]): Map<string, 
     const cause = causeOf(row.cause);
     if (cause?.via !== "ask_agent" || row.ended_at === null) continue;
     if (cause.parent && shown.has(`${cause.parent}\n${row.agent_id}`)) continue;
-    const at = cause.job ? woke.get(cause.job) : cause.parent && own.has(cause.parent) ? cause.parent : undefined;
+    const at = cause.update ? woke.get(cause.update) : cause.job ? woke.get(cause.job) : cause.parent && own.has(cause.parent) ? cause.parent : undefined;
     if (!at) continue;
     const answer: AskAnswer = {
       turnId: row.id,
@@ -93,6 +95,7 @@ export function askAnswers(db: SqliteDb, turns: readonly Asking[]): Map<string, 
       status: row.status as AskAnswer["status"],
       ...(row.error ? { error: row.error } : {}),
       endedAt: row.ended_at,
+      ...(cause.update ? { update: true as const } : {}),
     };
     out.set(at, [...(out.get(at) ?? []), answer]);
   }

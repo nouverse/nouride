@@ -603,7 +603,7 @@
   "apps/engine/src/modules/pipeline/messages.ts": { "version": 4 },
   "apps/engine/src/modules/pipeline/mission-questions.ts": { "date": 1 },
   "apps/engine/src/modules/pipeline/own-words-wake.ts": { "version": 1 },
-  "apps/engine/src/modules/pipeline/peer-turn.ts": { "version": 7 },
+  "apps/engine/src/modules/pipeline/peer-turn.ts": { "version": 6 },
   "apps/engine/src/modules/pipeline/preamble.ts": { "version": 1 },
   "apps/engine/src/modules/pipeline/render-prompt.ts": { "version": 1 },
   "apps/engine/src/modules/pipeline/room-memory.ts": { "version": 1 },

@@ -53,6 +53,7 @@ import { WaysOn } from "./way-on.ts";
 import { OpenChoices } from "./choices.ts";
 import { FallbackOutages } from "./fallback-alert.ts";
 import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
+import type { AskUpdate } from "./ask-update.ts";
 
 export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
 
@@ -101,6 +102,8 @@ export class TurnContext extends ActiveTurns {
   settleMessage?: (envelope: MessageEnvelope) => void;
   /** Tell the agent a job of its reports to, in that job's chat, how long it has run — set by the pipeline (`JobWakes.quiet`). */
   nudgeLead?: (jobId: string, text: string) => void;
+  /** An asked agent's later word, into the asking agent's chat — set by the pipeline (`WakeUps.wakeForAskUpdate`). */
+  askUpdate?: (update: AskUpdate) => void;
   /** A person's turn takes the answers held for the rest of their call — set by the pipeline (`JobWakes.takeAnswers`). */
   takeAnswers?: (at: { agentId: string; gatewayId: string; chatId: string }) => { note: string; jobs: string[] } | null;
   /** What each conversation's provider counted per estimated token, for its next turn to start from — `context-scale.ts`. */

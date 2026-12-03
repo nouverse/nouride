@@ -45,7 +45,7 @@ export interface JobWakesDeps {
 /** Why the daemon pushed this envelope, when it did — what its turn is headed with (`TurnCause`). */
 export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
   if (envelope.senderId !== SYSTEM_SENDER) return undefined;
-  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown } | null | undefined;
+  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown; update?: unknown } | null | undefined;
   if (typeof raw?.via !== "string") return undefined;
   const outcome = OUTCOMES.find((known) => known === raw.outcome);
   return {
@@ -55,6 +55,7 @@ export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
     ...(raw.helper === true ? { helper: true } : {}),
     ...(typeof raw.asked === "string" ? { asked: raw.asked } : {}),
     ...(jobsOf(raw.jobs).length > 0 ? { jobs: jobsOf(raw.jobs) } : {}),
+    ...(typeof raw.update === "string" ? { update: raw.update } : {}),
   };
 }
 

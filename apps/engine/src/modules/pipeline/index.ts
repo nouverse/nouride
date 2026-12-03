@@ -188,6 +188,7 @@ export class Pipeline {
       ...(deps.answersWaitMs === undefined ? {} : { togetherWaitMs: deps.answersWaitMs }),
     });
     this.turnContext.takeAnswers = (at) => this.wakes.takeAnswers(at);
+    this.turnContext.askUpdate = (update) => this.wakes.wakeForAskUpdate(update);
     this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
     this.turnContext.requeue = (envelope) => void this.queue.push(envelope);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
