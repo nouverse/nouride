@@ -1,13 +1,14 @@
 /**
  * An agent's tools, on a tab of their own: under Settings, among the budgets and the name, a person looking for what
  * an agent can do did not find them. What each test holds: the tab in the agent's bar, beside Access; the switches on
- * it and not on Settings; an agent on every tool (`*`, which the daemon hands as the whole list) with every box ticked,
- * and a line saying a later update's tools come on too, which a list of today's every tool does not get.
+ * it and not on Settings; an agent on every tool (`*`, which the daemon hands as the whole list) with every box ticked;
+ * the Every tool box, which is the star: ticked, the boxes are locked on and `*` is saved; unticked, they are picked
+ * one by one and saved as a list, every one of today's included.
  */
 
 import { describe, expect, test } from "bun:test";
 import { act } from "react";
-import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, enabled, press, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -44,26 +45,55 @@ describe("an agent's Tools tab", () => {
     expect(seen.unticked).toEqual([]);
   });
 
-  test("on `*`, a line says a later update's tools come on too, and it goes once a box is unticked", async () => {
-    const every = PRESETS.groups.flatMap((group) => group.tools);
-    const status = (star: boolean) => ({ ...STATUS, agents: STATUS.agents.map((agent) => (agent.id === "nouva" ? { ...agent, tools: every, everyTool: star } : agent)) });
-    answer({ "/status": { status: 200, body: status(true) } });
-    const seen = { before: false, after: true };
-    await renderPage("/agents/nouva/tools", async (host) => {
-      await eventually(() => host.querySelectorAll("fieldset label").length === every.length, 3_000, "a box for each tool");
-      seen.before = host.querySelector("[data-every-tool]")?.textContent?.includes("a later update adds") === true;
-      await act(async () => host.querySelector<HTMLInputElement>("fieldset label input")!.click());
-      seen.after = host.querySelector("[data-every-tool]") !== null;
-    });
-    expect(seen).toEqual({ before: true, after: false });
+  const every = PRESETS.groups.flatMap((group) => group.tools);
+  const status = (star: boolean) => ({ ...STATUS, agents: STATUS.agents.map((agent) => (agent.id === "nouva" ? { ...agent, tools: every, everyTool: star } : agent)) });
+  const EVERY = "[data-every-tool] input";
+  const boxes = (host: HTMLElement) => [...host.querySelectorAll<HTMLInputElement>("fieldset label input")];
 
-    // Every box ticked by name is this release's list: no such line.
+  test("on `*`, Every tool is ticked and the boxes are locked on; unticked, they are picked one by one and saved as a list", async () => {
+    answer({ "/status": { status: 200, body: status(true) } });
+    const record = recordPosts({ "/agents/nouva/tools": { status: 200, body: { ok: true } } });
+    const seen = { every: false, locked: false, saveOff: false, open: false, stillTicked: false };
+    try {
+      await renderPage("/agents/nouva/tools", async (host) => {
+        await eventually(() => boxes(host).length === every.length, 3_000, "a box for each tool");
+        seen.every = host.querySelector<HTMLInputElement>(EVERY)!.checked;
+        seen.locked = boxes(host).every((box) => box.checked && box.disabled);
+        seen.saveOff = [...host.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Save tools")!.disabled;
+        await act(async () => host.querySelector<HTMLInputElement>(EVERY)!.click());
+        seen.open = boxes(host).every((box) => !box.disabled);
+        seen.stillTicked = boxes(host).every((box) => box.checked);
+        await act(async () => boxes(host).find((box) => box.closest("label")?.textContent === "exec")!.click());
+        await enabled(host, "Save tools");
+        await act(async () => press(host, "Save tools"));
+        await eventually(() => record.posts.length > 0, 2_000, "the save");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual({ every: true, locked: true, saveOff: true, open: true, stillTicked: true });
+    expect(record.posts).toEqual([{ path: "/agents/nouva/tools", body: { tools: every.filter((tool) => tool !== "exec") } }]);
+  });
+
+  test("on a list, Every tool is unticked; ticked, it locks the boxes on and saves the star", async () => {
     answer({ "/status": { status: 200, body: status(false) } });
-    let line = true;
-    await renderPage("/agents/nouva/tools", async (host) => {
-      await eventually(() => host.querySelectorAll("fieldset label").length === every.length, 3_000, "a box for each tool");
-      line = host.querySelector("[data-every-tool]") !== null;
-    });
-    expect(line).toBe(false);
+    const record = recordPosts({ "/agents/nouva/tools": { status: 200, body: { ok: true } } });
+    const seen = { every: true, open: false, locked: false };
+    try {
+      await renderPage("/agents/nouva/tools", async (host) => {
+        await eventually(() => boxes(host).length === every.length, 3_000, "a box for each tool");
+        seen.every = host.querySelector<HTMLInputElement>(EVERY)!.checked;
+        seen.open = boxes(host).every((box) => !box.disabled);
+        await act(async () => host.querySelector<HTMLInputElement>(EVERY)!.click());
+        seen.locked = boxes(host).every((box) => box.checked && box.disabled);
+        await enabled(host, "Save tools");
+        await act(async () => press(host, "Save tools"));
+        await eventually(() => record.posts.length > 0, 2_000, "the save");
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual({ every: false, open: true, locked: true });
+    expect(record.posts).toEqual([{ path: "/agents/nouva/tools", body: { tools: ["*"] } }]);
   });
 });

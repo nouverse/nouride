@@ -10,7 +10,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CheckCheck, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToolPicker } from "./ToolPicker";
@@ -22,11 +22,17 @@ export function AgentTools({ agentId, tools, every = false, admin, open = false 
   // Only what a switch can show: `ask_agent` and `attachment_read` follow the daemon, not this list.
   const current = tools.filter((tool) => listed.has(tool));
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  useEffect(() => setPicked(new Set(current)), [presets.data, tools.join(",")]);
-  const dirty = picked.size !== current.length || current.some((tool) => !picked.has(tool));
+  // Every tool is the star (`*`): today's tools and those a later update adds. Ticked, the boxes below are all on and
+  // locked; unticked, they are the agent's list (on the star, every one of today's), picked one by one, saved as a list.
+  const [everyPicked, setEveryPicked] = useState(every);
+  useEffect(() => {
+    setPicked(new Set(current));
+    setEveryPicked(every);
+  }, [presets.data, tools.join(","), every]);
+  const dirty = everyPicked !== every || (!everyPicked && (picked.size !== current.length || current.some((tool) => !picked.has(tool))));
 
   const save = useMutation({
-    mutationFn: () => api.setAgentTools(agentId, [...picked]),
+    mutationFn: () => api.setAgentTools(agentId, everyPicked ? ["*"] : [...picked]),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
   });
 
@@ -46,17 +52,18 @@ export function AgentTools({ agentId, tools, every = false, admin, open = false 
           </span>
         </p>
       ) : null}
-      {/* An agent on `*` looks the same as one with every box of today's list ticked; only one gets tomorrow's too.
-          Gone once a box is unticked: saving then writes the list. */}
-      {every && !open && !dirty ? (
-        <p className="mb-4 flex items-center gap-2 text-sm text-base-content/80" data-every-tool>
-          <CheckCheck size={16} className="shrink-0 text-success" aria-hidden="true" />
-          <span>
-            <span className="font-semibold">Every tool</span>, including the ones a later update adds.
-          </span>
-        </p>
+      {presets.data ? (
+        <>
+          <label className="mb-4 flex cursor-pointer items-start gap-2 text-sm" data-every-tool>
+            <input type="checkbox" className="checkbox checkbox-primary checkbox-sm mt-0.5" checked={everyPicked} disabled={!admin || open || save.isPending} onChange={(event) => setEveryPicked(event.target.checked)} />
+            <span>
+              <span className="font-semibold">Every tool</span>
+              <span className="text-base-content/70">, including the ones a later update adds. Untick it to pick them one by one.</span>
+            </span>
+          </label>
+          <ToolPicker groups={presets.data.groups} selected={everyPicked ? listed : picked} disabled={!admin || open || everyPicked || save.isPending} onChange={setPicked} />
+        </>
       ) : null}
-      {presets.data ? <ToolPicker groups={presets.data.groups} selected={picked} disabled={!admin || open || save.isPending} onChange={setPicked} /> : null}
       <ErrorNote error={save.error} />
       <div className="mt-4 flex items-center gap-3">
         <button type="button" className="btn btn-primary btn-sm rounded-xl" disabled={!admin || open || !dirty || save.isPending} onClick={() => save.mutate()}>

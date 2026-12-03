@@ -3,8 +3,8 @@
  *
  * The setup wizard's first agent is written with it. A list spelled out at setup froze that agent at
  * the release it was made on: a box set up before `skill_search` existed never had it, and nothing said
- * so. The star is read as the whole list, so nothing else that reads `enabled` has to know about it; and
- * saving the tool switches keeps it, so the page never freezes it either.
+ * so. The star is read as the whole list, so nothing else that reads `enabled` has to know about it. The page's Every
+ * tool box saves it; unticked, the boxes ticked are saved as a list, every one of today's included.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -56,18 +56,32 @@ describe("saving the tool switches", () => {
     return { result, file: readFileSync(join(agentsDir, "nouva", "config.toml"), "utf8"), registry };
   }
 
-  test("with every switch on, an agent on the star stays on it", async () => {
-    const { result, file, registry } = await save(BUILTIN_TOOLS.filter((name) => name !== "attachment_read"));
+  test("Every tool ticked sends the star, and the star is written", async () => {
+    writeFileSync(join(agentsDir, "nouva", "config.toml"), '[tools]\nenabled = ["read"]\n');
+    const { result, file, registry } = await save(["*"]);
     expect(result.ok).toBe(true);
     expect(file).toContain('enabled = ["*"]');
     expect(registry.get("nouva")?.config.tools.everyTool).toBe(true);
   });
 
-  test("one switch off, and it is a list without that tool", async () => {
+  test("Every tool unticked with every box still ticked is the list of today's tools, not the star", async () => {
+    const { result, file, registry } = await save(BUILTIN_TOOLS.filter((name) => name !== "attachment_read"));
+    expect(result.ok).toBe(true);
+    expect(file).not.toContain('"*"');
+    expect(registry.get("nouva")?.config.tools.everyTool).toBeUndefined();
+  });
+
+  test("one box off, and it is a list without that tool", async () => {
     const { file, registry } = await save(BUILTIN_TOOLS.filter((name) => name !== "attachment_read" && name !== "exec"));
     expect(file).not.toContain('"*"');
     expect(registry.get("nouva")?.config.tools.enabled).not.toContain("exec");
     expect(registry.get("nouva")?.config.tools.everyTool).toBeUndefined();
+  });
+
+  test("the star with other names beside it is refused, and the file kept", async () => {
+    const { result, file } = await save(["*", "read"]);
+    expect(result.ok).toBe(false);
+    expect(file).toBe('[tools]\nenabled = ["*"]\n');
   });
 });
 
