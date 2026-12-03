@@ -49,6 +49,9 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const saved = useSaved();
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
+  // Not known yet is taken as the orchestrator: the shorter list, never one the daemon would refuse.
+  const orchestrator = status.data ? status.data.orchestrator === agent.id : true;
 
   const change = useMutation({
     mutationFn: async (next: To) => {
@@ -103,7 +106,7 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
         <div ref={setBody} className="-mr-2 min-h-0 flex-1 space-y-4 overflow-y-auto pr-2" data-dialog-body>
         {step === "kind" ? (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Kind icon={<Terminal size={16} aria-hidden="true" />} title="A coding app" words="Claude Code, Codex or Antigravity, on a subscription." now={agent.external !== undefined} onPick={() => setStep("cli")} />
+            <Kind icon={<Terminal size={16} aria-hidden="true" />} title="A coding app" words="Claude Code, Codex and the others, on a subscription." now={agent.external !== undefined} onPick={() => setStep("cli")} />
             <Kind icon={<Cpu size={16} aria-hidden="true" />} title="A model" words="A model provider with an API key, or Nougate." now={agent.external === undefined} onPick={() => setStep("model")} />
           </div>
         ) : null}
@@ -111,6 +114,7 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
         {step === "cli" ? (
           <CliWay
             {...(agent.external ? { current: agent.external.cli } : {})}
+            orchestrator={orchestrator}
             onReady={(cli) => {
               setTo({ kind: "cli", cli });
               setStep("check");

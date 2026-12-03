@@ -7,8 +7,9 @@
  * (Install, run by the server, with how it goes), and an account of it is signed in (the CLI's own sign-in, a link to
  * open and a code to paste). Then Continue, to the agent.
  *
- * Only the CLIs that are tried and that the orchestrator may answer through are offered: the first agent is the
- * orchestrator, and one marked Experimental has not answered on an account yet. The rest are on the Models page.
+ * Only the tried CLIs are offered: one marked Experimental has not answered on an account yet. For the orchestrator,
+ * which the setup's first agent is, only those Nouride can set to ask before a command (`asks`): the daemon refuses
+ * the others there. Another agent is offered every one. The rest are on the Models page.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -33,8 +34,9 @@ export interface ChosenCli {
 /** The account a first agent is put on where the CLI has none yet: the one an agent's pack means when it names none. */
 const FIRST_ACCOUNT = "default";
 
-/** The CLIs the setup offers, of those the server knows. */
-export const offeredClis = (clis: readonly CliAccountsView[]): CliAccountsView[] => clis.filter((cli) => !cli.experimental && cli.canLogin && (cli.installed || cli.installs === true));
+/** The CLIs offered, of those the server knows: for the orchestrator (the setup's first agent), those that ask. */
+export const offeredClis = (clis: readonly CliAccountsView[], orchestrator = true): CliAccountsView[] =>
+  clis.filter((cli) => !cli.experimental && (!orchestrator || cli.asks === true) && cli.canLogin && (cli.installed || cli.installs === true));
 
 /** The account of a CLI the setup signs in or goes on with: one signed in already, else its first, else a new one. */
 export const accountOf = (cli: CliAccountsView): { name: string; signedIn: boolean; there: boolean } => {
@@ -45,10 +47,20 @@ export const accountOf = (cli: CliAccountsView): { name: string; signedIn: boole
 /** The offered CLIs by name, as a sentence says them: "Claude Code, Codex or Antigravity". */
 export const namedClis = (clis: readonly CliAccountsView[]): string => new Intl.ListFormat("en", { style: "long", type: "disjunction" }).format(clis.map((cli) => cli.name));
 
-export function CliWay({ onReady, current }: { onReady: (chosen: ChosenCli) => void; /** The CLI that answers the agent now, picked to begin with and marked. */ current?: string }) {
+export function CliWay({
+  onReady,
+  current,
+  orchestrator = true,
+}: {
+  onReady: (chosen: ChosenCli) => void;
+  /** The CLI that answers the agent now, picked to begin with and marked. */
+  current?: string;
+  /** For the orchestrator: only the CLIs that ask. */
+  orchestrator?: boolean;
+}) {
   const queryClient = useQueryClient();
   const accounts = useCliAccounts();
-  const offered = offeredClis(accounts.data?.clis ?? []);
+  const offered = offeredClis(accounts.data?.clis ?? [], orchestrator);
   const [picked, setPicked] = useState<string | null>(null);
   // The one that is furthest along is picked for the person: signed in, else on the server, else the first.
   useEffect(() => {

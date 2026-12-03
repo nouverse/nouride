@@ -15,7 +15,7 @@ useMountHarness();
 
 const ok = (body: unknown) => ({ status: 200, body });
 const NEW = ok({ complete: false, hasAdmin: true, hasUser: true, hasProvider: false, hasAgent: false });
-const cli = (id: string, name: string, more: Partial<CliAccountsView> = {}): CliAccountsView => ({ id, name, installed: true, install: `nouride agents install ${id}`, shared: false, canLogin: true, installs: true, accounts: [], ...more });
+const cli = (id: string, name: string, more: Partial<CliAccountsView> = {}): CliAccountsView => ({ id, name, asks: true, installed: true, install: `nouride agents install ${id}`, shared: false, canLogin: true, installs: true, accounts: [], ...more });
 const CLAUDE = cli("claude-code", "Claude Code", { maker: "Anthropic", version: "2.1.331", loginNote: "Signs in with a Claude subscription.", accounts: [{ name: "default", signedIn: true, agents: [] }] });
 const CODEX = cli("codex", "Codex", { maker: "OpenAI", installed: false, loginNote: "Signs in with ChatGPT." });
 const GROK = cli("grok", "Grok Build", { experimental: true });
@@ -29,6 +29,13 @@ describe("which coding CLIs the setup offers, and on which account", () => {
     const hand = cli("mine", "Mine", { installed: false, installs: undefined });
     const noSignIn = cli("quiet", "Quiet", { canLogin: false });
     expect(offeredClis([CLAUDE, CODEX, GROK, hand, noSignIn]).map((one) => one.id)).toEqual(["claude-code", "codex"]);
+  });
+
+  test("for the orchestrator, the setup's first agent, only one that asks before a command; another agent, every one", () => {
+    // Grok Build, tried, has no mode Nouride can set to ask: the daemon refuses the orchestrator on it.
+    const grok = cli("grok", "Grok Build", { asks: undefined });
+    expect(offeredClis([CLAUDE, grok]).map((one) => one.id)).toEqual(["claude-code"]);
+    expect(offeredClis([CLAUDE, grok], false).map((one) => one.id)).toEqual(["claude-code", "grok"]);
   });
 
   test("an account signed in already, else its first, else a new one named as a pack means when it names none", () => {
