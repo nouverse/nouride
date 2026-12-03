@@ -7,12 +7,31 @@
  *
  * Pressable only on the conversation's newest turn, while nothing runs: once anything was said after it, the question
  * was answered or passed over, and its choices are shown as they were, for reading.
+ *
+ * Held from the first press: a second press in the same instant (a double tap) came before the send showed as under
+ * way, and sent a second answer. Let go once the chat stops offering the choices, so a send that failed can be pressed
+ * again when they come back.
  */
 
 import type { ChatQuestion } from "@nouride/wire";
+import { useEffect, useRef, useState } from "react";
 import { Markdown } from "@/commons/components/ui/Markdown";
 
 export function ChoiceQuestion({ question, onChoose }: { question: ChatQuestion; onChoose?: ((choice: string) => void) | undefined }) {
+  const pressed = useRef(false);
+  const [held, setHeld] = useState(false);
+  const offered = onChoose !== undefined;
+  useEffect(() => {
+    if (offered) return;
+    pressed.current = false;
+    setHeld(false);
+  }, [offered]);
+  const press = (choice: string) => {
+    if (!onChoose || pressed.current) return;
+    pressed.current = true;
+    setHeld(true);
+    onChoose(choice);
+  };
   return (
     <div className="space-y-2.5" data-question>
       <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
@@ -24,8 +43,8 @@ export function ChoiceQuestion({ question, onChoose }: { question: ChatQuestion;
             key={choice}
             type="button"
             data-choice={choice}
-            disabled={!onChoose}
-            onClick={() => onChoose?.(choice)}
+            disabled={!onChoose || held}
+            onClick={() => press(choice)}
             className="btn btn-sm h-auto min-h-8 max-w-full justify-start whitespace-normal rounded-2xl border-0 bg-primary/10 py-1.5 text-left font-normal text-primary transition-transform hover:bg-primary/20 active:scale-[0.97] disabled:bg-base-content/5 disabled:text-base-content/65"
           >
             {choice}

@@ -568,6 +568,9 @@ export function useConversation(input: {
       justSent.set(result.sessionId, { text, at: Date.now() });
       onSession(result.sessionId, result.agentId);
     },
+    // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
+    // choices held, until the wait for a turn to start ran out; the error says what happened.
+    onError: () => setPending(null),
   });
 
   const send = useCallback(

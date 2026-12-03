@@ -4,8 +4,8 @@
  *
  * The dashboard's connection keeps nothing it sends, so the question was in no conversation there: the chat showed only
  * what the agent said after it ("Waiting for your choice."), and nothing to pick. What each test holds: the question and
- * a button for each choice in place of those words; a press sends the choice as the person's message; on a turn that is
- * not the newest, the choices are there to read and not to press.
+ * a button for each choice in place of those words; a press sends the choice as the person's message, once, and a failed
+ * send gives the choices back; on a turn that is not the newest, the choices are there to read and not to press.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -46,7 +46,9 @@ describe("a question with choices, in the chat", () => {
     try {
       await renderPage("/chat/ses_1", async (host) => {
         await eventually(() => choices(host).length === 3 && !choices(host)[1]!.disabled, 3_000, "the choices");
+        // Two presses in one instant, as a double tap: the second comes before the send shows as under way.
         choices(host)[1]!.click();
+        choices(host)[0]!.click();
         await eventually(() => posted.posts.some((post) => post.path === "/chat/send"), 3_000, "sent");
         // Sent and not answered yet: a second press would send a second answer.
         await eventually(() => choices(host).every((button) => button.disabled), 2_000, "the choices held once pressed");
@@ -54,6 +56,21 @@ describe("a question with choices, in the chat", () => {
       });
       const sent = posted.posts.filter((post) => post.path === "/chat/send").map((post) => (post.body as { text: string }).text);
       expect(sent).toEqual(["The web player"]);
+    } finally {
+      posted.restore();
+    }
+  });
+
+  test("a send that failed gives the choices back, to press again", async () => {
+    conversation([asking()]);
+    const posted = recordPosts({ "/chat/send": { status: 500, body: { error: "the daemon is restarting" } } });
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => choices(host).length === 3 && !choices(host)[1]!.disabled, 3_000, "the choices");
+        choices(host)[1]!.click();
+        await eventually(() => posted.posts.some((post) => post.path === "/chat/send"), 3_000, "sent");
+        await eventually(() => choices(host).every((button) => !button.disabled), 3_000, "the choices back after the failed send");
+      });
     } finally {
       posted.restore();
     }
