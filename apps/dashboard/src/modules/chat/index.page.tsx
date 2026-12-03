@@ -7,6 +7,7 @@
  * as it always was; `/chat?agent=…` is a new chat with that agent.
  */
 
+import { useState } from "react";
 import { cn } from "@/commons/lib/utils";
 import { ChatList } from "./components/ChatList";
 import { OpenConversation } from "./components/OpenConversation";
@@ -30,11 +31,17 @@ export default function ChatPage({
   const data = useChatList();
   // The same rule the shell reads from the address (`chatOpen`): a conversation, a room, a group, or a new chat named.
   const open = Boolean(sessionId || roomChatId || group || agent || draft);
+  // What this browser had last seen of the conversation open now, as the list said it on opening: kept with which
+  // conversation it is, so the one opened next is not drawn with the last one's.
+  const openId = sessionId ?? roomChatId ?? (group ? groupKey(group) : "");
+  const [seenAt, setSeenAt] = useState<{ openId: string; at: number } | null>(null);
+  const lastSeen = seenAt?.openId === openId ? seenAt.at : undefined;
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden">
       <ChatList
         data={data}
+        onOpened={(at) => setSeenAt({ openId, at })}
         open={{ ...(sessionId ? { sessionId } : {}), ...(roomChatId ? { roomChatId } : {}), ...(group ? { group: groupKey(group) } : {}) }}
         className={cn(
           "flex h-full min-h-0 w-full shrink-0 flex-col border-base-content/[0.08] bg-base-100/50 md:w-[19rem] md:border-r lg:w-[21rem]",
@@ -45,7 +52,7 @@ export default function ChatPage({
           where this is the whole pane down to the box to write in. */}
       <div role="region" aria-label="Conversation" className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col bg-base-100/30", !open && "max-md:hidden")}>
         {group ? (
-          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} />
+          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} lastSeen={lastSeen} />
         ) : (
           <OpenConversation
             {...(sessionId ? { sessionId } : {})}
@@ -53,6 +60,7 @@ export default function ChatPage({
             {...(agent ? { agent } : {})}
             {...(draft ? { draft } : {})}
             data={data}
+            lastSeen={lastSeen}
           />
         )}
       </div>

@@ -28,10 +28,10 @@ import { groupStream, readTags } from "@/commons/lib/group-stream";
 import { HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
-import { DayLine } from "@/commons/components/chat/DayLine";
-import { dayLines, readerTimeZone } from "@/commons/lib/day-lines";
+import { EntryMarks } from "@/commons/components/chat/StreamMarks";
+import { streamMarks } from "@/commons/lib/stream-marks";
 
-export function GroupConversation({ platform, chatId, data }: { platform: string; chatId: string; data: ChatListData }) {
+export function GroupConversation({ platform, chatId, data, lastSeen }: { platform: string; chatId: string; data: ChatListData; lastSeen?: number | undefined }) {
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
   if (!group) {
     return (
@@ -51,10 +51,10 @@ export function GroupConversation({ platform, chatId, data }: { platform: string
       </div>
     );
   }
-  return <GroupView group={group} data={data} />;
+  return <GroupView group={group} data={data} lastSeen={lastSeen} />;
 }
 
-function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }) {
+function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: ChatListData; lastSeen: number | undefined }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [pinned, togglePin] = usePinnedGroups();
@@ -86,7 +86,7 @@ function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }
   const said = transcripts.flatMap((query) => query.data?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
-  const days = dayLines(stream.map((entry) => entry.at), { now: Date.now(), timeZone: readerTimeZone() });
+  const { days, unread } = streamMarks(stream.map((entry) => ({ at: entry.at, fromAgent: entry.kind === "turn", saidAt: entry.kind === "turn" ? (entry.turn.endedAt ?? entry.at) : entry.at })), lastSeen);
   const loading = transcripts.some((query) => query.isPending);
 
   useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
@@ -138,7 +138,7 @@ function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
             {stream.map((entry, index) => (
               <Fragment key={entry.key}>
-                {days[index] ? <DayLine label={days[index]} /> : null}
+                <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
                 {entry.kind === "message" ? (
                   <PersonMessage name={entry.message.senderName} text={entry.message.text} />
                 ) : entry.live ? (

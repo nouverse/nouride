@@ -6,8 +6,10 @@
  */
 
 import { ArrowDown } from "lucide-react";
+import { newWords } from "@/commons/lib/unread-line";
 
-export function ToNewest({ onPress }: { onPress: () => void }) {
+/** `count`: what agents said since the reader last saw the conversation (`unread-line.ts`), on the way down to it. */
+export function ToNewest({ onPress, count }: { onPress: () => void; count?: number | undefined }) {
   return (
     // Drawn after the conversation's box and taking no room: the button stands over the box's foot, above whatever
     // is under it (the plan, the composer), however tall that is.
@@ -15,11 +17,16 @@ export function ToNewest({ onPress }: { onPress: () => void }) {
       <button
         type="button"
         onClick={onPress}
-        aria-label="Go to the newest message"
-        title="Newest message"
-        className="btn btn-circle btn-sm absolute bottom-3 left-1/2 z-10 -translate-x-1/2 border border-base-content/[0.08] bg-base-100 text-base-content/70 shadow-soft animate-fade hover:text-base-content max-sm:size-11"
+        aria-label={count ? `Go to the newest message, ${newWords(count)}` : "Go to the newest message"}
+        title={count ? newWords(count) : "Newest message"}
+        className={
+          count
+            ? "btn btn-sm absolute bottom-3 left-1/2 z-10 -translate-x-1/2 gap-1.5 rounded-full border border-primary/30 bg-base-100 px-3 text-primary shadow-soft animate-fade max-sm:min-h-11"
+            : "btn btn-circle btn-sm absolute bottom-3 left-1/2 z-10 -translate-x-1/2 border border-base-content/[0.08] bg-base-100 text-base-content/70 shadow-soft animate-fade hover:text-base-content max-sm:size-11"
+        }
       >
         <ArrowDown size={16} aria-hidden="true" />
+        {count ? <span data-new-count="">{count}</span> : null}
       </button>
     </div>
   );

@@ -7,7 +7,7 @@
  * stays beside the conversation.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MessagesSquare, UsersRound } from "lucide-react";
 import { ListHeading } from "@/commons/components/chat/ConversationRow";
 import { PeopleFilter } from "@/commons/components/people/PeopleFilter";
@@ -46,7 +46,11 @@ const rowIsOpen = (row: ChatRow, open: OpenNow) =>
 const fromAgent = (row: ChatRow) =>
   row.kind === "agent" ? row.entry?.last?.from === "agent" : row.kind === "room" ? row.room.last?.from === "agent" : row.kind === "group" && row.group.last?.from === "agent";
 
-export function ChatList({ data, open, className }: { data: ChatListData; open: OpenNow; className?: string }) {
+/**
+ * `onOpened`: what this browser had last seen of the conversation just opened, said once as it opens and before it is
+ * marked read, so the conversation can draw where its unread part begins (`unread-line.ts`).
+ */
+export function ChatList({ data, open, className, onOpened }: { data: ChatListData; open: OpenNow; className?: string; onOpened?: (lastSeen: number) => void }) {
   const [tab, setTab] = useState<"chats" | "groups">(open.group ? "groups" : "chats");
   // An admin reads their own by default; everyone's, one person's or nobody known's when they pick it beside the search.
   const { whose, setWhose, canPick } = useWhose("chat");
@@ -64,12 +68,19 @@ export function ChatList({ data, open, className }: { data: ChatListData; open: 
   // What is open is read: its row is marked up to its newest line, here and as that line moves.
   const openRow = [view.pinned, ...view.recent].find((row): row is ChatRow => row !== null && rowIsOpen(row, open));
   const openGroup = open.group ? groups.find((group) => groupKey(group) === open.group) : undefined;
-  const { markSeen } = seen;
+  const { markSeen, lastSeen } = seen;
   const openKey = openRow?.key ?? (openGroup ? `group:${groupKey(openGroup)}` : undefined);
   const openAt = openRow?.at ?? openGroup?.at;
+  const told = useRef<string | undefined>(undefined);
   useEffect(() => {
+    // Said before it is marked, once for each conversation opened: a reply that comes while it is open is read there.
+    const before = openKey && told.current !== openKey ? lastSeen(openKey) : undefined;
+    if (openKey && before !== undefined) {
+      told.current = openKey;
+      onOpened?.(before);
+    }
     if (openKey && openAt) markSeen(openKey, openAt);
-  }, [openKey, openAt, markSeen]);
+  }, [openKey, openAt, markSeen, lastSeen, onOpened]);
 
   const latestGroup = groups.reduce((latest, group) => Math.max(latest, group.at), 0);
   const { lookedAtGroups } = seen;

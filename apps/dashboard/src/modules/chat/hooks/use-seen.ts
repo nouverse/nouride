@@ -44,9 +44,11 @@ export function useSeen() {
       }),
     [setSeen],
   );
+  /** What this browser last saw of a row: when it was last open, or when the list was first opened here. */
+  const lastSeen = useCallback((key: string) => (seen ? Math.max(seen.since, seen.rows[key] ?? 0) : undefined), [seen]);
   const groupsNew = useCallback((latest: number) => Boolean(seen && latest > Math.max(seen.since, seen.groups)), [seen]);
   const lookedAtGroups = useCallback(() => setSeen((was) => (was ? { ...was, groups: Date.now() } : was)), [setSeen]);
-  return { unread, markSeen, groupsNew, lookedAtGroups };
+  return { unread, markSeen, lastSeen, groupsNew, lookedAtGroups };
 }
 
 export type SeenMarks = ReturnType<typeof useSeen>;

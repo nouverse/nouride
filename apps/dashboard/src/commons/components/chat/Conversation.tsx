@@ -44,8 +44,8 @@ import { applyMention, matchMentions, mentionToken, orderMentions } from "./Ment
 import { PlanStrip } from "./PlanStrip";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 import { ToNewest } from "./ToNewest";
-import { DayLine } from "./DayLine";
-import { dayLines, readerTimeZone } from "@/commons/lib/day-lines";
+import { EntryMarks } from "./StreamMarks";
+import { streamMarks } from "@/commons/lib/stream-marks";
 import { EarlierMessage, UserBubble } from "./Turn";
 import { StreamEntry, type StreamContext } from "./StreamEntry";
 
@@ -91,6 +91,8 @@ export interface ConversationProps {
   draft?: { text: string | undefined; onTaken: () => void };
   /** In a room, who answers a message that tags nobody, as the chat list says it. */
   untagged?: string | undefined;
+  /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
+  lastSeen?: number | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
   /** The box's text, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
@@ -103,7 +105,7 @@ export interface ConversationProps {
 
 const NO_TURNS: readonly LiveTurn[] = [];
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, untagged, page, box, narrow = false, firstChoice }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, untagged, page, box, narrow = false, firstChoice, lastSeen }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -371,8 +373,9 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere },
   );
 
-  // Where the conversation crosses into a new day, in the reader's own time zone.
-  const days = dayLines(stream.map(({ item }) => item.at), { now: Date.now(), timeZone: readerTimeZone() });
+  // Where each day begins, in the reader's own time zone, and where what came since they last saw it begins: what an
+  // agent said, by when it came.
+  const { days, unread } = streamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen);
 
   const empty =
     conversation.turns.length === 0 &&
@@ -444,7 +447,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 */}
                 {stream.map(({ key, item: entry, motion }, index) => (
                   <Fragment key={key}>
-                    {days[index] ? <DayLine label={days[index]} /> : null}
+                    <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
                     <StreamEntry
                       entry={entry}
                       motion={motion}
@@ -470,7 +473,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
             )}
           </div>
           {/* On the Chats page: the floating chat is a few messages tall, and its end a flick away. */}
-          {!narrow && scroll.away ? <ToNewest onPress={() => scroll.toEnd("smooth")} /> : null}
+          {!narrow && scroll.away ? <ToNewest onPress={() => scroll.toEnd("smooth")} count={unread?.count} /> : null}
 
           {!room && <PlanStrip plan={workNotes.data?.plan} chat={conversation.session} busy={busy} />}
 
