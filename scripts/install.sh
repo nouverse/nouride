@@ -697,7 +697,7 @@ fi
 # (apps/engine/src/service/update-guard.ts), which `nouride update` swaps and the unit's guard puts back. A test holds
 # this copy to that list, as it does the release keys above: a script piped to a shell cannot import it. `pkg/` is not
 # in it — that is installed as root, outside the install directory, further down.
-SWAPPED="nouride dashboard skills frontend run config.example.toml"
+SWAPPED="nouride dashboard skills frontend run lib config.example.toml"
 
 # The build being replaced goes to `.nouride-previous/`, where `nouride update` keeps it too, so
 # `nouride update --rollback` puts back this one and not whatever an earlier update left there. Moved,

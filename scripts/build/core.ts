@@ -43,6 +43,7 @@ import { join, relative, resolve } from "node:path";
 import { BRIDGE_EXTERNALS, NATIVE_LOADER_MARKERS } from "../bridge-externals.ts";
 import { checkoutPathsIn, noBuildPathFlags } from "./build-path.ts";
 import { nourideRunFor, rustTarget } from "./nouride-run.ts";
+import { carriesSqlite, sqliteForMac } from "./sqlite-mac.ts";
 import { copySkills } from "./skills.ts";
 import { artifactName as name, assertKnownFlags, parseTargets, type Edition } from "../targets.ts";
 import {
@@ -803,6 +804,12 @@ for (const target of targets) {
     await mkdir(join(stage, "run"), { recursive: true });
     await cp(helper, join(stage, "run", "nouride-run"));
   }
+  // A Mac's own SQLite: macOS 13's is older than the schema needs (`sqlite-mac.sh`).
+  const sqlite = carriesSqlite(target) ? await sqliteForMac(target) : null;
+  if (sqlite) {
+    await mkdir(join(stage, "lib"), { recursive: true });
+    await cp(sqlite, join(stage, "lib", "libsqlite3.dylib"));
+  }
   const hasNougateFrontend = edition.bundles.includes(NOUGATE) && existsSync(NOUGATE_FRONTEND_DIST);
   if (hasNougateFrontend) {
     await cp(NOUGATE_FRONTEND_DIST, join(stage, "frontend"), { recursive: true });
@@ -818,7 +825,7 @@ for (const target of targets) {
   // is six lines of `tar: Ignoring unknown extended header keyword`, which reads like a broken
   // download. Both are no-ops for GNU tar in CI.
   const tarball = `${stage}.tar.gz`;
-  const tarItems = ["nouride", "dashboard", "skills", "pkg", ...(helper ? ["run"] : []), "config.example.toml"];
+  const tarItems = ["nouride", "dashboard", "skills", "pkg", ...(helper ? ["run"] : []), ...(sqlite ? ["lib"] : []), "config.example.toml"];
   if (hasNougateFrontend) {
     tarItems.push("frontend");
   }
@@ -841,7 +848,7 @@ for (const target of targets) {
   // answer without anyone unpacking the tarball to check.
   console.log(
     `✓ ${target}: dist/${artifactName(edition, target)}/ and .tar.gz (${await bytes(tarball)})` +
-      `\n    binary + dashboard + skills + pkg${helper ? " + run (nouride-run)" : ""} + config.example.toml${hasNougateFrontend ? " + frontend" : ""}` +
+      `\n    binary + dashboard + skills + pkg${helper ? " + run (nouride-run)" : ""}${sqlite ? " + lib (SQLite)" : ""} + config.example.toml${hasNougateFrontend ? " + frontend" : ""}` +
       `\n    private source map: ${relative(ROOT, map)} (${await bytes(map)}) — beside the tarball, never in it` +
       // Which of the three this is, and what it means for the licence. A release that does not say
       // leaves somebody to answer it with `grep`, and the answer they need is on the front of it.

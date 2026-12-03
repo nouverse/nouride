@@ -11,7 +11,7 @@ import { atOnceChecks, commandsCheck, credentialChecks, databaseCheck, diskCheck
 import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
-import { sqliteCapabilities } from "@/db/index.ts";
+import { SQLITE_HINT, sqliteCapabilities } from "@/db/index.ts";
 import { compareInstalledUnit, INSTALLED_UNIT, systemdVersion } from "@/service/drift.ts";
 import { checkDatabaseFile, dirname, fileExists, fileExistsSync, fileOwner, freeDiskBytes, join, listDir, passwdHome, readTextFileIfExists, runCommand, setFileMode, statFile } from "@nouride/runtime";
 import { SYSTEM_KEY_FILE } from "@nouride/secrets";
@@ -66,8 +66,10 @@ export async function doctor(args: string[] = []): Promise<void> {
   // This binary's own SQLite, which is the daemon's — the one check that explains a daemon refusing to
   // start over its database, so it runs whether or not one is up.
   const sqlite = sqliteCapabilities();
-  if (sqlite.missing.length === 0) add("ok", `sqlite: ${sqlite.version}, with FTS5`);
-  else add("bad", `sqlite: ${sqlite.missing.join("; ")}`, "This is the build, not the data. Use a release binary: they bundle a SQLite that has both.");
+  // The file it came from, where it is one beside the binary: a Mac build's own (`runtime/sqlite-library.ts`).
+  const from = sqlite.library ? `, from ${sqlite.library}` : "";
+  if (sqlite.missing.length === 0) add("ok", `sqlite: ${sqlite.version}, with FTS5${from}`);
+  else add("bad", `sqlite: ${sqlite.missing.join("; ")}${from}`, SQLITE_HINT);
 
   // Also before the daemon check: the package service is root's, and answers whether the daemon is up.
   // Off is a choice (`install.sh --allow-packages` turns it on), so it is stated, not warned about.

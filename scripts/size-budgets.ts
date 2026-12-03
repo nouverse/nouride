@@ -111,8 +111,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the one place a message's files become what the agent gets (stored, shown, described, heard or transcribed) and the note that says which, an open agent's own among them, so note and parts agree",
   },
   "scripts/build/core.ts": {
-    lines: 432,
-    why: "the release build in the order a tarball is made: the edition this checkout can build, compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam",
+    lines: 435,
+    why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
     lines: 501,

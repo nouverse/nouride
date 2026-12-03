@@ -28,9 +28,10 @@ export const GUARD_STARTS = 3;
  * the service account could edit would be a root shell for anything running as it, so an update — which runs as that
  * account — must not, and cannot, replace it. `run/` is `nouride-run`, the helper that runs each agent's commands as
  * its own user: swapped like the rest, and never run from here by root — `install.sh` installs the tarball's own copy,
- * and a daemon that is root, whose install is root's, refreshes its helper from this one (`boot/agent-users.ts`).
+ * and a daemon that is root, whose install is root's, refreshes its helper from this one (`boot/agent-users.ts`). `lib/`
+ * is a Mac build's own SQLite (`scripts/build/sqlite-mac.sh`): left behind, the new binary ran on the old library.
  */
-export const SWAPPED = ["nouride", "dashboard", "skills", "frontend", "run", "config.example.toml"] as const;
+export const SWAPPED = ["nouride", "dashboard", "skills", "frontend", "run", "lib", "config.example.toml"] as const;
 
 /**
  * The guard's own logic, as the unit runs it — exported so a test can run the same shell text.

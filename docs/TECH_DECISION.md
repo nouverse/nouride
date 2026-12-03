@@ -394,7 +394,10 @@ core (recursive CTEs, window functions, JSON functions, `RETURNING`, partial and
   index that FTS5 stores in 4.3 MB.
 
 **Guardrails:**
-1. Boot refuses a SQLite without FTS5 or older than 3.43, by name, before any migration runs.
+1. Boot refuses a SQLite without FTS5 or older than 3.43, by name, before any migration runs. A Linux build carries
+   Bun's own SQLite. A Mac build carries one beside the binary (`lib/libsqlite3.dylib`, built from SQLite's source by
+   `scripts/build/sqlite-mac.sh`, the version Bun carries on Linux), because on a Mac `bun:sqlite` otherwise opens
+   macOS's own, and macOS 13's is 3.39.5.
 2. No loadable extensions. They would put files beside the binary, the system SQLite on macOS
    compiles `load_extension` out, and loading code at runtime is an attack surface.
 3. Tables that hold the only copy of something change shape only for a measured reason. Caches,
