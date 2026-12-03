@@ -9,6 +9,11 @@
  * looked frozen. A hidden tab closes its stream; looked at again, it opens a new one from now, and the poll it wakes
  * catches up on what came in between.
  *
+ * Closed, too, the moment the page is left for another (`pagehide`), not on the render that follows. A browser keeps a
+ * page it leaves in its back/forward cache, frozen, and a frozen page runs no more of React: its stream stayed open in
+ * the cache. Six dashboard addresses opened in one tab, each from a link in a chat, held all six connections, and the
+ * seventh page sat on its placeholder until the browser let one go. Brought back from the cache, it opens a new one.
+ *
  * A browser retries a stream that dropped, never one that was refused — a daemon still starting answers 503 for a few
  * seconds, longer than the stream's 3 s retry — so a refused one is opened again here, later each time, and at once
  * when the tab is looked at again.
@@ -53,12 +58,28 @@ export function useEventStream(input: { chatId?: string; gatewayId?: string; wak
       if (effects.wakes) wake.current();
       for (const queryKey of effects.refresh) void queryClient.invalidateQueries({ queryKey: [...queryKey] });
     };
-    return () => {
+    const left = () => {
       clearTimeout(retry);
       source.close();
+    };
+    window.addEventListener("pagehide", left);
+    return () => {
+      window.removeEventListener("pagehide", left);
+      left();
       setStreaming(false);
     };
   }, [chatId, gatewayId, reopened, visible, queryClient]);
+
+  // Back from the back/forward cache, its stream closed as it was left: a new one, and the poll catches up.
+  useEffect(() => {
+    const back = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setReopened((n) => n + 1);
+      wake.current();
+    };
+    window.addEventListener("pageshow", back);
+    return () => window.removeEventListener("pageshow", back);
+  }, []);
 
   // Looked at again: a refused stream is tried at once rather than when its backoff says, and the poll catches up.
   useEffect(() => {

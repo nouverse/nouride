@@ -15,7 +15,7 @@ const scrollerOf = (host: HTMLElement) => host.querySelector("main")!.parentElem
 const link = (host: HTMLElement, href: string) => [...host.querySelectorAll<HTMLAnchorElement>("a")].find((one) => one.getAttribute("href") === href)!;
 
 const ok = (body: unknown) => ({ status: 200, body });
-const claude: CliAccountsView = { id: "claude-code", name: "Claude Code", installed: true, install: "nouride agents install claude-code", shared: false, canLogin: true, installs: true, accounts: [{ name: "default", signedIn: true, agents: [] }] } as CliAccountsView;
+const claude: CliAccountsView = { id: "claude-code", name: "Claude Code", installed: true, install: "nouride agents install claude-code", asks: true, shared: false, canLogin: true, installs: true, accounts: [{ name: "default", signedIn: true, agents: [] }] } as CliAccountsView;
 
 describe("the page's scroll, as the place changes", () => {
   test("another page is shown from its top", async () => {

@@ -24,6 +24,7 @@ import type { Mission } from "@/modules/missions/types.ts";
 import { findPerson } from "@/modules/people/match.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { ActiveTurn } from "./active-turns.ts";
+import { statusOf } from "./agent-status.ts";
 import { isSystemEvent } from "./deps.ts";
 import { requestQuote } from "./steering.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -110,6 +111,51 @@ function since(startedAt: number | undefined, now: number): string {
   return startedAt === undefined ? "" : ` (${duration(Math.max(0, now - startedAt))} so far)`;
 }
 
+/** What a peer's standing holds besides its work: `statusOf`'s, with this chat's own approvals taken out. */
+export interface PeerStanding {
+  /** Why it could not answer if asked: switched off, a pack that failed, no credential, its coding CLI signed out. */
+  unavailable: string | null;
+  /** Approvals it waits on in other chats: this chat's are the room's line. */
+  approvalsElsewhere: number;
+  /** Its missions waiting for a person's answer. */
+  missionsWaiting: number;
+}
+
+/**
+ * How the other agents this one may ask stand, beyond the work the lines above name: asleep (in a one-to-one chat; a
+ * room's line says it there), unable to answer, or waiting on a person elsewhere. And, where any of them is busy or
+ * waiting, what to do about it: an agent told only that a peer was busy handed the same work to another, or asked one
+ * asleep and passed on a refusal. A peer at work elsewhere is still asked: its answer runs in the asking chat.
+ */
+export function peersNote(src: WorkSources, mates: readonly RoomMate[], work: readonly WorkNow[]): string | null {
+  const lines: string[] = [];
+  let busy = mates.some((mate) => mate.turn !== undefined) || work.some((one) => src.mates.includes(one.agentId));
+  let asleep = mates.some((mate) => mate.asleep);
+  for (const id of src.mates) {
+    if (!src.at.room && src.asleep(id)) {
+      lines.push(`${id} is asleep and takes no work until a person wakes it`);
+      asleep = true;
+      continue;
+    }
+    const standing = src.standing(id);
+    if (standing.unavailable) lines.push(`${id} cannot answer now: ${standing.unavailable}`);
+    const waits = [
+      standing.approvalsElsewhere > 0 ? `${standing.approvalsElsewhere} ${standing.approvalsElsewhere === 1 ? "approval" : "approvals"}` : "",
+      standing.missionsWaiting > 0 ? `${standing.missionsWaiting === 1 ? "a mission" : `${standing.missionsWaiting} missions`} waiting for an answer` : "",
+    ].filter(Boolean);
+    if (waits.length > 0) {
+      lines.push(`${id} is waiting on a person in another chat (${waits.join(", ")})`);
+      busy = true;
+    }
+  }
+  const said = [
+    ...(lines.length > 0 ? [`Among the other agents: ${lines.join("; ")}.`] : []),
+    ...(busy ? ["An agent at work or waiting on a person can still be asked: ask the one whose work it is, and do not hand the same work to another agent because it is busy."] : []),
+    ...(asleep ? ["An ask to one asleep is refused: tell the person instead of asking it."] : []),
+  ];
+  return said.length > 0 ? `(${said.join(" ")})` : null;
+}
+
 /** Who a message is from, as the people matcher takes it. */
 export interface Sender {
   gatewayId: string;
@@ -134,6 +180,8 @@ export interface WorkSources {
   /** Whether an agent waits on an approval in this chat. */
   parkedHere(agentId: string): boolean;
   asleep(agentId: string): boolean;
+  /** What else a peer's standing holds: why it cannot answer, and what it waits on a person for outside this chat. */
+  standing(agentId: string): PeerStanding;
   /** An agent's jobs still running: commands, helpers, asks. */
   jobs(agentId: string): readonly JobRecord[];
   /** The missions at work. */
@@ -231,6 +279,11 @@ export function sourcesFrom(ctx: TurnContext, agent: LoadedAgent, envelope: Mess
     turnHere: (id) => ctx.turnIn(id, envelope.chatId, envelope.gatewayId),
     parkedHere: (id) => approvals.pending().some((request) => request.agentId === id && request.gateway === envelope.gatewayId && request.chatId === envelope.chatId),
     asleep: (id) => registry.isPaused(id),
+    standing: (id) => {
+      const status = statusOf(ctx.deps, ctx.running(), id);
+      const here = approvals.pending(id).filter((request) => request.gateway === envelope.gatewayId && request.chatId === envelope.chatId).length;
+      return { unavailable: status.unavailable, approvalsElsewhere: Math.max(0, status.waiting - here), missionsWaiting: status.missionsWaiting };
+    },
     jobs: (id) => jobs?.running(id) ?? [],
     missions: missionCommands?.running() ?? [],
     samePerson: samePersonIn(config.people),
@@ -241,5 +294,5 @@ export function sourcesFrom(ctx: TurnContext, agent: LoadedAgent, envelope: Mess
 /** The lines a turn's message carries: the room's, then the box's. */
 export function workNotes(src: WorkSources, now: number): string[] {
   const { mates, work } = workNow(src);
-  return [roomNote(mates, now), boxNote(work, src.me, now)].filter((note): note is string => note !== null);
+  return [roomNote(mates, now), boxNote(work, src.me, now), peersNote(src, mates, work)].filter((note): note is string => note !== null);
 }

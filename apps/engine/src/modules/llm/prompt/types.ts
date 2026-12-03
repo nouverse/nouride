@@ -194,6 +194,11 @@ export interface PromptContext {
    * stranger's request (#13).
    */
   systemEvent?: boolean;
+  /**
+   * The name of the agent of this install that sent this message: another agent's tag in a room. Its sender is
+   * `agent:<id>`, which no `[[people]]` entry names, so without this the agent was told a colleague was a stranger.
+   */
+  fromPeer?: string;
   /** The platform's display name for the sender. Untrusted — anyone can set their own. */
   senderName?: string;
   /**

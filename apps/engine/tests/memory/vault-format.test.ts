@@ -91,7 +91,7 @@ async function boot() {
   const vaultFormat = await checkMemoryVault(config);
   db = await openAndMigrate(database());
   return await bootMemory(config, db, {
-    turns: { exchangesBetween: () => [], chatsActiveSince: () => [] },
+    turns: { exchangesBetween: () => [], asksBetween: () => [], chatsActiveSince: () => [] },
     roomMessages: { between: () => [], isRoom: () => false, forChat: () => [] },
     providers: {
       get: () => {

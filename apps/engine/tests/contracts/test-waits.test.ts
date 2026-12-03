@@ -52,7 +52,9 @@ const FIXED_SLEEPS: Record<string, number> = {
   // the fake's first word, which a message sent before it must wait for, and one holds a person's approval open while
   // a message comes, the refusal under test.
   "apps/engine": 222,
-  "apps/dashboard": 37,
+  // 37 → 38 for a page shown again but not from the back/forward cache (`chat-event-stream.test.ts`): it opens no second
+  // stream, shown by nothing new in a render's time.
+  "apps/dashboard": 38,
   // 11 → 12 for a connection that goes on trying slowly once its tries run out (`resilience.test.ts`): one shows a drop
   // its fast tries mend is said to nobody, which no condition can show. The test that lost its end in `dead` gave one up.
   // 12 → 13 (`whatsapp.test.ts`): a WhatsApp logout asked for is shown not to be tried again, which no condition can show.

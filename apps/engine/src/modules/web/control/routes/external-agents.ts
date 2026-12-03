@@ -24,7 +24,7 @@ import { NOT_RUNNING, NOT_SAVED } from "../plain.ts";
 /** What a typed answer may be: a code, a choice — never a document. */
 const ANSWER_MAX = 2000;
 
-type Ops = Pick<ExternalAgents, "room" | "scan" | "row" | "unavailable" | "preset" | "asksAdmin" | "sharesUser" | "models" | "efforts" | "profilesNow" | "login" | "startLogin" | "answerLogin" | "stopLogin" | "updates" | "rotation">;
+type Ops = Pick<ExternalAgents, "room" | "scan" | "row" | "unavailable" | "refused" | "preset" | "asksAdmin" | "sharesUser" | "models" | "efforts" | "profilesNow" | "login" | "startLogin" | "answerLogin" | "stopLogin" | "updates" | "rotation">;
 
 /**
  * An agent's CLI settings as a body gives them: its model as text, its preset one of the three, and `profile` an
@@ -237,6 +237,8 @@ export function registerExternalAgentRoutes(control: ControlApp, deps: ControlDe
       effortChoices: effortChoices(deps, agent),
       effortDefault: deps.ctx.config.llm.defaults.effort ?? null,
       unavailable,
+      // Its CLI refused the last message it took, its own words, until one is answered: the account's setting to change.
+      refused: ops.refused(agent.config.id),
       // Why it cannot answer is its CLI's own words (an install command, a process's error): the page says it in its own
       // (0.8.23), those under Details.
       plain: wayBack

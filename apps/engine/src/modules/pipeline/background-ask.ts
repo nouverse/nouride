@@ -30,7 +30,9 @@ export function startAsk(ctx: TurnContext, request: PeerTurnRequest, background:
     const refused = roomFor(ctx, request.ctx, asker);
     if (refused) return { refused };
   }
-  const turn = startPeerTurn(ctx, request, { detachable: true });
+  const turn = ctx.waited.watch(request.ctx, { kind: "ask", agentId: request.to, task: request.task }, (signal) =>
+    startPeerTurn(ctx, { ...request, ctx: { ...request.ctx, signal } }, { detachable: true }),
+  );
   return {
     run: {
       answer: turn.ended.then((outcome) => outcome.report),

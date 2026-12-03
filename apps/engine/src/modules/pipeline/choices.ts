@@ -135,6 +135,13 @@ export async function askInChat(turns: Pick<TurnContext, "deps" | "voice" | "cho
     return { refused: `the question could not be sent: ${err instanceof Error ? err.message : String(err)}` };
   }
   asked.messageId = ids.at(-1) ?? null;
+  // On the turn too: the dashboard reads a turn's answer from its record, and a message sent there is kept nowhere. The
+  // question is out already: a record that cannot be written is said in the log, not as a failed call to ask again.
+  try {
+    if (ctx.turnId) turns.deps.turns?.askedQuestion(ctx.turnId, { text: question.trim(), choices: [...choices] });
+  } catch (err) {
+    log.warn("a question with choices was sent but not kept on its turn", { turn_id: ctx.turnId, error: String(err) });
+  }
   return { buttons: key !== null };
 }
 

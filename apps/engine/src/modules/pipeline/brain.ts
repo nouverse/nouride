@@ -39,6 +39,8 @@ export interface ExternalBrains {
   stopAll?(): Promise<void>;
   /** Why an agent's CLI cannot answer, or null — its status's `unavailable`. */
   unavailable?(agentId: string): string | null;
+  /** The name of the CLI that answers the agent, as people read it; null for one its own model answers. */
+  cliName?(agent: LoadedAgent): string | null;
   /** A conversation ended: its CLI session goes with it, and the next message opens a new one. */
   forgetSession?(agentId: string, gatewayId: string, chatId: string): void;
   /** The commands the CLIs left running in the background, as a restart waits for them (0.8.6). */
@@ -86,7 +88,10 @@ export function brainFor(external: ExternalBrains | undefined, agent: LoadedAgen
         // is not there, the turn failed on "provider profile is not defined" and the CLI's own reason was lost.
         if (!agent.config.llm.provider || !agent.config.llm.model) throw err;
         const why = err instanceof NourideError ? err.userMessage : err instanceof Error ? err.message : String(err);
-        const note = `_${agent.config.external?.cli ?? "Its CLI"} could not answer: ${why.replace(/\.$/, "")}. ${agent.config.displayName}'s own model answered this time._\n\n`;
+        // By its name, and once: the reason opens with it already ("Grok Build refused the message: …").
+        const name = external?.cliName?.(agent) ?? agent.config.external?.cli ?? "Its CLI";
+        const reason = why.replace(/\.$/, "");
+        const note = `_${reason.startsWith(name) ? reason : `${name} could not answer: ${reason}`}. ${agent.config.displayName}'s own model answered this time._\n\n`;
         deps.onActivity?.("note", `the CLI could not answer; the agent's model answers this turn: ${why}`);
         deps.onText?.(note);
         const answered = await new TurnExecutor(deps).run(req);

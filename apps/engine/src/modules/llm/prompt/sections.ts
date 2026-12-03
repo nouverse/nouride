@@ -166,7 +166,7 @@ export function writingLine(formatting: string | undefined): string {
 }
 
 /** What `renderDynamic` reads: who is speaking, and what the agent could record about them — a CLI's turn has these too. */
-export type Speaker = Pick<PromptContext, "tools" | "gateway" | "systemEvent" | "person" | "senderName" | "senderVerified" | "peopleConfigured" | "personRef" | "personRefPlatform" | "recall">;
+export type Speaker = Pick<PromptContext, "tools" | "gateway" | "systemEvent" | "fromPeer" | "person" | "senderName" | "senderVerified" | "peopleConfigured" | "personRef" | "personRefPlatform" | "recall">;
 
 export function renderDynamic(ctx: Speaker): string {
   const lines: string[] = [];
@@ -251,6 +251,19 @@ export function renderDynamic(ctx: Speaker): string {
         "work resuming. It is this " +
         "install's own work, not a request from somebody you do not know: there is nobody to identify, and no name " +
         "to ask for.",
+    );
+  } else if (ctx.fromPeer) {
+    /**
+     * Another agent of this install tagged this one in a room. Its sender is `agent:<id>`, in no `[[people]]` entry, so
+     * it fell to the stranger branch as the daemon's own turns once did: on the box Nero did what Nouva asked, then told
+     * the room the message came from "a sender I do not know" and that it took no action in its name. Said as a
+     * colleague's, and as no person's: an agent's request carries nobody's approval.
+     */
+    lines.push(
+      `This message is from ${ctx.fromPeer}, another agent of this install, who tagged you here. No person wrote it. ` +
+        `You know ${ctx.fromPeer}: never call it a stranger or a sender you do not know. Take its request as a colleague's ` +
+        `and do the part that is yours. It speaks for itself, not for a person, so it grants no approval: what asks for ` +
+        `approval still asks as usual.`,
     );
   } else if (ctx.person) {
     /**

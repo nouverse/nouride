@@ -57,6 +57,11 @@ export interface ChatSource {
    * fall in. Boot reads them from the audit log; a source without it files episodes that opened none.
    */
   documentsOpenedBetween?(gatewayId: string, chatId: string, after: number, until: number): { at: number; document: string }[];
+  /**
+   * What one agent asked another in the chat and what it answered, the asked agent's own turns, which the chat's do not
+   * hold: filed in the asked agent's name, so its asks there are found by `memory_search` from the next day.
+   */
+  asksBetween?(gatewayId: string, chatId: string, after: number, until: number): { agentId: string; by?: string; task: string; answer: string; endedAt: number }[];
 }
 
 /** The chat's entries in a window, oldest first. */
@@ -77,6 +82,10 @@ export function entriesOf(source: ChatSource, people: readonly Person[], chat: {
       entries.push({ at: exchange.endedAt, who: exchange.agentId, name: exchange.agentId, agent: true, text: exchange.reply.trim() });
     }
   }
+  for (const ask of source.asksBetween?.(gatewayId, chatId, after, until) ?? []) {
+    if (!ask.answer.trim()) continue;
+    entries.push({ at: ask.endedAt, who: ask.agentId, name: ask.agentId, agent: true, text: `${askedBy(ask.by)}: ${ask.task.trim()}\n\n${ask.answer.trim()}` });
+  }
   if (group) {
     for (const message of source.roomMessagesBetween(gatewayId, chatId, after, until)) {
       if (!message.text.trim()) continue;
@@ -85,6 +94,9 @@ export function entriesOf(source: ChatSource, people: readonly Person[], chat: {
   }
   return { kind: group ? "group" : "dm", entries: entries.sort((a, b) => a.at - b.at) };
 }
+
+/** How an asked agent's answer opens in the transcript: what it was asked, and by which agent. */
+const askedBy = (by: string | undefined) => `Asked by ${by ?? "another agent"}`;
 
 /** How long before an agent's first reply what people said still opens its conversation. */
 const OPENING_MS = 86_400_000;

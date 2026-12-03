@@ -14,7 +14,7 @@ import type { BuiltPrompt } from "@/modules/llm/prompt/types.ts";
 import { idFormsFor } from "@/modules/people/match.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
-import { isSystemEvent } from "./deps.ts";
+import { isSystemEvent, peerSender } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 /**
@@ -147,6 +147,10 @@ envelope: MessageEnvelope,
      * withheld one-to-one, and a verified one is not.
      */
     ...(isSystemEvent(envelope) ? { systemEvent: true } : {}),
+    ...((): { fromPeer?: string } => {
+      const peer = peerSender(envelope, ctx.deps.registry);
+      return peer ? { fromPeer: peer } : {};
+    })(),
     ...(envelope.chatType !== "dm" || envelope.senderVerified
       ? envelope.senderName
         ? { senderName: envelope.senderName }

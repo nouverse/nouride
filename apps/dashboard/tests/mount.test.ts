@@ -869,10 +869,10 @@ describe("agents: orchestrator first, presets, and tools", () => {
     },
   };
 
-  test("another agent's page offers to make it the orchestrator; its Settings tab switches its tools", async () => {
+  test("another agent's page offers to make it the orchestrator; its Tools tab switches its tools", async () => {
     answer(TWO);
     const switches: Record<string, boolean> = {};
-    const html = await renderPage("/agents/nix/settings", async (host) => {
+    const html = await renderPage("/agents/nix/tools", async (host) => {
       for (let i = 0; i < 6; i += 1) await sleep(10);
       for (const input of host.querySelectorAll<HTMLInputElement>('input[type="checkbox"].checkbox')) switches[input.parentElement?.textContent ?? ""] = input.checked;
     });
@@ -890,14 +890,14 @@ describe("agents: orchestrator first, presets, and tools", () => {
     expect(await renderPage("/agents/nouva/model")).not.toContain("Make orchestrator");
   });
 
-  test("the Model tab is only the model; budgets and tools are under Settings", async () => {
+  test("the Model tab is only the model; budgets are under Settings, and the tools have a tab of their own", async () => {
     answer(TWO);
     const model = await renderPage("/agents/nix/model");
     expect(model).toContain("Settings");
     expect(model).not.toContain("Save tools");
     const settings = await renderPage("/agents/nix/settings");
     expect(errors.filter((line) => /Error|error boundary|Cannot read/.test(line))).toEqual([]);
-    expect(settings).toContain("Save tools");
+    expect(settings).not.toContain("Save tools");
   });
 
   test("Settings has the agent's limit for helpers in the background, following the daemon's until it has its own (0.7.15)", async () => {

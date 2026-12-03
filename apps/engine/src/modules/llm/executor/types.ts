@@ -173,6 +173,8 @@ export interface TurnRequest {
   cliSession?: string;
   /** The daemon started this turn, not a person — see `PromptContext.systemEvent`. */
   systemEvent?: boolean;
+  /** Another agent of this install sent this message — see `PromptContext.fromPeer`. */
+  fromPeer?: string;
   /** Started for what an external agent's CLI said by itself, between turns: its runner reads that, and prompts nothing (`own-words.ts`). */
   ownWords?: boolean;
   /** Another agent asked this one, inside its own turn (`ask_agent`): the chat is the asker's, not this agent's. */

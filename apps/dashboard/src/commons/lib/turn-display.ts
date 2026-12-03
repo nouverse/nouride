@@ -15,7 +15,7 @@
  * So: decide what is live first, then let the history keep everything else.
  */
 
-import type { ChatTurn, LiveTurn, TurnCause, TurnStep } from "@nouride/wire";
+import type { AskAnswer, ChatTurn, LiveTurn, TurnCause, TurnStep } from "@nouride/wire";
 
 export interface Display {
   /** Drawn as finished exchanges, oldest first. */
@@ -78,6 +78,23 @@ export function splitRoomForDisplay(recorded: ChatTurn[], atWork: LiveTurn[], he
   const live = [...atWork, ...over];
   const shown = new Set(live.map((turn) => turn.id));
   return { history: recorded.filter((turn) => turn.status !== "running" && !shown.has(turn.id)), live };
+}
+
+/**
+ * The words around an asked agent's name on its answer's line (`AskAnswers`): what it handed back, or why there is less
+ * than an answer. Around the name, which is drawn in the agent's colour.
+ */
+export function answerHeading(status: AskAnswer["status"]): { before: string; after: string } {
+  switch (status) {
+    case "done":
+      return { before: "Answer from ", after: "" };
+    case "failed":
+      return { before: "", after: " could not answer" };
+    case "cancelled":
+      return { before: "", after: " was stopped before it answered" };
+    case "interrupted":
+      return { before: "", after: " was cut off by a restart" };
+  }
 }
 
 /**

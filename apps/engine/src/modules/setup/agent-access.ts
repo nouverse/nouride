@@ -27,18 +27,19 @@ export async function setAgentTools(
 ): Promise<Result> {
   const agent = deps.registry.get(input.agentId);
   if (!agent) return { ok: false, error: `no agent "${input.agentId}"` };
-  const unknown = input.tools.filter((name) => !input.available.includes(name));
+  // `"*"` is the page's Every tool: this release's tools and a later one's. Alone, as the file holds it; a list is a list,
+  // every tool of today's included, so a person who unticked Every tool gets what they ticked and no more.
+  const every = input.tools.includes("*");
+  if (every && input.tools.length > 1) return { ok: false, error: '"*" is every tool: send it alone' };
+  const unknown = every ? [] : input.tools.filter((name) => !input.available.includes(name));
   if (unknown.length) return { ok: false, error: `no such tool on this daemon: ${unknown.join(", ")}` };
 
   // In the daemon's order whatever order the switches were clicked in, so the file does not churn.
-  const tools = input.available.filter((name) => input.tools.includes(name));
-  // An agent on `"*"` stays on it while every switch is on — saving from the page must not freeze it to
-  // this release's list. One switch off, and it is the list.
-  const every = agent.config.tools.everyTool === true && input.available.every((name) => tools.includes(name));
+  const tools = every ? ["*"] : input.available.filter((name) => input.tools.includes(name));
   const saved = await editPackFile({
     path: join(agent.dir, "config.toml"),
     reload: () => deps.registry.reload(input.agentId),
-    edit: (source) => upsertTomlTable(source, "tools", { enabled: every ? ["*"] : tools }),
+    edit: (source) => upsertTomlTable(source, "tools", { enabled: tools }),
   });
   if (!saved.ok) return saved;
   log.info("agent tools changed", { agent: input.agentId, tools, actor: input.actor });

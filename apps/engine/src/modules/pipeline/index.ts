@@ -462,6 +462,9 @@ export class Pipeline {
   steerReach(...args: Parameters<TurnControl["steerReach"]>) { return this.control.steerReach(...args); }
   onToldRead(...args: Parameters<TurnControl["onToldRead"]>) { return this.control.onToldRead(...args); }
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
+  waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }
+  findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }
+  stopWaited(...args: Parameters<TurnControl["stopWaited"]>) { return this.control.stopWaited(...args); }
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }

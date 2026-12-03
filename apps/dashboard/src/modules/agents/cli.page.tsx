@@ -138,22 +138,7 @@ export default function AgentCliPage({ agentId }: { agentId: string }) {
             </Details>
           ) : null}
           {/* Not signed in is said on the profile it is about, below; anything else here. */}
-          {/* In the page's words (0.8.23): why is its CLI's own, an install command or a process's error, under Details. */}
-          {data.unavailable && !signedOut ? (
-            <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning rounded-xl p-3 text-xs">
-              <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
-              {data.plain ? (
-                <div className="min-w-0 space-y-1">
-                  <span>{data.plain}</span>
-                  <Details>
-                    <p className="break-words">{data.unavailable}</p>
-                  </Details>
-                </div>
-              ) : (
-                <span>{data.unavailable}</span>
-              )}
-            </div>
-          ) : null}
+          <CliTrouble data={data} cliName={cliName} agentName={agentName} signedOut={signedOut === true} />
         </div>
       </Card>
 
@@ -202,6 +187,45 @@ export default function AgentCliPage({ agentId }: { agentId: string }) {
         </details>
       )}
     </div>
+  );
+}
+
+/**
+ * What stands in its way, under its CLI: that it cannot answer, in the page's words with its CLI's under Details; or
+ * that it answers, and its CLI refused its last message all the same, in the CLI's words, which carry what to change.
+ */
+function CliTrouble({ data, cliName, agentName, signedOut }: { data: AgentCli; cliName: string; agentName: string; signedOut: boolean }) {
+  return (
+    <>
+      {/* In the page's words (0.8.23): why is its CLI's own, an install command or a process's error, under Details. */}
+      {data.unavailable && !signedOut ? (
+        <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning rounded-xl p-3 text-xs">
+          <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+          {data.plain ? (
+            <div className="min-w-0 space-y-1">
+              <span>{data.plain}</span>
+              <Details>
+                <p className="break-words">{data.unavailable}</p>
+              </Details>
+            </div>
+          ) : (
+            <span>{data.unavailable}</span>
+          )}
+        </div>
+      ) : null}
+      {/* It answers, and its last message was refused all the same: the CLI's words carry what to change. */}
+      {data.refused && !data.unavailable ? (
+        <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning rounded-xl p-3 text-xs" data-cli-refused>
+          <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+          <div className="min-w-0 space-y-1 break-words">
+            <span className="font-semibold">
+              {cliName} did not answer {agentName}'s last message{data.noModel ? "." : `, so ${agentName}'s own model answered it.`}
+            </span>{" "}
+            <span>{data.refused}</span>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 

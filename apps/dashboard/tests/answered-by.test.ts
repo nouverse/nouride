@@ -155,6 +155,24 @@ describe("changing what answers an agent", () => {
     }
   });
 
+  test("a coding app that cannot ask before a command is offered to an agent, and not to the orchestrator", async () => {
+    // Grok Build: tried, and with no mode Nouride can set to ask, which the daemon refuses the orchestrator on.
+    const GROK = cli("grok", "Grok Build", [{ name: "default", signedIn: true, agents: [] }]);
+    const offered = async (orchestrator: string | null) => {
+      answer({ "/status": ok({ ...(STATUS as object), orchestrator }), ...CLIS, "/cli-accounts": ok({ clis: [{ ...CLAUDE, asks: true }, GROK] }), "/external-clis/grok/job": ok({ job: null }), ...BRAIN_PAGE });
+      let ids: (string | undefined)[] = [];
+      await renderPage("/agents/nouva/model", async (host) => {
+        await open(host);
+        dialog(host)!.querySelector<HTMLButtonElement>('[data-kind="A coding app"]')!.click();
+        await eventually(() => dialog(host)!.querySelector('[data-cli-choice="claude-code"]') !== null, 3_000, "the coding apps");
+        ids = [...dialog(host)!.querySelectorAll<HTMLElement>("[data-cli-choice]")].map((choice) => choice.dataset.cliChoice);
+      });
+      return ids;
+    };
+    expect(await offered(null)).toEqual(["claude-code", "grok"]);
+    expect(await offered("nouva")).toEqual(["claude-code"]);
+  });
+
   test("a coding app alone to a model: its model is saved first, then the app is taken away, in that order", async () => {
     answer({ "/status": status({ ...ON_CLAUDE, provider: "", model: "" }), ...CLIS, ...BRAIN_PAGE, ...GATE });
     const record = recordPosts({ "/agents/nouva/answered-by": ok({ ok: true }), "/agents/nouva/model": ok({ ok: true }) });

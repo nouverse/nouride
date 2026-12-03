@@ -148,6 +148,16 @@ describe("the list, one open at a time", () => {
   });
 });
 
+describe("an account signed in whose agent's last message was refused", () => {
+  test("says so under the account, by the agent's name and in the CLI's words; an agent with none says nothing", async () => {
+    const WALL = "Codex refused the message: switch the account to its other mode to use it here.";
+    const refused: CliAccountsView = { ...CODEX, accounts: [{ name: "work", signedIn: true, agents: [{ id: "kuro", name: "Kuro", signedIn: true, refused: WALL }, { id: "nix", name: "Nix", signedIn: true }] }] };
+    const { host } = await mount([CLAUDE, refused], { open: "codex" });
+    const lines = [...inside(host, "codex").querySelectorAll("[data-agent-refused]")];
+    expect(lines.map((line) => [line.getAttribute("data-agent-refused"), said(line)])).toEqual([["kuro", `Kuro's last message was not answered. ${WALL}`]]);
+  });
+});
+
 describe("what a closed row says at a glance", () => {
   test("its version or that it is not set up, its accounts, an update out, and the label of one not yet tried", async () => {
     const { host } = await mount([CLAUDE, CODEX, GROK]);

@@ -71,8 +71,16 @@ describe("a helper's and a peer's steps", () => {
     const { rows, audit } = await delegatingTurn();
     const turnId = rows.find((row) => row.kind === "turn" && row.data.phase === "start")?.turnId;
     expect(turnId).toBeTruthy();
-    // Every row is the one turn's, and what each writer wrote is what the contract says.
-    expect(new Set(rows.map((row) => row.turnId))).toEqual(new Set([turnId!]));
+    // Every step is the one turn's. The only other rows are the answer nox gave while it was waited for, kept as its own
+    // record for the chat to draw: its start and its end, nothing between, marked an ask's so a chat's reader leaves it out.
+    const kept = rows.filter((row) => row.turnId !== turnId);
+    expect(kept.map((row) => [row.kind, row.data.phase, row.data.via, row.data.by])).toEqual([
+      ["turn", "start", "ask_agent", "nox"],
+      ["turn", "end", undefined, undefined],
+    ]);
+    expect(kept[0]!.data.prompt).toBe("probe the network");
+    expect(new Set(kept.map((row) => row.turnId)).size).toBe(1);
+    // What each writer wrote is what the contract says.
     expect(rows.flatMap((row) => eventProblems(row.kind, row.data))).toEqual([]);
 
     const calls = rows.filter((row) => row.kind === "tool").map((row) => ({ name: row.data.name, via: row.data.via, by: row.data.by, text: row.data.text }));

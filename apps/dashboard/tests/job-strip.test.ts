@@ -22,23 +22,27 @@ describe("background jobs, while they run", () => {
     const { createRoot } = await import("react-dom/client");
     const { act } = await import("react");
     const { JobStrip } = await import("@/commons/components/chat/Jobs");
+    // An agent's row reads its face from `/status`, as every page around the strip does.
+    const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const host = dom.document.createElement("div") as unknown as HTMLElement;
     dom.document.body.appendChild(host as never);
     const root = createRoot(host);
     const seen: { expanded: string | null; commands: number }[] = [];
     const look = () => {
       const line = host.querySelector("button")!;
-      seen.push({ expanded: line.getAttribute("aria-expanded"), commands: [...host.querySelectorAll("span")].filter((span) => /bun run build|read the four logs/.test(span.textContent ?? "")).length });
+      seen.push({ expanded: line.getAttribute("aria-expanded"), commands: [...host.querySelectorAll("[data-waiting]")].filter((row) => /bun run build|read the four logs/.test(row.textContent ?? "")).length });
     };
     try {
-      root.render(createElement(JobStrip, { jobs }));
+      root.render(createElement(QueryClientProvider, { client }, createElement(JobStrip, { jobs })));
       await eventually(() => host.querySelector("button") !== null, 2_000, "the jobs' line");
       look();
       await act(async () => host.querySelector("button")!.click());
       look();
       await act(async () => host.querySelector("button")!.click());
       look();
-      expect((host.textContent ?? "").includes("2 background jobs running")).toBe(true);
+      // A helper is an answer waited for; a command is background work.
+      expect(host.querySelector("button")!.textContent).toBe("Waiting for 1 answer, 1 background job running");
     } finally {
       root.unmount();
       host.remove();

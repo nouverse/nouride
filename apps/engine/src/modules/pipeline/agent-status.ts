@@ -12,6 +12,7 @@
  */
 
 import { describeStatus, type AgentActivity, type AgentRuntimeStatus, type AgentStatus, type GatewayPresence } from "@nouride/shared";
+import type { PipelineDeps } from "./deps.ts";
 
 export { describeStatus };
 export type { AgentActivity, AgentStatus };
@@ -56,3 +57,24 @@ export function presenceFor(activity: AgentActivity): GatewayPresence {
   return activity === "asleep" ? "dnd" : activity === "idle" ? "idle" : "online";
 }
 
+/** What an agent is doing now, read from what the pipeline holds: `/status`'s line, and how a peer stands for another. */
+export function statusOf(
+  deps: Pick<PipelineDeps, "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals">,
+  running: readonly { agentId: string; gatewayId: string; chatId: string }[],
+  agentId: string,
+): AgentStatus {
+  const agent = deps.registry.get(agentId);
+  const provider = agent ? deps.providers.available().find((profile) => profile.name === agent.config.llm.provider) : undefined;
+  return agentStatus({
+    state: deps.registry.status(agentId),
+    enabled: agent?.config.enabled ?? false,
+    turns: running.filter((turn) => turn.agentId === agentId),
+    // A command its coding CLI left running is work too: Nix's `sleep 30` showed it idle on the sofa.
+    jobs: (deps.jobs?.running(agentId).length ?? 0) + (deps.externalAgents?.working?.().filter((cli) => cli.id === `cli:${agentId}`).length ?? 0),
+    missions: deps.missionCommands?.forStatus(agentId) ?? { atWork: 0, waiting: 0 },
+    waiting: deps.approvals.pending(agentId).length,
+    // An external agent answers on its CLI's sign-in, not its model profile's credential.
+    credential: provider && !agent?.config.external ? provider.hasCredential : null,
+    cli: agent?.config.external ? (deps.externalAgents?.unavailable?.(agentId) ?? null) : null,
+  });
+}

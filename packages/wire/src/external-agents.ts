@@ -137,6 +137,8 @@ export interface AgentCli {
   effortDefault: string | null;
   /** Why it cannot answer now — not installed, not signed in — or null. */
   unavailable: string | null;
+  /** Why its CLI refused its last message, in the CLI's words, until one is answered; null for none. Absent before. */
+  refused?: string | null;
   /** That it cannot, in the page's words (0.8.23); `unavailable` is its CLI's own, under Details. */
   plain?: string | null;
   /** The version to go back to, where its CLI's new version failed its check (0.8.24). */
@@ -151,9 +153,10 @@ export interface CliAccountView {
   signedIn: boolean | null;
   /**
    * `signedIn`: as last found, null where its CLI was never asked or could not say; `checkedAt`, when; `checking`,
-   * asked again now. `on`: the account the agent's CLI runs on now, where it moved off this one at a limit.
+   * asked again now. `on`: the account the agent's CLI runs on now, where it moved off this one at a limit. `refused`:
+   * why its CLI refused the agent's last message, in its own words, until one is answered.
    */
-  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string }[];
+  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string; refused?: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }
@@ -174,6 +177,8 @@ export interface CliAccountsView {
   name: string;
   /** Not yet run on a real account: offered with an Experimental label. */
   experimental?: true;
+  /** Nouride can set it to ask before it runs a command: the orchestrator may answer through it. */
+  asks?: true;
   /** Who makes it: "Anthropic". */
   maker?: string;
   /** Its maker's terms for the account it signs in with, where its row names the page. */

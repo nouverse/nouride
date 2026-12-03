@@ -132,6 +132,22 @@ describe("an agent's coding CLI marked Experimental", () => {
   });
 });
 
+describe("a message its coding CLI refused", () => {
+  test("is said on its page, the CLI's words with what answered instead, and nothing while there is none", async () => {
+    const WALL = "Codex refused the message: switch the account to its other mode to use it here.";
+    for (const refused of [null, WALL]) {
+      serve("admin", { ...CLI, refused, unavailable: null });
+      const { host, unmount } = await mount();
+      try {
+        const said = host.querySelector("[data-cli-refused]")?.textContent?.replace(/\s+/g, " ").trim() ?? null;
+        expect(said).toBe(refused ? `Codex did not answer Coder's last message, so Coder's own model answered it. ${WALL}` : null);
+      } finally {
+        unmount();
+      }
+    }
+  });
+});
+
 describe("the accounts an agent goes on with when its account reaches its limit", () => {
   /** A CLI whose accounts are signed in once for every agent: two signed in, one not. */
   const SHARED = { clis: [{ id: "codex", name: "Codex", installed: true, install: "", shared: true, canLogin: true, accounts: [{ name: "work", signedIn: true, agents: [] }, { name: "spare", signedIn: true, agents: [] }, { name: "team", signedIn: false, agents: [] }] }] };

@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { buildHandoff, isHandoffError, renderHandoff, type HandoffSource } from "@/modules/tools/handoff.ts";
+import { buildHandoff, isBlocked, isHandoffError, renderHandoff, type HandoffSource } from "@/modules/tools/handoff.ts";
 
 /** A turn that finished cleanly, with the fields a caller can override per test. */
 function source(over: Partial<HandoffSource> = {}): HandoffSource {
@@ -235,3 +235,23 @@ describe("large outputs are handed back by path", () => {
   });
 });
 
+describe("an answer in the blocked form", () => {
+  const NOTE = "nox is blocked by something only a person can change. Do not ask it again, or another agent or a helper, for the same thing: tell the person what blocks it and the action that unblocks it, in their words, and wait for them.";
+
+  test("is read by its two labels at the start of a line, bold or not, in any case", () => {
+    expect(isBlocked("Checked the bucket.\nBlocked: the AWS sign-in has expired.\nTo unblock: sign in again with `aws sso login`.")).toBe(true);
+    expect(isBlocked("**Blocked:** no tool reaches the router\n**To unblock:** give me SSH to it")).toBe(true);
+    expect(isBlocked("- blocked: a permission\n- to unblock: grant it")).toBe(true);
+    // One label alone, or the word inside a sentence, is not the form.
+    expect(isBlocked("Blocked: the sign-in expired.")).toBe(false);
+    expect(isBlocked("I was blocked: the build was slow, but it finished. To unblock: nothing.")).toBe(false);
+    expect(isBlocked("The deploy was blocked: a lock, cleared since, and it went out.\nTo unblock: nothing left to do.")).toBe(false);
+    expect(isBlocked(undefined)).toBe(false);
+  });
+
+  test("brings the agent that asked what to do with it; any other answer brings nothing", () => {
+    const blocked = buildHandoff(source({ result: { ...source().result!, text: "Blocked: the sign-in expired.\nTo unblock: sign in again." } }));
+    expect(renderHandoff(blocked)).toContain(NOTE);
+    expect(renderHandoff(buildHandoff(source()))).not.toContain("is blocked by something");
+  });
+});

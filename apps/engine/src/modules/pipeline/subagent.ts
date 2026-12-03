@@ -178,9 +178,9 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
       if (result.paused) return close({ report: { ...report, status: "incomplete", reason: "a restart stopped it before it finished" }, paused: true }, result);
       return close({ report }, result);
     } catch (err) {
-      // Stopped in the middle of a call once it is a job — a stop, its clock, a shutdown: what happened is the stop, not
-      // the abort the call threw on its way out, which would read as the helper having failed.
-      if (job && controller.signal.aborted) return close({ report: stopped(parent.config.id, startedAt, controller.signal.reason) });
+      // Stopped in the middle of a call — a stop of its own from the chat's strip, its job's, its clock, a shutdown: what
+      // happened is the stop, not the abort the call threw on its way out, which would read as the helper having failed.
+      if (controller.signal.aborted) return close({ report: stopped(parent.config.id, startedAt, controller.signal.reason) });
       return close({ report: buildHandoff({ agentId: blank.config.id, startedAt, error: toUserMessage(err) }) });
     } finally {
       settled = true;

@@ -31,16 +31,16 @@ export const BUDGET: Record<string, Budget> = {
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the weekly tidy's two, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 462,
-    why: "the dashboard chat's routes together: upload, send with its page and a first message's model and effort, live, transcripts, files, delete, each answer held to the wire's type and to whose it is",
+    lines: 446,
+    why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 688,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and letting them go, lent tools, parts, versions, installs, use read and last known",
+    lines: 699,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, parts, versions, installs, use read and known, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 484,
-    why: "one turn of a CLI from its session (a chat's or a helper's) to its answer: each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said, the orchestrator's asks",
+    lines: 487,
+    why: "one turn of a CLI from its session to its answer: each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said, a refusal kept, the orchestrator's asks",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -79,8 +79,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once and kept across a restart, over one set of maps every step reads and writes",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 485,
-    why: "the turn record and its columns, the causes it names, the clause every read of a conversation uses to leave a delegate's own turns out, the queries that use it, its marks: a restart's, public, held",
+    lines: 515,
+    why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on (chat, asked agent, memory), marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
     lines: 606,
@@ -127,8 +127,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_232,
-    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, a new session's earlier talk, a lent tool's words, `nouride` to any",
+    lines: 1_239,
+    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, earlier talk, a lent tool's words, `nouride` to any, a refusal kept",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,

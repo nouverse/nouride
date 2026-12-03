@@ -16,7 +16,7 @@ import { withoutReminders } from "@/modules/llm/executor/reminders.ts";
 import { withoutFileNotice } from "@/modules/pipeline/messages.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { ChatMessage } from "@nouride/shared";
-import type { TurnCause } from "@nouride/wire";
+import type { AskAnswer, TurnCause } from "@nouride/wire";
 import type { TurnAttachment, TurnStep, TurnView } from "./turns.store.ts";
 
 /** One step, plus how long it took — which is the part a person reads. */
@@ -84,6 +84,10 @@ export interface TurnPayload {
   /** Files sent with the question, or back by the agent. */
   attachments?: AttachmentPayload[];
   steps: StepPayload[];
+  /** What the agents it asked answered (`ChatTurn.answers`), added by the routes that read them (`TurnsPort.answersFor`). */
+  answers?: AskAnswer[];
+  /** The question with choices it asked (`ChatTurn.question`). */
+  question?: { text: string; choices: string[] };
 }
 
 /** One message of the earlier part `messagesToTranscript` reads back — sent as the transcript's `earlier`. */
@@ -128,6 +132,7 @@ export function toTurnPayload(view: TurnView): TurnPayload {
     ...(view.attachments?.length
       ? { attachments: view.attachments.map((file, index) => toAttachmentPayload(view.id, file, index)) }
       : {}),
+    ...(view.question ? { question: view.question } : {}),
     steps: withDurations(view.steps, view.startedAt),
   };
 }

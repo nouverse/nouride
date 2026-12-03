@@ -27,7 +27,7 @@ export interface CliAccountView {
   /** Whether it was signed in here: its token kept, or its sign-in's files. */
   signedIn: boolean;
   /** `on`: the account the agent's CLI runs on now, where it moved off this one at a limit (`rotation.ts`). */
-  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string }[];
+  agents: { id: string; name: string; signedIn: boolean | null; checkedAt?: number; checking?: true; on?: string; refused?: string }[];
   /** The limits this account is at now, a sentence a model; absent where it is at none. */
   limits?: string[];
 }
@@ -39,6 +39,8 @@ export interface CliAccountsView {
   maker?: string;
   /** Its maker's terms for the account it signs in with (`CliRow.terms`). */
   terms?: string;
+  /** Nouride can set it to ask before a command (`modes.risky`): the orchestrator may answer through it. */
+  asks?: true;
   installed: boolean;
   version?: string;
   /** The package `version` is of, and where that version stands against the ones this Nouride was tested with (0.8.24). */
@@ -142,6 +144,7 @@ export class CliAccounts {
     agents: readonly LoadedAgent[],
     check: (agent: LoadedAgent) => SignInGlance,
     turn?: { says(cli: string, account: string): string[]; accountOf(agentId: string): string | undefined },
+    refused?: (agentId: string) => string | null,
   ): CliAccountsView[] {
     const kept = this.deps.file?.load() ?? {};
     const views: CliAccountsView[] = [];
@@ -157,6 +160,7 @@ export class CliAccounts {
           const known = check(agent);
           // Moved to another of its accounts, at a limit here: said beside it, under the account it starts on.
           const now = turn?.accountOf(agent.config.id);
+          const why = refused?.(agent.config.id) ?? null;
           on.push({
             id: agent.config.id,
             name: agent.config.displayName,
@@ -164,6 +168,8 @@ export class CliAccounts {
             ...(known.checkedAt !== undefined ? { checkedAt: known.checkedAt } : {}),
             ...(known.checking ? { checking: true as const } : {}),
             ...(now && now !== name ? { on: now } : {}),
+            // Signed in, and its last message refused all the same: the card said signed in, and only the chat said why.
+            ...(why ? { refused: why } : {}),
           });
         }
         const limits = turn?.says(row.id, name) ?? [];
@@ -173,6 +179,8 @@ export class CliAccounts {
         id: row.id,
         name: row.name,
         ...(row.experimental ? { experimental: true as const } : {}),
+        // The orchestrator's rule (`orchestratorOnCliRefusal`): a page offers it only the CLIs that can ask.
+        ...(row.modes?.risky ? { asks: true as const } : {}),
         ...(row.maker ? { maker: row.maker } : {}),
         ...(row.terms ? { terms: row.terms } : {}),
         installed: scan?.installed ?? false,

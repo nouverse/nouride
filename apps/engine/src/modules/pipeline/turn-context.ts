@@ -47,6 +47,7 @@ import { TurnLanes } from "./lanes.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { HarnessFacts } from "@/modules/llm/prompt/types.ts";
 import { ActiveTurns } from "./active-turns.ts";
+import { Waited } from "./waited.ts";
 import { Asleep } from "./asleep.ts";
 import { WaysOn } from "./way-on.ts";
 import { OpenChoices } from "./choices.ts";
@@ -85,6 +86,8 @@ export class TurnContext extends ActiveTurns {
    * them `call_0` again. Dropped when the turn ends (`forgetCallIds`).
    */
   private readonly callIds = new Map<string, Set<string>>();
+  /** The asks and helpers a turn waits on now, for the chat's strip (`waited.ts`). */
+  readonly waited = new Waited();
   /** A free slot under the ceiling for a turn's helpers and peers, or null at it — set by the pipeline (`lanes.ts`). */
   borrowSlot: () => (() => void) | null = () => () => {};
   /**

@@ -134,7 +134,7 @@ describe("a box to tick, a switch", () => {
     let rows: string[][] = [];
     let boxes = 0;
     let group: string[] = [];
-    await renderPage("/agents/nouva/settings", async (host) => {
+    await renderPage("/agents/nouva/tools", async (host) => {
       await eventually(() => host.querySelectorAll("fieldset label").length > 0, 3_000, "the tools");
       rows = [...host.querySelectorAll("fieldset label")].map(classes);
       boxes = host.querySelectorAll('fieldset label > input[type="checkbox"]').length;

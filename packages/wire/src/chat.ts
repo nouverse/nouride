@@ -188,6 +188,38 @@ export interface ChatTurn {
   endedAt?: number;
   durationMs?: number;
   steps: TurnStep[];
+  /**
+   * What the agents this turn asked (`ask_agent`) answered, oldest first: inside the asking turn for an answer it waited
+   * for, and on the turn it woke for one that came back from the background. Absent when it asked nobody, and from a
+   * daemon older than the field. Not one where the room read the answer as that agent's own message already.
+   */
+  answers?: AskAnswer[];
+  /**
+   * The question with choices the agent asked (`ask_choice`): its answer, drawn with a button for each choice. What the
+   * agent said after it is not drawn, as on a chat app, where nothing more is sent. Absent from a daemon before it.
+   */
+  question?: ChatQuestion;
+}
+
+/** A question an agent asked with the choices to pick from. */
+export interface ChatQuestion {
+  text: string;
+  choices: string[];
+}
+
+/** One asked agent's answer, as its own turn record keeps it. */
+export interface AskAnswer {
+  /** The asked agent's own turn: `GET /turns/:id` has its steps once it worked in the background. */
+  turnId: string;
+  agentId: string;
+  /** What it was asked. */
+  task: string;
+  /** Its own words, as it handed them back. */
+  text: string;
+  status: Exclude<TurnStatus, "running">;
+  /** Why it is short of an answer, when it is. */
+  error?: string;
+  endedAt: number;
 }
 
 /** The running (or most recent) turn, plus the cursor to ask from next time. */
@@ -230,7 +262,10 @@ export interface TurnAttachment {
   url?: string;
 }
 
-/** Work still running in the background of this conversation. */
+/**
+ * What this conversation waits on: work still running in the background of it, and the agents and helpers a turn
+ * asked and waits on, before their work moves there (`waited`).
+ */
 export interface RunningJob {
   id: string;
   /** `helper: <goal>` for a helper `delegate` started (0.7.15); `ask <agent>: <task>` for an ask that moved there (0.7.19). */
@@ -238,7 +273,20 @@ export interface RunningJob {
   startedAt: number;
   /** Absent from a daemon before 0.7.15; `ask` from 0.7.19. */
   kind?: "command" | "helper" | "ask";
+  /** The agent asked; for a helper, the agent whose helper it is. Absent on a command, and from an older daemon. */
+  agentId?: string;
+  /** What it was asked, or the helper's goal, without the `command` form's prefix. */
+  task?: string;
+  /**
+   * `needs you` while an approval of its waits in this chat. `done` and `failed` only on one waited on that has ended
+   * while the turn still waits on another it asked. Absent from an older daemon: working.
+   */
+  state?: WaitState;
+  /** Waited on by the turn that asked, not a job yet: stopped by `POST /waits/:id/stop`, a job by `/jobs/:id/kill`. */
+  waited?: true;
 }
+
+export type WaitState = "working" | "needs you" | "done" | "failed";
 
 export interface ChatSession {
   id: string;

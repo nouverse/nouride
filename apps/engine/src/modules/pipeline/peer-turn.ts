@@ -50,8 +50,9 @@ import { logLine, quotable, sayingWho, stopped } from "./background-turn.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
+import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
 import type { TurnContext } from "./turn-context.ts";
-import { beginDelegated, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
+import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { contextInto, stepsInto } from "@/modules/turns/recorder.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
@@ -329,7 +330,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     let said = false;
     /** How it ended — written to its own record too, when it moved and has one. */
     const close = (outcome: HelperOutcome, result?: DelegatedEnd["result"]): HelperOutcome => {
-      record?.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
+      // One waited for has no record of its own: it is kept now, for the chat to draw what it said (`keepAnswer`).
+      if (record) record.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
+      else keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
       // Kept for both agents' own chats once it has ended (`work-done.ts`).
       keepDone(ctx.deps.workDone, askDone({ helper: peer.config.id, asker: request.from, from: request.ctx, task: request.task, report: outcome.report, job: job?.id, paused: outcome.paused }));
       return outcome;
@@ -350,7 +353,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         userMessage: {
           role: "user",
           // In a room it is a member of, its answer is also said there (`peer-shown.ts`), and it is told so.
-          content: [briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
+          content: [earlierFor(ctx, request), briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
             .filter((part): part is string => Boolean(part))
             .join("\n\n"),
           timestamp: Date.now(),
@@ -402,9 +405,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       return close({ report }, result);
     } catch (err) {
       failed = true;
-      // Stopped in the middle of a call once it is a job — a stop, its clock, a shutdown: what happened is the stop, not
-      // the abort the call threw on its way out, which would read as the peer having failed.
-      if (job && controller.signal.aborted) return close({ report: stopped(peer.config.id, startedAt, controller.signal.reason) });
+      // Stopped in the middle of a call — a stop of its own from the chat's strip, its job's, its clock, a shutdown: what
+      // happened is the stop, not the abort the call threw on its way out, which would read as the peer having failed.
+      if (controller.signal.aborted) return close({ report: stopped(peer.config.id, startedAt, controller.signal.reason) });
       log.error("peer turn failed", {
         from: request.from,
         agent_id: peer.config.id,
@@ -462,6 +465,28 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       before.length = 0;
     },
   };
+}
+
+/** What this agent asked the one it asks now, earlier in this conversation, and what that one answered (`earlier-asks.ts`). */
+function earlierFor(ctx: TurnContext, request: PeerTurnRequest): string | null {
+  const asks = ctx.deps.turns?.earlierAsks(request.ctx.sessionId, request.to, EARLIER_ASKS_READ) ?? [];
+  return earlierAsksText(asks, request.from);
+}
+
+/** An answer that was waited for, kept as the asked agent's own record where the asking turn is (`keepAnswer`). */
+function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): void {
+  keepAnswer(ctx.deps.turns, {
+    by: end.by,
+    ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}),
+    sessionId: end.sessionId,
+    gatewayId: request.ctx.gatewayId,
+    chatId: request.ctx.chatId,
+    ...(request.ctx.senderId ? { senderId: request.ctx.senderId } : {}),
+    prompt: request.task,
+    outcome: end.outcome,
+    stopped: end.stopped,
+    ...(end.model ? { model: end.model } : {}),
+  });
 }
 
 /** Why it cannot be asked here now: it is answering in this chat itself, a turn of its own. */
@@ -569,6 +594,7 @@ function shownBriefing(request: PeerTurnRequest, spoken?: string): string {
     // favourite colour") was answered by the agent asked too, and one that says "deploy it" would be done twice.
     ...(spoken ? [`${ROOM_LANGUAGE} "${spoken}"`, NOT_A_REQUEST] : []),
     ASKED_TO_SAY,
+    BLOCKED_FORM,
   ].join("\n");
 }
 
@@ -593,6 +619,17 @@ export const ASKED_TO_SAY =
   "If you do anything outside this brief, or the brief cannot be followed as written, say so explicitly in your report.";
 
 /**
+ * How an asked agent reports a wall: what stops it and the one thing a person can do, under two labels the daemon reads
+ * back (`isBlocked`, `tools/handoff.ts`) to tell the agent that asked what to do with it. Without a form it wrote a
+ * paragraph the asker read as a failure to retry, or handed to another agent that met the same wall. The labels stay
+ * in English in a room's language too: they are read by the daemon, and they are two words.
+ */
+export const BLOCKED_FORM =
+  "If something outside your reach stops you (a sign-in, a permission, an approval refused, a service you have no tool " +
+  "for), stop there and do not work around it. End your report with two lines, their labels in English whatever language " +
+  "you write in: `Blocked:` what stops you, and `To unblock:` the one action a person can take.";
+
+/**
  * What the peer is actually asked.
  *
  * Framed as a message from another agent rather than from a person, and it has to be: the peer's
@@ -615,5 +652,6 @@ function briefing(request: PeerTurnRequest, shown = false, spoken?: string): str
     // 0.8.7: a relayed report described a brief nobody wrote. The brief is kept with the job (`work` job) to check
     // against; the asked agent says where it went past it, or could not follow it, so the check has words to find.
     ASKED_TO_SAY,
+    BLOCKED_FORM,
   ].join("\n");
 }

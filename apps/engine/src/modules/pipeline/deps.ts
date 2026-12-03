@@ -78,6 +78,17 @@ export const SYSTEM_SENDER = "nouride:system";
 export const isSystemEvent = (envelope: MessageEnvelope): boolean => envelope.senderId === SYSTEM_SENDER;
 
 /**
+ * The name of the agent of this install that sent this message, when one did: a tag handed over by the daemon, or a
+ * platform's copy of one of our bots' messages, which the router has already matched to what we sent (`fromAgent`).
+ * Both halves, because `fromAgent` alone is also set on a person's reply to an agent's message. A bot we did not
+ * write is dropped before any turn, so it never gets here.
+ */
+export function peerSender(envelope: MessageEnvelope, registry: Pick<AgentRegistry, "get">): string | undefined {
+  if (!envelope.senderIsBot || !envelope.fromAgent) return undefined;
+  return registry.get(envelope.fromAgent)?.config.displayName;
+}
+
+/**
  * One drop notice per chat per minute.
  *
  * A full queue drops many messages at once, and a per-message apology would itself be the flood. The

@@ -10,9 +10,10 @@ import type { StoppedInBackground } from "@/modules/hooks/types.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
-import { agentStatus, type AgentStatus } from "./agent-status.ts";
+import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
 import { steerReach } from "./steering.ts";
+import type { WaitedWork } from "./waited.ts";
 
 export class TurnControl {
   constructor(
@@ -65,6 +66,20 @@ export class TurnControl {
     return this.o.turnContext.cancelTurnsInChat(gatewayId, chatId);
   }
 
+  /** What a chat's turns wait on now, the asks and helpers not yet in the background: the chat's strip (`waited.ts`). */
+  waitedIn(gatewayId: string, chatId: string): WaitedWork[] {
+    return this.o.turnContext.waited.in(gatewayId, chatId);
+  }
+
+  findWaited(id: string): WaitedWork | undefined {
+    return this.o.turnContext.waited.find(id);
+  }
+
+  /** Stop one ask or helper a turn waits on, from the strip's Stop: the turn reads it stopped and goes on. */
+  stopWaited(id: string): boolean {
+    return this.o.turnContext.waited.stop(id);
+  }
+
   /**
    * Stop what this agent has working in the background for this conversation — its helpers, and the agents it asked
    * whose answers had not come back (0.7.19) — `/stop`'s other half. Each still reports, as stopped.
@@ -111,20 +126,6 @@ export class TurnControl {
 
   /** What this agent is doing now — `agent-status.ts`. */
   agentStatus(agentId: string): AgentStatus {
-    const { deps } = this.o;
-    const agent = deps.registry.get(agentId);
-    const provider = agent ? deps.providers.available().find((profile) => profile.name === agent.config.llm.provider) : undefined;
-    return agentStatus({
-      state: deps.registry.status(agentId),
-      enabled: agent?.config.enabled ?? false,
-      turns: this.o.turnContext.running().filter((turn) => turn.agentId === agentId),
-      // A command its coding CLI left running is work too: Nix's `sleep 30` showed it idle on the sofa (2026-11-03).
-      jobs: (deps.jobs?.running(agentId).length ?? 0) + (deps.externalAgents?.working?.().filter((cli) => cli.id === `cli:${agentId}`).length ?? 0),
-      missions: deps.missionCommands?.forStatus(agentId) ?? { atWork: 0, waiting: 0 },
-      waiting: deps.approvals.pending(agentId).length,
-      // An external agent answers on its CLI's sign-in, not its model profile's credential.
-      credential: provider && !agent?.config.external ? provider.hasCredential : null,
-      cli: agent?.config.external ? (deps.externalAgents?.unavailable?.(agentId) ?? null) : null,
-    });
+    return statusOf(this.o.deps, this.o.turnContext.running(), agentId);
   }
 }

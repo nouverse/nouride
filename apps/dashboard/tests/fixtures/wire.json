@@ -1385,6 +1385,7 @@
           "session_status",
           "nouride"
         ],
+        "everyTool": false,
         "approvals": "per-person",
         "access": "follow",
         "open": {
@@ -1491,6 +1492,7 @@
           "person_notes",
           "send_file",
           "send_message",
+          "ask_choice",
           "session_status",
           "exec",
           "session",
@@ -1656,7 +1658,8 @@
       {
         "label": "Other",
         "tools": [
-          "send_message"
+          "send_message",
+          "ask_choice"
         ]
       }
     ]

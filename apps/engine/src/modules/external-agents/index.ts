@@ -131,6 +131,8 @@ export interface ExternalAgentsDeps {
   projectSkills?: (agent: LoadedAgent) => Promise<Skill[]>;
   /** Where a CLI reaches Nouride's tools (`/mcp/agent`) on this box; absent where nothing serves HTTP. */
   mcpUrl?: () => string | undefined;
+  /** The install's key the lent tools' tokens come from (`lentToolsKey`). Absent, a test's: random tokens. */
+  lentKey?: () => Uint8Array;
   spawn?: Spawn;
   interactive?: typeof spawnInteractive;
   /** The coding-CLI accounts added, and the secret store a shared one's token is kept in. */
@@ -186,6 +188,12 @@ export class ExternalAgents implements RunnerHost {
   private readonly startedWithEach = new Map<string, Record<string, string>>();
   private readonly starting = new Map<string, Promise<CliConnection>>();
   private readonly reasons = new Map<string, string>();
+  /**
+   * Why an agent's CLI refused the last message it had taken, until one is answered: an account in a mode the maker does
+   * not serve refused every message (Grok Build in Legacy), while its card said signed in and only the chat said why.
+   * Not `reasons`: the agent can answer, on its own model, and other agents are not told it cannot.
+   */
+  private readonly refusals = new Map<string, string>();
   private readonly logins = new Map<string, { login: SignIn; profile: string }>();
   /** What each profile's sign-in check last found, and the asking (`sign-in-checks.ts`). */
   private readonly checks: SignInChecks;
@@ -195,7 +203,8 @@ export class ExternalAgents implements RunnerHost {
   /** The efforts each agent's CLI offered for the model its last session was on, the one it is set to marked. */
   readonly efforts: OfferedModels;
   /** Nouride's tools as the CLIs reach them, for `/mcp/agent`. */
-  readonly lent = new LentTools();
+  // Asked at each new token, not here: a field is set before the constructor's `deps` is.
+  readonly lent = new LentTools(() => this.deps.lentKey?.());
   /** What each CLI session was last told of who is here (`situation.ts`). */
   readonly told = new Map<string, Situation>();
   /** What the CLIs say between turns, by themselves, and the chat each wakes for it. */
@@ -389,6 +398,25 @@ export class ExternalAgents implements RunnerHost {
   /** Why an agent cannot answer now — its CLI missing, signed out, failing to start — or null. */
   unavailable(agentId: string): string | null {
     return this.reasons.get(agentId) ?? null;
+  }
+
+  /** Why the agent's CLI refused its last message, or null: said on its Brain tab and its account's card. */
+  refused(agentId: string): string | null {
+    return this.refusals.get(agentId) ?? null;
+  }
+
+  setRefused(agentId: string, reason: string | null): void {
+    if (reason === null) this.refusals.delete(agentId);
+    else {
+      if (this.refusals.get(agentId) !== reason) log.warn("an external agent's CLI refused a message", { agent_id: agentId, reason });
+      this.refusals.set(agentId, reason);
+    }
+  }
+
+  /** The name of the CLI that answers the agent, as people read it: "Grok Build", not `grok`. */
+  cliName(agent: LoadedAgent): string | null {
+    const cli = agent.config.external?.cli;
+    return cli ? (this.row(cli)?.name ?? cli) : null;
   }
 
   setUnavailable(agentId: string, reason: string | null): void {
@@ -795,7 +823,7 @@ export class ExternalAgents implements RunnerHost {
    * asks every one again, and the registry too.
    */
   async accountList(agents: readonly LoadedAgent[], fresh = false): Promise<CliAccountsView[]> {
-    const views = this.accounts.list(this.rows(), await this.scan(fresh, fresh), agents, (agent) => this.checks.glance(agent, agent.config.external?.profile ?? "default", fresh), this.rotation);
+    const views = this.accounts.list(this.rows(), await this.scan(fresh, fresh), agents, (agent) => this.checks.glance(agent, agent.config.external?.profile ?? "default", fresh), this.rotation, (agentId) => this.refused(agentId));
     // A version that failed its check, with the one before offered back on its card.
     return views.map((view) => ({ ...view, ...(this.updates.wayBack(view.id) ? { wayBack: this.updates.wayBack(view.id)! } : {}) }));
   }

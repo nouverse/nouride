@@ -21,7 +21,9 @@ import { createLogger, DELEGATED, EDITED, isDelegated, newId, TURN_SECONDS_MAX, 
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
-import type { TurnCause, TurnStatus } from "@nouride/wire";
+import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
+import { askAnswers } from "./ask-answers.store.ts";
+import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
 
 const log = createLogger("turns");
 
@@ -133,6 +135,14 @@ export interface TurnRecord {
   cause?: TurnCause;
   /** A turn held for a limit's end: when it is taken up again (`pipeline/provider-resume.ts`). */
   retryAt?: number;
+  /** The question with choices it asked (`ask_choice`): its answer, where nothing else holds what was sent. */
+  question?: TurnQuestion;
+}
+
+/** A question with choices, as the turn that asked it keeps it. */
+export interface TurnQuestion {
+  text: string;
+  choices: string[];
 }
 
 /** A record with its steps. What a transcript is made of. */
@@ -615,6 +625,26 @@ export abstract class TurnStore {
     return this.withSteps(rows);
   }
 
+  /** The asks one conversation made of one agent that have ended, the newest first (`earlier-asks.store.ts`). */
+  earlierAsks(askingSession: string, agentId: string, limit: number): EarlierAsk[] {
+    return earlierAsks(this.db, askingSession, agentId, limit);
+  }
+
+  /** Every ask answered in a chat in a window, oldest first, for the cut into memory. */
+  asksBetween(gatewayId: string, chatId: string, after: number, until: number): ChatAsk[] {
+    return asksBetween(this.db, gatewayId, chatId, after, until);
+  }
+
+  /** The question with choices a turn asked: kept on it, since the dashboard reads a turn's answer from here. */
+  askedQuestion(turnId: string, question: TurnQuestion): void {
+    this.db.prepare("UPDATE turn_records SET question = ? WHERE id = ?").run(JSON.stringify(question), turnId);
+  }
+
+  /** What the agents these turns asked answered, by the turn each is drawn on (`ask-answers.store.ts`). */
+  answersFor(turns: readonly Pick<TurnRecord, "id" | "gatewayId" | "chatId" | "startedAt" | "cause">[]): Map<string, AskAnswer[]> {
+    return turns.length === 0 ? new Map() : askAnswers(this.db, turns);
+  }
+
   /** The newest turn of a conversation, whether or not it is still running. */
   latestForSession(sessionId: string): TurnRecord | null {
     const row = this.db
@@ -813,6 +843,7 @@ export interface TurnRow {
   attachments: string | null;
   cause?: string | null;
   retry_at?: number | null;
+  question?: string | null;
 }
 
 export function toRecord(row: TurnRow): TurnRecord {
@@ -838,7 +869,19 @@ export function toRecord(row: TurnRow): TurnRecord {
     ...(parseAttachments(row.attachments) ?? {}),
     ...(parseCause(row.cause ?? null) ?? {}),
     ...(row.retry_at ? { retryAt: row.retry_at } : {}),
+    ...parseQuestion(row.question ?? null),
   };
+}
+
+/** As the cause: a column that does not read is a turn that asked nothing, not one that cannot open. */
+function parseQuestion(raw: string | null): { question: TurnQuestion } | Record<string, never> {
+  if (!raw) return {};
+  try {
+    const value = JSON.parse(raw) as Partial<TurnQuestion> | null;
+    return value && typeof value.text === "string" && Array.isArray(value.choices) ? { question: { text: value.text, choices: value.choices.map(String) } } : {};
+  } catch {
+    return {};
+  }
 }
 
 /** Like the attachments: a column that does not read is a turn with no stated cause, not one that cannot open. */

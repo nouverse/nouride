@@ -226,8 +226,11 @@ berikutnya. Menulis jawabanmu sendiri juga tetap bisa.
 - **Sekali.** Pertanyaan yang sudah dijawab, atau dari sebelum restart, meminta dijawab dengan kata-kata.
 - **Ditanya lagi.** Saat agent menanyakan hal baru di chat itu, pertanyaan lama yang masih menunggu di sana ditutup:
   tombolnya akan menjawab sesuatu yang tidak ditanyakan lagi.
-- **Tanpa tombol** (WhatsApp, chat di dashboard, `nouride chat`), jawabannya muncul sebagai daftar bernomor di bawah
-  pertanyaan: balas dengan nomornya, atau dengan kata-katamu sendiri.
+- **Di chat dashboard** pertanyaannya tampil dengan satu tombol per jawaban (0.8.56). Menekannya mengirim kata-katanya
+  sebagai pesanmu, dan tombolnya tertahan selama agent menjawab. Pada pertanyaan yang sudah disusul pesan lain,
+  tombolnya tetap terlihat, untuk dibaca.
+- **Tanpa tombol** (WhatsApp, `nouride chat`), jawabannya muncul sebagai daftar bernomor di bawah pertanyaan: balas
+  dengan nomornya, atau dengan kata-katamu sendiri.
 
 ## Mengedit pesan yang sudah kamu kirim
 
@@ -474,6 +477,29 @@ bertanya: `[nox] ✓ 2 steps · 16s`. Di chat satu lawan satu, baris itu satu-sa
 ditanya ikut bekerja, jadi tetap ada. Di tempat agent yang ditanya menjawab sendiri, jawabannya sudah
 jadi tandanya dan baris itu gak dikirim. Baris itu tetap dikirim kalau jawabannya ternyata gak bisa
 disampaikan: bot-nya gak bisa mengirim ke situ, atau ia selesai tanpa ada yang dikatakan.
+
+**Jawaban agent yang ditanya, di chat dashboard (0.8.56).** Di atas balasan agent yang bertanya ke agent
+lain, chat di dashboard punya satu baris untuk tiap agent yang ditanya: wajah agent itu dan "Answer from
+Nox", tertutup sampai kamu buka, lalu apa yang ditanyakan dan jawabannya dengan kata-katanya sendiri. Kalau
+beberapa agent ditanya sekaligus, masing-masing punya barisnya sendiri. Jawaban yang datang dari background
+ada di turn yang dibangunkannya, di bawah catatan yang menyebutkannya. Jawaban yang sudah tampil di room
+sebagai pesan agent itu sendiri gak dapat baris kedua. Telegram, Discord dan WhatsApp tetap seperti
+sebelumnya.
+
+**Apa yang sedang ditunggu chat, di atas kotak ketik (0.8.56).** Selama sebuah agent menunggu agent lain
+yang ditanyanya, atau menunggu helper, chat di dashboard menampilkannya sejak detik pertama, di strip yang
+juga mendaftar job background: wajah dan nama agent yang ditanya, apa yang ditanyakan, dan keadaannya:
+working, needs you (ada approval darinya yang menunggu di chat ini), done atau failed. Masing-masing punya
+tombol Stop sendiri: agent yang bertanya diberi tahu bahwa yang itu dihentikan, lalu lanjut tanpanya. Begitu
+sebuah pertanyaan atau helper pindah ke background, ia tampil sebagai job, dengan Stop yang sama.
+
+**Agent yang ditanya lagi tahu apa yang ditanyakan sebelumnya (0.8.56).** Agent yang ditanya agent lain
+jalan tanpa percakapannya sendiri. Kalau ditanya lagi di percakapan yang sama, ia diberi apa yang agent itu
+tanyakan padanya di sana sebelumnya dan apa jawabannya, sebagai pekerjaan yang sudah selesai, jadi "cek lagi"
+mulai dari apa yang sudah ditemukannya. Paling banyak 12.000 karakter, yang terbaru didahulukan. Hanya
+pertanyaan dari agent yang sedang bertanya, di percakapan ini: pertanyaan agent lain gak diberikan, dan
+`/new` ikut membawa pergi pertanyaan-pertanyaan itu bersama percakapannya. Apa yang ditanyakan dan dijawab
+disimpan di memory chat atas nama agent yang ditanya, dan bisa ditemukan mulai besok seperti isi chat lainnya.
 
 **Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal atau kehabisan
 waktu, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to** untuk paling banyak tiga

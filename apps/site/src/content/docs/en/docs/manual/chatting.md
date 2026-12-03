@@ -214,8 +214,11 @@ you picked, its buttons go, and the agent answers it as your next message. Writi
 - **Once.** A question already answered, or from before a restart, says to answer in words.
 - **Asked again.** When the agent asks something new in the chat, an older question still waiting there is closed:
   its buttons would answer what is no longer asked.
-- **Without buttons** (WhatsApp, the dashboard's chat, `nouride chat`), the answers come as a numbered list under the
-  question: reply with the number, or in your own words.
+- **In the dashboard's chat** the question is drawn with a button for each answer (0.8.56). A press sends its words as
+  your message, and the buttons hold while the agent answers. On a question with anything said after it, the buttons
+  are still shown, for reading.
+- **Without buttons** (WhatsApp, `nouride chat`), the answers come as a numbered list under the question: reply with
+  the number, or in your own words.
 
 ## Editing a message you sent
 
@@ -457,6 +460,27 @@ that asked: `[nox] ✓ 2 steps · 16s`. In a one-to-one chat that line is the on
 worked, and it stays. Where the asked agent answers for itself, its answer is that sign and the line is
 not sent. It is still sent when the answer could not be said after all: its bot could not deliver there,
 or it ended with nothing to say.
+
+**What an asked agent said, in the dashboard's chat (0.8.56).** Above the reply of an agent that asked
+another, the dashboard's chat has a line for each agent it asked: that agent's face and "Answer from Nox",
+closed until you open it, then what it was asked and its own words. Several asked at once have a line each.
+An answer that came back from the background is on the turn it woke, under the note that says so. One the
+room already shows as that agent's own message has no second line. Telegram, Discord and WhatsApp are as
+before.
+
+**What a chat waits on, above the box you type in (0.8.56).** While an agent waits on another it asked, or
+on a helper, the dashboard's chat shows it from the first second, in the strip that lists background jobs:
+the asked agent's face and name, what it was asked, and how it stands: working, needs you (an approval of
+its waits in this chat), done or failed. Each has its own Stop: the agent that asked is told that one was
+stopped and goes on without it. Once an ask or a helper moves to the background it is listed as a job, with
+the same Stop.
+
+**An agent asked again knows what it was asked before (0.8.56).** An agent asked by another runs with
+nothing of its own conversation. Asked again in the same conversation, it is handed what that agent asked
+it there before and what it answered, as work already done, so "check again" starts from what it found.
+Up to 12,000 characters, the newest kept first. Only the asks of the agent asking now, in this conversation:
+another agent's are not handed, and `/new` takes them with the conversation. What was asked and answered is
+kept in the chat's memory in the asked agent's name, found from the next day as the rest of the chat is.
 
 **When handed-over work fails.** If the agent that took the work fails or runs out of time, the line
 it leaves carries **Continue** and **Hand to** for up to three other agents of the room (0.8.33).

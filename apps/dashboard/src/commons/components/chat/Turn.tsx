@@ -20,6 +20,8 @@ import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { PersonMessage } from "@/commons/components/chat/PersonMessage";
 import { AgentReply } from "@/commons/components/chat/AgentReply";
+import { AskAnswers } from "@/commons/components/chat/AskAnswers";
+import { ChoiceQuestion } from "@/commons/components/chat/ChoiceQuestion";
 import { sectionTitle } from "@/commons/components/floating-chat/page-open";
 import { TaggedText } from "@/commons/components/chat/AgentTag";
 import { useToast } from "@/commons/components/ui/toast";
@@ -186,11 +188,14 @@ export function TurnView({
   showPrompt,
   asker,
   motion = "",
+  onChoose,
 }: {
   turn: ChatTurn;
   /** In a conversation on a chat app: who asked, drawn on the left under their name rather than as the reader's own. */
   asker?: string | undefined;
   sessionId: string;
+  /** Its question's choices pressed (`ChoiceQuestion`): given only while it may still be answered. */
+  onChoose?: ((choice: string) => void) | undefined;
   /**
    * How its answer arrives (`useMotionList`). On the answer only: the question above it was drawn as it was sent, and
    * moving it again would read as sending it twice.
@@ -240,12 +245,18 @@ export function TurnView({
           {...(turn.error ? { error: turn.error } : {})}
         />
         <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
-        <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
-          {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
-          <HtmlBlocks.Provider value={previews}>
-            <Markdown source={content || fallback} />
-          </HtmlBlocks.Provider>
-        </div>
+        <AskAnswers answers={turn.answers} />
+        {/* A question asked with choices is the answer: what the agent said after it is not sent on a chat app either. */}
+        {turn.question ? (
+          <ChoiceQuestion question={turn.question} onChoose={onChoose} />
+        ) : (
+          <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
+            {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
+            <HtmlBlocks.Provider value={previews}>
+              <Markdown source={content || fallback} />
+            </HtmlBlocks.Provider>
+          </div>
+        )}
         {/* What the agent sent back with `send_file`. Under the answer, because that is where the
             sentence about it is. */}
         <AttachmentList
@@ -253,9 +264,9 @@ export function TurnView({
           files={(turn.attachments ?? []).filter((file) => file.direction === "out")}
         />
         <MadePages steps={turn.steps} />
-        {content && (
+        {(turn.question?.text ?? content) && (
           <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
-            <CopyButton text={content} className={COPY_CLASS} />
+            <CopyButton text={turn.question?.text ?? content} className={COPY_CLASS} />
           </div>
         )}
       </AgentReply>
@@ -440,6 +451,7 @@ export function LiveTurnView({
           }
         />
         <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
+        <AskAnswers answers={turn.answers} />
         {revealed && (
           <>
             <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
