@@ -330,10 +330,9 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
           </div>
         </div>
       </Card>
+      </div>
 
       <HelperModel value={value} set={set} editable={editable} admin={admin} profiles={profiles} summaryModel={current.summaryModel} />
-
-      </div>
 
       {/* A daemon from before the weekly tidy answers without the setting: there is nothing to switch. */}
       {current.tidyTags !== undefined ? <TagsTidy value={value} set={set} editable={editable} /> : null}
