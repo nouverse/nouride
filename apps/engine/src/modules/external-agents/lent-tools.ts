@@ -7,12 +7,17 @@
  * Each call runs as one of the turn's own: the turn's toolset, so the per-agent tool choice holds and a mission's
  * tools are there only in a mission; the executor's own `ToolCaller`, so the gate, the approval, the second look and
  * the audit are the ones any call meets. A CLI's session gets a token when it opens (`session/new`'s `mcpServers`),
- * good for that conversation of that agent, in memory, for the daemon's life — or, for a CLI that reads its MCP headers
- * from its environment, the agent's own token, in that environment, and the conversation named beside it. A call that
- * arrives while no turn of that conversation runs is refused: there is nothing to answer it as.
+ * good for that conversation of that agent — or, for a CLI that reads its MCP headers from its environment, the
+ * agent's own token, in that environment, and the conversation named beside it. A call that arrives while no turn of
+ * that conversation runs is refused: there is nothing to answer it as.
+ *
+ * Each is derived from the install's own key (`lentToolsKey`), so a conversation's token and name are the same after a
+ * restart. Antigravity names a lent tool by its server's headers: a session resumed after a restart with a new token
+ * had its tools renamed, called them by the old names in its history, was told there was no such tool, and said
+ * Nouride's tools were gone until the conversation began again.
  */
 
-import { randomToken } from "@nouride/runtime";
+import { deriveKey, fileExistsSync, join, randomBytes, readBytesSync, writeBytesSync } from "@nouride/runtime";
 import type { ToolDefinition, ToolResult } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/modules/llm/executor/types.ts";
@@ -107,7 +112,33 @@ export interface LentMade {
   liveEdit?: string;
 }
 
+/** The key's file, in the data folder, which no agent reads: outside the database, so no snapshot or export carries it. */
+const KEY_FILE = ".lent-tools-key";
+
+/** The install's key for the lent tools' tokens: read, or made once, readable by the daemon's own user alone. */
+export function lentToolsKey(dataDir: string): Uint8Array {
+  const path = join(dataDir, KEY_FILE);
+  if (fileExistsSync(path)) {
+    const kept = readBytesSync(path);
+    if (kept.length >= 32) return kept;
+  }
+  const key = new Uint8Array(randomBytes(32));
+  writeBytesSync(path, key, 0o600);
+  return key;
+}
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+
 export class LentTools {
+  /** `key`: the install's (`lentToolsKey`). None, a test's: each token is random, for this object's life. */
+  constructor(private readonly key?: () => Uint8Array | undefined) {}
+
+  /** A token or name for one use and one owner: the same for them at every start where the key is kept. */
+  private derived(use: string, owner: string): string {
+    const key = this.key?.();
+    return hex(key ? deriveKey(key, `nouride-lent-tools|${use}|${owner}`) : new Uint8Array(randomBytes(32)));
+  }
+
   private readonly tokens = new Map<string, Session>();
   private readonly byConversation = new Map<string, string>();
   /** The agents' own tokens, and the conversations named beside them. */
@@ -127,7 +158,7 @@ export class LentTools {
     const conversation = `${agentId}|${key}`;
     const known = this.byConversation.get(conversation);
     if (known) return known;
-    const token = `nagt_${randomToken()}`;
+    const token = `nagt_${this.derived("conversation", conversation)}`;
     this.tokens.set(token, { agentId, key });
     this.byConversation.set(conversation, token);
     return token;
@@ -140,18 +171,18 @@ export class LentTools {
   agentToken(agentId: string): string {
     const known = this.byAgent.get(agentId);
     if (known) return known;
-    const token = `nagt_${randomToken()}`;
+    const token = `nagt_${this.derived("agent", agentId)}`;
     this.agentTokens.set(token, agentId);
     this.byAgent.set(agentId, token);
     return token;
   }
 
-  /** A conversation's name beside the agent's token. Random: what it names is the agent's to know, not the box's. */
+  /** A conversation's name beside the agent's token. Unguessable: what it names is the agent's to know, not the box's. */
   conversationFor(agentId: string, key: string): string {
     const conversation = `${agentId}|${key}`;
     const known = this.names.get(conversation);
     if (known) return known;
-    const name = `conv_${randomToken()}`;
+    const name = `conv_${this.derived("name", conversation)}`;
     this.named.set(name, { agentId, key });
     this.names.set(conversation, name);
     return name;

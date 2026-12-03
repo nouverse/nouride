@@ -407,6 +407,11 @@ when it arrives; asked of you as well, it was one call asked about twice. On **A
 question is still yours. Claude Code's claude.ai connectors, the Gmail, Drive and Docs tools a
 claude.ai sign-in brings, are switched off: they reached outside the gate.
 
+Each conversation's session reaches these tools with a key of its own, which stays the same when Nouride restarts. A
+coding app that picks a conversation up again after a restart keeps its tools under the names it used before
+(Antigravity names them by that key: before 0.8.56 such a conversation called the old names, was told there was no
+such tool, and said Nouride's tools were gone until it was started over with `/new`).
+
 What each of those does for a CLI that it could not do itself:
 
 - **A skill it makes** goes into the household's pool as any agent's does: checked as a draft is, on for itself, on the

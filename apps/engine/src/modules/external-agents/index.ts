@@ -131,6 +131,8 @@ export interface ExternalAgentsDeps {
   projectSkills?: (agent: LoadedAgent) => Promise<Skill[]>;
   /** Where a CLI reaches Nouride's tools (`/mcp/agent`) on this box; absent where nothing serves HTTP. */
   mcpUrl?: () => string | undefined;
+  /** The install's key the lent tools' tokens come from (`lentToolsKey`). Absent, a test's: random tokens. */
+  lentKey?: () => Uint8Array;
   spawn?: Spawn;
   interactive?: typeof spawnInteractive;
   /** The coding-CLI accounts added, and the secret store a shared one's token is kept in. */
@@ -201,7 +203,8 @@ export class ExternalAgents implements RunnerHost {
   /** The efforts each agent's CLI offered for the model its last session was on, the one it is set to marked. */
   readonly efforts: OfferedModels;
   /** Nouride's tools as the CLIs reach them, for `/mcp/agent`. */
-  readonly lent = new LentTools();
+  // Asked at each new token, not here: a field is set before the constructor's `deps` is.
+  readonly lent = new LentTools(() => this.deps.lentKey?.());
   /** What each CLI session was last told of who is here (`situation.ts`). */
   readonly told = new Map<string, Situation>();
   /** What the CLIs say between turns, by themselves, and the chat each wakes for it. */

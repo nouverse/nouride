@@ -427,6 +427,11 @@ panggilan diputuskan gate Nouride sendiri saat sampai; kalau ditanyakan ke kamu 
 Di **Ask for everything** pertanyaan itu tetap milikmu. Connector claude.ai milik Claude Code,
 yaitu tool Gmail, Drive, dan Docs yang ikut terbawa login claude.ai, dimatikan: tool itu menjangkau keluar gate.
 
+Session tiap percakapan menjangkau tool ini dengan kunci miliknya sendiri, yang tetap sama saat Nouride restart.
+Coding app yang melanjutkan percakapan setelah restart tetap punya tool-nya dengan nama yang sama seperti sebelumnya
+(Antigravity menamai tool dengan kunci itu: sebelum 0.8.56 percakapan seperti itu memanggil nama lama, diberi tahu
+tool-nya tidak ada, lalu bilang tool Nouride hilang sampai percakapannya dimulai ulang dengan `/new`).
+
 Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
 
 - **Skill yang ia buat** masuk ke pool skill rumah seperti skill agent lain: dicek seperti draft, menyala untuk dirinya

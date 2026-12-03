@@ -13,6 +13,7 @@ import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { lentToolsKey } from "@/modules/external-agents/lent-tools.ts";
 import { NewestVersions } from "@/modules/external-agents/newest.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { NotesStore } from "@/modules/notes/store.ts";
@@ -20,6 +21,7 @@ import { runShared } from "@/modules/toolchain/run-shared.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
 export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[] }): ExternalAgents {
+  let lentKey: Uint8Array | undefined;
   const externalAgents = new ExternalAgents({
     // Read at each use, so a reload that adds a row is seen by the next agent load and turn.
     rows: () => cliRows(params.config.externalClis),
@@ -29,6 +31,8 @@ export function startExternalAgents(params: { config: GlobalConfig; state: State
     orchestrator: () => params.config.daemon.orchestrator || undefined,
     // An account's sign-in of a CLI that has no token to share: in the data folder, which no agent reads.
     signInsDir: () => join(params.config.daemon.dataDir, "cli-accounts"),
+    // Kept, so a conversation's lent tools keep their names across a restart (`lent-tools.ts`). Read once, at first use.
+    lentKey: () => (lentKey ??= lentToolsKey(params.config.daemon.dataDir)),
     secretsFor: (agentId, argv) => params.childEnv.forCommand(agentId, argv).env,
     sessions: externalSessionsState(params.state),
     instructions: externalInstructionsState(params.state),
