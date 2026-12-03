@@ -144,7 +144,7 @@ describe("nouride update --retry", () => {
     const said = await cli();
     expect(said.code).toBe(0);
     expect(said.out).toContain("→ v0.8.39");
-    expect(said.out).toContain("nouride, dashboard, skills, frontend, run, config.example.toml, put back together");
+    expect(said.out).toContain("nouride, dashboard, skills, frontend, run, lib, config.example.toml, put back together");
     expect(said.out).toContain("nouride update --retry --apply does it, with the daemon stopped.");
     expect(everyPart()).toEqual(all("0.8.38"));
     expect(existsSync(join(install, "nouride.failed"))).toBe(true);
@@ -153,7 +153,7 @@ describe("nouride update --retry", () => {
   test("with --apply puts every part back, and says how to go back if it does not start this time either", async () => {
     const done = await cli("--apply");
     expect(done.code).toBe(0);
-    expect(done.out).toContain("✓ on v0.8.39: nouride, dashboard, skills, frontend, run, config.example.toml put back");
+    expect(done.out).toContain("✓ on v0.8.39: nouride, dashboard, skills, frontend, run, lib, config.example.toml put back");
     expect(done.out).toContain("nouride update --rollback --apply goes back to");
     expect(everyPart()).toEqual(all("0.8.39"));
     expect(everyPart(".nouride-previous")).toEqual(all("0.8.38"));
