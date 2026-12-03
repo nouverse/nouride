@@ -103,8 +103,11 @@ describe("an agent on Free in its folder", () => {
 describe("a call to one of Nouride's own tools, lent for the turn", () => {
   test("is named by each CLI its own way, and no other tool reads as one", () => {
     expect([lentToolNamed("mcp__nouride__notes"), lentToolNamed("mcp_nouride_nouride"), lentToolNamed("mcp.nouride.memory_search"), lentToolNamed(" mcp__nouride_schedule ")]).toEqual(["notes", "nouride", "memory_search", "schedule"]);
+    // Grok Build names one in its question's title alone, with no `mcp` before it: on the dev sandbox its `tell_asker`
+    // asked the person.
+    expect(lentToolNamed("nouride__tell_asker")).toBe("tell_asker");
     // The CLI's own tools, another server's, and a name with nothing after the server.
-    expect([lentToolNamed("Bash"), lentToolNamed("mcp__github__list_issues"), lentToolNamed("mcp_nouride_"), lentToolNamed("nouride"), lentToolNamed(undefined)]).toEqual([null, null, null, null, null]);
+    expect([lentToolNamed("Bash"), lentToolNamed("mcp__github__list_issues"), lentToolNamed("mcp_nouride_"), lentToolNamed("nouride"), lentToolNamed("nouride__"), lentToolNamed("github__list_issues"), lentToolNamed(undefined)]).toEqual([null, null, null, null, null, null, null]);
   });
 
   test("is allowed once, without the person: Nouride's own gate decides the call when it arrives", async () => {

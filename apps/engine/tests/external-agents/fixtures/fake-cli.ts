@@ -351,11 +351,15 @@ function optionsOf(sessionId: string): SessionConfigOption[] {
 }
 
 /** What the CLI would do with Nouride's MCP server: list its tools, call two, and say what came back. */
-/** `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does. */
+/**
+ * `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does.
+ * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, the tool named in the title alone (`nouride__notes`).
+ */
 async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   const asks = process.env.FAKE_MCP_ASKS;
   if (!asks) return true;
-  const asked = await channel.requestPermission({ toolCallId: "m1", title: `mcp_nouride_${asks}`, kind: "other", name: `mcp_nouride_${asks}`, rawInput: { text: "hello" } }, [
+  const named = process.env.FAKE_MCP_ASKS_AS === "grok" ? { title: `nouride__${asks}` } : { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}` };
+  const asked = await channel.requestPermission({ toolCallId: "m1", ...named, kind: "other", rawInput: { text: "hello" } }, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Reject", kind: "reject_once" },
   ]);
