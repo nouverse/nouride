@@ -61,6 +61,8 @@ import { contextInto, stepsInto } from "@/modules/turns/recorder.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { askDone, keepDone } from "./work-done.ts";
+import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
 import { shownIn, shownReport } from "./peer-shown.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
 
@@ -317,7 +319,11 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     const close = (outcome: HelperOutcome, result?: DelegatedEnd["result"]): HelperOutcome => {
       // One waited for has no record of its own: it is kept now, for the chat to draw what it said (`keepAnswer`).
       if (record) record.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
-      else keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
+      const kept = record?.id ?? keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
+      // Its answer is said in the chat it was asked from: memory's archive keeps it there, with what it was asked.
+      if (kept && !outcome.paused && !controller.signal.aborted && outcome.report.status !== "failed") {
+        keepAgentWords(ctx.deps, request.ctx, peer.config.id, `Asked by ${request.from}: ${request.task.trim()}\n\n${outcome.report.summary}`, turnSource(kept, "ask"), Date.now(), request.from);
+      }
       // Kept for both agents' own chats once it has ended (`work-done.ts`).
       keepDone(ctx.deps.workDone, askDone({ helper: peer.config.id, asker: request.from, from: request.ctx, task: request.task, report: outcome.report, job: job?.id, paused: outcome.paused }));
       return outcome;
@@ -459,8 +465,8 @@ function earlierFor(ctx: TurnContext, request: PeerTurnRequest): string | null {
 }
 
 /** An answer that was waited for, kept as the asked agent's own record where the asking turn is (`keepAnswer`). */
-function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): void {
-  keepAnswer(ctx.deps.turns, {
+function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): string | undefined {
+  return keepAnswer(ctx.deps.turns, {
     by: end.by,
     ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}),
     sessionId: end.sessionId,

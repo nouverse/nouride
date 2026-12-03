@@ -32,6 +32,7 @@ import { checkVaultFormat, markVault, VAULT_FORMAT, type FoundFormat } from "@/m
 import { createMemory, knowledgeDirOf, KnowledgeStore, type KnowledgeDeps, type Memory } from "@/modules/memory/index.ts";
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { vaultAt } from "@/modules/memory/vault.ts";
@@ -92,6 +93,7 @@ export async function bootMemory(
   const memory = createMemory({
     config,
     index: new MemoryIndexStore(db),
+    messages: new MemoryMessagesStore(db),
     analytics: new MemoryAnalyticsStore(db),
     state: new MemoryStateStore(db),
     vectors: new MemoryVectorStore(db),

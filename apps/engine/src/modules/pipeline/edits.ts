@@ -19,7 +19,8 @@ import { parseCommand } from "@/modules/hooks/registry.ts";
 import type { ArrivalParts } from "./arrival.ts";
 import { strangerTold, tellTaken } from "./chat-secrets.ts";
 import { recentEdit, reviseWaiting, sameWords } from "./edit-rules.ts";
-import { redrawSteer, steerOnArrival } from "./steer-accept.ts";
+import { redrawSteer, steerOnArrival } from "./steer-accept.ts";import { messageSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline.edits");
 
@@ -59,6 +60,8 @@ export function arriveEdit(parts: ArrivalParts, gateway: Gateway, envelope: Mess
   const about = { gateway: envelope.gatewayId, chat_id: envelope.chatId, of: edit.of };
   // What the room heard is corrected whoever it was for, before anything decides who answers — where `observe` records.
   parts.rooms.revise(envelope);
+  // And memory's archive, which keeps what the message says now: a row only where the message was kept as it came.
+  parts.deps.memory?.archive.revised(messageSource(envelope.gatewayId, envelope.chatId, edit.of), envelope.text);
   parts.chatTypes.remember(envelope);
   parts.admission.resetJobWakeChain(envelope.gatewayId, envelope.chatId);
   if (!parts.admission.admit(envelope)) return;

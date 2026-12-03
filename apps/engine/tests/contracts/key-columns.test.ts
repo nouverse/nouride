@@ -25,6 +25,7 @@ const KEY_SHAPED = /(?:^|_)(?:gateway|session|chat|agent|person|sender|subject|r
 /** Names that read like a key and hold none — and why. */
 const NOT_KEYS: Record<string, string> = {
   "cron_jobs.session": "which history a job runs against — `fresh`, `isolated` or `chat` — a mode, not a conversation's id",
+  "memory_messages.agent": "1 where an agent said the row: a mark, not an agent's id",
 };
 
 interface Column {

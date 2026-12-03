@@ -17,12 +17,14 @@ import { commandForAnotherBot } from "./command-for-another.ts";
 import { jobsOfCompletionWake } from "./job-wakes.ts";
 import { answerGroupCommand } from "./room-mention.ts";
 import { conversationSlots, strangerSlots } from "./fair-share.ts";
-import { strangerCommand } from "./open-door.ts";
+import { strangerCommand } from "./open-door.ts";import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline");
 
 export function chatQueue(parts: {
-  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs">;
+  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory">;
   hooks: HookRegistry;
   turnContext: Pick<TurnContext, "returned">;
   inbound: Pick<InboundRouter, "handle">;
@@ -46,7 +48,8 @@ export function chatQueue(parts: {
      */
     answered: (to: MessageEnvelope, agentId: string, command: string, reply: string) => {
       if (!deps.rooms?.get(to.gatewayId, to.chatId)) return;
-      deps.turns?.note({ sessionId: sessionIdFor({ agentId, gatewayId: to.gatewayId, chatId: to.chatId }), agentId, gatewayId: to.gatewayId, chatId: to.chatId, messageId: to.id, senderId: to.senderId, prompt: command, reply });
+      const noted = deps.turns?.note({ sessionId: sessionIdFor({ agentId, gatewayId: to.gatewayId, chatId: to.chatId }), agentId, gatewayId: to.gatewayId, chatId: to.chatId, messageId: to.id, senderId: to.senderId, prompt: command, reply });
+      if (noted) keepAgentWords(deps, to, agentId, reply, turnSource(noted, "note"));
     },
   };
   /** What tags each of our bots on a platform, by connection, as each connection says it now. */

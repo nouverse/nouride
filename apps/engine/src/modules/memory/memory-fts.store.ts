@@ -87,6 +87,36 @@ export class MemoryFtsStore {
       .map((row) => row.item);
   }
 
+  /**
+   * One archived message's words (`memory_messages_fts`), under the message's own rowid. Its old words go first, as an
+   * item's do: an edit's text replaces what it said.
+   */
+  putMessage(id: number, doc: FtsDoc): void {
+    this.db.prepare("DELETE FROM memory_messages_fts WHERE rowid = ?").run(id);
+    this.db.prepare("INSERT INTO memory_messages_fts (rowid, body, roots) VALUES (?, ?, ?)").run(id, doc.body, doc.roots);
+  }
+
+  /** Forget these archived messages' words. */
+  dropMessages(ids: readonly number[]): void {
+    const remove = this.db.prepare("DELETE FROM memory_messages_fts WHERE rowid = ?");
+    for (const id of ids) remove.run(id);
+  }
+
+  /**
+   * Archived messages the words match, best first, only those `scope` reaches (`memory-messages.store.ts`). A root
+   * counts half a word, as in the episodes' index. Each with its score, more being better.
+   */
+  rankMessages(match: FtsQuery, scope: { sql: string; params: unknown[] }, limit: number): { id: number; score: number }[] {
+    return this.db
+      .prepare<{ id: number; score: number }>(
+        `SELECT m.id, -bm25(memory_messages_fts, 1.0, 0.5) AS score FROM memory_messages_fts
+         JOIN memory_messages m ON m.id = memory_messages_fts.rowid
+         WHERE memory_messages_fts MATCH ? AND ${scope.sql}
+         ORDER BY bm25(memory_messages_fts, 1.0, 0.5) LIMIT ?`,
+      )
+      .all(match, ...scope.params, limit);
+  }
+
   /** Every item the words match, unranked — the operator's word filter, and `forget`. */
   matching(match: FtsQuery, limit = 100_000): string[] {
     return this.db

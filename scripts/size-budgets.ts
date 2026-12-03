@@ -99,8 +99,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit and a written id, files as a set, buttons, presence, reconnect, a login's timeout with why",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 403,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply with its buttons",
+    lines: 405,
+    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
   },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,
@@ -115,7 +115,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 501,
+    lines: 502,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {

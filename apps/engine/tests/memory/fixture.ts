@@ -18,6 +18,7 @@ import { renderEpisode, type Episode } from "@/modules/memory/episode.ts";
 import { createMemory, type Memory, type Speaker } from "@/modules/memory/index.ts";
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { KnowledgeStore } from "@/modules/memory/knowledge/knowledge.store.ts";
@@ -146,6 +147,7 @@ export async function household(
     tagTidy: { load: () => tidyKept.value, save: (kept) => void (tidyKept.value = kept) },
     config,
     index: new MemoryIndexStore(db),
+    messages: new MemoryMessagesStore(db),
     analytics: new MemoryAnalyticsStore(db),
     state: new MemoryStateStore(db),
     vectors,

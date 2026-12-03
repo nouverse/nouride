@@ -38,7 +38,9 @@ import type { SessionLifecycle } from "./session-lifecycle.ts";
 import { atWork, lapsedHandover } from "./at-work.ts";
 import { isEdit } from "./edit-rules.ts";
 import { TurnContext } from "./turn-context.ts";
-import type { TurnRunner } from "./turn.ts";
+import type { TurnRunner } from "./turn.ts";import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline.inbound");
 
@@ -601,7 +603,7 @@ export class InboundRouter {
     };
     const noteToChat = (prompt: string, reply: string) => {
       if (!this.ctx.deps.turns) return;
-      this.ctx.deps.turns.note({
+      const noted = this.ctx.deps.turns.note({
         sessionId: sessionIdFor(key),
         agentId: agent.config.id,
         gatewayId: envelope.gatewayId,
@@ -611,6 +613,8 @@ export class InboundRouter {
         prompt,
         reply,
       });
+      // The command came in as a person's message; its answer is the agent's, in memory's archive as in the chat.
+      keepAgentWords(this.ctx.deps, envelope, agent.config.id, reply, turnSource(noted, "note"));
       // The answer makes the conversation when there is none yet, so it is listed and deleted with it.
       this.ctx.deps.sessions.keepAnswered(key);
     };

@@ -56,7 +56,9 @@ import { summarizerFor } from "@/modules/llm/summarizer.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { recordSaid } from "@/modules/pipeline/send-message.ts";
-import { providerOf } from "@/modules/llm/providers.ts";
+import { providerOf } from "@/modules/llm/providers.ts";import { keepAgentWords } from "./archive-said.ts";
+import { sentSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline.job-turns");
 
@@ -539,6 +541,8 @@ export class JobTurns {
       await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text });
       // In the agent's conversation there too, so whoever answers it is answered by an agent that knows what it said.
       if (said) {
+        // And in memory's archive: posted in that chat, it is part of what was said there.
+        keepAgentWords(this.ctx.deps, { ...target, chatType: this.ctx.chatTypes.of(target.gatewayId, target.chatId) ?? "dm" }, said.agentId, text, sentSource(`job:${said.job}:${Date.now()}`));
         recordSaid(this.ctx, {
           agentId: said.agentId,
           gatewayId: target.gatewayId,

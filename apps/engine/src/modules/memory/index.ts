@@ -46,6 +46,8 @@ import { saveConversation, type SaveRequest } from "./saved.ts";
 import { LIMIT_DEFAULT as SEARCH_LIMIT, LIMIT_MAX as SEARCH_MOST, searchMemory, type SearchHit } from "./search.ts";
 import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type CatchUpReport, type Embedder, type Semantic } from "./semantic.ts";
 import { vaultAt } from "./vault.ts";
+import { createArchive } from "./archive.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { idsOf } from "@/modules/people/match.ts";
 import type { Collection } from "./knowledge/collections.ts";
 import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps, type NoteRequest, type NoteResult } from "./knowledge/surface.ts";
@@ -54,6 +56,7 @@ export type { Recall, RecalledFact } from "./recall.ts";
 
 // What runs without a `Memory` — the CLI, the config check, the tools, the MCP surface, the control routes.
 export { SHARED, vaultAt } from "./vault.ts";
+export { messageSource, sentSource, turnSource } from "./archive.ts";
 export { checkVaultFormat, readVaultFormat, VaultFormatError } from "./format.ts";
 export { backupKnowledge, backupVault, newestKnowledgeBackupAt, vaultBackupDir } from "./backup.ts";
 export { KnowledgeStore } from "./knowledge/knowledge.store.ts";
@@ -109,6 +112,8 @@ export interface MemoryDeps {
   /** The live config: read on every call, never copied. */
   config: { memory: MemorySection; people: Person[]; daemon: { timezone: string } };
   index: MemoryIndexPort;
+  /** The verbatim archive: every message of every chat, whole (`memory-messages.store.ts`). */
+  messages: MemoryMessagesPort;
   analytics: MemoryAnalyticsPort;
   state: MemoryStatePort;
   /** The turn and room logs, as memory reads them (boot adapts the stores). */
@@ -211,6 +216,7 @@ export function createMemory(deps: MemoryDeps) {
     };
   }
 
+  const archive = createArchive({ store: deps.messages, timeZone, ...(deps.publicAgent ? { publicAgent: deps.publicAgent } : {}) });
   const management = createManagement({ vault, index, analytics, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), config, now, cutAll: () => cutActive(runDeps(), now()) });
 
   /**
@@ -263,6 +269,9 @@ export function createMemory(deps: MemoryDeps) {
 
   return {
     // ─── in a chat ───
+
+    /** What is said, kept as it is said — `archive.ts`. */
+    archive,
 
     recall(speaker: Speaker): Recall {
       // What every chat is given whoever asks (the shared knowledge) is a household's too: an open agent gets the names

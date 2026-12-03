@@ -22,6 +22,9 @@ import { clipTrimmed, newId, sessionIdFor, type Tool } from "@nouride/shared";
 import { SAY_NOTHING } from "@/commons/silence.ts";
 import type { PeerTurnRequest } from "@/modules/tools/builtins/ask-agent.ts";
 import type { TurnContext } from "./turn-context.ts";
+import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
+
 
 /** The cause of the asking agent's turn an update wakes: what the next ask from that turn is refused an update for. */
 export const ASK_UPDATE = "ask update";
@@ -130,6 +133,8 @@ function keep(ctx: TurnContext, request: PeerTurnRequest, update: { to: string; 
   if (!turns) return name;
   const id = turns.begin({ sessionId: update.sessionId, agentId: request.to, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId, prompt: request.task, cause: { via: "ask_agent", update: name } });
   turns.finish(id, { status: "done", reply: update.text });
+  // Said in the chat it was asked from, as its answer is: memory's archive keeps it there.
+  keepAgentWords(ctx.deps, request.ctx, request.to, `Update for ${update.to}: ${update.text}`, turnSource(id, "ask"), Date.now(), update.to);
   return name;
 }
 
