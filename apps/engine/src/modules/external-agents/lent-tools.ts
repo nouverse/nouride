@@ -73,6 +73,9 @@ const LENT = new Set([
   // the tool holds to that end, and the programs every agent runs stay the orchestrator's, whichever agent asks
   // (`tools/builtins/nouride-cli.ts`).
   "nouride",
+  // A later word to the agent that asked (`pipeline/ask-update.ts`), held by an asked turn's toolset alone. Left out, an
+  // agent on a coding CLI asked to send one answered that the tool was not there, and stopped.
+  "tell_asker",
 ]);
 
 /** Whether a CLI is lent this tool of Nouride's. */

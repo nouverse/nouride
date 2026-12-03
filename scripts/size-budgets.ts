@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, parts, versions, installs, use read and known, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 487,
-    why: "one turn of a CLI from its session to its answer: each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said, a refusal kept, the orchestrator's asks",
+    lines: 488,
+    why: "one turn of a CLI from its session to its answer: its session's key (a chat's, an ask's), each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,

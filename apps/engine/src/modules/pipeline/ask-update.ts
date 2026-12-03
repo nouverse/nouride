@@ -54,6 +54,13 @@ export const TELL_ASKER_RULE =
   "from, and that agent tells the person if it matters to them. Only for what cannot wait for your answer: your answer " +
   "at the end still says everything.";
 
+/**
+ * What the brief of an asked turn says of the tool. A coding CLI reads an MCP tool's description only once it looks the
+ * tool up, and a model's request carries it: said in the brief, both know the road is there before the answer is.
+ */
+export const tellAskerSaid = (from: string): string =>
+  `A word for ${from} that cannot wait for your answer (a correction of something you told it, or news it should have now) goes with \`tell_asker\`.`;
+
 /** The tool, lent to one asked turn: `moved` says whether it works in the background now, past the asking turn. */
 export function tellAskerTool(ctx: TurnContext, request: PeerTurnRequest, turn: { sessionId: string; moved: () => boolean }): Tool {
   let sent = 0;

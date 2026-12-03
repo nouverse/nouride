@@ -52,7 +52,7 @@ import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
 import { startedAgainNote } from "@/modules/jobs/again-text.ts";
-import { tellAskerTool } from "./ask-update.ts";
+import { tellAskerSaid, tellAskerTool } from "./ask-update.ts";
 import { peerToolset } from "./peer-toolset.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
@@ -580,6 +580,7 @@ function shownBriefing(request: PeerTurnRequest, spoken?: string): string {
     ...(spoken ? [`${ROOM_LANGUAGE} "${spoken}"`, NOT_A_REQUEST] : []),
     ASKED_TO_SAY,
     BLOCKED_FORM,
+    tellAskerSaid(request.from),
   ].join("\n");
 }
 
@@ -638,5 +639,6 @@ function briefing(request: PeerTurnRequest, shown = false, spoken?: string): str
     // against; the asked agent says where it went past it, or could not follow it, so the check has words to find.
     ASKED_TO_SAY,
     BLOCKED_FORM,
+    tellAskerSaid(request.from),
   ].join("\n");
 }

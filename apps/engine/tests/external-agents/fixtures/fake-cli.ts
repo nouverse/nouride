@@ -46,6 +46,8 @@
  *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
  *   `CALL:<tool> ARGS:{json}` on one line calls that one tool with those arguments instead, and replies
  *   "called=<tool> <what it answered>/<whether it was an error>": a CLI that hands work off with `delegate` on a tier.
+ *   `FAKE_MCP_LISTS=open`: it lists the tools once, as its session opens, and says that list at every prompt, as a real
+ *   CLI holds the tools it listed then;
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
@@ -82,6 +84,8 @@ const mode = process.env.FAKE_MODE ?? "";
 let sessions = 0;
 const waiting = new Map<string, () => void>();
 const servers = new Map<string, McpServer[]>();
+/** What each session listed as it opened, under `FAKE_MCP_LISTS=open`. */
+const listedAtOpen = new Map<string, string>();
 const efforts = JSON.parse(process.env.FAKE_EFFORTS ?? "{}") as Record<string, string[]>;
 const settings = new Map<string, { model: string; effort?: string }>();
 const closed = new Set<string>();
@@ -133,6 +137,7 @@ const server = new AcpServer({
       if (mode === "overloaded") process.stderr.write("[mcp] server 'github' not found\n");
       servers.set(`s${sessions}`, mcpServers);
       for (const given of mcpServers) if ("headers" in given) process.stderr.write(`mcp-headers:${given.headers.map((header) => header.value).join(" ")}\n`);
+      if (mode === "mcp" && process.env.FAKE_MCP_LISTS === "open") listedAtOpen.set(`s${sessions}`, await nourideRpc(mcpServers)("tools/list", {}).then((result) => result?.tools?.map((tool) => tool.name).join(",") ?? ""));
       return {
         sessionId: `s${sessions}`,
         // `FAKE_MODES` (0.8.24): the modes a stand-in for a real CLI offers, for the weekly handshake check's tests.
@@ -178,7 +183,7 @@ const server = new AcpServer({
           channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "refused before the call" } });
           return "end_turn";
         }
-        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: await useNouride(servers.get(sessionId) ?? [], text(prompt)) } });
+        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: await useNouride(servers.get(sessionId) ?? [], text(prompt), listedAtOpen.get(sessionId)) } });
         return "end_turn";
       }
       if (mode === "steer") {
@@ -357,22 +362,31 @@ async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   return asked.outcome === "selected" && asked.optionId === "ok";
 }
 
-async function useNouride(given: McpServer[], prompt: string): Promise<string> {
+type NourideResult = { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean };
+
+/** A call to the `nouride` server a session was given; undefined where it was given none. */
+function nourideRpc(given: McpServer[]): (method: string, params: unknown) => Promise<NourideResult | undefined> {
   const server = given.find((entry) => entry.name === "nouride");
-  if (!server || !("url" in server)) return "no nouride server";
+  if (!server || !("url" in server)) return async () => undefined;
   const filled = (value: string) => value.replace(/\$\{(\w+)\}/g, (_, name: string) => process.env[name] ?? "");
   const headers = { "content-type": "application/json", ...Object.fromEntries(server.headers.map((header) => [header.name, filled(header.value)])) };
   let id = 0;
-  const rpc = async (method: string, params: unknown) => {
+  return async (method, params) => {
     const response = await fetch(server.url, { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method, params }) });
-    return ((await response.json()) as { result: { tools?: { name: string }[]; content?: { text: string }[]; isError?: boolean } }).result;
+    return ((await response.json()) as { result: NourideResult }).result;
   };
+}
+
+async function useNouride(given: McpServer[], prompt: string, listedThen?: string): Promise<string> {
+  if (!given.some((entry) => entry.name === "nouride" && "url" in entry)) return "no nouride server";
+  const call = nourideRpc(given);
+  const rpc = async (method: string, params: unknown) => (await call(method, params))!;
   const asked = /CALL:(\w+) ARGS:(\{.*\})/.exec(prompt);
   if (asked) {
     const called = await rpc("tools/call", { name: asked[1], arguments: JSON.parse(asked[2]!) });
     return `called=${asked[1]} ${called.content?.[0]?.text}/${called.isError}`;
   }
-  const listed = (await rpc("tools/list", {})).tools?.map((tool) => tool.name).join(",");
+  const listed = listedThen ?? (await rpc("tools/list", {})).tools?.map((tool) => tool.name).join(",");
   const notes = await rpc("tools/call", { name: "notes", arguments: { text: prompt } });
   const exec = await rpc("tools/call", { name: "exec", arguments: { command: "ls" } });
   return `listed=${listed} notes=${notes.content?.[0]?.text}/${notes.isError} exec=${exec.content?.[0]?.text}/${exec.isError}`;

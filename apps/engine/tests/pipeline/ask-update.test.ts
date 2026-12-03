@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { TELL_ASKER_RULE } from "@/modules/pipeline/ask-update.ts";
+import { TELL_ASKER_RULE, tellAskerSaid } from "@/modules/pipeline/ask-update.ts";
 import { conversationOf } from "../helpers.ts";
 import { eventually } from "../wait.ts";
 import { cleanUp, type Body, type Daemon, DEPLOY, askNox, daemon, gate, lastUser, nouvas, offered, replies, say, toolResults } from "./ask-bench.ts";
@@ -50,6 +50,8 @@ describe("a later word from the asked agent", () => {
     const noxAsked = d.asked.find((request) => isNox(request.who))!;
     expect(offered(noxAsked.body, "tell_asker")).toEqual(["text", "to"]);
     expect(noxAsked.body.tools?.find((tool) => tool.function.name === "tell_asker")).toBeDefined();
+    // Said in its brief too: a coding CLI reads an MCP tool's description only once it looks the tool up.
+    expect(lastUser(noxAsked.body)).toContain(tellAskerSaid("nouva"));
     expect(noxSaw(d).join("\n")).toContain("Sent to nouva, in the conversation it asked you from.");
     const wake = lastUser(updateWake(d)!.body);
     expect(wake).toContain("[System event: not a message from a person. Nobody is waiting on a reply.]\n@nouva");

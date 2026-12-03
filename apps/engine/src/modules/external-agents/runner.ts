@@ -36,6 +36,14 @@ import { merged, MidPrompt, untilSaid } from "./steering.ts";
 /** A conversation's CLI session, kept and found by this: the chat it is in. */
 export const cliSessionKey = (gatewayId: string, chatId: string) => `${gatewayId}|${chatId}`;
 
+/**
+ * The session another agent's asks of this one in a chat go on in: one of their own, beside the agent's own there. A CLI
+ * lists its MCP tools when a session opens, so an ask that went on in the chat's session, opened by a turn of the
+ * agent's own, had that turn's tools: no `tell_asker`. Asked to send a later word, an agent on Codex said the tool was
+ * not there, and stopped.
+ */
+export const askedSessionKey = (gatewayId: string, chatId: string) => `${cliSessionKey(gatewayId, chatId)}|asked`;
+
 /** What the runner needs of the service that holds the agents' CLIs. */
 export interface RunnerHost {
   /** The agent's CLI; with the turn's model, on the account that is not at a limit for it (`rotation.ts`). */
@@ -297,8 +305,9 @@ export class ExternalTurnRunner {
     const external = this.agent.config.external;
     if (!external) throw new NourideError("external_agent", `${this.agent.config.id} is not an external agent`);
     const agentId = this.agent.config.id;
-    // A helper's turn has a conversation of its own in the CLI: its parent's prompt is waiting in the chat's.
-    const key = req.cliSession ?? cliSessionKey(req.gatewayId, req.chatId);
+    // A helper's turn has a conversation of its own in the CLI: its parent's prompt is waiting in the chat's. So has an
+    // asked turn, whose tools are not the ones the chat's session was opened with (`askedSessionKey`).
+    const key = req.cliSession ?? (req.asked ? askedSessionKey : cliSessionKey)(req.gatewayId, req.chatId);
     const turnMessages: ChatMessage[] = [req.userMessage];
     const empty = (paused: boolean): TurnResult => this.result(req, "", turnMessages, [], 0, 0, "stop", paused);
     if (req.pause?.()) return empty(true);
