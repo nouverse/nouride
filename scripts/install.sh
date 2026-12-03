@@ -170,14 +170,6 @@ detect_target() {
 
 step "Checking this machine"
 detect_target
-# The public editions are published for Apple Silicon only on a Mac (darwin-arm64). An Intel Mac has no public build, so
-# a download there only ever 404'd, and said "if no release exists yet" about a release that existed. Pro has an Intel
-# build (0.8.4), which its licence link hands this script as --tarball.
-# >>> mac target
-if [ "$OS" = "Darwin" ] && [ "$TARGET" != "darwin-arm64" ] && [ -z "$TARBALL" ]; then
-  die "no build is published for an Intel Mac: macOS releases are Apple Silicon only. Build one here (\`bun run build:binary --target ${TARGET}\`) and pass --tarball dist/nouride-${TARGET}.tar.gz"
-fi
-# <<< mac target
 # >>> editions
 # The three editions — `EDITIONS` in scripts/targets.ts, which a test holds this list to — and no other name. Every
 # name they had before (`device`, `device-pro`, `cloud`, `pro-router`) is refused like any other. `basic` is the

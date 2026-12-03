@@ -91,7 +91,7 @@ Script installer sengaja ditulis dalam POSIX `sh` polos dan bisa dibaca dari ata
 
   <TabItem label="macOS" icon="apple">
 
-    Di Mac dengan Apple Silicon (M1 ke atas), sebagai dirimu sendiri, **tanpa `sudo`**:
+    Di Mac, Apple Silicon maupun Intel, macOS 13 ke atas, sebagai dirimu sendiri, **tanpa `sudo`**:
 
     ```bash
     curl -fsSL @@INSTALL_URL@@ | sh
@@ -200,6 +200,7 @@ Setiap rilis adalah tarball berisi executable (WhatsApp ada di dalamnya), dashbo
 | Linux (Alpine) | `x86_64` | musl | [`nouride-linux-x64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-x64-musl.tar.gz) |
 | Linux (Alpine) | `aarch64` | musl | [`nouride-linux-arm64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-arm64-musl.tar.gz) |
 | macOS | Apple Silicon | tidak berlaku | [`nouride-darwin-arm64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-arm64.tar.gz) |
+| macOS | Intel | tidak berlaku | [`nouride-darwin-x64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-x64.tar.gz) |
 
 Kalau kamu sudah punya tarball di mesin, installer bakal memakainya dan melewati unduhan sama sekali:
 

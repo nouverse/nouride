@@ -91,7 +91,7 @@ The installer is deliberately plain POSIX `sh` and readable top to bottom. Inspe
 
   <TabItem label="macOS" icon="apple">
 
-    On a Mac with Apple Silicon (M1 and later), as yourself (**no `sudo`**):
+    On a Mac, Apple Silicon or Intel, macOS 13 or later, as yourself (**no `sudo`**):
 
     ```bash
     curl -fsSL @@INSTALL_URL@@ | sh
@@ -199,6 +199,7 @@ annotated `config.example.toml`.
 | Linux (Alpine) | `x86_64` | musl | [`nouride-linux-x64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-x64-musl.tar.gz) |
 | Linux (Alpine) | `aarch64` | musl | [`nouride-linux-arm64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-arm64-musl.tar.gz) |
 | macOS | Apple Silicon | not applicable | [`nouride-darwin-arm64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-arm64.tar.gz) |
+| macOS | Intel | not applicable | [`nouride-darwin-x64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-x64.tar.gz) |
 
 If you already have a tarball on the machine, the installer will use it and skip the download
 entirely:

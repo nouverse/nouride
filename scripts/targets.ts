@@ -14,10 +14,8 @@
  * wrong is silent until the first run on the server, which is why both are listed rather than
  * assuming glibc.
  *
- * `all` is what a release publishes of the public editions: every Linux server shape, and macOS on Apple
- * Silicon (owner's decision, 2026-10-19). Not literally every target: `darwin-x64` is published for Pro alone
- * (0.8.4, a buyer's Intel Mac; `PRO_TARGETS` in the release workflow) — a Community install on an Intel Mac
- * builds its own (`install.sh` says so).
+ * `all` is what a release publishes of the public editions: every Linux server shape, and macOS on Apple Silicon and
+ * on Intel. Intel was Pro's alone (a buyer's Intel Mac) until the owner had it published for everyone (2026-12-03).
  *
  * Each target is compiled on its own, so `process.platform` and `process.arch` are folded to that
  * target's — which is right for that binary, and is why one compiled binary's embedded code is never
@@ -33,7 +31,7 @@ export const KNOWN_TARGETS = [
   "darwin-arm64",
 ] as const;
 
-export const ALL_TARGETS = ["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64"];
+export const ALL_TARGETS = ["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64", "darwin-x64"];
 
 /**
  * The editions, and the name each one's artefact carries.

@@ -822,7 +822,7 @@
   "apps/engine/tests/contracts/baseline-schema.test.ts": { "version": 9, "date": 4 },
   "apps/engine/tests/contracts/brand-assets.test.ts": { "version": 1 },
   "apps/engine/tests/contracts/browser-automation-skill.test.ts": { "version": 6 },
-  "apps/engine/tests/contracts/build-flags.test.ts": { "version": 18, "date": 5 },
+  "apps/engine/tests/contracts/build-flags.test.ts": { "version": 16, "date": 5 },
   "apps/engine/tests/contracts/build-hygiene.test.ts": { "version": 3, "date": 1 },
   "apps/engine/tests/contracts/build-names.test.ts": { "version": 2 },
   "apps/engine/tests/contracts/builtin-contents.test.ts": { "version": 2, "date": 1 },

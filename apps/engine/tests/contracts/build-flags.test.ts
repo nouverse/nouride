@@ -114,9 +114,9 @@ describe("parseTargets still works alongside it", () => {
     expect(parseTargets([])).toEqual([]);
   });
 
-  test("a release builds every Linux shape and macOS on Apple Silicon — not an Intel Mac", () => {
-    // Owner's decision, 2026-10-19: darwin-arm64 is published, darwin-x64 stays buildable by name and is not.
-    expect(parseTargets(["--target", "all"])).toEqual(["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64"]);
+  test("a release builds every Linux shape and both Macs, Apple Silicon and Intel", () => {
+    // Intel was Pro's alone until the owner had it published for everyone (2026-12-03).
+    expect(parseTargets(["--target", "all"])).toEqual(["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64", "darwin-x64"]);
     expect(parseTargets(["--target", "darwin-x64"])).toEqual(["darwin-x64"]);
   });
 });
@@ -398,11 +398,10 @@ describe("the public edition", () => {
     const workflow = readFileSync(join(import.meta.dir, "../../../../.github/workflows/release.yml"), "utf8");
     expect(workflow).toContain('("",       "--require-gateway", "nouride",     "basic", False, NOUGATE,            "all"),');
     // Pro is one edition for every Box and pod (0.7.20): a tarball and the private `nouride-pro` image, with the
-    // gateway in it. Every Linux target, which is what a Box and a pod are, and macOS on Apple Silicon from 0.8.3 — a
-    // Pro server licensed by Nouverse may be a Mac. No Intel Mac, as for the public editions.
+    // gateway in it. Every Linux target, which is what a Box and a pod are, and both Macs: a Pro server licensed by
+    // Nouverse may be a Mac.
     expect(workflow).toContain('("pro",    "--pro",             "nouride-pro", "pro",   True,  f"{PRO} {NOUGATE}", PRO_TARGETS),');
     const proTargets = /^\s+PRO_TARGETS = "([^"]+)"$/m.exec(workflow)?.[1]?.split(",");
-    // An Intel Mac too, for Pro alone (0.8.4): a buyer's Mac was one. The public editions stay Apple Silicon only.
     expect(proTargets).toEqual(["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64", "darwin-x64"]);
     expect(workflow).not.toContain('"pro-router"');
     expect(workflow).not.toContain('"cloud",');

@@ -17,7 +17,7 @@ one way to run it, not a requirement.
 Yes, on a **64-bit** OS. `uname -m` must say `aarch64`. There is no 32-bit ARM build.
 
 **Does it work on a Mac?**
-Yes, on Apple Silicon (M1 and later), since 0.7.20: the same installer, without `sudo`, installs it as a
+Yes, on Apple Silicon and on Intel, macOS 13 or later: the same installer, without `sudo`, installs it as a
 LaunchAgent that runs while you are logged in. [Install →](/en/docs/start/install/)
 
 **What does it cost to run?**

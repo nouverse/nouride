@@ -54,9 +54,11 @@ describe("what a release waits on", () => {
     expect(linux).toContain("target: [linux-x64, linux-arm64, linux-x64-musl, linux-arm64-musl]");
     expect(linux).not.toContain("macos");
     expect(linux).toContain('run: sh scripts/release/tarball-test.sh "${{ matrix.target }}" "${{ matrix.alpine }}"');
+    // Both Macs: Apple Silicon, and Intel on GitHub's Intel Mac runner.
     const mac = job("tarball-mac");
-    expect(mac).toContain("runs-on: macos-15");
-    expect(mac).toContain("run: sh scripts/release/tarball-test.sh darwin-arm64");
+    expect(mac).toContain("- { target: darwin-arm64, os: macos-15 }");
+    expect(mac).toContain("- { target: darwin-x64, os: macos-15-intel }");
+    expect(mac).toContain('run: sh scripts/release/tarball-test.sh "${{ matrix.target }}"');
     // Nothing needs it, so a Mac runner that never comes holds nothing.
     expect([...WORKFLOW.matchAll(/^\s+needs: (.+)$/gm)].map((match) => match[1]).filter((needs) => needs!.includes("tarball-mac"))).toEqual([]);
   });

@@ -45,7 +45,8 @@ export const TARGETS = [
   { id: 'linux-arm64', os: 'Linux', arch: 'aarch64', libc: 'glibc', note: 'Raspberry Pi OS 64-bit, Ubuntu arm64, Armbian' },
   { id: 'linux-x64-musl', os: 'Linux', arch: 'x86_64', libc: 'musl', note: 'Alpine, also needs `apk add libstdc++`' },
   { id: 'linux-arm64-musl', os: 'Linux', arch: 'aarch64', libc: 'musl', note: 'Alpine on ARM, also needs `apk add libstdc++`' },
-  { id: 'darwin-arm64', os: 'macOS', arch: 'Apple Silicon', libc: 'Mach-O', note: 'M1 and later' },
+  { id: 'darwin-arm64', os: 'macOS', arch: 'Apple Silicon', libc: 'Mach-O', note: 'M1 and later, macOS 13 or later' },
+  { id: 'darwin-x64', os: 'macOS', arch: 'Intel', libc: 'Mach-O', note: 'macOS 13 or later' },
 ];
 
 /** Download URL for one target on the current channel. */
@@ -80,7 +81,7 @@ export const DOCKER_RUN_COMMAND = `docker run -d --name nouride --restart unless
 /** Default install directory the Linux installer creates. */
 export const INSTALL_DIR = '/srv/nouride';
 
-export const VERSION = '0.8.56';
+export const VERSION = '0.8.57';
 
 /** Umami Cloud Analytics */
 export const UMAMI_WEBSITE_ID = 'cffbb7be-1ec9-4a59-9466-f7ead9c732ac';

@@ -59,8 +59,9 @@ Download release tarballs directly for your target system:
 | Linux (Alpine) | `x86_64` | musl | [`nouride-linux-x64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-x64-musl.tar.gz) |
 | Linux (Alpine) | `aarch64` | musl | [`nouride-linux-arm64-musl.tar.gz`](@@TARBALL_BASE@@/nouride-linux-arm64-musl.tar.gz) |
 | macOS | Apple Silicon | not applicable | [`nouride-darwin-arm64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-arm64.tar.gz) |
+| macOS | Intel | not applicable | [`nouride-darwin-x64.tar.gz`](@@TARBALL_BASE@@/nouride-darwin-x64.tar.gz) |
 
-macOS tarballs are for Apple Silicon (`darwin-arm64`).
+macOS tarballs are for Apple Silicon (`darwin-arm64`) and Intel (`darwin-x64`), macOS 13 or later. Each carries its own SQLite in `lib/`, beside the binary: macOS 13's own is too old for Nouride.
 
 ### Container Image (Docker)
 
