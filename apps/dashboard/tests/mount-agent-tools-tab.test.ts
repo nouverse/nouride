@@ -1,10 +1,12 @@
 /**
  * An agent's tools, on a tab of their own: under Settings, among the budgets and the name, a person looking for what
  * an agent can do did not find them. What each test holds: the tab in the agent's bar, beside Access; the switches on
- * it and not on Settings; an agent on every tool (`*`, which the daemon hands as the whole list) with every box ticked.
+ * it and not on Settings; an agent on every tool (`*`, which the daemon hands as the whole list) with every box ticked,
+ * and a line saying a later update's tools come on too, which a list of today's every tool does not get.
  */
 
 import { describe, expect, test } from "bun:test";
+import { act } from "react";
 import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -40,5 +42,28 @@ describe("an agent's Tools tab", () => {
     expect(seen.boxes).toBe(every.length);
     expect(every).toContain("ask_choice");
     expect(seen.unticked).toEqual([]);
+  });
+
+  test("on `*`, a line says a later update's tools come on too, and it goes once a box is unticked", async () => {
+    const every = PRESETS.groups.flatMap((group) => group.tools);
+    const status = (star: boolean) => ({ ...STATUS, agents: STATUS.agents.map((agent) => (agent.id === "nouva" ? { ...agent, tools: every, everyTool: star } : agent)) });
+    answer({ "/status": { status: 200, body: status(true) } });
+    const seen = { before: false, after: true };
+    await renderPage("/agents/nouva/tools", async (host) => {
+      await eventually(() => host.querySelectorAll("fieldset label").length === every.length, 3_000, "a box for each tool");
+      seen.before = host.querySelector("[data-every-tool]")?.textContent?.includes("a later update adds") === true;
+      await act(async () => host.querySelector<HTMLInputElement>("fieldset label input")!.click());
+      seen.after = host.querySelector("[data-every-tool]") !== null;
+    });
+    expect(seen).toEqual({ before: true, after: false });
+
+    // Every box ticked by name is this release's list: no such line.
+    answer({ "/status": { status: 200, body: status(false) } });
+    let line = true;
+    await renderPage("/agents/nouva/tools", async (host) => {
+      await eventually(() => host.querySelectorAll("fieldset label").length === every.length, 3_000, "a box for each tool");
+      line = host.querySelector("[data-every-tool]") !== null;
+    });
+    expect(line).toBe(false);
   });
 });

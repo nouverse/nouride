@@ -10,12 +10,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Lock } from "lucide-react";
+import { CheckCheck, Lock } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToolPicker } from "./ToolPicker";
 
-export function AgentTools({ agentId, tools, admin, open = false }: { agentId: string; tools: readonly string[]; admin: boolean; open?: boolean }) {
+export function AgentTools({ agentId, tools, every = false, admin, open = false }: { agentId: string; tools: readonly string[]; every?: boolean; admin: boolean; open?: boolean }) {
   const queryClient = useQueryClient();
   const presets = useQuery({ queryKey: ["agent-presets"], queryFn: api.agentPresets, staleTime: 5 * 60 * 1000 });
   const listed = new Set((presets.data?.groups ?? []).flatMap((group) => group.tools));
@@ -43,6 +43,16 @@ export function AgentTools({ agentId, tools, admin, open = false }: { agentId: s
               Access tab
             </Link>
             .
+          </span>
+        </p>
+      ) : null}
+      {/* An agent on `*` looks the same as one with every box of today's list ticked; only one gets tomorrow's too.
+          Gone once a box is unticked: saving then writes the list. */}
+      {every && !open && !dirty ? (
+        <p className="mb-4 flex items-center gap-2 text-sm text-base-content/80" data-every-tool>
+          <CheckCheck size={16} className="shrink-0 text-success" aria-hidden="true" />
+          <span>
+            <span className="font-semibold">Every tool</span>, including the ones a later update adds.
           </span>
         </p>
       ) : null}

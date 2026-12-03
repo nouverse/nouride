@@ -192,6 +192,8 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         // Missions working at once, null for "follows the daemon" (0.8.11).
         missionsPerAgent: agent.config.missionsPerAgent ?? null,
         tools: agent.config.tools.enabled,
+        // The star itself: `tools` cannot say whether a full list is this release's or every release's.
+        everyTool: agent.config.tools.everyTool === true,
         // What the pack says, not the resolved level: this is the agent's own posture, and the
         // dashboard's job here is to show and change that rather than to compute what one person sees.
         approvals: agent.config.approvals ?? "per-person",

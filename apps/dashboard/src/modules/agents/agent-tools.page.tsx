@@ -20,7 +20,7 @@ export default function AgentToolsPage({ agentId }: { agentId: string }) {
   return (
     <div className="space-y-6">
       <ExternalNote agentId={agentId} says={({ cli }) => `${cli} runs its own tools. The ones picked here are the Nouride tools lent to it: memory, asking another agent, missions, schedules.`} />
-      <AgentTools agentId={agent.id} tools={agent.tools} admin={admin} open={agent.access === "open"} />
+      <AgentTools agentId={agent.id} tools={agent.tools} every={agent.everyTool === true} admin={admin} open={agent.access === "open"} />
       {/* The orchestrator's alone: in any other agent's pack the setting changes nothing. */}
       {offersSharedTools(status.data?.orchestrator, agent) ? <SharedTools agent={agent} editable={admin} /> : null}
     </div>

@@ -11,9 +11,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Hono } from "hono";
 import { AgentRegistry, BUILTIN_TOOLS, parseAgentConfig } from "@nouride/persona";
+import type { DaemonContext } from "@/commons/context.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { setAgentTools } from "@/modules/setup/agent-access.ts";
+import { mountControlRoutes } from "@/modules/web/control/index.ts";
+import type { ControlDeps } from "@/modules/web/control/types.ts";
 
 const parse = (enabled: unknown) => parseAgentConfig("nouva", { tools: { enabled } } as never, { defaults: DEFAULT_CONFIG.llm.defaults });
 
@@ -64,5 +68,39 @@ describe("saving the tool switches", () => {
     expect(file).not.toContain('"*"');
     expect(registry.get("nouva")?.config.tools.enabled).not.toContain("exec");
     expect(registry.get("nouva")?.config.tools.everyTool).toBeUndefined();
+  });
+});
+
+describe("the star on the agent's row of /status", () => {
+  // The dashboard is handed the list spelled out, which reads the same for the star and for this release's every tool;
+  // only the star brings a later release's on, and the Tools tab says so.
+  async function rowOf(enabled: string[]) {
+    const anything: unknown = new Proxy(function () {}, { get: (_target, key) => (key === "then" ? undefined : key === Symbol.toPrimitive ? () => "" : anything), apply: () => anything });
+    const tools = parse(enabled).tools;
+    const config = new Proxy({}, { get: (_target, key) => (key === "tools" ? tools : anything) });
+    const agent = new Proxy({}, { get: (_target, key) => (key === "config" ? config : anything) });
+    const app = new Hono();
+    const token = "control-token-for-tests-0000000000";
+    mountControlRoutes(app, {
+      ctx: { config: { daemon: {}, gateways: [], llm: { defaults: {} }, security: {}, delegate: {}, missions: { perAgent: 1 } }, gateways: new Map(), startedAt: Date.now(), status: "ready", providerErrors: new Map() } as unknown as DaemonContext,
+      token,
+      registry: { all: () => [agent], status: () => "running", loadFailures: () => [], enabled: () => [] } as unknown as AgentRegistry,
+      pipeline: anything,
+      providers: anything,
+      approvals: anything,
+      agentsSeen: { since: () => 1 },
+    } as unknown as ControlDeps);
+    const response = await app.request("/api/control/status", { headers: { "x-nouride-token": token } }, { clientAddress: "203.0.113.10" });
+    return ((await response.json()) as { agents: { everyTool?: unknown; tools: string[] }[] }).agents[0]!;
+  }
+
+  test("an agent on the star says so, beside its tools spelled out", async () => {
+    const row = await rowOf(["*"]);
+    expect(row.everyTool).toBe(true);
+    expect(row.tools).toEqual([...BUILTIN_TOOLS]);
+  });
+
+  test("an agent with every tool listed by name is not on it", async () => {
+    expect((await rowOf([...BUILTIN_TOOLS])).everyTool).toBe(false);
   });
 });

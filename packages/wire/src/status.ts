@@ -219,6 +219,8 @@ export interface AgentSummary {
   /** What its turns are budgeted at, and where that number comes from. Absent from a daemon before 0.7.13. */
   contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
   tools: string[];
+  /** The pack says every tool (`*`): `tools` spells this release's out, and a later one's come on too. Absent before. */
+  everyTool?: boolean;
   /** What the pack says. `per-person` means each person's own setting decides. */
   approvals: "per-person" | "careful" | "balanced" | "trusted";
   /** Whether its connections take new senders; `follow` defers to the daemon. Absent from an older daemon. */

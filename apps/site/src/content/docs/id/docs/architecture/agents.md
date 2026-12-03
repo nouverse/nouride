@@ -460,6 +460,9 @@ untuk siapa pun yang bicara dengannya.
 
 Setelah itu tool-nya berupa sakelar di tab **Tools** agent tersebut (ditulis ke `[tools] enabled`);
 anggaran tool dan gilirannya serta berapa helper yang boleh dijalankannya di latar belakang ada di tab **Settings**-nya.
+Agent yang memakai `["*"]` menampilkan semua kotak tercentang dengan tulisan **Every tool**, termasuk tool yang
+ditambahkan update berikutnya; menyimpan dengan semua kotak tercentang tetap begitu, dan satu kotak yang dilepas
+menyimpan daftarnya.
 **Make orchestrator** di halaman sebuah agent menetapkan `daemon.orchestrator`: agent yang dituju pesan
 ketika gak ada yang menyebut agent lain, meja depan di room yang berisi beberapa bot kamu, dan yang didaftar paling
 atas di mana-mana.
