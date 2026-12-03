@@ -297,6 +297,9 @@ describe("coding-CLI accounts", () => {
     const found = () => ({ signedIn: true, reason: null, checkedAt: 7_000 });
     const [termed] = accounts.list([{ ...row, terms: "https://maker.example/terms" }], [], [nox], found);
     expect(termed!.terms).toBe("https://maker.example/terms");
+    // An agent whose CLI refused its last message: said under it, in the CLI's words, and not under another.
+    const [refusedView] = accounts.list([row], [], [nox], found, undefined, (agentId) => (agentId === "nox" ? "Fake CLI refused the message: switch its mode" : null));
+    expect(refusedView!.accounts[0]!.agents).toEqual([{ id: "nox", name: "Nox", signedIn: true, checkedAt: 7_000, refused: "Fake CLI refused the message: switch its mode" }]);
     // Whether the orchestrator may be on it: a CLI Nouride can set to ask before a command, and not one with no such mode.
     expect([termed!.asks, accounts.list([{ ...row, modes: { risky: "ask" } } as unknown as CliRow], [], [nox], found)[0]!.asks]).toEqual([undefined, true]);
     // With nothing that says: as it was listed before.

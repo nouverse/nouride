@@ -23,10 +23,9 @@ pemakaian akunnya, pertanyaan yang sama yang ditanyakan halaman pemakaian CLI it
 dilakukan sebuah langganan tetap ditentukan oleh ketentuan pembuatnya.
 
 Dua lagi sudah bawaan, masing-masing bicara ACP sendiri, tanpa adapter: **Antigravity** dari Google (`agy`) dan
-**Grok Build** dari xAI (`grok`). Antigravity sudah dicoba di akun sungguhan. Grok Build ditandai **Experimental**:
-sudah di-install, dijalankan, dan dimintai sesi di box Linux tanpa akun, tapi belum menjawab satu giliran pun di akun
-sungguhan. Dashboard menyebutnya di samping namanya, di daftar CLI dan di tempat CLI sebuah agent dipilih. Dia bisa
-saja gak menjawab, atau menjawab sebagian; laporkan lewat issue kalau gak jalan.
+**Grok Build** dari xAI (`grok`). Keduanya sudah menjawab di akun sungguhan. Grok Build gak punya mode yang bisa diatur
+Nouride untuk bertanya dulu sebelum menjalankan perintah, jadi dia gak ditawarkan untuk orchestrator, agent yang
+dijangkau semua room; agent lain boleh memakainya.
 
 Cursor CLI sempat jadi bawaan dari 0.8.49 sampai 0.8.51, sekarang tidak lagi. Agent yang pack-nya masih menyebutnya
 tidak akan dimuat: pilih coding app lain di tab **Brain**-nya sebelum upgrade, atau tambahkan Cursor CLI sendiri
@@ -194,8 +193,13 @@ menampilkan akun-akunnya sendiri dengan cara yang sama.
   login-nya selesai sendiri. Login device-code harus dinyalakan dulu, di pengaturan keamanan akun ChatGPT kamu.
 - **Antigravity** login dengan akun Google yang berlangganan Google AI Pro atau Ultra: dia mencetak link,
   dan kamu tempel balik kode yang ditampilkan halaman Google.
-- **Grok Build** (Experimental) login dengan akun Grok yang berlangganan SuperGrok atau X Premium+: dia mencetak link dan
-  kode untuk diketik di halaman xAI.
+- **Grok Build** login dengan akun Grok yang berlangganan SuperGrok atau X Premium+: dia mencetak link dan kode untuk
+  diketik di halaman xAI. Akunnya harus di **Privacy Mode** milik xAI: akun yang masih di *Legacy (no storage)* tetap
+  bisa login, tapi menolak setiap pesan dengan "Switch to Privacy Mode to use Grok Build".
+
+Login bisa saja beres tapi akunnya tetap menolak setiap pesan, seperti itu. Chat-nya lalu menyebut alasannya, dengan
+kata-kata CLI-nya sendiri, dan model agent itu sendiri yang menjawab kalau dia punya. Tab **Brain** agent itu dan kartu
+akunnya di halaman Models juga menyebutnya, sampai ada pesan yang berhasil.
 
 Semua CLI selain Claude Code menyimpan login-nya dalam file, bukan mencetak token. File itu disimpan di folder milik
 akun, di folder data Nouride yang gak bisa dibaca agent, lalu ditulis ke folder agent waktu CLI-nya dinyalakan. Sebuah
@@ -230,8 +234,8 @@ dari dua cara:
   sebuah paket bisa saja lanjut melewati limitnya dengan kredit.
 
 Perpindahan di akun asli yang kena limit sudah pernah dilihat untuk Claude Code. Untuk yang lain, ini dijaga oleh tes
-atas apa yang benar-benar dikatakan tiap CLI; Grok Build masih Experimental dan belum pernah menjawab
-di sebuah akun di sini.
+atas apa yang benar-benar dikatakan tiap CLI; Grok Build sudah menjawab di sebuah akun di sini, tapi belum pernah
+terlihat kena limit.
 
 - Limit sering cuma milik satu model, jadi dicatat per akun dan per model: akun yang kena limit untuk satu model masih
   menjawab di model lain.

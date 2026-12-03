@@ -383,6 +383,17 @@ function AccountRow({ cli, account, admin, signing, onSignIn, onChanged }: { cli
       ) : (
         <p className="text-base-content/65 text-xs">No agent uses it yet. Pick it on an agent's Brain tab, or when you make one.</p>
       )}
+      {/* Signed in, and refused all the same: an account in a mode its maker does not serve said so only in the chat. */}
+      {account.agents
+        .filter((agent) => agent.refused)
+        .map((agent) => (
+          <p key={agent.id} className="text-warning flex items-start gap-1.5 text-xs break-words" data-agent-refused={agent.id}>
+            <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              <span className="font-semibold">{agent.name}'s last message was not answered.</span> {agent.refused}
+            </span>
+          </p>
+        ))}
       <ErrorNote error={start.error ?? remove.error} />
     </li>
   );

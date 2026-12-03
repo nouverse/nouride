@@ -41,6 +41,14 @@ describe("an external agent whose CLI cannot answer", () => {
     expect(texts[0]).toStartWith("_claude-code could not answer");
   });
 
+  test("the note names the CLI as people read it, and once where its reason already opens with the name", async () => {
+    const named = (why: string) => ({ ...cli(async () => { throw new NourideError("external_agent", "refused", why); }), cliName: () => "Grok Build" });
+    const once = await brainFor(named("Grok Build refused the message: Switch to Privacy Mode to use Grok Build."), agent, deps([])).run(request());
+    expect(once.text).toStartWith("_Grok Build refused the message: Switch to Privacy Mode to use Grok Build. Nox's own model answered this time._");
+    const other = await brainFor(named("the account is at its limit."), agent, deps([])).run(request());
+    expect(other.text).toStartWith("_Grok Build could not answer: the account is at its limit. Nox's own model answered this time._");
+  });
+
   test("with no model of Nouride's, on an install set up on a coding CLI alone, nothing answers instead: what its CLI said is what is said", async () => {
     const reason = new NourideError("external_agent", "signed out", "Claude Code is not signed in. Sign in on the agent's Brain tab");
     for (const llm of [{ provider: "", model: "" }, { provider: "openai", model: "" }]) {

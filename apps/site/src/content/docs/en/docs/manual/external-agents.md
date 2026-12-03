@@ -23,10 +23,8 @@ the sign-in to another program. The one thing Nouride asks with it is how much o
 CLI's own usage page asks its maker. What a subscription allows is still for its maker's terms to say.
 
 Two more are built in, each speaking ACP itself, with no adapter: Google's **Antigravity** (`agy`) and xAI's
-**Grok Build** (`grok`). Antigravity has been tried on a real account. Grok Build is marked **Experimental**: it was
-installed, started and asked for a session on a Linux box with no account, but has not answered a turn on a real
-account yet. The dashboard says so beside it, where CLIs are listed and where an agent's CLI is picked. It may not
-answer, or answer only in part; say so in an issue if it does not.
+**Grok Build** (`grok`). Both have answered on real accounts. Grok Build has no mode Nouride can set to ask before a
+command, so it is not offered for the orchestrator, the agent every room reaches; any other agent can be on it.
 
 Cursor CLI was built in from 0.8.49 to 0.8.51 and is not any more. An agent whose pack still names it does not load:
 pick another coding app on its **Brain** tab before you upgrade, or add Cursor CLI yourself as a row of your own
@@ -186,8 +184,13 @@ CLI now, and an agent's **Brain** tab lists its own accounts the same way.
   settings.
 - **Antigravity** signs in with a Google account on a Google AI Pro or Ultra plan: it prints a link,
   and you paste back the code Google's page shows.
-- **Grok Build** (Experimental) signs in with a Grok account on a SuperGrok or X Premium+ plan: it prints a link and a
-  code to type into xAI's page.
+- **Grok Build** signs in with a Grok account on a SuperGrok or X Premium+ plan: it prints a link and a code to type
+  into xAI's page. The account must be in xAI's **Privacy Mode**: one left in *Legacy (no storage)* is signed in, and
+  refuses every message with "Switch to Privacy Mode to use Grok Build".
+
+A sign-in can be good and the account still refuse every message, as that one does. The chat then says why, in the
+CLI's own words, and the agent's own model answers where it has one. The agent's **Brain** tab and its account's card
+on the Models page say it too, until a message goes through.
 
 Every CLI but Claude Code keeps its sign-in in files rather than printing a token. Those files are kept in a folder of
 the account's, in Nouride's data folder where no agent reads, and written into an agent's own folder as its CLI
@@ -219,7 +222,7 @@ Every built-in CLI's agents move (0.8.50); Claude Code's alone did before. A lim
   limit starts again; where it does not say, for an hour, as a plan may go on past its limit on credits.
 
 A move was seen on a real account at its limit for Claude Code. For the others it is held by tests on what each CLI
-really says; Grok Build is Experimental and has not answered on an account here yet.
+really says; Grok Build has answered on an account here, and has not yet been seen at a limit.
 
 - A limit is often one model's alone, so it is kept per account and model: an account at its limit for one model still
   answers on another.

@@ -81,6 +81,8 @@ export interface RunnerHost {
   readonly heldQuietMs?: number;
   /** The agent's status from now on: why it cannot answer, or null when it can. */
   setUnavailable(agentId: string, reason: string | null): void;
+  /** Why its CLI refused the last message it took, or null once one is answered: said where its account is shown. */
+  setRefused?(agentId: string, reason: string | null): void;
   /** The CLI's plan, as the conversation's plan beside the chat — a mission's checklist. */
   keepPlan?(key: { agentId: string; gatewayId: string; chatId: string }, steps: PlanStep[]): Promise<void>;
   /** Lend the CLI Nouride's tools for this turn, over MCP; returns the turn's end. */
@@ -540,6 +542,7 @@ export class ExternalTurnRunner {
         message = next;
       }
       this.host.setUnavailable(agentId, null);
+      this.host.setRefused?.(agentId, null);
     } catch (err) {
       release();
       // A session the CLI has dropped is let go, so the conversation's next turn opens a fresh one.
@@ -657,6 +660,7 @@ export class ExternalTurnRunner {
     if (sent && !signedOut(row, err)) {
       const failed = promptFailed(row, err, Boolean(connection.closed));
       if (connection.closed) this.host.setUnavailable(this.agent.config.id, failed);
+      else this.host.setRefused?.(this.agent.config.id, failed);
       const reason = sent.model === undefined ? failed : `${failed}${/[.!?]$/.test(failed) ? "" : "."} ${pickedNote(sent.model, row.name, this.host.models?.of(this.agent.config.id) ?? [])}`;
       return new NourideError("external_agent", reason, reason, { cause: err });
     }

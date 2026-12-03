@@ -31,6 +31,7 @@ function app(wayBack: string | null = null, moved?: { accounts?: string[]; on?: 
     rotation: { accountOf: () => moved?.on },
     scan: async () => [{ id: "codex", name: "Codex", command: "codex-acp", installed: false, install: "npm i -g", login: true }],
     unavailable: () => (wayBack ? "Codex 2.6.0 did not pass Nouride's check: it no longer offers steering" : "Codex is not signed in"),
+    refused: (agentId: string) => (agentId === "coder" ? "Codex refused the message: switch the account to its other mode" : null),
     updates: { wayBack: () => wayBack },
     models: { of: () => [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }] },
     efforts: { of: () => offered },
@@ -102,7 +103,7 @@ describe("an external agent's CLI routes", () => {
   test("show its settings and status, and run its sign-in", async () => {
     const { call, seen } = app();
     // Why it cannot answer, in its CLI's words, and that it cannot, in the page's (0.8.23).
-    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, smallModel: null, highModel: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
+    expect(await (await call("GET", "/agents/coder/cli")).json()).toEqual({ cli: "codex", profile: "work", permissions: "folder", model: null, smallModel: null, highModel: null, models: [{ value: "gpt-5.5-codex" }, { value: "gpt-5.5-mini", name: "GPT-5.5 mini" }], effort: "high", efforts: [{ value: "low" }, { value: "high", current: "high" }], effortChoices: ["low", "medium", "high", "xhigh", "max"], effortDefault: "medium", unavailable: "Codex is not signed in", refused: "Codex refused the message: switch the account to its other mode", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
     expect((await call("POST", "/agents/coder/cli/login")).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/answer", { text: "CODE-1" })).status).toBe(200);
     expect((await call("POST", "/agents/coder/cli/login/stop")).status).toBe(200);
@@ -261,7 +262,7 @@ describe("an external agent's CLI routes", () => {
       registerExternalAgentRoutes(scoped as never, {
         registry: { get: () => ({ config: { id: "coder", external: { cli: "codex" } } }) },
         ctx: { config: { llm: { defaults: {} } } },
-        externalAgents: { preset: () => "risky", asksAdmin: () => false, sharesUser: () => false, models: { of: () => [] }, efforts: { of: () => [] }, unavailable: () => null, login: () => login, row: () => undefined },
+        externalAgents: { preset: () => "risky", asksAdmin: () => false, sharesUser: () => false, models: { of: () => [] }, efforts: { of: () => [] }, unavailable: () => null, refused: () => null, login: () => login, row: () => undefined },
       } as never);
       return (await (await scoped.request("/agents/coder/cli")).json()) as { login: unknown; cli: string };
     };
