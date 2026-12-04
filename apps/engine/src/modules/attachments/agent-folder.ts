@@ -1,0 +1,86 @@
+/**
+ * A file sent to an agent a coding CLI answers, put inside that agent's own folder, where the CLI works.
+ *
+ * The store keeps every file under `.nouride/attachments/<agent>/`, beside the workspace and outside the folder a CLI
+ * is started in. A CLI that guards what it reads outside its workspace asked for each file there, or refused it: an
+ * agent on Antigravity could not open a PDF sent to it, and answered with Antigravity's own advice to add an allow
+ * rule to its settings. A rule is one CLI's, in a form that CLI may change; a file inside the folder is one every
+ * CLI opens unasked.
+ *
+ * A copy, not a link. A symbolic link is followed before a CLI decides whether a path is inside its workspace, so it
+ * would still be outside; a hard link needs the store and the workspace on one filesystem, which a person's own
+ * `[daemon] workspace_dir` need not be. The store's file stays what the conversation's index, `attachment_read`'s
+ * refs, the dashboard and other agents' copies name; only what the agent is told to open is the copy. Written as the
+ * agent where each agent is its own user, so the copy is its own file, and swept on the store's own window.
+ */
+
+import { agentCommandsHaveOwnUsers, agentReadableMode, basename, copyFileAtomic, dirname, ensureDir, join, listDir, readFileBytes, removeAsAgent, setFileMode, statFile, writeFileAsAgent } from "@nouride/runtime";
+import { createLogger } from "@nouride/shared";
+import { isStored, type AttachmentOutcome } from "./store.ts";
+
+const log = createLogger("attachments");
+
+/** The folder inside an agent's own that holds what was sent to it, one folder a day as the store has them. */
+export const RECEIVED_FOLDER = "attachments";
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Where `localPath`, a file of the store, is inside the agent's folder `own`: `attachments/<the store's day>/<its
+ * name>`, its copy made there when it is not there already. The day is the one the store filed it under, so both are
+ * swept together. Null when no copy could be made: the agent is then told the store's path, as before.
+ */
+async function placeInFolder(own: string, agentId: string, localPath: string, now: Date = new Date()): Promise<string | null> {
+  const filed = basename(dirname(localPath));
+  const to = join(own, RECEIVED_FOLDER, DAY.test(filed) ? filed : now.toISOString().slice(0, 10), basename(localPath));
+  const there = statFile(to);
+  const from = statFile(localPath);
+  if (!from) return null;
+  if (there && there.size === from.size) return to;
+  try {
+    if (agentCommandsHaveOwnUsers()) {
+      await writeFileAsAgent(agentId, to, await readFileBytes(localPath));
+    } else {
+      ensureDir(dirname(to));
+      copyFileAtomic(localPath, to);
+      setFileMode(to, agentReadableMode());
+    }
+    return to;
+  } catch (err) {
+    log.warn("a file sent to an agent could not be put in its folder", { agent_id: agentId, error: String(err) });
+    return null;
+  }
+}
+
+/** Each stored file with the path the agent's CLI opens it at inside `own`; the store's, where no copy could be made. */
+export async function placedIn(own: string, agentId: string, outcomes: readonly AttachmentOutcome[]): Promise<AttachmentOutcome[]> {
+  return await Promise.all(
+    outcomes.map(async (outcome) => {
+      if (!isStored(outcome)) return outcome;
+      const openAt = await placeInFolder(own, agentId, outcome.localPath);
+      return openAt ? { ...outcome, openAt } : outcome;
+    }),
+  );
+}
+
+/**
+ * The day folders of `attachments/` in each agent's own folder older than `retentionDays`, removed as that agent: the
+ * same window as the store's (`AttachmentStore.sweep`), by the folder's name and not its files' times. Only a folder
+ * named as a day is touched; anything else the agent keeps there is its own.
+ */
+export async function sweepFolders(folders: readonly { agentId: string; own: string }[], retentionDays: number, now: Date = new Date()): Promise<number> {
+  if (retentionDays <= 0) return 0;
+  const cutoff = new Date(now.getTime());
+  cutoff.setUTCDate(cutoff.getUTCDate() - retentionDays);
+  const cutoffDay = cutoff.toISOString().slice(0, 10);
+  let removed = 0;
+  for (const { agentId, own } of folders) {
+    const received = join(own, RECEIVED_FOLDER);
+    for (const day of listDir(received).filter((entry) => entry.isDirectory && DAY.test(entry.name) && entry.name < cutoffDay)) {
+      const path = join(received, day.name);
+      await removeAsAgent(agentId, path);
+      if (statFile(path) === null) removed += 1;
+    }
+  }
+  return removed;
+}

@@ -63,7 +63,7 @@ async function blockOf(part: Exclude<ContentPart, { type: "text" }>, takes: Prom
       return takes.audio ? { type: "audio", data: part.data, mimeType: AUDIO_MIME[part.format] } : { type: "text", text: "[a sound came with this message, and you take no sound in a prompt]" };
     case "image_ref": {
       const picture = takes.image ? await pictureAt(part.localPath, maxImageBytes) : null;
-      return picture ?? { type: "text", text: `[image: ${part.localPath} (not in your context; open it with your file-reading tool to look at it)]` };
+      return picture ?? { type: "text", text: `[image: ${part.openAt ?? part.localPath} (not in your context; open it with your file-reading tool to look at it)]` };
     }
     case "audio_ref": {
       const bytes = takes.audio ? await readFileBytes(part.localPath).catch(() => null) : null;

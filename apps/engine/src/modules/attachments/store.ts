@@ -81,6 +81,12 @@ export interface StoredAttachment extends Attachment {
   localPath: string;
   /** Stable, host-independent reference for the prompt. */
   ref: string;
+  /**
+   * Where the agent's own tools open it, where that is not `localPath`: a coding CLI's copy inside its folder
+   * (`agent-folder.ts`). What the agent is told; everything else (the index, the dashboard, a picture's bytes) reads
+   * the store's file.
+   */
+  openAt?: string;
   /** What a vision model saw, when one ran. Untrusted content — wrapped when rendered. */
   description?: string;
   /** Why no description, when reading was attempted and failed. */
@@ -386,7 +392,7 @@ export function describeStoredAttachments(
           }. If none of your tools can open a file, say which one you cannot open.`,
       `Do not describe contents you have not actually read.`,
       ...stored.map((item) => {
-        const parts = [item.localPath, item.mimeType];
+        const parts = [item.openAt ?? item.localPath, item.mimeType];
         if (item.size !== undefined) parts.push(formatBytes(item.size));
         if (item.duration !== undefined) parts.push(`${item.duration}s`);
         // The ref last, and named, because it is the one part of the line that is not
