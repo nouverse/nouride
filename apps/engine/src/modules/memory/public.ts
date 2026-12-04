@@ -13,7 +13,6 @@
  */
 
 import type { Audience } from "./access.ts";
-import type { ChatSource } from "./cut.ts";
 import type { Recall } from "./recall.ts";
 
 /** Who an open agent's reads are made as. A colon, so never a person's key; `public`, which no connection is called. */
@@ -33,20 +32,3 @@ export function publicRecall(knowledge: NonNullable<Recall["knowledge"]>): Recal
 
 /** Said to a call that would write, should one ever reach memory for an open agent: it holds no tool that does. */
 export const PUBLIC_KEEPS_NOTHING = "This agent is open to everyone and keeps nothing a chat tells it.";
-
-/**
- * A chat's log without what an agent open to everyone was asked and answered: its conversations make no episode, so
- * what one stranger said is neither filed nor read by the nightly pass, and never becomes what any agent remembers.
- * A chat that only such an agent answered in then has nothing to cut.
- *
- * By the exchange's own mark, set as its turn began, and by what the agent is now. The mark is what holds once the
- * agent is closed, deleted or no longer loads: by the agent alone, the next pass after any of those filed every
- * conversation it had had with strangers.
- */
-export function withoutPublic<Source extends Pick<ChatSource, "exchangesBetween" | "asksBetween">>(source: Source, isPublic: (agentId: string) => boolean): Source {
-  const exchangesBetween: ChatSource["exchangesBetween"] = (...window) => source.exchangesBetween(...window).filter((exchange) => exchange.public !== true && !isPublic(exchange.agentId));
-  // An ask of an open agent, or from one: its turns are left out by their mark already (`earlier-asks.store.ts`).
-  const asks = source.asksBetween?.bind(source);
-  const asksBetween: ChatSource["asksBetween"] = asks && ((...window) => asks(...window).filter((ask) => !isPublic(ask.agentId) && !(ask.by && isPublic(ask.by))));
-  return Object.assign(Object.create(source) as Source, { exchangesBetween, ...(asksBetween ? { asksBetween } : {}) });
-}

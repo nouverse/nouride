@@ -132,7 +132,7 @@ test("talk in a fifth chat, named to nobody, is found by the agent's own search 
   expect(listed).toContain("Talk of the last day in other chats, not filed yet, newest first.");
   for (const [, sender, , text] of said) expect(listed.includes(text)).toBe(sender === OWNER);
   // The read, by the id the list gave: what was answered there, which no first line holds.
-  expect(read.toolCalls[0]!.args.conversation).toMatch(/^live-telegram-nouva-100101-/);
+  expect(read.toolCalls[0]!.args.conversation).toMatch(/^live-\d+$/);
   expect(sent(8)).toContain("Forty kilos of rambutan, noted.");
   expect(bot.lastText()).toBe("Forty kilos.");
   // Nothing was written for it: no conversation was cut, and memory holds none.

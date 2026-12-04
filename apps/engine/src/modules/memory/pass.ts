@@ -27,13 +27,16 @@ import { fileTags, type FiledTags } from "./tags.ts";
 import type { TagBook } from "./tag-book.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
-import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
+import { ADDS_PER_PERSON, buildPassPrompt, inEnglishPrompt, nonEnglishParts, parsePassAnswer, SHARED_MIN_IMPORTANCE, SHARED_PER_EPISODE, withoutNonEnglish, type PassAnswer, type PassPrompt, type PromptFact, type PromptPerson } from "./pass-prompt.ts";
 import { factsModeFor, nameOf } from "./people.ts";
 import { factsOf, readProfile, type Fact, type FactOperation, type Provenance } from "./profile.ts";
 import { listProposals, propose, type Proposal } from "./proposals.ts";
 import { fuse, rankByMeaning, type Semantic } from "./semantic.ts";
 import { SAME_FACT, wordOverlap } from "./terms.ts";
 import { SHARED, subjectFile, type Vault } from "./vault.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
+import { mergeAnswers, passParts } from "./pass-split.ts";
+import { conversationMessages } from "./reading.ts";
 import { changeEpisode, editProfile } from "./write.ts";
 
 /** Related episodes kept per episode, and how far back they are looked for. */
@@ -66,6 +69,9 @@ export interface PassDeps {
   /** Ask the model, for this episode's agent; null when the call failed or the budget refused it. */
   ask: (agentId: string, prompt: { system: string | SystemBlock[]; user: string }) => Promise<string | null>;
   now: () => number;
+  /** The archive, where a conversation's words are read from (`reading.ts`). */
+  messages: Pick<MemoryMessagesPort, "ofEpisode">;
+  timeZone: string;
   /** When semantic search is on: `related` also weighs how alike the summaries are. */
   semantic?: Semantic;
 }
@@ -144,35 +150,31 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   visible.set(SHARED, shared.shown);
 
   const vocabulary = deps.tags.vocabulary(scopeOf(audience));
-  const prompt = buildPassPrompt({
-    agents: episode.agents,
-    day: episode.day,
-    // `started` is local ISO time: `2026-09-25T04:59:44+07:00`.
-    time: episode.started.slice(11, 16),
-    kind: episode.kind,
-    participants: episode.people.map((who) => nameOf(deps.config.people, who)),
-    transcript: redact(episode.transcript).text,
-    people,
-    known: known.map((person) => ({ key: person.key, name: person.name })),
-    shared: shared.shown,
-    sharedWaiting: shared.waiting,
-    vocabulary: vocabulary.tags,
-    chatTags: deps.tags.chatTags(episode.chat),
-  });
-
-  const agent = episode.agents[0] ?? "";
-  const read = (text: string | null) => (text === null ? null : parsePassAnswer(text, { known: [...keys], aliases: deps.index.aliases() }));
-  const answer = await deps.ask(agent, prompt);
-  let parsed = read(answer);
-  if (!parsed) return answer === null ? { status: "failed", reason: "the model could not be asked", unreachable: true } : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
-  // Memory is English whatever the conversation was in. One more ask names what to write again; what is
-  // still not English after it is not kept — a summary fails the attempt, a fact is dropped.
-  const foreign = nonEnglishParts(parsed);
-  if (foreign.length) {
-    const again = read(await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign)));
-    parsed = again && !nonEnglishParts(again).includes("summary") ? withoutNonEnglish(again) : null;
-    if (!parsed) return { status: "failed", reason: "the summary was not in English, asked twice", unreachable: false };
+  // Its words from the archive, whole, read by the model in as many calls as they take (`pass-split.ts`).
+  const parts = passParts(conversationMessages(deps.messages.ofEpisode(episode.id), episode.transcript, deps.config.people, deps.timeZone));
+  const answers: PassAnswer[] = [];
+  for (const [n, part] of parts.entries()) {
+    const prompt = buildPassPrompt({
+      agents: episode.agents,
+      day: episode.day,
+      // `started` is local ISO time: `2026-09-25T04:59:44+07:00`.
+      time: episode.started.slice(11, 16),
+      kind: episode.kind,
+      participants: episode.people.map((who) => nameOf(deps.config.people, who)),
+      transcript: redact(part).text,
+      ...(parts.length > 1 ? { part: { n: n + 1, of: parts.length } } : {}),
+      people,
+      known: known.map((person) => ({ key: person.key, name: person.name })),
+      shared: shared.shown,
+      sharedWaiting: shared.waiting,
+      vocabulary: vocabulary.tags,
+      chatTags: deps.tags.chatTags(episode.chat),
+    });
+    const answered = await askFor(deps, episode.agents[0] ?? "", prompt, keys);
+    if ("status" in answered) return answered;
+    answers.push(answered);
   }
+  const parsed = mergeAnswers(answers);
   const tags = fileTags(candidates(parsed, deps.tags), deps.tags.context(vocabulary.tagged));
   const related = await relatedTo(deps, episode, tags.tags, parsed.summary);
 
@@ -196,6 +198,22 @@ export async function fileEpisode(deps: PassDeps, episode: Episode): Promise<Fil
   // A tag's stub is written on its second use: a tag one conversation has links nothing yet.
   await ensureStubs(deps.vault, summarized, (tag) => deps.tags.count(tag) >= 2);
   return { status: "filed", ...done.facts, dropped: done.facts.dropped + parsed.dropped.length, tags: tagOutcome(tags, parsed) };
+}
+
+/**
+ * One call's answer, read: asked once, and once more in English where it was not — memory is English whatever the
+ * conversation was in. What is still not English after that is not kept: a summary fails the attempt, a fact is dropped.
+ */
+async function askFor(deps: Pick<PassDeps, "ask" | "index">, agent: string, prompt: PassPrompt, keys: ReadonlySet<string>): Promise<PassAnswer | Extract<FileOutcome, { status: "failed" }>> {
+  const read = (text: string | null) => (text === null ? null : parsePassAnswer(text, { known: [...keys], aliases: deps.index.aliases() }));
+  const answer = await deps.ask(agent, prompt);
+  const parsed = read(answer);
+  if (!parsed) return answer === null ? { status: "failed", reason: "the model could not be asked", unreachable: true } : { status: "failed", reason: "the answer had no usable summary", unreachable: false };
+  const foreign = nonEnglishParts(parsed);
+  if (!foreign.length) return parsed;
+  const again = read(await deps.ask(agent, inEnglishPrompt(prompt, answer!, foreign)));
+  if (!again || nonEnglishParts(again).includes("summary")) return { status: "failed", reason: "the summary was not in English, asked twice", unreachable: false };
+  return withoutNonEnglish(again);
 }
 
 /** What one conversation's facts came to: kept, proposed, and passed over. */

@@ -5,16 +5,21 @@
  */
 
 import type { ChatType, MessageEnvelope } from "@nouride/shared";
+import { parseCommand } from "@/modules/hooks/registry.ts";
 import { messageSource } from "@/modules/memory/index.ts";
 import type { PipelineDeps } from "./deps.ts";
 
 type Where = { gatewayId: string; chatId: string; chatType: ChatType };
+
+/** The commands that end a conversation: where one is cut, not a message of it, before or after. */
+const ENDING = new Set(["/new", "/reset"]);
 
 /**
  * A person's message, as it arrived: in a direct chat, `agentId` is the agent the chat is with. Its text is what they
  * sent, a credential already taken out of it.
  */
 export function keepPersonMessage(deps: Pick<PipelineDeps, "memory">, envelope: MessageEnvelope, agentId?: string): void {
+  if (ENDING.has(parseCommand(envelope.text)?.command ?? "")) return;
   deps.memory?.archive.said({
     gatewayId: envelope.gatewayId,
     chatId: envelope.chatId,

@@ -21,14 +21,13 @@ describe("cutting", () => {
   test("every chat active since its last cut, once; a running turn waits for the next cut", async () => {
     h.dm(GADING_DM, "nouva", "Nouride bisa di android lawas?", "Bisa, pakai Termux.", at(9));
     h.dm(SAM_DM, "nix", "Resep rendang dong", "Ini resepnya.", at(10));
-    h.exchanges.push({ gatewayId: "telegram:nouva", chatId: "814", agentId: "nouva", senderId: "814", prompt: "masih jalan", reply: "", startedAt: at(22), endedAt: at(22), running: true });
+    const late = h.dm(GADING_DM, "nouva", "masih jalan", "selesai", at(22), { running: true });
 
     expect(await h.memory.cutAll()).toBe(2);
     expect(await h.memory.cutAll()).toBe(0);
     expect(h.memory.episodes({}, 10).map((episode) => episode.id).sort()).toEqual(["2026-09-25-0900-nouva", "2026-09-25-1000-nix"]);
 
-    h.exchanges.at(-1)!.running = false;
-    h.exchanges.at(-1)!.reply = "selesai";
+    late.done();
     expect(await h.memory.cutAll()).toBe(1);
   });
 
@@ -464,16 +463,43 @@ describe("after filing", () => {
 });
 
 describe("what one call reads", () => {
-  test("a message of any size is kept by its head and tail, so no episode outgrows one call", async () => {
-    const log = `START ${"x".repeat(200_000)} END`;
+  test("a message of any size is kept whole, and a call reads it by its head and tail", async () => {
+    const log = `START ${"x".repeat(100_000)} MIDDLE ${"y".repeat(100_000)} END`;
     h.dm(GADING_DM, "nouva", `tolong cek log ini\n${log}`, "Sudah dicek.", at(9));
     const model = scripted([]);
     await h.memory.pass(model.ask);
+    expect(model.asked).toHaveLength(1);
     const prompt = model.asked[0]!.user;
     expect(prompt).toContain("tolong cek log ini");
     expect(prompt).toContain("END");
     expect(prompt).toMatch(/\[… \d+ characters left out …\]/);
     expect(prompt.length).toBeLessThan(20_000);
+    // What is kept is the whole of it: read back, the middle is there.
+    const read = await h.memory.read(speaker(GADING_DM), "2026-09-25-0900-nouva", 1);
+    const kept = "page" in read ? read.page : null;
+    expect(kept?.part).toEqual({ n: 1, of: 9 });
+    const pages = await Promise.all(Array.from({ length: 9 }, (_, n) => h.memory.read(speaker(GADING_DM), "2026-09-25-0900-nouva", n + 1)));
+    expect(pages.map((one) => ("page" in one ? one.page.text.replace(/^\d\d:\d\d · Gading\n/, "") : "")).join("")).toBe(`tolong cek log ini\n${log}`);
+  });
+
+  test("a conversation longer than one call is read in parts, each named, and filed as one", async () => {
+    for (let n = 0; n < 12; n += 1) h.dm(GADING_DM, "nouva", `question ${n}: ${"q".repeat(2_500)}`, `answer ${n}: ${"a".repeat(2_500)}`, at(9, n * 2));
+    const model = scripted([
+      { when: "question 0:", answer: { summary: "Gading asked the first questions.", tags: ["questions"], importance: 2 } },
+      { when: "question 11:", answer: { summary: "Then the last ones.", tags: ["answers"], importance: 4 } },
+    ]);
+    const report = await h.memory.pass(model.ask);
+    expect(report).toMatchObject({ cut: 1, filed: 1 });
+    expect(model.asked.length).toBeGreaterThan(1);
+    expect(model.asked.every((call) => call.user.length < 30_000)).toBe(true);
+    expect(model.asked[0]!.user).toContain(`Part 1 of ${model.asked.length} of one long conversation, each part read alone: summarize this part, and take what is worth keeping from it.`);
+    // Every message read once, in order, across the parts.
+    const said = model.asked.map((call) => call.user).join("\n");
+    for (let n = 0; n < 12; n += 1) expect(said.split(`question ${n}:`)).toHaveLength(2);
+    const filed = (await h.memory.episode("2026-09-25-0900-nouva"))?.episode;
+    expect(filed?.summary).toStartWith("Gading asked the first questions.");
+    expect(filed?.summary).toEndWith("Then the last ones.");
+    expect(filed?.importance).toBe(4);
   });
 });
 

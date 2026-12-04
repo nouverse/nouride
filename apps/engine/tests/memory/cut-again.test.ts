@@ -1,13 +1,14 @@
 /**
- * Cutting twice cuts once. Where a chat was last cut is read from the vault — where its latest episode ended — and
- * nothing else: a cursor in the database once said it a second time, and either could fall behind the other — a
- * crash before the cursor moved, a database restored without the vault, a cursor row lost, `/new` while the nightly
- * pass cut. Each of those filed the same conversation a second time, as `…-2`, at the cost of a model call a copy.
+ * Cutting twice cuts once. A cut files the archive's rows no cut has read, and marks each one read: a row is in one
+ * episode or in none, never two. Before the archive a cut started where the chat's latest episode ended, and a cursor
+ * that fell behind (a crash, a restore, `/new` while the nightly pass cut) filed the same conversation again as `…-2`,
+ * at a model call a copy. A crash between an episode's file and its rows' mark is mended by the next cut, which files
+ * those rows into the episode that spans them (`adopt.ts`).
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { withoutStaleOpening, type Entry } from "@/modules/memory/cut.ts";
-import { settledBy } from "@/modules/memory/run.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { FAMILY, GADING_DM, at, household, type Household } from "./fixture.ts";
 
 let h: Household;
@@ -75,22 +76,33 @@ describe("a cut that runs again", () => {
     // the chat is cut. A cut that took nix's answer and stopped before nouva's turn would end its episode past where
     // it stopped — and the next cut, starting from that episode's end, would start past nouva's turn.
     h.group(FAMILY, "Lampu teras jam berapa matinya?", at(13, 0));
-    h.exchanges.push({ gatewayId: FAMILY.gatewayId, chatId: FAMILY.chatId, agentId: "nix", senderId: FAMILY.senderId, prompt: "Lampu teras jam berapa matinya?", reply: "Jam 22:00.", startedAt: at(13, 0), endedAt: at(13, 20) });
+    h.memory.archive.said({ ...FAMILY, at: at(13, 20), source: "turn:nix-1:reply", text: "Jam 22:00.", by: { agent: "nix" } });
     h.group({ ...FAMILY, senderId: "62877" }, "@nouva besok hujan?", at(13, 10));
     h.exchanges.push({ gatewayId: FAMILY.gatewayId, chatId: FAMILY.chatId, agentId: "nouva", senderId: "62877", prompt: "@nouva besok hujan?", reply: "", startedAt: at(13, 10), endedAt: at(13, 10), running: true });
 
     h.clock.now = at(13, 25);
     expect(await h.memory.cutAll()).toBe(0);
 
-    const nouva = h.exchanges.at(-1)!;
-    nouva.running = false;
-    nouva.reply = "Cerah berawan.";
-    nouva.endedAt = at(13, 30);
+    h.exchanges.at(-1)!.running = false;
+    h.memory.archive.said({ ...FAMILY, at: at(13, 30), source: "turn:nouva-1:reply", text: "Cerah berawan.", by: { agent: "nouva" } });
     h.clock.now = at(14, 0);
     expect(await h.memory.cutAll()).toBe(1);
     expect(await h.memory.cutAll()).toBe(0);
 
     for (const line of ["Lampu teras jam berapa matinya?", "Jam 22:00.", "@nouva besok hujan?", "Cerah berawan."]) expect(await once(line)).toBe(1);
+  });
+
+  test("rows a crash left unmarked after their episode's file was written are that episode's, not a second one's", async () => {
+    h.dm(GADING_DM, "nouva", "Nouride bisa di android lawas?", "Bisa, pakai Termux.", at(9));
+    expect(await h.memory.cutAll()).toBe(1);
+    // As a crash between the file and the mark leaves them: read by no cut, in no episode.
+    h.db.prepare("UPDATE memory_messages SET cut = 0, episode = NULL").run();
+    h.dm(GADING_DM, "nouva", "Kalau RAM 2GB?", "Masih bisa.", at(10));
+    expect(await h.memory.cutAll()).toBe(1);
+    expect(ids()).toEqual(["2026-09-25-0900-nouva", "2026-09-25-1000-nouva"]);
+    expect(await once("Bisa, pakai Termux.")).toBe(1);
+    const filed = h.db.prepare<{ episode: string | null }>("SELECT episode FROM memory_messages ORDER BY at").all().map((row) => row.episode);
+    expect(filed).toEqual(["2026-09-25-0900-nouva", "2026-09-25-0900-nouva", "2026-09-25-1000-nouva", "2026-09-25-1000-nouva"]);
   });
 
   test("two cuts at once choose two ids: one waits for the other, so neither file is written over", async () => {
@@ -106,17 +118,23 @@ describe("a cut that runs again", () => {
 });
 
 describe("a group's talk no agent was part of", () => {
-  test("is not read at all while no agent has said anything since the chat's latest episode", async () => {
+  test("makes no episode, and once too old to open one it is marked read and not read again", async () => {
     let reads = 0;
     h.close();
-    h = await household({ source: (logs) => ({ ...logs, roomMessagesBetween: (...args) => (reads++, logs.roomMessagesBetween(...args)) }) });
+    h = await household({ messages: (store) => Object.assign(Object.create(store) as MemoryMessagesStore, { uncut: (chat: string, before: number) => (reads++, store.uncut(chat, before)) }) });
     h.group(FAMILY, "@nouva lampu teras?", at(9), { agentId: "nouva", text: "Jam 22:00." });
     expect(await h.memory.cutAll()).toBe(1);
-    reads = 0;
     h.group(FAMILY, "Nanti malam makan di mana?", at(20));
     h.clock.now = at(23, 0, 26);
+    reads = 0;
+    expect(await h.memory.cutAll()).toBe(0);
+    expect(reads).toBe(1);
+    // A day before any answer still to come: it opens no conversation, and no cut reads it again. It stays in the
+    // archive, where a search of the group finds it.
+    reads = 0;
     expect(await h.memory.cutAll()).toBe(0);
     expect(reads).toBe(0);
+    expect((await h.memory.search({ agentId: "nouva", ...FAMILY }, { query: "makan" })).length).toBe(1);
   });
 
   test("opens the next conversation only from the day before the agent's reply", async () => {
@@ -132,22 +150,6 @@ describe("a group's talk no agent was part of", () => {
     const said = await transcripts();
     expect(said).toContain("Siap, aku bawa kue");
     expect(said).not.toContain("Arisan minggu depan");
-  });
-});
-
-describe("where a cut may stop", () => {
-  const turn = (startedAt: number, endedAt: number) => ({ startedAt, endedAt });
-
-  test("where it was asked to, when every turn begun by then had finished by then", () => {
-    expect(settledBy([turn(10, 20), turn(30, 40)], 50)).toBe(50);
-  });
-
-  test("before a turn that began by then and finished after it", () => {
-    expect(settledBy([turn(10, 20), turn(30, 60)], 50)).toBe(29);
-  });
-
-  test("further back, when stopping before one turn leaves another across the line", () => {
-    expect(settledBy([turn(10, 35), turn(30, 60)], 50)).toBe(9);
   });
 });
 

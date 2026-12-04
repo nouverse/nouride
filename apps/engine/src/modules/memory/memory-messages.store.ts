@@ -140,6 +140,24 @@ export class MemoryMessagesStore {
     });
   }
 
+  /** A row's text, said again in other words — a name taken out by a forget. */
+  rewrite(id: number, text: string, doc: FtsDoc): void {
+    this.db.transaction(() => {
+      this.db.prepare("UPDATE memory_messages SET text = ? WHERE id = ?").run(text, id);
+      this.fts.putMessage(id, doc);
+    });
+  }
+
+  /** The rows the words match, unranked. */
+  matching(match: FtsQuery): number[] {
+    return this.fts.matchingMessages(match);
+  }
+
+  /** Every row in no episode: the talk not cut yet, and the talk no agent was part of. */
+  outsideEpisodes(): MessageRow[] {
+    return this.db.prepare<Row>("SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE episode IS NULL ORDER BY at, id").all().map(message);
+  }
+
   get(id: number): MessageRow | null {
     const row = this.db.prepare<Row>(`SELECT id, chat, gateway, kind, day, at, sender, agent, name, text, source, episode, cut FROM memory_messages WHERE id = ?`).get(id);
     return row ? message(row) : null;

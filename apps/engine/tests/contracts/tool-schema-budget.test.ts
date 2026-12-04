@@ -224,7 +224,9 @@ const PER_TOOL = 5_040;
 // 54,980 for a question with its choices as buttons (~516, measured at 54,976): `ask_choice`, its question and two to
 // five choices. An agent that had to ask "which of these?" wrote a numbered list and waited for a typed number, where
 // an approval has buttons. Its words were cut to what a model needs: when to use it, and to end its turn after.
-const TOTAL = 54_980;
+// 55,150 with a long conversation read a page at a time, and a search's lines where its words were found (measured at
+// 55,140): an agent passed over the talk it was asked for, shown by its first line.
+const TOTAL = 55_150;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -240,9 +242,10 @@ const TOTAL = 54_980;
  * (measured at 49,140 against 53,971). 49,240 with a mission's brief in one place (measured at 49,236 against 54,067).
  * 49,310 with another chat's talk not filed yet (measured at 49,305 against 54,136). 49,390 with the list of that talk
  * (measured at 49,384 against 54,215). 49,630 with a kept file's line written later (measured at 49,620 against
- * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976).
+ * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976). 50,320 with a conversation read
+ * in pages and a search's matched lines (measured at 50,309 against 55,140).
  */
-const SENT = 50_150;
+const SENT = 50_320;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

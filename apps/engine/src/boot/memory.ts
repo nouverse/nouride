@@ -36,7 +36,6 @@ import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { vaultAt } from "@/modules/memory/vault.ts";
-import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
@@ -62,8 +61,8 @@ export async function bootMemory(
   config: GlobalConfig,
   db: SqliteDb,
   with_: {
-    turns: Pick<TurnsPort, "exchangesBetween" | "asksBetween" | "chatsActiveSince">;
-    roomMessages: Pick<RoomMessagesPort, "between" | "isRoom" | "forChat">;
+    turns: Pick<TurnsPort, "chatsActiveSince">;
+    roomMessages: Pick<RoomMessagesPort, "forChat">;
     providers: Pick<ProviderRegistry, "get">;
     usage?: Pick<UsagePort, "record" | "since">;
     /** Where `[[people]]` is written, so an entry from before keys existed can be given one (`keyEveryone`). */
@@ -98,15 +97,6 @@ export async function bootMemory(
     state: new MemoryStateStore(db),
     vectors: new MemoryVectorStore(db),
     source: {
-      exchangesBetween: (gatewayId, chatId, after, until) =>
-        turns.exchangesBetween(gatewayId, chatId, after, until).map(({ senderId, ...exchange }) => ({
-          ...exchange,
-          ...(senderId && senderId !== SYSTEM_SENDER ? { senderId } : {}),
-        })),
-      roomMessagesBetween: (gatewayId, chatId, after, until) =>
-        roomMessages.between(gatewayId, chatId, after, until).filter((message) => message.senderId !== SYSTEM_SENDER),
-      asksBetween: (gatewayId, chatId, after, until) => turns.asksBetween(gatewayId, chatId, after, until),
-      isRoom: (gatewayId, chatId) => roomMessages.isRoom(gatewayId, chatId),
       chatsActiveSince: (after) => turns.chatsActiveSince(after),
       ...(with_.audit ? { documentsOpenedBetween: with_.audit.documentsOpened.bind(with_.audit) } : {}),
     },

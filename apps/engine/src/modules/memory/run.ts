@@ -15,8 +15,8 @@ import { fileExistsSync } from "@nouride/runtime";
 import { createLogger, type MemorySection, type Person } from "@nouride/shared";
 import { memoryChatKey } from "./access.ts";
 import { isoWeek, localTime, safeTimeZone } from "@/commons/clock.ts";
-import { entriesOf, episodesOf, groupSlugFor, withoutStaleOpening, type ChatSource } from "./cut.ts";
-import { deletedUpTo } from "./deleted.ts";
+import { adoptFiled } from "./adopt.ts";
+import { entriesOf, episodesOf, groupSlugFor, OPENING_MS, withoutStaleOpening } from "./cut.ts";
 import { WITHIN_THE_SECOND_MS, type Episode } from "./episode.ts";
 import { creatingEpisodes, readEpisode } from "./episodes.ts";
 import { ensureStubs, pruneTagStubs } from "./graph.ts";
@@ -25,6 +25,7 @@ import { tidyProfiles } from "./consolidate.ts";
 import { compactEpisodes, refreshDays, restoreArchived } from "./maintain.ts";
 import type { MemoryAnalyticsPort } from "./memory-analytics.store.ts";
 import type { IndexedEpisode, MemoryIndexPort } from "./memory-index.store.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import { fileEpisode, type PassDeps } from "./pass.ts";
 import { factsModeFor, nameOf } from "./people.ts";
@@ -38,13 +39,21 @@ const log = createLogger("memory");
 /** Chats that are a scheduled job's own, not anybody's conversation (`cron/scheduler.ts`). */
 const JOB_CHAT = /^cron:/;
 
-export interface ActivitySource extends ChatSource {
+/** What a cut asks of the turn log, which is operational: which turns are at work, and what a conversation opened. */
+export interface ActivitySource {
+  /** Chats with a turn started after `after`, and when their first running turn began, if one is. */
   chatsActiveSince(after: number): { gatewayId: string; chatId: string; runningSince: number | null }[];
+  /**
+   * The knowledge documents opened in the chat in a window, `<collection>/<path>`: kept on the episodes they
+   * fall in. Boot reads them from the audit log; a source without it files episodes that opened none.
+   */
+  documentsOpenedBetween?(gatewayId: string, chatId: string, after: number, until: number): { at: number; document: string }[];
 }
 
 export interface RunDeps {
   vault: Vault;
   index: MemoryIndexPort;
+  messages: MemoryMessagesPort;
   analytics: Pick<MemoryAnalyticsPort, "tagUse" | "taggedIn" | "chatTags" | "tagCounts">;
   state: MemoryStatePort;
   source: ActivitySource;
@@ -58,57 +67,46 @@ export interface RunDeps {
  * Cut one chat up to `until`. Returns the episodes written. `runningSince` is when the chat's first turn
  * still running began, when the caller already knows; otherwise it is looked up.
  *
- * It starts where the chat was last cut, which the vault says: the later of where its latest episode
- * ended and where the latest one deleted from it did (`deleted.ts`). That is exact because a cut never
- * files past where it stops: it stops before a turn still running, and before a turn that began by then
- * but finished after (two agents answering in one group at once) — so a chat's latest episode never
- * ends past where it was cut, and a cut that runs twice cuts once. A cursor in the database said the
- * same a second time, and was the half a restore or a crash between the two could leave behind: each
- * cut the same stretch again and filed it as `…-2`, at a model call a copy.
+ * It reads the chat's archive rows no cut has read yet (`memory-messages.store.ts`) and files each into one episode, or
+ * into none: a row is read by one cut, so a cut that runs twice cuts once. While a turn is at work in the chat, what
+ * was said since the last answer before it waits for the next cut, with the answer it is waiting for.
  *
  * One cut at a time, with every other writer of new episodes (`creatingEpisodes`): `/new` in a chat
- * while the nightly pass cuts it would otherwise both start from the same place.
+ * while the nightly pass cuts it would otherwise both read the same rows.
  */
 export async function cutChat(deps: RunDeps, chat: { gatewayId: string; chatId: string }, until: number, runningSince?: number | null): Promise<Episode[]> {
   // A mission's conversation is its work log: what lasts of it is filed once, from its report, when it ends (0.8.0).
   if (JOB_CHAT.test(chat.chatId) || isMissionChat(chat)) return [];
   const key = memoryChatKey(chat.gatewayId, chat.chatId);
   return await creatingEpisodes(deps.vault, async () => {
-    // Never from before where the vault says, even where that is past this cut — a clock set back on a box with none of
-    // its own, an `ended` moved forward by hand: nothing is cut until time passes it, rather than all of it a second
-    // time. A cursor in the database once stood behind this. `ended` is written to the second, and the line it ends on
-    // may be later in that second.
-    const ended = deps.index.lastEndedAt(key);
-    const after = Math.max(ended === null ? 0 : ended + WITHIN_THE_SECOND_MS, (await deletedUpTo(deps.vault, key)) ?? 0);
-    const exchanges = deps.source.exchangesBetween(chat.gatewayId, chat.chatId, after, until);
-    // No agent has said anything since, so there is no episode — and a group's talk is not read every night to find that out.
-    if (exchanges.length === 0) return [];
-    const running =
-      runningSince !== undefined
-        ? runningSince
-        : (deps.source.chatsActiveSince(after).find((active) => active.gatewayId === chat.gatewayId && active.chatId === chat.chatId)?.runningSince ?? null);
-    const stop = settledBy(exchanges, running === null ? until : Math.min(until, running - 1));
-    if (stop <= after) return [];
-    const { kind, entries } = entriesOf(deps.source, deps.config.people, chat, after, stop);
+    // Rows an episode already spans — its file written, a crash before its rows were marked — are its, not a new one's.
+    let rows = adoptFiled(deps, key, deps.messages.uncut(key, until + 1));
+    if (rows.length === 0) return [];
+    const running = runningSince !== undefined ? runningSince : (deps.source.chatsActiveSince(rows[0]!.at - 1).find((active) => active.gatewayId === chat.gatewayId && active.chatId === chat.chatId)?.runningSince ?? null);
+    if (running !== null) rows = rows.slice(0, rows.findLastIndex((row) => row.agent && row.at < running) + 1);
+    if (!rows.some((row) => row.agent)) {
+      // No agent has said anything since: no episode yet. Talk older than an opening opens no conversation any more.
+      deps.messages.markCut(rows.filter((row) => row.at < until - OPENING_MS).map((row) => row.id), null);
+      return [];
+    }
+    const entries = withoutStaleOpening(entriesOf(rows, deps.config.people));
+    const kind = rows.some((row) => row.kind === "group") ? "group" : "dm";
     const group = kind === "group" ? (deps.index.groups().get(key) ?? groupSlugFor(chat.gatewayId, chat.chatId)) : undefined;
-    const episodes = episodesOf({
-      chat,
-      kind,
-      entries: withoutStaleOpening(entries),
-      timeZone: deps.timeZone,
-      ...(group ? { group } : {}),
-      taken: (id) => fileExistsSync(deps.vault.episode(id)),
-    });
+    const cuts = episodesOf({ chat, kind, entries, timeZone: deps.timeZone, ...(group ? { group } : {}), taken: (id) => fileExistsSync(deps.vault.episode(id)) });
     // What each episode opened of the knowledge base, kept on its file: the memory graph joins them (0.8.23).
-    const opened = deps.source.documentsOpenedBetween?.(chat.gatewayId, chat.chatId, after, stop) ?? [];
-    for (const episode of episodes) {
+    const opened = deps.source.documentsOpenedBetween?.(chat.gatewayId, chat.chatId, rows[0]!.at - 1, rows[rows.length - 1]!.at) ?? [];
+    for (const { episode, rows: ids } of cuts) {
       const documents = openedIn(opened, episode);
       if (documents.length) episode.documents = documents;
       await writeEpisode(deps, episode);
       await ensureStubs(deps.vault, episode);
+      deps.messages.markCut(ids, episode.id);
     }
-    if (group && episodes.length) deps.index.putGroup(key, group);
-    return episodes;
+    // Read and in no episode: talk too long before the answer to open it, or a stretch with no person in it.
+    const filed = new Set(cuts.flatMap((cut) => cut.rows));
+    deps.messages.markCut(rows.filter((row) => !filed.has(row.id)).map((row) => row.id), null);
+    if (group && cuts.length) deps.index.putGroup(key, group);
+    return cuts.map((cut) => cut.episode);
   });
 }
 
@@ -127,31 +125,19 @@ function openedIn(opened: readonly { at: number; document: string }[], episode: 
 }
 
 /**
- * Where a cut may stop: at `bound` — the time asked for, or just before a turn still running — moved back
- * before any turn that had begun by then and finished after it. Pure.
- */
-export function settledBy(exchanges: readonly { startedAt: number; endedAt: number }[], bound: number): number {
-  let stop = bound;
-  for (;;) {
-    const straddling = exchanges.find((exchange) => exchange.startedAt <= stop && exchange.endedAt > stop);
-    if (!straddling) return stop;
-    stop = straddling.startedAt - 1;
-  }
-}
-
-/**
- * Cut every chat with a turn since its last cut. A chat that cannot be cut is logged and left for the
+ * Cut every chat with something said since its last cut. A chat that cannot be cut is logged and left for the
  * next cut, and the rest are cut: one chat stopped every chat after it, every night, until someone
  * found which.
  */
 export async function cutActive(deps: RunDeps, until: number): Promise<{ episodes: Episode[]; problems: PassProblem[] }> {
   const episodes: Episode[] = [];
   const problems: PassProblem[] = [];
-  for (const chat of deps.source.chatsActiveSince(0)) {
+  const running = new Map(deps.source.chatsActiveSince(0).map((active) => [memoryChatKey(active.gatewayId, active.chatId), active.runningSince]));
+  for (const { chat, gateway } of deps.messages.chatsUncut(until + 1)) {
     try {
-      episodes.push(...(await cutChat(deps, chat, until, chat.runningSince)));
+      episodes.push(...(await cutChat(deps, { gatewayId: gateway, chatId: chat.slice(gateway.length + 1) }, until, running.get(chat) ?? null)));
     } catch (err) {
-      problems.push({ what: `chat ${memoryChatKey(chat.gatewayId, chat.chatId)}`, problem: err instanceof Error ? err.message : String(err) });
+      problems.push({ what: `chat ${chat}`, problem: err instanceof Error ? err.message : String(err) });
     }
   }
   if (problems.length) log.warn("chats that could not be cut, left for the next cut", { chats: problems.slice(0, 10) });
@@ -256,7 +242,7 @@ export async function runPass(deps: RunDeps, options: { ask: PassDeps["ask"]; st
   const { queue, waiting } = passQueue(deps);
   report.waiting = waiting;
   const tags = tagBook({ analytics: deps.analytics, index: deps.index, now: deps.now });
-  const passDeps: PassDeps = { vault: deps.vault, index: deps.index, tags, state: deps.state, config: deps.config, ask: options.ask, now: deps.now, ...(deps.semantic ? { semantic: deps.semantic } : {}) };
+  const passDeps: PassDeps = { vault: deps.vault, index: deps.index, messages: deps.messages, timeZone: deps.timeZone, tags, state: deps.state, config: deps.config, ask: options.ask, now: deps.now, ...(deps.semantic ? { semantic: deps.semantic } : {}) };
   for (const [position, queued] of queue.entries()) {
     await options.room?.();
     const stopped = options.stop?.();

@@ -10,6 +10,7 @@ import { forgetPerson } from "@/modules/memory/forget.ts";
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore, type IndexedEpisode } from "@/modules/memory/memory-index.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { catchUp } from "@/modules/memory/semantic.ts";
 import { ftsDoc } from "@/modules/memory/terms.ts";
 import { household, type Household } from "./fixture.ts";
@@ -80,7 +81,7 @@ describe("a sweep over every episode", () => {
   });
 
   test("a forget: every conversation they took part in found, no read past a page", async () => {
-    const report = await forgetPerson({ vault: h.vault, index, state: new MemoryStateStore(h.db), vectors: h.vectors, now: () => 1 }, { key: "gading", name: "Gading" }, "anonymize");
+    const report = await forgetPerson({ vault: h.vault, index, messages: new MemoryMessagesStore(h.db), config: h.config, state: new MemoryStateStore(h.db), vectors: h.vectors, now: () => 1 }, { key: "gading", name: "Gading" }, "anonymize");
     expect(report.episodesDeleted).toBe(SIZE);
     expect(Math.max(...reads)).toBeLessThanOrEqual(500);
   }, FORGET_MS);

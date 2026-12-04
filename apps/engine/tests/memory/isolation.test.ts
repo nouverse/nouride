@@ -33,18 +33,18 @@ describe("passed over, and the rest done", () => {
   test("a chat that cannot be cut is named in the report and left for the next cut; the chats after it are cut", async () => {
     let broken = true;
     h = await household({
-      source: (logs) => ({
-        ...logs,
-        exchangesBetween: (gatewayId, chatId, after, until) => {
-          if (broken && chatId === GADING_DM.chatId) throw new Error("the turn log could not be read");
-          return logs.exchangesBetween(gatewayId, chatId, after, until);
-        },
-      }),
+      messages: (store) =>
+        Object.assign(Object.create(store) as typeof store, {
+          uncut: (chat: string, before: number) => {
+            if (broken && chat === "telegram:nouva:814") throw new Error("the archive could not be read");
+            return store.uncut(chat, before);
+          },
+        }),
     });
     h.dm(GADING_DM, "nouva", "Nouride bisa di android lawas?", "Bisa, pakai Termux.", at(9));
     h.dm(SAM_DM, "nix", "Resep rendang dong", "Ini resepnya.", at(10));
     const first = await h.memory.pass(scripted([]).ask);
-    expect(first).toMatchObject({ cut: 1, filed: 1, problems: [{ what: "chat telegram:nouva:814", problem: "the turn log could not be read" }] });
+    expect(first).toMatchObject({ cut: 1, filed: 1, problems: [{ what: "chat telegram:nouva:814", problem: "the archive could not be read" }] });
 
     broken = false;
     expect(await h.memory.pass(scripted([]).ask)).toMatchObject({ cut: 1, filed: 1, problems: [] });

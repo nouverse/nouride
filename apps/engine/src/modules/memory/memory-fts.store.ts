@@ -117,6 +117,14 @@ export class MemoryFtsStore {
       .all(match, ...scope.params, limit);
   }
 
+  /** Every archived message the words match, unranked — what `forget` reads its names in. */
+  matchingMessages(match: FtsQuery, limit = 100_000): number[] {
+    return this.db
+      .prepare<{ id: number }>("SELECT rowid AS id FROM memory_messages_fts WHERE memory_messages_fts MATCH ? LIMIT ?")
+      .all(match, limit)
+      .map((row) => row.id);
+  }
+
   /** Every item the words match, unranked — the operator's word filter, and `forget`. */
   matching(match: FtsQuery, limit = 100_000): string[] {
     return this.db
