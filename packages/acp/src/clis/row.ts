@@ -77,10 +77,16 @@ export interface CliRow {
   ownSandbox?: readonly CliPreset[];
   /**
    * What that sandbox needs of the host: by default a user namespace with root mapped in it (bubblewrap), which Ubuntu
-   * 24.04's AppArmor refuses; `namespace`, one at all, which an unprivileged container with no nesting refuses and that
-   * AppArmor lets be made. Each probed as it is (`scan.ts`), or a host that has what the CLI needs is warned for nothing.
+   * 24.04's AppArmor refuses; `namespace`, one at all, which an unprivileged container with no nesting refuses, and
+   * Nouride's own service unit (`RestrictNamespaces=true`). Each probed as it is (`scan.ts`), or a host that has what
+   * the CLI needs is warned for nothing.
    */
   ownSandboxNeeds?: "namespace";
+  /**
+   * The modes of its own whose commands run in that sandbox (Antigravity's `auto`). Where the host refuses it, a
+   * preset's other modes are used (`modesOf`), and the CLI runs its commands as on a host without the sandbox.
+   */
+  ownSandboxModes?: readonly string[];
   /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
@@ -285,10 +291,16 @@ export type UseReader =
       parse: (printed: string, now: number) => CliUse | null;
     };
 
-/** A preset's modes in the order Nouride would rather have them: the row's one, or its list; none where it names none. */
-export function modesOf(row: Pick<CliRow, "modes">, preset: CliPreset): readonly string[] {
+/**
+ * A preset's modes in the order Nouride would rather have them: the row's one, or its list; none where it names none.
+ * `sandboxRefused`: this host refuses the CLI's own sandbox, so its modes that run commands there are left out
+ * (`CliRow.ownSandboxModes`), where the preset has another.
+ */
+export function modesOf(row: Pick<CliRow, "modes" | "ownSandboxModes">, preset: CliPreset, sandboxRefused = false): readonly string[] {
   const wanted = row.modes?.[preset];
-  return wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
+  const modes = wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
+  const outside = sandboxRefused ? modes.filter((mode) => !row.ownSandboxModes?.includes(mode)) : modes;
+  return outside.length > 0 ? outside : modes;
 }
 
 /**

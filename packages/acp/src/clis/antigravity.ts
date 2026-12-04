@@ -78,13 +78,16 @@ export const antigravity: CliRow = {
   // Not every install's sessions offer `auto` (1.5.14 and 1.5.20 elsewhere offered `default`, `accept-edits`, `plan`):
   // there Free in its folder is `accept-edits`, and what it still asks is answered by the preset as it is under `auto`.
   modes: { folder: ["auto", "accept-edits"], risky: "accept-edits", all: "default" },
-  // Its terminal sandbox is its own setting, not a mode's (its settings, its project's sandbox mode, an account's admin
-  // controls, or `--sandbox`), so it can be on with any preset. It makes a user namespace: in a container with no nesting
-  // a command it runs there fails at its own start, `fork/exec …/agy: operation not permitted` (an asked turn on the box,
-  // 1.5.18, Free in its folder). On the e2e VM (1.5.23, Ubuntu 24.04, which lets one be made with no root in it) a
-  // command ran on each of the three presets, in the host's own namespaces: none was sandboxed there.
-  ownSandbox: ["folder", "risky", "all"],
+  // Its terminal sandbox is its `auto` mode's: there its command tool takes `BypassSandbox` and its prompt says "Try
+  // Sandboxed First", and a command fails at its own start where the host refuses the user namespace it makes,
+  // `fork/exec …/agy: operation not permitted`, then is run again outside it (seen on the box, 1.5.18, under Nouride's
+  // unit's `RestrictNamespaces=true`). `enableTerminalSandbox: false` in its settings, or `--settings`, did not change
+  // that in `auto`; in `accept-edits` and `default` its tool has no `BypassSandbox`, its prompt says nothing of a
+  // sandbox, and the command ran at once. Where agy finds no sandbox itself (Ubuntu 24.04's AppArmor, on the e2e VM,
+  // 1.5.23) its sessions do not offer `auto`, and nothing is sandboxed.
+  ownSandbox: ["folder"],
   ownSandboxNeeds: "namespace",
+  ownSandboxModes: ["auto"],
   // A message sent while it works goes in as a second prompt (seen on the live box, 1.5.18): it answers the running
   // prompt and goes on in the new one; refused while it waits on a permission. It offers no `_session/steering`.
   steerByPrompt: { since: "1.5.0" },

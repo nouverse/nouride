@@ -350,16 +350,24 @@ describe("a CLI whose own sandbox this host refuses, in `doctor`", () => {
     expect(BUILT_IN_CLIS.find((row) => row.id === "codex")?.ownSandbox).toEqual(["risky", "all"]);
   });
 
-  test("a sandbox the CLI turns on itself, on any preset: no preset is the way out, its own setting or the host is", () => {
+  test("a sandbox one of its own modes runs: the agent runs in another, and the limit named is the one that refuses it", () => {
     const antigravity = BUILT_IN_CLIS.find((row) => row.id === "antigravity");
-    expect(antigravity?.ownSandbox).toEqual(["folder", "risky", "all"]);
+    expect(antigravity?.ownSandbox).toEqual(["folder"]);
     expect(antigravity?.ownSandboxNeeds).toBe("namespace");
-    const refused = { id: "antigravity", name: "Antigravity", command: "agy", install: "nouride agents install antigravity", login: true, installed: true, sandboxRefused: { presets: ["folder", "risky", "all"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace" } } as ScannedCli;
-    expect(cliSandboxChecks([refused])).toEqual([
+    const refused = (by?: "service") => ({ id: "antigravity", name: "Antigravity", command: "agy", install: "nouride agents install antigravity", login: true, installed: true, sandboxRefused: { presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace", ...(by ? { by } : {}) } }) as ScannedCli;
+    // The box: its container had nesting on, and Nouride's own unit refused the namespace.
+    expect(cliSandboxChecks([refused("service")])).toEqual([
       {
         level: "warn",
-        message: "coding CLI antigravity: this host refuses the user namespace Antigravity's own sandbox needs (unshare: unshare failed: Operation not permitted), so a command it runs in that sandbox fails, on any preset",
-        hint: "Antigravity decides which commands it runs in its sandbox: turn its sandbox off in its own settings, or let this host make user namespaces (a Proxmox or LXD container: turn nesting on).",
+        message: `coding CLI antigravity: Nouride's service refuses the user namespace Antigravity's own sandbox needs (unshare: unshare failed: Operation not permitted), so an agent on it set to "Free in its folder" runs its commands in a mode of Antigravity's without that sandbox`,
+        hint: "The limit is Nouride's own service unit (RestrictNamespaces=true in nouride.service), not the host. Nothing needs changing: the agent's preset still decides each command.",
+      },
+    ]);
+    expect(cliSandboxChecks([refused()])).toEqual([
+      {
+        level: "warn",
+        message: `coding CLI antigravity: this host refuses the user namespace Antigravity's own sandbox needs (unshare: unshare failed: Operation not permitted), so an agent on it set to "Free in its folder" runs its commands in a mode of Antigravity's without that sandbox`,
+        hint: "Nothing needs changing: the agent's preset still decides each command. For Antigravity's sandbox, let this host make user namespaces (a Proxmox or LXD container: turn nesting on).",
       },
     ]);
   });

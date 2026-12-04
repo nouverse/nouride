@@ -101,6 +101,8 @@ export interface RunnerHost {
   lends?(agentId: string, key: string, tool: string): boolean;
   /** Nouride's MCP server as this conversation's session is given it, or none. */
   mcpServers?(agentId: string, key: string, connection: CliConnection): McpServer[];
+  /** This host refuses the CLI's own sandbox, as the scan read it (`ScannedCli.sandboxRefused`). */
+  ownSandboxRefused?(row: CliRow): Promise<boolean>;
   /** The agent's skills copied where its CLI reads them; returns those it could not read. */
   syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]>;
   /**
@@ -625,7 +627,8 @@ export class ExternalTurnRunner {
     // Each turn, not only a session's first: a preset or model changed on the Brain tab reaches a chat already going.
     const offered = this.host.models?.of(agentId) ?? [];
     await cli.settle(sessionId, {
-      mode: modesOf(cli.row, preset),
+      // Not a mode whose commands run in its own sandbox where this host refuses it: each would fail once (`ownSandboxModes`).
+      mode: modesOf(cli.row, preset, (await this.host.ownSandboxRefused?.(cli.row)) === true),
       // This chat's choice (`/model`, the page's picker), else the agent's own; a session is one chat's, so the choice
       // reaches no other. Only where the CLI offers models; its own default back where nothing names one any more.
       ...(offered.length > 0 ? { model: req.model ?? external.model ?? offered.find((model) => model.current)?.value, own: req.model === undefined && external.model === undefined } : {}),

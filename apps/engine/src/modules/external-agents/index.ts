@@ -727,6 +727,11 @@ export class ExternalAgents implements RunnerHost {
     return withStanding(clis, this.deps.newest, check, this.rows());
   }
 
+  /** This host refuses the CLI's own sandbox, as the last scan read it (`ScannedCli.sandboxRefused`). */
+  async ownSandboxRefused(row: CliRow): Promise<boolean> {
+    return (await this.scanned.read()).some((cli) => cli.id === row.id && cli.sandboxRefused !== undefined);
+  }
+
   /**
    * Start a sign-in of the agent's CLI on one of its profiles — the one it answers with unless another is named — or
    * show the one running. When it ends signed in, that profile's check is asked again; on the profile in use, the CLI

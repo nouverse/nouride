@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 699,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, parts, versions, installs, use read and known, the last refusal",
+    lines: 702,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, a sandbox refused, use, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 488,
-    why: "one turn of a CLI from its session to its answer: its session's key (a chat's, an ask's), each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said",
+    lines: 489,
+    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, a limit",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -127,8 +127,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_239,
-    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, earlier talk, a lent tool's words, `nouride` to any, a refusal kept",
+    lines: 1_253,
+    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes (its sandbox refused too), efforts, earlier talk, lent tools, a refusal kept",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,

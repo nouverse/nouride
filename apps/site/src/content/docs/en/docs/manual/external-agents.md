@@ -540,12 +540,15 @@ those agents to *Free in its folder*, which runs Codex without its sandbox, or h
 (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and the same line in a file under `/etc/sysctl.d/` to keep
 it after a restart).
 
-Antigravity has a terminal sandbox of its own too, but its own settings turn it on, not the setting you pick for the
-agent, so it can be on with any of the three. It needs a user namespace of any kind, which Ubuntu 24.04 does let an
-ordinary user make, and which a container without nesting refuses: there a command it runs in its sandbox fails with
-`fork/exec …/agy: operation not permitted`. Nouride checks that too, and Antigravity's card and `nouride doctor` say
-so. Turn its sandbox off in Antigravity's own settings, or turn nesting on for the container (Proxmox and LXD both have
-it).
+Antigravity has a terminal sandbox of its own too, which its *auto* mode, the one *Free in its folder* uses, runs every
+command in. It needs a user namespace of any kind. Where Ubuntu 24.04's AppArmor restricts them, Antigravity finds no
+sandbox itself and offers no *auto* mode. Two other things refuse one: a container without nesting, and Nouride's own
+service, which restricts namespaces (`RestrictNamespaces=true` in `nouride.service`). There each command would fail
+once with `fork/exec …/agy: operation not permitted` before Antigravity ran it again outside the sandbox. Nouride checks
+for that, and where it is refused an agent on *Free in its folder* runs in Antigravity's *accept-edits* mode instead,
+without that sandbox; the setting still decides each command. Antigravity's card and `nouride doctor` say which of the
+two refuses it. Nothing needs changing. To have Antigravity's sandbox in a container without nesting, turn nesting on
+(Proxmox and LXD both have it); under Nouride's own service it stays off.
 
 ## In a mission
 

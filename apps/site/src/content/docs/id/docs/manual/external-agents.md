@@ -567,12 +567,15 @@ agent-agent itu ke *Free in its folder*, yang menjalankan Codex tanpa sandbox-ny
 mengizinkannya (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah
 `/etc/sysctl.d/` supaya tetap berlaku setelah restart).
 
-Antigravity juga punya sandbox terminal sendiri, tapi yang menyalakannya setelan Antigravity sendiri, bukan setelan yang
-kamu pilih untuk agent-nya, jadi bisa nyala di setelan mana pun. Sandbox itu butuh user namespace apa saja, yang di
-Ubuntu 24.04 boleh dibuat user biasa, dan yang ditolak container tanpa nesting: di sana perintah yang dijalankannya di
-sandbox gagal dengan `fork/exec …/agy: operation not permitted`. Nouride memeriksa itu juga, dan kartu Antigravity serta
-`nouride doctor` bilang begitu. Matikan sandbox-nya di setelan Antigravity sendiri, atau nyalakan nesting untuk
-container-nya (Proxmox dan LXD sama-sama punya).
+Antigravity juga punya sandbox terminal sendiri, tempat mode *auto*-nya, yang dipakai *Free in its folder*, menjalankan
+setiap perintah. Sandbox itu butuh user namespace apa saja. Kalau AppArmor di Ubuntu 24.04 membatasinya, Antigravity
+sendiri gak menemukan sandbox dan gak menawarkan mode *auto*. Ada dua hal lain yang menolaknya: container tanpa nesting,
+dan service Nouride sendiri, yang membatasi namespace (`RestrictNamespaces=true` di `nouride.service`). Di sana setiap
+perintah bakal gagal sekali dengan `fork/exec …/agy: operation not permitted` sebelum Antigravity menjalankannya lagi di
+luar sandbox. Nouride memeriksa itu, dan kalau ditolak, agent di *Free in its folder* jalan di mode *accept-edits*
+Antigravity, tanpa sandbox itu; setelannya tetap yang memutuskan tiap perintah. Kartu Antigravity dan `nouride doctor`
+bilang yang mana dari keduanya yang menolak. Gak ada yang perlu diubah. Kalau mau sandbox Antigravity di container tanpa
+nesting, nyalakan nesting (Proxmox dan LXD sama-sama punya); di bawah service Nouride sendiri sandbox itu tetap mati.
 
 ## Di dalam misi
 

@@ -253,18 +253,20 @@ describe("Coding CLIs on the Models page", () => {
     }
   });
 
-  test("a sandbox the CLI turns on itself says no preset is the way out: its own setting, or the server", async () => {
-    // Antigravity's: in the box's container an asked turn's `find` failed at its own start, on "Free in its folder".
+  test("a sandbox one of its own modes runs says the agent runs without it, and which limit refuses it", async () => {
+    // Antigravity's `auto`: under the box's unit each command failed once at its own start, on "Free in its folder".
     const said = "unshare: unshare failed: Operation not permitted";
-    serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name: "Antigravity", sandboxRefused: { presets: ["folder", "risky", "all"], said, needs: "namespace" as const } } : cli)));
-    const { host, unmount } = await mount();
-    try {
-      const note = host.querySelector("[data-sandbox-refused]");
-      expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe(
-        "This server does not let Antigravity start its own sandbox. A command Antigravity runs in its sandbox fails, whatever an agent on it is set to. Turn its sandbox off in its own settings, or ask whoever runs the server to allow it.",
-      );
-    } finally {
-      unmount();
-    }
+    const shown = async (by?: "service") => {
+      serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name: "Antigravity", sandboxRefused: { presets: ["folder" as const], said, needs: "namespace" as const, ...(by ? { by } : {}) } } : cli)));
+      const { host, unmount } = await mount();
+      try {
+        return host.querySelector("[data-sandbox-refused]")?.textContent?.replace(/\s+/g, " ").trim();
+      } finally {
+        unmount();
+      }
+    };
+    const without = `This server does not let Antigravity start its own sandbox. An agent on Antigravity set to "Free in its folder" runs its commands in a mode without that sandbox, and its preset still decides each one.`;
+    expect(await shown("service")).toBe(`${without} The limit is Nouride's own service (RestrictNamespaces=true), not the server: nothing needs changing.`);
+    expect(await shown()).toBe(`${without} For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).`);
   });
 });

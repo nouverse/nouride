@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow } from "@nouride/acp";
 import type { runCommand } from "@nouride/runtime";
-import { scanCli } from "@/modules/external-agents/scan.ts";
+import { refusedByUnit, scanCli } from "@/modules/external-agents/scan.ts";
+import { systemdUnit } from "@/service/unit.ts";
 
 const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [], install: "npm i -g fake", versionArgs: ["--version"], instructionFile: "AGENTS.md", login: ["login"] };
 const ran = (exitCode: number, stdout: string, stderr = "") => (async () => ({ exitCode, stdout, stderr })) as unknown as typeof runCommand;
@@ -79,6 +80,21 @@ describe("a CLI whose own sandbox needs a user namespace", () => {
     // The box's container refuses even that, and an asked turn's `find` failed at Antigravity's own start.
     const refused = await scanCli(antigravityLike, host({ exitCode: 1, stderr: "unshare: unshare failed: Operation not permitted\n" }), {}, true);
     expect(refused.sandboxRefused).toEqual({ presets: ["folder", "risky", "all"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace" });
+  });
+
+  test("refused by the unit Nouride runs under, it says so: on the box nesting was on, and the unit's own limit refused it", async () => {
+    const antigravityLike: CliRow = { ...row, ownSandbox: ["folder"], ownSandboxNeeds: "namespace" };
+    const refusing = host({ exitCode: 1, stderr: "unshare: unshare failed: Operation not permitted\n" });
+    expect((await scanCli(antigravityLike, refusing, {}, true, async () => true)).sandboxRefused).toEqual({ presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace", by: "service" });
+    expect((await scanCli(antigravityLike, refusing, {}, true, async () => false)).sandboxRefused).not.toHaveProperty("by");
+    // Read from the unit as this version writes it: the standard one restricts namespaces, a host the daemon owns does not.
+    const params = { execStart: "/srv/nouride/nouride start", workingDir: "/srv/nouride", user: "nouride" };
+    const ours = { NOURIDE_SERVICE_KIND: "systemd" };
+    expect(await refusedByUnit(ours, async () => systemdUnit(params))).toBe(true);
+    expect(await refusedByUnit(ours, async () => systemdUnit({ ...params, user: "root", privileged: true }))).toBe(false);
+    // Not under the unit Nouride wrote (a container's own init, a person's shell), or no unit there to read.
+    expect(await refusedByUnit({}, async () => systemdUnit(params))).toBe(false);
+    expect(await refusedByUnit(ours, async () => null)).toBe(false);
   });
 
   test("nothing is said where one is made, where there is no `unshare` to ask, off Linux, or for a CLI with no sandbox of its own", async () => {
