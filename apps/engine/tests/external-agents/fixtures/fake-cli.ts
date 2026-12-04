@@ -294,6 +294,7 @@ const server = new AcpServer({
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Green now." } });
         return "end_turn";
       }
+      if (mode === "byid") return await askedById(channel);
       if (mode === "badplan") channel.update({ sessionUpdate: "plan" } as never);
       if (mode === "usage") channel.update({ sessionUpdate: "usage_update", used: 42_000, size: 200_000 });
       if (mode === "overloaded") throw new Error("the model is overloaded, try again later");
@@ -350,16 +351,31 @@ function optionsOf(sessionId: string): SessionConfigOption[] {
   ];
 }
 
+/** Codex's form (codex-acp 2.13.0, seen in the dev sandbox): the call said in full, then asked for by its id alone. */
+async function askedById(channel: SessionChannel): Promise<"end_turn"> {
+  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory_search", status: "in_progress", rawInput: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } } });
+  const answer = await channel.requestPermission({ toolCallId: "m1", kind: "execute", status: "pending" } as never, [
+    { optionId: "ok", name: "Allow", kind: "allow_once" },
+    { optionId: "no", name: "Cancel", kind: "reject_once" },
+  ]);
+  channel.update({ sessionUpdate: "tool_call_update", toolCallId: "m1", status: answer.outcome === "selected" && answer.optionId === "ok" ? "completed" : "failed" });
+  return "end_turn";
+}
+
 /** What the CLI would do with Nouride's MCP server: list its tools, call two, and say what came back. */
 /**
  * `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does.
  * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, the tool named in the title alone (`nouride__notes`).
+ * `FAKE_MCP_ASKS_AS=codex`: as Codex does (codex-acp 2.13.0), the call said first, `nouride: notes` over its server and
+ * tool, then asked for by its id alone.
  */
 async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   const asks = process.env.FAKE_MCP_ASKS;
   if (!asks) return true;
+  if (process.env.FAKE_MCP_ASKS_AS === "codex") channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: `nouride: ${asks}`, status: "in_progress", rawInput: { server: "nouride", tool: asks, arguments: { text: "hello" } } });
   const named = process.env.FAKE_MCP_ASKS_AS === "grok" ? { title: `nouride__${asks}` } : { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}` };
-  const asked = await channel.requestPermission({ toolCallId: "m1", ...named, kind: "other", rawInput: { text: "hello" } }, [
+  const call = process.env.FAKE_MCP_ASKS_AS === "codex" ? ({ toolCallId: "m1", kind: "execute", status: "pending" } as never) : { toolCallId: "m1", ...named, kind: "other" as const, rawInput: { text: "hello" } };
+  const asked = await channel.requestPermission(call, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Reject", kind: "reject_once" },
   ]);

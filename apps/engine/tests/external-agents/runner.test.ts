@@ -165,6 +165,15 @@ describe("a turn of an external agent", () => {
     expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run the command above", chatId: "555" });
   });
 
+  test("a question that names its call by id alone is asked about that call: its name, its input, said as Nouride's tool", async () => {
+    // Codex asks for one of Nouride's tools with the call's id and kind only; on Ask for everything a person was asked
+    // "Codex asks to codex:execute", about nothing they could see (the dev sandbox).
+    const { runner, req, asks } = setup({ mode: "byid", permissions: "all" });
+    await runner.run(req("search your memory"));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory_search" });
+  });
+
   test("a helper's turn runs in a session of its own beside the chat's, let go when it ends; the chat's is kept", async () => {
     const { runner, req, service, agent } = setup();
     await runner.run(req("the chat's own"));

@@ -19,7 +19,7 @@
  * parked question — nobody waiting — is kept, and the CLI's repeat of that call is allowed once (`approvals-kept.ts`).
  */
 
-import type { PermissionOption, PermissionOutcome, RequestPermissionParams } from "@nouride/acp";
+import type { PermissionOption, PermissionOutcome, RequestPermissionParams, ToolCall } from "@nouride/acp";
 import type { GatewayName } from "@nouride/shared";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
@@ -46,6 +46,19 @@ export interface AskedIn {
  */
 export function lentToolNamed(name: string | null | undefined): string | null {
   return /^(?:mcp(?:__|_|\.)nouride(?:_[0-9a-f]{8})?(?:__|_|\.)|nouride__)([a-z][\w-]*)$/i.exec(name?.trim() ?? "")?.[1] ?? null;
+}
+
+/**
+ * The tool of Nouride's a call is to, from all it says: its name, a word of its title, or Codex's own form, a title
+ * `nouride: memory_search` over an input `{ server: "nouride", tool: "memory_search", arguments }` (codex-acp 2.13.0
+ * in the dev sandbox). Null for any other.
+ */
+export function lentToolOf(call: Pick<ToolCall, "name" | "title" | "rawInput">): string | null {
+  const input = call.rawInput && typeof call.rawInput === "object" ? (call.rawInput as Record<string, unknown>) : {};
+  if (typeof input.tool === "string" && typeof input.server === "string" && /^nouride(?:_[0-9a-z]{8})?$/i.test(input.server)) return input.tool;
+  const title = call.title?.trim() ?? "";
+  const named = [call.name, ...title.split(/\s+/)].map((word) => lentToolNamed(word)).find((own) => own !== null);
+  return named ?? /^nouride:\s*([a-z][\w-]*)$/i.exec(title)?.[1] ?? null;
 }
 
 /** The tool's name as the gate keeps it: the CLI's, prefixed, so it never matches a Nouride tool's rules or grants. */
@@ -107,7 +120,7 @@ export async function askPermission(input: {
     // A CLI's question is its preset's to ask: no approval level answers it for the person.
     autoCoverable: false,
     ...(input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
-    reason: reasonFor(input.cliName, title, params, request.toolCall.kind),
+    reason: reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall)),
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -144,7 +157,10 @@ const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as
  * line says only who asks. A call on a file is said by what it does and the path it names: Antigravity titles a read
  * `File ../../../../../../../etc/hostname`, a path from its own folder, and the line read "asks to File …".
  */
-export function reasonFor(cliName: string, title: string, params: Record<string, unknown>, kind?: string | null): string {
+export function reasonFor(cliName: string, title: string, params: Record<string, unknown>, kind?: string | null, lent?: string | null): string {
+  // One of Nouride's own tools, said alike whatever the CLI calls it: `Run mcp_nouride_2441f750_ask_agent`,
+  // `nouride__ask_agent`, `mcp.nouride.ask_agent`, `nouride: ask_agent`.
+  if (lent) return `${cliName} asks to use Nouride's ${lent}`;
   const command = params.command ?? params.CommandLine;
   const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
   const said = title.replace(/^`+|`+$/g, "").trim();

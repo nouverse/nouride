@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, a sandbox refused, use, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 489,
-    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, a limit",
+    lines: 490,
+    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, questions",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -127,8 +127,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_253,
-    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes (its sandbox refused too), efforts, earlier talk, lent tools, a refusal kept",
+    lines: 1_259,
+    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes (its sandbox refused too), efforts, earlier talk, lent tools, questions",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,
