@@ -14,15 +14,17 @@ import type { TurnContext } from "./turn-context.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { InboundRouter } from "./inbound.ts";
 import { commandForAnotherBot } from "./command-for-another.ts";
-import { jobOfCompletionWake } from "./job-wakes.ts";
+import { jobsOfCompletionWake } from "./job-wakes.ts";
 import { answerGroupCommand } from "./room-mention.ts";
 import { conversationSlots, strangerSlots } from "./fair-share.ts";
-import { strangerCommand } from "./open-door.ts";
+import { strangerCommand } from "./open-door.ts";import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline");
 
 export function chatQueue(parts: {
-  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs">;
+  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory">;
   hooks: HookRegistry;
   turnContext: Pick<TurnContext, "returned">;
   inbound: Pick<InboundRouter, "handle">;
@@ -46,7 +48,8 @@ export function chatQueue(parts: {
      */
     answered: (to: MessageEnvelope, agentId: string, command: string, reply: string) => {
       if (!deps.rooms?.get(to.gatewayId, to.chatId)) return;
-      deps.turns?.note({ sessionId: sessionIdFor({ agentId, gatewayId: to.gatewayId, chatId: to.chatId }), agentId, gatewayId: to.gatewayId, chatId: to.chatId, messageId: to.id, senderId: to.senderId, prompt: command, reply });
+      const noted = deps.turns?.note({ sessionId: sessionIdFor({ agentId, gatewayId: to.gatewayId, chatId: to.chatId }), agentId, gatewayId: to.gatewayId, chatId: to.chatId, messageId: to.id, senderId: to.senderId, prompt: command, reply });
+      if (noted) keepAgentWords(deps, to, agentId, reply, turnSource(noted, "note"));
     },
   };
   /** What tags each of our bots on a platform, by connection, as each connection says it now. */
@@ -112,8 +115,7 @@ export function chatQueue(parts: {
      */
     handler: (envelope) => {
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
-      const woken = jobOfCompletionWake(envelope);
-      if (woken) deps.jobWakes?.markWoken(woken, Date.now());
+      for (const woken of jobsOfCompletionWake(envelope)) deps.jobWakes?.markWoken(woken, Date.now());
       // A command about the group (`/mention`) before routing: untagged in a shared room, routing would answer nobody.
       return parts.inbox().track(envelope, async () => {
         // A command for another of our bots, by the tag in front of it: that bot's own copy answers it.

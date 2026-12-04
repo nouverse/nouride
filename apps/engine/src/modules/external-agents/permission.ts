@@ -39,10 +39,13 @@ export interface AskedIn {
 
 /**
  * The tool of Nouride's that a CLI's own name for a call means, where the call is to the server Nouride lent it:
- * `mcp__nouride__notes` (Claude Code), `mcp_nouride_notes` (Antigravity), `mcp.nouride.notes` (Codex). Null for any other.
+ * `mcp__nouride__notes` (Claude Code), `mcp_nouride_notes` or with its server's suffix `mcp_nouride_06d8ce6a_notes`
+ * (Antigravity, `CliRow.mcpSharedServers`), `mcp.nouride.notes` (Codex), `nouride__notes` (Grok Build, in its title,
+ * with no name). Null for any other. Read as none, Grok Build's call to a
+ * lent tool asked the person, whom no other CLI's asks.
  */
 export function lentToolNamed(name: string | null | undefined): string | null {
-  return /^mcp(?:__|_|\.)nouride(?:__|_|\.)([a-z][\w-]*)$/i.exec(name?.trim() ?? "")?.[1] ?? null;
+  return /^(?:mcp(?:__|_|\.)nouride(?:_[0-9a-f]{8})?(?:__|_|\.)|nouride__)([a-z][\w-]*)$/i.exec(name?.trim() ?? "")?.[1] ?? null;
 }
 
 /** The tool's name as the gate keeps it: the CLI's, prefixed, so it never matches a Nouride tool's rules or grants. */

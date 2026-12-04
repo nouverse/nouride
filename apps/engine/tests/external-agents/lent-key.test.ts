@@ -12,6 +12,7 @@ import type { CliRow } from "@nouride/acp";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { CliConnection } from "@/modules/external-agents/connection.ts";
 import { LentTools, lentToolsKey } from "@/modules/external-agents/lent-tools.ts";
+import { lentToolNamed } from "@/modules/external-agents/permission.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -67,5 +68,28 @@ describe("the lent tools' key", () => {
     const after = life().mcpServers("nouva", "telegram:nouva|8142", connection);
     expect(before).toHaveLength(1);
     expect(after).toEqual(before);
+  });
+
+  /**
+   * Antigravity keeps one connection per server name in its process, and a second conversation's `nouride` became
+   * `nouride_<a suffix of its own>`, a different one in each process: on the box `mcp_nouride_06d8ce6a_ask_agent`,
+   * `mcp_nouride_408b0ea5_nouride` and `mcp_nouride_4354aa04_nouride`, each called from a session's history after it
+   * was loaded where its server had another name, refused as an unknown tool.
+   */
+  test("a CLI that shares its servers among its sessions gets one named for each conversation, the same after a restart", () => {
+    const dir = folder();
+    const life = () => new ExternalAgents({ workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, mcpUrl: () => "http://127.0.0.1:18254/mcp/agent", lentKey: () => lentToolsKey(dir) });
+    const shared = { row: { id: "antigravity", name: "Antigravity", mcpHttp: true, mcpSharedServers: true } as CliRow, info: undefined } as unknown as CliConnection;
+    const [first, second] = [life(), life()];
+    const named = (agents: ExternalAgents, agent: string, key: string) => agents.mcpServers(agent, key, shared)[0]!.name;
+    expect(named(first, "nouva", "telegram:nouva|8142")).toMatch(/^nouride_[0-9a-f]{8}$/);
+    expect(named(second, "nouva", "telegram:nouva|8142")).toBe(named(first, "nouva", "telegram:nouva|8142"));
+    const others = [named(first, "nouva", "telegram:nouva|-100"), named(first, "nouva", "telegram:nouva|8142|asked"), named(first, "nox", "telegram:nouva|8142")];
+    expect(new Set([named(first, "nouva", "telegram:nouva|8142"), ...others]).size).toBe(4);
+    // What it calls them by reads as Nouride's own tool.
+    expect(lentToolNamed(`mcp_${named(first, "nouva", "telegram:nouva|8142")}_ask_agent`)).toBe("ask_agent");
+    // A CLI whose every session has its own connection keeps the plain name its instructions are written for.
+    const own = { row: { id: "claude-code", name: "Claude Code", mcpHttp: true } as CliRow, info: undefined } as unknown as CliConnection;
+    expect(first.mcpServers("nouva", "telegram:nouva|8142", own)[0]!.name).toBe("nouride");
   });
 });

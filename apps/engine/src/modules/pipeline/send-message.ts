@@ -34,7 +34,9 @@ import type { ReachableChat, SendTargets } from "@/modules/tools/builtins/send-m
 import { SYSTEM_SENDER, type PipelineDeps } from "./deps.ts";
 import type { TurnContext } from "./turn-context.ts";
 import type { ChatTypes } from "./chat-types.ts";
-import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";
+import { chatKind, peopleIn, personFor, SESSIONS_READ, type RoomSources } from "./known-rooms.ts";import { keepAgentWords } from "./archive-said.ts";
+import { sentSource } from "@/modules/memory/index.ts";
+
 
 const log = createLogger("pipeline.send-message");
 
@@ -137,6 +139,7 @@ export async function sayInChat(turns: TurnContext, chat: { agentId: string; gat
   if (!gateway) return false;
   const envelope = { id: `said:${Date.now()}`, timestamp: Date.now(), gateway: gateway.platform as GatewayName, gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.chatType, senderId: SYSTEM_SENDER, senderName: "", text: "", raw: {} };
   if (!(await turns.voice.reply(envelope, text, chat.agentId))) return false;
+  keepAgentWords(turns.deps, chat, chat.agentId, text, sentSource(envelope.id));
   recordSaid(turns, { agentId: chat.agentId, gatewayId: chat.gatewayId, chatId: chat.chatId, text, note });
   return true;
 }
@@ -148,9 +151,10 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
   // Again here, where the send is: whatever chose the chat, another agent's bot never speaks for this one.
   const owner = turns.deps.config.gateways.find((configured) => configured.id === chat.gatewayId)?.agent;
   if (owner && owner !== ctx.agentId) return { ok: false, reason: `${chat.gatewayId} is another agent's connection` };
+  const id = `sent:${ctx.callId ?? Date.now()}`;
   const delivered = await turns.voice.reply(
     {
-      id: `sent:${ctx.callId ?? Date.now()}`,
+      id,
       timestamp: Date.now(),
       gateway: gateway.platform as GatewayName,
       gatewayId: chat.gatewayId,
@@ -166,6 +170,8 @@ export async function postMessage(turns: TurnContext, ctx: ToolContext, chat: Re
     ctx.agentId,
   );
   if (!delivered) return { ok: false, reason: `${chat.platform} did not take it: the connection is down, or it cannot reach that chat` };
+  // Said in that chat, so memory's archive keeps it there: it was in the agent's conversation alone, which `/new` clears.
+  keepAgentWords(turns.deps, { gatewayId: chat.gatewayId, chatId: chat.chatId, chatType: chat.kind }, ctx.agentId, text, sentSource(id));
   recordSaid(turns, {
     agentId: ctx.agentId,
     gatewayId: chat.gatewayId,

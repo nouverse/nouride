@@ -1618,7 +1618,7 @@ describe("the chat's work notes", () => {
     });
     expect(strip).toContain("2 of 4");
     expect(strip).toContain("1 of 3");
-    expect(strip).toContain("needs you: Which disk?");
+    expect([strip.includes("needs youWhich disk?"), strip.includes("needs you: ")]).toEqual([true, false]);
     // Ended, or started from another chat: not here.
     expect(links.map((href) => href.split("/").at(-1))).toEqual(["msn_here", "msn_asks"]);
     expect(steps).toContain("2 of 4 done");

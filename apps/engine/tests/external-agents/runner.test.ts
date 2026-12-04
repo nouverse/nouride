@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow, CliUse } from "@nouride/acp";
+import type { ScannedCli } from "@/modules/external-agents/scan.ts";
 import { NourideError, type LoadedAgent } from "@nouride/shared";
 import { privateWorkspace } from "@nouride/persona";
 import { runAgentCommandsThrough } from "@nouride/runtime";
@@ -53,7 +54,7 @@ const row = (mode = "", efforts?: Record<string, string[]>): CliRow => ({
   instructionFile: "AGENTS.md",
 });
 
-function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: Partial<CliRow>; heldQuietMs?: number; tokens?: Record<string, string>; external?: Record<string, unknown>; mode?: string; efforts?: Record<string, string[]>; effort?: string; answer?: ApprovalOutcome; permissions?: "folder" | "risky" | "all"; model?: string; persona?: Record<string, string>; onText?: (delta: string) => void; onPreamble?: ExecutorDeps["onPreamble"]; stopGraceMs?: number; profileInstruction?: boolean; quietMs?: number; commandsUnder?: (pid: number) => number; kept?: Record<string, string>; left?: { load(): Record<string, OwnChat>; save(left: Record<string, OwnChat>): void }; onAsk?: () => void; orchestrator?: string } = {}) {
+function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: Partial<CliRow>; heldQuietMs?: number; tokens?: Record<string, string>; external?: Record<string, unknown>; mode?: string; efforts?: Record<string, string[]>; effort?: string; answer?: ApprovalOutcome; permissions?: "folder" | "risky" | "all"; model?: string; persona?: Record<string, string>; onText?: (delta: string) => void; onPreamble?: ExecutorDeps["onPreamble"]; stopGraceMs?: number; profileInstruction?: boolean; quietMs?: number; commandsUnder?: (pid: number) => number; kept?: Record<string, string>; left?: { load(): Record<string, OwnChat>; save(left: Record<string, OwnChat>): void }; onAsk?: () => void; orchestrator?: string; scan?: (row: CliRow) => Promise<ScannedCli> } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-runner-"));
   dirs.push(dir);
   // The agent's own folder, which boot makes for every agent.
@@ -78,6 +79,7 @@ function setup(options: { fetch?: typeof fetch; authenticateMs?: number; row?: P
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.authenticateMs !== undefined ? { authenticateMs: options.authenticateMs } : {}),
     ...(options.orchestrator ? { orchestrator: () => options.orchestrator } : {}),
+    ...(options.scan ? { scan: options.scan } : {}),
   });
   services.push(service);
   const asks: ApprovalAsk[] = [];
@@ -222,6 +224,24 @@ describe("a turn of an external agent", () => {
     // The session offers no `turbo`: the next of the preset's modes, not a mode it was never offered.
     expect(await said("default,yolo")).toEqual(["mode:yolo"]);
     expect(await said("default,yolo,turbo")).toEqual(["mode:turbo"]);
+  });
+
+  /**
+   * Antigravity's `auto` runs every command in its own terminal sandbox. Under Nouride's unit, which refuses the user
+   * namespace it makes, each command failed once (`fork/exec …/agy: operation not permitted`) and was run again
+   * outside it; in `accept-edits` it ran at once. Where the scan says the host refuses it, that mode is passed over.
+   */
+  test("where the host refuses the CLI's own sandbox, a preset passes over the mode that runs commands in it", async () => {
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [] });
+    const said = async (refused: boolean) => {
+      const scan = async (scanned: CliRow): Promise<ScannedCli> => ({ id: scanned.id, name: scanned.name, command: scanned.command, install: "", login: false, installed: true, ...(refused ? { sandboxRefused: { presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace", by: "service" } } : {}) });
+      const { service, runner, req } = setup({ permissions: "folder", scan, row: { modes: { folder: ["turbo", "yolo"], risky: "default", all: "default" }, ownSandbox: ["folder"], ownSandboxNeeds: "namespace", ownSandboxModes: ["turbo"], env: { FAKE_MODE: "", FAKE_MODES: "default,yolo,turbo" } } });
+      await runner.run(req("one"));
+      const connection = await service.connection({ config: { id: "coder", external: { cli: "fake" } }, dir: "" } as unknown as LoadedAgent);
+      return await stderrSaid(connection, (line) => line.startsWith("mode:"), 1);
+    };
+    expect(await said(true)).toEqual(["mode:yolo"]);
+    expect(await said(false)).toEqual(["mode:turbo"]);
   });
 
   test("where agents share the daemon's user, a pack that names no preset asks before what is risky, and one that picks Free in its folder is free", async () => {

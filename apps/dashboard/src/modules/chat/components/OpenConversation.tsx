@@ -19,7 +19,7 @@ import { NotesPanel } from "./NotesPanel";
 import { RoomHeader } from "./RoomHeader";
 
 export function OpenConversation(
-  { sessionId, roomChatId, agent, draft, data }: { sessionId?: string; roomChatId?: string; agent?: string; draft?: string; data: ChatListData },
+  { sessionId, roomChatId, agent, draft, data, lastSeen }: { sessionId?: string; roomChatId?: string; agent?: string; draft?: string; data: ChatListData; lastSeen?: number | undefined },
 ) {
   const navigate = useNavigate();
   const me = useMe();
@@ -66,6 +66,7 @@ export function OpenConversation(
       {...(agent ? { agent } : {})}
       agents={data}
       untagged={roomEntry?.untagged}
+      lastSeen={lastSeen}
       onSession={(id) => void navigate({ to: "/chat/$sessionId", params: { sessionId: id }, replace: true })}
       // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
       draft={{ text: draft, onTaken: () => void navigate({ to: "/chat", search: agent ? { agent } : {}, replace: true }) }}

@@ -54,7 +54,7 @@ export interface MemoryPassDeps {
   usage?: Pick<UsagePort, "record" | "since">;
   turns?: Pick<TurnsPort, "runningSessions">;
   /** `tags`: the weekly tidy alone. A test's memory may leave it out: no tidy is run then. */
-  memory: Pick<Memory, "passing" | "pass" | "embedCatchUp" | "passRuns" | "backlog" | "releaseVectors"> & { tags?: Pick<Memory["tags"], "weekly"> };
+  memory: Pick<Memory, "passing" | "pass" | "embedCatchUp" | "passRuns" | "backlog" | "releaseVectors" | "cutDays"> & { tags?: Pick<Memory["tags"], "weekly"> };
   /** The database, for the one thing the night is the right time for — see `settleWal`. */
   db?: Pick<SqliteDb, "checkpoint">;
   /** Whether the machine is busy, for the scheduled night to wait while it is. Absent, it never waits. */
@@ -67,6 +67,8 @@ export interface MemoryPassDeps {
   cli?: (agent: LoadedAgent, text: string, model?: string) => Promise<HelperAnswer>;
   /** How often a night waiting in the middle of its work looks again (`room-wait.ts`). Lowered in tests. */
   roomCheckMs?: number;
+  /** How often memory looks: a minute, and shorter in a test. */
+  tickMs?: number;
   now?: () => number;
 }
 
@@ -356,6 +358,9 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     // Memory's one look a minute: what search by meaning holds and has not read for a while is let go here, with no
     // timer of its own — pass or no pass.
     deps.memory.releaseVectors();
+    // And where a day has ended since the last look, the talk of the days before is cut into conversations: no model,
+    // pass or no pass, so nothing waits for a night's pass to be a conversation.
+    void deps.memory.cutDays().catch((err: unknown) => log.warn("the day's talk could not be cut into conversations", { error: String(err) }));
     if (!deps.memory.passing()) return;
     const day = isDue({
       now: now(),
@@ -371,7 +376,7 @@ export function startMemoryPass(deps: MemoryPassDeps): MemoryPass {
     const room = roomFor(day);
     if (room && !room.ready()) return;
     void run(true, room).catch((err) => log.error("memory pass failed", { error: String(err) }));
-  }), TICK_MS);
+  }), deps.tickMs ?? TICK_MS);
 
   return {
     timer,

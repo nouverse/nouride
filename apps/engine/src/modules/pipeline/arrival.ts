@@ -21,6 +21,7 @@ import { arriveEdit, type EditLedger } from "./edits.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import { steerOnArrival } from "./steer-accept.ts";
+import { keepPersonMessage } from "./archive-said.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 /** The collaborators an arrival reaches, handed over by the pipeline that built them. */
@@ -92,6 +93,8 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
       at: envelope.timestamp,
       ...(envelope.idsPerConnection ? { idsPerConnection: true } : {}),
     });
+    // Memory's archive keeps it on the same terms, and for good: the room log is swept after `session_days`.
+    keepPersonMessage(parts.deps, envelope);
   }
   /**
    * The conversation's list of files, written on the same terms as its messages.
@@ -141,6 +144,11 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
   if (!parts.admission.admit(envelope)) return;
   tellTaken(parts.deps, gateway, envelope, taken, strangerTold(parts.admission, envelope));
   if (!parts.inbox.intake(envelope)) return;
+  // A direct chat's message once its sender is let in, before it is steered into a turn, batched or taken as a command:
+  // each is a message of its own there, and a steered one was kept nowhere a later conversation could read.
+  if (envelope.chatType === "dm" && !envelope.senderIsBot && !isSystemEvent(envelope)) {
+    keepPersonMessage(parts.deps, envelope, parts.deps.config.gateways.find((connection) => connection.id === envelope.gatewayId)?.agent);
+  }
   /**
    * Blue ticks, here and not earlier.
    *

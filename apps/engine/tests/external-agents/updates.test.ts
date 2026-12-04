@@ -6,8 +6,9 @@
 import { describe, expect, test } from "bun:test";
 import { BUILT_IN_CLIS, type PlanEntry, type SessionUpdate } from "@nouride/acp";
 import { UpdateReader } from "@/modules/external-agents/updates.ts";
+import { eventually } from "../wait.ts";
 
-function reader(sent = false) {
+function reader(sent = false, quietMs?: number) {
   const said: string[] = [];
   const preambles: string[] = [];
   const steps: { kind: string; text: string; detail?: Record<string, unknown> }[] = [];
@@ -16,6 +17,8 @@ function reader(sent = false) {
   const read = new UpdateReader(
     { text: (delta) => said.push(delta), activity: (kind, text, detail) => steps.push({ kind, text, ...(detail ? { detail } : {}) }), plan: (entries) => plans.push(entries), preamble: async (words) => (preambles.push(words), sent) },
     () => now,
+    {},
+    quietMs,
   );
   return { read, said, steps, plans, preambles, tick: (ms: number) => void (now += ms) };
 }
@@ -183,6 +186,55 @@ describe("a CLI's messages, each said as it is written (0.8.5)", () => {
     r.read.read({ sessionUpdate: "tool_call", toolCallId: "t2", title: "src/index.ts", kind: "read", name: "Read", status: "in_progress" });
     r.read.read({ sessionUpdate: "tool_call", toolCallId: "t3", title: "mcp__nouride__notes", kind: "other", status: "in_progress" });
     expect(r.steps.map((step) => step.detail?.like)).toEqual(["exec", "read", undefined]);
+  });
+});
+
+describe("words a CLI writes while a step of its own runs", () => {
+  const run = (id: string) => ({ sessionUpdate: "tool_call", toolCallId: id, title: "adb shell du -sh", kind: "execute", name: "run_command", status: "in_progress" }) as const;
+  const ended = (id: string) => ({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" }) as const;
+
+  test("are a message of their own when the step ends, not the head of the answer (Antigravity on the live box)", async () => {
+    // "Lagi ngecek …, habis ini gw kabarin hasilnya." written while the command ran, then the answer: one bubble.
+    const r = reader(true, 60_000);
+    r.read.read(run("t1"));
+    r.read.read(text("agent_message_chunk", "Checking the folders, "));
+    r.read.read(text("agent_message_chunk", "back with the result."));
+    r.read.read(ended("t1"));
+    r.read.read(text("agent_message_chunk", "All clean."));
+    r.read.end();
+    await r.read.settled();
+    expect(r.preambles).toEqual(["Checking the folders, back with the result."]);
+    expect(r.read.unsaid).toBe("All clean.");
+    expect(r.read.text).toBe("Checking the folders, back with the result.\n\nAll clean.");
+  });
+
+  test("go out once the CLI is quiet, while its step still runs (a copy of 56 minutes on the live box)", async () => {
+    // "Update: still copying" reached the chat with the answer, when the copy ended.
+    const r = reader(true, 20);
+    r.read.read(run("t1"));
+    r.read.read(text("agent_message_chunk", "Copying; Pictures next."));
+    await eventually(() => r.preambles.length === 1, 2_000, "the words said while the copy runs");
+    expect(r.preambles).toEqual(["Copying; Pictures next."]);
+    expect(r.read.running).toBe(1);
+    r.read.read(ended("t1"));
+    r.read.read(text("agent_message_chunk", "Done: 30 GB."));
+    r.read.end();
+    await r.read.settled();
+    expect(r.preambles).toEqual(["Copying; Pictures next."]);
+    expect(r.read.unsaid).toBe("Done: 30 GB.");
+  });
+
+  test("not where only a helper the CLI started ends: the agent's own answer is no message before itself", async () => {
+    const preambles: string[] = [];
+    const helper = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!.helper!;
+    const read = new UpdateReader({ text: () => {}, activity: () => {}, plan: () => {}, preamble: async (words) => (preambles.push(words), true) }, undefined, { helper }, 60_000);
+    read.read({ ...run("h1"), _meta: { claudeCode: { parentToolUseId: "agent_1" } } });
+    read.read(text("agent_message_chunk", "Here is the answer."));
+    read.read(ended("h1"));
+    read.end();
+    await read.settled();
+    expect(preambles).toEqual([]);
+    expect(read.unsaid).toBe("Here is the answer.");
   });
 });
 

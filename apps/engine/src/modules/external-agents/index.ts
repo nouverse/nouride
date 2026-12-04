@@ -52,7 +52,7 @@ import { SignInChecks, type SignInChecksDeps } from "./sign-in-checks.ts";
 import { AccountUses, type UseSeen } from "./account-use.ts";
 import { fullest, type AccountUse } from "./use.ts";
 import { profileNames, type CliProfile } from "./profiles.ts";
-import { cliSessionKey, ExternalTurnRunner, type RunnerHost } from "./runner.ts";
+import { askedSessionKey, cliSessionKey, ExternalTurnRunner, type RunnerHost } from "./runner.ts";
 import { Instructed, type InstructedFile } from "./instructed.ts";
 import { promptTakes, type PromptTakes } from "./prompt.ts";
 import { KeptScan, scanCli, withStanding, type ScannedCli } from "./scan.ts";
@@ -511,9 +511,9 @@ export class ExternalAgents implements RunnerHost {
     return this.ownWords.unread(key) || (this.left.has(key) && this.left.commandsOf(cli) > 0);
   }
 
-  /** A conversation ended — `/new`, `/reset`, a rollover, a delete — and its CLI session with it, kept or open. */
+  /** A conversation ended — `/new`, `/reset`, a rollover, a delete — and its CLI sessions with it, kept or open: the asks' too. */
   forgetSession(agentId: string, gatewayId: string, chatId: string): void {
-    this.forgetKey(agentId, cliSessionKey(gatewayId, chatId));
+    for (const key of [cliSessionKey, askedSessionKey]) this.forgetKey(agentId, key(gatewayId, chatId));
   }
 
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */
@@ -560,7 +560,7 @@ export class ExternalAgents implements RunnerHost {
   mcpServers(agentId: string, key: string, connection: CliConnection): McpServer[] {
     const url = this.deps.mcpUrl?.();
     if (!url || !(connection.row.mcpHttp || connection.info?.agentCapabilities?.mcpCapabilities?.http)) return [];
-    return [{ type: "http", name: "nouride", url, headers: this.lent.headers(agentId, key, connection.row.mcpEnvHeaders === true) }];
+    return [{ type: "http", name: this.lent.serverName(agentId, key, connection.row.mcpSharedServers === true), url, headers: this.lent.headers(agentId, key, connection.row.mcpEnvHeaders === true) }];
   }
 
   async keepPlan(key: { agentId: string; gatewayId: string; chatId: string }, steps: PlanStep[]): Promise<void> {
@@ -725,6 +725,11 @@ export class ExternalAgents implements RunnerHost {
     const clis = await this.scanned.read(fresh);
     this.parts.note(clis);
     return withStanding(clis, this.deps.newest, check, this.rows());
+  }
+
+  /** This host refuses the CLI's own sandbox, as the last scan read it (`ScannedCli.sandboxRefused`). */
+  async ownSandboxRefused(row: CliRow): Promise<boolean> {
+    return (await this.scanned.read()).some((cli) => cli.id === row.id && cli.sandboxRefused !== undefined);
   }
 
   /**

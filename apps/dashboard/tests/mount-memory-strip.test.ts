@@ -95,6 +95,13 @@ describe("the line above Memory's tabs", () => {
         [...strip(host).querySelectorAll("a")].find((link) => link.textContent?.startsWith("next pass"))!.click();
         await eventually(() => stoodAt.includes("nightly-pass"), 3_000, "Settings, at its Nightly pass card");
         expect(host.querySelector("#nightly-pass")?.textContent).toContain("Nightly pass");
+        // A card's anchor holds that card alone. It held the Helper model card too, and the tab's spacing, which is
+        // between its own children, left the two touching.
+        for (const id of ["nightly-pass", "semantic-search"]) {
+          const anchor = host.querySelector(`#${id}`)!;
+          expect([...anchor.children].map((child) => child.tagName)).toEqual(["SECTION"]);
+          expect(anchor.parentElement!.querySelectorAll(":scope > section").length).toBeGreaterThan(0);
+        }
       });
     } finally {
       if (real) proto.scrollIntoView = real;

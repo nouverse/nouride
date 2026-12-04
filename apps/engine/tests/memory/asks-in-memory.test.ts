@@ -4,8 +4,8 @@
  * A chat was filed from its own turns alone, and an asked agent's answer is a record under the asking conversation, no
  * turn of the chat's: from the next day neither agent's memory held what was asked or found. What each test holds: the
  * store reads an answered ask with who asked it, and not one still running, failed, of another chat, one the room
- * already showed as the agent's own message (that one is the chat's turn), or one of or from an open agent; the cut files
- * it in the asked agent's name, after what it was asked, in its place among the chat's turns.
+ * already showed as the agent's own message (that one is the chat's turn), or one of an open agent; and the archive's row
+ * of it (`peer-turn.ts`) is cut in the asked agent's name, after what it was asked, in its place among the chat's.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -13,11 +13,10 @@ import { join } from "node:path";
 import { removePath, type SqliteDb } from "@nouride/runtime";
 import { SHOWN_ANSWER } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
-import { entriesOf, episodesOf, type ChatSource } from "@/modules/memory/cut.ts";
-import { withoutPublic } from "@/modules/memory/public.ts";
+import { entriesOf, episodesOf } from "@/modules/memory/cut.ts";
+import type { MessageRow } from "@/modules/memory/memory-messages.store.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
 import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
-import type { TurnStore } from "@/modules/turns/turns.store.ts";
 import { tempDir } from "../helpers.ts";
 
 let dir: string;
@@ -71,33 +70,24 @@ describe("the asks a chat held, read for memory", () => {
     turns.publicWhen((agentId) => agentId === "kiosk");
     anAsk("kiosk", "What did the visitor ask?", "About opening hours.");
     expect(turns.asksBetween(...window())).toEqual([]);
-    // And one an agent made open later: told by the cut, not by the mark.
-    turns.publicWhen(() => false);
-    anAsk("nox", "Which step failed?", "The lint step.");
-    const source = withoutPublic({ exchangesBetween: () => [], asksBetween: (...w: Parameters<TurnStore["asksBetween"]>) => turns.asksBetween(...w) } as Pick<ChatSource, "exchangesBetween" | "asksBetween">, (agentId) => agentId === "nox");
-    expect(source.asksBetween!(...window())).toEqual([]);
-    const fromOpen = withoutPublic({ exchangesBetween: () => [], asksBetween: (...w: Parameters<TurnStore["asksBetween"]>) => turns.asksBetween(...w) } as Pick<ChatSource, "exchangesBetween" | "asksBetween">, (agentId) => agentId === "nouva");
-    expect(fromOpen.asksBetween!(...window())).toEqual([]);
   });
 });
 
 describe("the cut files it", () => {
   const at = (mm: number) => Date.UTC(2026, 8, 25, 2, mm);
-  const source: ChatSource = {
-    exchangesBetween: () => [
-      { agentId: "nouva", senderId: "814", prompt: "why did the build fail?", reply: "Asking Nox.", startedAt: at(0), endedAt: at(1) },
-      { agentId: "nouva", senderId: "814", prompt: "fix it then", reply: "Done, both imports gone.", startedAt: at(5), endedAt: at(6) },
-    ],
-    roomMessagesBetween: () => [],
-    isRoom: () => false,
-    asksBetween: () => [
-      { agentId: "nox", by: "nouva", task: "Which step failed in build 812?", answer: "The lint step: two unused imports.", endedAt: at(2) },
-      { agentId: "nox", task: "Nothing came back", answer: "  ", endedAt: at(3) },
-    ],
-  };
+  let id = 0;
+  const row = (sender: string, text: string, when: number, agent = false): MessageRow => ({ id: (id += 1), chat: "telegram:nouva:814", gateway: "telegram:nouva", kind: "dm", day: "2026-09-25", at: when, sender, agent, text, source: `test:${id}`, episode: null, cut: false });
+  // As the archive holds it: the asked agent's answer, with what it was asked and by whom, said in the chat it was asked from.
+  const rows = [
+    row("814", "why did the build fail?", at(0)),
+    row("nouva", "Asking Nox.", at(1), true),
+    row("nox", "Asked by nouva: Which step failed in build 812?\n\nThe lint step: two unused imports.", at(2), true),
+    row("814", "fix it then", at(5)),
+    row("nouva", "Done, both imports gone.", at(6), true),
+  ];
 
   test("in the asked agent's name, after what it was asked and by whom, in its place among the chat's turns", () => {
-    const { entries } = entriesOf(source, [{ key: "gading", ids: ["telegram:814"], name: "Gading" }], WHERE, 0, at(59));
+    const entries = entriesOf(rows, [{ key: "gading", ids: ["telegram:814"], name: "Gading" }]);
     expect(entries.map((entry) => [entry.who, entry.text])).toEqual([
       ["gading", "why did the build fail?"],
       ["nouva", "Asking Nox."],
@@ -105,8 +95,9 @@ describe("the cut files it", () => {
       ["gading", "fix it then"],
       ["nouva", "Done, both imports gone."],
     ]);
-    const [episode] = episodesOf({ chat: WHERE, kind: "dm", entries, timeZone: "UTC", taken: () => false });
-    expect(episode!.transcript).toContain("Asked by nouva: Which step failed in build 812?");
-    expect(episode!.transcript).toContain("The lint step: two unused imports.");
+    const [cut] = episodesOf({ chat: WHERE, kind: "dm", entries, timeZone: "UTC", taken: () => false });
+    expect(cut!.episode.agents).toEqual(["nouva", "nox"]);
+    expect(cut!.episode.transcript).toContain("Asked by nouva: Which step failed in build 812?");
+    expect(cut!.rows).toEqual([1, 2, 3, 4, 5]);
   });
 });

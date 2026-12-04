@@ -4,7 +4,7 @@
  */
 
 import { AgentName, useOrchestrator, useOrchestratorFirst } from "@/commons/components/agents/AgentName";
-import { useMutation } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { api } from "@/commons/lib/api";
 import type { CatalogDraft, McpLibraryServer, McpServer } from "@nouride/wire";
@@ -74,7 +74,7 @@ export function McpServerForm({
   const blocker = draft ? (draftBlocker({ url, args, local }) ?? (missingInput ? `${missingInput.name} needs a value.` : null)) : null;
 
   const saved = useSaved();
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () =>
       api.saveLibraryServer({
         name: name.trim(),

@@ -18,6 +18,10 @@ import { creatingEpisodes } from "./episodes.ts";
 import { ensureStubs } from "./graph.ts";
 import { deleteEpisodes } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
+import { localTime } from "@/commons/clock.ts";
+import { memoryChatKey } from "./access.ts";
+import { ftsDoc } from "./terms.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { nameOf } from "./people.ts";
@@ -47,7 +51,7 @@ export interface SaveRequest {
 }
 
 export async function saveConversation(
-  deps: { vault: Vault; index: MemoryIndexPort; state: Pick<MemoryStatePort, "forget" | "recordChanges">; vectors?: MemoryVectorPort; people: readonly Person[]; timeZone: string; now: () => number },
+  deps: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "append" | "markCut" | "deleteEpisodes">; state: Pick<MemoryStatePort, "forget" | "recordChanges">; vectors?: MemoryVectorPort; people: readonly Person[]; timeZone: string; now: () => number },
   request: SaveRequest,
 ): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
   const turns = request.turns.map((turn) => ({ role: turn.role, text: turn.text.trim() })).filter((turn) => turn.text);
@@ -75,10 +79,17 @@ export async function saveConversation(
     const before = session ? deps.index.episodes({ scope: { chat: `mcp:${chat.chatId}` } }, 1_000).map((episode) => episode.id) : [];
     await deleteEpisodes(deps, before);
 
+    // Into the archive as every conversation's words are, then filed: what memory reads a conversation back from.
+    const key = memoryChatKey(chat.gatewayId, chat.chatId);
+    const kept = entries.map((entry, n) => {
+      const row = deps.messages.append({ chat: key, gateway: chat.gatewayId, kind: "dm", day: localTime(entry.at, deps.timeZone).day, at: entry.at, sender: entry.who, agent: entry.agent, text: entry.text, source: `saved:${key}:${now}:${n}` }, ftsDoc({ body: entry.text }));
+      return row === null ? entry : { ...entry, row };
+    });
     const saved: string[] = [];
-    for (const episode of episodesOf({ chat, kind: "dm", entries, timeZone: deps.timeZone, taken: (id) => fileExistsSync(deps.vault.episode(id)) })) {
+    for (const { episode, rows } of episodesOf({ chat, kind: "dm", entries: kept, timeZone: deps.timeZone, taken: (id) => fileExistsSync(deps.vault.episode(id)) })) {
       await writeEpisode(deps, episode);
       await ensureStubs(deps.vault, episode);
+      deps.messages.markCut(rows, episode.id);
       saved.push(episode.id);
     }
     return { saved, replaced: before.length };

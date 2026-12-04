@@ -16,7 +16,7 @@
  * CLI's own usage command makes.
  */
 
-import type { CliPart, CliRow, CliVersionView } from "@nouride/acp";
+import type { CliPart, CliPreset, CliRow, CliVersionView } from "@nouride/acp";
 import { PROFILE_NAME } from "@nouride/persona";
 import type { LoadedAgent } from "@nouride/shared";
 import type { SignInGlance } from "./sign-in-checks.ts";
@@ -64,6 +64,8 @@ export interface CliAccountsView {
   installs?: true;
   /** Nouride installed the one that is there, and its card takes it off (`ScannedCli.uninstalls`). */
   uninstalls?: true;
+  /** Its own sandbox cannot start on this host (`ScannedCli.sandboxRefused`). */
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace"; by?: "service" };
   /** Its version failed its check and this one passed before it: offered back. */
   wayBack?: string;
 }
@@ -196,6 +198,7 @@ export class CliAccounts {
         accounts,
         ...(scan?.installs ? { installs: true as const } : {}),
         ...(scan?.uninstalls ? { uninstalls: true as const } : {}),
+        ...(scan?.installed && scan.sandboxRefused ? { sandboxRefused: scan.sandboxRefused } : {}),
       });
     }
     return views;

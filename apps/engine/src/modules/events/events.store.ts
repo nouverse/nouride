@@ -110,6 +110,8 @@ export interface EventsPort {
   latest(): number;
   /** The oldest row's `seq`, or 0: a cursor before it has missed rows that are gone. */
   oldest(): number;
+  /** The `seq` of the last row written before `at`, or 0: a cursor that starts at a moment (`--since 2h`). */
+  seqBefore(at: number): number;
   /** Rows that could not be written, or were rolled back by a commit that failed, since this store was made. */
   dropped(): number;
   /** `onPulse`, when given, is also handed every pulse in the filter's turn or conversation — see `pulse`. */
@@ -345,6 +347,10 @@ export class EventStore implements EventsPort {
   }
 
   /** The highest `seq` ever given — SQLite's own count, which a deleted row does not lower. */
+  seqBefore(at: number): number {
+    return this.db.prepare<{ seq: number }>("SELECT seq FROM events WHERE at < ? ORDER BY at DESC, seq DESC LIMIT 1").get(at)?.seq ?? 0;
+  }
+
   latest(): number {
     return this.db.prepare<{ seq: number | null }>("SELECT seq FROM sqlite_sequence WHERE name = 'events'").get()?.seq ?? 0;
   }

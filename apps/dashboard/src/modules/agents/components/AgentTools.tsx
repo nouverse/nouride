@@ -7,7 +7,8 @@
  * and what they hold is kept for when it is closed.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Lock } from "lucide-react";
@@ -31,7 +32,7 @@ export function AgentTools({ agentId, tools, every = false, admin, open = false 
   }, [presets.data, tools.join(","), every]);
   const dirty = everyPicked !== every || (!everyPicked && (picked.size !== current.length || current.some((tool) => !picked.has(tool))));
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setAgentTools(agentId, everyPicked ? ["*"] : [...picked]),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
   });

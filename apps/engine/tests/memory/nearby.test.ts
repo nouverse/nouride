@@ -75,7 +75,7 @@ describe("related, with semantic search on (docs/SPEC.md §12.2)", () => {
       s.clock.now = at(23, 0, 25);
       await s.memory.pass(scripted([{ when: "lambat", answer: { summary: "The NAS was slow again.", tags: ["nas"] } }]).ask);
       const episode = await s.memory.read(speaker(GADING_DM), "2026-09-25-0900-nouva");
-      return "refused" in episode ? [] : episode.related;
+      return "refused" in episode ? [] : episode.episode.related;
     } finally {
       s.close();
     }

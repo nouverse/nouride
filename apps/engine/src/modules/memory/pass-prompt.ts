@@ -47,8 +47,10 @@ export interface PassInput {
   kind: "dm" | "group" | "archive";
   /** Who took part, as named in the transcript. */
   participants: string[];
-  /** The conversation, already redacted. */
+  /** The conversation, already redacted: all of it, or one part of a long one (`pass-split.ts`). */
   transcript: string;
+  /** Which part of a conversation too long for one call this is. */
+  part?: { n: number; of: number };
   /** Participants who have a profile. */
   people: PromptPerson[];
   /** Every known person, key and name — so a mention can be recognised. */
@@ -173,6 +175,7 @@ export function buildPassPrompt(input: PassInput): PassPrompt {
     renderFacts(input.shared, input.sharedWaiting),
     "",
     "## The conversation",
+    ...(input.part ? [`Part ${input.part.n} of ${input.part.of} of one long conversation, each part read alone: summarize this part, and take what is worth keeping from it.`, ""] : []),
     input.transcript,
   ].join("\n");
 

@@ -93,13 +93,28 @@ export type SearchHit =
       via?: string;
       /** The other pieces of the same conversation that were found too, oldest first — one hit stands for them all. */
       parts?: string[];
-      /** Not filed yet (`live.ts`), read from another chat's turn log: when it began, on the install's clock, and its group. */
+      /** In no episode yet (`live.ts`), read from the archive: when it began, on the install's clock, and its group. */
       unfiled?: { time: string; group?: string };
+      /** The lines a search's words were found in, each with when and who said it (`archive-search.ts`). */
+      lines?: MatchedLine[];
     }
   /** `own`: found as the speaker's own in a group, which the group does not read: for that turn only. */
   | { kind: "fact"; fact: IndexedFact; score: number; own?: true }
   /** A section of a knowledge document (0.8.20), with its collection's name. `own` as a fact's. */
   | { kind: "section"; section: IndexedSection; collection: string; about: string[]; score: number; own?: true };
+
+/** A line of what was said that a search's words are in. */
+export interface MatchedLine {
+  /** `HH:MM` on the install's clock, and the day when it is not the conversation's first. */
+  time: string;
+  speaker: string;
+  text: string;
+}
+
+/** An episode's score for how well it matched (0 to 1), how much it mattered, and how recent it is. */
+export function episodeScore(relevance: number, episode: Pick<IndexedEpisode, "importance" | "startedAt">, now: number): number {
+  return WEIGHTS.relevance * relevance + WEIGHTS.importance * ((episode.importance ?? 3) / 5) + WEIGHTS.recency * recency(episode.startedAt, now);
+}
 
 export interface SearchDeps {
   index: MemoryIndexPort;
@@ -210,8 +225,7 @@ export async function searchMemory(deps: SearchDeps, request: SearchRequest): Pr
     const relevance = rrf / top;
     const episode = visibleEpisodes.get(item);
     if (episode) {
-      const score = WEIGHTS.relevance * relevance + WEIGHTS.importance * ((episode.importance ?? 3) / 5) + WEIGHTS.recency * recency(episode.startedAt, now);
-      hits.set(item, { kind: "episode", episode, score });
+      hits.set(item, { kind: "episode", episode, score: episodeScore(relevance, episode, now) });
     } else if (isSection(item)) {
       const section = sectionsFound.get(item);
       const scope = section ? scopeById.get(section.collection) : undefined;

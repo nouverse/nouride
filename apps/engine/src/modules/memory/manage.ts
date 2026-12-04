@@ -23,6 +23,7 @@ import { deleteEpisodes, refreshDays } from "./maintain.ts";
 import type { MemoryAnalyticsPort } from "./memory-analytics.store.ts";
 import type { EpisodeFilter } from "./episode-filter.ts";
 import type { IndexedEpisode, MemoryIndexPort } from "./memory-index.store.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile } from "./profile.ts";
@@ -56,6 +57,7 @@ export type WriteOutcome = { status: "written" | "unchanged"; document: MemoryDo
 export interface ManageDeps {
   vault: Vault;
   index: MemoryIndexPort;
+  messages: MemoryMessagesPort;
   analytics: Pick<MemoryAnalyticsPort, "tagCounts">;
   state: MemoryStatePort;
   vectors?: MemoryVectorPort;

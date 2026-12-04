@@ -95,7 +95,7 @@ describe("what an open agent's tools reach", () => {
 
   test("a conversation of his is not opened for it", async () => {
     const his = h.memory.recall(closed(GADING_DM)).waiting[0]!.id;
-    expect(await h.memory.read(closed(GADING_DM), his)).toMatchObject({ id: his });
+    expect(await h.memory.read(closed(GADING_DM), his)).toMatchObject({ episode: { id: his } });
     expect(await h.memory.read(open(GADING_DM), his)).toMatchObject({ refused: expect.stringContaining("that this chat may see") });
   });
 

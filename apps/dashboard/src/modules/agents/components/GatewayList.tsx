@@ -5,6 +5,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { defaultConnectionName } from "@/modules/agents/components/connection-name";
 import { waitingSaid } from "@/modules/agents/components/gateway-waiting";
@@ -291,7 +292,7 @@ function GatewayForm({
   const groupContextValid =
     Number.isInteger(groupContextValue) && groupContextValue >= 0 && groupContextValue <= 100;
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () =>
       api.saveGateway({
         platform,

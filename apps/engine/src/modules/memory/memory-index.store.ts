@@ -378,7 +378,15 @@ export class MemoryIndexStore {
       .all(JSON.stringify(ids), depth);
   }
 
-  /** When this chat's latest episode ended: where the vault says it was last cut (`run.ts:cutChat`). */
+  /** A chat's episodes that overlap a stretch of time, oldest first: where the archive's rows of that stretch were filed. */
+  spansIn(chat: string, from: number, until: number): { id: string; startedAt: number; endedAt: number }[] {
+    return this.db
+      .prepare<{ id: string; started_at: number; ended_at: number }>("SELECT id, started_at, ended_at FROM memory_episodes WHERE chat = ? AND started_at <= ? AND ended_at >= ? ORDER BY started_at")
+      .all(chat, until, from)
+      .map((row) => ({ id: row.id, startedAt: row.started_at, endedAt: row.ended_at }));
+  }
+
+  /** When this chat's latest episode ended: before it, the archive's rows are filed or left out (`adopt.ts`). */
   lastEndedAt(chat: string): number | null {
     return this.db.prepare<{ at: number | null }>("SELECT MAX(ended_at) AS at FROM memory_episodes WHERE chat = ?").get(chat)?.at ?? null;
   }

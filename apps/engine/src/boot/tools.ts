@@ -230,6 +230,7 @@ export function buildTools(deps: {
       run: pipeline.peerTurnRunner(),
       // An ask that runs long moves to the background and wakes the agent that asked with its answer (0.7.19).
       start: pipeline.askRunner(),
+      together: pipeline.asksTogether(),
       ...peersFrom(registry, () => config.agents.mentionsEnabled),
     },
     ...(deps.reflection ? { reflection: deps.reflection } : {}),

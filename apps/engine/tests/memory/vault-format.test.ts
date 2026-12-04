@@ -91,8 +91,8 @@ async function boot() {
   const vaultFormat = await checkMemoryVault(config);
   db = await openAndMigrate(database());
   return await bootMemory(config, db, {
-    turns: { exchangesBetween: () => [], asksBetween: () => [], chatsActiveSince: () => [] },
-    roomMessages: { between: () => [], isRoom: () => false, forChat: () => [] },
+    turns: { chatsActiveSince: () => [] },
+    roomMessages: { forChat: () => [] },
     providers: {
       get: () => {
         throw new Error("no model is asked anything here");

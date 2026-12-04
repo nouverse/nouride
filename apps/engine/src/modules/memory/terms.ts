@@ -117,6 +117,30 @@ export function ftsExact(text: string): FtsQuery | null {
   return parts.length ? (parts.join(" OR ") as FtsQuery) : null;
 }
 
+/** Characters of one matched line a search shows, around where it matched. */
+const LINE_CHARS = 240;
+
+/**
+ * The lines of a message a search's words are in, each cut to `LINE_CHARS` around where it matched — what a hit shows
+ * of what was said, rather than its first line. A word matches as the index matches it: whole, from its start when four
+ * letters or more, or by its root.
+ */
+export function matchedLines(text: string, query: string, most = 3): string[] {
+  const groups = queryGroups(query);
+  if (groups.length === 0) return [];
+  const hits = (token: string) => groups.some(({ word, terms }) => terms.includes(token) || (matchesAsPrefix(word) && token.startsWith(word)) || rootsOf(token).some((root) => terms.includes(root)));
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const found = tokens(line).find(hits);
+    if (!found) continue;
+    const at = Math.max(0, line.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().indexOf(found) - LINE_CHARS / 3);
+    const clipped = line.length <= LINE_CHARS ? line.trim() : `${at > 0 ? "…" : ""}${line.slice(at, at + LINE_CHARS).trim()}${at + LINE_CHARS < line.length ? "…" : ""}`;
+    out.push(clipped);
+    if (out.length === most) break;
+  }
+  return out;
+}
+
 /**
  * How much of two facts' wording is shared (Jaccard over words). Two conversations restating one
  * fact land around 0.8 — the same camera, the same addresses, a corrected path — while two different

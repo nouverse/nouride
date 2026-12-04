@@ -82,8 +82,8 @@ export interface KeptAnswer {
  * (`turns/ask-answers.store.ts`): it went back to the agent that asked as a tool's result, kept nowhere a person could read
  * it. An answer that moved to the background has a record of its own already (`beginDelegated`).
  */
-export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): void {
-  if (!kept.parent) return;
+export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): string | undefined {
+  if (!kept.parent) return undefined;
   const record = TurnRecorder.begin(turns, {
     sessionId: kept.sessionId,
     agentId: kept.by,
@@ -101,6 +101,7 @@ export function keepAnswer(turns: TurnsPort | undefined, kept: KeptAnswer): void
     ...(status !== "done" && report.reason ? { error: report.reason } : {}),
     ...(kept.model ? { model: kept.model } : {}),
   });
+  return record?.id;
 }
 
 /** Start one, and name it in the job's log. Undefined where nothing records turns, or the record could not be begun. */

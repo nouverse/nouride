@@ -107,6 +107,8 @@ export interface PipelineDeps {
    * copy over in one go: at the real wait, sixty messages to a shared room were ninety seconds of one test file.
    */
   copiesWaitMs?: number;
+  /** How long the background answers of one `ask_agent` call wait for the rest (`answers-together.ts`). A test's is shorter. */
+  answersWaitMs?: number;
   /**
    * The machine as boot read it (`commons/machine.ts`): what an agent is told of it, and how many helpers it may have
    * in the background where no number is set. Given, never read here: a test names the machine it is about.

@@ -41,6 +41,8 @@ export const codex: CliRow = {
   profileEnv: "CODEX_HOME",
   profileFiles: { "config.toml": 'check_for_update_on_startup = false\ncli_auth_credentials_store = "file"\n' },
   modes: { folder: "agent-full-access", risky: "agent", all: "read-only" },
+  // `agent` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
+  ownSandbox: ["risky", "all"],
   steering: true,
   instructionFile: "AGENTS.md",
   // A person's own override file beside it is read in its place, as Codex's documentation says.

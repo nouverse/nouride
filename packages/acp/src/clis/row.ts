@@ -70,6 +70,24 @@ export interface CliRow {
    */
   modes?: Partial<Record<CliPreset, string | readonly string[]>>;
   /**
+   * The presets on which it runs each command in a sandbox of its own that makes an unprivileged user namespace on
+   * Linux (Codex's bubblewrap). A host that refuses one (Ubuntu 24.04's AppArmor, by default) fails every command there,
+   * so the scan tries one (`scan.ts`) and the CLI's card and `nouride doctor` say so.
+   */
+  ownSandbox?: readonly CliPreset[];
+  /**
+   * What that sandbox needs of the host: by default a user namespace with root mapped in it (bubblewrap), which Ubuntu
+   * 24.04's AppArmor refuses; `namespace`, one at all, which an unprivileged container with no nesting refuses, and
+   * Nouride's own service unit (`RestrictNamespaces=true`). Each probed as it is (`scan.ts`), or a host that has what
+   * the CLI needs is warned for nothing.
+   */
+  ownSandboxNeeds?: "namespace";
+  /**
+   * The modes of its own whose commands run in that sandbox (Antigravity's `auto`). Where the host refuses it, a
+   * preset's other modes are used (`modesOf`), and the CLI runs its commands as on a host without the sandbox.
+   */
+  ownSandboxModes?: readonly string[];
+  /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
    */
@@ -116,6 +134,14 @@ export interface CliRow {
    * lent on the row's word. Absent: on the handshake's word alone, and a CLI that says nothing works without them.
    */
   mcpHttp?: boolean;
+  /**
+   * It keeps one connection per MCP server in its process, shared by its sessions, and tells two servers of one name
+   * apart by a suffix of its own: `nouride_06d8ce6a`, its tools `mcp_nouride_06d8ce6a_ask_agent` (Antigravity, seen on
+   * the box, 1.5.18, and the VM, 1.5.23). Which conversation keeps the bare name is whichever opened first in that
+   * process, so a session loaded in another one had its tools renamed, called the names in its history, and was told
+   * there was no such tool. Nouride then names its server for each conversation (`LentTools.serverName`).
+   */
+  mcpSharedServers?: boolean;
   /** Run in a terminal on the box to sign in: it prints a link, and a code where the flow has one. Absent: none works. */
   login?: readonly string[];
   /**
@@ -265,10 +291,16 @@ export type UseReader =
       parse: (printed: string, now: number) => CliUse | null;
     };
 
-/** A preset's modes in the order Nouride would rather have them: the row's one, or its list; none where it names none. */
-export function modesOf(row: Pick<CliRow, "modes">, preset: CliPreset): readonly string[] {
+/**
+ * A preset's modes in the order Nouride would rather have them: the row's one, or its list; none where it names none.
+ * `sandboxRefused`: this host refuses the CLI's own sandbox, so its modes that run commands there are left out
+ * (`CliRow.ownSandboxModes`), where the preset has another.
+ */
+export function modesOf(row: Pick<CliRow, "modes" | "ownSandboxModes">, preset: CliPreset, sandboxRefused = false): readonly string[] {
   const wanted = row.modes?.[preset];
-  return wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
+  const modes = wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
+  const outside = sandboxRefused ? modes.filter((mode) => !row.ownSandboxModes?.includes(mode)) : modes;
+  return outside.length > 0 ? outside : modes;
 }
 
 /**

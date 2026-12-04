@@ -180,8 +180,8 @@ async function rewrite(agent: LoadedAgent, path: string, change: (current: strin
  * by (0.8.8). MEMORY.md is the agent's own, written as it works and known to the session that wrote it; compared too,
  * every reload after a note would cost each conversation its CLI's context. A person's edit of it on the Files tab lets
  * the sessions go by itself (`renew`). The `mission` and `work` lines are there for a chat turn and not for a scheduled
- * job's or an `ask_agent` turn in the same chat: compared, a daily job dropped that chat's session twice a day (Nox's
- * review). What runs the agent is left out too: compared, an update of the CLI would cost every conversation its session.
+ * job's in the same chat: compared, a daily job dropped that chat's session twice a day. Another agent's asks go on in a
+ * session of their own (`askedSessionKey`). What runs the agent is left out too: compared, an update of the CLI would cost every conversation its session.
  * So are its tiers' lines, which follow the turn's tools as those do: a lighter model picked on its page is no change of
  * who the agent is, and would have cost every conversation what its CLI holds of it.
  */

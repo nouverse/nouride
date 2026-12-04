@@ -8,6 +8,7 @@
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useRef, useState } from "react";
 import { FileUp, Loader2 } from "lucide-react";
 import type { ImportChecked, TransferState } from "@nouride/wire";
@@ -92,7 +93,7 @@ export function ImportCard({ state, title = "Bring a Nouride in from another mac
     onSuccess: () => open.mutate(undefined),
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["transfer"] }),
   });
-  const apply = useMutation({
+  const apply = useShownMutation({
     mutationFn: async () => {
       if (!checked) return;
       const sure = await ask({

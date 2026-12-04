@@ -50,6 +50,7 @@ function recording(options: { cutFails?: boolean } = {}) {
         if (options.cutFails) throw new Error("disk full");
         return 1;
       },
+      forgetTalk: (gatewayId, chatId) => (calls.push(`forget the talk of ${gatewayId} ${chatId} not cut into memory yet`), 2),
     },
     authorship: { setHops: (platform, chatId, hops) => void calls.push(`set the hop count in ${platform} ${chatId} to ${hops}`) },
     modelOverrides: { clear: (id) => void calls.push(`drop the model override of ${id}`), clearEffort: (id) => void calls.push(`drop the effort of ${id}`) },
@@ -96,6 +97,7 @@ const DOES: Record<EndMode, string[]> = {
     "stop nouva's turns in -1001",
     `delete the turns of ${SESSION}`,
     `delete the session ${SESSION}`,
+    "forget the talk of telegram:main -1001 not cut into memory yet",
     "set the hop count in telegram -1001 to 0",
     "delete the notices of telegram:main -1001",
     `forget the spill of nouva ${SESSION}`,

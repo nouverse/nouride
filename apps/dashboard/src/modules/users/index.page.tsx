@@ -5,6 +5,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { cn } from "@/commons/lib/utils";
 import { FOLD } from "@/commons/components/ui/fold-table";
 import { useState } from "react";
@@ -293,7 +294,7 @@ function NewUserForm({ onClose, onSaved, people }: { onClose: () => void; onSave
   const [withPassword, setWithPassword] = useState(false);
   const usePassword = passwordLogin && (withPassword || !external?.available);
 
-  const create = useMutation({
+  const create = useShownMutation({
     mutationFn: () =>
       api.createUser({ username, role, ...(usePassword ? { password } : {}), ...(person ? { person } : {}) }),
     onSuccess: (made) => {

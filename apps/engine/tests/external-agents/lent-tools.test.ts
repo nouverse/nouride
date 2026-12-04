@@ -22,6 +22,7 @@ import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
+import { peerToolset } from "@/modules/pipeline/peer-toolset.ts";
 
 const FAKE = join(import.meta.dir, "fixtures/fake-cli.ts");
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -37,11 +38,11 @@ function tool(name: string, run: (args: Record<string, unknown>, ctx: ToolContex
   } as unknown as Tool;
 }
 
-function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean } = {}) {
+function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAsGrok?: boolean } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-lent-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
-  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}) };
+  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}), ...(options.listsAtOpen ? { FAKE_MCP_LISTS: "open" } : {}), ...(options.asksAsGrok ? { FAKE_MCP_ASKS_AS: "grok" } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}) };
   let server: HttpServer | undefined;
   const service = new ExternalAgents({
     rows: () => [row],
@@ -171,6 +172,10 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const risky = setup({ asks: "risky" });
     expect((await risky.runner.run(risky.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(risky.asked).toEqual(["notes"]);
+    // Grok Build, which names the tool in its question's title alone: the same.
+    const grok = setup({ asks: "risky", asksAsGrok: true });
+    expect((await grok.runner.run(grok.req)).text).toStartWith("listed=notes notes=kept: ");
+    expect(grok.asked).toEqual(["notes"]);
 
     const all = setup({ asks: "all" });
     expect((await all.runner.run(all.req)).text).toStartWith("listed=notes notes=kept: ");
@@ -214,5 +219,29 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect((await call({ authorization: `Bearer ${own}` })).status).toBe(401);
     expect((await call({ authorization: `Bearer ${service.lent.agentToken("other")}`, "x-nouride-conversation": service.lent.conversationFor("coder", "telegram:coder|555") })).status).toBe(401);
     expect((await call({ authorization: `Bearer ${own}`, "x-nouride-conversation": service.lent.conversationFor("coder", "telegram:coder|555") })).status).toBe(200);
+  });
+
+  test("an asked turn is lent `tell_asker` in a session of its own; the chat's, which the agent's own turn opened, is left as it was", async () => {
+    // A CLI lists its tools as its session opens. An ask went on in the chat's session, opened by the agent's own turn
+    // there, and had that turn's tools: on the dev sandbox an agent on Codex, asked to send a later word, answered that
+    // `tell_asker` was not there, and stopped.
+    const { service, agent, runner, req } = setup({ listsAtOpen: true });
+    const headers = async (want: number) => stderrSaid(await service.connection(agent), (line) => line.startsWith("mcp-headers:"), want);
+    expect((await runner.run(req)).text).toStartWith("listed=notes notes=kept: ");
+    const said: string[] = [];
+    const tellAsker = tool("tell_asker", (args) => (said.push(String(args.text)), "sent"));
+    const asked = (content: string) => ({ ...req, asked: true, toolset: peerToolset(req.toolset as AgentToolset, "nova", tellAsker), userMessage: { role: "user", content } }) as unknown as TurnRequest;
+    expect((await runner.run(asked("[nova is asking you to do something.]"))).text).toStartWith("listed=tell_asker notes=");
+    expect((await runner.run(asked('CALL:tell_asker ARGS:{"text":"started"}'))).text).toBe("called=tell_asker sent/false");
+    expect(said).toEqual(["started"]);
+    expect(await headers(2)).toEqual([`mcp-headers:Bearer ${service.lent.tokenFor("coder", "telegram:coder|555")}`, `mcp-headers:Bearer ${service.lent.tokenFor("coder", "telegram:coder|555|asked")}`]);
+    // The agent's own turn goes on in its own session, which still lists what it listed, and is lent no `tell_asker`.
+    expect((await runner.run(req)).text).toStartWith("listed=notes notes=kept: ");
+    expect((await runner.run({ ...req, userMessage: { role: "user", content: 'CALL:tell_asker ARGS:{"text":"again"}' } })).text).toEndWith("/true");
+    expect(said).toEqual(["started"]);
+    // A conversation that ends lets both sessions go.
+    service.forgetSession("coder", "telegram:coder", "555");
+    expect((await runner.run(asked("[nova asks again.]"))).text).toStartWith("listed=tell_asker ");
+    expect((await headers(3)).length).toBe(3);
   });
 });

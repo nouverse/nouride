@@ -40,7 +40,7 @@ import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
 import { dirname, join } from "@nouride/runtime";
-import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier, type Tool } from "@nouride/shared";
+import { childSessionId, clipTrimmed, cliTierModel, createLogger, oneLine, resolveTurnDurationMs, tierModel, toUserMessage, type ChatType, type InstallTiers, type LoadedAgent, type ModelTier } from "@nouride/shared";
 import { brainFor } from "./brain.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
@@ -51,6 +51,9 @@ import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, wat
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
+import { startedAgainNote } from "@/modules/jobs/again-text.ts";
+import { tellAskerSaid, tellAskerTool } from "./ask-update.ts";
+import { peerToolset } from "./peer-toolset.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -58,6 +61,8 @@ import { contextInto, stepsInto } from "@/modules/turns/recorder.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { askDone, keepDone } from "./work-done.ts";
+import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
 import { shownIn, shownReport } from "./peer-shown.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
 
@@ -82,14 +87,6 @@ const log = createLogger("pipeline.peer-turn");
  */
 export function announceDelegation(chatType: ChatType, agentsInRoom: number): boolean {
   return chatType !== "dm" && agentsInRoom > 1;
-}
-
-/**
- * A tool as an asked agent calls it: told who asked (`ToolContext.askedBy`), so `exec` keeps its commands in the
- * foreground and says where a job it was asked to start reports — to the agent that asked, never to this one.
- */
-function askedBy(tool: Tool | undefined, asker: string): Tool | undefined {
-  return tool ? { ...tool, execute: (args, ctx) => tool.execute(args, { ...ctx, askedBy: asker }) } : undefined;
 }
 
 /** Run one peer turn to completion, as the peer, while the asking turn waits for it. */
@@ -202,18 +199,8 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   // No helpers in the background (0.7.15): a peer answers the agent that asked, and a helper's report would wake the
   // peer into the caller's conversation as itself. Its `delegate` waits for its helpers, inside this answer.
   const toolset = resolveToolset(peer, ctx.tools, ctx.deps.config.security, { ...ctx.toolsetDeps(), backgroundHelpers: () => 0 });
-  // One level, the same rule `delegate` follows and for the same reason: an agent that can ask an
-  // agent that can ask back is a chain of paid provider calls with no ceiling, started by a model.
-  // A peer that needs somebody else says so in its answer, and the caller decides. It holds for a peer
-  // working in the background too (0.7.19): it has no `ask_agent` at all, so it can neither wait on
-  // another agent nor move one behind itself — no ping-pong of agents asking each other in the background.
-  // Nor `notes`: the conversation's notes are the asker's, and it is handed a copy of the task (`workNotesCopy`).
-  const notForPeers = (name: string) => name === "ask_agent" || name === "notes";
-  const withoutAskAgent: typeof toolset = {
-    ...toolset,
-    definitions: toolset.definitions.filter((d) => !notForPeers(d.name)),
-    get: (name) => (notForPeers(name) ? undefined : askedBy(toolset.get(name), request.from)),
-  };
+  // Without `ask_agent` and `notes`, and with `tell_asker` lent to this turn alone (`peerToolset`).
+  const withoutAskAgent = peerToolset(toolset, request.from, tellAskerTool(ctx, request, { sessionId, moved: () => job !== undefined }));
 
   // Its own stop, which follows the asking turn's — `/stop`, its clock, a shutdown stop what it started — until it moves
   // to the background; then its job's (`detach`).
@@ -332,7 +319,11 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     const close = (outcome: HelperOutcome, result?: DelegatedEnd["result"]): HelperOutcome => {
       // One waited for has no record of its own: it is kept now, for the chat to draw what it said (`keepAnswer`).
       if (record) record.finish(outcome, { ...(result ? { result } : {}), model, stopped: controller.signal.aborted });
-      else keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
+      const kept = record?.id ?? keepWaited(ctx, request, { by: peer.config.id, sessionId, outcome, stopped: controller.signal.aborted, model });
+      // Its answer is said in the chat it was asked from: memory's archive keeps it there, with what it was asked.
+      if (kept && !outcome.paused && !controller.signal.aborted && outcome.report.status !== "failed") {
+        keepAgentWords(ctx.deps, request.ctx, peer.config.id, `Asked by ${request.from}: ${request.task.trim()}\n\n${outcome.report.summary}`, turnSource(kept, "ask"), Date.now(), request.from);
+      }
       // Kept for both agents' own chats once it has ended (`work-done.ts`).
       keepDone(ctx.deps.workDone, askDone({ helper: peer.config.id, asker: request.from, from: request.ctx, task: request.task, report: outcome.report, job: job?.id, paused: outcome.paused }));
       return outcome;
@@ -353,7 +344,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         userMessage: {
           role: "user",
           // In a room it is a member of, its answer is also said there (`peer-shown.ts`), and it is told so.
-          content: [earlierFor(ctx, request), briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
+          content: [earlierFor(ctx, request), request.again ? startedAgainNote(request.again) : null, briefing(request, shownIn(ctx, request, peer.config.id) !== null, spokenThere(ctx, request)), workNotesCopy(ctx.deps.notes, { agentId: request.ctx.agentId, gatewayId: request.ctx.gatewayId, chatId: request.ctx.chatId })]
             .filter((part): part is string => Boolean(part))
             .join("\n\n"),
           timestamp: Date.now(),
@@ -474,8 +465,8 @@ function earlierFor(ctx: TurnContext, request: PeerTurnRequest): string | null {
 }
 
 /** An answer that was waited for, kept as the asked agent's own record where the asking turn is (`keepAnswer`). */
-function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): void {
-  keepAnswer(ctx.deps.turns, {
+function keepWaited(ctx: TurnContext, request: PeerTurnRequest, end: { by: string; sessionId: string; outcome: HelperOutcome; stopped: boolean; model: string }): string | undefined {
+  return keepAnswer(ctx.deps.turns, {
     by: end.by,
     ...(request.ctx.turnId ? { parent: request.ctx.turnId } : {}),
     sessionId: end.sessionId,
@@ -595,6 +586,7 @@ function shownBriefing(request: PeerTurnRequest, spoken?: string): string {
     ...(spoken ? [`${ROOM_LANGUAGE} "${spoken}"`, NOT_A_REQUEST] : []),
     ASKED_TO_SAY,
     BLOCKED_FORM,
+    tellAskerSaid(request.from),
   ].join("\n");
 }
 
@@ -653,5 +645,6 @@ function briefing(request: PeerTurnRequest, shown = false, spoken?: string): str
     // against; the asked agent says where it went past it, or could not follow it, so the check has words to find.
     ASKED_TO_SAY,
     BLOCKED_FORM,
+    tellAskerSaid(request.from),
   ].join("\n");
 }

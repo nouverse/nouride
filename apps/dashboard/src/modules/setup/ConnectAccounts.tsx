@@ -10,6 +10,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, Check, Copy, ExternalLink, Loader2, LogIn } from "lucide-react";
 import { copyText } from "@/commons/lib/clipboard";
@@ -170,7 +171,7 @@ function OAuthPaste(props: { mount: string; provider: GatewayProvider; url: stri
   const gateway = gatewayApi(props.mount);
   const copy = props.provider.accountCopy;
   const [pasted, setPasted] = useState("");
-  const finish = useMutation({
+  const finish = useShownMutation({
     mutationFn: async () => {
       const parsed = parsePastedCode(pasted);
       if (!parsed) throw new Error("Paste the address the sign-in tab ended on.");
@@ -290,7 +291,7 @@ function TokenPaste(props: { mount: string; provider: GatewayProvider; onSuccess
   const gateway = gatewayApi(props.mount);
   const copy = props.provider.accountCopy;
   const [token, setToken] = useState("");
-  const add = useMutation({
+  const add = useShownMutation({
     mutationFn: async () => {
       const result = await gateway.pasteToken(props.provider.id, token.trim());
       if (result?.error) throw new Error(result.error);

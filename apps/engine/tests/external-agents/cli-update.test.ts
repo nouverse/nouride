@@ -49,6 +49,20 @@ describe("a new version's handshake, read for what Nouride uses", () => {
     expect(modeIn(modesOf({}, "folder"), here)).toBeUndefined();
   });
 
+  test("where the host refuses its own sandbox, Free in its folder is accept-edits, not auto, whose commands run in it", () => {
+    // Read in real runs on the box's unit: in `auto` a command failed at agy's own start and ran again outside the
+    // sandbox; in `accept-edits` and `default` its tool has no `BypassSandbox` and the command ran at once.
+    const AGY = BUILT_IN_CLIS.find((row) => row.id === "antigravity")!;
+    const here = ["default", "accept-edits", "auto", "plan"];
+    expect(AGY.ownSandboxModes).toEqual(["auto"]);
+    expect(modeIn(modesOf(AGY, "folder", true), here)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "risky", true), here)).toBe("accept-edits");
+    expect(modeIn(modesOf(AGY, "all", true), here)).toBe("default");
+    expect(modeIn(modesOf(AGY, "folder", false), here)).toBe("auto");
+    // A preset with no mode outside the sandbox keeps its own: the CLI then says what it makes of it.
+    expect(modesOf({ modes: { folder: "auto" }, ownSandboxModes: ["auto"] }, "folder", true)).toEqual(["auto"]);
+  });
+
   test("signed out its modes are no verdict, and a person's own CLI is held only to what its row says", () => {
     expect(handshakeProblem(CLAUDE, STEERS, null)).toBeNull();
     expect(handshakeProblem({}, {}, [])).toBeNull();

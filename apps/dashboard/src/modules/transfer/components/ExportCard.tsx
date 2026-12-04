@@ -12,6 +12,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Calculator, Download, FileArchive, Loader2, Trash2 } from "lucide-react";
 import type { TransferState } from "@nouride/wire";
@@ -51,7 +52,7 @@ export function ExportCard({ state }: { state: TransferState }) {
   const none = state.secrets === 0;
   const secrets = wanted && !none;
   const refresh = (next: TransferState) => queryClient.setQueryData(["transfer"], next);
-  const make = useMutation({
+  const make = useShownMutation({
     mutationFn: () => api.startExport({ password: secrets ? first : null, folders }),
     onSuccess: (next) => {
       setFirst("");

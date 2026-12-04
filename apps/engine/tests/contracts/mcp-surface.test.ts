@@ -55,8 +55,9 @@ describe("the MCP server's surface", () => {
 
   test("offers no parameter that reads the calling chat's own archive", () => {
     const read = (served()["memory"] as { tools: { name: string; parameters: { properties: Record<string, unknown> } }[] }).tools.find((tool) => tool.name === "memory_read")!;
-    // `document` opens a knowledge section (0.8.20): the knowledge base, not the calling chat's archive.
-    expect(Object.keys(read.parameters.properties).sort()).toEqual(["agent", "conversation", "document", "related"]);
+    // `document` opens a knowledge section: the knowledge base, not the calling chat's archive. `page` is a page of the
+    // conversation `conversation` names, read through the same rule as the whole of it.
+    expect(Object.keys(read.parameters.properties).sort()).toEqual(["agent", "conversation", "document", "page", "related"]);
   });
 
   test("names in persona_read's description exactly the files it can read", () => {

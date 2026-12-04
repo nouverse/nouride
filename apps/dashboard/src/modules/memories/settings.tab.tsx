@@ -11,6 +11,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -263,7 +264,7 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
     setSemanticDraft({});
   }, [settings.data]);
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setMemorySettings({ ...draft, ...(Object.keys(semanticDraft).length ? { semantic: semanticDraft } : {}) }),
     onSuccess: async (answer) => {
       saved(answer, "Memory settings", "In effect from the next turn.");
@@ -329,10 +330,9 @@ export function SettingsTab({ editable, admin, section }: { editable: boolean; a
           </div>
         </div>
       </Card>
+      </div>
 
       <HelperModel value={value} set={set} editable={editable} admin={admin} profiles={profiles} summaryModel={current.summaryModel} />
-
-      </div>
 
       {/* A daemon from before the weekly tidy answers without the setting: there is nothing to switch. */}
       {current.tidyTags !== undefined ? <TagsTidy value={value} set={set} editable={editable} /> : null}

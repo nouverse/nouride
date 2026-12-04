@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { AlertTriangle, Lock, LogIn, ShieldCheck, User } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -57,7 +58,7 @@ export default function LoginPage() {
   // The page a link opened before this form took its place (0.8.11): where a sign-in goes on to, either way in.
   const [next] = useState(() => (typeof window === "undefined" ? null : nextOf(window.location.search)));
 
-  const signIn = useMutation({
+  const signIn = useShownMutation({
     mutationFn: () => api.login(username, password),
     onSuccess: async () => {
       await queryClient.invalidateQueries();

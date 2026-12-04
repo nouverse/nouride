@@ -234,4 +234,39 @@ describe("Coding CLIs on the Models page", () => {
       unmount();
     }
   });
+
+  test("a CLI whose own sandbox this server refuses says so inside its card, in plain words, with the presets it fails on and the way out", async () => {
+    // On Ubuntu 24.04 an agent on Codex set to "Ask when risky" failed every command, and nothing on its page said why.
+    const said = "unshare: write failed /proc/self/uid_map: Operation not permitted";
+    serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, sandboxRefused: { presets: ["risky", "all"], said } } : cli)));
+    const { host, unmount } = await mount();
+    try {
+      const notes = [...host.querySelectorAll("[data-sandbox-refused]")];
+      expect(notes.map((note) => [note.closest("[data-cli-row]")?.getAttribute("data-cli-row"), note.getAttribute("data-sandbox-refused")])).toEqual([["codex", said]]);
+      expect(notes[0]!.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        'This server does not let Codex start its own sandbox. An agent on Codex set to "Ask when risky" or "Ask for everything" cannot run a command. Set it to "Free in its folder" on its Brain tab, or ask whoever runs the server to allow it.',
+      );
+      // The kernel's words are for `nouride doctor`, not the card's reader.
+      expect(plainText(host)).not.toContain("uid_map");
+    } finally {
+      unmount();
+    }
+  });
+
+  test("a sandbox one of its own modes runs says the agent runs without it, and which limit refuses it", async () => {
+    // Antigravity's `auto`: under the box's unit each command failed once at its own start, on "Free in its folder".
+    const said = "unshare: unshare failed: Operation not permitted";
+    const shown = async (by?: "service") => {
+      serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name: "Antigravity", sandboxRefused: { presets: ["folder" as const], said, needs: "namespace" as const, ...(by ? { by } : {}) } } : cli)));
+      const { host, unmount } = await mount();
+      try {
+        return host.querySelector("[data-sandbox-refused]")?.textContent?.replace(/\s+/g, " ").trim();
+      } finally {
+        unmount();
+      }
+    };
+    const without = `This server does not let Antigravity start its own sandbox. An agent on Antigravity set to "Free in its folder" runs its commands in a mode without that sandbox, and its preset still decides each one.`;
+    expect(await shown("service")).toBe(`${without} The limit is Nouride's own service (RestrictNamespaces=true), not the server: nothing needs changing.`);
+    expect(await shown()).toBe(`${without} For its sandbox, ask whoever runs the server to allow user namespaces (on Proxmox or LXD: nesting).`);
+  });
 });

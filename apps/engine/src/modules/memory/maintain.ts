@@ -6,8 +6,9 @@
  *   `archive/`, where no agent and no MCP client can read it — it exists to file again with a better
  *   model, not to be recalled.
  * - **Day hubs**, rewritten for the days that changed and their neighbours.
- * - **Deleting an episode** takes its archive copy, its vectors, and every fact it sourced with it: a
- *   fact must never outlive the conversation that justified who may read it.
+ * - **Deleting an episode** takes its archive copy, its rows of memory's archive (`memory-messages.store.ts`), its
+ *   vectors, and every fact it sourced with it: a fact must never outlive the conversation that justified who may
+ *   read it.
  */
 
 import { fileExists, gunzipText, gzipText, join, listDir, readFileBytes, statFile, writeFileAtomic } from "@nouride/runtime";
@@ -17,6 +18,7 @@ import { recordDeleted } from "./deleted.ts";
 import { renderDay } from "./graph.ts";
 import { filesWithVersions } from "./history.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { readProfile, withoutSources, writeProfile } from "./profile.ts";
@@ -113,7 +115,7 @@ export async function refreshDays(vault: Vault, index: MemoryIndexPort, days: It
  * they made and the pass's failed attempts at them (`state`), which Recent changes and Gave up showed on.
  */
 export async function deleteEpisodes(
-  input: { vault: Vault; index: MemoryIndexPort; vectors?: MemoryVectorPort; state: Pick<MemoryStatePort, "forget" | "recordChanges">; now: () => number },
+  input: { vault: Vault; index: MemoryIndexPort; messages: Pick<MemoryMessagesPort, "deleteEpisodes">; vectors?: MemoryVectorPort; state: Pick<MemoryStatePort, "forget" | "recordChanges">; now: () => number },
   requested: readonly string[],
 ): Promise<{ episodes: number; facts: number }> {
   const ids = requested.filter((id) => EPISODE_ID.test(id));
@@ -130,6 +132,8 @@ export async function deleteEpisodes(
   // Under each episode's lock: the nightly pass files a conversation's facts while it holds it, so they
   // are either written before this, and swept below, or not written at all.
   for (const id of ids) await removeEpisode(input, id);
+  // And its words, from the archive: a conversation a person deleted is not read back from anywhere.
+  input.messages.deleteEpisodes(ids);
 
   let facts = 0;
   const subjects = input.index.subjects();

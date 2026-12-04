@@ -40,6 +40,8 @@ import { beginTurn, close, tell, type TurnState } from "./turn-state.ts";
 import { turnBrain } from "./turn-brain.ts";
 import { compose, equip, turnRequest } from "./turn-request.ts";
 import { keepSaid } from "./work-done.ts";
+import { keepAgentWords } from "./archive-said.ts";
+import { turnSource } from "@/modules/memory/index.ts";
 
 const log = createLogger("pipeline.turn");
 
@@ -189,11 +191,15 @@ export class TurnRunner {
      * answer — the agent's own connection, quoting the trigger in a group. The bubble so far is closed above the words,
      * and the steps after them start one below: left open, it was edited above them, where nobody was looking (0.8.5).
      */
+    let lines = 0;
     turn.preamble =
       this.ctx.deps.config.llm.streaming.progressInChat && !isSystemEvent(envelope) && cronJobOfChat(envelope.chatId) === null
         ? new Preamble(async (words) => {
             await progress?.seal();
-            return this.ctx.voice.reply(envelope, words, agent.config.id);
+            const sent = await this.ctx.voice.reply(envelope, words, agent.config.id);
+            // A line said on the way is a message of its own in the chat, and the answer does not repeat it.
+            if (sent && turn.record) keepAgentWords(this.ctx.deps, envelope, agent.config.id, words, turnSource(turn.record.id, `line:${(lines += 1)}`));
+            return sent;
           }, {
             ...(this.ctx.deps.preambleGapMs === undefined ? {} : { gapMs: this.ctx.deps.preambleGapMs }),
             callsAnotherAgent: (text) =>
@@ -298,6 +304,9 @@ export class TurnRunner {
       // And the message it answered is handled, in the same commit rather than one of its own after.
       this.ctx.settleMessage?.(envelope);
     });
+    // The answer as the chat gets it, into memory's archive: not after `/stop`, which sends nothing, nor when it is word
+    // for word a line already said and kept on the way.
+    if (!stoppedByPerson && said.trim() && !preamble?.alreadySaid(said) && record) keepAgentWords(this.ctx.deps, envelope, agent.config.id, said, turnSource(record.id, "reply"));
 
     // Reset consecutive failure count on success.
     this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);

@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 699,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, parts, versions, installs, use read and known, the last refusal",
+    lines: 702,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, a sandbox refused, use, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 487,
-    why: "one turn of a CLI from its session to its answer: each prompt, what a new session is told first, steering, usage, lent calls, a limit refused or said, a refusal kept, the orchestrator's asks",
+    lines: 489,
+    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, a limit",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -55,8 +55,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
-    lines: 527,
-    why: "the background job table: a command's, a helper's and an ask's rows, every write to `jobs.status` in one class, its log sweep, which are services, who started a command, who is told what one left",
+    lines: 530,
+    why: "the background job table: a command's, a helper's and an ask's rows and the job each starts again, every write to `jobs.status` in one class, its log sweep, which are services, who started a command",
   },
   "apps/engine/src/boot/missions.ts": {
     lines: 414,
@@ -99,8 +99,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit and a written id, files as a set, buttons, presence, reconnect, a login's timeout with why",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 403,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply with its buttons",
+    lines: 405,
+    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
   },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,
@@ -115,7 +115,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 501,
+    lines: 503,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
@@ -127,8 +127,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_239,
-    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, earlier talk, a lent tool's words, `nouride` to any, a refusal kept",
+    lines: 1_253,
+    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes (its sandbox refused too), efforts, earlier talk, lent tools, a refusal kept",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,

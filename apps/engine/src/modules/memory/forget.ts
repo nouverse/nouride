@@ -27,10 +27,13 @@ import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
 import { deleteEpisodes, refreshDays } from "./maintain.ts";
 import type { MemoryIndexPort } from "./memory-index.store.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
+import { identityOf } from "./people.ts";
+import type { Person } from "@nouride/shared";
 import type { MemoryStatePort } from "./memory-state.store.ts";
 import type { MemoryVectorPort } from "./memory-vectors.store.ts";
 import { denyProposal, listProposals } from "./proposals.ts";
-import { ftsExact } from "./terms.ts";
+import { ftsDoc, ftsExact } from "./terms.ts";
 import type { Vault } from "./vault.ts";
 import { changeEpisode, removeProfile } from "./write.ts";
 import { memoryTextIsEnglish } from "./english.ts";
@@ -54,6 +57,9 @@ export interface ForgetReport {
 export interface ForgetDeps {
   vault: Vault;
   index: MemoryIndexPort;
+  /** The archive: their words go with their conversations, and their names are taken out of everyone else's. */
+  messages: Pick<MemoryMessagesPort, "deleteEpisodes" | "deleteIds" | "matching" | "get" | "ofEpisode" | "outsideEpisodes" | "rewrite">;
+  config: { people: readonly Person[] };
   /** What memory records beside its files: the changes feed and the pass's failed attempts. */
   state: Pick<MemoryStatePort, "forget" | "recordChanges">;
   vectors?: MemoryVectorPort;
@@ -148,6 +154,22 @@ async function scrubArchive(vault: Vault, id: string, names: Names): Promise<boo
   return true;
 }
 
+/**
+ * The archive's talk in no episode: what they said there goes, as their conversations did, and their names where
+ * someone else said them become `[forgotten]`. A forget cuts every chat first, so this is the talk still being answered
+ * and the talk no agent was part of.
+ */
+function forgetInTheArchive(deps: Pick<ForgetDeps, "messages" | "config">, key: string, names: Names, match: ReturnType<typeof ftsExact>): void {
+  const outside = deps.messages.outsideEpisodes();
+  deps.messages.deleteIds(outside.filter((row) => !row.agent && identityOf(deps.config.people, { gatewayId: row.gateway, senderId: row.sender }) === key).map((row) => row.id));
+  for (const id of match ? deps.messages.matching(match) : []) {
+    const row = deps.messages.get(id);
+    if (!row || row.episode || !namesThem(row.text, names)) continue;
+    const text = anonymize(row.text, names);
+    deps.messages.rewrite(id, text, ftsDoc({ body: text }));
+  }
+}
+
 export async function forgetPerson(deps: ForgetDeps, person: { key: string; name: string; aliases?: string[] }, mode: ForgetMode): Promise<ForgetReport> {
   const names = namesOf(person.key, person.name, person.aliases);
   const report: ForgetReport = { episodesDeleted: 0, factsRemoved: 0, summariesRewritten: 0, summariesAnonymized: 0, flagged: [], unreadable: [], proposals: 0 };
@@ -174,6 +196,11 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   // Their names as written, whole: each candidate is still confirmed against its text below.
   const match = ftsExact(names.whole.join(" "));
   for (const item of match ? deps.index.matching(match) : []) if (!item.startsWith("fact:")) named.add(item);
+  // And by the archive's words: a compacted episode's transcript is in no index but the archive's.
+  for (const id of match ? deps.messages.matching(match) : []) {
+    const episode = deps.messages.get(id)?.episode;
+    if (episode) named.add(episode);
+  }
   const toDelete: string[] = [];
   // Days whose hub lists a summary changed here: a hub copies each episode's summary, and drawn before, it
   // went on naming them in a folder built to be opened as a graph.
@@ -181,7 +208,8 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   for (const id of named) {
     const episode = await readEpisode(deps.vault, id);
     if (!episode) continue;
-    const tied = episode.mentions.includes(person.key) || namesThem(episode.summary ?? "", names) || namesThem(episode.transcript, names);
+    const rows = deps.messages.ofEpisode(id);
+    const tied = episode.mentions.includes(person.key) || namesThem(episode.summary ?? "", names) || namesThem(episode.transcript, names) || rows.some((row) => namesThem(row.text, names));
     if (!tied) continue;
     const inSummary = mentionsAny(episode.summary ?? "", names);
     const outcome = inSummary ? await scrubSummary(deps, mode, episode, names) : null;
@@ -205,6 +233,8 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
       // Made from the summary as it named them; the next catch-up makes it again from the summary as it is.
       deps.vectors?.remove([id]);
     }
+    // Its words in the archive, as its transcript's: anonymized, never rewritten.
+    for (const row of rows) if (mentionsAny(row.text, names)) deps.messages.rewrite(row.id, anonymize(row.text, names), ftsDoc({ body: anonymize(row.text, names) }));
     if (!archived) report.unreadable.push(id);
     if (outcome?.rewritten) report.summariesRewritten += 1;
     else if (outcome) report.summariesAnonymized += 1;
@@ -214,6 +244,7 @@ export async function forgetPerson(deps: ForgetDeps, person: { key: string; name
   report.episodesDeleted += extra.episodes;
   report.factsRemoved += extra.facts;
   await refreshDays(deps.vault, deps.index, days);
+  forgetInTheArchive(deps, person.key, names, match);
 
   for (const proposal of await listProposals(deps.vault)) {
     if (proposal.subject === person.key || theirs.includes(proposal.episode)) {

@@ -16,6 +16,7 @@ import { cn } from "@/commons/lib/utils";
 import { FOLD } from "@/commons/components/ui/fold-table";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Lock, NotebookText, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -292,7 +293,7 @@ function PersonForm({
   };
 
   const announce = useSaved();
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () =>
       api.savePerson({
         key,

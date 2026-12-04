@@ -5,6 +5,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Check, RefreshCw, Sparkles } from "lucide-react";
 import { offeredProfiles } from "@/commons/lib/bundled-gateway";
@@ -42,7 +43,7 @@ export default function AgentModelPage({ agentId }: { agentId: string }) {
   const profile = profiles.find((entry) => entry.name === currentProvider);
 
   const saved = useSaved();
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.saveAgentModel(agentId, { provider: currentProvider, model: currentModel }),
     onSuccess: async (answer) => {
       saved(answer, `${agentId} answers with ${currentModel}`, `On ${currentProvider}, from its next turn.`);

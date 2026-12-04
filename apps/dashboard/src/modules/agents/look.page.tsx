@@ -4,7 +4,8 @@
  * Saved to `[look]` in its pack.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/commons/lib/api";
 import { LOOK_PARTS, lookApi } from "@/commons/lib/api.look";
@@ -64,7 +65,7 @@ export default function AgentLookPage({ agentId }: { agentId: string }) {
     [drawn, picked],
   );
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => lookApi.setAgentLook(agentId, Object.fromEntries(PARTS.map(({ part }) => [part, picked[part] ?? ""]))),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["status"] }),
   });

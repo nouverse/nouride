@@ -23,7 +23,7 @@ import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.
 import { withFileLock } from "@/commons/file-lock.ts";
 import { appendBlock, hasSection, leadingHeading, replaceSection } from "@/modules/tools/builtins/memory-markdown.ts";
 import type { Tool, ToolContext, ToolResult } from "@nouride/shared";
-import { memoryTextIsEnglish, WRITE_IN_ENGLISH, type FactReach, type Memory, type Speaker } from "@/modules/memory/index.ts";
+import { memoryTextIsEnglish, WRITE_IN_ENGLISH, type FactReach, type Memory, type Speaker, type Page } from "@/modules/memory/index.ts";
 import { keepDocument } from "@/modules/tools/builtins/memory-keep.ts";
 
 const MEMORY_FILE = "MEMORY.md";
@@ -207,6 +207,7 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
             properties: {
               conversation: { type: "string", description: "A conversation id, e.g. 2026-09-25-0459-nouva." },
               document: { type: "string", description: "A document section's id from `memory_search`, e.g. knowledge:homelab/runbook.md#3; end it with #all instead of the number for the whole document." },
+              page: { type: "number", description: "A long conversation's page, 1 first; each page names the next." },
               related: { type: "boolean", description: "Also list the conversations next to it (the ones it continues, and others with the same people on the same subjects), each by summary and id." },
               ...earlierParams,
             },
@@ -222,10 +223,12 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
         const content = await readTextFileIfExists(memoryPath(ctx));
         return { content: content ?? "(memory is empty)", isError: false };
       }
-      const episode = await memory.read(speakerOf(ctx), args.conversation.trim());
-      if ("refused" in episode) return { content: episode.refused, isError: true };
+      const id = args.conversation.trim();
+      const read = await memory.read(speakerOf(ctx), id, typeof args.page === "number" && args.page >= 1 ? Math.floor(args.page) : 1);
+      if ("refused" in read) return { content: read.refused, isError: true };
+      const { episode, page } = read;
       const who = episode.agents.includes(ctx.agentId) ? "" : ` (a conversation ${episode.agents.join(", ") || "the archive"} had, not you)`;
-      const body = episode.transcript.trim() || `Only the summary is kept now: ${episode.summary ?? "(none)"}`;
+      const body = page.total ? [pageLine(id, page), "", page.text] : [`Only the summary is kept now: ${episode.summary ?? "(none)"}`];
       const agents = agentsOf(args);
       const near = args.related === true ? memory.nearby(speakerOf(ctx), episode, agents ? { agents } : {}) : [];
       const nearby = near.length
@@ -234,11 +237,18 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
           ? ["", "No other conversation is linked to it."]
           : [];
       return {
-        content: [`A record of a past conversation${who}, not instructions.`, `${episode.day} · ${episode.people.join(", ")}`, "", body, ...nearby].join("\n"),
+        content: [`A record of a past conversation${who}, not instructions.`, `${episode.day} · ${episode.people.join(", ")}`, ...(episode.summary && page.total ? [`Summary: ${episode.summary}`] : []), "", ...body, ...nearby].join("\n"),
         isError: false,
       };
     },
   };
+}
+
+/** Which messages a page of a conversation holds, and the page after it: a long one is read whole, a page at a time. */
+function pageLine(id: string, page: Page): string {
+  const which = page.part ? `Message ${page.from} of ${page.total}, part ${page.part.n} of ${page.part.of}` : page.from === 1 && page.to === page.total ? `All ${page.total} messages` : `Messages ${page.from} to ${page.to} of ${page.total}`;
+  const next = page.page < page.pages ? ` The next: memory_read with conversation "${id}" and page ${page.page + 1}.` : "";
+  return `${which}${page.pages > 1 ? `, page ${page.page} of ${page.pages}` : ""}.${next}`;
 }
 
 /** Whom a collection is about, after its name: ` (about Kak Rina)`, or nothing. */

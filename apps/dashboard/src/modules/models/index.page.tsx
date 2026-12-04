@@ -7,6 +7,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, ExternalLink, Plus, Trash2 } from "lucide-react";
@@ -296,9 +297,9 @@ function ProviderForm({
   const { kind, setKind, name, setName, baseUrl, setBaseUrl } = draft;
   const [apiKey, setApiKey] = useState("");
 
-  const probe = useMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey }) });
+  const probe = useShownMutation({ mutationFn: () => api.probe({ kind, baseUrl, apiKey }) });
   const saved = useSaved();
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () =>
       api.saveProviderProfile({
         name,

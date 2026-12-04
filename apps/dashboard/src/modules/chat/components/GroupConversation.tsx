@@ -6,7 +6,7 @@
  * A group can be pinned to Chats, in this browser, to keep it with the conversations.
  */
 
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Pin, PinOff } from "lucide-react";
@@ -28,8 +28,10 @@ import { groupStream, readTags } from "@/commons/lib/group-stream";
 import { HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
+import { EntryMarks } from "@/commons/components/chat/StreamMarks";
+import { streamMarks } from "@/commons/lib/stream-marks";
 
-export function GroupConversation({ platform, chatId, data }: { platform: string; chatId: string; data: ChatListData }) {
+export function GroupConversation({ platform, chatId, data, lastSeen }: { platform: string; chatId: string; data: ChatListData; lastSeen?: number | undefined }) {
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
   if (!group) {
     return (
@@ -49,10 +51,10 @@ export function GroupConversation({ platform, chatId, data }: { platform: string
       </div>
     );
   }
-  return <GroupView group={group} data={data} />;
+  return <GroupView group={group} data={data} lastSeen={lastSeen} />;
 }
 
-function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }) {
+function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: ChatListData; lastSeen: number | undefined }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [pinned, togglePin] = usePinnedGroups();
@@ -84,6 +86,7 @@ function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }
   const said = transcripts.flatMap((query) => query.data?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
+  const { days, unread } = streamMarks(stream.map((entry) => ({ at: entry.at, fromAgent: entry.kind === "turn", saidAt: entry.kind === "turn" ? (entry.turn.endedAt ?? entry.at) : entry.at })), lastSeen);
   const loading = transcripts.some((query) => query.isPending);
 
   useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
@@ -132,15 +135,19 @@ function GroupView({ group, data }: { group: ChatListGroup; data: ChatListData }
           ) : (
             <>
             {/* People on the left under their names: in a group on a chat app, none of it is the reader's own. */}
-            {stream.map((entry) =>
-              entry.kind === "message" ? (
-                <PersonMessage key={entry.key} name={entry.message.senderName} text={entry.message.text} />
-              ) : entry.live ? (
-                <LiveTurnView key={entry.key} turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
-              ) : (
-                <TurnView key={entry.key} turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
-              ),
-            )}
+            {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
+            {stream.map((entry, index) => (
+              <Fragment key={entry.key}>
+                <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
+                {entry.kind === "message" ? (
+                  <PersonMessage name={entry.message.senderName} text={entry.message.text} />
+                ) : entry.live ? (
+                  <LiveTurnView turn={entry.turn as LiveTurn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                ) : (
+                  <TurnView turn={entry.turn} sessionId={entry.turn.sessionId ?? ""} showPrompt={entry.showPrompt} asker={entry.turn.senderName ?? ""} />
+                )}
+              </Fragment>
+            ))}
             {stream.every((entry) => entry.kind === "message") ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
             </>
           )}

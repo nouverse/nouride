@@ -79,6 +79,7 @@ import turnPublic from "./migrations/096_turn_public.sql" with { type: "text" };
 import openDoorPerson from "./migrations/097_open_door_person.sql" with { type: "text" };
 import retryAt from "./migrations/098_retry_at.sql" with { type: "text" };
 import turnQuestion from "./migrations/099_turn_question.sql" with { type: "text" };
+import memoryMessages from "./migrations/100_memory_messages.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -130,6 +131,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 97, name: "097_open_door_person.sql", sql: openDoorPerson },
   { version: 98, name: "098_retry_at.sql", sql: retryAt },
   { version: 99, name: "099_turn_question.sql", sql: turnQuestion },
+  { version: 100, name: "100_memory_messages.sql", sql: memoryMessages },
 ];
 
 /**

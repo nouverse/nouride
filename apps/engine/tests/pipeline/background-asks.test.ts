@@ -8,206 +8,25 @@
  * wakes the asking agent — never the asked one — saying what it answers; a failure, the time limit, a stop and a restart
  * wake it too, saying which; a wake waits for the turn the asking agent is in; the one limit counts asks with helpers;
  * a helper's ask, and the asked agent's own turn, never move one behind them; an approval the asked agent needs after
- * the asking turn ended still reaches the chat and works. And several agents asked in one call: they work at the same
- * time and answer in one result; one failing or refused is said beside the others; past the wait the unfinished move and
- * the finished are in the result; the one limit holds for each; a turn that may hold no work in the background waits.
+ * the asking turn ended still reaches the chat and works; a restart in the middle starts it again once. Several
+ * agents asked in one call are `several-asks.test.ts`, on the same daemon (`ask-bench.ts`).
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
+import { utimesSync } from "node:fs";
 import { readTextFileIfExists } from "@nouride/runtime";
-import type { ApprovalRequest, GlobalConfig, Tool, ToolContext } from "@nouride/shared";
-import { AuditLog } from "@/commons/audit.store.ts";
-import { JobStore } from "@/modules/jobs/jobs.store.ts";
+import type { ApprovalRequest, ToolContext } from "@nouride/shared";
 import { ASKED_TO_SAY, BLOCKED_FORM } from "@/modules/pipeline/peer-turn.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
-import { createBuiltinTools } from "@/modules/tools/registry.ts";
-import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
+import { CHECK_BEFORE_AGAIN } from "@/modules/jobs/again-text.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
-import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
+import { conversationOf } from "../helpers.ts";
 import { eventually, sleep } from "../wait.ts";
-import { pipelineBench, type Bench } from "../pipeline-bench.ts";
+import { cleanUp, DEPLOY, PACK, WAIT_MS, askNox, bubbles, daemon, gate, lastUser, never, nouvas, offered, replies, say, textOf, toolResults, wakeOf } from "./ask-bench.ts";
 
-// ── a model that answers by who is asking ─────────────────────────────────────────────────────────────────────────
-
-interface Said {
-  text?: string;
-  toolCalls?: { id: string; name: string; args: unknown }[];
-}
-
-/** A helper — by its goal — or an agent, by the id its prompt names. */
-type Who = { kind: "helper"; goal: string } | { kind: "agent"; id: string };
-
-interface Body {
-  messages: { role: string; content: unknown }[];
-  tools?: { function: { name: string; parameters: unknown } }[];
-  stream?: boolean;
-}
-
-interface Asked {
-  who: Who;
-  body: Body;
-}
-
-const textOf = (content: unknown): string =>
-  typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => (part as { text?: string }).text ?? "").join("") : "";
-
-function whoAsks(body: Body): Who {
-  const system = textOf(body.messages[0]?.content);
-  if (system.includes("You are a helper doing one piece of work")) {
-    const brief = textOf(body.messages.find((message) => message.role === "user")?.content);
-    return { kind: "helper", goal: /GOAL\n([^\n]+)/.exec(brief)?.[1] ?? "" };
-  }
-  return { kind: "agent", id: /\(agent id: ([^)]+)\)/.exec(system)?.[1] ?? "?" };
-}
-
-const lastUser = (body: Body): string => textOf(conversationOf(body.messages).filter((message) => message.role === "user").at(-1)?.content);
-const toolResults = (body: Body): string[] => body.messages.filter((message) => message.role === "tool").map((message) => textOf(message.content));
-const offered = (body: Body, tool: string) =>
-  Object.keys((body.tools?.find((entry) => entry.function.name === tool)?.function.parameters as { properties?: object } | undefined)?.properties ?? {});
-
-/** A provider answering each request through `answer`, as the OpenAI wire does: streamed, or whole for a wrap-up. */
-function provider(answer: (who: Who, body: Body) => Said | Promise<Said>) {
-  const asked: Asked[] = [];
-  const fetchImpl = (async (_url: string, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? "{}")) as Body;
-    const who = whoAsks(body);
-    asked.push({ who, body });
-    const said = await Promise.race([
-      Promise.resolve(answer(who, body)),
-      new Promise<never>((_, reject) => {
-        const fail = () => reject(new DOMException("The operation was aborted.", "AbortError"));
-        if (init?.signal?.aborted) fail();
-        init?.signal?.addEventListener("abort", fail, { once: true });
-      }),
-    ]);
-    const usage = { prompt_tokens: 10, completion_tokens: 5 };
-    if (!body.stream) return Response.json({ model: "test-model", choices: [{ message: { content: said.text ?? "" }, finish_reason: "stop" }], usage });
-    const events: string[] = [];
-    if (said.text) events.push(`data: ${JSON.stringify({ choices: [{ delta: { content: said.text } }] })}\n\n`);
-    for (const [index, call] of (said.toolCalls ?? []).entries()) {
-      events.push(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index, id: call.id, function: { name: call.name, arguments: JSON.stringify(call.args) } }] } }] })}\n\n`);
-    }
-    events.push(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: said.toolCalls?.length ? "tool_calls" : "stop" }], usage })}\n\n`, "data: [DONE]\n\n");
-    return new Response(new ReadableStream({ start: (controller) => { for (const event of events) controller.enqueue(new TextEncoder().encode(event)); controller.close(); } }), { headers: { "content-type": "text/event-stream" } });
-  }) as unknown as typeof fetch;
-  return { fetchImpl, asked };
-}
-
-/** A gate a test opens: a model call waits on it, so the test decides when that call answers. */
-function gate() {
-  let open: () => void = () => {};
-  const opened = new Promise<void>((resolve) => (open = resolve));
-  return { opened, open };
-}
-
-const never = () => new Promise<Said>(() => {});
-
-// ── the daemon, as boot wires it ──────────────────────────────────────────────────────────────────────────────────
-
-const benches: Bench[] = [];
-const stores: JobStore[] = [];
-afterEach(async () => {
-  for (const jobs of stores.splice(0)) await jobs.killAll();
-  // A test that failed can leave a turn waiting on a model that never answers: stopped, so the next test starts clean.
-  for (const bench of benches) for (const turn of bench.pipeline.runningTurns()) turn.controller.abort();
-  for (const bench of benches) await bench.pipeline.drain();
-  for (const bench of benches.splice(0)) bench.dispose();
-});
-
-/** A tool that notes what it was asked to check — any agent's — and who had asked the agent calling it, if one had. */
-function probe(ran: string[], askers: (string | undefined)[] = []): Tool {
-  return {
-    requiresApproval: false,
-    definition: { name: "probe", description: "checks one thing", parameters: { type: "object", properties: { what: { type: "string" } } } },
-    async execute(args, ctx) {
-      ran.push(String(args.what ?? ""));
-      askers.push(ctx.askedBy);
-      // "bg": answers as `exec` does a job it started in the background — the turn wraps up (`exec-started.ts`).
-      if (args.what === "bg") return { content: "Started in the background as job_bg.", isError: false, metadata: { control: { finishTurn: "wrap_up", note: "background_started" } } };
-      return { content: `checked ${String(args.what ?? "")}`, isError: false };
-    },
-  };
-}
-
-const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["delegate", "ask_agent", "probe"]\napproval_required = []\n';
-
-/** How long an ask waits here before it moves: long enough for a step or two, short enough for a test. */
-const WAIT_MS = 300;
-
-async function daemon(options: {
-  answer: (who: Who, body: Body) => Said | Promise<Said>;
-  approvals?: ApprovalGate;
-  /** Each agent's `config.toml`, where it is not `PACK`. */
-  packs?: Record<string, string>;
-  /** The agents on the daemon, where they are not nouva, nox and nera. */
-  agents?: string[];
-  waitMs?: number;
-  configure?: (config: GlobalConfig) => void;
-  /** A process over the same install, after a restart. */
-  after?: Bench;
-}) {
-  const { fetchImpl, asked } = provider(options.answer);
-  const gateway = new FakeGateway();
-  let jobs!: JobStore;
-  // What the daemon says in its own voice — the line it posts before a wake-up's turn — recorded rather than sent.
-  const notices: string[] = [];
-  const notifier = { toChat: async (_target: unknown, text: string) => (notices.push(text), true), alert: async () => true };
-  const deps = ({ db, dataDir, config }: { db: Bench["db"]; dataDir: string; config: GlobalConfig }) => {
-    jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => config.security.jobMaxMs });
-    return { jobs, notifier: notifier as never, ...(options.approvals ? { approvals: options.approvals } : {}) };
-  };
-  const bench = options.after
-    ? await options.after.reboot({ fetch: () => fetchImpl, gateway, deps })
-    : await pipelineBench({
-        fetch: () => fetchImpl,
-        gateway,
-        agents: (options.agents ?? ["nouva", "nox", "nera"]).map((id) => ({ id, configToml: options.packs?.[id] ?? PACK })),
-        config: { daemon: { orchestrator: "nouva" }, agents: { mentions_enabled: true } },
-        configure: (config) => {
-          // A steering reply is its own model call, and the script here answers by who asks, not by turn.
-          config.queue.steerReply = false;
-          options.configure?.(config);
-        },
-        deps,
-      });
-  benches.push(bench);
-  stores.push(jobs);
-  const ran: string[] = [];
-  const askers: (string | undefined)[] = [];
-  const tools = createBuiltinTools({
-    security: bench.config.security,
-    runSubagent: bench.pipeline.subagentRunner(),
-    startHelper: bench.pipeline.backgroundHelpers(),
-    // As `boot/tools.ts` wires it, with a wait a test can sit through.
-    askAgent: { run: bench.pipeline.peerTurnRunner(), start: bench.pipeline.askRunner(), waitMs: options.waitMs ?? WAIT_MS, ...peersFrom(bench.registry, () => true) },
-    // Audited, as boot does: the wrapper once cost a helper's turn the `ask_agent` that waits (`wrapBoth`).
-    audit: new AuditLog(bench.db),
-  });
-  tools.set("probe", probe(ran, askers));
-  bench.pipeline.setTools(tools);
-  bench.pipeline.attach();
-  // As boot joins them (`boot/jobs.ts`): a job's end wakes the pipeline.
-  jobs.setOnComplete((completion) => bench.pipeline.wakeForJob(completion));
-  return { bench, gateway, asked, jobs, ran, askers, notices };
-}
-
-type Daemon = Awaited<ReturnType<typeof daemon>>;
-
-const say = (gateway: FakeGateway, text: string, id: string, over: Partial<ReturnType<typeof envelope>> = {}) =>
-  gateway.receive(envelope({ id, text, timestamp: Date.now(), ...over }));
-/** What the agents said in the chat — not the asked agent's progress bubble, which is labelled `[nox]`. */
-const replies = (gateway: FakeGateway) => gateway.sent.map((message) => message.text).filter((text) => !text.startsWith("["));
-const bubbles = (gateway: FakeGateway) => gateway.sent.map((message) => message.text).filter((text) => text.startsWith("[nox]"));
-
-const DEPLOY = "Deploy v2 to staging, then check it answers on /health. The person wants it out before the demo.";
-const askNox = (args: Record<string, unknown> = {}): Said => ({ toolCalls: [{ id: "a1", name: "ask_agent", args: { agent: "nox", task: DEPLOY, ...args } }] });
-
-/** The asking agent's requests: its own turns, the wake-ups and wrap-ups among them. */
-const nouvas = (d: Daemon) => d.asked.filter((request) => request.who.kind === "agent" && request.who.id === "nouva");
-const wakeOf = (d: Daemon) => nouvas(d).find((request) => lastUser(request.body).includes("[System event"));
+afterEach(cleanUp);
 
 // ── the tests ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -576,44 +395,119 @@ describe("how an ask in the background ends", () => {
     await eventually(() => d.jobs.get(nox!.id)?.status === "killed", 4_000, "nox stopped");
   });
 
-  test("a restart closes it as interrupted, and wakes the asking agent with what it had done and how to ask again", async () => {
-    const first = await daemon({
-      answer: async (who, body) => {
-        if (who.kind === "agent" && who.id === "nox") {
-          if (toolResults(body).length === 0) return { toolCalls: [{ id: "x1", name: "probe", args: { what: "staging" } }] };
-          return await never();
-        }
-        if (!body.stream) return { text: "Nox lagi jalan." };
-        return askNox();
-      },
-    });
-    say(first.gateway, "deploy", "m1");
-    await eventually(() => first.jobs.backgroundTurns("nouva").length === 1 && first.ran.length === 1, 4_000, "nox in the background");
-    const [job] = first.jobs.backgroundTurns("nouva");
-
-    // The daemon goes: the store closes and stops what runs in it, and writes nothing.
-    await first.jobs.killAll();
-    expect(first.jobs.get(job!.id)?.status).toBe("running");
-
+  test("a restart in the middle starts it again once, as nox with the same task, handed its log and told to check what is done first", async () => {
+    const { first, job } = await cutOffInTheBackground();
     const next = await daemon({
       after: first.bench,
-      answer: async (_who, body) => ({ text: lastUser(body).includes("was interrupted by a restart") ? "Nox keputus restart; mau gw tanya lagi?" : "?" }),
+      answer: async (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") return { text: "Already on staging; /health answers. Nothing deployed twice." };
+        return { text: lastUser(body).includes("[System event") ? "Nox: udah di staging, /health jalan." : "?" };
+      },
     });
-    const orphaned = next.jobs.interruptOrphaned();
-    reportInterruptedJobs({ jobs: next.jobs, orphanedJobs: orphaned, pipeline: next.bench.pipeline });
+    reportInterruptedJobs({ jobs: next.jobs, orphanedJobs: next.jobs.interruptOrphaned(), pipeline: next.bench.pipeline });
 
-    await eventually(() => replies(next.gateway).includes("Nox keputus restart; mau gw tanya lagi?"), 4_000, "the asking agent woken");
-    const wake = lastUser(wakeOf(next)!.body);
+    await eventually(() => replies(next.gateway).includes("Nox: udah di staging, /health jalan."), 4_000, "the answer of the second try wakes the asking agent");
+    const again = next.asked.find((request) => request.who.kind === "agent" && request.who.id === "nox")!;
+    const told = lastUser(again.body);
+    expect(told).toContain(DEPLOY);
+    expect(told).toContain(`[A restart of Nouride cut this work off`);
+    expect(told).toContain(`(${job.id}). It is started again now, once: cut off again, it is not started a third time.]`);
+    expect(told).toContain(CHECK_BEFORE_AGAIN);
+    expect(told).toContain("What was done before the restart, its log to where it stopped:");
+    expect(told).toContain('→ probe {"what":"staging"}');
+    // Said before the brief, so the brief is read knowing it.
+    expect(told.indexOf(CHECK_BEFORE_AGAIN)).toBeLessThan(told.lastIndexOf(DEPLOY));
+
+    // A new row of the asking agent's, with the same ask and the job it starts again; the first stays interrupted.
+    const rows = next.jobs.listSnapshots({ limit: 10 });
+    const second = rows.find((row) => row.id !== job.id)!;
+    expect(second).toMatchObject({ kind: "ask", agentId: "nouva", ask: { agent: "nox", task: DEPLOY }, again: job.id, status: "succeeded" });
+    expect(next.jobs.get(job.id)?.status).toBe("interrupted");
+    // Nobody was told it was cut off: it went on, and its answer is what the chat hears.
+    expect(next.notices).toEqual([]);
+    expect(lastUser(wakeOf(next)!.body)).toContain("Already on staging; /health answers.");
+  });
+
+  test("cut off a second time, it is not started a third time: the asking agent is woken with what it had done and how to ask again", async () => {
+    const { first, job } = await cutOffInTheBackground();
+    const second = await daemon({
+      after: first.bench,
+      answer: async (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") {
+          if (toolResults(body).length === 0) return { toolCalls: [{ id: "x2", name: "probe", args: { what: "staging again" } }] };
+          return await never();
+        }
+        return { text: "?" };
+      },
+    });
+    reportInterruptedJobs({ jobs: second.jobs, orphanedJobs: second.jobs.interruptOrphaned(), pipeline: second.bench.pipeline });
+    await eventually(() => second.ran.includes("staging again"), 4_000, "the second try at work");
+    const [again] = second.jobs.backgroundTurns("nouva");
+    expect(again!.again).toBe(job.id);
+    await second.jobs.killAll();
+
+    const third = await daemon({
+      after: first.bench,
+      answer: async (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") return { text: "a third try" };
+        return { text: lastUser(body).includes("was interrupted by a restart") ? "Nox keputus restart lagi; mau gw tanya lagi?" : "?" };
+      },
+    });
+    reportInterruptedJobs({ jobs: third.jobs, orphanedJobs: third.jobs.interruptOrphaned(), pipeline: third.bench.pipeline });
+
+    await eventually(() => replies(third.gateway).includes("Nox keputus restart lagi; mau gw tanya lagi?"), 4_000, "the asking agent woken");
+    const wake = lastUser(wakeOf(third)!.body);
     expect(wake).toContain("@nouva");
     expect(wake).toContain("nox was interrupted by a restart before it finished what you asked at");
     expect(wake).toContain("Its log, to where it stopped:");
-    // A step it took while it was still waited on: its job's log begins with those.
-    expect(wake).toContain('→ probe {"what":"staging"}');
+    expect(wake).toContain('→ probe {"what":"staging again"}');
     expect(wake).toContain("ask nox again with `ask_agent`");
-    expect(next.jobs.get(job!.id)?.status).toBe("interrupted");
-    expect(next.notices).toEqual([`⚠️ nox's work in the background on ${job!.id} was interrupted by a restart and is not resumed.`]);
+    expect(third.asked.some((request) => request.who.kind === "agent" && request.who.id === "nox")).toBe(false);
+    expect(third.jobs.get(again!.id)?.status).toBe("interrupted");
+    expect(third.notices).toEqual([`⚠️ nox's work in the background on ${again!.id} was interrupted by a restart and is not resumed.`]);
+  });
+
+  test("cut off longer ago than a quarter of an hour, it is not started again: the asking agent is told, as before", async () => {
+    const { first, job } = await cutOffInTheBackground();
+    // Asked half an hour ago, and its log's last line, where its work stopped, twenty minutes ago.
+    first.bench.db.prepare("UPDATE jobs SET started_at = ? WHERE id = ?").run(Date.now() - 30 * 60_000, job.id);
+    const past = new Date(Date.now() - 20 * 60_000);
+    utimesSync(job.logPath, past, past);
+    const next = await daemon({
+      after: first.bench,
+      answer: async (who, body) => {
+        if (who.kind === "agent" && who.id === "nox") return { text: "should not run" };
+        return { text: lastUser(body).includes("was interrupted by a restart") ? "Nox keputus restart; mau gw tanya lagi?" : "?" };
+      },
+    });
+    reportInterruptedJobs({ jobs: next.jobs, orphanedJobs: next.jobs.interruptOrphaned(), pipeline: next.bench.pipeline });
+
+    await eventually(() => replies(next.gateway).includes("Nox keputus restart; mau gw tanya lagi?"), 4_000, "the asking agent woken");
+    expect(next.asked.some((request) => request.who.kind === "agent" && request.who.id === "nox")).toBe(false);
+    expect(next.jobs.listSnapshots({ limit: 10 }).map((row) => row.id)).toEqual([job.id]);
+    expect(next.notices).toEqual([`⚠️ nox's work in the background on ${job.id} was interrupted by a restart and is not resumed.`]);
   });
 });
+
+/** Nox at work on an ask in the background, one step taken, when the daemon goes: the store stops it and writes nothing. */
+async function cutOffInTheBackground() {
+  const first = await daemon({
+    answer: async (who, body) => {
+      if (who.kind === "agent" && who.id === "nox") {
+        if (toolResults(body).length === 0) return { toolCalls: [{ id: "x1", name: "probe", args: { what: "staging" } }] };
+        return await never();
+      }
+      if (!body.stream) return { text: "Nox lagi jalan." };
+      return askNox();
+    },
+  });
+  say(first.gateway, "deploy", "m1");
+  await eventually(() => first.jobs.backgroundTurns("nouva").length === 1 && first.ran.length === 1, 4_000, "nox in the background");
+  const [job] = first.jobs.backgroundTurns("nouva");
+  await first.jobs.killAll();
+  expect(first.jobs.get(job!.id)?.status).toBe("running");
+  return { first, job: job! };
+}
 
 describe("the one limit", () => {
   test("counts asks with helpers: `background: true` over it is refused naming it, and an ask that runs long stays in the foreground, saying why", async () => {
@@ -874,243 +768,5 @@ describe("once in the background", () => {
     expect(d.jobs.get(detached.job)?.status).toBe("running");
     expect(d.jobs.kill(detached.job, "cli")).toBe(true);
     await eventually(() => d.jobs.get(detached.job)?.status === "killed", 4_000, "stopped by its job");
-  });
-});
-
-describe("several agents asked in one call", () => {
-  const FOUR = ["nouva", "nox", "nera", "nero"];
-  const HEALTH = "Check staging answers on /health.";
-  const LOGS = "Rotate the staging logs.";
-  const INCIDENTS = "Count the open incidents.";
-  const THREE = [{ agent: "nox", task: HEALTH }, { agent: "nera", task: LOGS }, { agent: "nero", task: INCIDENTS }];
-  const askSeveral = (asks: { agent: string; task: string }[], args: Record<string, unknown> = {}): Said => ({ toolCalls: [{ id: "s1", name: "ask_agent", args: { asks, ...args } }] });
-  /** The asking agent says what its tool result was, so a test reads it off the chat. */
-  const seen = (body: Body): Said | null => (conversationOf(body.messages).at(-1)?.role === "tool" ? { text: `seen: ${toolResults(body).at(-1)}` } : null);
-  const peer = (who: Who): string | null => (who.kind === "agent" && who.id !== "nouva" ? who.id : null);
-
-  test("three asked at once work at the same time, and their answers come back in one result, each under its agent", async () => {
-    const working = new Set<string>();
-    const began: number[] = [];
-    const ended: number[] = [];
-    const d = await daemon({
-      agents: FOUR,
-      // Longer than the test: nothing moves to the background here.
-      waitMs: 60_000,
-      answer: async (who, body) => {
-        const id = peer(who);
-        if (id) {
-          working.add(id);
-          began.push(performance.now());
-          // Each answers only once all three are at work: asked one after another, the first would wait for ever.
-          await eventually(() => working.size === 3, 4_000, `${id} waiting for the other two to be asked`);
-          ended.push(performance.now());
-          return { text: `${id} is done.` };
-        }
-        return seen(body) ?? askSeveral(THREE);
-      },
-    });
-
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("seen: ")), 8_000, "the three answers");
-    // At the same time: the last to begin began before the first to end.
-    expect(Math.max(...began)).toBeLessThan(Math.min(...ended));
-    // One call and one result, each answer under its agent and the ask it answers, in the order asked.
-    const result = replies(d.gateway).at(-1)!.slice("seen: ".length);
-    expect(toolResults(nouvas(d).at(-1)!.body)).toHaveLength(1);
-    const blocks = result.split("\n\n── ");
-    expect(blocks).toHaveLength(3);
-    expect(blocks[0]).toStartWith(`── nox: ${HEALTH}\n[nox · success]\nnox is done.`);
-    expect(blocks[1]).toStartWith(`nera: ${LOGS}\n[nera · success]\nnera is done.`);
-    expect(blocks[2]).toStartWith(`nero: ${INCIDENTS}\n[nero · success]\nnero is done.`);
-    // Waited for and answered: nothing became a job, and the turn went on to its reply.
-    expect(d.jobs.list({})).toEqual([]);
-  });
-
-  test("one that fails, one that is asleep, the asking agent itself and a name nobody has are each said in place, beside the answer that came", async () => {
-    const d = await daemon({
-      agents: FOUR,
-      waitMs: 60_000,
-      answer: async (who, body) => {
-        const id = peer(who);
-        if (id === "nera") throw new Error("upstream unavailable");
-        if (id) return { text: `${id} is done.` };
-        return (
-          seen(body) ??
-          askSeveral([
-            { agent: "nox", task: HEALTH },
-            { agent: "nera", task: LOGS },
-            { agent: "nero", task: INCIDENTS },
-            { agent: "nouva", task: "Summarise it." },
-          ])
-        );
-      },
-    });
-    d.bench.registry.pause("nero");
-
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("seen: ")), 8_000, "the result");
-    const result = replies(d.gateway).at(-1)!;
-    // The answer that came is whole, and the three that did not are each said for what they are.
-    expect(result).toContain(`── nox: ${HEALTH}\n[nox · success]\nnox is done.`);
-    expect(result).toContain(`── nera: ${LOGS}\n[nera · failed]\n(no report)\n\nThe model is not responding right now.`);
-    expect(result).toContain(`── nero: ${INCIDENTS}\n[nero · failed]\n(no report)\n\nnero is asleep and takes no work until a person wakes it`);
-    expect(result).toContain("── nouva: Summarise it.\nNot asked: That is you. Do the work yourself, or ask a different agent.");
-    // The asleep one and the asking agent itself were never run.
-    expect(d.asked.some((request) => peer(request.who) === "nero")).toBe(false);
-
-    // And a name nobody has is answered with the ones there are, beside the rest.
-    const ghost = createBuiltinTools({ security: d.bench.config.security, askAgent: { run: d.bench.pipeline.peerTurnRunner(), ...peersFrom(d.bench.registry, () => true) } }).get("ask_agent")!;
-    const ctx = { agentId: "nouva", sessionId: "ses_x", chatId: "chat-9", gateway: "telegram", gatewayId: "telegram:main", senderId: "u", chatType: "dm", signal: new AbortController().signal } as unknown as ToolContext;
-    const answer = await ghost.execute({ asks: [{ agent: "ghost", task: "Anything." }, { agent: "nox", task: HEALTH }] }, ctx);
-    expect(answer.isError).toBe(false);
-    expect(answer.content).toContain('── ghost: Anything.\nNot asked: There is no agent called "ghost". Available:');
-    expect(answer.content).toContain(`── nox: ${HEALTH}\n[nox · success]`);
-    expect(answer.metadata).toMatchObject({ asks: 2, agents: ["ghost", "nox"], failed: 1, statuses: ["refused", "success"] });
-  });
-
-  test("the same agent asked twice in one call takes one after the other, and answers both", async () => {
-    const d = await daemon({
-      waitMs: 60_000,
-      answer: async (who, body) => (peer(who) ? { text: `Done: ${lastUser(body).includes(LOGS) ? "logs" : "health"}.` } : (seen(body) ?? askSeveral([{ agent: "nox", task: HEALTH }, { agent: "nox", task: LOGS }]))),
-    });
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("seen: ")), 8_000, "the result");
-    const result = replies(d.gateway).at(-1)!;
-    expect(result).toContain(`── nox: ${HEALTH}\n[nox · success]\nDone: health.`);
-    expect(result).toContain(`── nox: ${LOGS}\n[nox · success]\nDone: logs.`);
-    expect(result).not.toContain("already working in this chat");
-  });
-
-  test("past the wait, the ones still working move to the background and the ones that answered are in the result", async () => {
-    const finish = { nera: gate(), nero: gate() };
-    const d = await daemon({
-      agents: FOUR,
-      answer: async (who, body) => {
-        const id = peer(who);
-        if (id === "nox") return { text: "Staging answers 200." };
-        if (id === "nera" || id === "nero") {
-          await finish[id].opened;
-          return { text: `${id} is done.` };
-        }
-        const asked = lastUser(body);
-        if (!body.stream) return { text: `wrapped up: ${toolResults(body).at(-1)}` };
-        if (asked.includes("[System event")) return { text: `passed on: ${/The answer from (\w+) has arrived/.exec(asked)?.[1] ?? "?"}` };
-        return askSeveral(THREE);
-      },
-    });
-
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("wrapped up: ")), 6_000, "the asking turn's reply");
-    // Two jobs of the asking agent's, one for each agent still at work.
-    const jobs = d.jobs.backgroundTurns("nouva");
-    expect(jobs.map((job) => [job.kind, job.ask?.agent, job.status])).toEqual([["ask", "nera", "running"], ["ask", "nero", "running"]]);
-    const [nera, nero] = jobs;
-    const result = replies(d.gateway).at(-1)!;
-    // The one that answered is in the result, whole; the two still at work say where they went.
-    expect(result).toContain(`── nox: ${HEALTH}\n[nox · success]\nStaging answers 200.`);
-    expect(result).toContain(`── nera: ${LOGS}\nNo answer after 300ms: still working on it, now in the background, as ${nera!.id}.`);
-    expect(result).toContain(`── nero: ${INCIDENTS}\nNo answer after 300ms: still working on it, now in the background, as ${nero!.id}.`);
-    expect(result).toContain(`Still working, now in the background: nera as ${nera!.id}; nero as ${nero!.id}.`);
-    expect(result).toContain("Each answer comes to you as a message of its own when that agent finishes: you have not seen it, so do not say what it will be.");
-    expect(result).toContain("Tell the person what the agents that answered said, and that the others are still on it and you will pass each answer on when it comes.");
-    // The turn ended on it, as a single ask's does.
-    expect(lastUser(nouvas(d).find((request) => !request.body.stream)!.body)).toContain("An agent you asked is still working, now in the background");
-
-    // Each answer wakes the asking agent as it comes, one by one.
-    finish.nero.open();
-    await eventually(() => replies(d.gateway).includes("passed on: nero"), 6_000, "nero's answer");
-    expect(d.jobs.get(nera!.id)?.status).toBe("running");
-    finish.nera.open();
-    await eventually(() => replies(d.gateway).includes("passed on: nera"), 6_000, "nera's answer");
-  });
-
-  test("the one limit holds for each: with room for one, the first still working moves and the next is waited for, saying why", async () => {
-    const finish = { nera: gate(), nero: gate() };
-    const d = await daemon({
-      agents: FOUR,
-      packs: { nouva: `${PACK}\n[delegate]\nmax_background = 1\n` },
-      answer: async (who, body) => {
-        const id = peer(who);
-        if (id === "nox") return { text: "Staging answers 200." };
-        if (id === "nera" || id === "nero") {
-          await finish[id].opened;
-          return { text: `${id} is done.` };
-        }
-        if (!body.stream) return { text: `wrapped up: ${toolResults(body).at(-1)}` };
-        return askSeveral(THREE);
-      },
-    });
-
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => d.jobs.backgroundTurns("nouva").length === 1, 6_000, "the first to move");
-    const [nera] = d.jobs.backgroundTurns("nouva");
-    expect(nera).toMatchObject({ kind: "ask", ask: { agent: "nera" } });
-    // The call is still waiting on nero, which had no room to move: no reply yet.
-    expect(replies(d.gateway)).toEqual([]);
-    finish.nero.open();
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("wrapped up: ")), 6_000, "the asking turn's reply");
-    const result = replies(d.gateway).at(-1)!;
-    expect(result).toContain(`── nera: ${LOGS}\nNo answer after 300ms: still working on it, now in the background, as ${nera!.id}.`);
-    expect(result).toContain(
-      `── nero: ${INCIDENTS}\n[nero · success]\nnero is done.`,
-    );
-    expect(result).toContain("(This took longer than 300ms and stayed in the foreground: you already have 1 job working in the background (helpers and asks), the most this agent may have (`[delegate] max_background = 1`).)");
-    expect(d.jobs.backgroundTurns("nouva").map((job) => job.ask?.agent)).toEqual(["nera"]);
-    finish.nera.open();
-  });
-
-  test("`background: true` starts each at once, one after another, and the one over the limit is not started, said with what is running", async () => {
-    const d = await daemon({
-      agents: FOUR,
-      waitMs: 60_000,
-      answer: async (who, body) => {
-        if (peer(who)) return await never();
-        if (!body.stream) return { text: `wrapped up: ${toolResults(body).at(-1)}` };
-        return askSeveral(THREE, { background: true });
-      },
-    });
-
-    say(d.gateway, "check staging", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("wrapped up: ")), 6_000, "the asking turn's reply");
-    // Nothing set, so the bench's machine gives two: nox and nera started, nero did not.
-    const jobs = d.jobs.backgroundTurns("nouva");
-    expect(jobs.map((job) => job.ask?.agent)).toEqual(["nox", "nera"]);
-    const result = replies(d.gateway).at(-1)!;
-    expect(result).toContain(`── nox: ${HEALTH}\nWorking on it in the background, as ${jobs[0]!.id}.`);
-    expect(result).toContain(`── nera: ${LOGS}\nWorking on it in the background, as ${jobs[1]!.id}.`);
-    expect(result).toContain(
-      `── nero: ${INCIDENTS}\nNot started: you already have 2 jobs working in the background (helpers and asks), the most this agent may have (2, what this machine has room for: \`[delegate] max_background\` is not set): `,
-    );
-    expect(result).toContain("leave `background` off to wait for nero's answer.");
-    expect(result).toContain("Tell the person who is on what, and that you will pass each answer on when it comes.");
-    expect(d.asked.some((request) => peer(request.who) === "nero")).toBe(false);
-  });
-
-  test("a turn that may hold no work in the background waits for every answer to the end: a helper's asks move nothing", async () => {
-    const d = await daemon({
-      answer: async (who, body) => {
-        if (who.kind === "helper") {
-          if (toolResults(body).length === 0) return askSeveral([{ agent: "nox", task: "Which version runs on staging?" }, { agent: "nera", task: "Which version runs on production?" }]);
-          return { text: `They say: ${toolResults(body)[0]!.replaceAll("\n", " | ")}` };
-        }
-        const id = peer(who);
-        if (id) {
-          // A fixed sleep, pacing the fake: well past the wait an ask gives, which a helper's asks must sit through.
-          await sleep(WAIT_MS * 3);
-          return { text: `${id} runs v1.9.` };
-        }
-        if (!body.stream) return { text: "The helper is on it." };
-        if (lastUser(body).includes("[System event")) return { text: `Report: ${/They say: [^\n]+/.exec(lastUser(body))?.[0] ?? "?"}` };
-        return { toolCalls: [{ id: "d1", name: "delegate", args: { tasks: [{ goal: "Find the versions", context: "Nox runs staging, Nera production.", deliverable: "Both versions." }], background: true } }] };
-      },
-    });
-    say(d.gateway, "which versions run?", "m1");
-    await eventually(() => replies(d.gateway).some((text) => text.startsWith("Report: ")), 8_000, "the helper's report");
-    const report = replies(d.gateway).at(-1)!;
-    expect(report).toContain("[nox · success] | nox runs v1.9.");
-    expect(report).toContain("[nera · success] | nera runs v1.9.");
-    expect(report).not.toContain("in the background");
-    // One job: the helper's. Neither ask became one.
-    expect(d.jobs.list({}).map((job) => job.kind)).toEqual(["helper"]);
   });
 });

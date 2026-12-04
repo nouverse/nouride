@@ -5,7 +5,8 @@
  */
 
 import { useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -42,7 +43,7 @@ export default function WelcomePage() {
   const admin = gate.principal?.user?.role === "admin";
   const [name, setName] = useState(gate.principal?.user?.displayName ?? "");
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: async () => {
       const trimmed = username.trim().toLowerCase();
       if (!trimmed) throw new Error("Username is required.");

@@ -34,7 +34,7 @@ type ReadTool = (typeof READ_TOOLS)[number];
  */
 const PARAMETERS: Record<ReadTool, readonly string[]> = {
   memory_search: ["query", "since", "until", "people", "limit", "agents", "kind"],
-  memory_read: ["conversation", "related", "document"],
+  memory_read: ["conversation", "page", "related", "document"],
   memory_analyze: ["intent", "field", "value", "period", "since", "until", "limit", "agents"],
 };
 const MEMORY_READ =
@@ -252,7 +252,7 @@ export function createSurface(deps: SurfaceDeps) {
       // A conversation outside the token's agents is not the token's to read, whoever took part in it.
       if (name === "memory_read" && typeof given.conversation === "string") {
         const episode = await deps.memory.read({ agentId: agent.config.id, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: "dm" }, given.conversation);
-        if ("refused" in episode || !episode.agents.some((id) => agents.includes(id))) return { text: `No conversation "${given.conversation}" this token may read.`, isError: true };
+        if ("refused" in episode || !episode.episode.agents.some((id) => agents.includes(id))) return { text: `No conversation "${given.conversation}" this token may read.`, isError: true };
       }
       const asked = Array.isArray(given.agents) ? given.agents.filter((id): id is string => typeof id === "string" && agents.includes(id)) : [];
       const result = await tool.execute({ ...given, agents: asked.length ? asked : agents }, ctx);

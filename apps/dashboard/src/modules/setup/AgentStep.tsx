@@ -4,7 +4,8 @@
  * (`CliWay.tsx`), answered through that CLI on the account that was signed in.
  */
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Loader2, Sparkles } from "lucide-react";
 import { HeadlineField } from "@/commons/components/ui/HeadlineField";
@@ -80,7 +81,7 @@ export function AgentStep({ cli, onBack }: { cli: ChosenCli | null; onBack: () =
     setHeadline((current) => current || (first.headline ?? ""));
     setSystemPrompt((current) => current || (first.soul ?? ""));
   }, [presets.data]);
-  const create = useMutation({
+  const create = useShownMutation({
     mutationFn: () =>
       api.createAgent({
         id,

@@ -34,7 +34,7 @@ function AnswerLine({ answer }: { answer: AskAnswer }) {
   const face = useAgentFace(answer.agentId);
   const name = face?.name ?? answer.agentId;
   const words = answer.text.trim();
-  const heading = answerHeading(answer.status);
+  const heading = answerHeading(answer.status, answer.update === true);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div

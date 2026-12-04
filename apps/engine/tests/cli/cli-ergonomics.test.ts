@@ -541,6 +541,15 @@ describe("`nouride events -f` (1.1)", () => {
     expect(pagesAsked[1]).not.toContain("newest=1");
   });
 
+  test("--since a time asks for the page from that moment, for the daemon to read on its own clock; a number is a row", async () => {
+    pagesAsked = [];
+    await cli("up", "events", "--since", "2h");
+    await cli("up", "events", "--since", "2026-12-03");
+    await cli("up", "events", "--since", "2026-12-03T14:00");
+    await cli("up", "events", "--since", "12");
+    expect(pagesAsked.map((url) => Object.fromEntries(new URL(url, "http://x").searchParams))).toEqual([{ from: "2h" }, { from: "2026-12-03" }, { from: "2026-12-03T14:00" }, { since: "12" }]);
+  });
+
   test("follows from now, not from the first row there is, and asks for the control frames", async () => {
     streamAsked = [];
     refuseStream = false;
@@ -549,6 +558,15 @@ describe("`nouride events -f` (1.1)", () => {
     expect(streamAsked[0]).toContain("tail=1");
     expect(streamAsked[0]).toContain("frames=1");
     expect(streamAsked[0]).not.toContain("since=");
+  });
+
+  test("follows from a moment: the stream asked from it, not from now", async () => {
+    streamAsked = [];
+    refuseStream = false;
+    const run = await follow("--since", "1d");
+    expect(run.code).toBeNull();
+    expect(new URL(streamAsked[0]!, "http://x").searchParams.get("from")).toBe("1d");
+    expect(streamAsked[0]).not.toContain("tail=1");
   });
 
   test("a stream the daemon refuses ends the follow, with why — not a retry every three seconds for ever", async () => {

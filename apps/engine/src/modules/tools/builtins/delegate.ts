@@ -44,6 +44,7 @@ import { backgroundLimitWords, type InForce } from "@/commons/machine.ts";
 import { renderHandoff, type SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { goalLine, parseBriefs, type HelperBrief } from "./delegate-brief.ts";
 import { duration } from "@/modules/jobs/wake-text.ts";
+import type { StartedAgain } from "@/modules/jobs/again-text.ts";
 import { tierArg, tierParameter } from "./tier-arg.ts";
 import { FOREGROUND_WAIT_MS, stayed, within, withWaiting, type MovableRun, type Moved } from "./wait-then-move.ts";
 
@@ -65,6 +66,8 @@ export interface SubagentRequest {
   tier?: ModelTier;
   /** Only the tools that read (`tools/read-only.ts`) — a mission's reviewer, which checks and never redoes (0.8.0). */
   readOnly?: true;
+  /** A background helper a restart cut off, started again at boot: what it is told of the first try. */
+  again?: StartedAgain;
 }
 
 /**

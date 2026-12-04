@@ -150,6 +150,10 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
   // The index columns are rebuilt from the vault, which carries the same keys (`modules/memory/rename.ts`).
   { table: "memory_episodes", column: "chat", kind: "gatewayPrefixed" },
   { table: "memory_facts", column: "subject", kind: "person" },
+  { table: "memory_messages", column: "chat", kind: "gatewayPrefixed" },
+  { table: "memory_messages", column: "gateway", kind: "gateway" },
+  // A person's id on that gateway, or the agent's own where `agent` says an agent said it.
+  { table: "memory_messages", column: "sender", kind: "sender" },
   { table: "memory_facts", column: "readers", kind: "person", list: true },
   { table: "memory_facts", column: "readers_chat", kind: "gatewayPrefixed" },
   { table: "memory_groups", column: "chat", kind: "gatewayPrefixed" },

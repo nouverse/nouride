@@ -21,7 +21,7 @@ import { createLogger, type ChatType, type MemorySection, type MemorySemanticSec
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
 import { analyze, type AnalyzeRequest } from "./analyze.ts";
 import { passBacklog, type PassBacklog } from "./backlog.ts";
-import { localTime } from "@/commons/clock.ts";
+import { localTime, startOfLocalDay } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
 import { syncIndex, type SyncReport } from "./index-sync.ts";
@@ -38,14 +38,19 @@ import { archiveSize } from "./maintain.ts";
 import { identityOf, personOf } from "./people.ts";
 import { noteOwnFact, type FactReach, type OwnFactChange } from "./own-fact.ts";
 export type { FactReach } from "./own-fact.ts";
-import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall, withoutPublic } from "./public.ts";
+import { nobody, PUBLIC_KEEPS_NOTHING, publicAudience, publicRecall } from "./public.ts";
 import { recallFor, type Recall } from "./recall.ts";
 import { cutActive, cutChat, runPass, type ActivitySource, type PassReport, type RunDeps } from "./run.ts";
-import { asWaiting, LIVE_ID, LIVE_NAMED, liveEpisodes, liveHits } from "./live.ts";
+import { asWaiting, LIVE_ID, LIVE_NAMED, liveConversation, liveEpisodes, liveListed } from "./live.ts";
+import { searchArchive, withArchive } from "./archive-search.ts";
+import { conversationMessages, pageOf, type Page } from "./reading.ts";
 import { saveConversation, type SaveRequest } from "./saved.ts";
 import { LIMIT_DEFAULT as SEARCH_LIMIT, LIMIT_MAX as SEARCH_MOST, searchMemory, type SearchHit } from "./search.ts";
 import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type CatchUpReport, type Embedder, type Semantic } from "./semantic.ts";
 import { vaultAt } from "./vault.ts";
+import { createArchive } from "./archive.ts";
+import { fillArchive, type FillReport, type KeptTalk } from "./fill.ts";
+import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { idsOf } from "@/modules/people/match.ts";
 import type { Collection } from "./knowledge/collections.ts";
 import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps, type NoteRequest, type NoteResult } from "./knowledge/surface.ts";
@@ -54,6 +59,7 @@ export type { Recall, RecalledFact } from "./recall.ts";
 
 // What runs without a `Memory` — the CLI, the config check, the tools, the MCP surface, the control routes.
 export { SHARED, vaultAt } from "./vault.ts";
+export { messageSource, sentSource, turnSource } from "./archive.ts";
 export { checkVaultFormat, readVaultFormat, VaultFormatError } from "./format.ts";
 export { backupKnowledge, backupVault, newestKnowledgeBackupAt, vaultBackupDir } from "./backup.ts";
 export { KnowledgeStore } from "./knowledge/knowledge.store.ts";
@@ -81,6 +87,7 @@ export { collectionIdOf } from "./knowledge/files.ts";
 
 const log = createLogger("memory");
 export type { SearchHit } from "./search.ts";
+export type { Page } from "./reading.ts";
 
 /** Who is speaking, in which chat, to which agent — what every question here starts from. */
 export interface Speaker {
@@ -109,6 +116,8 @@ export interface MemoryDeps {
   /** The live config: read on every call, never copied. */
   config: { memory: MemorySection; people: Person[]; daemon: { timezone: string } };
   index: MemoryIndexPort;
+  /** The verbatim archive: every message of every chat, whole (`memory-messages.store.ts`). */
+  messages: MemoryMessagesPort;
   analytics: MemoryAnalyticsPort;
   state: MemoryStatePort;
   /** The turn and room logs, as memory reads them (boot adapts the stores). */
@@ -131,8 +140,8 @@ export function createMemory(deps: MemoryDeps) {
   const vault = vaultAt(config.memory.dir);
   const now = deps.now ?? Date.now;
   const timeZone = () => config.daemon.timezone;
-  // What is cut into episodes and filed: every chat's log but an open agent's own exchanges (`public.ts`).
-  const runDeps = (): RunDeps => ({ vault, index, analytics, state, source: withoutPublic(deps.source, (agentId) => deps.publicAgent?.(agentId) === true), config, timeZone: timeZone(), now });
+  // What is cut into episodes and filed: the archive, which keeps nothing of an open agent's (`archive.ts`).
+  const runDeps = (): RunDeps => ({ vault, index, messages: deps.messages, analytics, state, source: deps.source, config, timeZone: timeZone(), now });
 
   /** The catch-up in flight, if one is: the pass and a person pressing Embed now both start one. */
   let catchingUp: Promise<CatchUpReport | null> | null = null;
@@ -183,11 +192,12 @@ export function createMemory(deps: MemoryDeps) {
   }
 
   const isPublic = (speaker: Pick<Speaker, "agentId">) => deps.publicAgent?.(speaker.agentId) === true;
+  const liveDeps = () => ({ messages: deps.messages, index, people: config.people, timeZone: timeZone() });
   /** Other chats' talk since their last cut that this speaker may see (`live.ts`): none for an agent open to everyone. */
   const live = (speaker: Speaker): Episode[] => {
     if (isPublic(speaker)) return [];
     try {
-      return liveEpisodes({ source: runDeps().source, index, vault, people: config.people, timeZone: timeZone() }, situate(speaker).audience, now(), memoryChatKey(speaker.gatewayId, speaker.chatId));
+      return liveEpisodes(liveDeps(), situate(speaker).audience, now(), memoryChatKey(speaker.gatewayId, speaker.chatId));
     } catch (err) {
       // A turn answers with what memory holds: what other chats said is a part of recall, never the whole of it.
       log.warn("other chats' talk could not be read", { error: String(err) });
@@ -211,7 +221,8 @@ export function createMemory(deps: MemoryDeps) {
     };
   }
 
-  const management = createManagement({ vault, index, analytics, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), config, now, cutAll: () => cutActive(runDeps(), now()) });
+  const archive = createArchive({ store: deps.messages, timeZone, ...(deps.publicAgent ? { publicAgent: deps.publicAgent } : {}) });
+  const management = createManagement({ vault, index, messages: deps.messages, analytics, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), config, now, cutAll: () => cutActive(runDeps(), now()) });
 
   /**
    * One maintenance job at a time — the pass, a reindex, a forget, a tag tidy: each rewrites
@@ -221,6 +232,8 @@ export function createMemory(deps: MemoryDeps) {
    * `episodes.ts`, `proposals.ts`), not by waiting for a pass that may take minutes.
    */
   let job: { what: string; done: Promise<unknown> } | null = null;
+  /** The day `cutDays` last cut up to the start of: one cut a day. */
+  let dayCut: string | null = null;
   async function exclusive<T>(what: string, work: () => Promise<T>): Promise<T> {
     while (job) await job.done.catch(() => undefined);
     const done = work();
@@ -264,6 +277,9 @@ export function createMemory(deps: MemoryDeps) {
   return {
     // ─── in a chat ───
 
+    /** What is said, kept as it is said — `archive.ts`. */
+    archive,
+
     recall(speaker: Speaker): Recall {
       // What every chat is given whoever asks (the shared knowledge) is a household's too: an open agent gets the names
       // of the collections it may search, and nothing else.
@@ -292,11 +308,12 @@ export function createMemory(deps: MemoryDeps) {
       );
       // An open agent's search is of the collections alone, whatever else the index would have matched.
       if (kind === "knowledge" || isPublic(speaker)) return hits.filter((hit) => hit.kind === "section");
-      // Ahead of the index's: what other chats said since their last cut, which the index does not hold yet.
-      const elsewhere = liveHits(live(speaker), asked, timeZone());
-      // Asked with no words it is a list, and a list is not cut at ten: every one, up to the most a search gives.
-      if (!asked.query.trim()) return [...elsewhere, ...hits].slice(0, Math.min(SEARCH_MOST, Math.max(1, Math.floor(asked.limit ?? SEARCH_MOST))));
-      return [...elsewhere, ...hits].slice(0, Math.max(hits.length, asked.limit ?? SEARCH_LIMIT));
+      // Asked with no words it is a list, and a list is not cut at ten: every one, up to the most a search gives. Ahead of
+      // the index's: what other chats said since their last cut, which the index does not hold yet.
+      if (!asked.query.trim()) return [...liveListed(live(speaker), asked, timeZone()), ...hits].slice(0, Math.min(SEARCH_MOST, Math.max(1, Math.floor(asked.limit ?? SEARCH_MOST))));
+      // Every word said, in the archive, with the lines it is in (`archive-search.ts`).
+      const archived = searchArchive({ ...liveDeps(), now: now() }, { audience: situate(speaker).audience, ...asked });
+      return withArchive(hits, archived, asked.limit ?? SEARCH_LIMIT);
     },
 
     /** A knowledge section, or (`#all`) its whole document, if this agent may search its collection here. */
@@ -316,11 +333,18 @@ export function createMemory(deps: MemoryDeps) {
       return analyze(analytics, filter, request, range.until ? `from ${since} to ${range.until}` : `since ${since}`);
     },
 
-    /** One episode, if this chat may see it — its transcript while kept, else its summary. */
-    async read(speaker: Speaker, id: string): Promise<Episode | { refused: string }> {
-      const episode = id.startsWith(LIVE_ID) ? live(speaker).find((one) => one.id === id) : await readEpisode(vault, id);
+    /**
+     * One conversation, if this chat may see it, and a page of what was said in it (`reading.ts`): the archive's words,
+     * whole. A `live-` id the cut has filed since opens the episode it was filed into.
+     */
+    async read(speaker: Speaker, id: string, page = 1): Promise<{ episode: Episode; page: Page } | { refused: string }> {
+      const live = id.startsWith(LIVE_ID) ? liveConversation(liveDeps(), id) : null;
+      const episodeId = live && "filed" in live ? live.filed : id;
+      const episode = live && "episode" in live ? live.episode : await readEpisode(vault, episodeId);
       if (!episode || !canSeeEpisode(episode, situate(speaker).audience)) return { refused: `no conversation "${id}" that this chat may see` };
-      return episode;
+      const rows = live && "rows" in live ? live.rows : deps.messages.ofEpisode(episode.id);
+      const read = pageOf(conversationMessages(rows, episode.transcript, config.people, timeZone()), page);
+      return read ? { episode, page: read } : { refused: `"${id}" has no page ${page}: page 1 is its first` };
     },
 
     /**
@@ -346,6 +370,11 @@ export function createMemory(deps: MemoryDeps) {
     async noteAboutSpeaker(speaker: Speaker, change: OwnFactChange): Promise<{ status: "written" | "unchanged"; reach: FactReach } | { refused: string }> {
       if (isPublic(speaker)) return { refused: PUBLIC_KEEPS_NOTHING };
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);
+    },
+
+    /** A conversation a person deleted: its talk in no episode leaves the archive (`conversation-end.ts`). How many messages. */
+    forgetTalk(gatewayId: string, chatId: string): number {
+      return deps.messages.deleteOutsideEpisodes(memoryChatKey(gatewayId, chatId));
     },
 
     /** Cut this chat into episodes now — `/new` and `/reset`. */
@@ -374,7 +403,7 @@ export function createMemory(deps: MemoryDeps) {
 
     /** A conversation another tool saves, condensed, as a raw episode filed tonight — `saved.ts`. */
     async saveConversation(request: SaveRequest): Promise<{ saved: string[]; replaced: number } | { refused: string }> {
-      return await saveConversation({ vault, index, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now }, request);
+      return await saveConversation({ vault, index, messages: deps.messages, state, ...(deps.vectors ? { vectors: deps.vectors } : {}), people: config.people, timeZone: timeZone(), now }, request);
     },
 
     // ─── the nightly pass ───
@@ -412,6 +441,21 @@ export function createMemory(deps: MemoryDeps) {
     async cutAll(): Promise<number> {
       return (await cutActive(runDeps(), now())).episodes.length;
     },
+
+    /**
+     * The local day's end, as a cut: every chat's talk of the days before today becomes its episodes, with no model,
+     * whether or not the nightly pass runs. Once a day, at the first look after midnight, and at the first after a start.
+     * How many episodes it made.
+     */
+    async cutDays(): Promise<number> {
+      const today = localTime(now(), timeZone()).day;
+      if (dayCut === today) return 0;
+      dayCut = today;
+      return (await cutActive(runDeps(), startOfLocalDay(now(), timeZone()) - 1)).episodes.length;
+    },
+
+    /** The archive filled from what the logs and the vault kept, at the first start that has one — `fill.ts`. */
+    fillArchive: (kept: KeptTalk): Promise<FillReport> => fillArchive({ archive, messages: deps.messages, index, vault, people: config.people, timeZone: timeZone() }, kept),
 
     async sync(): Promise<SyncReport> {
       return await syncIndex(vault, index);

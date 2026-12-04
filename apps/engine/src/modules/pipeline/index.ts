@@ -78,6 +78,8 @@ import { chatQueue } from "./chat-queue.ts";
 import { commandMenu, slashCommands } from "./slash-commands.ts";
 import type { RoomMentionChoice } from "./room-mention.store.ts";
 import { WakeUps } from "./wake-ups.ts";
+import { startAgain } from "./start-again.ts";
+import type { JobCompletion } from "@/modules/jobs/jobs.store.ts";
 import { TurnControl } from "./turn-control.ts";
 import { ChatDirectory } from "./chat-directory.ts";
 import { ToolPorts } from "./tool-ports.ts";
@@ -183,7 +185,10 @@ export class Pipeline {
       admission: this.admission,
       chatTypes: this.chatTypes,
       turnContext: this.turnContext,
+      ...(deps.answersWaitMs === undefined ? {} : { togetherWaitMs: deps.answersWaitMs }),
     });
+    this.turnContext.takeAnswers = (at) => this.wakes.takeAnswers(at);
+    this.turnContext.askUpdate = (update) => this.wakes.wakeForAskUpdate(update);
     this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
     this.turnContext.requeue = (envelope) => void this.queue.push(envelope);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
@@ -430,6 +435,8 @@ export class Pipeline {
 
   // The daemon's own messages into a chat's queue — `wake-ups.ts`.
   wakeForJob(...args: Parameters<WakeUps["wakeForJob"]>) { return this.wakes.wakeForJob(...args); }
+  /** An ask or a helper a restart cut off, started again once at boot — or false, and its agent is told (`start-again.ts`). */
+  startAgain(completion: JobCompletion): boolean { return startAgain(this.turnContext, completion); }
   wakeForQuietJob(...args: Parameters<WakeUps["wakeForQuietJob"]>) { return this.wakes.wakeForQuietJob(...args); }
   queueTurn(...args: Parameters<WakeUps["queueTurn"]>) { return this.wakes.queueTurn(...args); }
   wakeForOwnWords(...args: Parameters<WakeUps["wakeForOwnWords"]>) { return this.wakes.wakeForOwnWords(...args); }
@@ -522,5 +529,7 @@ export class Pipeline {
   /** What pages hold open for an agent to change, and the changes held for them: the control API's to read. */
   liveEdits() { return this.deps.liveEdits; }
   askRunner() { return this.toolPorts.askRunner(); }
+  /** `ask_agent`'s word that one call moved these jobs to the background: their answers come together. */
+  asksTogether(): (jobIds: readonly string[]) => void { return (jobIds) => this.wakes.asksTogether(jobIds); }
   sessionStatus(...args: Parameters<ToolPorts["sessionStatus"]>) { return this.toolPorts.sessionStatus(...args); }
 }

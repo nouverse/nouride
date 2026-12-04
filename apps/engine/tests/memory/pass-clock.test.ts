@@ -113,6 +113,19 @@ describe("the pass on its clock", () => {
     }
   });
 
+  test("memory's look a minute cuts the talk of the days before into conversations, with the nightly pass off", async () => {
+    h.config.memory.pass = false;
+    h.dm(GADING_DM, "nouva", "halo", "halo", at(21, 0, 24));
+    h.clock.now = at(9, 0, 25);
+    const looking = pass({ tickMs: 20 });
+    try {
+      await eventually(() => h.memory.episodes({}, 10).length === 1, 2_000, "the day's cut");
+      expect(calls).toEqual([]);
+    } finally {
+      clearInterval(looking.timer);
+    }
+  });
+
   test("the status says a run is going on and since when, then when it ran, what it did and when the next one is", async () => {
     h.dm(GADING_DM, "nouva", "halo", "halo", at(9));
     let release = () => {};

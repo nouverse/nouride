@@ -4,8 +4,9 @@
  * ships no CLI; this only says what is there.
  */
 
-import { cliPart, cliStanding, type CliPart, type CliRow, type CliVersionView } from "@nouride/acp";
-import { fileExistsSync, join, runCommand } from "@nouride/runtime";
+import { cliPart, cliStanding, type CliPart, type CliPreset, type CliRow, type CliVersionView } from "@nouride/acp";
+import { fileExistsSync, join, readTextFileIfExists, runCommand } from "@nouride/runtime";
+import { INSTALLED_UNIT } from "@/service/drift.ts";
 import { buildEnv } from "@/modules/tools/builtins/exec.ts";
 import type { NewestVersions } from "./newest.ts";
 import { readParts } from "./parts.ts";
@@ -40,6 +41,12 @@ export interface ScannedCli {
   installs?: true;
   /** Installed, and in the install's own bin, where Nouride's install puts it: what Uninstall takes off (`cli-jobs.ts`). */
   uninstalls?: true;
+  /**
+   * Its own sandbox cannot start here: this host refused the user namespace the scan tried (`userNamespaceRefused`). On
+   * these presets every command it runs fails. `said`: what the kernel answered. `by`: `service` where it is the unit
+   * Nouride runs under that refuses it (`refusedByUnit`), not the host. Absent where one was made, or not tried.
+   */
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace"; by?: "service" };
 }
 
 /**
@@ -61,10 +68,35 @@ export async function withStanding(clis: readonly ScannedCli[], newest: Pick<New
   });
 }
 
+/**
+ * What the kernel answered a user namespace asked for as an unprivileged user, the daemon's, as a CLI's sandbox asks
+ * for one (`CliRow.ownSandbox`); null where one was made, or where there is no `unshare` to ask with. Each agent's own
+ * user is as unprivileged as the daemon's, and a container's seccomp refuses root too. On Ubuntu 24.04 an agent on
+ * Codex set to ask before risky actions failed every command, and nothing said why.
+ */
+async function userNamespaceRefused(run: typeof runCommand, env: Record<string, string>, needs?: "namespace"): Promise<string | null> {
+  // Asked as the sandbox asks: one with root mapped in it, or one at all.
+  const probe = needs === "namespace" ? ["unshare", "--user", "true"] : ["unshare", "--user", "--map-root-user", "true"];
+  const out = await run(probe, { cwd: "/", env, timeoutMs: 10_000, maxOutputBytes: 4096 }).catch(() => null);
+  if (!out || out.exitCode === 0 || out.exitCode === 127 || out.exitCode === 126) return null;
+  return out.stderr.trim().split("\n")[0]?.trim() || `unshare exited ${out.exitCode}`;
+}
+
+/**
+ * Whether the namespace is refused by the service unit Nouride wrote and runs under, whose hardening restricts
+ * namespaces (`RestrictNamespaces=true`, `service/unit.ts`), rather than by the host. On the box nesting was on for
+ * its container and an unshare from root worked, while every process under the unit was refused: the way out the scan
+ * gave, nesting, was not it.
+ */
+export async function refusedByUnit(env: Readonly<Record<string, string | undefined>> = process.env, read: () => Promise<string | null> = () => readTextFileIfExists(INSTALLED_UNIT)): Promise<boolean> {
+  if (env.NOURIDE_SERVICE_KIND !== "systemd") return false;
+  return /^RestrictNamespaces=(?:true|yes)\s*$/m.test((await read().catch(() => null)) ?? "");
+}
+
 const VERSION = /\d+\.\d+(?:\.\d+)?(?:[-+][\w.]+)?/;
 const MISSING = /not found|No such file|ENOENT|executable file not found/i;
 
-export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, env: Record<string, string> = buildEnv({})): Promise<ScannedCli> {
+export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, env: Record<string, string> = buildEnv({}), linux = process.platform === "linux", byUnit: () => Promise<boolean> = refusedByUnit): Promise<ScannedCli> {
   const base = {
     id: row.id,
     name: row.name,
@@ -91,7 +123,9 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     // Nouride's own install leaves the command in the install's bin (`toolchainEnv`, `script-install.ts`). One found
     // only further down the PATH is whoever runs the server's, and its card offers no Uninstall for it.
     const ours = base.installs && env.NOURIDE_BIN ? fileExistsSync(join(env.NOURIDE_BIN, row.command)) : false;
-    return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}) };
+    const refused = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env, row.ownSandboxNeeds) : null;
+    const sandbox = refused && row.ownSandbox ? { sandboxRefused: { presets: [...row.ownSandbox], said: refused, ...(row.ownSandboxNeeds ? { needs: row.ownSandboxNeeds } : {}), ...((await byUnit()) ? { by: "service" as const } : {}) } } : {};
+    return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}), ...sandbox };
   } catch (err) {
     if (MISSING.test(String(err))) return { ...base, installed: false };
     throw err;

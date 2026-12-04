@@ -5,7 +5,8 @@
  * the line is taken off.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Save, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -23,7 +24,7 @@ export function NoteDialog({ collection, document, onClose }: { collection: Know
   const toast = useToast();
   const [note, setNote] = useState(document.note ?? "");
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setDocumentNote(collection.id, document.path, note.trim() || null),
     onSuccess: async () => {
       toast.success(note.trim() ? `Saved. ${document.title} is found by these words now.` : `Taken off. ${document.title} is found by its title.`);

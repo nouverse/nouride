@@ -8,9 +8,11 @@
  */
 
 import { blockText, helpersUpdate, type CliRow, type PlanEntry, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
-import { clip } from "@nouride/shared";
+import { clip, contained, createLogger } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
 import { PromptSpend } from "./usage.ts";
+
+const log = createLogger("external-agents");
 
 /** Where a read update goes: the turn's own sinks. */
 export interface UpdateSink {
@@ -30,6 +32,12 @@ export interface UpdateSink {
 
 /** A tool result's text in a step line, cut: the step is a line in a chat bubble, not the output. */
 const RESULT_LINE = 160;
+
+/**
+ * How long a CLI is quiet after words it wrote while a step of its own runs before they are a message of their own.
+ * Antigravity's chunks of one message came 0.4 s apart on the live box; a start, not measured further.
+ */
+const WORDS_WHILE_WORKING_QUIET_MS = 2_000;
 
 /**
  * The tool of Nouride's a call of this kind is like: the chat's bubble marks a step by it (`chat-progress.ts`). A CLI's
@@ -66,6 +74,8 @@ export class UpdateReader {
   private readonly offers: Promise<unknown>[] = [];
   private calls = 0;
   private readonly spend = new PromptSpend();
+  /** Words written while a step of the agent's own runs, waiting for the CLI to go quiet (`whileWorking`). */
+  private quiet: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private readonly sink: UpdateSink,
@@ -76,6 +86,7 @@ export class UpdateReader {
      * (`LentTools.takeMade`), for the step that ends next.
      */
     private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; made?: () => { page?: string; liveEdit?: string } | null } = {},
+    private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
   ) {}
 
   /** When the CLI's own turn last ended, where nothing of the agent's own came since; null while it works. */
@@ -179,6 +190,7 @@ export class UpdateReader {
         this.stepped = false;
         this.reply += delta;
         this.sink.text(delta);
+        if (this.running > 0) this.whileWorking();
         return;
       }
       case "agent_thought_chunk":
@@ -236,6 +248,7 @@ export class UpdateReader {
 
   /** The end of the prompt: a thought still open is written, and a call the agent never closed is closed as cut off. */
   end(): void {
+    clearTimeout(this.quiet);
     this.flushThought();
     for (const [id, call] of this.open) {
       // A helper's call still open goes on behind the turn: it is not cut off, and is not said to be.
@@ -297,8 +310,28 @@ export class UpdateReader {
       ...(made?.liveEdit ? { liveEdit: made.liveEdit } : {}),
     });
     this.done.push({ name: open.name, ok: !failed });
+    // What it wrote while its own step ran is a message, not the start of what it says of the result.
+    if (open.own) this.offerRest();
     // The agent's last own call has ended: what waited for it goes in now, whatever a helper still runs.
     if (this.running === 0) this.sink.idle?.();
+  }
+
+  /**
+   * Words written while a step of the agent's own runs are a message of their own: Antigravity says "checking the
+   * folders now" while its command runs, then nothing until the command ends. Offered once the CLI is quiet, or when
+   * the step ends: offered only before the next step, they reached the chat with the answer, 50 minutes late on a
+   * long copy, and a short turn's two messages were one bubble (the live box).
+   */
+  private whileWorking(): void {
+    clearTimeout(this.quiet);
+    this.quiet = setTimeout(
+      contained(log, "could not say a CLI's words written while its step runs", () => {
+        this.quiet = undefined;
+        if (this.running > 0) this.offerRest();
+      }),
+      this.quietMs,
+    );
+    this.quiet.unref?.();
   }
 
   private flushThought(): void {

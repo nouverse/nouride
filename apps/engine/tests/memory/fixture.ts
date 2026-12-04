@@ -18,6 +18,7 @@ import { renderEpisode, type Episode } from "@/modules/memory/episode.ts";
 import { createMemory, type Memory, type Speaker } from "@/modules/memory/index.ts";
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { KnowledgeStore } from "@/modules/memory/knowledge/knowledge.store.ts";
@@ -85,8 +86,12 @@ export interface Household {
   clock: { now: number };
   /** What the weekly tidy of tags keeps between its runs: a row of the daemon's state, here an object a test reads. */
   tidyKept: { value: TagTidyKept };
-  /** A DM question and its answer. */
-  dm(where: typeof GADING_DM, agentId: string, prompt: string, reply: string, when: number): void;
+  /**
+   * A DM question and its answer, each into memory's archive as the pipeline writes them: the question when it was
+   * asked, the answer half a minute later. `running`: the turn is still at work, its answer not said yet — `done()`
+   * ends it.
+   */
+  dm(where: typeof GADING_DM, agentId: string, prompt: string, reply: string, when: number, options?: { running?: boolean }): { done(): void };
   /** Something said in a group, and optionally an agent's reply to it. */
   group(where: typeof FAMILY, text: string, when: number, reply?: { agentId: string; text: string }): void;
   exchanges: Exchange[];
@@ -103,6 +108,8 @@ export async function household(
     knowledgeRoom?: () => Promise<unknown>;
     /** The agents that are open to everyone: memory reads for them as nobody. */
     publicAgent?: (agentId: string) => boolean;
+    /** Memory's archive as memory sees it, changed — one whose read fails, say. */
+    messages?: (store: MemoryMessagesStore) => MemoryMessagesStore;
   } = {},
 ): Promise<Household> {
   const dir = tempDir("memory");
@@ -118,15 +125,10 @@ export async function household(
   const exchanges: Exchange[] = [];
   const messages: RoomMessage[] = [];
   const clock = { now: at(23, 0) };
+  /** Messages said through the fixture, numbered: each is a source of its own in the archive. */
+  let said = 0;
 
   const source: ActivitySource = {
-    exchangesBetween: (gatewayId, chatId, after, until) =>
-      exchanges
-        .filter((e) => e.gatewayId === gatewayId && e.chatId === chatId && e.startedAt > after && e.startedAt <= until && !e.running)
-        .sort((a, b) => a.startedAt - b.startedAt),
-    roomMessagesBetween: (gatewayId, chatId, after, until) =>
-      messages.filter((m) => m.gatewayId === gatewayId && m.chatId === chatId && m.at > after && m.at <= until).sort((a, b) => a.at - b.at),
-    isRoom: (gatewayId, chatId) => messages.some((m) => m.gatewayId === gatewayId && m.chatId === chatId),
     chatsActiveSince: (after) => {
       const chats = new Map<string, { gatewayId: string; chatId: string; runningSince: number | null }>();
       for (const e of exchanges) {
@@ -146,6 +148,7 @@ export async function household(
     tagTidy: { load: () => tidyKept.value, save: (kept) => void (tidyKept.value = kept) },
     config,
     index: new MemoryIndexStore(db),
+    messages: options.messages ? options.messages(new MemoryMessagesStore(db)) : new MemoryMessagesStore(db),
     analytics: new MemoryAnalyticsStore(db),
     state: new MemoryStateStore(db),
     vectors,
@@ -168,12 +171,25 @@ export async function household(
     clock,
     tidyKept,
     exchanges,
-    dm(where, agentId, prompt, reply, when) {
-      exchanges.push({ gatewayId: where.gatewayId, chatId: where.chatId, agentId, senderId: where.senderId, prompt, reply, startedAt: when, endedAt: when + 30_000 });
+    dm(where, agentId, prompt, reply, when, options = {}) {
+      const n = (said += 1);
+      const exchange: Exchange = { gatewayId: where.gatewayId, chatId: where.chatId, agentId, senderId: where.senderId, prompt, reply, startedAt: when, endedAt: when + 30_000, ...(options.running ? { running: true } : {}) };
+      exchanges.push(exchange);
+      memory.archive.said({ ...where, at: when, source: `msg:${where.gatewayId}:${where.chatId}:${n}`, text: prompt, by: { person: where.senderId }, with: agentId });
+      const done = () => {
+        exchange.running = false;
+        memory.archive.said({ ...where, at: when + 30_000, source: `turn:${n}:reply`, text: reply, by: { agent: agentId } });
+      };
+      if (!options.running) done();
+      return { done };
     },
     group(where, text, when, reply) {
+      const n = (said += 1);
       messages.push({ gatewayId: where.gatewayId, chatId: where.chatId, senderId: where.senderId, text, at: when });
-      if (reply) exchanges.push({ gatewayId: where.gatewayId, chatId: where.chatId, agentId: reply.agentId, senderId: where.senderId, prompt: text, reply: reply.text, startedAt: when, endedAt: when + 30_000 });
+      memory.archive.said({ ...where, at: when, source: `msg:${where.gatewayId}:${where.chatId}:${n}`, text, by: { person: where.senderId } });
+      if (!reply) return;
+      exchanges.push({ gatewayId: where.gatewayId, chatId: where.chatId, agentId: reply.agentId, senderId: where.senderId, prompt: text, reply: reply.text, startedAt: when, endedAt: when + 30_000 });
+      memory.archive.said({ ...where, at: when + 30_000, source: `turn:${n}:reply`, text: reply.text, by: { agent: reply.agentId } });
     },
     close() {
       db.close();

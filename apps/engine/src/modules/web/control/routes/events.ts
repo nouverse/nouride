@@ -29,6 +29,7 @@ import { contained, createLogger, EVENT_PROTOCOL_VERSION, STREAM_ROW_KEYS, type 
 import type { EventFilter, EventRow, Pulse } from "@/modules/events/events.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { eventsFor, readerNow, readerOf, sameReader } from "../whose.ts";
+import { atLocal } from "@/commons/clock.ts";
 
 const log = createLogger("control.events");
 
@@ -56,6 +57,37 @@ function eventFilter(query: Record<string, string | undefined>, lastEventId?: st
   };
 }
 
+/** What `from` may say, for the refusal of one that says something else. */
+const FROM_WORDS = "A time is a date (2026-12-03), a date and time on this server's clock (2026-12-03T14:00), one with its zone (2026-12-03T07:00Z), or how long ago (30m, 2h, 1d, 1w)";
+const AGO_MS: Record<string, number> = { m: 60_000, h: 3_600_000, d: 86_400_000, w: 7 * 86_400_000 };
+
+/**
+ * The moment `from` names, or null: how long ago, a day or a time on the install's own clock (its `[daemon] timezone`,
+ * whatever the clock of the machine asking), or a moment with its zone. A reader asking what happened since a day had
+ * to know a sequence number first.
+ */
+export function momentOf(from: string, now: number, timeZone: string): number | null {
+  const said = from.trim();
+  const ago = /^(\d+)\s*([mhdw])$/i.exec(said);
+  if (ago) return now - Number(ago[1]) * AGO_MS[ago[2]!.toLowerCase()]!;
+  const local = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?$/.exec(said);
+  if (local) return atLocal(local[1]!, local[2] ?? "00:00", timeZone);
+  const zoned = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(said) ? Date.parse(said) : Number.NaN;
+  return Number.isFinite(zoned) ? zoned : null;
+}
+
+/** The request's filter, with `from` read as the cursor of the last row before that moment; a refusal for one unread. */
+function askedFilter(deps: ControlDeps, query: Record<string, string | undefined>, lastEventId?: string): EventFilter | { refused: true } {
+  const filter = eventFilter(query, lastEventId);
+  // A reconnect's last id wins, as it does over `since`.
+  if (!query.from || lastEventId) return filter;
+  const at = momentOf(query.from, Date.now(), deps.ctx.config.daemon.timezone);
+  if (at === null) return { refused: true };
+  const since = deps.events?.seqBefore(at) ?? 0;
+  const { since: _since, newest: _newest, ...rest } = filter;
+  return since > 0 ? { ...rest, since } : rest;
+}
+
 /** A row as the contract has it on the wire — its keys and no others, whatever the store keeps beside them. */
 export function wireRow(row: EventRow): StreamRow {
   return Object.fromEntries(STREAM_ROW_KEYS.map((key) => [key, row[key]])) as unknown as StreamRow;
@@ -77,14 +109,16 @@ export function registerEventRoutes(control: ControlApp, deps: ControlDeps): voi
     if (!store) return c.json({ error: "the event stream is not available" }, 501);
     // A chat's rows are read by whoever may open it (`whose.ts`); the daemon's own, of no chat, by everyone.
     const visible = eventsFor(deps, readerOf(c.get("principal"), deps.ctx.config.people));
-    const rows = store.list(eventFilter(c.req.query())).filter(visible);
+    const filter = askedFilter(deps, c.req.query());
+    if ("refused" in filter) return c.json({ error: FROM_WORDS }, 400);
+    const rows = store.list(filter).filter(visible);
     c.header("x-event-protocol", EVENT_PROTOCOL_VERSION);
     return c.json({
       version: EVENT_PROTOCOL_VERSION,
       oldest: store.oldest(),
       latest: store.latest(),
       events: rows.map(wireRow),
-      next: rows.at(-1)?.seq ?? Number.parseInt(c.req.query("since") ?? "0", 10),
+      next: rows.at(-1)?.seq ?? filter.since ?? 0,
     });
   });
 
@@ -94,13 +128,14 @@ export function registerEventRoutes(control: ControlApp, deps: ControlDeps): voi
     const principal = c.get("principal");
     const reader = readerOf(principal, deps.ctx.config.people);
     const visible = eventsFor(deps, reader);
-    const asked = eventFilter(c.req.query(), c.req.header("last-event-id"));
+    const asked = askedFilter(deps, c.req.query(), c.req.header("last-event-id"));
+    if ("refused" in asked) return c.json({ error: FROM_WORDS }, 400);
     const frames = c.req.query("frames") === "1";
     const latest = store.latest();
     const oldest = store.oldest();
     // `tail`: only what comes next — a page opening a conversation has read its history already. A reconnect
     // carries the browser's last id, and resumes from it instead.
-    const wanted = c.req.query("tail") && asked.since === undefined ? latest : (asked.since ?? 0);
+    const wanted = c.req.query("tail") && asked.since === undefined && !c.req.query("from") ? latest : (asked.since ?? 0);
     // Past the newest row: the database went back to an older state, and the next rows reuse these numbers.
     const reset = wanted > latest;
     let last = reset ? latest : wanted;

@@ -214,7 +214,7 @@ describe("what the agent reads", () => {
   test("memory_search tells an agent a document keeps its own language, with an English title, and to search in either", async () => {
     const { h } = await home();
     expect(createMemorySearchTool(h.memory).definition.description).toContain(
-      "conversations not filed yet keep their own language, and a document keeps its own, with an English title: search it in either",
+      "every conversation keeps the words of the language it was in, and a document keeps its own, with an English title: search it in either",
     );
   });
 

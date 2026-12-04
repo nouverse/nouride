@@ -144,7 +144,8 @@ export async function compose(
   const question = composeQuestion({
     text,
     overheard,
-    events: [events, told].filter(Boolean).join("\n\n"),
+    // The answers it took first: they came before the person's message, and the room's blocks are read after them.
+    events: [turn.answersIn, events, told].filter(Boolean).join("\n\n"),
     hasAttachments: Boolean(attachmentNotice),
     ...(envelope.chatType === "dm" ? {} : { speaker: speakerName(people, envelope) }),
     // A thread's first question carries what the thread was started from; after that it is in the history (0.7.24).

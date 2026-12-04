@@ -3,7 +3,8 @@
  * Edit and Preview, saved into the collection under its title. Closing with something written asks first.
  */
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { Save, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -23,7 +24,7 @@ export function WriteDialog({ collection, onClose }: { collection: KnowledgeColl
   const [text, setText] = useState("");
   const [mode, setMode] = useState<MarkdownMode>("edit");
 
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.writeDocument(collection.id, title.trim(), text),
     onSuccess: async ({ saved }) => {
       const first = saved[0];

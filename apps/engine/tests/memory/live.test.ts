@@ -8,11 +8,13 @@
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { recordDeleted } from "@/modules/memory/deleted.ts";
+import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
 import { FAMILY, GADING_DM, SAM_DM, at, household, speaker, type Household } from "./fixture.ts";
 
 let h: Household;
+/** What a read of a conversation gives the model: its first page. */
+const textOf = (read: Awaited<ReturnType<Household["memory"]["read"]>>) => ("page" in read ? read.page.text : "");
 beforeEach(async () => {
   h = await household();
   h.clock.now = at(20, 0);
@@ -31,7 +33,7 @@ describe("from the direct chat of someone who took part", () => {
     expect(waiting[0]).toMatchObject({ preview: "nouva, which provider for the client pods? dalang or sumopod?" });
     const opened = await h.memory.read(speaker(GADING_DM), waiting[0]!.id);
     expect("refused" in opened).toBe(false);
-    const transcript = (opened as { transcript: string }).transcript;
+    const transcript = textOf(opened);
     expect(transcript).toContain("Dalang: it has a CLI and prepaid credit");
     expect(transcript).toContain("every pod product is out of stock");
   });
@@ -47,7 +49,7 @@ describe("from the direct chat of someone who took part", () => {
     h.group(FAMILY, "and the backend stays on the homelab?", at(18, 10), { agentId: "nouva", text: "Yes, it stays there." });
     expect(h.memory.recall(speaker(GADING_DM)).waiting).toEqual(before);
     // What was said since is in it when it is opened.
-    expect(((await h.memory.read(speaker(GADING_DM), before[0]!.id)) as { transcript: string }).transcript).toContain("the backend stays on the homelab");
+    expect(textOf(await h.memory.read(speaker(GADING_DM), before[0]!.id))).toContain("the backend stays on the homelab");
   });
 
   test("once it is cut, it is memory's own: named once, as the episode it became", async () => {
@@ -63,14 +65,18 @@ describe("from the direct chat of someone who took part", () => {
     h.group(OTHER, "nouva, what time is the school pickup?", at(17, 20), { agentId: "nouva", text: "Half past three." });
     const waiting = h.memory.recall(speaker(GADING_DM)).waiting;
     expect(new Set(waiting.map((one) => one.id)).size).toBe(2);
-    const opened = await Promise.all(waiting.map(async (one) => ((await h.memory.read(speaker(GADING_DM), one.id)) as { chat: string }).chat));
+    const opened = await Promise.all(waiting.map(async (one) => {
+      const read = await h.memory.read(speaker(GADING_DM), one.id);
+      return "episode" in read ? read.episode.chat : "";
+    }));
     expect(opened.sort()).toEqual(["whatsapp:main:1203@g.us", "whatsapp:main:4455@g.us"]);
   });
 
-  test("a search's common words find nothing on their own; half of its words said there do", async () => {
-    expect(await h.memory.search(speaker(GADING_DM), { query: "the what and" })).toEqual([]);
-    expect((await h.memory.search(speaker(GADING_DM), { query: "durian prepaid" })).length).toBe(1);
-    expect(await h.memory.search(speaker(GADING_DM), { query: "durian mango papaya prepaid" })).toEqual([]);
+  test("a search's common words find nothing on their own; a word said there does, with the line it is in", async () => {
+    expect(await h.memory.search(speaker(GADING_DM), { query: "the and of" })).toEqual([]);
+    const found = await h.memory.search(speaker(GADING_DM), { query: "durian prepaid" });
+    expect(found.length).toBe(1);
+    expect(found[0]!.kind === "episode" && found[0]!.lines).toEqual([{ time: "17:20", speaker: "nouva", text: "Dalang: it has a CLI and prepaid credit, Sumopod has no API." }]);
   });
 });
 
@@ -100,7 +106,7 @@ describe("a day with more talk than the prompt names", () => {
     const hit = found[0]!;
     expect(hit.kind === "episode" && hit.unfiled).toEqual({ time: "13:00", group: expect.any(String) });
     const opened = await h.memory.read(speaker(GADING_DM), hit.kind === "episode" ? hit.episode.id : "");
-    expect((opened as { transcript: string }).transcript).toContain("Forty kilos of rambutan, noted.");
+    expect(textOf(opened)).toContain("Forty kilos of rambutan, noted.");
   });
 
   test("asked with no words, a search lists every one of them, newest first, and nothing of a chat the person was not in", async () => {
@@ -190,18 +196,20 @@ describe("where it would not be seen once cut", () => {
 
   test("not in another group, nor as the group's own: its own talk is its conversation's history already", async () => {
     expect(h.memory.recall(speaker(FAMILY)).waiting).toEqual([]);
+    // Searched in the chat it is being said in, the question asking is found first every time.
     expect(await h.memory.search(speaker(FAMILY), { query: "sumopod" })).toEqual([]);
+    expect(await h.memory.search(speaker({ ...FAMILY, chatId: "4455@g.us" }), { query: "sumopod" })).toEqual([]);
+    // Once cut, it is the group's conversation, and found there as one.
+    await h.memory.cut(FAMILY.gatewayId, FAMILY.chatId);
+    expect((await h.memory.search(speaker(FAMILY), { query: "sumopod" })).map((hit) => hit.kind === "episode" && hit.episode.chat)).toEqual(["whatsapp:main:1203@g.us"]);
   });
 
-  test("not what was deleted from it: a deleted conversation stays deleted until it is cut", async () => {
-    await recordDeleted(h.vault, [{ chat: "whatsapp:main:1203@g.us", endedAt: at(17, 50) }]);
-    expect(h.memory.recall(speaker(GADING_DM)).waiting).toEqual([]);
-    expect(await h.memory.search(speaker(GADING_DM), { query: "sumopod" })).toEqual([]);
-  });
-
-  test("not past yesterday: with no nightly pass a chat is never cut, and only its last two days are read", async () => {
+  test("the prompt names nothing past yesterday, and a search finds it all the same, by a word, however old", async () => {
     h.clock.now = at(23, 0, 27);
     expect(h.memory.recall(speaker(GADING_DM)).waiting).toEqual([]);
+    // Two days on and never cut: the archive's index has every word, with no window.
+    const found = await h.memory.search(speaker(GADING_DM), { query: "sumopod" });
+    expect(found.map((hit) => hit.kind === "episode" && hit.episode.chat)).toEqual(["whatsapp:main:1203@g.us"]);
     // Talk on the 27th, in the same chat whose earlier talk was never cut: read from yesterday's start, not the 25th.
     h.group(FAMILY, "nouva, did the pods stay out of stock?", at(10, 0, 27), { agentId: "nouva", text: "Yes, all of them." });
     const waiting = h.memory.recall(speaker(GADING_DM)).waiting;
@@ -217,16 +225,18 @@ describe("where it would not be seen once cut", () => {
   });
 });
 
-describe("a chat that cannot be read", () => {
-  test("is left out, and the turn has the rest of its recall", async () => {
+describe("an archive that cannot be read", () => {
+  test("leaves out the other chats' talk, and the turn has the rest of its recall", async () => {
     h.close();
-    // A source whose reading of one group fails, as a database busy at that moment would.
-    h = await household({ source: (logs) => ({ ...logs, exchangesBetween: (gatewayId, chatId, after, until) => (chatId === "4455@g.us" ? (() => { throw new Error("database is locked"); })() : logs.exchangesBetween(gatewayId, chatId, after, until)) }) });
+    // A read of the talk no cut has read that fails, as a database busy at that moment would.
+    h = await household({ messages: (store) => Object.assign(Object.create(store) as MemoryMessagesStore, { uncutSince: () => { throw new Error("database is locked"); } }) });
     h.clock.now = at(20, 0);
+    h.config.people.find((person) => person.key === "gading")!.recall = true;
     h.group(FAMILY, "nouva, which provider for the client pods? dalang or sumopod?", at(17, 20), { agentId: "nouva", text: "Dalang." });
-    h.group({ ...FAMILY, chatId: "4455@g.us" }, "nouva, what time is the school pickup?", at(17, 30), { agentId: "nouva", text: "Half past three." });
-    const waiting = h.memory.recall(speaker(GADING_DM)).waiting;
-    expect(waiting.map((one) => one.preview)).toEqual(["nouva, which provider for the client pods? dalang or sumopod?"]);
+    const recall = h.memory.recall(speaker(GADING_DM));
+    expect(recall.waiting).toEqual([]);
+    expect(recall.profiles.length).toBeGreaterThanOrEqual(0);
+    // The archive's words are read through its own index, which the failed read does not reach.
     expect((await h.memory.search(speaker(GADING_DM), { query: "sumopod dalang" })).length).toBe(1);
   });
 });

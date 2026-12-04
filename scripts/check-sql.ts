@@ -226,6 +226,7 @@ export const INTERPOLATIONS: Record<string, { why: string; planAs?: string }> = 
   "access-many.store.ts within": { why: "` AND gateway_id IN (?, …)` with a `?` for each connection named, the constant ` AND 0`, or nothing", planAs: " AND gateway_id IN (?)" },
   "memory-fts.store.ts sql": { why: "the same `where()` fragment, scoping `rank()`", planAs: "e.chat = ?" },
   "memory-fts.store.ts fact": { why: "`i.item IN (?, …)` from `marks()`, or the constant `1 = 0`", planAs: "i.item IN (?)" },
+  "memory-fts.store.ts scope.sql": { why: "`MemoryMessagesStore`'s scope, built from fixed clauses; every value is bound with `?`", planAs: "m.chat = ?" },
   "memory-fts.store.ts section": { why: "`s.collection IN (?, …)` from `marks()`, or the constant `1 = 0`", planAs: "s.collection IN (?)" },
   "memory-analytics.store.ts sql": { why: "the index's own `where()` fragment, so a count and a search agree on scope", planAs: "e.chat = ?" },
   "memory-analytics.store.ts column": { why: "one of three fixed column names, picked by `period`", planAs: "e.day" },
@@ -285,6 +286,7 @@ export const SCANS_ALLOWED: Record<string, string> = {
  */
 export const SCANNING_STORES: Record<string, string> = {
   "open-mode.store.ts": "reads every turn's sender once, at the start that brings an install forward from `open` for everyone, to let each of them in by name",
+  "kept-talk.store.ts": "reads every finished turn, ask and room line once, at the first start with memory's archive, to fill it from what the logs still hold",
   "moved-paths.store.ts": "renames every path under a folder that moved: out of `data/` at the 0.8.0 move or a move that stopped half-way, or the whole install, at its first start in another folder",
 };
 

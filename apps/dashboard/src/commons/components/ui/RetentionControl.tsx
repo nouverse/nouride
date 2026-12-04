@@ -4,7 +4,8 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { Check, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { RetentionScope } from "@nouride/wire";
@@ -83,7 +84,7 @@ export function RetentionControl({ scope }: { scope: RetentionShown }) {
   const editable = canWrite(me.data ?? null) && me.data?.role === "admin";
 
   const saved = useSaved();
-  const save = useMutation({
+  const save = useShownMutation({
     mutationFn: () => api.setRetention(scope, Number(draft)),
     onSuccess: (answer) => {
       saved(answer, `Kept for ${draft} day(s)`, "Applied at the next clean-up: when Nouride starts, and once a day.");

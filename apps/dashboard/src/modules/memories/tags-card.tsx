@@ -12,6 +12,7 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { Sparkles, Tags, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/commons/lib/api";
@@ -193,7 +194,7 @@ function ReviewDialog({ changes, waiting, onClose, onDone }: { changes: TagTidyC
     },
     onError: (err) => toast.error("The model could not be asked", err),
   });
-  const apply = useMutation({
+  const apply = useShownMutation({
     mutationFn: () => api.applyTagTidy(ticked, suggested.filter((change) => kept.includes(change.id))),
     onSuccess: async (result) => {
       toast.success("Tags tidied", `${result.changes} change(s) on ${result.episodes} conversation(s). Undo is on the card.`);
