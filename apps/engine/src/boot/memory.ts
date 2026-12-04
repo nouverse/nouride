@@ -33,6 +33,8 @@ import { createMemory, knowledgeDirOf, KnowledgeStore, type KnowledgeDeps, type 
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
+import { KeptTalkStore } from "@/modules/turns/kept-talk.store.ts";
+import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { MemoryStateStore } from "@/modules/memory/memory-state.store.ts";
 import { MemoryVectorStore } from "@/modules/memory/memory-vectors.store.ts";
 import { vaultAt } from "@/modules/memory/vault.ts";
@@ -117,12 +119,33 @@ export async function bootMemory(
   if (!vaultFormat.marked) await markVault(vault, VAULT_FORMAT);
   const synced = await memory.sync();
   if (synced.episodes || synced.profiles || synced.dropped) log.info("memory index synced with the vault", { ...synced, problems: synced.problems.length });
+  await fillArchiveOnce(memory, db);
   const pruned = await memory.pruneStubs();
   if (pruned) log.info("memory tag stubs no two conversations share were removed", { removed: pruned });
   // Files put in the knowledge folder while the daemon was down are what it answers from (0.8.20).
   const known = await memory.knowledge.sync();
   if (known.indexed || known.dropped) log.info("knowledge base synced with its folder", { ...known });
   return memory;
+}
+
+/**
+ * Memory's archive filled from what the turn log, the room log and the vault kept, once: at the first start that has an
+ * archive, before any message is answered, so nothing written now is read twice. A start cut short fills again, and
+ * finds written what it wrote (`memory/fill.ts`). After it, the logs are never read for this again: a conversation
+ * deleted or a person forgotten since would come back from turns the log still holds.
+ */
+async function fillArchiveOnce(memory: Memory, db: SqliteDb): Promise<void> {
+  const state = new DaemonStateStore(db);
+  if (state.get("archive-filled") !== null) return;
+  const kept = new KeptTalkStore(db);
+  const started = Date.now();
+  const report = await memory.fillArchive({
+    turns: kept.turns(started).map(({ messageId, senderId, note, ...turn }) => ({ ...turn, kind: note ? "note" : "reply", ...(messageId ? { messageId } : {}), ...(senderId && senderId !== SYSTEM_SENDER ? { senderId } : {}) })),
+    asks: kept.asks(started).map(({ by, ...ask }) => ({ ...ask, ...(by ? { by } : {}) })),
+    lines: kept.lines(started).filter((line) => line.senderId !== SYSTEM_SENDER).map(({ senderName, ...line }) => ({ ...line, ...(senderName ? { senderName } : {}) })),
+  });
+  state.set("archive-filled", JSON.stringify({ at: Date.now(), ...report }));
+  log.info("memory's archive filled from what the logs and the vault kept", { ...report, ms: Date.now() - started });
 }
 
 /** How often the knowledge folder is looked at for files a sync tool or a person put there by hand: a stat each. */

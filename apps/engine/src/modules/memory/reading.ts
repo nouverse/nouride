@@ -28,7 +28,7 @@ function messagesOfRows(rows: readonly MessageRow[], people: readonly Person[], 
 }
 
 /** An episode file's transcript as messages: each begins at a `HH:MM · Name` line, as a cut writes it. */
-function messagesOfTranscript(transcript: string): ReadMessage[] {
+export function messagesOfTranscript(transcript: string): ReadMessage[] {
   const out: ReadMessage[] = [];
   for (const line of transcript.replace(/\n+$/, "").split("\n")) {
     const header = /^(\d{2}:\d{2}) · (.+)$/.exec(line);

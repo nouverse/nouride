@@ -49,6 +49,7 @@ import { LIMIT_DEFAULT as SEARCH_LIMIT, LIMIT_MAX as SEARCH_MOST, searchMemory, 
 import { catchUp, parseVectorKey, rankingModel, rankingVectors, vectorKey, type CatchUpReport, type Embedder, type Semantic } from "./semantic.ts";
 import { vaultAt } from "./vault.ts";
 import { createArchive } from "./archive.ts";
+import { fillArchive, type FillReport, type KeptTalk } from "./fill.ts";
 import type { MemoryMessagesPort } from "./memory-messages.store.ts";
 import { idsOf } from "@/modules/people/match.ts";
 import type { Collection } from "./knowledge/collections.ts";
@@ -452,6 +453,9 @@ export function createMemory(deps: MemoryDeps) {
       dayCut = today;
       return (await cutActive(runDeps(), startOfLocalDay(now(), timeZone()) - 1)).episodes.length;
     },
+
+    /** The archive filled from what the logs and the vault kept, at the first start that has one — `fill.ts`. */
+    fillArchive: (kept: KeptTalk): Promise<FillReport> => fillArchive({ archive, messages: deps.messages, index, vault, people: config.people, timeZone: timeZone() }, kept),
 
     async sync(): Promise<SyncReport> {
       return await syncIndex(vault, index);

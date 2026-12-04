@@ -115,7 +115,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the release build in the order a tarball is made: compile, check what is embedded, stage what goes beside the binary, pack, say what was built; staging is the seam; a Mac's own SQLite staged as lib/",
   },
   "scripts/check-sql.ts": {
-    lines: 502,
+    lines: 503,
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {

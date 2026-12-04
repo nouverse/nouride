@@ -38,8 +38,8 @@ export interface Said {
 
 /** A person's message, by the platform's id for it in that chat. */
 export const messageSource = (gatewayId: string, chatId: string, messageId: string) => `msg:${gatewayId}:${chatId}:${messageId}`;
-/** What a turn said: its answer (`reply`), a line on the way (`line:<n>`), an asked agent's answer (`ask`), a command's reply (`note`). */
-export const turnSource = (turnId: string, part: "reply" | "ask" | "note" | `line:${number}`) => `turn:${turnId}:${part}`;
+/** What a turn said: its question where no message id names it (`prompt`), its answer (`reply`), a line on the way (`line:<n>`), an asked agent's answer (`ask`), a command's reply (`note`). */
+export const turnSource = (turnId: string, part: "prompt" | "reply" | "ask" | "note" | `line:${number}`) => `turn:${turnId}:${part}`;
 /** A message an agent sent into a chat: `send_message`'s call, a scheduled job's delivery. */
 export const sentSource = (id: string) => `sent:${id}`;
 
