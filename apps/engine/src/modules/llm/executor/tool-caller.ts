@@ -31,7 +31,7 @@ import { keepsNothing, withinRoom } from "./turn-only.ts";
 import { compactResult } from "@/modules/llm/output-by-kind.ts";
 import { sendsShortenedArgument } from "@/modules/llm/context.ts";
 import { scratchpadFor } from "@nouride/persona";
-import { countFileLines, workspaceView } from "./workspace-view.ts";
+import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
@@ -258,11 +258,9 @@ export class ToolCaller {
       ...(req.senderName ? { senderName: req.senderName } : {}),
       ...(req.liveEdit ? { liveEdit: req.liveEdit } : {}),
       chatType: req.chatType,
-      // The same two values the prompt was built from. See `workspaceView`.
-      workspaceDir: workspaceView(req).dir,
+      // The same values the prompt was built from, or for a coding CLI's call its own folder first. See `folderContext`.
+      ...folderContext(req, from?.lent === true),
       agentDir: agent.dir,
-      workspaceRoots: workspaceView(req).roots,
-      ownFolders: workspaceView(req).own,
       ...(req.readOnlyRoots?.length ? { readOnlyRoots: req.readOnlyRoots } : {}),
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.

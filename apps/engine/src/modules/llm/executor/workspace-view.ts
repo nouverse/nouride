@@ -7,6 +7,7 @@
  */
 
 import { readTextFileSync } from "@nouride/runtime";
+import type { ToolContext } from "@nouride/shared";
 import type { TurnRequest } from "./types.ts";
 
 /**
@@ -80,4 +81,17 @@ export function workspaceView(req: TurnRequest): {
     ],
     own: [...(req.workspaceDir ? [req.workspaceDir] : []), ...(req.privateDir ? [req.privateDir] : []), ...agent.config.workspaceRoots],
   };
+}
+
+/**
+ * The folders a tool call's context carries: the turn's view, or for a call a coding CLI made over MCP
+ * (`ToolContext.lent`) the folder it works in first — a mission's, else the agent's own — so a relative path is read
+ * there, as its own file tools read it. Read from the shared folder a model of ours is told of, `send_file` with
+ * `scratch/ktp.jpg` looked for a file that was never there.
+ */
+export function folderContext(req: TurnRequest, lent: boolean): Pick<ToolContext, "workspaceDir" | "workspaceRoots" | "ownFolders"> {
+  const view = workspaceView(req);
+  const folder = lent ? (req.workdir ?? req.privateDir) : undefined;
+  if (!folder) return { workspaceDir: view.dir, workspaceRoots: view.roots, ownFolders: view.own };
+  return { workspaceDir: folder, workspaceRoots: [folder, ...view.roots.filter((root) => root !== folder)], ownFolders: view.own };
 }
