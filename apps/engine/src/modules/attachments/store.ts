@@ -383,7 +383,7 @@ export function describeStoredAttachments(
       // is written before the toolset is known — so it names them conditionally and says what to do
       // when none fits, rather than pointing at a tool that may not be there.
       options.ownTools
-        ? `at the paths below with your own tools: your file-reading tool for text and pictures alike.` +
+        ? `at the paths below with your own tools: your file-reading tool for text, PDFs and pictures alike, a command only for what it cannot open.` +
             ` If none of your tools can open a file, say which one you cannot open.`
         : `with whichever of these tools you have: \`read\` for text, \`exec\` for anything else${
             options.native

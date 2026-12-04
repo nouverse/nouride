@@ -92,7 +92,7 @@ describe("a picture sent to an agent a coding CLI answers", () => {
     const text = textOf(blocks);
     expect(text).not.toContain("in your context as pictures");
     expect(text).not.toContain("attachment_read");
-    expect(text).toContain("Open them\nat the paths below with your own tools: your file-reading tool for text and pictures alike.");
+    expect(text).toContain("Open them\nat the paths below with your own tools: your file-reading tool for text, PDFs and pictures alike, a command only for what it cannot open.");
     expect(text).toContain("The 1 image(s) above are not in your context: open each at its path with your file-reading tool to look at it.");
     // The path is the stored copy, the one the agent's own user reads — and the picture is there.
     const path = /^- (\/\S+) · image\/png/m.exec(text)?.[1];
