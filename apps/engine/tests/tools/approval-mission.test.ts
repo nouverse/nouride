@@ -213,4 +213,14 @@ describe("free text is escaped before it goes into markdown", () => {
     expect(reasonFor("Claude Code", "`git push`", { command: "git push origin" })).toBe("Claude Code asks to run the command above");
     expect(reasonFor("Claude Code", "Edit README.md", { path: "README.md" })).toBe("Claude Code asks to Edit README.md");
   });
+
+  test("a call on a file is said by what it does and the path it names, not a CLI's title for it", () => {
+    // Antigravity 1.5.23's own title and input for a read outside its folder, from the dev sandbox.
+    expect(reasonFor("Antigravity", "File ../../../../../../../etc/hostname", { Path: "/etc/hostname" }, "read")).toBe("Antigravity asks to read /etc/hostname");
+    expect(reasonFor("Claude Code", "Edit README.md", { file_path: "/srv/a/README.md" }, "edit")).toBe("Claude Code asks to edit /srv/a/README.md");
+    // Its command is `CommandLine`, and its title the command: said once, in the block above.
+    expect(reasonFor("Antigravity", "curl -sS https://example.com", { CommandLine: "curl -sS https://example.com", WaitMsBeforeAsync: 10000 }, "execute")).toBe("Antigravity asks to run the command above");
+    // A kind that names no change to a file keeps the CLI's title.
+    expect(reasonFor("Grok Build", "nouride__notes", { title: "x" }, "other")).toBe("Grok Build asks to nouride__notes");
+  });
 });

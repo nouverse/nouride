@@ -107,7 +107,7 @@ export async function askPermission(input: {
     // A CLI's question is its preset's to ask: no approval level answers it for the person.
     autoCoverable: false,
     ...(input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
-    reason: reasonFor(input.cliName, title, params),
+    reason: reasonFor(input.cliName, title, params, request.toolCall.kind),
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -132,15 +132,25 @@ export function chosen(outcome: ApprovalOutcome, options: readonly PermissionOpt
   return pick("reject_once");
 }
 
+/** What a CLI's call of each kind does to the file it names, as the reason says it. */
+const FILE_VERBS: Readonly<Record<string, string>> = { read: "read", edit: "edit", delete: "delete", move: "move" };
+
+/** Where a CLI's call names its file: Claude Code's `file_path`, Antigravity's `Path` and `AbsolutePath`, others' `path`. */
+const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as const;
+
 /**
  * Why the question is asked, in the prompt's "Why I am asking" line. A CLI's title is often its command itself, which
  * the prompt already shows in a code block: said twice, the command read as two different things (0.8.7). Then the
- * line says only who asks.
+ * line says only who asks. A call on a file is said by what it does and the path it names: Antigravity titles a read
+ * `File ../../../../../../../etc/hostname`, a path from its own folder, and the line read "asks to File …".
  */
-export function reasonFor(cliName: string, title: string, params: Record<string, unknown>): string {
-  const command = params.command;
+export function reasonFor(cliName: string, title: string, params: Record<string, unknown>, kind?: string | null): string {
+  const command = params.command ?? params.CommandLine;
   const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
   const said = title.replace(/^`+|`+$/g, "").trim();
   if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run the command above`;
+  const verb = kind ? FILE_VERBS[kind] : undefined;
+  const path = PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+  if (verb && path) return `${cliName} asks to ${verb} ${path.trim()}`;
   return `${cliName} asks to ${title}`;
 }
