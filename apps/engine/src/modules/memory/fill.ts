@@ -115,22 +115,25 @@ export async function fillArchive(deps: FillDeps, kept: KeptTalk): Promise<FillR
     return 1;
   };
 
-  for (const line of kept.lines) {
-    report.fromRooms += wrote(deps.archive.said({ gatewayId: line.gatewayId, chatId: line.chatId, chatType: "group", at: line.at, source: messageSource(line.gatewayId, line.chatId, line.id), text: line.text, by: { person: line.senderId, ...(line.senderName ? { name: line.senderName } : {}) } }), line);
-  }
-  for (const turn of kept.turns) {
-    const chatType = kindOf(turn.gatewayId, turn.chatId);
-    // A group's people are the room's lines, once each; a direct chat's are its turns' questions, as they were recorded.
-    if (chatType === "dm" && turn.senderId && turn.prompt.trim() && !ENDING.test(turn.prompt.trim())) {
-      const source = turn.messageId ? messageSource(turn.gatewayId, turn.chatId, turn.messageId) : turnSource(turn.id, "prompt");
-      report.fromTurns += wrote(deps.archive.said({ gatewayId: turn.gatewayId, chatId: turn.chatId, chatType, at: turn.startedAt, source, text: turn.prompt, by: { person: turn.senderId }, with: turn.agentId }), { ...turn, at: turn.startedAt });
+  // The logs' rows in one commit: a commit a row was most of what a fill cost.
+  deps.messages.inOneWrite(() => {
+    for (const line of kept.lines) {
+      report.fromRooms += wrote(deps.archive.said({ gatewayId: line.gatewayId, chatId: line.chatId, chatType: "group", at: line.at, source: messageSource(line.gatewayId, line.chatId, line.id), text: line.text, by: { person: line.senderId, ...(line.senderName ? { name: line.senderName } : {}) } }), line);
     }
-    report.fromTurns += wrote(deps.archive.said({ gatewayId: turn.gatewayId, chatId: turn.chatId, chatType, at: turn.endedAt, source: turnSource(turn.id, turn.kind), text: turn.reply, by: { agent: turn.agentId } }), { ...turn, at: turn.endedAt });
-  }
-  for (const ask of kept.asks) {
-    const text = `Asked by ${ask.by ?? "another agent"}: ${ask.task.trim()}\n\n${ask.answer}`;
-    report.fromAsks += wrote(deps.archive.said({ gatewayId: ask.gatewayId, chatId: ask.chatId, chatType: kindOf(ask.gatewayId, ask.chatId), at: ask.endedAt, source: turnSource(ask.id, "ask"), text, by: { agent: ask.agentId }, ...(ask.by ? { with: ask.by } : {}) }), { ...ask, at: ask.endedAt });
-  }
+    for (const turn of kept.turns) {
+      const chatType = kindOf(turn.gatewayId, turn.chatId);
+      // A group's people are the room's lines, once each; a direct chat's are its turns' questions, as they were recorded.
+      if (chatType === "dm" && turn.senderId && turn.prompt.trim() && !ENDING.test(turn.prompt.trim())) {
+        const source = turn.messageId ? messageSource(turn.gatewayId, turn.chatId, turn.messageId) : turnSource(turn.id, "prompt");
+        report.fromTurns += wrote(deps.archive.said({ gatewayId: turn.gatewayId, chatId: turn.chatId, chatType, at: turn.startedAt, source, text: turn.prompt, by: { person: turn.senderId }, with: turn.agentId }), { ...turn, at: turn.startedAt });
+      }
+      report.fromTurns += wrote(deps.archive.said({ gatewayId: turn.gatewayId, chatId: turn.chatId, chatType, at: turn.endedAt, source: turnSource(turn.id, turn.kind), text: turn.reply, by: { agent: turn.agentId } }), { ...turn, at: turn.endedAt });
+    }
+    for (const ask of kept.asks) {
+      const text = `Asked by ${ask.by ?? "another agent"}: ${ask.task.trim()}\n\n${ask.answer}`;
+      report.fromAsks += wrote(deps.archive.said({ gatewayId: ask.gatewayId, chatId: ask.chatId, chatType: kindOf(ask.gatewayId, ask.chatId), at: ask.endedAt, source: turnSource(ask.id, "ask"), text, by: { agent: ask.agentId }, ...(ask.by ? { with: ask.by } : {}) }), { ...ask, at: ask.endedAt });
+    }
+  });
 
   for (const { chat } of deps.messages.chatsUncut(Number.MAX_SAFE_INTEGER)) {
     const rows = deps.messages.uncut(chat, Number.MAX_SAFE_INTEGER);
@@ -138,8 +141,10 @@ export async function fillArchive(deps: FillDeps, kept: KeptTalk): Promise<FillR
     const ended = deps.index.lastEndedAt(chat);
     const spans = deleted === null ? [] : deps.index.spansIn(chat, rows[0]?.at ?? 0, deleted);
     const gone = deleted === null ? [] : rows.filter((row) => row.at <= deleted && !spans.some((span) => row.at >= span.startedAt && row.at <= span.endedAt + WITHIN_THE_SECOND_MS));
-    report.leftOut += deps.messages.deleteIds(gone.map((row) => row.id));
-    if (ended !== null) adoptFiled(deps, chat, rows.filter((row) => !gone.includes(row)));
+    deps.messages.inOneWrite(() => {
+      report.leftOut += deps.messages.deleteIds(gone.map((row) => row.id));
+      if (ended !== null) adoptFiled(deps, chat, rows.filter((row) => !gone.includes(row)));
+    });
   }
 
   for (const { id } of episodeFiles(deps.vault)) {
@@ -147,7 +152,7 @@ export async function fillArchive(deps: FillDeps, kept: KeptTalk): Promise<FillR
     const episode = await readEpisode(deps.vault, id);
     if (!episode) continue;
     const transcript = episode.transcript || (await archivedTranscript(deps.vault, id));
-    const filed = fileTranscript(deps, episode, transcript);
+    const filed = deps.messages.inOneWrite(() => fileTranscript(deps, episode, transcript));
     if (filed === 0) continue;
     report.fromVault.episodes += 1;
     report.fromVault.messages += filed;
@@ -175,12 +180,15 @@ function fileTranscript(deps: FillDeps, episode: Episode, transcript: string): n
   // A chat key is `<gatewayId>:<chatId>`, a gateway `<platform>:<name>`; a conversation saved over MCP is gateway `mcp`.
   const gateway = episode.chat.startsWith("mcp:") ? "mcp" : episode.chat.split(":").slice(0, 2).join(":");
   const ids: number[] = [];
+  // The day's midnight found once: finding each line's moment by the clock's own walk took a minute of a start.
+  const midnight = atLocal(episode.day, "00:00", deps.timeZone);
   for (const [n, message] of said.entries()) {
     // The minutes a transcript keeps, and the order: two messages in one minute keep theirs by a millisecond.
-    const at = atLocal(episode.day, message.time, deps.timeZone) + n;
+    const [hours = 0, minutes = 0] = message.time.split(":").map(Number);
+    const at = midnight + (hours * 60 + minutes) * 60_000 + n;
     const agent = episode.agents.includes(message.name);
     const id = deps.messages.append(
-      { chat: episode.chat, gateway, kind: episode.kind === "group" ? "group" : "dm", day: localTime(at, deps.timeZone).day, at, sender: message.name, agent, ...(agent ? {} : { name: message.name }), text: message.text, source: `vault:${episode.id}:${n}` },
+      { chat: episode.chat, gateway, kind: episode.kind === "group" ? "group" : "dm", day: episode.day, at, sender: message.name, agent, ...(agent ? {} : { name: message.name }), text: message.text, source: `vault:${episode.id}:${n}` },
       ftsDoc({ body: message.text }),
     );
     if (id !== null) ids.push(id);

@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { gzipText, removePath, type SqliteDb } from "@nouride/runtime";
 import { SHOWN_ANSWER } from "@nouride/shared";
 import { bootMemory, checkMemoryVault } from "@/boot/memory.ts";
-import { localTime } from "@/commons/clock.ts";
+import { atLocal, localTime } from "@/commons/clock.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
@@ -131,6 +131,10 @@ test("from the logs and the vault, once: turns, commands, asks, a room's lines, 
     "telegram:nouva:-100 · nouva: Asking.",
     "telegram:nouva:-100 · nox: Ten.",
   ]);
+  // A transcript's line at the time it says, on its episode's day, in the install's time zone.
+  // Its second line, said in the same file a minute later, a millisecond after it in order.
+  const noted = db.prepare<{ at: number; day: string }>("SELECT at, day FROM memory_messages WHERE text = 'Noted.'").get()!;
+  expect(noted).toEqual({ at: atLocal(localTime(old, TZ).day, "09:01", TZ) + 1, day: localTime(old, TZ).day });
   const report = JSON.parse(db.prepare<{ value: string }>("SELECT value FROM daemon_state WHERE name = 'archive-filled'").get()!.value);
   expect(report).toMatchObject({ fromTurns: 10, fromAsks: 1, fromRooms: 1, fromVault: { episodes: 2, messages: 4 }, leftOut: 0, chats: 2 });
 

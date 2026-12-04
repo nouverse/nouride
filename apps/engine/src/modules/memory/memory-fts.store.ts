@@ -96,6 +96,11 @@ export class MemoryFtsStore {
     this.db.prepare("INSERT INTO memory_messages_fts (rowid, body, roots) VALUES (?, ?, ?)").run(id, doc.body, doc.roots);
   }
 
+  /** A new archived message's words: its rowid was never in the index, so there is nothing to take out first. */
+  addMessage(id: number, doc: FtsDoc): void {
+    this.db.prepare("INSERT INTO memory_messages_fts (rowid, body, roots) VALUES (?, ?, ?)").run(id, doc.body, doc.roots);
+  }
+
   /** Forget these archived messages' words. */
   dropMessages(ids: readonly number[]): void {
     const remove = this.db.prepare("DELETE FROM memory_messages_fts WHERE rowid = ?");

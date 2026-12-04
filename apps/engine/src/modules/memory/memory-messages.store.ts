@@ -125,9 +125,14 @@ export class MemoryMessagesStore {
         )
         .get(said.chat, said.gateway, said.kind, said.day, said.at, said.sender, said.agent ? 1 : 0, said.name ?? null, said.text, said.source);
       if (!row) return null;
-      this.fts.putMessage(row.id, doc);
+      this.fts.addMessage(row.id, doc);
       return row.id;
     });
+  }
+
+  /** Many writes as one commit: a fill's thousands of rows took a commit each, and a minute and a half of a start. */
+  inOneWrite<T>(fn: () => T): T {
+    return this.db.transaction(fn);
   }
 
   /** A message said again in other words — a person's edit, a name taken out by a forget. Whether it was kept. */
