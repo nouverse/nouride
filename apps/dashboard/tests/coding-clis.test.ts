@@ -252,4 +252,19 @@ describe("Coding CLIs on the Models page", () => {
       unmount();
     }
   });
+
+  test("a sandbox the CLI turns on itself says no preset is the way out: its own setting, or the server", async () => {
+    // Antigravity's: in the box's container an asked turn's `find` failed at its own start, on "Free in its folder".
+    const said = "unshare: unshare failed: Operation not permitted";
+    serve(CLIS.map((cli) => (cli.id === "codex" ? { ...cli, name: "Antigravity", sandboxRefused: { presets: ["folder", "risky", "all"], said, needs: "namespace" as const } } : cli)));
+    const { host, unmount } = await mount();
+    try {
+      const note = host.querySelector("[data-sandbox-refused]");
+      expect(note?.textContent?.replace(/\s+/g, " ").trim()).toBe(
+        "This server does not let Antigravity start its own sandbox. A command Antigravity runs in its sandbox fails, whatever an agent on it is set to. Turn its sandbox off in its own settings, or ask whoever runs the server to allow it.",
+      );
+    } finally {
+      unmount();
+    }
+  });
 });

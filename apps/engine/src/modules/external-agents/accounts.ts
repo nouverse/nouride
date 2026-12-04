@@ -65,7 +65,7 @@ export interface CliAccountsView {
   /** Nouride installed the one that is there, and its card takes it off (`ScannedCli.uninstalls`). */
   uninstalls?: true;
   /** Its own sandbox cannot start on this host (`ScannedCli.sandboxRefused`). */
-  sandboxRefused?: { presets: CliPreset[]; said: string };
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace" };
   /** Its version failed its check and this one passed before it: offered back. */
   wayBack?: string;
 }

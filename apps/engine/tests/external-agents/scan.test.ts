@@ -70,6 +70,17 @@ describe("a CLI whose own sandbox needs a user namespace", () => {
     expect(asked[1]).toEqual(["unshare", "--user", "--map-root-user", "true"]);
   });
 
+  test("a sandbox that needs a user namespace at all is asked for one at all: the e2e VM makes it, a container with no nesting does not", async () => {
+    const antigravityLike: CliRow = { ...row, ownSandbox: ["folder", "risky", "all"], ownSandboxNeeds: "namespace" };
+    // Ubuntu 24.04's AppArmor lets one be made with no root in it: what Antigravity's sandbox asks for starts there.
+    const asked: string[][] = [];
+    expect("sandboxRefused" in (await scanCli(antigravityLike, host({ exitCode: 0, stderr: "" }, asked), {}, true))).toBe(false);
+    expect(asked[1]).toEqual(["unshare", "--user", "true"]);
+    // The box's container refuses even that, and an asked turn's `find` failed at Antigravity's own start.
+    const refused = await scanCli(antigravityLike, host({ exitCode: 1, stderr: "unshare: unshare failed: Operation not permitted\n" }), {}, true);
+    expect(refused.sandboxRefused).toEqual({ presets: ["folder", "risky", "all"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace" });
+  });
+
   test("nothing is said where one is made, where there is no `unshare` to ask, off Linux, or for a CLI with no sandbox of its own", async () => {
     expect("sandboxRefused" in (await scanCli(codexLike, host({ exitCode: 0, stderr: "" }), {}, true))).toBe(false);
     expect("sandboxRefused" in (await scanCli(codexLike, host({ exitCode: 127, stderr: "sh: unshare: not found" }), {}, true))).toBe(false);

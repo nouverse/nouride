@@ -76,6 +76,12 @@ export interface CliRow {
    */
   ownSandbox?: readonly CliPreset[];
   /**
+   * What that sandbox needs of the host: by default a user namespace with root mapped in it (bubblewrap), which Ubuntu
+   * 24.04's AppArmor refuses; `namespace`, one at all, which an unprivileged container with no nesting refuses and that
+   * AppArmor lets be made. Each probed as it is (`scan.ts`), or a host that has what the CLI needs is warned for nothing.
+   */
+  ownSandboxNeeds?: "namespace";
+  /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
    */

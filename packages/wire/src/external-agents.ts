@@ -45,8 +45,11 @@ export interface ScannedCli {
   installs?: true;
   /** Installed, and by Nouride, in the install's own folders: what its card's Uninstall takes off. Absent: not Nouride's to remove. */
   uninstalls?: true;
-  /** Its own sandbox cannot start on this host, which refuses an unprivileged user namespace: every command it runs on these presets fails. */
-  sandboxRefused?: { presets: CliPreset[]; said: string };
+  /**
+   * Its own sandbox cannot start on this host, which refuses the user namespace it needs (`needs`: one at all, where
+   * absent one with root in it): a command it runs in that sandbox on these presets fails.
+   */
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace" };
 }
 
 /** Where a coding CLI's version stands (`cliStanding` in `@nouride/acp`). */
@@ -204,7 +207,7 @@ export interface CliAccountsView {
   /** Nouride installed the one that is there, and takes it off (`ScannedCli.uninstalls`). */
   uninstalls?: true;
   /** Its own sandbox cannot start on this host (`ScannedCli.sandboxRefused`). */
-  sandboxRefused?: { presets: CliPreset[]; said: string };
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace" };
   /** Its version failed its check and this one passed before it: offered back. */
   wayBack?: string;
 }

@@ -540,6 +540,13 @@ those agents to *Free in its folder*, which runs Codex without its sandbox, or h
 (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and the same line in a file under `/etc/sysctl.d/` to keep
 it after a restart).
 
+Antigravity has a terminal sandbox of its own too, but its own settings turn it on, not the setting you pick for the
+agent, so it can be on with any of the three. It needs a user namespace of any kind, which Ubuntu 24.04 does let an
+ordinary user make, and which a container without nesting refuses: there a command it runs in its sandbox fails with
+`fork/exec …/agy: operation not permitted`. Nouride checks that too, and Antigravity's card and `nouride doctor` say
+so. Turn its sandbox off in Antigravity's own settings, or turn nesting on for the container (Proxmox and LXD both have
+it).
+
 ## In a mission
 
 A mission keeps one CLI session from start to end and works in the mission's folder; its checklist is the CLI's plan.

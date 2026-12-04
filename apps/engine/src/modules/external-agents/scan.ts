@@ -44,7 +44,7 @@ export interface ScannedCli {
    * Its own sandbox cannot start here: this host refused the user namespace the scan tried (`userNamespaceRefused`). On
    * these presets every command it runs fails. `said`: what the kernel answered. Absent where one was made, or not tried.
    */
-  sandboxRefused?: { presets: CliPreset[]; said: string };
+  sandboxRefused?: { presets: CliPreset[]; said: string; needs?: "namespace" };
 }
 
 /**
@@ -72,8 +72,10 @@ export async function withStanding(clis: readonly ScannedCli[], newest: Pick<New
  * user is as unprivileged as the daemon's, and a container's seccomp refuses root too. On Ubuntu 24.04 an agent on
  * Codex set to ask before risky actions failed every command, and nothing said why.
  */
-async function userNamespaceRefused(run: typeof runCommand, env: Record<string, string>): Promise<string | null> {
-  const out = await run(["unshare", "--user", "--map-root-user", "true"], { cwd: "/", env, timeoutMs: 10_000, maxOutputBytes: 4096 }).catch(() => null);
+async function userNamespaceRefused(run: typeof runCommand, env: Record<string, string>, needs?: "namespace"): Promise<string | null> {
+  // Asked as the sandbox asks: one with root mapped in it, or one at all.
+  const probe = needs === "namespace" ? ["unshare", "--user", "true"] : ["unshare", "--user", "--map-root-user", "true"];
+  const out = await run(probe, { cwd: "/", env, timeoutMs: 10_000, maxOutputBytes: 4096 }).catch(() => null);
   if (!out || out.exitCode === 0 || out.exitCode === 127 || out.exitCode === 126) return null;
   return out.stderr.trim().split("\n")[0]?.trim() || `unshare exited ${out.exitCode}`;
 }
@@ -108,8 +110,8 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     // Nouride's own install leaves the command in the install's bin (`toolchainEnv`, `script-install.ts`). One found
     // only further down the PATH is whoever runs the server's, and its card offers no Uninstall for it.
     const ours = base.installs && env.NOURIDE_BIN ? fileExistsSync(join(env.NOURIDE_BIN, row.command)) : false;
-    const refused = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env) : null;
-    const sandbox = refused && row.ownSandbox ? { sandboxRefused: { presets: [...row.ownSandbox], said: refused } } : {};
+    const refused = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env, row.ownSandboxNeeds) : null;
+    const sandbox = refused && row.ownSandbox ? { sandboxRefused: { presets: [...row.ownSandbox], said: refused, ...(row.ownSandboxNeeds ? { needs: row.ownSandboxNeeds } : {}) } } : {};
     return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}), ...sandbox };
   } catch (err) {
     if (MISSING.test(String(err))) return { ...base, installed: false };

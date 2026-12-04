@@ -88,11 +88,18 @@ export function cliSandboxChecks(clis: readonly ScannedCli[]): { level: "warn"; 
     const refused = cli.installed ? cli.sandboxRefused : undefined;
     if (!refused) return [];
     const presets = refused.presets.map((preset) => `"${PRESET_WORDS[preset]}"`).join(" or ");
+    // A sandbox the CLI's own settings turn on, on any preset (Antigravity's): no preset is the way out.
+    const anyPreset = refused.presets.length === Object.keys(PRESET_WORDS).length;
     return [
       {
         level: "warn" as const,
-        message: `coding CLI ${cli.id}: this host refuses the user namespace ${cli.name}'s own sandbox needs (${refused.said}), so an agent on it set to ${presets} cannot run a command`,
-        hint: `Set those agents to "${PRESET_WORDS.folder}" on their Brain tab, or let unprivileged users make user namespaces (on Ubuntu 24.04: sysctl kernel.apparmor_restrict_unprivileged_userns=0).`,
+        message: anyPreset
+          ? `coding CLI ${cli.id}: this host refuses the user namespace ${cli.name}'s own sandbox needs (${refused.said}), so a command it runs in that sandbox fails, on any preset`
+          : `coding CLI ${cli.id}: this host refuses the user namespace ${cli.name}'s own sandbox needs (${refused.said}), so an agent on it set to ${presets} cannot run a command`,
+        hint:
+          refused.needs === "namespace"
+            ? `${cli.name} decides which commands it runs in its sandbox: turn its sandbox off in its own settings, or let this host make user namespaces (a Proxmox or LXD container: turn nesting on).`
+            : `Set those agents to "${PRESET_WORDS.folder}" on their Brain tab, or let unprivileged users make user namespaces (on Ubuntu 24.04: sysctl kernel.apparmor_restrict_unprivileged_userns=0).`,
       },
     ];
   });

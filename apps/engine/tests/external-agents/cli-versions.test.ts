@@ -349,4 +349,18 @@ describe("a CLI whose own sandbox this host refuses, in `doctor`", () => {
   test("Codex's row names the presets its bubblewrap sandbox runs on, and the one that runs without it is not among them", () => {
     expect(BUILT_IN_CLIS.find((row) => row.id === "codex")?.ownSandbox).toEqual(["risky", "all"]);
   });
+
+  test("a sandbox the CLI turns on itself, on any preset: no preset is the way out, its own setting or the host is", () => {
+    const antigravity = BUILT_IN_CLIS.find((row) => row.id === "antigravity");
+    expect(antigravity?.ownSandbox).toEqual(["folder", "risky", "all"]);
+    expect(antigravity?.ownSandboxNeeds).toBe("namespace");
+    const refused = { id: "antigravity", name: "Antigravity", command: "agy", install: "nouride agents install antigravity", login: true, installed: true, sandboxRefused: { presets: ["folder", "risky", "all"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace" } } as ScannedCli;
+    expect(cliSandboxChecks([refused])).toEqual([
+      {
+        level: "warn",
+        message: "coding CLI antigravity: this host refuses the user namespace Antigravity's own sandbox needs (unshare: unshare failed: Operation not permitted), so a command it runs in that sandbox fails, on any preset",
+        hint: "Antigravity decides which commands it runs in its sandbox: turn its sandbox off in its own settings, or let this host make user namespaces (a Proxmox or LXD container: turn nesting on).",
+      },
+    ]);
+  });
 });
