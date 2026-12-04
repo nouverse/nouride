@@ -1,7 +1,8 @@
 /**
  * `nouride events` — what turns do, as the daemon writes it down (`modules/events/events.store.ts`).
  *
- * A page by default, oldest first after `--since`; `-f` follows the stream as it is written — from now, or from
+ * `--since` is a row's sequence number, or a moment the daemon reads on its own clock: a date, a date and time, or how
+ * long ago (`2h`, `1d`). A page by default, oldest first after `--since`; `-f` follows the stream as it is written — from now, or from
  * `--since` — and comes back from where it was when the connection drops: a restart is often exactly what is being
  * watched. Narrowed to one turn, or one conversation, and to some kinds.
  *
@@ -41,7 +42,11 @@ export async function events(client: Client, args: string[]): Promise<void> {
     params.set("chat", chat);
   }
   if (kinds) params.set("kinds", kinds);
-  if (since !== undefined) params.set("since", String(wholeNumber("events", since)));
+  // A number is a row; anything else a moment (`from`), which a daemon that does not read it leaves out, rather than read
+  // a day as row 2026.
+  const moment = since !== undefined && !/^\d+$/.test(since.trim()) ? since.trim() : undefined;
+  if (moment) params.set("from", moment);
+  else if (since !== undefined) params.set("since", String(wholeNumber("events", since)));
   if (limit !== undefined) params.set("limit", String(wholeNumber("events", limit)));
 
   if (!hasFlag(args, "-f", "--follow")) {
@@ -55,14 +60,16 @@ export async function events(client: Client, args: string[]): Promise<void> {
   }
 
   // From now unless asked otherwise: following from 0 replayed the whole table before the first new row.
-  let last: number | null = since === undefined ? null : Number(params.get("since"));
+  let last: number | null = since === undefined || moment ? null : Number(params.get("since"));
   params.set("frames", "1");
   for (;;) {
     let wait = RECONNECT_MS;
     try {
-      if (last === null) params.set("tail", "1");
-      else {
+      // From a moment: the daemon finds where it starts, until the first row is the cursor.
+      if (last === null && !moment) params.set("tail", "1");
+      else if (last !== null) {
         params.delete("tail");
+        params.delete("from");
         params.set("since", String(last));
       }
       for await (const item of readFrames(await client.open(`/events/stream?${params.toString()}`), IDLE_MS)) {
@@ -76,7 +83,8 @@ export async function events(client: Client, args: string[]): Promise<void> {
         if (told.from !== undefined) last = told.from;
         // Following from now: the newest row when the stream opened is the cursor, so a drop before the first row
         // comes back from there rather than from "now" again, which would lose what was written in between.
-        else if (item.frame.event === "hello" && last === null) last = item.frame.data.latest;
+        // From a moment, the stream replays from it: a drop before its first row asks for the moment again.
+        else if (item.frame.event === "hello" && last === null && !moment) last = item.frame.data.latest;
         if (item.frame.event === "bye" && item.frame.data.reason === "slow") wait = 0;
       }
     } catch (err) {

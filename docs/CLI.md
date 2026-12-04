@@ -1316,7 +1316,15 @@ nouride events --kinds tool,tool_done,usage       # some kinds only, anywhere
 nouride events -f                                 # follow everything written from now on
 nouride events -f --since 4810                    # follow from a cursor: what came after it, then onwards
 nouride events --since 4810 --limit 500           # the page after a cursor
+nouride events --since 2h                         # what was written in the last two hours
+nouride events --since 2026-12-03 --kinds tool_done   # since a day began, on the install's clock
+nouride events -f --since 2026-12-03T14:00        # follow from a time: what came after it, then onwards
 ```
+
+`--since` takes a row's `seq`, or a time: a date (`2026-12-03`) or a date and time (`2026-12-03T14:00`) on the
+install's own clock (`[daemon] timezone`, whatever the clock of the machine asking), one with its zone
+(`2026-12-03T07:00Z`), or how long ago (`30m`, `2h`, `1d`, `1w`). The daemon reads the time and starts after the last
+row written before it; anything else is refused with the forms it takes.
 
 What turns do, as one stream since 0.7.4 (`069_baseline.sql`): a turn starting and ending, each step,
 the answer as it grows (`reply` — only the new text each time), each tool call as the audit log keeps

@@ -22,6 +22,7 @@ import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { UserStore } from "@/modules/users/users.store.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
+import { momentOf } from "@/modules/web/control/routes/events.ts";
 import { eventLine, readFrames } from "../../../cli/src/commands/events.ts";
 
 /** The rows of a stream, its control frames left out — what `nouride events` prints a line for. */
@@ -331,6 +332,32 @@ describe("read over the control API", () => {
   });
   const get = (path: string, headers: Record<string, string> = {}) =>
     app.request(`/api/control${path}`, { headers: { "x-nouride-token": TOKEN, ...headers } }, { clientAddress: "203.0.113.10" });
+
+  test("from a moment: the page after the last row before it; a moment unread is refused in words", async () => {
+    const start = Date.parse("2026-12-03T00:00:00Z");
+    for (const [hours, text] of [[0, "midnight"], [1, "one o'clock"], [2, "two o'clock"]] as const) {
+      clock = start + hours * 3_600_000;
+      events.append({ kind: "note", turnId: "t", data: { step: 1, text } });
+    }
+    const page = (await (await get("/events?from=2026-12-03T01:30Z")).json()) as { events: EventRow[]; next: number };
+    expect(page.events.map((row) => row.data.text)).toEqual(["two o'clock"]);
+    const refused = await get("/events?from=yesterday-ish");
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as { error: string }).error).toContain("how long ago (30m, 2h, 1d, 1w)");
+  });
+
+  test("a moment as the daemon reads it: a day and a time on its own clock, one with its zone, or how long ago", () => {
+    const now = Date.parse("2026-12-04T06:00:00Z");
+    expect(momentOf("2026-12-03", now, "Asia/Jakarta")).toBe(Date.parse("2026-12-02T17:00:00Z"));
+    expect(momentOf("2026-12-03T14:00", now, "Asia/Jakarta")).toBe(Date.parse("2026-12-03T07:00:00Z"));
+    expect(momentOf("2026-12-03 14:00", now, "UTC")).toBe(Date.parse("2026-12-03T14:00:00Z"));
+    expect(momentOf("2026-12-03T14:00+07:00", now, "UTC")).toBe(Date.parse("2026-12-03T07:00:00Z"));
+    expect(momentOf("2h", now, "UTC")).toBe(now - 7_200_000);
+    expect(momentOf("30m", now, "UTC")).toBe(now - 1_800_000);
+    expect(momentOf("1d", now, "UTC")).toBe(now - 86_400_000);
+    expect(momentOf("1w", now, "UTC")).toBe(now - 7 * 86_400_000);
+    for (const unread of ["yesterday", "2h ago", "12", "2026-13", ""]) expect(momentOf(unread, now, "UTC")).toBeNull();
+  });
 
   test("a page, with the cursor to ask from next", async () => {
     events.append({ kind: "note", turnId: "t", chatId: "c1", data: { step: 1, text: "one" } });

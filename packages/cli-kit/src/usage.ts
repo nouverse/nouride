@@ -329,9 +329,11 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride turns [--agent <id>] [--limit N]   The newest turns, with what each cost
   nouride turns show <id>          One turn whole: every model call (tokens, cost, latency, retries),
                                    its steps and its tool calls. A shortened id works when it names one.
-  nouride events [--turn <id>] [--gateway <id> --chat <id>] [--kinds a,b] [--since <seq>] [--limit N] [-f]
+  nouride events [--turn <id>] [--gateway <id> --chat <id>] [--kinds a,b] [--since <seq|time>] [--limit N] [-f]
                                    What turns do as it is written down: steps, the answer, tool calls,
-                                   model calls. -f (--follow) follows it, and picks up where it was after a drop
+                                   model calls. -f (--follow) follows it, and picks up where it was after a drop.
+                                   --since takes a row's number, or a time on the install's clock:
+                                   2026-12-03, 2026-12-03T14:00, or how long ago (30m, 2h, 1d, 1w)
   nouride restart [--then "<what to check after>"] [--now] [--force] [--wait]
                                    [--in <seconds>] [--gateway <id> --chat <id> --agent <id>] [--no-then]
                                    Restart the daemon for its supervisor to start again.
