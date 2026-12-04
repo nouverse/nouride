@@ -128,6 +128,14 @@ export interface CliRow {
    * lent on the row's word. Absent: on the handshake's word alone, and a CLI that says nothing works without them.
    */
   mcpHttp?: boolean;
+  /**
+   * It keeps one connection per MCP server in its process, shared by its sessions, and tells two servers of one name
+   * apart by a suffix of its own: `nouride_06d8ce6a`, its tools `mcp_nouride_06d8ce6a_ask_agent` (Antigravity, seen on
+   * the box, 1.5.18, and the VM, 1.5.23). Which conversation keeps the bare name is whichever opened first in that
+   * process, so a session loaded in another one had its tools renamed, called the names in its history, and was told
+   * there was no such tool. Nouride then names its server for each conversation (`LentTools.serverName`).
+   */
+  mcpSharedServers?: boolean;
   /** Run in a terminal on the box to sign in: it prints a link, and a code where the flow has one. Absent: none works. */
   login?: readonly string[];
   /**

@@ -106,6 +106,9 @@ describe("a call to one of Nouride's own tools, lent for the turn", () => {
     // Grok Build names one in its question's title alone, with no `mcp` before it: on the dev sandbox its `tell_asker`
     // asked the person.
     expect(lentToolNamed("nouride__tell_asker")).toBe("tell_asker");
+    // Antigravity's names for a server it told apart by a suffix, as on the box: read as the tool, a suffix starting
+    // with a letter too, never as a tool named by the suffix.
+    expect([lentToolNamed("mcp_nouride_06d8ce6a_ask_agent"), lentToolNamed("mcp_nouride_408b0ea5_nouride"), lentToolNamed("mcp_nouride_a0b80d11_memory_search")]).toEqual(["ask_agent", "nouride", "memory_search"]);
     // The CLI's own tools, another server's, and a name with nothing after the server.
     expect([lentToolNamed("Bash"), lentToolNamed("mcp__github__list_issues"), lentToolNamed("mcp_nouride_"), lentToolNamed("nouride"), lentToolNamed("nouride__"), lentToolNamed("github__list_issues"), lentToolNamed(undefined)]).toEqual([null, null, null, null, null, null, null]);
   });

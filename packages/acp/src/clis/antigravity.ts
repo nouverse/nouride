@@ -92,6 +92,9 @@ export const antigravity: CliRow = {
   // Its handshake names no MCP transport, and it takes one over HTTP all the same (seen on a Mac, 1.5.17): given
   // none, an agent on it had none of Nouride's tools, and said so when asked for an automation.
   mcpHttp: true,
+  // One connection per MCP server name and settings across its sessions (seen on the box, 1.5.18, and the VM, 1.5.23):
+  // a conversation's server named `nouride` while another's was open became `nouride_<its own suffix>`.
+  mcpSharedServers: true,
   // A Google link, then the code from the page it lands on, pasted back.
   login: ["acp", "--login"],
   loginNote: "Signs in with a Google account on a Google AI Pro or Ultra plan.",

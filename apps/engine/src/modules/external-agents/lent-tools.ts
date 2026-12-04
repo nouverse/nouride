@@ -12,9 +12,10 @@
  * that conversation runs is refused: there is nothing to answer it as.
  *
  * Each is derived from the install's own key (`lentToolsKey`), so a conversation's token and name are the same after a
- * restart. Antigravity names a lent tool by its server's headers: a session resumed after a restart with a new token
- * had its tools renamed, called them by the old names in its history, was told there was no such tool, and said
- * Nouride's tools were gone until the conversation began again.
+ * restart. Antigravity names a lent tool by its server's name and settings: a session resumed after a restart with a new
+ * token had its tools renamed, called them by the old names in its history, was told there was no such tool, and said
+ * Nouride's tools were gone until the conversation began again. For the same reason its server is named for the
+ * conversation (`serverName`).
  */
 
 import { deriveKey, fileExistsSync, join, randomBytes, readBytesSync, writeBytesSync } from "@nouride/runtime";
@@ -165,6 +166,17 @@ export class LentTools {
     this.tokens.set(token, { agentId, key });
     this.byConversation.set(conversation, token);
     return token;
+  }
+
+  /**
+   * The name a conversation's server is given: `nouride`, or where the CLI shares one connection per server name among
+   * its sessions (`CliRow.mcpSharedServers`) one of the conversation's own, the same at every start, so no two conversations' servers share a name
+   * for the CLI to tell apart its own way, and the tools in a conversation's history keep their names. Eight hex
+   * characters after `nouride_`, the form Antigravity gives a name it tells apart, which `lentToolNamed` reads.
+   */
+  serverName(agentId: string, key: string, shared: boolean): string {
+    if (!shared) return "nouride";
+    return `nouride_${this.derived("server", `${agentId}|${key}`).slice(0, 8)}`;
   }
 
   /**

@@ -560,7 +560,7 @@ export class ExternalAgents implements RunnerHost {
   mcpServers(agentId: string, key: string, connection: CliConnection): McpServer[] {
     const url = this.deps.mcpUrl?.();
     if (!url || !(connection.row.mcpHttp || connection.info?.agentCapabilities?.mcpCapabilities?.http)) return [];
-    return [{ type: "http", name: "nouride", url, headers: this.lent.headers(agentId, key, connection.row.mcpEnvHeaders === true) }];
+    return [{ type: "http", name: this.lent.serverName(agentId, key, connection.row.mcpSharedServers === true), url, headers: this.lent.headers(agentId, key, connection.row.mcpEnvHeaders === true) }];
   }
 
   async keepPlan(key: { agentId: string; gatewayId: string; chatId: string }, steps: PlanStep[]): Promise<void> {
