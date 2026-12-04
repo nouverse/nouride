@@ -11,10 +11,11 @@ agent working in this repository — Claude Code, Codex and the rest read it.
 - The agent skills under `.agents/skills/` (Claude Code reads them as `.claude/skills`) hold the detail:
   **nouride-contributing** (the invariants, task guides, mistakes already made), **nouride-testing** (what evidence a
   change needs) and **react-tailwind-daisyui** (the UI kit). The maintainers' own, linked from the private tree and
-  empty in a public clone: **nouride-release-gate** (what a release tag waits on, live checks on the box),
-  **nouride-deploy** (the live box), **nouride-debug-crash** (a release binary's stack trace), **nouride-box-e2e** (a
-  sandbox on the box with its own Telegram bot, to test in a real chat), **nouride-release-rfc** (one RFC per release:
-  opened before its work, worked through, then archived, with what was put off as backlog lines).
+  empty in a public clone: **nouride-release-gate** (what a release tag waits on, and where a change is tested live),
+  **nouride-deploy** (the live box), **nouride-debug-crash** (a release binary's stack trace), **nouride-box-e2e** (the
+  dev sandbox on the e2e VM, its own Telegram group, bots and dashboard, where every live test goes),
+  **nouride-release-rfc** (one RFC per release: opened before its work, worked through, then archived, with what was
+  put off as backlog lines).
   Read the one that fits the task before you start.
 
 ## Map
