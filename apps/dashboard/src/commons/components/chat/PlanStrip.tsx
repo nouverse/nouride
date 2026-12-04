@@ -31,6 +31,28 @@ const MISSION_STATE: Record<MissionView["status"], string> = {
 /** A mission that has ended is on its own page and the Missions list, not here. */
 const ENDED = new Set<MissionView["status"]>(["done", "failed", "stopped"]);
 
+/**
+ * A line of the strip: the press lights the whole line with room around its words, as a list's rows do. Lit flush to
+ * the icon and the last letter, it looked like a selection gone wrong.
+ */
+const LINE = "-mx-1.5 flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-1 outline-none transition-colors hover:bg-base-200/60 focus-visible:ring-2 focus-visible:ring-primary/50";
+
+/** A draft an agent proposed: in the backlog until someone starts it, which is all it waits for. */
+function drafted(mission: MissionView): boolean {
+  return mission.status === "waiting" && mission.waitKind === "accept" && mission.startedAt === null;
+}
+
+/**
+ * Its state and its line. The state already says "needs you": the line says what for, or for a draft its name, since
+ * "proposed by nix, not started" names no mission ("needs you needs you: proposed by nix, not started").
+ */
+function missionLine(mission: MissionView): { state: string; line: string } {
+  if (drafted(mission)) return { state: "draft", line: missionName(mission) };
+  const state = mission.checklist ? `${mission.checklist.done} of ${mission.checklist.total}` : MISSION_STATE[mission.status];
+  if (mission.status === "waiting") return { state, line: mission.reason ?? missionName(mission) };
+  return { state, line: mission.checklist?.active ?? missionName(mission) };
+}
+
 export function PlanStrip({ plan, chat, busy }: { plan?: NotesPlan | undefined; chat: { gatewayId: string; chatId: string } | null; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const here = (one: MissionView) => one.chatId === chat?.chatId && one.gatewayId === chat?.gatewayId && !ENDED.has(one.status);
@@ -56,7 +78,7 @@ export function PlanStrip({ plan, chat, busy }: { plan?: NotesPlan | undefined; 
         <>
           <button
             type="button"
-            className="flex w-full min-w-0 items-center gap-2 text-left"
+            className={`${LINE} w-[calc(100%+0.75rem)] text-left`}
             aria-expanded={open}
             onClick={() => setOpen((was) => !was)}
           >
@@ -71,23 +93,17 @@ export function PlanStrip({ plan, chat, busy }: { plan?: NotesPlan | undefined; 
           {open && <PlanSteps plan={plan} />}
         </>
       )}
-      {missions.map((mission) => (
-        <Link
-          key={mission.id}
-          to="/missions/$missionId"
-          params={{ missionId: mission.id }}
-          className="flex min-w-0 items-center gap-2 rounded-lg hover:bg-base-200/60"
-        >
-          <Target size={14} aria-hidden="true" className="shrink-0 text-primary" />
-          <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-base-content/65">Mission</span>
-          <span className="shrink-0 font-mono text-base-content/75">
-            {mission.checklist ? `${mission.checklist.done} of ${mission.checklist.total}` : MISSION_STATE[mission.status]}
-          </span>
-          <span className="min-w-0 truncate text-base-content">
-            {mission.status === "waiting" ? `needs you: ${mission.reason ?? missionName(mission)}` : (mission.checklist?.active ?? missionName(mission))}
-          </span>
-        </Link>
-      ))}
+      {missions.map((mission) => {
+        const { state, line } = missionLine(mission);
+        return (
+          <Link key={mission.id} to="/missions/$missionId" params={{ missionId: mission.id }} className={LINE}>
+            <Target size={14} aria-hidden="true" className="shrink-0 text-primary" />
+            <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-base-content/65">Mission</span>
+            <span className={`shrink-0 font-mono ${mission.status === "waiting" && !drafted(mission) ? "text-warning" : "text-base-content/75"}`}>{state}</span>
+            <span className="min-w-0 truncate text-base-content">{line}</span>
+          </Link>
+        );
+      })}
     </div>
   );
 }
