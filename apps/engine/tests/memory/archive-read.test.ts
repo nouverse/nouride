@@ -92,3 +92,28 @@ test("a conversation a person deletes from memory leaves the archive with it: no
   expect(await h.memory.search(speaker(GADING_DM), { query: "spare key" })).toEqual([]);
   expect(h.db.prepare<{ n: number }>("SELECT COUNT(*) AS n FROM memory_messages").get()?.n).toBe(0);
 });
+
+test("a conversation deleted before it was cut leaves the archive; one already cut is memory's, and stays", async () => {
+  h.dm(GADING_DM, "nouva", "the old router password is on the fridge", "Noted.", at(9));
+  await h.memory.cutAll();
+  h.dm(GADING_DM, "nouva", "and the new one is in the drawer", "Noted too.", at(10));
+  expect(h.memory.forgetTalk(GADING_DM.gatewayId, GADING_DM.chatId)).toBe(2);
+  expect(await h.memory.search(speaker(GADING_DM), { query: "drawer" })).toEqual([]);
+  expect(await h.memory.search(speaker(GADING_DM), { query: "fridge" })).toHaveLength(1);
+});
+
+test("the local day's end cuts every chat's talk of the days before, once, with no model, and leaves today's", async () => {
+  h.config.memory.pass = false;
+  h.dm(GADING_DM, "nouva", "yesterday's question", "Yesterday's answer.", at(21, 0, 24));
+  h.dm(GADING_DM, "nouva", "today's question", "Today's answer.", at(8, 0, 25));
+  h.clock.now = at(9, 0, 25);
+  expect(await h.memory.cutDays()).toBe(1);
+  expect(await h.memory.cutDays()).toBe(0);
+  expect(h.memory.episodes({}, 10).map((episode) => episode.id)).toEqual(["2026-09-24-2100-nouva"]);
+  // Today's is still talk in no episode, found all the same.
+  const found = await h.memory.search(speaker(ELSEWHERE, "nix"), { query: "today" });
+  expect(found.map((hit) => hit.kind === "episode" && hit.unfiled !== undefined)).toEqual([true]);
+  // The next day, today's becomes its own.
+  h.clock.now = at(0, 5, 26);
+  expect(await h.memory.cutDays()).toBe(1);
+});

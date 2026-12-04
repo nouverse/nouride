@@ -9,7 +9,8 @@ import { openAndMigrate } from "@/db/index.ts";
 import { createArchive } from "@/modules/memory/archive.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
 import { ftsQuery } from "@/modules/memory/terms.ts";
-import { tempDir } from "../helpers.ts";
+import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
+import { tempDir, turnStore } from "../helpers.ts";
 
 const open: { dir: string; db: SqliteDb }[] = [];
 afterEach(() => {
@@ -62,4 +63,22 @@ test("a scheduled job's chat and an empty message are not kept", async () => {
   said.said({ ...message("report"), chatId: "cron:job_1" });
   said.said(message("   ", "msg:telegram:nouva:814:2"));
   expect(store.uncutSince(0)).toEqual([]);
+});
+
+test("the turn log's and the room log's sweep leave the archive whole", async () => {
+  const { store, said } = await archive();
+  const db = open[open.length - 1]!.db;
+  const turns = turnStore(db);
+  const rooms = new RoomMessageStore(db);
+  const old = Date.now() - 40 * 86_400_000;
+  const turn = turns.begin({ sessionId: "s", agentId: "nouva", gatewayId: "telegram:nouva", chatId: "814", senderId: "814", prompt: "deploy the release" });
+  turns.finish(turn, { status: "done", reply: "Deployed.", model: "m" });
+  db.prepare("UPDATE turn_records SET started_at = ?, ended_at = ?").run(old, old);
+  rooms.record({ id: "g1", gatewayId: "whatsapp:main", chatId: "1203@g.us", senderId: "62811", text: "family dinner at seven", at: old });
+  said.said({ ...message("deploy the release"), at: old });
+  said.said({ gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group", at: old, source: "msg:whatsapp:main:1203@g.us:g1", text: "family dinner at seven", by: { person: "62811" } });
+
+  expect(turns.sweep(30)).toBe(1);
+  expect(rooms.sweep(30)).toBe(1);
+  expect(store.uncutSince(0).map((row) => row.text)).toEqual(["deploy the release", "family dinner at seven"]);
 });

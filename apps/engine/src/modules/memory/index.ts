@@ -21,7 +21,7 @@ import { createLogger, type ChatType, type MemorySection, type MemorySemanticSec
 import { audienceOf, canSeeEpisode, memoryChatKey, scopeOf, type Audience } from "./access.ts";
 import { analyze, type AnalyzeRequest } from "./analyze.ts";
 import { passBacklog, type PassBacklog } from "./backlog.ts";
-import { localTime } from "@/commons/clock.ts";
+import { localTime, startOfLocalDay } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
 import { readEpisode } from "./episodes.ts";
 import { syncIndex, type SyncReport } from "./index-sync.ts";
@@ -231,6 +231,8 @@ export function createMemory(deps: MemoryDeps) {
    * `episodes.ts`, `proposals.ts`), not by waiting for a pass that may take minutes.
    */
   let job: { what: string; done: Promise<unknown> } | null = null;
+  /** The day `cutDays` last cut up to the start of: one cut a day. */
+  let dayCut: string | null = null;
   async function exclusive<T>(what: string, work: () => Promise<T>): Promise<T> {
     while (job) await job.done.catch(() => undefined);
     const done = work();
@@ -369,6 +371,11 @@ export function createMemory(deps: MemoryDeps) {
       return await noteOwnFact({ vault, index, state, now }, { ...situate(speaker), brings: config.memory.privateInGroups }, change);
     },
 
+    /** A conversation a person deleted: its talk in no episode leaves the archive (`conversation-end.ts`). How many messages. */
+    forgetTalk(gatewayId: string, chatId: string): number {
+      return deps.messages.deleteOutsideEpisodes(memoryChatKey(gatewayId, chatId));
+    },
+
     /** Cut this chat into episodes now — `/new` and `/reset`. */
     async cut(gatewayId: string, chatId: string): Promise<number> {
       return (await cutChat(runDeps(), { gatewayId, chatId }, now())).length;
@@ -432,6 +439,18 @@ export function createMemory(deps: MemoryDeps) {
     /** Cut every active chat without filing: the pass's first step, taken alone — what a test drives before it files. */
     async cutAll(): Promise<number> {
       return (await cutActive(runDeps(), now())).episodes.length;
+    },
+
+    /**
+     * The local day's end, as a cut: every chat's talk of the days before today becomes its episodes, with no model,
+     * whether or not the nightly pass runs. Once a day, at the first look after midnight, and at the first after a start.
+     * How many episodes it made.
+     */
+    async cutDays(): Promise<number> {
+      const today = localTime(now(), timeZone()).day;
+      if (dayCut === today) return 0;
+      dayCut = today;
+      return (await cutActive(runDeps(), startOfLocalDay(now(), timeZone()) - 1)).episodes.length;
     },
 
     async sync(): Promise<SyncReport> {

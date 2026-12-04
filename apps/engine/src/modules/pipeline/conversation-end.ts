@@ -46,6 +46,11 @@ export type EndEffect =
   /** Delete its turns, their rows in the event stream, and the session row itself. */
   | "deleteRecord"
   /**
+   * What memory's archive holds of it and no episode does: the talk not cut yet, deleted as its turns are. What was
+   * cut is memory's own conversation already, and goes when a person deletes that one.
+   */
+  | "forgetTalk"
+  /**
    * The agent-to-agent hop count in this chat. Who wrote which message is kept: a reply to an answer from before the
    * reset is addressed to its author, and brings the quoted words with it — the history it needs.
    */
@@ -91,7 +96,7 @@ const ENDS: Readonly<Record<EndMode, readonly EndEffect[]>> = {
   new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetCliSession"],
   reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "clearNotes", "dropModelOverride", "expireAgentApprovals", "forgetCliSession"],
   rollover: ["clearContext", "resetHops", "forgetSpill", "dropModelOverride", "forgetCliSession"],
-  delete: ["stopTurns", "deleteRecord", "resetHops", "clearChatEvents", "forgetSpill", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
+  delete: ["stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
 };
 
 /** What ending one reaches — the stores, and the pipeline's own in-memory state. */
@@ -102,7 +107,7 @@ export interface ConversationEndDeps {
   spill?: Pick<ToolOutputSpill, "forget">;
   notes?: Pick<NotesPort, "clear">;
   approvals: Pick<ApprovalGate, "expireAll">;
-  memory?: { cut(gatewayId: string, chatId: string): Promise<number> };
+  memory?: { cut(gatewayId: string, chatId: string): Promise<number>; forgetTalk(gatewayId: string, chatId: string): number };
   /**
    * Who wrote which message, and the agent-to-agent hop count beside it. Ending a conversation resets the count — a
    * person ended it, and a person speaking is what refills the budget — and keeps who wrote what: Nouva wrote the message
@@ -166,6 +171,9 @@ export async function endConversation(deps: ConversationEndDeps, conversation: E
       case "deleteRecord":
         ended.turns = deps.turns?.deleteForSession(sessionId) ?? 0;
         deps.sessions.delete(sessionId);
+        break;
+      case "forgetTalk":
+        deps.memory?.forgetTalk(gatewayId, chatId);
         break;
       case "resetHops":
         deps.authorship.setHops(deps.platformOf(gatewayId), chatId, 0);
