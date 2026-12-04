@@ -76,7 +76,7 @@ function message(row: Row): MessageRow {
   };
 }
 
-/** Who may read which rows, already decided by the caller (`archive-search.ts`), as SQL over `m`. */
+/** Who may read which rows, already decided by the caller (`archive-search.ts`), as SQL over `m`: never the asking chat's talk not cut yet. */
 export interface MessageScope {
   chat: string;
   /** In a person's direct chat: the episodes they took part in are theirs to read, by this identity. */
@@ -96,7 +96,10 @@ function scopeSql(scope: MessageScope, days: { since?: string; until?: string })
     reach.push("(m.episode IS NULL AND EXISTS (SELECT 1 FROM json_each(?) s WHERE s.value = m.chat || ' ' || m.day))");
     params.push(JSON.stringify(scope.spans.map((span) => `${span.chat} ${span.day}`)));
   }
-  const clauses = [`(${reach.join(" OR ")})`];
+  // Not the asking chat's own talk not cut yet: it is the conversation being had, in its context already, and its newest
+  // line is the question holding the very words searched for, found first every time.
+  const clauses = [`(${reach.join(" OR ")})`, "NOT (m.chat = ? AND m.cut = 0)"];
+  params.push(scope.chat);
   if (days.since) {
     clauses.push("m.day >= ?");
     params.push(days.since);

@@ -52,7 +52,8 @@ test("an edit replaces the words a search finds", async () => {
   expect(said.revised("msg:telegram:nouva:814:1", "deploy to staging")).toBe(true);
   expect(said.revised("msg:telegram:nouva:814:2", "never said")).toBe(false);
 
-  const find = (words: string) => store.rank(ftsQuery(words)!, { chat: "telegram:nouva:814" }, {}, 10).length;
+  // Asked from the person's chat with another agent, where the talk they spoke in is theirs to read.
+  const find = (words: string) => store.rank(ftsQuery(words)!, { chat: "telegram:nix:814", spans: [{ chat: "telegram:nouva:814", day: "2026-12-03" }] }, {}, 10).length;
   expect(store.uncutSince(0).map((row) => row.text)).toEqual(["deploy to staging"]);
   expect(find("staging")).toBe(1);
   expect(find("production")).toBe(0);

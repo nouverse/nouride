@@ -194,12 +194,14 @@ describe("where it would not be seen once cut", () => {
     expect(await h.memory.read(speaker(SAM_DM, "nix"), id)).toMatchObject({ refused: expect.stringContaining("that this chat may see") });
   });
 
-  test("not in another group; in the group itself, named nowhere in its prompt, and found by a search as its own", async () => {
-    // Its prompt has it as its conversation's history already.
+  test("not in another group, nor as the group's own: its own talk is its conversation's history already", async () => {
     expect(h.memory.recall(speaker(FAMILY)).waiting).toEqual([]);
-    // A search reads its own chat's words, as it reads its own episodes: a long session's history is compacted.
-    expect((await h.memory.search(speaker(FAMILY), { query: "sumopod" })).map((hit) => hit.kind === "episode" && hit.episode.chat)).toEqual(["whatsapp:main:1203@g.us"]);
+    // Searched in the chat it is being said in, the question asking is found first every time.
+    expect(await h.memory.search(speaker(FAMILY), { query: "sumopod" })).toEqual([]);
     expect(await h.memory.search(speaker({ ...FAMILY, chatId: "4455@g.us" }), { query: "sumopod" })).toEqual([]);
+    // Once cut, it is the group's conversation, and found there as one.
+    await h.memory.cut(FAMILY.gatewayId, FAMILY.chatId);
+    expect((await h.memory.search(speaker(FAMILY), { query: "sumopod" })).map((hit) => hit.kind === "episode" && hit.episode.chat)).toEqual(["whatsapp:main:1203@g.us"]);
   });
 
   test("the prompt names nothing past yesterday, and a search finds it all the same, by a word, however old", async () => {
