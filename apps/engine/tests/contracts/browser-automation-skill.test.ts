@@ -67,7 +67,9 @@ describe("set up as written, it runs where Nouride runs", () => {
   });
 
   test("the folder is the agent's own, by its full path — a login saved in the shared one is every agent's", () => {
-    expect(skill).toContain("**Put it in your private folder (the one your instructions say is yours alone) by its full path**, never a bare `browser`");
+    // A coding CLI's instructions name no private folder: one put its browser in its CLI's profile folder in one
+    // conversation and beside it in the next, and looked for a kept login in the wrong one.
+    expect(skill).toContain("**Put it in your private folder (the one your instructions say is yours alone; on a coding CLI, the folder your conversation starts in, unless that is a mission's) by its full path**, never a bare `browser`");
     expect(skill).toContain("a relative path lands in the shared folder every agent here can read, and a saved login there is a login every agent has");
     expect(skill).toContain("Not inside a mission's folder either, which is removed after the mission ends");
     expect(source).toContain("cd <private>/browser && npm i");
@@ -193,5 +195,238 @@ describe("read_page.mjs", () => {
     expect(template).toContain("context.setDefaultTimeout(TIMEOUT);");
     expect(template).toContain("await page.screenshot({ path: `${dir}/page.png`, fullPage: true })");
     expect(template).toContain("writeFileSync(`${dir}/errors.txt`, [String(e.message), ...pageErrors].join(\"\\n\"));");
+  });
+});
+
+/**
+ * A link that would not open is not yet a login. Nouva's fetch of an X post anyone may read came back HTTP 402; it
+ * answered "X asks for a login" and tried nothing else, while X's own embed endpoint gave the post to anyone.
+ */
+describe("a link that would not open", () => {
+  test("goes down four rungs: the site's public reader first, the person's login third", () => {
+    expect(skill).toContain("**A link that would not open** (someone sent a post or a page, and the fetch came back refused, empty or asking you to sign in) is not yet a login.");
+    const rungs = [
+      "1. **The site's own public reader.**",
+      "2. **The browser, signed out**",
+      "3. **The person's login**, offered and never assumed: §6.",
+      "4. **The person**: ask them to paste the words or send a screenshot.",
+    ];
+    const at = rungs.map((rung) => skill.indexOf(rung));
+    expect(at.every((index) => index > 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    expect(skill).toContain("stop at the first that gives you the page");
+    expect(source).toContain("`node BA/scripts/read_post.mjs <the link>`");
+  });
+
+  test("a fetch that was refused is never reported as a login", () => {
+    expect(skill).toContain("A refused fetch says the site turned a program away, not that the page is private");
+    expect(skill).toContain('"It needs a login" is something you saw, a sign-in page in the browser, never a guess from a fetch that failed.');
+    expect(skill).toContain("Say which of these you tried and what each answered.");
+  });
+
+  test("a helper that reached nothing is a command without network, asked for and run again: not a page that cannot be read", () => {
+    expect(skill).toContain("**A helper that reached nothing at all** (`read_post.mjs` exit `4`;");
+    expect(skill).toContain("says nothing about the page: the command had no network.");
+    expect(skill).toContain("let you request network access for one command, which the person is asked to approve. Run the helper again with that request, in the same turn, before you tell anyone the link cannot be read.");
+    expect(skill).toContain("Where your tool has no such request, say that the command has no network, not that the page cannot be read.");
+  });
+
+  test("the description brings an agent here from such a link", () => {
+    const description = /^description: (.*)$/m.exec(source)![1]!;
+    // Read before the answer, not after: an agent that had fetched a sign-in page told its person "I can't sign in as
+    // you" and how to hand over a login, from its own head and partly wrong, with this skill unread beside it.
+    expect(description).toContain("Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site.");
+    expect(description).toContain("sign in as the person once and stay signed in");
+    expect(description.length).toBeLessThanOrEqual(500);
+  });
+});
+
+describe("a login", () => {
+  test("is offered with what it may cost the account, never assumed", () => {
+    expect(skill).toContain("**Offer it, never assume it.**");
+    expect(skill).toContain("ask which they want: to send you the words or a screenshot themselves, or to have you sign in as them");
+    expect(skill).toContain("a site may limit or close an account it sees a program drive, so an account made for this is safer than their main one");
+    expect(skill).toContain("Then wait for the answer.");
+  });
+
+  test("is made once: the token is what is kept, and signing in again waits for the saved one to end", () => {
+    expect(skill).toContain("**A site is signed in to once.**");
+    expect(skill).toContain("on every later visit the site asks for that token, not the password. So the thing to keep is the token");
+    expect(skill).toContain("`state-save` after the first sign-in, `state-load` on every visit after");
+    expect(skill).toContain("Signing in again on each visit is what a site reads as a break-in");
+    expect(skill).toContain("Sign in again only when the saved login has ended, which is the sign-in page showing after `state-load`.");
+    expect(skill).toContain("**Either way, keep the login**, so no later visit signs in again");
+  });
+
+  test("is looked for before any sign-in: a new conversation does not know it kept one", () => {
+    expect(skill).toContain("**So look for a kept login before any sign-in**, in every conversation: `ls state/` in your browser folder.");
+    expect(skill).toContain("A file named for the site is a login made earlier, perhaps in a conversation you no longer have.");
+    // Loaded into a browser that is open, then the page: the order that was run on the pinned CLI.
+    expect(source).toContain("npx playwright-cli open https://shop.example\nnpx playwright-cli state-load state/shop.json\nnpx playwright-cli goto https://shop.example/orders");
+    expect(source).toContain("state-save state/shop.json     # named for the site, so a later conversation finds it");
+  });
+
+  test("is written down where the next conversation reads it: a fetch of that site would only get its sign-in page", () => {
+    // Seen live: a login saved and reported with no line written, which the next conversation then knew nothing of.
+    expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and write down that you hold it.");
+    expect(skill).toContain("**Then write down that you hold it**, where your next conversation reads it: one line in your own memory (`memory_write`, or the notes file you keep)");
+    expect(skill).toContain("Never the password or the token:");
+    expect(source).toContain("shop.example: signed in as <account>. The login is kept in <private>/browser/state/shop.json: open that site with\nthe browser-automation skill and `state-load` it first. A plain fetch only gets its sign-in page.");
+    expect(skill).toContain("A conversation that does not know this fetches the page, gets the sign-in page, and asks the person to sign in again.");
+  });
+
+  test("a handle a coding CLI's shell cannot use is kept first, or asked for as a secret: never a dead end", () => {
+    // Seen live: an agent on a coding CLI with no `secret_save` said the handle could not be used from its shell, and
+    // stopped; told only to ask, it asked for `/secret set <name> <password>` and left the name to the person.
+    expect(skill).toContain("On a coding CLI your own shell is not handed a handle, so keep it first; and where you have no `secret_save`, do not stop there:");
+    expect(skill).toContain("ask them to send the password once more as that `/secret set` line, written out with the name you picked, so that they add only the password.");
+  });
+
+  test("a password that came as plain words is never typed into a command: it is asked for again as a secret", () => {
+    expect(skill).toContain("**A password that reached you as plain words** (in a sentence, with no `$TMP_SECRET_…` handle) is not one you can keep, and it must not be typed into a command: the record of what you ran would hold it.");
+    expect(skill).toContain("Ask them to send it once more as `/secret set shop_pass <password>`, which goes to the secret store and never to you, and fill `$SHOP_PASS`.");
+  });
+
+  test("from a session the person already has: its cookie kept as a secret, set without being echoed, never listed", () => {
+    expect(skill).toContain("**From a session they already have, with no password.**");
+    expect(skill).toContain("keep it as a secret: `/secret set shop_session <value>` in the chat, or the dashboard's Secrets page");
+    expect(skill).toContain("look the name up if you do not know it, never guess it");
+    // `cookie-set` prints the code it ran as `fill` does, and that code holds the value (seen on the pinned CLI).
+    const sets = source.match(/playwright-cli[^\n]*cookie-set[^\n]*"\$[A-Z_]+"/g) ?? [];
+    expect(sets.length).toBeGreaterThan(0);
+    for (const line of sets) expect(line).toContain("--raw");
+    expect(skill).toContain("Never `cookie-list` or `cookie-get` on a site you are signed in to: they print each cookie's value, which is a working login");
+  });
+});
+
+/** The reader behind the first rung, on what X's embed endpoint answered for that post: the shape, with other words. */
+describe("read_post.mjs", () => {
+  const load = () => import(join(import.meta.dir, "../../../../content/skills/browser-automation/scripts/read_post.mjs"));
+  const answer = {
+    __typename: "Tweet",
+    created_at: "2026-12-05T11:30:09.000Z",
+    id_str: "20001",
+    text: "Stay well, everyone 🙏 see https://t.co/aaa https://t.co/pic1",
+    entities: { urls: [{ url: "https://t.co/aaa", expanded_url: "https://example.com/report" }], media: [{ url: "https://t.co/pic1" }] },
+    user: { name: "Coco", screen_name: "coco" },
+    mediaDetails: [
+      { type: "photo", media_url_https: "https://pbs.twimg.com/media/one.jpg" },
+      { type: "video", media_url_https: "https://pbs.twimg.com/thumb.jpg" },
+    ],
+    quoted_tweet: { created_at: "2026-12-05T10:25:14.000Z", id_str: "20000", text: "A mass layoff?\n\nHope they find work soon", user: { name: "Han", screen_name: "han" } },
+  };
+  const oembed = {
+    author_name: "Coco",
+    author_url: "https://twitter.com/coco",
+    url: "https://twitter.com/coco/status/20001",
+    html: '<blockquote class="twitter-tweet"><p lang="en" dir="ltr">Tom &amp; Jerry<br>line two <a href="https://t.co/x">pic.twitter.com/x</a></p>&mdash; Coco (@coco) <a href="https://twitter.com/coco/status/20001">December 5, 2026</a></blockquote>',
+  };
+  /** The two endpoints, answered from a table; every address asked is kept. */
+  const site = (answers: { embed?: [number, unknown]; oembed?: [number, unknown] }) => {
+    const asked: string[] = [];
+    const fetchImpl = async (url: string) => {
+      asked.push(url);
+      const [status, body] = (url.startsWith("https://cdn.syndication.twimg.com/") ? answers.embed : answers.oembed) ?? [404, "<html>"];
+      return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+    };
+    return { asked, fetchImpl };
+  };
+
+  test("knows a post on X by its link, in every form one is shared in, and no other site's", async () => {
+    const { postOf } = await load();
+    for (const link of ["https://x.com/coco/status/20001?s=46&t=abc", "https://mobile.twitter.com/coco/status/20001/photo/1", "https://twitter.com/i/web/status/20001"]) {
+      expect(postOf(link)).toEqual({ site: "x", id: "20001" });
+    }
+    for (const link of ["https://x.com/coco", "https://www.instagram.com/p/abc/", "https://notx.com/coco/status/20001", "not a link"]) expect(postOf(link)).toBeNull();
+  });
+
+  test("a post is printed with its links as written, its pictures apart, and the post it quotes", async () => {
+    const { readPost } = await load();
+    const { asked, fetchImpl } = site({ embed: [200, answer] });
+    const read = await readPost("https://x.com/coco/status/20001?s=46", fetchImpl);
+    expect(read.code).toBe(0);
+    expect(read.out).toBe([
+      "X post by Coco (@coco), 2026-12-05T11:30:09.000Z",
+      "https://x.com/coco/status/20001",
+      "",
+      "Stay well, everyone 🙏 see https://example.com/report",
+      "Pictures: https://pbs.twimg.com/media/one.jpg",
+      "Also holds: a video",
+      "",
+      "It quotes Han (@han), 2026-12-05T10:25:14.000Z:",
+      "> A mass layoff?",
+      "> ",
+      "> Hope they find work soon",
+      "",
+      "Read from X's public embed, with no login. Replies under it are not here.",
+    ].join("\n"));
+    // One question, to the endpoint X serves its embeds from: nothing of the link's own tracking goes along.
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(/^https:\/\/cdn\.syndication\.twimg\.com\/tweet-result\?id=20001&token=[a-z1-9]+&lang=en$/);
+  });
+
+  test("where the embed gives nothing, X's oEmbed gives the words, and says what it leaves out", async () => {
+    const { readPost } = await load();
+    const { asked, fetchImpl } = site({ embed: [404, "<html>"], oembed: [200, oembed] });
+    const read = await readPost("https://twitter.com/coco/status/20001", fetchImpl);
+    expect(read.code).toBe(0);
+    expect(read.out).toContain("X post by Coco (@coco)\nhttps://x.com/coco/status/20001\n\nTom & Jerry\nline two pic.twitter.com/x\n");
+    expect(read.out).toEndWith("the words only. What it quotes and its pictures are not here.");
+    expect(asked[1]).toStartWith("https://publish.twitter.com/oembed?url=https%3A%2F%2Ftwitter.com%2Fi%2Fstatus%2F20001");
+  });
+
+  test("a post nobody may read is said as X said it, exit 2, never guessed around", async () => {
+    const { readPost } = await load();
+    const gone = { __typename: "TweetTombstone", tombstone: { text: { text: "This Post is from an account that no longer exists." } } };
+    const read = await readPost("https://x.com/coco/status/20001", site({ embed: [200, gone] }).fetchImpl);
+    expect(read.code).toBe(2);
+    expect(read.out).toStartWith(`X's public reader did not give this post: "This Post is from an account that no longer exists." (its embed answered HTTP 200; its oEmbed answered HTTP 404).`);
+    expect(read.out).toContain("ask the person for its words or a screenshot");
+  });
+
+  test("a command with no network is exit 4 and says so: nothing about the post, and no word to ask the person for it", async () => {
+    const { readPost } = await load();
+    const asked: string[] = [];
+    const down = async (url: string): Promise<Response> => {
+      asked.push(url);
+      throw new TypeError("fetch failed");
+    };
+    const read = await readPost("https://x.com/coco/status/20001", down);
+    expect(read.code).toBe(4);
+    expect(read.out).toStartWith("X was not reached at all (its embed: fetch failed; its oEmbed: fetch failed): this command has no network, which says nothing about the post.");
+    expect(read.out).toContain("run this again with that request");
+    expect(read.out).not.toMatch(/deleted|private|screenshot/);
+    expect(asked).toHaveLength(2);
+  });
+
+  test("one address that did answer is X's own word, exit 2 as before", async () => {
+    const { readPost } = await load();
+    const half = async (url: string): Promise<Response> => {
+      if (url.startsWith("https://cdn.syndication.twimg.com/")) throw new TypeError("fetch failed");
+      return new Response("<html>", { status: 404 });
+    };
+    const read = await readPost("https://x.com/coco/status/20001", half);
+    expect(read.code).toBe(2);
+    expect(read.out).toContain("(its embed answered fetch failed; its oEmbed answered HTTP 404)");
+  });
+
+  test("a site with no public reader is exit 3 and asks nothing of anyone: the browser is next", async () => {
+    const { readPost } = await load();
+    const { asked, fetchImpl } = site({});
+    expect(await readPost("https://www.instagram.com/p/abc/", fetchImpl)).toEqual({
+      code: 3,
+      out: "no public reader is known for www.instagram.com: the browser is next (SKILL.md step 0)",
+    });
+    expect(asked).toEqual([]);
+  });
+
+  test("a link on X that names no post is exit 3 too, said as what it is", async () => {
+    const { readPost } = await load();
+    const { asked, fetchImpl } = site({});
+    expect(await readPost("https://x.com/i/bookmarks", fetchImpl)).toEqual({
+      code: 3,
+      out: "X's public reader gives one post, and this link names none: the browser is next (SKILL.md step 0)",
+    });
+    expect(asked).toEqual([]);
   });
 });

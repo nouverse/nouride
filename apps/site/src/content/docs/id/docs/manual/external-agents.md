@@ -405,7 +405,8 @@ login di halaman Models disimpan sebagai token di secret store.
 Skill-nya (yang menyala di tab Skills) disalin ke folder `skills` di profil itu, yang dibaca CLI di folder mana pun
 dia kerja, termasuk repo sebuah misi: saat sebuah skill dinyalakan atau dimatikan, dan sebelum tiap pesan. Skill yang
 kamu taruh sendiri di folder itu tetap utuh, dan skill yang butuh tool Nouride yang gak bisa dipanggil CLI-nya gak ikut
-disalin. CLI yang kamu tambahkan sendiri gak dapat skill; tab Skills-nya bilang begitu.
+disalin. Itu Claude Code dan Codex. Antigravity dan Grok Build gak punya folder skill seperti itu, jadi skill Nouride
+gak sampai ke agent di keduanya, dan CLI yang kamu tambahkan sendiri gak dapat skill; tab Skills agent-nya bilang begitu.
 
 CLI membaca daftar skill-nya saat sebuah percakapan dimulai dan memakai daftar itu terus, jadi perubahan baru berlaku di
 percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset`. Keduanya juga memulai ulang sisi CLI

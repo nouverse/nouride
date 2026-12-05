@@ -138,6 +138,24 @@ Chromium), and they are there again after the container is recreated. Where it c
 it says so first, instead of answering from search results alone.
 [Built-in skills →](/en/docs/manual/skills/#built-in)
 
+**Can it read a post on X, or a page behind a login?**
+A link to a post on X is read from X's own public embed: no login, no browser, and it works on the
+smallest board. It gives the post, the post it quotes and its pictures, not the replies under it. A
+page that only wanted its scripts run is opened in the browser, signed out. The agent asks about a
+login only once it has seen a sign-in page: you send the words or a screenshot yourself, or it signs
+in as you. It says once what that can cost, since a site may limit an account it sees a program
+drive, so an account made for this is safer than your main one.
+
+A site is signed in to once. What the agent keeps is the login the site handed its browser, in a
+file in its own folder, and every later visit loads that instead of signing in again. The first
+login comes from your password, or, where the site asks for a code or checks for a new device, from
+a session you already have: copy the site's session cookie from your own browser and keep it with
+`/secret set <name> <value>` in the chat, or on the dashboard's Secrets page. Neither the password
+nor the cookie is typed into a command. A password sent as `password: …` is taken out of your
+message before the agent reads it; one written in a plain sentence is not, so the agent asks you to
+send it again with `/secret set`. The agent then notes in its own memory that it holds a login for
+that site, which is how a new conversation knows to use it.
+
 **Can an agent install a program?**
 Yes, without root, as a service or in the container. Global `npm`, `bun`, `pipx`, `uv`, `go` and
 `cargo` installs land in `.nouride/bin`, and `pip install` goes into one Python env every agent

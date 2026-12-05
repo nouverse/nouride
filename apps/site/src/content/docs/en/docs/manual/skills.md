@@ -109,8 +109,11 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   read, and an end card. Each round is measured as well as looked at: small text, text where a phone's
   app draws over a vertical video, and text too pale to read.
 - **browser-automation**: a real browser driven with Playwright to log in, click through and fill in
-  sites. It asks before anything that cannot be undone, and turns a flow that works into a script that
-  runs again on its own.
+  sites. A link that would not open, a post on X for one, is read from the site's own public reader or
+  in the browser signed out before anyone is asked to sign in. Where a sign-in is really in the way it
+  asks first, signs in once (with your password, or with the session of a browser you are already
+  signed in on, kept as a secret) and keeps that login for later visits. It asks before anything that
+  cannot be undone, and turns a flow that works into a script that runs again on its own.
 - **nouclip**: summaries of a video or a YouTube link from its timed transcript, and short vertical
   clips with word-by-word subtitles, using the video's own captions before transcribing anything.
 - **coding-agents**: coding work handed to a coding agent CLI such as OpenCode, Claude Code, Codex,

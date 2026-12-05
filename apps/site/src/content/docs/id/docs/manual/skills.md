@@ -116,8 +116,12 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   adegan, kata-katanya di layar cukup lama untuk dibaca, dan kartu penutup. Tiap putaran diukur selain
   dilihat: teks kekecilan, teks di tempat aplikasi HP menimpa video vertikal, dan teks yang terlalu pucat.
 - **browser-automation**: browser sungguhan yang dikendalikan dengan Playwright untuk login, menelusuri
-  dan mengisi situs. Ia bertanya dulu sebelum apa pun yang gak bisa dibatalkan, dan mengubah alur yang
-  berhasil jadi script yang bisa jalan lagi sendiri.
+  dan mengisi situs. Link yang gak mau terbuka, misalnya sebuah post di X, dibaca dulu dari pembaca
+  publik milik situs itu atau di browser tanpa login, sebelum siapa pun diminta login. Kalau memang
+  ada halaman login yang menghalangi, ia bertanya dulu, login sekali saja (dengan password-mu, atau
+  dengan sesi dari browser tempat kamu sudah login, disimpan sebagai secret) dan menyimpan login itu
+  untuk kunjungan berikutnya. Ia bertanya dulu sebelum apa pun yang gak bisa dibatalkan, dan mengubah
+  alur yang berhasil jadi script yang bisa jalan lagi sendiri.
 - **nouclip**: ringkasan sebuah video atau link YouTube dari transkrip bertimestamp, dan klip vertikal
   pendek dengan subtitle per kata, yang memakai caption video itu sendiri sebelum mentranskrip apa pun.
 - **coding-agents**: pekerjaan coding yang diserahkan ke coding agent CLI seperti OpenCode, Claude Code,

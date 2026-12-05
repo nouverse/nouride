@@ -51,9 +51,11 @@ const HARNESS = 36_330;
 /**
  * The eighteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
- * every request of every agent.
+ * every request of every agent. 8,066 with 70 more in `browser-automation`'s: read before an agent says a link
+ * cannot be opened or needs a login, or answers about signing in. An agent sent such a link never opened the skill
+ * and reported a fetch a site had refused as a login; another, asked to sign in, answered from its own head.
  */
-const SKILL_DESCRIPTIONS = 8_000;
+const SKILL_DESCRIPTIONS = 8_070;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });
