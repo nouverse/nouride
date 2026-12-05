@@ -139,7 +139,8 @@ milik agent itu sendiri: [persona, login, dan skill-nya](/id/docs/manual/externa
 skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri gak
 dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
 disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository sampai ke CLI di pesan berikutnya, di
-folder mana pun ia bekerja.
+folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang sesuatu gak bisa dibuka, dijangkau atau
+dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
 
 ## Dari mana skill datang
 

@@ -36,6 +36,17 @@ const CLI_RECALL =
   "What was said before is found with `memory_search`: older conversations, what is known about people, the documents kept for reference, and the talk of the last day in other chats you may see, not filed yet (an empty query lists that). `memory_read` opens one by its id. Search before you say you do not recall: in English keywords first, then in the words as they were said.";
 
 /**
+ * What its skills are for, said to a CLI that lists them itself (`CliRow.skillsDir`). Its own list names each and when
+ * to open it, and is read for a task that begins as a skill's: not at the moment the CLI's own way has failed, which is
+ * when the skill for a page that will not open is the one to read. Codex, sent a link its own web tool could not open,
+ * said the post could not be read in five asks of eleven without a run of the reader its skill for that has, the skill
+ * in its list each time.
+ */
+const CLI_SKILLS =
+  "Your skills are Nouride's procedures for kinds of work: your own list of skills names each and says when to open it. " +
+  "Before you tell the person that something cannot be opened, reached or done, read the skill that covers it and go its way first.";
+
+/**
  * What runs the agent, and how that is updated, said to the agent its CLI runs. Asked "can you update Claude Code here",
  * one read the version of another copy of the CLI on its PATH, named that, and proposed the CLI's own updater, which
  * changes nothing an agent runs on. One without the `nouride` tool cannot run the update, so it is told who can.
@@ -91,7 +102,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[] }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[] }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -109,6 +120,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.work ? ["The `work` tool shows your own missions, background jobs and approvals."] : []),
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
+    ...(input.skills ? [CLI_SKILLS] : []),
     ...(input.links ? [DASHBOARD_LINKS] : []),
     ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];
@@ -189,9 +201,9 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean } = {},
 ): Promise<string> {
-  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
+  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}) });

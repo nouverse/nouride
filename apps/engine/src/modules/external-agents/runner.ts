@@ -105,6 +105,8 @@ export interface RunnerHost {
   ownSandboxRefused?(row: CliRow): Promise<boolean>;
   /** The agent's skills copied where its CLI reads them; returns those it could not read. */
   syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]>;
+  /** Whether those skills reach its CLI at all (`CliSkills.reach`): it is told what they are for where they do. */
+  skillsReach?(agent: LoadedAgent): { reach: boolean };
   /**
    * The preset the CLI runs in: the pack's, or `folder` where it says none — and never `folder` where agents are not
    * their own users. The orchestrator's too; what its CLI does ask is an admin's to answer (`asksAdmin`).
@@ -602,7 +604,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });
