@@ -31,13 +31,6 @@ describe("which coding CLIs the setup offers, and on which account", () => {
     expect(offeredClis([CLAUDE, CODEX, GROK, hand, noSignIn]).map((one) => one.id)).toEqual(["claude-code", "codex"]);
   });
 
-  test("for the orchestrator, the setup's first agent, only one that asks before a command; another agent, every one", () => {
-    // Grok Build, tried, has no mode Nouride can set to ask: the daemon refuses the orchestrator on it.
-    const grok = cli("grok", "Grok Build", { asks: undefined });
-    expect(offeredClis([CLAUDE, grok]).map((one) => one.id)).toEqual(["claude-code"]);
-    expect(offeredClis([CLAUDE, grok], false).map((one) => one.id)).toEqual(["claude-code", "grok"]);
-  });
-
   test("an account signed in already, else its first, else a new one named as a pack means when it names none", () => {
     expect(accountOf(CLAUDE)).toEqual({ name: "default", signedIn: true, there: true });
     expect(accountOf(cli("codex", "Codex", { accounts: [{ name: "work", signedIn: false, agents: [] }, { name: "home", signedIn: true, agents: [] }] }))).toEqual({ name: "home", signedIn: true, there: true });

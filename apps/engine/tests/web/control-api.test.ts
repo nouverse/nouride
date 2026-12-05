@@ -496,21 +496,15 @@ describe("an agent's preset, tools and default, from the dashboard", () => {
   });
 
   test("an orchestrator refused for an agent that is there is a conflict; one that is not there, not found (0.8.10)", async () => {
-    // A refusal came back 404 on the live box: "not found" for an agent the daemon had. One for its coding CLI, which
-    // cannot be set to ask, is said as that; any other gets the page's general line.
+    // A refusal came back 404 on the live box: "not found" for an agent the daemon had.
     const scoped = new Hono();
     mountControlRoutes(scoped, {
       ...deps(),
-      registry: { get: (id: string) => (id === "nix" || id === "nox" ? { config: { id, external: { cli: "claude-code" } } } : undefined), reload: async () => {} } as unknown as AgentRegistry,
+      registry: { get: (id: string) => (id === "nox" ? { config: { id, external: { cli: "claude-code" } } } : undefined), reload: async () => {} } as unknown as AgentRegistry,
       setup: {
-        setOrchestrator: async (input: { agentId: string }) =>
-          input.agentId === "nix"
-            ? { ok: false as const, error: "nix works through Grok Build, which …", field: "cli" as const }
-            : { ok: false as const, error: input.agentId === "nox" ? "nox is open to everyone, …" : `no agent "${input.agentId}"` },
+        setOrchestrator: async (input: { agentId: string }) => ({ ok: false as const, error: input.agentId === "nox" ? "nox is open to everyone, …" : `no agent "${input.agentId}"` }),
       },
     } as unknown as ControlDeps);
-    const refused = await post(scoped, "/agents/nix/orchestrator", {});
-    expect({ status: refused.status, body: await refused.json() }).toEqual({ status: 409, body: { error: "nix works through Grok Build, which …", plain: "This agent works through a coding CLI that Nouride cannot set to ask first, so it cannot be the main agent. Nothing was changed." } });
     const other = await post(scoped, "/agents/nox/orchestrator", {});
     expect({ status: other.status, body: await other.json() }).toEqual({ status: 409, body: { error: "nox is open to everyone, …", plain: "This agent cannot be the main agent. Nothing was changed." } });
     expect((await post(scoped, "/agents/ghost/orchestrator", {})).status).toBe(404);

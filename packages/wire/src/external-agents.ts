@@ -182,7 +182,7 @@ export interface CliAccountsView {
   name: string;
   /** Not yet run on a real account: offered with an Experimental label. */
   experimental?: true;
-  /** Nouride can set it to ask before it runs a command: the orchestrator may answer through it. */
+  /** Nouride can set it to ask before it runs a command; a page says so of one it cannot. */
   asks?: true;
   /** Who makes it: "Anthropic". */
   maker?: string;

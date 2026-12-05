@@ -83,18 +83,16 @@ describe("nouride setup with no API key", () => {
   });
 
   test("a coding CLI the first agent cannot be on is refused, saying which can, and nothing is written", async () => {
-    // Grok Build is marked Experimental and has no mode Nouride can set: the first agent is the orchestrator.
-    for (const named of ["grok", "no-such-cli"]) {
+    for (const named of ["no-such-cli"]) {
       const out = await said(["--yes", "--cli", named]);
       expect(process.exitCode).toBe(1);
-      expect(out).toContain(`✗ coding cli must be one of claude-code, codex, antigravity, got "${named}"`);
+      expect(out).toContain(`✗ coding cli must be one of claude-code, codex, antigravity, grok, got "${named}"`);
       expect(await pack("nourider")).toBeNull();
       process.exitCode = 0;
     }
-    expect(firstAgentClis(BUILT_IN_CLIS).map((row) => row.id)).toEqual(["claude-code", "codex", "antigravity"]);
-    // Each half of the rule by itself: one not tried yet though it could ask, and a person's own that names no mode.
-    const asks = { modes: { risky: "ask" } };
-    const rows = [{ id: "tried", name: "Tried", ...asks }, { id: "new", name: "New", experimental: true, ...asks }, { id: "mine", name: "Mine" }] as never;
+    expect(firstAgentClis(BUILT_IN_CLIS).map((row) => row.id)).toEqual(["claude-code", "codex", "antigravity", "grok"]);
+    // One not tried yet is not offered.
+    const rows = [{ id: "tried", name: "Tried" }, { id: "new", name: "New", experimental: true }] as never;
     expect(firstAgentClis(rows).map((row) => row.id)).toEqual(["tried"]);
   });
 

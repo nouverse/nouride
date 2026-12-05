@@ -38,7 +38,6 @@ import { openCommandSecretStore } from "@/boot/secret-store.ts";
 import { AgentRegistry } from "@nouride/persona";
 import type { CliRow } from "@nouride/acp";
 import { cliRows } from "@/modules/config/global/external-clis.ts";
-import { orchestratorOnCliRefusal } from "@/modules/setup/agent-access.ts";
 import { defaultConfigPath } from "@/modules/config/global/index.ts";
 import { defaultEndpoint } from "@/modules/config/known-endpoints.ts";
 import { loadConfig } from "@/cli/load-config.ts";
@@ -202,12 +201,9 @@ async function alreadySetUp(service: SetupService): Promise<string[]> {
   return listed.ok ? listed.models : [];
 }
 
-/**
- * The coding CLIs a first agent can answer through: the tried ones, and those the orchestrator may be on, as the first
- * agent is the orchestrator. The dashboard's setup offers the same (`CliStep.tsx`).
- */
+/** The coding CLIs a first agent can answer through: the tried ones. The dashboard's setup offers the same (`CliWay.tsx`). */
 export function firstAgentClis(rows: readonly CliRow[]): CliRow[] {
-  return rows.filter((row) => !row.experimental && orchestratorOnCliRefusal("", row.id, rows) === null);
+  return rows.filter((row) => !row.experimental);
 }
 
 /** Which coding CLI answers the first agent: named by `--cli`, else asked. Null where it is not one of those offered. */

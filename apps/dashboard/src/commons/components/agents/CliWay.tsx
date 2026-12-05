@@ -7,9 +7,9 @@
  * (Install, run by the server, with how it goes), and an account of it is signed in (the CLI's own sign-in, a link to
  * open and a code to paste). Then Continue, to the agent.
  *
- * Only the tried CLIs are offered: one marked Experimental has not answered on an account yet. For the orchestrator,
- * which the setup's first agent is, only those Nouride can set to ask before a command (`asks`): the daemon refuses
- * the others there. Another agent is offered every one. The rest are on the Models page.
+ * Only the tried CLIs are offered: one marked Experimental has not answered on an account yet; the rest are on the
+ * Models page. A CLI Nouride cannot set to ask before a command (`asks` not set) is offered all the same, to every
+ * agent the orchestrator too, with a hint saying so: which CLI answers is the person's choice.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -34,9 +34,9 @@ export interface ChosenCli {
 /** The account a first agent is put on where the CLI has none yet: the one an agent's pack means when it names none. */
 const FIRST_ACCOUNT = "default";
 
-/** The CLIs offered, of those the server knows: for the orchestrator (the setup's first agent), those that ask. */
-export const offeredClis = (clis: readonly CliAccountsView[], orchestrator = true): CliAccountsView[] =>
-  clis.filter((cli) => !cli.experimental && (!orchestrator || cli.asks === true) && cli.canLogin && (cli.installed || cli.installs === true));
+/** The CLIs offered, of those the server knows. */
+export const offeredClis = (clis: readonly CliAccountsView[]): CliAccountsView[] =>
+  clis.filter((cli) => !cli.experimental && cli.canLogin && (cli.installed || cli.installs === true));
 
 /** The account of a CLI the setup signs in or goes on with: one signed in already, else its first, else a new one. */
 export const accountOf = (cli: CliAccountsView): { name: string; signedIn: boolean; there: boolean } => {
@@ -50,17 +50,14 @@ export const namedClis = (clis: readonly CliAccountsView[]): string => new Intl.
 export function CliWay({
   onReady,
   current,
-  orchestrator = true,
 }: {
   onReady: (chosen: ChosenCli) => void;
   /** The CLI that answers the agent now, picked to begin with and marked. */
   current?: string;
-  /** For the orchestrator: only the CLIs that ask. */
-  orchestrator?: boolean;
 }) {
   const queryClient = useQueryClient();
   const accounts = useCliAccounts();
-  const offered = offeredClis(accounts.data?.clis ?? [], orchestrator);
+  const offered = offeredClis(accounts.data?.clis ?? []);
   const [picked, setPicked] = useState<string | null>(null);
   // The one that is furthest along is picked for the person: signed in, else on the server, else the first.
   useEffect(() => {
@@ -110,6 +107,11 @@ export function CliWay({
                 </span>
               </span>
               {one.loginNote ? <span className="mt-1 block pl-7 text-xs text-base-content/65">{one.loginNote}</span> : null}
+              {one.asks ? null : (
+                <span className="mt-1 block pl-7 text-xs text-base-content/65" data-cli-no-ask>
+                  Nouride cannot set {one.name} to ask before it runs a command: whether it asks is its own settings&apos; choice.
+                </span>
+              )}
             </label>
           );
         })}

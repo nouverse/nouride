@@ -27,8 +27,7 @@ import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { probeProvider, type ProbeResult, type ProviderKind } from "@/modules/setup/probe.ts";
 import { STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
-import { namingOrchestrator, orchestratorOnCliRefusal, setAgentAccess, setAgentTools, setOrchestrator } from "./agent-access.ts";
-import { cliRows } from "@/modules/config/global/external-clis.ts";
+import { namingOrchestrator, setAgentAccess, setAgentTools, setOrchestrator } from "./agent-access.ts";
 import { closeAgent, openAgent, type Opened } from "./open-agent.ts";
 import { externalAgentLlm, setAnsweredBy, setExternal, type ExternalSettings } from "./external-agent.ts";
 import { setEffort } from "./agent-effort.ts";
@@ -614,8 +613,8 @@ export class SetupService {
     // The first agent becomes the orchestrator, so a message with no mention reaches somebody — and, this being a new
     // install, groups ask for a mention: written out, so the file says what the daemon does (0.7.18). An install that
     // never set it keeps reading it as off. Written to the config file, and live with it, or a restart would forget it.
-    // One on a coding CLI too, where Nouride can set that CLI to ask before a command (`orchestratorOnCliRefusal`).
-    if (!this.deps.config.daemon.orchestrator && !(input.external && orchestratorOnCliRefusal(id, input.external.cli, cliRows(this.deps.config.externalClis)))) {
+    // One on a coding CLI too.
+    if (!this.deps.config.daemon.orchestrator) {
       const saved = await editDaemonConfig(this.configPath(), this.deps.config, (existing) => {
         const named = namingOrchestrator(existing, id);
         const agents = (parseToml(named) as Record<string, unknown>).agents;

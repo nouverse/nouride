@@ -9,8 +9,7 @@ import { createLogger, type ExternalPermissions } from "@nouride/shared";
 import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import { editPackFile } from "@/modules/config/config-file.ts";
 import type { SetupDeps } from "./service.ts";
-import { cliOnOpenRefusal, orchestratorOnCliRefusal } from "./agent-access.ts";
-import { cliRows } from "@/modules/config/global/external-clis.ts";
+import { cliOnOpenRefusal } from "./agent-access.ts";
 
 const log = createLogger("setup");
 
@@ -85,8 +84,7 @@ export async function setExternal(
  * Whether a coding CLI answers an agent that already exists (0.8.1): `[external]` written into its pack, on a profile,
  * or taken out again — the pack edit every other setting takes, so a CLI the loader does not know leaves the file as
  * it was. A person asked for two of their agents to become Claude Code, and with no way to, the orchestrator reached
- * their packs through `nouride tools run`. The orchestrator too, on a CLI Nouride can set to ask before a
- * command; on one it cannot, it is refused (`orchestratorOnCliRefusal`). What it keeps — its persona pack, its
+ * their packs through `nouride tools run`. The orchestrator too, on any CLI. What it keeps — its persona pack, its
  * memory, its notes — stays, and the CLI reads the pack.
  */
 export async function setAnsweredBy(
@@ -95,9 +93,6 @@ export async function setAnsweredBy(
 ): Promise<{ ok: true } | { ok: false; error: string; field?: "cli" }> {
   const agent = deps.registry.get(input.agentId);
   if (!agent) return { ok: false, error: `no agent "${input.agentId}"` };
-  // The choice itself refused (0.8.23): the page names it.
-  const asOrchestrator = input.cli !== null && deps.config.daemon.orchestrator === input.agentId ? orchestratorOnCliRefusal(input.agentId, input.cli, cliRows(deps.config.externalClis)) : null;
-  if (asOrchestrator) return { ok: false, field: "cli", error: asOrchestrator };
   if (input.cli !== null && agent.config.access === "open") return { ok: false, field: "cli", error: cliOnOpenRefusal(input.agentId) };
   if (input.cli === null && !agent.config.external) return { ok: true };
   // Made on a coding CLI alone, it has no model of Nouride's: without its CLI nothing would answer it, and its pack

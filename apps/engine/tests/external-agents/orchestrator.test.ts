@@ -1,19 +1,16 @@
 /**
- * An agent on a coding CLI may be the orchestrator, on a CLI Nouride can set to ask before a command. The
- * orchestrator is the agent anyone in a room reaches, and Nouride's approval level and fixed list do not read a coding
- * CLI's own commands: what stands in for them is the CLI's own asking mode, set by Nouride whatever the pack says, its
- * questions an admin's to answer. A CLI with no such mode is refused, saying which would do. Every CLI was refused
- * until then, and a person with a subscription and no API key could not start at all.
+ * An agent on a coding CLI may be the orchestrator. The orchestrator is the agent anyone in a room reaches, and
+ * Nouride's approval level and fixed list do not read a coding CLI's own commands: what its CLI asks is an admin's to
+ * answer.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BUILT_IN_CLIS } from "@nouride/acp";
 import { adminOnly, adminOnlyNotice } from "@nouride/shared";
 import { skipsApproval } from "@nouride/policy";
-import { orchestratorOnCliRefusal, setOrchestrator } from "@/modules/setup/agent-access.ts";
+import { setOrchestrator } from "@/modules/setup/agent-access.ts";
 import { mayAnswer } from "@/modules/tools/approval-answerers.ts";
 
 const dirs: string[] = [];
@@ -32,24 +29,13 @@ function install(cli: string) {
 }
 
 describe("an agent on a coding CLI as the orchestrator", () => {
-  test("on a CLI Nouride can set to ask, it is made the orchestrator, written and live", async () => {
+  test("it is made the orchestrator, written and live", async () => {
     for (const cli of ["claude-code", "codex", "antigravity"]) {
       const { deps, config, file } = install(cli);
       expect(await setOrchestrator(deps, { agentId: "coder", actor: "t" })).toEqual({ ok: true });
       expect(file()).toContain('orchestrator = "coder"');
       expect(config.daemon.orchestrator).toBe("coder");
     }
-  });
-
-  test("on a CLI with no mode Nouride can set, it is refused, saying which would do, and nothing is written", async () => {
-    const { deps, file } = install("grok");
-    const refusal = "coder works through Grok Build, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. Make an agent on a model the orchestrator, or one on a coding CLI that asks (Claude Code, Codex, Antigravity).";
-    expect(await setOrchestrator(deps, { agentId: "coder", actor: "t" })).toEqual({ ok: false, error: refusal, field: "cli" });
-    expect(file()).toBe("[daemon]\n");
-    // A CLI this install does not know is named as written; with no CLI that asks, none is offered.
-    expect(orchestratorOnCliRefusal("coder", "mine", BUILT_IN_CLIS)).toStartWith("coder works through mine, which Nouride cannot set to ask");
-    expect(orchestratorOnCliRefusal("coder", "mine", [])).toEndWith("Make an agent on a model the orchestrator.");
-    expect(BUILT_IN_CLIS.filter((row) => orchestratorOnCliRefusal("coder", row.id, BUILT_IN_CLIS) === null).map((row) => row.id)).toEqual(["claude-code", "codex", "antigravity"]);
   });
 });
 

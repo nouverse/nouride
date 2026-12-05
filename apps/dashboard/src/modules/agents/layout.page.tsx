@@ -141,8 +141,8 @@ export default function AgentLayoutPage({ agentId }: { agentId: string }) {
                 </span>
               ) : null}
               {/* One orchestrator at a time: the agent a message reaches when nothing names another. Never one open to
-                  everyone, which the daemon refuses too: offered, the press would only be told no. One on a coding CLI
-                  is offered it; the daemon refuses a CLI it cannot set to ask, and says so. */}
+                  everyone, which the daemon refuses too: offered, the press would only be told no. One on any coding CLI
+                  is offered it. */}
               {status.data?.orchestrator === agent.id ? (
                 <span className="badge badge-sm badge-primary gap-1 font-semibold font-mono">
                   <Crown size={11} /> orchestrator
