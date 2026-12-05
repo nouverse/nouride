@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { readdirSync } from "node:fs";
-import { BUILT_IN_CLIS, cliStanding } from "../src/index.ts";
+import { BUILT_IN_CLIS, cliStanding, sandboxSaid } from "../src/index.ts";
 
 const FOLDER = new URL("../src/clis/", import.meta.url).pathname;
 /** The shape, the list, and what the rows' parses share: every other file is one CLI's. */
@@ -67,6 +67,35 @@ describe("the built-in coding CLIs", () => {
       expect(row.install).toContain(row.package!);
       expect(["update", "current"]).toContain(cliStanding(row.tested!.lowest, row.tested!)!.standing);
     }
+  });
+
+  test("one that says something of its own sandbox says it on the levels it runs commands in one, and Codex's says to ask before giving up", () => {
+    for (const row of BUILT_IN_CLIS.filter((one) => one.ownSandboxSays)) {
+      expect(row.ownSandbox?.length ?? 0, row.id).toBeGreaterThan(0);
+      for (const preset of ["folder", "risky", "all"] as const) {
+        expect(sandboxSaid(row, preset), `${row.id} on ${preset}`).toBe(row.ownSandbox!.includes(preset) ? row.ownSandboxSays! : "");
+      }
+    }
+    // A host read as refusing the sandbox: said still where the mode stays in it, as Codex's does. The dev sandbox's
+    // host lets Codex's own sandbox alone make a namespace, was read as refusing it, and Codex was told nothing.
+    const sandboxed = { ownSandbox: ["risky"], ownSandboxSays: "no network here", ownSandboxModes: ["boxed"] } as const;
+    expect(sandboxSaid({ ...sandboxed, modes: { risky: ["boxed", "open"] } }, "risky")).toBe("no network here");
+    // Moved to the mode outside it (`modesOf`): nothing is withheld there, and nothing is said.
+    expect(sandboxSaid({ ...sandboxed, modes: { risky: ["boxed", "open"] } }, "risky", true)).toBe("");
+    // No mode outside it to move to: its commands stay in the sandbox.
+    expect(sandboxSaid({ ...sandboxed, modes: { risky: "boxed" } }, "risky", true)).toBe("no network here");
+    const codex = BUILT_IN_CLIS.find((row) => row.id === "codex")!;
+    // The words that carry the rule: what is withheld, how one command is given it, and that asking comes first.
+    const said = sandboxSaid(codex, "risky");
+    expect(said).toContain("it has no network");
+    expect(said).toContain("run it again asking for escalated permissions for that one command, with a line saying why");
+    expect(said).toContain("Do that before you say something could not be reached or done.");
+    expect(sandboxSaid(codex, "all")).toBe(said);
+    expect(sandboxSaid(codex, "folder")).toBe("");
+    // Its modes are the same on a host read as refusing its sandbox, so its commands are still run in one.
+    expect([sandboxSaid(codex, "risky", true), sandboxSaid(codex, "all", true), sandboxSaid(codex, "folder", true)]).toEqual([said, said, ""]);
+    // A row with a sandbox and nothing to say of it: nothing is made up for it.
+    expect(sandboxSaid({ ownSandbox: ["folder"] }, "folder")).toBe("");
   });
 
   test("a use reader asks over HTTPS, by a method of the CLI's own, or by words of its own, and parses what it is answered", () => {

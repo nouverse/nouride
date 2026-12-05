@@ -562,6 +562,14 @@ grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket
 ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembuatnya: ketentuan mereka layak
 dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
+**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan sampai ia memintanya.** Di *Ask when risky* dan
+*Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan membatasi apa
+yang boleh ditulis sebuah perintah. Perintah yang butuh jaringan, misalnya helper sebuah skill yang membaca halaman atau
+sebuah instalasi, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu, pertanyaannya
+muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Nouride memberi tahu agent di
+Codex soal ini di awal percakapan: kalau dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada
+bertanya. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not
 permitted`), dan setiap perintah gagal sebelum Codex sempat bertanya: orchestrator di Codex yang disetel untuk bertanya
@@ -569,11 +577,26 @@ gak punya shell yang jalan di sana. Container bisa berperilaku sama. Claude Code
 bertanya, menjalankan perintahnya di Mac, tiap perintah ditanyakan dulu.
 
 Sandbox itu butuh user namespace yang dibuat user biasa, dan Ubuntu 24.04 menolaknya secara default
-(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride mencoba membuatnya waktu mencari coding CLI: kalau host
-menolak, kartu Codex di halaman **Models** dan `nouride doctor` bilang begitu, beserta setelan mana yang gagal. Setel
-agent-agent itu ke *Free in its folder*, yang menjalankan Codex tanpa sandbox-nya, atau minta yang mengelola server untuk
-mengizinkannya (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah
-`/etc/sysctl.d/` supaya tetap berlaku setelah restart).
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride mencoba membuatnya waktu mencari coding CLI, dan kalau
+host menolak, meminta Codex menjalankan satu perintah kosong di sandbox-nya. Kalau itu juga gagal, kartu Codex di halaman
+**Models** dan `nouride doctor` bilang begitu, beserta setelan mana yang gagal. Setel agent-agent itu ke *Free in its
+folder*, yang menjalankan Codex tanpa sandbox-nya, atau minta yang mengelola server untuk mengizinkannya
+(`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah `/etc/sysctl.d/`
+supaya tetap berlaku setelah restart).
+
+Cara yang lebih sempit: izinkan hanya `bwrap` bawaan Codex yang membuatnya, dan program lain tetap ditolak. Caranya
+profil AppArmor di `/etc/apparmor.d/codex-bwrap`, dimuat dengan `sudo apparmor_parser -r /etc/apparmor.d/codex-bwrap`.
+Sandbox Codex lalu bisa start, dan Nouride gak bilang apa-apa.
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile codex-bwrap /**/codex-resources/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/codex-bwrap>
+}
+```
 
 Antigravity juga punya sandbox terminal sendiri, tempat mode *auto*-nya, yang dipakai *Free in its folder*, menjalankan
 setiap perintah. Sandbox itu butuh user namespace apa saja. Kalau AppArmor di Ubuntu 24.04 membatasinya, Antigravity

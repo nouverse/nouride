@@ -83,10 +83,23 @@ export interface CliRow {
    */
   ownSandboxNeeds?: "namespace";
   /**
+   * Its own try at that sandbox: what is run after the command to have it run a command that does nothing in it, ending
+   * 0 where the sandbox started. Asked where the kernel refused the scan's own try (`scan.ts`): a host may let the
+   * CLI's sandbox alone make a namespace (an AppArmor profile for the bubblewrap Codex ships), and it was told that
+   * every command fails there while each one ran.
+   */
+  ownSandboxTry?: readonly string[];
+  /**
    * The modes of its own whose commands run in that sandbox (Antigravity's `auto`). Where the host refuses it, a
    * preset's other modes are used (`modesOf`), and the CLI runs its commands as on a host without the sandbox.
    */
   ownSandboxModes?: readonly string[];
+  /**
+   * What an agent on it is told where its commands run in that sandbox (`sandboxSaid`): what the sandbox withholds, and
+   * how one command is given it. Codex read that its command had no network and said the thing could not be reached,
+   * having never asked for it, in three asks of five.
+   */
+  ownSandboxSays?: string;
   /**
    * Nouride relies on its `_session/steering` (0.8.24): a new version whose handshake no longer offers it fails the check
    * an update runs (`handshake.ts`). Absent: a CLI that never offered it is driven without it.
@@ -302,6 +315,20 @@ export function modesOf(row: Pick<CliRow, "modes" | "ownSandboxModes">, preset: 
   const modes = wanted === undefined ? [] : typeof wanted === "string" ? [wanted] : wanted;
   const outside = sandboxRefused ? modes.filter((mode) => !row.ownSandboxModes?.includes(mode)) : modes;
   return outside.length > 0 ? outside : modes;
+}
+
+/**
+ * What an agent is told of the sandbox its CLI runs commands in on this preset; empty where it runs them in none, where
+ * the row has nothing to say of it, or where this host refuses the sandbox and the preset's mode was moved outside it
+ * (`modesOf`). A refusal that moves no mode leaves the commands in the sandbox, and the line with them: the scan asks
+ * the kernel as any program would, and a host that lets Codex's own sandbox alone make a namespace was read as refusing
+ * it while every command ran in one, so Codex was told nothing there.
+ */
+export function sandboxSaid(row: Pick<CliRow, "modes" | "ownSandbox" | "ownSandboxModes" | "ownSandboxSays">, preset: CliPreset, sandboxRefused = false): string {
+  if (!row.ownSandbox?.includes(preset)) return "";
+  const inSandbox = (modes: readonly string[]): boolean => modes.some((mode) => row.ownSandboxModes?.includes(mode));
+  const moved = sandboxRefused && inSandbox(modesOf(row, preset)) && !inSandbox(modesOf(row, preset, true));
+  return moved ? "" : (row.ownSandboxSays ?? "");
 }
 
 /**

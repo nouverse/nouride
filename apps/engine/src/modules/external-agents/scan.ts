@@ -5,7 +5,7 @@
  */
 
 import { cliPart, cliStanding, type CliPart, type CliPreset, type CliRow, type CliVersionView } from "@nouride/acp";
-import { fileExistsSync, join, readTextFileIfExists, runCommand } from "@nouride/runtime";
+import { fileExistsSync, join, makeTempDir, readTextFileIfExists, removePath, runCommand, tempDir } from "@nouride/runtime";
 import { INSTALLED_UNIT } from "@/service/drift.ts";
 import { buildEnv } from "@/modules/tools/builtins/exec.ts";
 import type { NewestVersions } from "./newest.ts";
@@ -83,6 +83,26 @@ async function userNamespaceRefused(run: typeof runCommand, env: Record<string, 
 }
 
 /**
+ * Whether the CLI's own sandbox ran a command that does nothing here, asked of the CLI itself (`CliRow.ownSandboxTry`).
+ * A host may let that sandbox alone make a namespace and refuse every other program's (an AppArmor profile for the
+ * bubblewrap Codex ships): the kernel's no to `unshare` was read there as every command failing, the card and
+ * `nouride doctor` said so, and each command ran. In a profile folder of its own, taken away after: the CLI writes
+ * into the one it is given.
+ */
+async function ownSandboxStarts(row: CliRow, run: typeof runCommand, env: Record<string, string>): Promise<boolean> {
+  if (!row.ownSandboxTry) return false;
+  const home = row.profileEnv ? makeTempDir(tempDir(), "nouride-sandbox-try-") : null;
+  try {
+    const out = await run([row.command, ...row.ownSandboxTry], { cwd: "/", env: home && row.profileEnv ? { ...env, [row.profileEnv]: home } : env, timeoutMs: 20_000, maxOutputBytes: 4096 });
+    return out.exitCode === 0;
+  } catch {
+    return false;
+  } finally {
+    if (home) removePath(home);
+  }
+}
+
+/**
  * Whether the namespace is refused by the service unit Nouride wrote and runs under, whose hardening restricts
  * namespaces (`RestrictNamespaces=true`, `service/unit.ts`), rather than by the host. On the box nesting was on for
  * its container and an unshare from root worked, while every process under the unit was refused: the way out the scan
@@ -123,7 +143,9 @@ export async function scanCli(row: CliRow, run: typeof runCommand = runCommand, 
     // Nouride's own install leaves the command in the install's bin (`toolchainEnv`, `script-install.ts`). One found
     // only further down the PATH is whoever runs the server's, and its card offers no Uninstall for it.
     const ours = base.installs && env.NOURIDE_BIN ? fileExistsSync(join(env.NOURIDE_BIN, row.command)) : false;
-    const refused = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env, row.ownSandboxNeeds) : null;
+    const answered = linux && row.ownSandbox?.length ? await userNamespaceRefused(run, env, row.ownSandboxNeeds) : null;
+    // The kernel's no stands unless the CLI's own sandbox ran a command here all the same.
+    const refused = answered && !(await ownSandboxStarts(row, run, env)) ? answered : null;
     const sandbox = refused && row.ownSandbox ? { sandboxRefused: { presets: [...row.ownSandbox], said: refused, ...(row.ownSandboxNeeds ? { needs: row.ownSandboxNeeds } : {}), ...((await byUnit()) ? { by: "service" as const } : {}) } } : {};
     return { ...base, installed: true, ...(version ? { version } : {}), ...(parts.length > 0 ? { parts } : {}), ...(ours ? { uninstalls: true as const } : {}), ...sandbox };
   } catch (err) {

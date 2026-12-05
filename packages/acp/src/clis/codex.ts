@@ -43,6 +43,14 @@ export const codex: CliRow = {
   modes: { folder: "agent-full-access", risky: "agent", all: "read-only" },
   // `agent` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
   ownSandbox: ["risky", "all"],
+  // Codex's own `sandbox` command, through the connector's `cli`. One that does not take a command as it is fails the
+  // try, and the kernel's answer stands.
+  ownSandboxTry: ["cli", "sandbox", "true"],
+  // In the words of its own command tool, which takes a request for escalated permissions with a line saying why.
+  ownSandboxSays:
+    "Your commands run in Codex's own sandbox on this level: it has no network and limits what a command may write. " +
+    "When a command needs the network, or failed for want of it, run it again asking for escalated permissions for that one command, with a line saying why: " +
+    "the person is asked, and it runs on their yes. Do that before you say something could not be reached or done.",
   steering: true,
   instructionFile: "AGENTS.md",
   // A person's own override file beside it is read in its place, as Codex's documentation says.

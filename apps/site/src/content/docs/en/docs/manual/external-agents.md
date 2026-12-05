@@ -535,17 +535,39 @@ room's among them, so whoever you let reach it is answered from the plan of the 
 and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
 reading before you pair a second person or add the bot to a group.
 
+**Codex, set to ask, gives a command no network until it asks for it.** On *Ask when risky* and *Ask for everything*
+Codex runs each command in its own sandbox, which has no network and limits what a command may write. A command that
+needs the network, a skill's helper that reads a page or an install, fails there the first time; Codex then asks for
+that one command, the question comes to the chat like any other, and the command runs on your yes. Nouride tells an
+agent on Codex this as a conversation starts: left to itself, Codex more often said the page could not be reached than
+asked. On *Free in its folder* there is no sandbox, and nothing is asked.
+
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command
 failed before Codex asked anything: an orchestrator on Codex set to ask had no working shell there. A container may
 behave the same. Claude Code as the orchestrator, set to ask, ran its commands on a Mac, each asked first.
 
 The sandbox needs a user namespace made by an ordinary user, and Ubuntu 24.04 refuses one by default
-(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride tries to make one when it looks for the coding CLIs: where
-the host refuses, Codex's card on the **Models** page and `nouride doctor` say so, and which settings it fails on. Set
-those agents to *Free in its folder*, which runs Codex without its sandbox, or have whoever runs the server allow it
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride tries to make one when it looks for the coding CLIs, and
+where the host refuses, has Codex run a command that does nothing in its sandbox. Where that fails too, Codex's card on
+the **Models** page and `nouride doctor` say so, and which settings it fails on. Set those agents to *Free in its
+folder*, which runs Codex without its sandbox, or have whoever runs the server allow it
 (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and the same line in a file under `/etc/sysctl.d/` to keep
 it after a restart).
+
+A narrower way lets only the `bwrap` Codex ships make one, and leaves every other program refused: an AppArmor profile
+in `/etc/apparmor.d/codex-bwrap`, loaded with `sudo apparmor_parser -r /etc/apparmor.d/codex-bwrap`. Codex's sandbox
+starts then, and Nouride says nothing.
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile codex-bwrap /**/codex-resources/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/codex-bwrap>
+}
+```
 
 Antigravity has a terminal sandbox of its own too, which its *auto* mode, the one *Free in its folder* uses, runs every
 command in. It needs a user namespace of any kind. Where Ubuntu 24.04's AppArmor restricts them, Antigravity finds no

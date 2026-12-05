@@ -9,7 +9,7 @@
  * a model. `/stop` and a shutdown are a `session/cancel`.
  */
 
-import { modesOf, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
+import { modesOf, sandboxSaid, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
 import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
@@ -439,7 +439,7 @@ export class ExternalTurnRunner {
       let message: ChatMessage | null = req.signal?.aborted || !sessionId ? null : req.userMessage;
       /** What the CLI did not take mid-prompt (`steering.ts`): the next prompt's, in front of what waits. */
       let left: ChatMessage | null = null;
-      const situation = situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined);
+      const situation = await this.situation(cli, req, sessionId);
       while (message && sessionId) {
         /** This prompt's held messages (`steering.ts`), told the moment its last tool call ends. */
         let held: MidPrompt | null = null;
@@ -579,6 +579,12 @@ export class ExternalTurnRunner {
       answeredBy: [cli.row.name, this.answering(req.model)].filter(Boolean).join(" · "),
       ...(spoke ? { told: text } : {}),
     };
+  }
+
+  /** This turn's situation beside what its session was told: who is here, and how its CLI's commands run on the agent's level. */
+  private async situation(cli: CliConnection, req: TurnRequest, sessionId: string | undefined): Promise<Situation> {
+    const sandboxed = sandboxSaid(cli.row, this.host.preset(this.agent.config.external!.permissions), (await this.host.ownSandboxRefused?.(cli.row)) === true);
+    return situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined, sandboxed);
   }
 
   /**

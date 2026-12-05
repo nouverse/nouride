@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow } from "@nouride/acp";
@@ -95,6 +95,36 @@ describe("a CLI whose own sandbox needs a user namespace", () => {
     // Not under the unit Nouride wrote (a container's own init, a person's shell), or no unit there to read.
     expect(await refusedByUnit({}, async () => systemdUnit(params))).toBe(false);
     expect(await refusedByUnit(ours, async () => null)).toBe(false);
+  });
+
+  test("the kernel's no is not the last word: a CLI whose own sandbox ran a command here is not said to be refused", async () => {
+    // The dev sandbox's host lets the bubblewrap Codex ships alone make a namespace (an AppArmor profile): `unshare` was
+    // refused, the card and doctor said no command could run, and every command ran.
+    const trying: CliRow = { ...codexLike, profileEnv: "FAKE_HOME", ownSandboxTry: ["cli", "sandbox", "true"] };
+    const no = { exitCode: 1, stdout: "", stderr: "unshare: write failed /proc/self/uid_map: Operation not permitted\n" };
+    const tried: { cmd: string[]; home: string | undefined; there: boolean }[] = [];
+    const hostWhere = (sandbox: number | Error) =>
+      (async (cmd: string[], opts: { env: Record<string, string> }) => {
+        if (cmd[0] === "unshare") return no;
+        if (cmd[1] !== "cli") return { exitCode: 0, stdout: "codex-acp 2.6.0", stderr: "" };
+        tried.push({ cmd, home: opts.env.FAKE_HOME, there: existsSync(opts.env.FAKE_HOME ?? "") });
+        if (sandbox instanceof Error) throw sandbox;
+        return { exitCode: sandbox, stdout: "", stderr: "" };
+      }) as unknown as typeof runCommand;
+    const env = { PATH: "/usr/bin:/bin", FAKE_HOME: "/the/agents/own" };
+    expect("sandboxRefused" in (await scanCli(trying, hostWhere(0), env, true))).toBe(false);
+    // Asked of the CLI itself, in a profile folder made for the try and gone after it: never the one it was given.
+    expect(tried[0]!.cmd).toEqual([process.execPath, "cli", "sandbox", "true"]);
+    expect([tried[0]!.home === env.FAKE_HOME, tried[0]!.there, existsSync(tried[0]!.home!)]).toEqual([false, true, false]);
+    // Its sandbox did not start, it does not know the command, or it could not be run: the kernel's answer stands.
+    for (const failed of [1, 2, new Error("spawn failed")]) {
+      expect((await scanCli(trying, hostWhere(failed), env, true)).sandboxRefused).toEqual({ presets: ["risky", "all"], said: "unshare: write failed /proc/self/uid_map: Operation not permitted" });
+    }
+    expect(tried.every((one) => !existsSync(one.home!))).toBe(true);
+    // Not tried where the kernel said yes.
+    const before = tried.length;
+    await scanCli(trying, (async (cmd: string[]) => (cmd[1] === "cli" ? (tried.push({ cmd, home: "", there: false }), no) : { exitCode: 0, stdout: "codex-acp 2.6.0", stderr: "" })) as unknown as typeof runCommand, env, true);
+    expect(tried.length).toBe(before);
   });
 
   test("nothing is said where one is made, where there is no `unshare` to ask, off Linux, or for a CLI with no sandbox of its own", async () => {
