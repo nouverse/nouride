@@ -77,6 +77,8 @@ const listeners = new Set<() => void>();
 let finished = 0;
 /** Saves since the last restart that wait for one, by what was saved (`useSaved`). */
 let pending: string[] = [];
+/** Whether a slow answer's one look at `/health` is out (`afterSlowAnswer`). */
+let asking = false;
 
 function set(next: RestartState): void {
   state = next;
@@ -119,12 +121,17 @@ export function markRestartPending(what: string): void {
 }
 
 /**
- * No save waits for a restart any more. The list is this module's, so it outlives a page: a test that saved something
- * left "Saved, takes effect after a restart" above every page mounted after it, in whichever file ran next, and tests
- * that read a page's first status read that strip. The mount harness calls this after each test.
+ * The tab as if it had never followed a restart: idle, nothing running, nothing waiting for one. All of it is this
+ * module's, so it outlives a page and a test: a save left "Saved, takes effect after a restart" above every page
+ * mounted after it, and a follow that ended stuck or rolled back left its phase for the next test, so a test that
+ * expected an idle tab failed whenever the order put one after it (`--randomize`). The mount harness calls this after
+ * each test, the restart tests before each.
  */
-export function forgetRestartPending(): void {
-  if (pending.length === 0) return;
+export function forgetRestart(): void {
+  state = { phase: "idle" };
+  active = false;
+  asking = false;
+  finished = 0;
   pending = [];
   for (const listener of listeners) listener();
 }
@@ -218,8 +225,6 @@ export async function follow(io: RestartIo, start: { kind: RestartKind; before: 
     active = false;
   }
 }
-
-let asking = false;
 
 /**
  * One request ran out of this page's patience. That is a slow route until `/health` is silent too: the weekly skill
