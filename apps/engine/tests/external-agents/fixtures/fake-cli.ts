@@ -39,8 +39,8 @@
  *   times as long after, the answer.
  * - `background` — a prompt that answers "Started it." and, a moment after its end (`FAKE_LATER_MS`), goes on by itself
  *   with no prompt running, as Claude Code does when a command it left running ends: a step, then — 50 ms on, as a busy
- *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. A session it reopens replays
- *   its history first;
+ *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. With `FAKE_LATER_SAYS`, those
+ *   words and one more step come between the step and "Finished: …". A session it reopens replays its history first;
  * - `mcp` — a prompt that lists the tools of the `nouride` MCP server its session was given, calls `notes` with the
  *   prompt and `exec`, and replies with what each answered. Its headers' `${VAR}`s are filled from its environment, as
  *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
@@ -257,19 +257,7 @@ const server = new AcpServer({
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "On it." } });
         return await new Promise((resolve) => waiting.set(sessionId, () => mode === "slow" && resolve("cancelled")));
       }
-      if (mode === "background") {
-        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started it." } });
-        setTimeout(() => {
-          channel.update({ sessionUpdate: "usage_update", used: 1, size: 10 });
-          channel.update({ sessionUpdate: "tool_call", toolCallId: `b${sessions}`, title: "cat out.log", kind: "read", name: "Read", status: "in_progress" });
-          channel.update({ sessionUpdate: "tool_call_update", toolCallId: `b${sessions}`, status: "completed" });
-          setTimeout(() => {
-            channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Finished: ${text(prompt)}` } });
-            process.stderr.write(`went-on:${sessionId}\n`);
-          }, 50);
-        }, Number(process.env.FAKE_LATER_MS ?? 100));
-        return "end_turn";
-      }
+      if (mode === "background") return goesOnByItself(sessionId, prompt, channel);
       if (mode === "script") {
         for (const entry of JSON.parse(process.env.FAKE_SCRIPT ?? "[]") as Record<string, unknown>[]) {
           // Fixed: the CLI's own pace between its updates, which is what a test using this mode is about.
@@ -349,6 +337,31 @@ function optionsOf(sessionId: string): SessionConfigOption[] {
     { id: "model", category: "model", type: "select", currentValue: set.model, options: [{ value: "small" }, { value: "big" }] },
     ...(levels.length > 0 ? [{ id: "reasoning", name: "Reasoning", category: "thought_level", type: "select", currentValue: set.effort, options: levels.map((value) => ({ value })) }] : []),
   ];
+}
+
+/**
+ * `background`: answers "Started it." and goes on by itself a moment after the prompt's end, with no prompt running. With
+ * `FAKE_LATER_SAYS`, those words and one more step come before "Finished: …", as Claude Code writes "checking two things
+ * before I report" between reading a command's output and looking further.
+ */
+function goesOnByItself(sessionId: string, prompt: ContentBlock[], channel: SessionChannel): "end_turn" {
+  const call = sessions;
+  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started it." } });
+  setTimeout(() => {
+    channel.update({ sessionUpdate: "usage_update", used: 1, size: 10 });
+    channel.update({ sessionUpdate: "tool_call", toolCallId: `b${call}`, title: "cat out.log", kind: "read", name: "Read", status: "in_progress" });
+    channel.update({ sessionUpdate: "tool_call_update", toolCallId: `b${call}`, status: "completed" });
+    if (process.env.FAKE_LATER_SAYS) {
+      channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_LATER_SAYS } });
+      channel.update({ sessionUpdate: "tool_call", toolCallId: `c${call}`, title: "cat full.out", kind: "read", name: "Read", status: "in_progress" });
+      channel.update({ sessionUpdate: "tool_call_update", toolCallId: `c${call}`, status: "completed" });
+    }
+    setTimeout(() => {
+      channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Finished: ${text(prompt)}` } });
+      process.stderr.write(`went-on:${sessionId}\n`);
+    }, 50);
+  }, Number(process.env.FAKE_LATER_MS ?? 100));
+  return "end_turn";
 }
 
 /** Codex's form (codex-acp 2.13.0, seen in the dev sandbox): the call said in full, then asked for by its id alone. */

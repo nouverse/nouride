@@ -19,7 +19,9 @@
  *   by its clock ends on the last step's words.
  *
  * Plain sends, so it works on a platform that cannot edit a message. Only a turn with a person waiting gets one —
- * `turn.ts` wires it for a chat message and not for a system event; helper, peer and scheduled turns never do.
+ * `turn.ts` wires it for a chat message; helper, peer and scheduled turns never do. A turn the daemon started in a
+ * chat gets one for a message of its own alone (`ownOnly`): a model's status there stays out of the chat, and a coding
+ * CLI's messages, which reach the chat either way, are each said as written rather than joined to its answer.
  */
 
 /** Two minutes between status lines — longer than a person waits before wondering, shorter than a long turn. */
@@ -43,6 +45,11 @@ export class Preamble {
        */
       callsAnotherAgent?: (text: string) => boolean;
       sendWaitMs?: number;
+      /**
+       * Only a message of its own goes out (`offer`'s `own`): a turn the daemon started, which nobody is waiting on.
+       * A model's opening line there is a status for nobody, and stays in the conversation.
+       */
+      ownOnly?: boolean;
     } = {},
   ) {}
 
@@ -53,6 +60,7 @@ export class Preamble {
   async offer(text: string, said: { own?: boolean } = {}): Promise<boolean> {
     const words = text.trim();
     if (!words || this.options.callsAnotherAgent?.(words)) return false;
+    if (this.options.ownOnly && !said.own) return false;
     const now = (this.options.now ?? Date.now)();
     // Held back inside the gap only where it is a status: one line. More than a line is no status, it is what the
     // agent has to tell: held back, it was in the conversation and in no chat, and the agent took it for said.

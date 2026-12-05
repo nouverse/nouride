@@ -213,6 +213,17 @@ describe("when a later line may go out", () => {
     expect(sent).toEqual([OPENING, STATUS]);
   });
 
+  test("in a turn nobody waits on, only a message of its own goes: a model's first line stays in, more than a line too", async () => {
+    const sent: string[] = [];
+    const preamble = new Preamble(async (words) => void sent.push(words), { ownOnly: true });
+    expect(await preamble.offer(OPENING)).toBe(false);
+    expect(await preamble.offer("two lines:\nthe second")).toBe(false);
+    expect(await preamble.offer(STATUS, { own: true })).toBe(true);
+    expect(sent).toEqual([STATUS]);
+    // Not taken for said: the answer that holds it is still sent whole.
+    expect(preamble.alreadySaid(OPENING)).toBe(false);
+  });
+
   test("blank words are never a line", async () => {
     const sent: string[] = [];
     const preamble = new Preamble(async (words) => void sent.push(words));

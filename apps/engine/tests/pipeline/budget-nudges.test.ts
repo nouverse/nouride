@@ -14,6 +14,7 @@ import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { NUDGE_READ } from "@/modules/llm/executor/nudges.ts";
+import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
 import { eventually, sleep } from "../wait.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -155,7 +156,7 @@ describe("a helper in the background that runs long", () => {
 
 describe("a reply somebody is waiting on that runs long", () => {
   /** A turn that takes one step, holds its second past the first nudge, then answers. */
-  async function longReply(nudgeAfterMinutes?: number) {
+  async function longReply(nudgeAfterMinutes?: number, from: Partial<ReturnType<typeof envelope>> = {}) {
     const d = await daemon(async (_who, body) => {
       const results = toolResults(body);
       if (results.length === 0) return { toolCalls: [{ id: "p1", name: "probe", args: {} }] };
@@ -165,7 +166,7 @@ describe("a reply somebody is waiting on that runs long", () => {
       }
       return { text: "Selesai." };
     }, nudgeAfterMinutes);
-    d.gateway.receive(envelope({ id: "m1", text: "cek dua hal", timestamp: Date.now() }));
+    d.gateway.receive(envelope({ id: "m1", text: "cek dua hal", timestamp: Date.now(), ...from }));
     await eventually(() => d.gateway.sent.some((message) => message.text === "Selesai."), 6_000, "the answer");
     const [turn] = d.bench.turns.forChat("telegram:main", "chat-1");
     return { results: toolResults(d.asked.find((r) => toolResults(r.body).length === 2)!.body), steps: turn!.steps.map((step) => step.text) };
@@ -181,6 +182,13 @@ describe("a reply somebody is waiting on that runs long", () => {
 
   test("with `nudge_after_minutes = 0`, nobody is told anything", async () => {
     const { results, steps } = await longReply(0);
+    expect(results).toEqual(["checked", "checked"]);
+    expect(steps.filter((text) => text.startsWith(NUDGE_READ))).toEqual([]);
+  });
+
+  // A turn the daemon started may say a coding CLI's own messages before its answer; nobody waits on it still.
+  test("a turn the daemon started is asked for none: nobody is waiting on it", async () => {
+    const { results, steps } = await longReply(undefined, { senderId: SYSTEM_SENDER, text: "Background job job_7 finished", raw: { via: "job completion", job: "job_7", outcome: "ok" } });
     expect(results).toEqual(["checked", "checked"]);
     expect(steps.filter((text) => text.startsWith(NUDGE_READ))).toEqual([]);
   });
