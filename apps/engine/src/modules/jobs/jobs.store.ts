@@ -28,7 +28,7 @@
  * run that long, recorded `killed` like any stop, and its agent is told it ran out of time (`deadline.ts`).
  */
 
-import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readTextFile, removePath, setFileMode, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
+import { agentReadableMode, type BackgroundHandle, ensureDir, isProcessAlive, join, readTextFile, removePath, setFileMode, signalGroup, type SqliteDb, statFile, type TextFilter } from "@nouride/runtime";
 import { contained, createLogger, newId, type ExecPolicySection, type LeftRunning, type SandboxOptions, type Port } from "@nouride/shared";
 import type { AuditLog } from "@/commons/audit.store.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
@@ -37,6 +37,7 @@ import { strayLogs } from "./stray-logs.ts";
 import { JobDeadlines } from "./deadline.ts";
 import { againOf, HelperJobs, type HelperRow, type HelperStart, type StartAsk, type StartHelper } from "./helper-jobs.ts";
 import { spawnJob } from "./job-spawn.ts";
+import { exitPathOf, followUntilEnded, settledAtStart } from "./ended-while-down.ts";
 
 const log = createLogger("jobs");
 
@@ -147,6 +148,7 @@ export const INTERRUPTED_REPORT_WINDOW_MS = 6 * 60 * 60 * 1000;
  */
 export const INTERRUPTED_REPORT_MAX = 3;
 
+
 export interface JobCompletion {
   job: JobRecord;
   /** First lines of the log, for the wake-up message. The rest stays on disk. */
@@ -155,6 +157,8 @@ export interface JobCompletion {
   stop?: JobStop;
   /** Processes the kernel stopped for memory among the agents' commands while it ran — what its exit may not show. */
   oomKills?: number;
+  /** It ended while the daemon was down, or after this one started: what it printed after the daemon went is not in its log. */
+  whileDown?: true;
 }
 
 /**
@@ -316,18 +320,27 @@ export class JobStore {
   interruptOrphaned(): JobRecord[] {
     // Read before the update, because after it there is nothing left to distinguish these rows from
     // any other interrupted job in the table.
-    const orphaned = this.options.db
+    const running = this.options.db
       .prepare<Row>(`SELECT * FROM jobs WHERE status = 'running'`)
       .all()
       .map(toRecord);
 
+    // A command's wrapper wrote how it ended, or is still waiting on it (`ended-while-down.ts`): told by that, not
+    // by the restart. A helper's or an ask's turn was this process's, and is interrupted with it.
     const endedAt = this.now;
-    const changed = this.options.db
-      .prepare(
-        `UPDATE jobs SET status = 'interrupted', ended_at = ? WHERE status = 'running'`,
-      )
-      .run(endedAt).changes;
+    const orphaned: JobRecord[] = [];
+    for (const job of running) {
+      const settled = settledAtStart(job);
+      if (!settled) {
+        this.followOrphan(job);
+        continue;
+      }
+      this.options.db.prepare("UPDATE jobs SET status = ?, exit_code = ?, ended_at = ? WHERE id = ?").run(settled.status, settled.exitCode, endedAt, job.id);
+      orphaned.push({ ...job, ...settled, endedAt });
+    }
+    const changed = orphaned.filter((job) => job.status === "interrupted").length;
     if (changed > 0) log.info("marked jobs interrupted by a restart", { count: changed });
+    if (orphaned.length > changed) log.info("jobs that ended while the daemon was down, by the code they wrote", { count: orphaned.length - changed });
 
     /**
      * Returned as they now *are*, not as they were read.
@@ -346,8 +359,26 @@ export class JobStore {
      * So the one case this whole path exists for — work lost to a restart, which nobody else will ever
      * mention — was the one case that reported nothing.
      */
-    return orphaned.map((job) => ({ ...job, status: "interrupted" as const, endedAt }));
+    return orphaned;
   }
+
+  /** A command the previous daemon started, still at work: followed by its exit file and settled as it ends (`followUntilEnded`). */
+  private followOrphan(job: JobRecord): void {
+    const stop = followUntilEnded(job, () => this.closed, (how) => {
+      this.orphans.delete(job.id);
+      if (how.kind === "ended" && !this.stopping.has(job.id)) return this.settle(job.id, how.exitCode, null, undefined, true);
+      // Stopped from here, it is killed; gone with nothing written, cut off. Read before `forget` clears the stop.
+      const status: JobStatus = this.stopping.has(job.id) ? "killed" : "interrupted";
+      this.forget(job.id);
+      this.markStatus(job.id, status, null);
+      this.tell(job.id, { whileDown: true });
+    });
+    this.orphans.set(job.id, { stop, pid: job.pid! });
+    log.info("following a job the previous daemon started, still at work", { job: job.id, pid: job.pid });
+  }
+
+  /** Commands the previous daemon started that are still at work, by id: how to stop following each, and its group. */
+  private readonly orphans = new Map<string, { stop: () => void; pid: number }>();
 
   /**
    * Tell the agent about a job that died with the previous daemon.
@@ -380,7 +411,7 @@ export class JobStore {
       // The partial log, the same way a normal completion carries it: a build that died halfway is
       // exactly the case where the last lines say where it got to.
       void this.tail(job.id)
-        .then((tail) => wake({ job, tail }))
+        .then((tail) => wake({ job, tail, ...(job.status === "interrupted" ? {} : { whileDown: true as const }) }))
         .catch((err: unknown) =>
           log.error("could not report an interrupted job", { job: job.id, error: String(err) }),
         );
@@ -602,6 +633,13 @@ export class JobStore {
     } else if (handle) {
       this.stopping.add(id);
       this.halt(id, handle);
+    } else if (this.orphans.has(id)) {
+      // Started by the previous daemon and still at work: its group is stopped as `halt` stops one, SIGTERM and then
+      // SIGKILL after the grace, and `followOrphan` settles it.
+      this.stopping.add(id);
+      const group = this.orphans.get(id)!.pid;
+      signalGroup(group, "SIGTERM");
+      setTimeout(contained(log, "could not stop a job the previous daemon started", () => void (this.orphans.has(id) && signalGroup(group, "SIGKILL")), { job: id }), this.options.stopGraceMs ?? 5_000).unref?.();
     } else {
       // No handle means the process belongs to a previous run of the daemon. The row is corrected so
       // the list stops lying; the process itself died with that daemon.
@@ -631,6 +669,8 @@ export class JobStore {
   async killAll(): Promise<number> {
     this.closed = true;
     this.deadlines.clearAll();
+    for (const { stop } of this.orphans.values()) stop();
+    this.orphans.clear();
     const handles = [...this.handles.values()];
     // Cleared here, because `finish` is the usual place handles are removed and `closed` now
     // short-circuits it — so without this they would be held for the lifetime of the process and a
@@ -671,9 +711,9 @@ export class JobStore {
   private closed = false;
 
   /** `finish`, with the guarantee that it cannot throw into a promise nobody is holding. */
-  private settle(id: string, exitCode: number | null, signal: string | null, oomKills?: number): void {
+  private settle(id: string, exitCode: number | null, signal: string | null, oomKills?: number, whileDown?: true): void {
     try {
-      this.finish(id, exitCode, signal, oomKills);
+      this.finish(id, exitCode, signal, oomKills, whileDown);
     } catch (err) {
       // A closed database during shutdown is the expected case. The row is corrected on the next boot by
       // `interruptOrphaned`, which is what that exists for.
@@ -688,7 +728,7 @@ export class JobStore {
    */
   private readonly stopping = new Set<string>();
 
-  private finish(id: string, exitCode: number | null, signal: string | null, oomKills?: number): void {
+  private finish(id: string, exitCode: number | null, signal: string | null, oomKills?: number, whileDown?: true): void {
     if (this.closed) return;
     const record = this.get(id);
     // Already resolved — a kill that raced the natural exit. First writer wins, same as approvals.
@@ -709,15 +749,18 @@ export class JobStore {
       details: { job: id, status, exit_code: exitCode },
     });
 
+    void removePath(exitPathOf(record.logPath));
+    const stop: JobStop | undefined = limitMs !== undefined ? { by: "deadline", limitMs } : undefined;
+    this.tell(id, { ...(stop ? { stop } : {}), ...(oomKills ? { oomKills } : {}), ...(whileDown ? { whileDown } : {}) });
+  }
+
+  /** Its agent woken with how it ended. The tail is read first, so a slow read cannot leave it woken with nothing to look at. */
+  private tell(id: string, extra: Omit<JobCompletion, "job" | "tail">): void {
     const finished = this.get(id);
     const notify = this.onComplete ?? this.options.onComplete;
     if (!finished || !notify) return;
-
-    // The tail is read before the callback so the wake-up message carries it, and a slow read cannot
-    // leave the agent woken with nothing to look at.
-    const stop: JobStop | undefined = limitMs !== undefined ? { by: "deadline", limitMs } : undefined;
     void this.tail(id)
-      .then((tail) => notify({ job: finished, tail, ...(stop ? { stop } : {}), ...(oomKills ? { oomKills } : {}) }))
+      .then((tail) => notify({ job: finished, tail, ...extra }))
       .catch((err: unknown) => log.error("job completion notify failed", { id, error: String(err) }));
   }
 

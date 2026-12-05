@@ -268,7 +268,7 @@ const REPORT_CLOSE = `\n\nWrite it in the person's language, whatever language t
  * available next — the log path, so a failure can be investigated with `read` rather than guessed at.
  */
 export function jobWakeMessage(completion: JobCompletion, chain?: WakeChain): string {
-  const { job, tail, stop, oomKills } = completion;
+  const { job, tail, stop, oomKills, whileDown } = completion;
   const outcome =
     stop?.by === "deadline"
       ? // Not `${outcome}${ranFor(job)}`: "…had not finished after 3605s" reads as though it finished then.
@@ -333,6 +333,8 @@ export function jobWakeMessage(completion: JobCompletion, chain?: WakeChain): st
     `[System event: not a message from a person. Nobody is waiting on a reply.]`,
     `\n@${job.agentId}`,
     `\nBackground job ${job.id} ${outcome}${stop ? "" : ranFor(job)}: \`${job.command}\``,
+    // Its pipes went with the daemon that started it: what it printed after that is lost, its code is not.
+    whileDown ? "\nIt ended while Nouride was down or restarting: its exit code is its own, but what it printed after Nouride went is not in its log." : "",
     tail ? `\nLast output:\n\`\`\`\n${tail}\n\`\`\`` : "\n(no output)",
     `\nFull log: ${job.logPath}`,
     oomKills ? `\n${oomKillNote(oomKills)}` : "",
