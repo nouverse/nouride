@@ -39,7 +39,7 @@ export interface CliAccountsView {
   maker?: string;
   /** Its maker's terms for the account it signs in with (`CliRow.terms`). */
   terms?: string;
-  /** Nouride can set it to ask before a command (`modes.risky`): the orchestrator may answer through it. */
+  /** Nouride can set it to ask before a command (`modes.risky`); a page says so of one it cannot. */
   asks?: true;
   installed: boolean;
   version?: string;
@@ -181,7 +181,6 @@ export class CliAccounts {
         id: row.id,
         name: row.name,
         ...(row.experimental ? { experimental: true as const } : {}),
-        // The orchestrator's rule (`orchestratorOnCliRefusal`): a page offers it only the CLIs that can ask.
         ...(row.modes?.risky ? { asks: true as const } : {}),
         ...(row.maker ? { maker: row.maker } : {}),
         ...(row.terms ? { terms: row.terms } : {}),

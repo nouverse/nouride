@@ -38,11 +38,11 @@ function tool(name: string, run: (args: Record<string, unknown>, ctx: ToolContex
   } as unknown as Tool;
 }
 
-function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAsGrok?: boolean } = {}) {
+function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: boolean; asks?: "risky" | "all"; asksFor?: string; unanswered?: boolean; listsAtOpen?: boolean; asksAs?: "grok" | "codex" } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "external-lent-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });
-  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}), ...(options.listsAtOpen ? { FAKE_MCP_LISTS: "open" } : {}), ...(options.asksAsGrok ? { FAKE_MCP_ASKS_AS: "grok" } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}) };
+  const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], env: { FAKE_MODE: "mcp", ...(options.unsaid ? { FAKE_MCP_UNSAID: "1" } : {}), ...(options.asks ? { FAKE_MCP_ASKS: options.asksFor ?? "notes" } : {}), ...(options.listsAtOpen ? { FAKE_MCP_LISTS: "open" } : {}), ...(options.asksAs ? { FAKE_MCP_ASKS_AS: options.asksAs } : {}) }, instructionFile: "AGENTS.md", ...(options.envHeaders ? { mcpEnvHeaders: true } : {}), ...(options.rowSays ? { mcpHttp: true } : {}) };
   let server: HttpServer | undefined;
   const service = new ExternalAgents({
     rows: () => [row],
@@ -173,9 +173,13 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect((await risky.runner.run(risky.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(risky.asked).toEqual(["notes"]);
     // Grok Build, which names the tool in its question's title alone: the same.
-    const grok = setup({ asks: "risky", asksAsGrok: true });
+    const grok = setup({ asks: "risky", asksAs: "grok" });
     expect((await grok.runner.run(grok.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(grok.asked).toEqual(["notes"]);
+    // Codex, which says the call first and asks for it by its id alone: the same.
+    const codex = setup({ asks: "risky", asksAs: "codex" });
+    expect((await codex.runner.run(codex.req)).text).toStartWith("listed=notes notes=kept: ");
+    expect(codex.asked).toEqual(["notes"]);
 
     const all = setup({ asks: "all" });
     expect((await all.runner.run(all.req)).text).toStartWith("listed=notes notes=kept: ");

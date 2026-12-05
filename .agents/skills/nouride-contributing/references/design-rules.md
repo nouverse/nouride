@@ -157,6 +157,9 @@ pose=…>` or `<EmptyState pose=…>`; which state takes which pose is the table
 - The menu by how often a page is opened: Home, Chats, Work, Agents; then Skills, Memory; everything set up
   once behind Settings, a page of grouped cards with a search. A section's other pages are tabs over it.
 - An approval is answered where it is asked: in the chat as well as on its page.
+- A choice is never hidden or refused for a capability it lacks (a coding CLI with no mode Nouride can set to ask
+  before a command, for any agent, the orchestrator too): it is offered, with a hint beside it saying what it lacks,
+  and the person picks. Hiding it without a word reads as a bug.
 - Every multi-column layout collapses explicitly below 768px.
 - A height taken from the screen is `dvh` (`h-dvh`, `max-h-[90dvh]`), never `vh` or `h-screen`: a phone
   browser's `vh` is the screen with its toolbar put away, taller than what is seen. Two height classes on

@@ -9,7 +9,7 @@
  */
 
 import { join, type SqliteDb } from "@nouride/runtime";
-import type { AgentRegistry } from "@nouride/persona";
+import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import type { SecretStore } from "@nouride/secrets";
 import type { Gateway, GlobalConfig } from "@nouride/shared";
 import { BoxLoad } from "@/commons/box-load.ts";
@@ -123,6 +123,7 @@ export function startUpkeep(
     notes: stores.notes,
     skillReview: input.skillReview,
     goneAgents: { folders: stores.keptFolders, agentsThere: () => input.registry.everyId() },
+    agentFolders: () => input.registry.all().map((agent) => ({ agentId: agent.config.id, own: privateWorkspace(config.daemon.workspaceDir, agent.config.id) })),
   });
   // Whether the machine is busy, for the night's pass and background helpers to make room for it (0.8.0) — sampled from
   // here, so the first look has the minute before it.

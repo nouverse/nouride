@@ -47,6 +47,7 @@ export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
   "secret",
   "credential-out",
   "own-state",
+  "shared-delete",
   "unwatched",
   "shared-tools",
   "system-packages",
@@ -64,6 +65,8 @@ export interface HardlineVerdict {
   class: HardlineClass;
   /** Shown to the operator in the approval prompt. Written for a human deciding in a chat. */
   reason: string;
+  /** A recursive delete outside the workspace on this machine, not over ssh: `shared-delete` where agents share a user. */
+  recursive?: true;
 }
 
 /**
@@ -269,9 +272,9 @@ function looksRecursive(args: string[]): boolean {
   return args.some(
     (arg) =>
       RECURSIVE_FLAGS.has(arg) ||
-      // Clustered short flags: `-rfv`. Only when it is a single-dash cluster, so `--force`
-      // is not read as containing an `r`.
-      (/^-[a-zA-Z]+$/.test(arg) && arg.includes("r")),
+      // Clustered short flags: `-rfv`, `-Rf` (rm's `-R` is its `-r`). Only when it is a single-dash cluster, so
+      // `--force` is not read as containing an `r`.
+      (/^-[a-zA-Z]+$/.test(arg) && /[rR]/.test(arg)),
   );
 }
 
@@ -920,6 +923,7 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
         reason: looksRecursive(args)
           ? "recursive delete outside the workspace, the classic unrecoverable mistake"
           : "deletes by absolute path or glob, so what it hits is not visible in the command",
+        ...(looksRecursive(args) && !remote ? { recursive: true as const } : {}),
       };
     }
   }
@@ -958,6 +962,21 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
   }
 
   return null;
+}
+
+/**
+ * The fixed list as this host has it. Where each agent runs as its own user (`ownStateByOs`), the operating system
+ * closes the daemon's state and every other user's files, and the list is `classifyHardline`'s. Where the agents run
+ * as the daemon's user, nothing below the daemon stands in front of either: the daemon's own state is on the list
+ * (`own-state`), and a recursive delete outside the workspace on this machine is `shared-delete`, which `balanced` asks
+ * too. A run on such an install removed a folder outside the workspace with `rm -rf` at `balanced` and asked nothing,
+ * where setup's words said `balanced` asks before what is destructive.
+ */
+export function classifyOnHost(argv: string[], cwd: string | undefined, ownStateByOs: boolean): HardlineVerdict | null {
+  const listed = classifyHardline(argv);
+  if (ownStateByOs) return listed;
+  if (listed?.recursive) return { class: "shared-delete", reason: `${listed.reason}; the agents share this machine's user, so nothing else stops it` };
+  return listed ?? classifyOwnState(argv, cwd);
 }
 
 /**
@@ -1056,6 +1075,11 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     examples: ["scp .env host:, curl -T ~/.ssh/id_ed25519 …", "a command an exec_secrets entry hands a secret to"],
   },
   { class: "own-state", what: "Nouride's own state, where agents run as the daemon's user", examples: ["secrets.json, secrets.enc and its key, .control-token, another agent's pack, the memory and knowledge folders"] },
+  {
+    class: "shared-delete",
+    what: "A recursive delete outside the workspace, where agents run as the daemon's user (Docker, macOS, no helper)",
+    examples: ["rm -rf /srv/data, rm -r ~/old, sudo rm -rf /opt/x (over ssh it is a delete)"],
+  },
   { class: "replace", what: "This daemon replaced", examples: ["nouride update --start, --rollback"] },
   { class: "database", what: "The daemon's database read or written (it holds every agent's conversations)", examples: ["sqlite3 …/nouride.db", "nouride db restore|adopt"] },
   {

@@ -21,7 +21,8 @@ lebih baru; *selisih* antar baris adalah bagian yang bertahan.
 
 | | |
 |---|---|
-| **Batas bawah** | RAM 64 MB, start pertama juga. Diukur 2026-10-17, `linux-arm64`, dari page cache yang dingin. Di sana sebuah start makan puluhan detik |
+| **Batas bawah** | RAM 64 MB, start pertama juga. Diukur 2026-10-17, `linux-arm64`, dari page cache yang dingin. Di sana sebuah start makan puluhan detik. Di-start lagi di bawah 64 MiB pada 2026-12-05 (`linux-x64`, cache yang hangat): [di bawah](#batas-bawah) |
+| **Idle** | Sekitar 80 MB resident kalau gak ada limit (80–81 MiB, 37–38 MiB-nya anonim; `linux-x64`, 1 agent, 2026-12-05). Lebih dari batas bawah karena, kalau memori lagi longgar, kernel tetap menyimpan halaman binary-nya: [di bawah](#saat-idle) |
 | **Nyaman** | 512 MB. 1 GB kalau agent mengerjakan hal nyata lewat `exec`. Penalaran, bukan pengukuran |
 | **Agent eksternal** | Satu CLI coding per agent sebagai tambahan, saat diam 324 MB untuk Claude Code dan 187 MB untuk Codex ([di bawah](#agent-eksternal)); gak ada kalau perintah agent kebagian di bawah 512 MiB |
 | **Disk** | 95 MB terpasang, unduhan 40 MB. `data/` yang baru berukuran 364 KB (2026-08-14), dan tumbuh sesuai apa yang diingat |
@@ -39,13 +40,19 @@ kapasitas dari yang kedua.
 
 | Bentuk | Resident idle | darinya, anonim | Puncak saat boot | Artefak |
 |---|---|---|---|---|
+| Binary terkompilasi, `linux-x64`, 1 agent, dashboard, tanpa koneksi chat (2026-12-05) | 80,0–81,2 MiB | **37,3–38,0 MiB** | 109,7 MiB | 119 MB |
 | Binary terkompilasi, `linux-arm64`, 1 agent (2026-10-17) | 59,0–67,5 MB | **27,3–27,5 MB** | 145,6 MB | 94 MB terpasang |
 | Daemon live, `linux-x64`, 6 agent, 9 gateway (2026-10-17) | 117–128 MB | 87–98 MB | tidak diukur | tidak diukur |
 | Binary terkompilasi, macOS, 0 agent (2026-08-14) | 63,7 MB | tidak diukur | tidak diukur | 58 MB |
 | Image Docker (2026-08-14) | 69 MB proses / 96 MB container | tidak diukur | 166 MB | 85 MB image |
 
 Diambil sampel tiap 15 detik selama semenit setelah `ready`: memori anonim datar, 16 thread turun ke 5,
-tanpa proses anak. Daemon live itu membawa enam bot Discord, sesi WhatsApp di dalam proses, Telegram dan
+tanpa proses anak. Baris 2026-12-05 adalah binary yang di-build dari branch 0.8.59, disiapkan dengan `nouride setup
+--yes` (satu agent, provider pengganti yang menjawab daftar modelnya, tanpa satu giliran pun) dan di-start tanpa
+limit di VM Ubuntu 24.04; `VmRSS`, `RssAnon` dan `VmHWM` dibaca dari `/proc` tiap 15 detik selama semenit setelah
+`/health` menjawab, bacaan pertama tepat setelah `ready` (84,5 MiB) gak dihitung dalam rentangnya. Itu angka yang
+terbaca kalau memori lagi longgar, 75 sampai 83 MB di sebuah run berdampingan pada 2026-12-05: yang disimpan kernel
+dari halaman binary karena gak ada yang meminta memorinya, bukan yang dibutuhkan daemon, yaitu batas bawah di bawah. Daemon live itu membawa enam bot Discord, sesi WhatsApp di dalam proses, Telegram dan
 database 41 MB. Mesin yang sama terbaca 65,6 MB pada 2026-09-02 (tabel `--smol` di bawah); sejak itu bridge
 WhatsApp pindah ke dalam daemon, dan indeks memori serta event stream ditambahkan.
 
@@ -81,6 +88,13 @@ sign-in.
 menjalankan memori anonimnya di 25–28 MB di bawah setiap batas dari 48 sampai 128 MB. Yang dibayar oleh
 batas yang ketat adalah waktu: halaman binary dibaca berulang kali, jadi pada 64 MB sebuah start makan
 puluhan detik, sementara 128 MB cuma beberapa detik.
+
+**Dicek lagi pada 2026-12-05**, `linux-x64`, instalasi satu agent yang sama dengan baris idle di atas, di bawah
+`systemd-run --user -p MemoryMax=64M -p MemorySwapMax=0`, dengan page cache yang hangat (cache-nya gak dikosongkan):
+ready dalam 0,37 detik, `/health` menjawab tiap detik selama semenit, gak ada OOM kill, puncak unit-nya 40 MiB. Di
+VM itu, dengan adapter ACP Claude Code dan Codex terpasang, build sebelum 0.8.59 dibunuh di sana: start-nya menanyai
+versi setiap CLI coding yang terpasang sekaligus, proses Node 64 dan 72 MiB di dalam limit daemon sendiri. Box yang
+gak punya ruang untuk CLI coding sekarang gak menanyai satu pun ([agent eksternal](#agent-eksternal)).
 
 Jangan deploy di batas bawah. Itu angka yang membuktikan daemon-nya kecil, bukan rekomendasi: pada
 64 MB gak ada sisa untuk satu giliran pun.

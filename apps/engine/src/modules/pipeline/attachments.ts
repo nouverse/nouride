@@ -15,6 +15,8 @@ import {
   type MessageEnvelope,
 } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, readFileBytes } from "@nouride/runtime";
+import { privateWorkspace } from "@nouride/persona";
+import { placedIn } from "@/modules/attachments/agent-folder.ts";
 import { describeForAnOpenAgent } from "@/modules/attachments/open-notice.ts";
 import {
   describeStoredAttachments,
@@ -299,7 +301,9 @@ export class AttachmentIntake {
      */
     const { pictures: native, takes } = await this.shown(agentId);
     // A coding CLI opens a picture it is not shown at its path: a description would be a model call for what it reads.
-    const described = native || takes ? all : await Promise.all(all.map((o) => this.readImage(o, agentId)));
+    const read = native || takes ? all : await Promise.all(all.map((o) => this.readImage(o, agentId)));
+    // And opens each at a path inside its own folder, where no CLI asks before reading (`agent-folder.ts`).
+    const described = takes ? await placedIn(privateWorkspace(this.deps.config.daemon.workspaceDir, agentId), agentId, read) : read;
     const images = native ? imageRefs(described, allRefs, this.deps.config.media.maxImageBytes, envelope.timestamp) : [];
     const audio = await this.clips(described, allRefs, envelope, audioTarget ?? { agentId, profile: "", model: "" }, videos.tracks, takes, open);
     return {
@@ -625,6 +629,7 @@ function imageRefs(
       type: "image_ref",
       ref,
       localPath: outcome.localPath,
+      ...(outcome.openAt ? { openAt: outcome.openAt } : {}),
       mimeType: outcome.mimeType,
       ...(outcome.filename ? { filename: outcome.filename } : {}),
       sentAt,

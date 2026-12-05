@@ -154,12 +154,25 @@ export async function runCommand(cmd: string[], opts: SandboxOptions): Promise<S
  */
 export function commandLine(
   cmd: string[],
-  opts: { env?: Record<string, string>; limits?: SandboxOptions["limits"]; agent?: string; cwd?: string },
+  opts: { env?: Record<string, string>; limits?: SandboxOptions["limits"]; agent?: string; cwd?: string; exitPath?: string },
 ): { cmd: string[]; pidFile?: string } {
   const work = withLimits(withBackgroundPriority(withBinFirst(cmd, opts.env)), opts.limits);
   const own = asItsAgent(work, opts.agent, opts.cwd);
-  return { cmd: withOwnProcessGroup(inCommandsCgroup(own.cmd)), ...(own.pidFile ? { pidFile: own.pidFile } : {}) };
+  return { cmd: withOwnProcessGroup(inCommandsCgroup(withExitFile(own.cmd, opts.exitPath))), ...(own.pidFile ? { pidFile: own.pidFile } : {}) };
 }
+
+/**
+ * The command with its exit code written to `exitPath` as it ends, by a shell that waits for it as the daemon's user.
+ * A job is the daemon's child and its code was the daemon's to read: one that ended while the daemon was down (a
+ * `kill -9`, a crash) was reported "interrupted", and its agent asked to explain a failure, where it had finished.
+ * A code above 128 is a signal's, and the shell ends by that signal after writing it, so whoever waits on it still
+ * sees the signal and not the number. None where no path is given.
+ */
+export function withExitFile(cmd: string[], exitPath: string | undefined): string[] {
+  return exitPath ? ["/bin/sh", "-c", EXIT_FILE_SCRIPT, exitPath, ...cmd] : cmd;
+}
+
+const EXIT_FILE_SCRIPT = '"$@"; c=$?; echo "$c" > "$0"; if [ "$c" -gt 128 ]; then s=$(kill -l "$c" 2>/dev/null) && kill -s "$s" $$; fi; exit "$c"';
 
 
 export interface LongLivedProcessOptions {

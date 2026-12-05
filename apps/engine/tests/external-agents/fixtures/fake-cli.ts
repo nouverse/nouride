@@ -39,8 +39,8 @@
  *   times as long after, the answer.
  * - `background` — a prompt that answers "Started it." and, a moment after its end (`FAKE_LATER_MS`), goes on by itself
  *   with no prompt running, as Claude Code does when a command it left running ends: a step, then — 50 ms on, as a busy
- *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. A session it reopens replays
- *   its history first;
+ *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. With `FAKE_LATER_SAYS`, those
+ *   words and one more step come between the step and "Finished: …". A session it reopens replays its history first;
  * - `mcp` — a prompt that lists the tools of the `nouride` MCP server its session was given, calls `notes` with the
  *   prompt and `exec`, and replies with what each answered. Its headers' `${VAR}`s are filled from its environment, as
  *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
@@ -257,19 +257,7 @@ const server = new AcpServer({
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "On it." } });
         return await new Promise((resolve) => waiting.set(sessionId, () => mode === "slow" && resolve("cancelled")));
       }
-      if (mode === "background") {
-        channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started it." } });
-        setTimeout(() => {
-          channel.update({ sessionUpdate: "usage_update", used: 1, size: 10 });
-          channel.update({ sessionUpdate: "tool_call", toolCallId: `b${sessions}`, title: "cat out.log", kind: "read", name: "Read", status: "in_progress" });
-          channel.update({ sessionUpdate: "tool_call_update", toolCallId: `b${sessions}`, status: "completed" });
-          setTimeout(() => {
-            channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Finished: ${text(prompt)}` } });
-            process.stderr.write(`went-on:${sessionId}\n`);
-          }, 50);
-        }, Number(process.env.FAKE_LATER_MS ?? 100));
-        return "end_turn";
-      }
+      if (mode === "background") return goesOnByItself(sessionId, prompt, channel);
       if (mode === "script") {
         for (const entry of JSON.parse(process.env.FAKE_SCRIPT ?? "[]") as Record<string, unknown>[]) {
           // Fixed: the CLI's own pace between its updates, which is what a test using this mode is about.
@@ -294,6 +282,7 @@ const server = new AcpServer({
         channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Green now." } });
         return "end_turn";
       }
+      if (mode === "byid") return await askedById(channel);
       if (mode === "badplan") channel.update({ sessionUpdate: "plan" } as never);
       if (mode === "usage") channel.update({ sessionUpdate: "usage_update", used: 42_000, size: 200_000 });
       if (mode === "overloaded") throw new Error("the model is overloaded, try again later");
@@ -350,16 +339,56 @@ function optionsOf(sessionId: string): SessionConfigOption[] {
   ];
 }
 
+/**
+ * `background`: answers "Started it." and goes on by itself a moment after the prompt's end, with no prompt running. With
+ * `FAKE_LATER_SAYS`, those words and one more step come before "Finished: …", as Claude Code writes "checking two things
+ * before I report" between reading a command's output and looking further.
+ */
+function goesOnByItself(sessionId: string, prompt: ContentBlock[], channel: SessionChannel): "end_turn" {
+  const call = sessions;
+  channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Started it." } });
+  setTimeout(() => {
+    channel.update({ sessionUpdate: "usage_update", used: 1, size: 10 });
+    channel.update({ sessionUpdate: "tool_call", toolCallId: `b${call}`, title: "cat out.log", kind: "read", name: "Read", status: "in_progress" });
+    channel.update({ sessionUpdate: "tool_call_update", toolCallId: `b${call}`, status: "completed" });
+    if (process.env.FAKE_LATER_SAYS) {
+      channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: process.env.FAKE_LATER_SAYS } });
+      channel.update({ sessionUpdate: "tool_call", toolCallId: `c${call}`, title: "cat full.out", kind: "read", name: "Read", status: "in_progress" });
+      channel.update({ sessionUpdate: "tool_call_update", toolCallId: `c${call}`, status: "completed" });
+    }
+    setTimeout(() => {
+      channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: `Finished: ${text(prompt)}` } });
+      process.stderr.write(`went-on:${sessionId}\n`);
+    }, 50);
+  }, Number(process.env.FAKE_LATER_MS ?? 100));
+  return "end_turn";
+}
+
+/** Codex's form (codex-acp 2.13.0, seen in the dev sandbox): the call said in full, then asked for by its id alone. */
+async function askedById(channel: SessionChannel): Promise<"end_turn"> {
+  channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: "nouride: memory_search", status: "in_progress", rawInput: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } } });
+  const answer = await channel.requestPermission({ toolCallId: "m1", kind: "execute", status: "pending" } as never, [
+    { optionId: "ok", name: "Allow", kind: "allow_once" },
+    { optionId: "no", name: "Cancel", kind: "reject_once" },
+  ]);
+  channel.update({ sessionUpdate: "tool_call_update", toolCallId: "m1", status: answer.outcome === "selected" && answer.optionId === "ok" ? "completed" : "failed" });
+  return "end_turn";
+}
+
 /** What the CLI would do with Nouride's MCP server: list its tools, call two, and say what came back. */
 /**
  * `FAKE_MCP_ASKS`: it asks before calling this tool of the server it was given, as a CLI on a mode that asks does.
  * `FAKE_MCP_ASKS_AS=grok`: it asks as Grok Build does, the tool named in the title alone (`nouride__notes`).
+ * `FAKE_MCP_ASKS_AS=codex`: as Codex does (codex-acp 2.13.0), the call said first, `nouride: notes` over its server and
+ * tool, then asked for by its id alone.
  */
 async function mayCallNouride(channel: SessionChannel): Promise<boolean> {
   const asks = process.env.FAKE_MCP_ASKS;
   if (!asks) return true;
+  if (process.env.FAKE_MCP_ASKS_AS === "codex") channel.update({ sessionUpdate: "tool_call", toolCallId: "m1", kind: "execute", title: `nouride: ${asks}`, status: "in_progress", rawInput: { server: "nouride", tool: asks, arguments: { text: "hello" } } });
   const named = process.env.FAKE_MCP_ASKS_AS === "grok" ? { title: `nouride__${asks}` } : { title: `mcp_nouride_${asks}`, name: `mcp_nouride_${asks}` };
-  const asked = await channel.requestPermission({ toolCallId: "m1", ...named, kind: "other", rawInput: { text: "hello" } }, [
+  const call = process.env.FAKE_MCP_ASKS_AS === "codex" ? ({ toolCallId: "m1", kind: "execute", status: "pending" } as never) : { toolCallId: "m1", ...named, kind: "other" as const, rawInput: { text: "hello" } };
+  const asked = await channel.requestPermission(call, [
     { optionId: "ok", name: "Allow", kind: "allow_once" },
     { optionId: "no", name: "Reject", kind: "reject_once" },
   ]);

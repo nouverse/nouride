@@ -24,6 +24,7 @@ import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts"
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
 import type { AttachmentStore } from "@/modules/attachments/store.ts";
+import { sweepFolders } from "@/modules/attachments/agent-folder.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import type { LogsPort } from "@/commons/logs.store.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
@@ -133,6 +134,11 @@ export function startRetentionSweep(deps: {
    * agent that is gone is removed after the attachments' own sweep, which is what empties one.
    */
   goneAgents?: { folders: Pick<KeptFolders, "jobs" | "attachments" | "toolOutput">; agentsThere: () => ReadonlySet<string> };
+  /**
+   * Each agent's own folder: the copies of what was sent to a coding CLI agent there (`agent-folder.ts`) go on the
+   * attachments' window. Every agent's, not only those a CLI answers now: one moved to a model keeps its copies.
+   */
+  agentFolders?: () => { agentId: string; own: string }[];
 }): ReturnType<typeof setInterval> {
   const { config, attachments, attachmentIndex, usage, sessions, turns, chatEvents, roomMessages, jobs, spill, uploads, audit, approvals, logs, cron, drafts } =
     deps;
@@ -168,6 +174,11 @@ export function startRetentionSweep(deps: {
      */
     const removed = swept("attachments", () => attachments.sweep(config.retention.sessionDays).removed);
     if (removed > 0) log.info("old attachments removed", { directories: removed });
+    if (deps.agentFolders) {
+      void sweepFolders(deps.agentFolders(), config.retention.sessionDays)
+        .then((days) => days > 0 && log.info("old copies of attachments in agents' folders removed", { directories: days }))
+        .catch((err: unknown) => log.error("a retention sweep failed, but the other stores are swept anyway", { store: "attachments in agents' folders", ...crashDetail(err) }));
+    }
     // With no agent at all nothing is told apart: an install before its setup, or a registry not read yet.
     const gone = deps.goneAgents;
     const agentsThere = gone?.agentsThere() ?? new Set<string>();

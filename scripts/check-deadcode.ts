@@ -73,7 +73,7 @@ export const TEST_ONLY_EXPORTS: Readonly<Record<string, Readonly<Record<string, 
     shellWorker: "the service worker's body; the build reads this file as text and writes a call to it into dist/sw.js",
   },
   "apps/dashboard/src/commons/lib/restart.ts": {
-    forgetRestartPending: "the saves that wait for a restart are module state; the mount harness clears them after each test",
+    forgetRestart: "a restart followed and the saves waiting for one are module state; the mount harness and the restart tests reset it",
   },
   "apps/engine/src/db/keys.ts": {
     ON_CONVERSATION_DELETE: "what deleting a conversation does to each table that keys on one; key-columns.test.ts holds the schema to it",

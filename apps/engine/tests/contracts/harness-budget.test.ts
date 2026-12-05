@@ -43,9 +43,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * this daemon. The daemon's help has the commands and not the guide around them, which was written from memory. 36,218
  * with a clause under MEMORY (~74): `memory_search` reaches today's talk in other chats, not filed yet, and an empty
  * query lists it. The prompt names the newest four of those conversations; on a box where eight to fifteen chats talk
- * each day nothing reached the rest, and memory was searched 46 times in 3,054 turns.
+ * each day nothing reached the rest, and memory was searched 46 times in 3,054 turns. 36,316 with a sentence in the
+ * exec line at `balanced` where the agents share the daemon's user (~98): a recursive delete outside the workspace asks
+ * there too (`shared-delete`), so the agent can say a person will be asked rather than appear to stall.
  */
-const HARNESS = 36_230;
+const HARNESS = 36_330;
 /**
  * The eighteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs

@@ -70,6 +70,8 @@ export interface BackgroundOptions {
    * build leaves behind is left here. Never called for a job that was stopped: its whole group was ended.
    */
   onLeft?: (left: LeftRunning) => void;
+  /** Where its exit code is written as it ends, by a shell that outlives the daemon (`withExitFile`). */
+  exitPath?: string;
 }
 
 /** Text in, what may be written out — holding back what the next piece decides, released by `end`. */

@@ -1058,8 +1058,10 @@ export class ExternalAgents implements RunnerHost {
 
   /** The idle sweep, every minute. */
   start(): ReturnType<typeof setInterval> {
-    // What is installed, read as the daemon starts and not at the first look at a page that lists it.
-    void this.scan().catch((err: unknown) => log.warn("could not read which coding CLIs are installed", { error: String(err) }));
+    // What is installed, read as the daemon starts and not at the first look at a page that lists it. Not where no CLI
+    // fits: each is asked its version at once, a Node process of 60 to 75 MiB under the daemon's own limit, and at 96
+    // and 112 MiB with two CLIs installed that took the daemon down seconds after it was ready, for CLIs never offered.
+    if (this.room().enough) void this.scan().catch((err: unknown) => log.warn("could not read which coding CLIs are installed", { error: String(err) }));
     return setInterval(contained(log, "could not stop the idle external agents' CLIs", () => this.stopIdle()), 60_000);
   }
 

@@ -69,8 +69,11 @@ const SAID: Record<string, string> = {
   interactive: "starting an interactive session",
   "force-push": "force-pushing",
 };
-/** Never named: the daemon's own state is a path no agent has business in, and work nobody watches is told where it sends. */
-const UNSAID = new Set(["own-state", "unwatched"]);
+/**
+ * Never named here: the daemon's own state is a path no agent has business in, and work nobody watches is told where it
+ * sends. A recursive delete outside the workspace where agents share a user is said only on such a host (below).
+ */
+const UNSAID = new Set(["own-state", "unwatched", "shared-delete"]);
 /** What `trusted` asks too. */
 const EVERY_LEVEL = new Set(["shared-tools", "persona", "people"]);
 const named = HARDLINE_SUMMARY.map((row) => row.class).filter((cls) => !UNSAID.has(cls));
@@ -101,6 +104,23 @@ describe("each class on the fixed list is named where its level asks it", () => 
         expect(exec("trusted")).not.toContain(SAID[cls]!);
       }
     }
+  });
+});
+
+/** `shared-delete` asks at `balanced` only where the agents run as the daemon's user, and the exec line says so only there. */
+describe("a recursive delete outside the workspace, at balanced", () => {
+  const line = "On this machine the agents share one user, so a recursive delete outside your workspace asks too.";
+  const at = (approvals: ApprovalLevel, sharedUser: boolean) => renderExecPolicy({ grantsHeld: 0 }, false, approvals, sharedUser).join("\n");
+
+  test("is said where the agents share the daemon's user, and not where each is its own", () => {
+    expect(at("balanced", true)).toContain(line);
+    expect(at("balanced", false)).not.toContain(line);
+  });
+
+  test("is not said at careful, which names every delete, nor at trusted, which asks none", () => {
+    expect(at("careful", true)).not.toContain(line);
+    expect(at("careful", true)).toContain(SAID.delete!);
+    expect(at("trusted", true)).not.toContain(line);
   });
 });
 

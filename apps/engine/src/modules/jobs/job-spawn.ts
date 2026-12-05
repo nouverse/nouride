@@ -10,6 +10,7 @@
 import { type BackgroundHandle, startBackgroundCommand, type TextFilter } from "@nouride/runtime";
 import type { ExecPolicySection, LeftRunning, SandboxOptions } from "@nouride/shared";
 import { SecretMasker } from "@nouride/secrets";
+import { exitPathOf } from "./ended-while-down.ts";
 
 type Ceilings = Pick<ExecPolicySection, "maxMemoryMb" | "maxCpuSeconds">;
 
@@ -49,6 +50,8 @@ export function spawnJob(
     env: job.sandbox.env,
     ...(job.sandbox.agent ? { agent: job.sandbox.agent } : {}),
     logPath,
+    // Its code beside its log, written by a shell that outlives the daemon: the next start reads how it ended.
+    exitPath: exitPathOf(logPath),
     limits: jobLimits(o.policy, job.service === true),
     ...(o.onLeft ? { onLeft: o.onLeft } : {}),
     // One masker per stream, as `exec`'s own spill file has: a value split between two reads is still one value.

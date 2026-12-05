@@ -71,7 +71,7 @@ fixed list of what always asks.
 | | |
 |---|---|
 | `careful` | A new command or a change asks once, and *allow always* remembers it. Everything on [the fixed list](#the-fixed-list) asks every time |
-| `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks. Everything else runs. What a new install has, and every agent setup makes |
+| `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks; where the agents share the daemon's user, a recursive delete outside the workspace too. Everything else runs. What a new install has, and every agent setup makes |
 | `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), and an agent's change to [who People says a person is](#the-fixed-list) |
 
 A new install is `balanced` throughout: the agents that `nouride setup` and the dashboard make say so themselves,
@@ -99,7 +99,8 @@ few above, and where to set it. It never suggests `trusted`.
 Where each agent runs as its own user (a Linux install with the helper `install.sh` sets up), the daemon's
 own files and the other agents' work are closed to it by their permissions, whatever the level. On Docker,
 macOS or an install without the helper, a command touching the daemon's own state asks at `careful` and
-`balanced` instead.
+`balanced` instead, and so does a recursive delete outside the workspace on this machine (`shared-delete`, from
+0.8.59): there nothing below the daemon stops an `rm -rf` of another folder.
 
 One write counts as a change to what the agent is wherever it happens: keeping something in an agent's memory,
 or in a person's record or notes, in a turn that has read outside content first: a fetched page, a
@@ -180,6 +181,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `stop`: this daemon stopped | ✔ | `nouride stop`, `service uninstall`, `systemctl stop nouride`, `pkill nouride`, `shutdown` (a restart is not) |
 | `secret`: a stored secret replaced or deleted | ✔ | `nouride secret set` / `rm`, `secret_save` over a name already kept |
 | `credential-out`: a credential leaving | ✔ | `scp .env host:`, a command an `exec_secrets` entry hands a secret to, the [secret guard](#the-secret-guard) |
+| `shared-delete`: a recursive delete outside the workspace, where agents share the daemon's user | ✔ | `rm -rf /srv/data`, `rm -r ~/old`, `sudo rm -rf /opt/x` on Docker, macOS or an install without the helper. Where each agent runs as its own user it is a `delete`, and the file permissions stand below it; over `ssh` it is a `delete` everywhere |
 | `replace`: this daemon replaced | | `nouride update --start`, the `update` tool's apply |
 | `database`: the daemon's database | | `sqlite3 …/nouride.db`, `nouride db restore` |
 | `delete`: deleted for good outside the workspace | | `rm` by absolute path, `~`, a glob or `..`, anything `rm`'d over ssh; `mkfs`, `dd`, `shred`; `docker volume rm`, `dropdb`, `redis-cli FLUSHALL`; `find … -delete`, `crontab -r`, `apt purge` |

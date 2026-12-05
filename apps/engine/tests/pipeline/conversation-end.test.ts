@@ -18,7 +18,7 @@ import { removePath, type SqliteDb } from "@nouride/runtime";
 import { sessionIdFor, type SessionKey } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import { ON_CONVERSATION_DELETE } from "@/db/keys.ts";
-import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
+import { ChatEventStore, missionNotice } from "@/modules/chat-events/chat-events.store.ts";
 import { ModelOverrides } from "@/modules/hooks/model-overrides.ts";
 import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { endConversation, type ConversationEndDeps, type EndMode } from "@/modules/pipeline/conversation-end.ts";
@@ -228,6 +228,66 @@ describe("deleting a conversation from the dashboard", () => {
     // The question it was waiting on is closed, and a late answer has nothing left to wake.
     expect((await answers[0])!.status).toBe("expired");
     expect(gate.pending().map((request) => request.agentId)).toEqual(["nix"]);
+  });
+});
+
+/**
+ * A mission started through the control API with a chat id nobody opened writes its notices to that chat's events, and
+ * no session holds them: the delete answered 404, and a live test removed its own rows from the database by hand.
+ */
+describe("deleting a chat that holds only notices", () => {
+  const LEFT: SessionKey = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "live:0843-left" };
+
+  function mounted() {
+    const sessions = new SessionStore(db);
+    const chatEvents = new ChatEventStore(db);
+    const deps: ConversationEndDeps = {
+      sessions,
+      turns: turnStore(db),
+      chatEvents,
+      approvals: gate,
+      authorship: new OutboundRegistry(),
+      modelOverrides: new ModelOverrides(sessions),
+      stopTurns: () => 0,
+      platformOf: (gatewayId) => gatewayId.split(":")[0]!,
+    };
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("principal" as never, { actor: "admin", role: "admin" } as never);
+      await next();
+    });
+    registerChatRoutes(app as never, {
+      sessions,
+      chatEvents,
+      registry: { all: () => ["nouva", "nix"].map((id) => ({ config: { id } })) },
+      ctx: { config: { people: [] } },
+      audit: { record: () => {} },
+      pipeline: { endConversation: (conversation: Parameters<typeof endConversation>[1], mode: EndMode) => endConversation(deps, conversation, mode) },
+    } as never);
+    const notice = (key: SessionKey, text: string) => chatEvents.record(missionNotice({ id: "msn_1", ...key }, text));
+    const remove = async (key: SessionKey) => (await app.request(`/sessions/${encodeURIComponent(sessionIdFor(key))}`, { method: "DELETE" })).status;
+    const left = (key: SessionKey) => chatEvents.forChat(key.gatewayId, key.chatId).length;
+    return { sessions, notice, remove, left };
+  }
+
+  test("removes its notices, and only that chat's", async () => {
+    const { notice, remove, left } = mounted();
+    const other: SessionKey = { ...LEFT, chatId: "live:0843-other" };
+    notice(LEFT, "▶ started");
+    notice(LEFT, "✓ done");
+    notice(other, "▶ started");
+    expect(await remove(LEFT)).toBe(200);
+    expect([left(LEFT), left(other)]).toEqual([0, 1]);
+  });
+
+  test("answers 404 where there is neither a session nor a notice, and leaves notices a session holds", async () => {
+    const { sessions, notice, remove, left } = mounted();
+    expect(await remove(LEFT)).toBe(404);
+    // Nix's conversation in that chat shows these notices: Nouva's id, which no session holds, does not take them.
+    sessions.save({ ...LEFT, agentId: "nix" }, [{ role: "user", content: "hi" }], 1);
+    notice(LEFT, "▶ started");
+    expect(await remove(LEFT)).toBe(404);
+    expect(left(LEFT)).toBe(1);
   });
 });
 

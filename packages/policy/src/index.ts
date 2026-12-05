@@ -14,6 +14,7 @@ export {
   autoApprovable,
   BALANCED_ASKS,
   classifyHardline,
+  classifyOnHost,
   classifyOwnState,
   credentialPath,
   holdsCredential,

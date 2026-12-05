@@ -24,7 +24,8 @@ CLI's own usage page asks its maker. What a subscription allows is still for its
 
 Two more are built in, each speaking ACP itself, with no adapter: Google's **Antigravity** (`agy`) and xAI's
 **Grok Build** (`grok`). Both have answered on real accounts. Grok Build has no mode Nouride can set to ask before a
-command, so it is not offered for the orchestrator, the agent every room reaches; any other agent can be on it.
+command: whether it asks is its own settings' choice, and the dashboard says so where it is picked. Any agent can be on
+it, the orchestrator too.
 
 Cursor CLI was built in from 0.8.49 to 0.8.51 and is not any more. An agent whose pack still names it does not load:
 pick another coding app on its **Brain** tab before you upgrade, or add Cursor CLI yourself as a row of your own
@@ -481,15 +482,13 @@ installed, Nouride checks its handshake (steering, the presets' modes; since 0.8
 spent a prompt). One that fails stops its agent, saying the version did not pass Nouride's check and which version to go
 back to, until you go back or update Nouride. The other agents go on.
 
-An external agent can be the orchestrator (0.8.50), on a CLI Nouride can set to ask before a command: Claude Code,
-Codex or Antigravity. **Make orchestrator** on its page does it. The orchestrator is the agent anyone in a room
+An external agent can be the orchestrator (0.8.50), on any CLI. **Make orchestrator** on its page does it. The orchestrator is the agent anyone in a room
 reaches, and Nouride's approval level and fixed list do not read a coding CLI's own commands, so what its CLI asks
 only an admin can answer, in a one-to-one chat too. Each admin gets the question in their own chat. How much it asks
 is its own setting on its **Brain** tab, **Free in its folder** by default as for any agent on a coding CLI: on that
-setting it asks nothing, so pick **Ask when risky** for an orchestrator that people you do not know can reach. On a CLI Nouride
-cannot set to ask (Grok Build, one you added that names no modes) it is refused: a save that would put the
-orchestrator on one is put back, and a start that finds one named in `[daemon] orchestrator` runs with no
-orchestrator and says so.
+setting it asks nothing, so pick **Ask when risky** for an orchestrator that people you do not know can reach. A CLI
+Nouride cannot set to ask (Grok Build, one you added that names no modes) asks as its own settings say; the
+dashboard says so where it is picked, and what it does ask an admin answers, as above.
 
 ## On a subscription alone
 

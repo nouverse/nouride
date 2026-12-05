@@ -11,8 +11,8 @@
  *   fixed list (`HardlineClass`) asks every time. What a new install writes.
  * - **`balanced`** — only `BALANCED_ASKS`: a `config.toml` changed, someone given access, the daemon stopped, a
  *   stored secret replaced or deleted, a credential leaving, this machine's system packages changed (0.8.15), the
- *   daemon's own state where agents run as it, and what `trusted` asks too. The default in the code, and the owner's
- *   everyday level.
+ *   daemon's own state and a recursive delete outside the workspace where agents run as it, and what `trusted`
+ *   asks too. The default in the code, and the owner's everyday level.
  * - **`trusted`** — only `NEVER_SKIPPED`: what the second look held in work nobody watches, a program installed for
  *   every agent, an agent's own persona, and who People says a person is.
  *
@@ -114,7 +114,7 @@ export function skipsApproval(level: ApprovalLevel, hardlineClass: HardlineClass
 export function describeApprovalLevel(resolution: ApprovalResolution): string {
   const what: Record<ApprovalLevel, string> = {
     careful: "a new command or change asks once, and deletes, teardowns, force-pushes and the rest of the fixed list every time",
-    balanced: "only a config.toml changed, someone given access, the daemon stopped, a secret replaced, a credential leaving and this machine's packages changed ask, besides the few every level asks",
+    balanced: "only a config.toml changed, someone given access, the daemon stopped, a secret replaced, a credential leaving and this machine's packages changed ask, besides the few every level asks; where the agents share this machine's user, a recursive delete outside the workspace asks too",
     trusted: "nothing asks, but a program installed for every agent, a change to an agent's own persona and a change to who People says a person is still do",
   };
   const who: Record<ApprovalResolution["source"], string> = {

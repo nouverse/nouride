@@ -15,6 +15,8 @@
  * (`whose.ts`).
  */
 
+import { sessionIdFor } from "@nouride/shared";
+import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { mayOpen, type KindSources, type Reader } from "./whose.ts";
@@ -45,4 +47,27 @@ export function conversationFor(
 ): NamedConversation | null {
   const named = conversationNamed(deps, sessionId);
   return named && mayOpen(deps, reader, named) ? named : null;
+}
+
+/**
+ * The chat a conversation id names when no session holds it but its notices are there. A mission started through the
+ * control API with a chat id nobody opened writes its notices to that chat's events; the delete answered 404, and the
+ * rows stayed until the sweep. The id is `sessionIdFor`'s: the agent before the first colon, then the connection and
+ * the chat, and both may hold a colon of their own (`web:dashboard`), so each split is tried and the one with events is
+ * the chat. Not one any agent's session holds: those notices are that conversation's.
+ */
+export function chatOfNoticesAlone(
+  deps: { sessions: Pick<SessionsPort, "find">; chatEvents?: Pick<ChatEventsPort, "forChat">; agentIds: readonly string[] },
+  sessionId: string,
+): NamedConversation | null {
+  const [, agentId = "", where = ""] = /^ses_([^:]+):(.+)$/.exec(sessionId) ?? [];
+  if (!deps.chatEvents || !agentId) return null;
+  for (let at = where.indexOf(":"); at > 0; at = where.indexOf(":", at + 1)) {
+    const gatewayId = where.slice(0, at);
+    const chatId = where.slice(at + 1);
+    if (!chatId || deps.chatEvents.forChat(gatewayId, chatId, 1).length === 0) continue;
+    if (deps.agentIds.some((id) => deps.sessions.find(sessionIdFor({ agentId: id, gatewayId, chatId })))) return null;
+    return { agentId, gatewayId, chatId };
+  }
+  return null;
 }

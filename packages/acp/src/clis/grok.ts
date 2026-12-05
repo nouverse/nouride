@@ -2,8 +2,8 @@
  * Grok Build, xAI's coding CLI (`grok`), in its ACP mode. Seen on Linux with no account (grok 1.0.92): `grok agent
  * stdio` answers its handshake and refuses a session with "no auth method id provided" until it is told how its kept
  * sign-in is read; `grok login --device-code` prints a link and a code to confirm. No mode Nouride can set to ask
- * before a command, so the orchestrator is never on it. Its use is asked over the protocol while it runs, as xAI's own
- * clients ask it.
+ * before a command: whether it asks is its own settings' choice, and the dashboard says so beside it. Its use is asked
+ * over the protocol while it runs, as xAI's own clients ask it.
  */
 
 import type { CliRow, CliUse } from "./row.ts";

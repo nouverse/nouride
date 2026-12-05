@@ -6,9 +6,9 @@
  * Driven through `follow` with a scripted daemon: each look at `/health` is the next answer in a list.
  */
 
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { HealthPayload } from "@nouride/wire";
-import { afterSlowAnswer, entryScript, follow, following, markRestartPending, restartPending, restartState, type RestartIo } from "@/commons/lib/restart";
+import { afterSlowAnswer, entryScript, follow, following, forgetRestart, markRestartPending, restartPending, restartState, type RestartIo } from "@/commons/lib/restart";
 import { POLL_MS } from "@/commons/lib/restart-watch";
 
 const health = (uptime: number, status: HealthPayload["status"] = "ok", version = "0.7.11"): HealthPayload => ({ status, uptime, version, agents: 1, gateways: {} });
@@ -45,14 +45,11 @@ function scripted(input: { looks: (HealthPayload | null)[]; served?: string; pag
 }
 
 /**
- * The follower is the module's, and bun runs every test file in one process: these tests end it rolled back, and a file
- * after this one — the mount test, on Linux, where the order differs — met a page with a rollback still on it. An outage
- * that comes back leaves it idle, as a tab with nothing to follow is.
+ * The follower is the module's, and bun runs every test file in one process: each test starts from a tab that never
+ * followed a restart, whatever order the tests run in, and leaves none behind for the file after this one.
  */
-afterAll(async () => {
-  await follow(scripted({ looks: [health(9_000)] }).io, { kind: "outage", before: null, held: true });
-  expect(restartState().phase).toBe("idle");
-});
+beforeEach(forgetRestart);
+afterAll(forgetRestart);
 
 describe("a restart asked for here", () => {
   test("holds the page's queries once the daemon is away, waits for the session's answer, then refetches in place", async () => {

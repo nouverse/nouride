@@ -23,8 +23,8 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 556,
-    why: "a security classifier: what an agent may never do without a human, and the credential paths read word by word, asked of a path too (Files). It grows by a rule; a second way goes in its own file",
+    lines: 570,
+    why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
     lines: 495,
@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, a sandbox refused, use, the last refusal",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 489,
-    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, a limit",
+    lines: 490,
+    why: "one turn of a CLI from its session to its answer: its session's key, its mode where its own sandbox is refused, each prompt, what a new session is told first, steering, usage, lent calls, questions",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -55,9 +55,10 @@ export const BUDGET: Record<string, Budget> = {
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {
-    lines: 530,
-    why: "the background job table: a command's, a helper's and an ask's rows and the job each starts again, every write to `jobs.status` in one class, its log sweep, which are services, who started a command",
+    lines: 563,
+    why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (a job the last daemon left settled by its exit file too), its log sweep, services, who started it",
   },
+
   "apps/engine/src/boot/missions.ts": {
     lines: 414,
     why: "the missions' wiring: every port of the service bound to the daemon's parts, in the one place to read what a mission reaches: learning, a coding CLI's leftovers, its report and brief sent as files",
@@ -107,8 +108,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
-    lines: 417,
-    why: "the one place a message's files become what the agent gets (stored, shown, described, heard or transcribed) and the note that says which, an open agent's own among them, so note and parts agree",
+    lines: 421,
+    why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, or put in a CLI's folder) and the note that says which, so note and parts agree",
   },
   "scripts/build/core.ts": {
     lines: 435,
@@ -127,8 +128,8 @@ export const BUDGET: Record<string, Budget> = {
 /** Test files over `MAX_TEST_CODE_LINES`; new cases go in a file of their own. */
 export const TEST_BUDGET: Record<string, Budget> = {
   "apps/engine/tests/external-agents/runner.test.ts": {
-    lines: 1_253,
-    why: "a CLI's turns against the fake CLI, each case on the one `setup` that starts it: accounts, limits, sign-in, presets, modes (its sandbox refused too), efforts, earlier talk, lent tools, a refusal kept",
+    lines: 1_277,
+    why: "a CLI's turns against the fake CLI, each on the one `setup` that starts it: accounts, limits, sign-in, presets, modes, efforts, earlier talk, lent tools, questions, its words before a step by itself",
   },
   "apps/engine/tests/pipeline/pipeline.test.ts": {
     lines: 3_853,

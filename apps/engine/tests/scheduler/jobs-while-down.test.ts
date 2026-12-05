@@ -1,0 +1,148 @@
+/**
+ * A command job that ended while the daemon was down, told by how it ended. It was reported "interrupted" and its
+ * agent asked to explain a failure, where it had finished. Its wrapper writes its exit code beside its log
+ * (`withExitFile`), and the next start reads it: done, failed with its code, or cut off; one still at work is followed
+ * until it ends.
+ *
+ * The previous daemon is a row left `running` and what its job's wrapper left on disk; a job still at work is a real
+ * wrapped process started here with no store holding it, as a `kill -9` leaves one.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
+import { existsSync, writeFileSync } from "node:fs";
+import { ensureDir, removePath, startBackgroundCommand, type SqliteDb } from "@nouride/runtime";
+import { openAndMigrate } from "@/db/index.ts";
+import { reportInterruptedJobs } from "@/boot/jobs.ts";
+import { exitPathOf } from "@/modules/jobs/ended-while-down.ts";
+import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
+import { JobStore, type JobCompletion } from "@/modules/jobs/jobs.store.ts";
+import { jobWakeMessage } from "@/modules/jobs/wake-text.ts";
+import { tempDir } from "../helpers.ts";
+import { eventually } from "../wait.ts";
+
+let dir: string;
+let db: SqliteDb;
+let stores: JobStore[] = [];
+
+beforeEach(async () => {
+  dir = tempDir("jobs-down");
+  ensureDir(join(dir, "logs"));
+  db = await openAndMigrate(join(dir, "test.db"));
+});
+
+afterEach(async () => {
+  for (const s of stores.splice(0)) await s.killAll();
+  db.close();
+  removePath(dir);
+});
+
+function store(): JobStore {
+  const s = new JobStore({ db, logDir: join(dir, "logs"), maxConcurrentPerAgent: 4 });
+  stores.push(s);
+  return s;
+}
+
+/** The previous daemon's row for a command job, `running`, with its log where the store writes one. */
+function leftRunning(id: string, pid: number | null = null): string {
+  const logPath = join(dir, "logs", `${id}.log`);
+  writeFileSync(logPath, "building…\n");
+  db.prepare(
+    `INSERT INTO jobs (id, agent_id, gateway_id, chat_id, command, cwd, status, pid, log_path, started_at)
+     VALUES (?, 'nouva', 'telegram:main', 'chat-1', 'sleep 20', ?, 'running', ?, ?, ?)`,
+  ).run(id, dir, pid, logPath, Date.now() - 30_000);
+  return logPath;
+}
+
+describe("a job that ended while the daemon was down", () => {
+  test("its code written 0 is done, and its agent is told it finished, not that a restart took it", async () => {
+    const log = leftRunning("job_aaaaaaaaaaaaaaaaaaaa");
+    writeFileSync(exitPathOf(log), "0\n");
+    const s = store();
+    const woken: JobCompletion[] = [];
+    const orphaned = s.interruptOrphaned();
+    expect(orphaned.map((job) => [job.status, job.exitCode])).toEqual([["succeeded", 0]]);
+    expect(s.get("job_aaaaaaaaaaaaaaaaaaaa")).toMatchObject({ status: "succeeded", exitCode: 0 });
+    s.reportInterrupted(orphaned, (completion) => woken.push(completion));
+    await eventually(() => woken.length === 1, 4_000, "the wake");
+    const said = jobWakeMessage(woken[0]!);
+    expect(said).toContain("finished successfully");
+    expect(said).toContain("It ended while Nouride was down or restarting");
+    expect(said).not.toContain("interrupted");
+    expect(existsSync(exitPathOf(log))).toBe(false);
+  });
+
+  /**
+   * Told once. Its row ends `succeeded` with no wake-up taken, which is also what the start's other pass reads as a
+   * wake-up a restart lost: in the sandbox the agent was woken twice for it, once without the line above.
+   */
+  test("its agent is woken once, though its row also reads as a wake-up a restart lost", async () => {
+    writeFileSync(exitPathOf(leftRunning("job_abababababababababab")), "0\n");
+    const jobs = store();
+    // Each way a wake-up goes out reads the job's tail first, there and then: what is read is what is woken.
+    const read: string[] = [];
+    const tail = jobs.tail.bind(jobs);
+    jobs.tail = (id, bytes) => (read.push(id), tail(id, bytes));
+    const woken: JobCompletion[] = [];
+    reportInterruptedJobs({
+      jobs,
+      orphanedJobs: jobs.interruptOrphaned(),
+      pipeline: { wakeForJob: (completion) => void woken.push(completion), startAgain: () => false },
+      wakes: new JobWakeStore(db),
+    });
+    expect(read).toEqual(["job_abababababababababab"]);
+    await eventually(() => woken.length > 0, 4_000, "the wake");
+    expect(woken.map((completion) => [completion.job.id, completion.whileDown])).toEqual([["job_abababababababababab", true]]);
+  });
+
+  test("its code written otherwise is failed with that code", () => {
+    writeFileSync(exitPathOf(leftRunning("job_bbbbbbbbbbbbbbbbbbbb")), "3\n");
+    expect(store().interruptOrphaned().map((job) => [job.status, job.exitCode])).toEqual([["failed", 3]]);
+  });
+
+  test("nothing written and nothing at work is cut off: interrupted, as before", () => {
+    // A pid no process holds: the machine went down under it, or a supervisor ended it with the daemon.
+    leftRunning("job_cccccccccccccccccccc", 2_147_483_000);
+    expect(store().interruptOrphaned().map((job) => [job.status, job.exitCode])).toEqual([["interrupted", null]]);
+  });
+
+  test("a pid another program holds now is not taken for the job: cut off", () => {
+    // Its own pid: alive, but its command line names no job's exit file.
+    leftRunning("job_dddddddddddddddddddd", process.pid);
+    expect(store().interruptOrphaned().map((job) => job.status)).toEqual(["interrupted"]);
+  });
+});
+
+describe("a job still at work at the start", () => {
+  /** A wrapped command as the previous daemon started it, its handle dropped as a `kill -9` drops it. */
+  function startedBefore(id: string, argv: string[]): number {
+    const logPath = leftRunning(id);
+    const handle = startBackgroundCommand(argv, { cwd: dir, env: { PATH: process.env.PATH ?? "" }, logPath: `${logPath}.previous`, exitPath: exitPathOf(logPath) });
+    db.prepare("UPDATE jobs SET pid = ? WHERE id = ?").run(handle.pid, id);
+    return handle.pid;
+  }
+
+  test("stays running, and is settled by the code it writes as it ends, its agent told", async () => {
+    startedBefore("job_eeeeeeeeeeeeeeeeeeee", ["sh", "-c", "sleep 1; exit 4"]);
+    const s = store();
+    const woken: JobCompletion[] = [];
+    s.setOnComplete((completion) => woken.push(completion));
+    expect(s.interruptOrphaned()).toEqual([]);
+    expect(s.get("job_eeeeeeeeeeeeeeeeeeee")?.status).toBe("running");
+    await eventually(() => woken.length === 1, 8_000, "its end");
+    expect(woken[0]!.job).toMatchObject({ status: "failed", exitCode: 4 });
+    expect(woken[0]!.whileDown).toBe(true);
+   }, 20_000);
+
+  test("stopped from here, it is killed, its process gone", async () => {
+    const pid = startedBefore("job_ffffffffffffffffffff", ["sleep", "30"]);
+    const s = store();
+    const woken: JobCompletion[] = [];
+    s.setOnComplete((completion) => woken.push(completion));
+    s.interruptOrphaned();
+    expect(s.kill("job_ffffffffffffffffffff", "test")).toBe(true);
+    await eventually(() => woken.length === 1, 8_000, "its end");
+    expect(woken[0]!.job.status).toBe("killed");
+    expect(() => process.kill(pid, 0)).toThrow();
+   }, 20_000);
+});

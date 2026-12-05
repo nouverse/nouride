@@ -82,6 +82,20 @@ describe("creating an agent from a preset", () => {
     }
   });
 
+  /**
+   * Setup's words above the level said `balanced` "asks only before what is destructive", and a run at `balanced`
+   * removed a folder outside the workspace with `rm -rf`, asking nothing. They name what it asks now.
+   */
+  test("the words above its level say what balanced asks, a recursive delete where the agents share a user among it", async () => {
+    const { setup } = await service();
+    await setup.createAgent(input("nouva"));
+    const said = (await readTextFile(join(agentsDir, "nouva", "config.toml"))).split("\n").filter((line) => line.startsWith("# ")).map((line) => line.slice(2)).join(" ");
+    expect(said).toContain(
+      "asks only before a config.toml changes, someone is given access, Nouride stops, a stored secret is replaced, a credential leaves this machine or its packages change, and, where the agents share this machine's user, before a recursive delete outside the workspace.",
+    );
+    expect(said).not.toContain("destructive");
+  });
+
   test("absent is Pilot: every tool, and its lines under How you work", async () => {
     const { setup, registry } = await service();
     await setup.createAgent(input("nouva"));

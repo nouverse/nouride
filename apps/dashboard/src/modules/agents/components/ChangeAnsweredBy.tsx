@@ -49,9 +49,6 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const saved = useSaved();
-  const status = useQuery({ queryKey: ["status"], queryFn: api.status });
-  // Not known yet is taken as the orchestrator: the shorter list, never one the daemon would refuse.
-  const orchestrator = status.data ? status.data.orchestrator === agent.id : true;
 
   const change = useMutation({
     mutationFn: async (next: To) => {
@@ -114,7 +111,6 @@ export function ChangeAnsweredBy({ agent, onClose }: { agent: AgentSummary; onCl
         {step === "cli" ? (
           <CliWay
             {...(agent.external ? { current: agent.external.cli } : {})}
-            orchestrator={orchestrator}
             onReady={(cli) => {
               setTo({ kind: "cli", cli });
               setStep("check");

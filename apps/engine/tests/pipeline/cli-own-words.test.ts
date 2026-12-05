@@ -7,6 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { LoadedAgent } from "@nouride/shared";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
+import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -35,7 +36,74 @@ function cli(ids: string[], said: string, seen: TurnRequest[]) {
   };
 }
 
+const COMPACTION = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test", summaryModel: "", summarizerWindow: 0 };
+
+/**
+ * A coding CLI's runner whose turn writes `first`, runs a step, then `report` — handed on as `ExternalAgentRunner`
+ * hands a CLI's messages on (`runner.test.ts`, "words it writes before a step"): the first offered as a message of its
+ * own before the step, the turn's text what the chat was not given yet, and all of it told where some went out.
+ */
+function reporting(first: string, report: string, seen: TurnRequest[]) {
+  return {
+    runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain | null => ({
+      run: async (req) => {
+        seen.push(req);
+        d.onText?.(first);
+        const said = (await d.onPreamble?.(first, { own: true })) === true;
+        await d.onActivity?.("tool", "cat full.out", { callId: "c1", name: "Bash", like: "exec" });
+        await d.onActivity?.("tool_done", "Bash ok", { callId: "c1", name: "Bash", error: false, outcome: "ok" });
+        d.onText?.(`\n\n${report}`);
+        const whole = `${first}\n\n${report}`;
+        const turn = [req.userMessage, { role: "assistant" as const, content: whole, timestamp: Date.now() }];
+        return { text: said ? report : whole, ...(said ? { told: whole } : {}), messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 1, iterations: 0, approvalsRefused: 0, toolSteps: [{ name: "Bash", ok: true }], stopReason: "stop", contextTokens: 0, truncated: false, compaction: COMPACTION, tokenScale: 1 };
+      },
+    }),
+  };
+}
+
 describe("what a coding CLI says by itself (0.8.6)", () => {
+  // Nix's Claude Code on the live box, once a test run it had left in the background ended: it read the
+  // results, wrote the first line, checked two more things, then reported. Telegram had both in one bubble, the first
+  // line 33 seconds after it was written: a turn the daemon starts had nothing to say a line before its answer with.
+  const FIRST = "Hasil matriksnya udah keluar. Gw cek dua hal kecil dulu sebelum laporan.";
+  const REPORT = "Udah dites ulang, Ding. Semuanya lulus kecuali satu kasus.\n\n- 91 dari 92 lulus.";
+  const sentTo = (bench: Bench) => bench.gateway.sent.map((message) => message.text.replace(/ · \d+s$/, ""));
+  const ended = (bench: Bench, turns: number) => () => bench.turns.forChat("telegram:main", "chat-1").length === turns && bench.turns.forChat("telegram:main", "chat-1").every((turn) => turn.status !== "running");
+
+  test("its words before a step are a message of their own in the turn woken for them, then the steps' line and the answer", async () => {
+    const seen: TurnRequest[] = [];
+    const bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, seen) } });
+    benches.push(bench);
+    bench.pipeline.attach();
+    bench.pipeline.wakeForOwnWords({ agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" });
+    await bench.pipeline.idle();
+    await eventually(ended(bench, 1), 4_000, "the woken turn");
+    expect(seen[0]).toMatchObject({ ownWords: true, systemEvent: true });
+    expect(sentTo(bench)).toEqual([FIRST, "[nouva] ✓ 1 step", REPORT]);
+    // The record holds all of it, as a person's turn does: the dashboard shows what the chat was told.
+    expect(bench.turns.forChat("telegram:main", "chat-1")[0]?.reply).toBe(`${FIRST}\n\n${REPORT}`);
+  });
+
+  test("so are a CLI agent's in a turn woken for a job's end: every turn the daemon starts in a chat", async () => {
+    const bench = await pipelineBench({ deps: { externalAgents: reporting(FIRST, REPORT, []) } });
+    benches.push(bench);
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ senderId: SYSTEM_SENDER, text: "Background job job_7 finished", timestamp: Date.now(), raw: { via: "job completion", job: "job_7", outcome: "ok" } }));
+    await bench.pipeline.idle();
+    await eventually(ended(bench, 1), 4_000, "the woken turn");
+    expect(sentTo(bench)).toEqual([FIRST, "[nouva] ✓ 1 step", REPORT]);
+  });
+
+  test("where the chat is told nothing of the work, they stay with the answer: one message, as before", async () => {
+    const bench = await pipelineBench({ config: { llm: { streaming: { progress_in_chat: false } } }, deps: { externalAgents: reporting(FIRST, REPORT, []) } });
+    benches.push(bench);
+    bench.pipeline.attach();
+    bench.pipeline.wakeForOwnWords({ agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1" });
+    await bench.pipeline.idle();
+    await eventually(ended(bench, 1), 4_000, "the woken turn");
+    expect(sentTo(bench)).toEqual([`${FIRST}\n\n${REPORT}`]);
+  });
+
   test("wakes the agent in its chat with a turn the runner reads it in, headed as such — a person's turn is not one", async () => {
     const seen: TurnRequest[] = [];
     const bench = await pipelineBench({ deps: { externalAgents: cli(["nouva"], "Finished: the build passed.", seen) } });

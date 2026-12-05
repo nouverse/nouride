@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { PermissionOption, RequestPermissionParams } from "@nouride/acp";
-import { askPermission, chosen, lentToolNamed } from "@/modules/external-agents/permission.ts";
+import { askPermission, chosen, lentToolNamed, lentToolOf } from "@/modules/external-agents/permission.ts";
 import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 
 const OPTIONS: PermissionOption[] = [
@@ -101,6 +101,17 @@ describe("an agent on Free in its folder", () => {
 });
 
 describe("a call to one of Nouride's own tools, lent for the turn", () => {
+  test("is read from all its call says: Codex's title and input name it, where no word of the title is a lent name", () => {
+    // What Codex said of a memory search in the dev sandbox (codex-acp 2.13.0), after its question named the call by id.
+    expect(lentToolOf({ title: "nouride: memory_search", rawInput: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } } })).toBe("memory_search");
+    expect(lentToolOf({ title: "nouride: ask_agent" })).toBe("ask_agent");
+    expect(lentToolOf({ name: "mcp__nouride__notes", title: "nouride: notes" })).toBe("notes");
+    expect(lentToolOf({ title: "Run mcp_nouride_2441f750_ask_agent" })).toBe("ask_agent");
+    // Another server's tool, with the same shape, is not one of Nouride's.
+    expect(lentToolOf({ title: "github: list_issues", rawInput: { server: "github", tool: "list_issues" } })).toBeNull();
+    expect(lentToolOf({ title: "git push", rawInput: { command: "git push" } })).toBeNull();
+  });
+
   test("is named by each CLI its own way, and no other tool reads as one", () => {
     expect([lentToolNamed("mcp__nouride__notes"), lentToolNamed("mcp_nouride_nouride"), lentToolNamed("mcp.nouride.memory_search"), lentToolNamed(" mcp__nouride_schedule ")]).toEqual(["notes", "nouride", "memory_search", "schedule"]);
     // Grok Build names one in its question's title alone, with no `mcp` before it: on the dev sandbox its `tell_asker`

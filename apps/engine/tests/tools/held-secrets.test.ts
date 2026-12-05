@@ -165,9 +165,9 @@ describe("the secret guard", () => {
 
   test("rides on the policy's own question: one prompt, both reasons, a class balanced asks", () => {
     // A delete is `careful`'s alone; carried with the guard, the question is one `balanced` asks too.
-    const decision = exec.gate!({ command: `rm -rf /srv/nouride-test-nothing && echo "${handle}"` }, ctx(outside));
+    const decision = exec.gate!({ command: `rm -f /srv/nouride-test-nothing && echo "${handle}"` }, ctx(outside));
     expect(decision).toMatchObject({ action: "ask", grantable: false, hardlineClass: "credential-out" });
-    expect(decision.action === "ask" && decision.reason).toContain("recursive delete");
+    expect(decision.action === "ask" && decision.reason).toContain("deletes by absolute path");
     const stopping = exec.gate!({ command: `systemctl stop nouride && echo "${handle}"` }, ctx(outside));
     expect(stopping).toMatchObject({ action: "ask", hardlineClass: "stop" });
     expect(decision.action === "ask" && decision.reason).toContain(handle);

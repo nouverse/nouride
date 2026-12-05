@@ -446,9 +446,10 @@ Agent baru dari dashboard dimulai dari sebuah **preset**, yang menentukan tool p
 baris tentang cara kerjanya di `AGENTS.md`, dan gak disimpan sesudahnya. **New Agent** cuma bisa dipakai admin, dan
 di **Answered by** bisa memilih CLI coding yang ada di box sebagai ganti model: sebuah
 [agent eksternal](/id/docs/manual/external-agents/). Approval bukan bagian dari
-preset: setiap agent baru ditulis dengan `[agent] approvals = "balanced"`, jadi ia cuma bertanya sebelum
-hal yang destruktif, menyentuh sistem, infrastruktur atau kredensial, atau membuka session interaktif,
-untuk siapa pun yang bicara dengannya.
+preset: setiap agent baru ditulis dengan `[agent] approvals = "balanced"`, untuk siapa pun yang bicara
+dengannya: ia cuma bertanya sebelum [yang sedikit milik `balanced`](/id/docs/manual/approvals/#daftar-tetap),
+`config.toml` diubah, seseorang diberi akses, daemon dihentikan, secret yang tersimpan diganti, kredensial
+keluar, paket mesin ini diubah, dan di tempat agent berbagi user daemon, hapus rekursif di luar workspace.
 
 | Preset | Dimulai dengan |
 |---|---|

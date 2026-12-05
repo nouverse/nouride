@@ -7,11 +7,12 @@
  */
 
 import { afterAll, afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import type { CliRow, ContentBlock } from "@nouride/acp";
 import { privateWorkspace } from "@nouride/persona";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
+import { RECEIVED_FOLDER, sweepFolders } from "@/modules/attachments/agent-folder.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { promptOf } from "@/modules/external-agents/prompt.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
@@ -34,28 +35,43 @@ afterEach(async () => {
 });
 afterAll(() => dirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
+const PDF = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n");
+
 /** A screenshot sent from the dashboard to Nouva, answered by the fake CLI in `look` mode: what reached it, as blocks. */
 async function sentToCli(takes: Record<string, boolean>): Promise<ContentBlock[]> {
+  return (await filesToCli(takes, [{ name: "screen.png", mimeType: "image/png", type: "image", bytes: PNG }])).blocks;
+}
+
+/** Files sent from the dashboard to Nouva on the fake CLI: what reached it, the agent's own folder, and the store's. */
+async function filesToCli(
+  takes: Record<string, boolean>,
+  files: { name: string; mimeType: string; type: "image" | "file"; bytes: Uint8Array }[],
+): Promise<{ blocks: ContentBlock[]; own: string; store: string }> {
   const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "look", FAKE_TAKES: JSON.stringify(takes) }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md" };
   const uploads = tempDir("cli-uploads");
   dirs.push(uploads);
-  writeFileSync(join(uploads, "screen.png"), PNG);
+  for (const file of files) writeFileSync(join(uploads, file.name), file.bytes);
   const local = new LocalGateway();
+  let own = "";
+  let store = "";
   const bench = await pipelineBench({
     gateways: [local],
     agentToml: '[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\n',
     deps: (made) => {
       const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => made.config.daemon.workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
       services.push(service);
-      mkdirSync(privateWorkspace(made.config.daemon.workspaceDir, "nouva"), { recursive: true });
-      return { externalAgents: service, attachments: new AttachmentStore({ rootDir: join(made.dataDir, "attachments"), maxBytes: 1024 * 1024 }) };
+      own = privateWorkspace(made.config.daemon.workspaceDir, "nouva");
+      store = join(made.dataDir, "attachments");
+      mkdirSync(own, { recursive: true });
+      return { externalAgents: service, attachments: new AttachmentStore({ rootDir: store, maxBytes: 1024 * 1024 }) };
     },
   });
   benches.push(bench);
   bench.pipeline.attach();
-  const { chatId } = local.dispatch({ text: "what is wrong here?", chatId: "dash-1", attachments: [{ type: "image", mimeType: "image/png", filename: "screen.png", url: join(uploads, "screen.png") }] });
+  const attachments = files.map((file) => ({ type: file.type, mimeType: file.mimeType, filename: file.name, url: join(uploads, file.name) }));
+  const { chatId } = local.dispatch({ text: "what is wrong here?", chatId: "dash-1", attachments });
   await eventually(() => bench.turns.forChat("web:dashboard", chatId).some((turn) => turn.status !== "running"), 10_000, "the CLI's turn to end");
-  return JSON.parse(bench.turns.forChat("web:dashboard", chatId)[0]!.reply) as ContentBlock[];
+  return { blocks: JSON.parse(bench.turns.forChat("web:dashboard", chatId)[0]!.reply) as ContentBlock[], own, store };
 }
 
 const textOf = (blocks: ContentBlock[]) => blocks.map((block) => (block.type === "text" ? block.text : "")).join("\n");
@@ -76,11 +92,48 @@ describe("a picture sent to an agent a coding CLI answers", () => {
     const text = textOf(blocks);
     expect(text).not.toContain("in your context as pictures");
     expect(text).not.toContain("attachment_read");
-    expect(text).toContain("Open them\nat the paths below with your own tools: your file-reading tool for text and pictures alike.");
+    expect(text).toContain("Open them\nat the paths below with your own tools: your file-reading tool for text, PDFs and pictures alike, a command only for what it cannot open.");
     expect(text).toContain("The 1 image(s) above are not in your context: open each at its path with your file-reading tool to look at it.");
     // The path is the stored copy, the one the agent's own user reads — and the picture is there.
     const path = /^- (\/\S+) · image\/png/m.exec(text)?.[1];
     expect(path && readFileSync(path)).toEqual(Buffer.from(PNG));
+  });
+});
+
+describe("a file sent to an agent a coding CLI answers", () => {
+  test("is named to it inside its own folder, where its CLI opens it unasked; the store keeps its own copy", async () => {
+    const { blocks, own, store } = await filesToCli({}, [
+      { name: "invoice.pdf", mimeType: "application/pdf", type: "file", bytes: PDF },
+      { name: "photo.png", mimeType: "image/png", type: "image", bytes: PNG },
+    ]);
+    const text = textOf(blocks);
+    const named = [...text.matchAll(/^- (\/\S+) · /gm)].map((match) => match[1]!);
+    expect(named).toHaveLength(2);
+    // Antigravity refused a PDF under `.nouride/attachments/<agent>/` for being outside its workspace.
+    for (const path of named) expect(path.startsWith(`${own}/attachments/`)).toBe(true);
+    expect(named.map((path) => /\/attachments\/(\d{4}-\d{2}-\d{2})\/[^/]+$/.test(path))).toEqual([true, true]);
+    const pdf = named.find((path) => path.endsWith("invoice.pdf"))!;
+    expect(readFileSync(pdf)).toEqual(Buffer.from(PDF));
+    expect(readFileSync(named.find((path) => path.endsWith("photo.png"))!)).toEqual(Buffer.from(PNG));
+    // The store's file is the one the index, the dashboard and `attachment_read` name: still there, same name.
+    const day = basename(dirname(pdf));
+    const stored = readdirSync(join(store, "nouva"), { recursive: true }).map(String).filter((path) => path.endsWith(`${day}/${basename(pdf)}`));
+    expect(stored).toHaveLength(1);
+  });
+});
+
+describe("the copies in an agent's folder", () => {
+  test("go on the store's window, by the day folder's name; what else the agent keeps there stays", async () => {
+    const own = tempDir("cli-copies");
+    dirs.push(own);
+    const now = new Date("2026-12-20T10:00:00Z");
+    for (const day of ["2026-11-01", "2026-12-19", "notes"]) {
+      mkdirSync(join(own, RECEIVED_FOLDER, day), { recursive: true });
+      writeFileSync(join(own, RECEIVED_FOLDER, day, "a.pdf"), PDF);
+    }
+    expect(await sweepFolders([{ agentId: "nouva", own }], 30, now)).toBe(1);
+    expect(readdirSync(join(own, RECEIVED_FOLDER)).sort()).toEqual(["2026-12-19", "notes"]);
+    expect(await sweepFolders([{ agentId: "nouva", own }], 0, now)).toBe(0);
   });
 });
 

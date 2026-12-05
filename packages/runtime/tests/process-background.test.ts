@@ -136,3 +136,32 @@ describe("the log (S5)", () => {
     expect(await within(handle.exited, 5_000)).not.toMatchObject({ exitCode: 0 });
   });
 });
+
+/**
+ * Its exit code beside its log, written by a shell that outlives the daemon: a job that ended while the daemon was
+ * down was reported interrupted, where it had finished. The shell ends by a signal that ended the command, so whoever
+ * waits on the job still sees the signal, as before the shell was there.
+ */
+describe("the exit file", () => {
+  test("holds the command's code, and the job's own end is as it was", async () => {
+    for (const [script, code] of [["exit 0", 0], ["exit 5", 5]] as const) {
+      const exitPath = join(dir, `exit-${count}.exit`);
+      const { handle } = start(["sh", "-c", script], { exitPath });
+      expect(await within(handle.exited, 5_000)).toMatchObject({ exitCode: code, signal: null });
+      expect(readFileSync(exitPath, "utf8")).toBe(`${code}\n`);
+    }
+  });
+
+  test("a command ended by a signal: its code is written, and the job is still seen ended by that signal", async () => {
+    const exitPath = join(dir, `exit-${count}.exit`);
+    const { handle } = start(["sh", "-c", "kill -9 $$"], { exitPath });
+    expect(await within(handle.exited, 5_000)).toMatchObject({ signal: "SIGKILL" });
+    expect(readFileSync(exitPath, "utf8")).toBe("137\n");
+  });
+
+  test("none where no path is given", async () => {
+    const { handle, logPath } = start(["true"]);
+    await within(handle.exited, 5_000);
+    expect(existsSync(logPath.replace(/\.log$/, ".exit"))).toBe(false);
+  });
+});

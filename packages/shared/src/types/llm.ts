@@ -71,6 +71,8 @@ export interface ImageRefPart {
   /** The attachment index's own id, so `attachment_read` and this name the same file. */
   ref: string;
   localPath: string;
+  /** Where the agent's own tools open it, where that is not `localPath`: a coding CLI's copy inside its folder. */
+  openAt?: string;
   mimeType: string;
   /** What the sender called it, for the line shown when this is not resolved. */
   filename?: string;

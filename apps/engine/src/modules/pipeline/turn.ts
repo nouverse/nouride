@@ -190,10 +190,17 @@ export class TurnRunner {
      * sent: a system event (a finished job, a scheduled run) gets its answer and nothing before it. Sent like the
      * answer — the agent's own connection, quoting the trigger in a group. The bubble so far is closed above the words,
      * and the steps after them start one below: left open, it was edited above them, where nobody was looking (0.8.5).
+     *
+     * Except a coding CLI's own messages, in a turn the daemon started in a chat (`ownOnly`): they reach the chat
+     * whatever the turn, and with nothing to say them they were joined to its answer. Claude Code going on by itself
+     * when a command it left running ended wrote "checking two things before I report", worked, then its report: one
+     * bubble on the live box, the first words there 33 seconds after they were written. Not a mission's turn, whose
+     * chat is no platform's.
      */
+    const waited = !isSystemEvent(envelope);
     let lines = 0;
     turn.preamble =
-      this.ctx.deps.config.llm.streaming.progressInChat && !isSystemEvent(envelope) && cronJobOfChat(envelope.chatId) === null
+      this.ctx.deps.config.llm.streaming.progressInChat && (waited || !shape) && cronJobOfChat(envelope.chatId) === null
         ? new Preamble(async (words) => {
             await progress?.seal();
             const sent = await this.ctx.voice.reply(envelope, words, agent.config.id);
@@ -204,13 +211,14 @@ export class TurnRunner {
             ...(this.ctx.deps.preambleGapMs === undefined ? {} : { gapMs: this.ctx.deps.preambleGapMs }),
             callsAnotherAgent: (text) =>
               this.ctx.deps.registry.all().some((other) => other.config.id !== agent.config.id && new RegExp(`@${other.config.id}\\b`, "i").test(text)),
+            ...(waited ? {} : { ownOnly: true }),
           })
         : undefined;
     // A person is waiting on the same turns the opening line is for: past `[agents] nudge_after_minutes`, and at each
     // doubling, the turn is asked for a one-line status, and to stop if stuck (`budget-nudges.ts`).
     // Where the agent can hand the rest to a mission, the note says so (0.8.0).
     const canHandOver = !shape && this.ctx.deps.missionTools !== undefined && agent.config.tools.enabled.length > 0;
-    turn.nudges = turn.preamble ? watchTurn(nudgeBaseMs(this.ctx.deps.config.agents.nudgeAfterMinutes), (ms) => replyNote(ms, canHandOver)) : undefined;
+    turn.nudges = turn.preamble && waited ? watchTurn(nudgeBaseMs(this.ctx.deps.config.agents.nudgeAfterMinutes), (ms) => replyNote(ms, canHandOver)) : undefined;
   }
 
   /**

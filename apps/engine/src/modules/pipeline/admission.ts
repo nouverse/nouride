@@ -10,11 +10,12 @@
  * `claim` are after routing — see the notes on each.
  */
 
-import { createLogger, isOpenAgent, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
 import { pairMessage } from "@/modules/access/access.store.ts";
 import { pairAlert, pairButtons } from "@/modules/access/pair-asks.ts";
+import { senderIsAdmin } from "@/modules/people/match.ts";
 import type { AgentMentionPolicy } from "@/modules/router/agent-mentions.ts";
 import { mentionedAgents } from "@/modules/router/index.ts";
 import {
@@ -261,7 +262,7 @@ export class Admission {
     // The daemon's own events — a mission's turn, a job's end, an answered approval, a restart's resume — are not a
     // sender writing: all are `nouride:system` on one connection, so a few at once shared one budget, and one refused
     // here never reached what it was for — a mission stayed `running` for good, a job's report was lost.
-    if (isSystemEvent(envelope)) return true;
+    if (isSystemEvent(envelope) || this.operatorWrites(envelope)) return true;
     const { rateLimit } = this.deps.config.security;
     const now = Date.now();
     const key = `${envelope.gatewayId}:${envelope.senderId}`;
@@ -285,6 +286,17 @@ export class Admission {
     }
 
     return true;
+  }
+
+  /**
+   * The operator writing, whom the limit is not for: the dashboard and the control API, one connection reached only
+   * behind a login or the control token, and a chat sender People names as the same person as an admin's account. A
+   * run of fifty turns sent through the control API had forty refused at ten a minute; a stranger in a chat, and a
+   * person whose account is not an admin's, are still held to it.
+   */
+  private operatorWrites(envelope: MessageEnvelope): boolean {
+    if (envelope.gatewayId === LOCAL_GATEWAY_ID) return true;
+    return senderIsAdmin(this.deps.config.people, envelope, (id) => this.deps.users?.byId(id)?.role);
   }
 
   /**

@@ -9,17 +9,14 @@
  */
 
 import { join } from "@nouride/runtime";
-import type { CliRow } from "@nouride/acp";
 import { createLogger, type AgentAccess } from "@nouride/shared";
-import { cliRows } from "@/modules/config/global/external-clis.ts";
 import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { editDaemonConfig, editPackFile } from "@/modules/config/config-file.ts";
 import type { SetupDeps } from "./service.ts";
 
 const log = createLogger("setup");
 
-/** `field`: refused for the coding CLI the agent works through, which a page says in its own words. */
-type Result = { ok: true } | { ok: false; error: string; field?: "cli" };
+type Result = { ok: true } | { ok: false; error: string };
 
 export async function setAgentTools(
   deps: Pick<SetupDeps, "registry" | "audit">,
@@ -53,22 +50,6 @@ export function namingOrchestrator(source: string, agentId: string): string {
 }
 
 /**
- * Why an agent on a coding CLI cannot be the orchestrator, or null where it can. The orchestrator is the agent
- * anyone in a room reaches, and Nouride's approval level and fixed list do not read a coding CLI's own commands. What
- * stands in for them is the CLI's own mode that asks before a command, set by Nouride on every session whatever the
- * pack says (`ExternalAgents.preset`), its questions answered by an admin (`external-agents/permission.ts`). So the CLI
- * must have such a mode Nouride can set: one with none (a person's own row that names no modes, Grok Build) runs as
- * its own settings say, and is refused. Every CLI was once: a person with a subscription and no API
- * key could not start at all.
- */
-export function orchestratorOnCliRefusal(agentId: string, cli: string, rows: readonly CliRow[]): string | null {
-  const row = rows.find((one) => one.id === cli);
-  if (row?.modes?.risky) return null;
-  const asking = rows.filter((one) => one.modes?.risky).map((one) => one.name);
-  return `${agentId} works through ${row?.name ?? cli}, which Nouride cannot set to ask before it runs a command, and the orchestrator is the agent anyone in a room reaches. Make an agent on a model the orchestrator${asking.length > 0 ? `, or one on a coding CLI that asks (${asking.join(", ")})` : ""}.`;
-}
-
-/**
  * The orchestrator is never open to everyone, whichever is asked for second: it is the agent that holds the install,
  * and what it knows of the household is in what its model reads, whatever tools it is left with.
  */
@@ -98,8 +79,6 @@ export async function setOrchestrator(
 ): Promise<Result> {
   const agent = deps.registry.get(input.agentId);
   if (!agent) return { ok: false, error: `no agent "${input.agentId}"` };
-  const onCli = agent.config.external ? orchestratorOnCliRefusal(input.agentId, agent.config.external.cli, cliRows(deps.config.externalClis)) : null;
-  if (onCli) return { ok: false, error: onCli, field: "cli" };
   if (agent.config.access === "open") return { ok: false, error: orchestratorOpenRefusal(input.agentId) };
   const saved = await editDaemonConfig(deps.configPath, deps.config, (source) => namingOrchestrator(source, input.agentId));
   if (!saved.ok) return saved;

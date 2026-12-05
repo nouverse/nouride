@@ -7,7 +7,7 @@
  * runner feeds it updates and hands what comes out to the turn's sinks.
  */
 
-import { blockText, helpersUpdate, type CliRow, type PlanEntry, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
+import { blockText, helpersUpdate, type CliRow, type PlanEntry, type RequestPermissionParams, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
 import { clip, contained, createLogger } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
 import { PromptSpend } from "./usage.ts";
@@ -54,6 +54,19 @@ interface OpenCall {
   announced: boolean;
   /** Whether it is the agent's own: not a call of a helper the CLI started itself (`CliRow.helper`). */
   own: boolean;
+  /** What the CLI has said of the call so far, for a permission request that names it by its id alone (`filled`). */
+  seen: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">;
+}
+
+/** The fields of `update` the CLI set, over what was seen of the call before. */
+function seenWith(seen: OpenCall["seen"], update: ToolCall): OpenCall["seen"] {
+  return {
+    ...seen,
+    ...(update.name?.trim() ? { name: update.name } : {}),
+    ...(update.title?.trim() ? { title: update.title } : {}),
+    ...(update.kind ? { kind: update.kind } : {}),
+    ...(update.rawInput !== undefined && update.rawInput !== null ? { rawInput: update.rawInput } : {}),
+  };
 }
 
 /** The reply between two steps: one message of the CLI's, and whether the chat already has it. */
@@ -165,6 +178,19 @@ export class UpdateReader {
     await this.settled();
   }
 
+  /**
+   * A call the CLI asks permission for, with what it said of it before where the request leaves it out. ACP lets a
+   * request name a call by its id alone: Codex asks for one of Nouride's tools with its id, its kind and nothing else,
+   * after a `tool_call` that said `mcp.nouride.ask_agent` and its input, and the person was asked "Codex asks to
+   * codex:execute" about nothing they could see. Its step is announced first, so it stands above the question.
+   */
+  asked(request: RequestPermissionParams): RequestPermissionParams {
+    const seen = this.open.get(request.toolCall.toolCallId)?.seen;
+    const toolCall = seen ? { ...request.toolCall, ...seenWith(seen, request.toolCall) } : request.toolCall;
+    this.announce(toolCall.toolCallId, toolCall.title);
+    return { ...request, toolCall };
+  }
+
   /** A call the CLI asks permission for is announced first, so its step stands above the question. */
   announce(callId: string, title?: string): void {
     const call = this.open.get(callId);
@@ -202,6 +228,7 @@ export class UpdateReader {
         return;
       case "tool_call_update": {
         const call = this.open.get(update.toolCallId);
+        if (call) call.seen = seenWith(call.seen, update);
         if (!call) this.started(update);
         // Claude Code's first report of a call comes while its input still streams, titled "Terminal"; the command
         // comes in an update. Announced at the title that says what it is, or once it runs — every command read
@@ -263,7 +290,7 @@ export class UpdateReader {
   private started(call: ToolCall): void {
     const name = nameOf(call);
     const title = call.title?.trim() || name;
-    const open: OpenCall = { name, title, like: call.kind ? LIKE[call.kind] : undefined, startedAt: this.now(), announced: false, own: !helpersUpdate(this.says.helper, call) };
+    const open: OpenCall = { name, title, like: call.kind ? LIKE[call.kind] : undefined, startedAt: this.now(), announced: false, own: !helpersUpdate(this.says.helper, call), seen: seenWith({}, call) };
     this.open.set(call.toolCallId, open);
     this.calls += 1;
     if (!(call.status === "pending" && streaming(call.rawInput))) this.announced(call.toolCallId, open);

@@ -165,6 +165,15 @@ describe("a turn of an external agent", () => {
     expect(asks[0]).toMatchObject({ tool: "fake:Bash", params: { command: "git push" }, reason: "Fake CLI asks to run the command above", chatId: "555" });
   });
 
+  test("a question that names its call by id alone is asked about that call: its name, its input, said as Nouride's tool", async () => {
+    // Codex asks for one of Nouride's tools with the call's id and kind only; on Ask for everything a person was asked
+    // "Codex asks to codex:execute", about nothing they could see (the dev sandbox).
+    const { runner, req, asks } = setup({ mode: "byid", permissions: "all" });
+    await runner.run(req("search your memory"));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ params: { server: "nouride", tool: "memory_search", arguments: { query: "pineapple" } }, reason: "Fake CLI asks to use Nouride's memory_search" });
+  });
+
   test("a helper's turn runs in a session of its own beside the chat's, let go when it ends; the chat's is kept", async () => {
     const { runner, req, service, agent } = setup();
     await runner.run(req("the chat's own"));
@@ -901,6 +910,29 @@ describe("what an external agent's CLI says by itself, between turns (0.8.6)", (
     expect(steps).toEqual(["tool:cat out.log", "tool_done:Read ok"]);
     expect(followed.messages.map((message) => `${message.role}:${message.content}`).slice(-2)).toEqual(["user:[went on by itself]", `assistant:${followed.text}`]);
     expect(chats).toHaveLength(1);
+  });
+
+  // Nix's Claude Code on the live box: by itself after a run it had left in the background, it read the
+  // results, wrote "… Gw cek dua hal kecil dulu sebelum laporan", looked further, and reported. What the pipeline does
+  // with the offer is `pipeline/cli-own-words.test.ts`.
+  test("words it writes before a step, in the turn woken for them, are offered as a message of their own, and its answer is the rest", async () => {
+    const FIRST = "The results are in. Checking two things before I report.";
+    const posted: { words: string; own: boolean; after: number }[] = [];
+    const { service, runner, req, steps } = setup({
+      quietMs: 150,
+      row: { env: { FAKE_MODE: "background", FAKE_LATER_SAYS: FIRST } },
+      onPreamble: async (words, said) => (posted.push({ words, own: said?.own === true, after: steps.length }), true),
+    });
+    const chats = woken(service);
+    await runner.run(req("build it", { chatType: "dm" }));
+    await eventually(() => chats.length > 0, 4_000, "the chat to be woken");
+    steps.length = 0;
+    const followed = await runner.run(req("[went on by itself]", { systemEvent: true, ownWords: true }));
+    // Offered once its next step is announced, with the first step's two lines above it and the second's below.
+    expect(posted).toEqual([{ words: FIRST, own: true, after: 2 }]);
+    expect(steps).toEqual(["tool:cat out.log", "tool_done:Read ok", "tool:cat full.out", "tool_done:Read ok"]);
+    expect(followed.text).toStartWith("Finished: ");
+    expect(followed.told).toStartWith(`${FIRST}\n\nFinished: `);
   });
 
   test("a prompt that opens before that turn reads what it said first, as a message of its own, and the woken turn says nothing", async () => {

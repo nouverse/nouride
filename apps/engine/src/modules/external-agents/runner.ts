@@ -15,7 +15,7 @@ import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/execut
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
 import { writeInstruction } from "./instruction.ts";
-import { askPermission, lentToolNamed } from "./permission.ts";
+import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
 import { offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
 import { folderReady } from "./launch.ts";
@@ -294,7 +294,7 @@ export class ExternalTurnRunner {
 
   /** Whether a CLI's question is about a tool of Nouride's own that this turn is lent: Nouride's gate decides that call. */
   private asksOfLent(request: RequestPermissionParams, agentId: string, key: string): boolean {
-    const own = lentToolNamed(request.toolCall.name?.trim() || request.toolCall.title?.trim().split(/\s+/)[0]);
+    const own = lentToolOf(request.toolCall);
     return own !== null && this.host.lends?.(agentId, key, own) === true;
   }
 
@@ -390,8 +390,8 @@ export class ExternalTurnRunner {
     const free = preset === "folder";
     const admin = this.host.asksAdmin?.(agentId) === true;
     /** What the CLI asks permission for, asked as the turn's approval, its step announced above the question. */
-    const permit = (read: UpdateReader) => async (request: RequestPermissionParams) => {
-      read.announce(request.toolCall.toolCallId, request.toolCall.title);
+    const permit = (read: UpdateReader) => async (asked: RequestPermissionParams) => {
+      const request = read.asked(asked);
       const lent = preset !== "all" && this.asksOfLent(request, agentId, key);
       const outcome = await askPermission({
         cli: cli.row.id,

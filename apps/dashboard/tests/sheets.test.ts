@@ -121,6 +121,16 @@ async function drawSheet(extra: Record<string, unknown> = {}) {
 const pointer = (target: unknown, type: string, clientY: number) =>
   (target as EventTarget).dispatchEvent(new dom.PointerEvent(type, { bubbles: true, cancelable: true, clientY, pointerId: 7, isPrimary: true, button: 0 }) as never);
 
+/**
+ * A finger let go, as a browser has it: the pointer up, then the click it ends in, on what was pressed. A drag
+ * swallows that click; one never sent left the swallow standing until a timer, and under `--randomize` the next test's
+ * press on the close button was swallowed in its place.
+ */
+const letGo = (pressed: unknown, clientY: number) => {
+  pointer(dom.window, "pointerup", clientY);
+  return (pressed as EventTarget).dispatchEvent(new dom.MouseEvent("click", { bubbles: true, cancelable: true }) as never);
+};
+
 describe("a sheet", () => {
   test("is a dialog at the body, its head its name and a close button a finger's size", async () => {
     const sheet = await drawSheet();
@@ -156,19 +166,21 @@ describe("a sheet", () => {
       pointer(sheet.grab, "pointerdown", 100);
       pointer(dom.window, "pointermove", 120);
       expect(sheet.panel.style.translate).toBe("0 20px");
-      pointer(dom.window, "pointerup", 120);
+      // The click a drag ends in is swallowed: it never reaches what was under the finger.
+      expect(letGo(sheet.grab, 120)).toBe(false);
       expect(sheet.closed()).toBe(0);
       expect(sheet.panel.style.translate).toBe("");
-      // From the body, not the head: nothing moves.
-      pointer(sheet.panel.querySelector("p")!, "pointerdown", 100);
+      // From the body, not the head: nothing moves, and its click is a click.
+      const body = sheet.panel.querySelector("p")!;
+      pointer(body, "pointerdown", 100);
       pointer(dom.window, "pointermove", 300);
       expect(sheet.panel.style.translate).toBe("");
-      pointer(dom.window, "pointerup", 300);
+      expect(letGo(body, 300)).toBe(true);
       expect(sheet.closed()).toBe(0);
       // Down past the distance: put away.
       pointer(sheet.grab, "pointerdown", 100);
       pointer(dom.window, "pointermove", 200);
-      pointer(dom.window, "pointerup", 200);
+      letGo(sheet.grab, 200);
       expect(sheet.closed()).toBe(1);
     } finally {
       sheet.gone();
@@ -194,7 +206,7 @@ describe("a sheet", () => {
       const own = sheet.panel.querySelector("header")!;
       pointer(own, "pointerdown", 100);
       pointer(dom.window, "pointermove", 250);
-      pointer(dom.window, "pointerup", 250);
+      letGo(own, 250);
       expect(sheet.closed()).toBe(1);
     } finally {
       sheet.gone();

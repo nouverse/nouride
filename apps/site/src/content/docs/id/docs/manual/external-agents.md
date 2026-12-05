@@ -24,8 +24,8 @@ dilakukan sebuah langganan tetap ditentukan oleh ketentuan pembuatnya.
 
 Dua lagi sudah bawaan, masing-masing bicara ACP sendiri, tanpa adapter: **Antigravity** dari Google (`agy`) dan
 **Grok Build** dari xAI (`grok`). Keduanya sudah menjawab di akun sungguhan. Grok Build gak punya mode yang bisa diatur
-Nouride untuk bertanya dulu sebelum menjalankan perintah, jadi dia gak ditawarkan untuk orchestrator, agent yang
-dijangkau semua room; agent lain boleh memakainya.
+Nouride untuk bertanya dulu sebelum menjalankan perintah: dia bertanya atau gak, itu pilihan setelannya sendiri, dan
+dashboard bilang begitu di tempat dia dipilih. Agent mana pun boleh memakainya, orchestrator juga.
 
 Cursor CLI sempat jadi bawaan dari 0.8.49 sampai 0.8.51, sekarang tidak lagi. Agent yang pack-nya masih menyebutnya
 tidak akan dimuat: pilih coding app lain di tab **Brain**-nya sebelum upgrade, atau tambahkan Cursor CLI sendiri
@@ -503,17 +503,16 @@ install-nya, Nouride mengecek handshake-nya (steering, mode preset-nya; sejak 0.
 yang memakai satu prompt). Versi yang gak lolos menghentikan agent-nya, dengan pesan bahwa versi itu gak lolos pengecekan
 Nouride dan versi mana untuk kembali, sampai kamu kembali atau update Nouride. Agent lain tetap jalan.
 
-Agent eksternal bisa jadi orchestrator (0.8.50), di CLI yang bisa Nouride atur supaya bertanya dulu sebelum menjalankan
-perintah: Claude Code, Codex, atau Antigravity. Tombol **Make orchestrator** di halamannya yang melakukannya.
+Agent eksternal bisa jadi orchestrator (0.8.50), di CLI mana pun. Tombol **Make orchestrator** di halamannya yang
+melakukannya.
 Orchestrator adalah agent yang dijangkau siapa pun di room, dan level approval serta fixed list Nouride gak membaca
 perintah milik CLI-nya sendiri. Jadi apa yang ditanyakan CLI-nya cuma admin yang bisa menjawab, di chat
 satu-lawan-satu sekalipun. Tiap admin dapat pertanyaannya di chat mereka sendiri. Seberapa banyak ia bertanya adalah
 setelannya sendiri di tab **Brain**, **Free in its folder** secara default seperti agent lain di coding CLI: di setelan
 itu ia gak bertanya apa-apa, jadi pilih **Ask when risky** untuk orchestrator yang bisa dijangkau orang yang gak kamu
-kenal. Di CLI yang gak bisa Nouride atur
-untuk bertanya (Grok Build, CLI tambahanmu yang gak menyebut mode) ini ditolak: simpanan yang bakal menaruh
-orchestrator di sana dikembalikan, dan start yang menemukannya di `[daemon] orchestrator` jalan tanpa orchestrator dan
-bilang begitu.
+kenal. CLI yang gak bisa Nouride atur untuk bertanya (Grok Build, CLI tambahanmu yang gak menyebut mode) bertanya
+sesuai setelannya sendiri; dashboard bilang begitu di tempat dia dipilih, dan apa yang dia tanyakan dijawab admin,
+seperti di atas.
 
 ## Hanya dengan langganan
 

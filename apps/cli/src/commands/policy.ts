@@ -26,9 +26,13 @@ export async function policy(_client: Client, args: string[]): Promise<void> {
 
     const verdict = classifyHardline(argv);
     if (verdict) {
-      emit({ command: argv, class: verdict.class, reason: verdict.reason, asks: asksAt(verdict.class) });
+      // A recursive delete outside the workspace is `shared-delete` where agents run as the daemon's user, and asked at
+      // balanced there too. Said, since this command reads no daemon and cannot tell which this install is.
+      const shared = verdict.recursive ? "shared-delete" : null;
+      emit({ command: argv, class: verdict.class, reason: verdict.reason, asks: asksAt(verdict.class), ...(shared ? { withoutOwnUsers: { class: shared, asks: asksAt(shared) } } : {}) });
       say(`${YELLOW}●${RESET} ${BOLD}${verdict.class}${RESET}: asks every time under ${levels(verdict.class)}, never grantable`);
       say(`  ${DIM}${verdict.reason}${RESET}`);
+      if (shared) say(`  ${DIM}where agents run as the daemon's user it is ${shared}, asked under ${levels(shared)}${RESET}`);
       return;
     }
 

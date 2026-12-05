@@ -68,7 +68,8 @@ describe("decideExec with a shell script", () => {
   });
 
   test("the fixed list still wins over an everyday chain", () => {
+    // `shared-delete`: this file's decisions are an install where the agents share the daemon's user.
     const outcome = decide("ls && rm -rf /var/lib/x");
-    expect(outcome).toMatchObject({ action: "ask", hardlineClass: "delete" });
+    expect(outcome).toMatchObject({ action: "ask", hardlineClass: "shared-delete" });
   });
 });

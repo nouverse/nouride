@@ -30,7 +30,7 @@ import {
 } from "@/modules/turns/transcript.ts";
 import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
-import { conversationNamed } from "../conversation.ts";
+import { chatOfNoticesAlone, conversationNamed } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
 import { pageOf } from "../page.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
@@ -601,24 +601,25 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
   control.delete("/sessions/:id", async (c) => {
     if (!deps.sessions) return c.json({ error: "not available" }, 501);
     const id = c.req.param("id");
-    const session = deps.sessions.find(id);
-    if (!session || !mayOpen(deps, readerIn(c), session)) return c.json({ error: "no such session" }, 404);
+    // No session, but a chat's notices under the id: removed as the conversation they would have been.
+    const conversation = deps.sessions.find(id) ?? chatOfNoticesAlone({ sessions: deps.sessions, chatEvents: deps.chatEvents, agentIds: deps.registry.all().map((agent) => agent.config.id) }, id);
+    if (!conversation || !mayOpen(deps, readerIn(c), conversation)) return c.json({ error: "no such session" }, 404);
 
     // A mission's own conversation (0.8.0) takes the mission with it: stopped while its conversation is still there to
     // say so, then removed. Left alone, it went on working with its checklist deleted.
-    if (session.gatewayId === MISSION_GATEWAY_ID) deps.missions?.forget(session.chatId, c.get("principal").actor);
+    if (conversation.gatewayId === MISSION_GATEWAY_ID) deps.missions?.forget(conversation.chatId, c.get("principal").actor);
 
     const { stopped, turns } = await deps.pipeline.endConversation(
-      { agentId: session.agentId, gatewayId: session.gatewayId, chatId: session.chatId, sessionId: session.id },
+      { agentId: conversation.agentId, gatewayId: conversation.gatewayId, chatId: conversation.chatId, sessionId: id },
       "delete",
     );
 
     deps.audit.record({
       action: "session_deleted",
       actor: c.get("principal").actor,
-      agentId: session.agentId,
-      chatId: session.chatId,
-      details: { session: session.id, turns, stopped },
+      agentId: conversation.agentId,
+      chatId: conversation.chatId,
+      details: { session: id, turns, stopped },
     });
 
     return c.json({ ok: true, turns, stopped } satisfies { ok: true; turns: number; stopped: number });

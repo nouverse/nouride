@@ -21,7 +21,7 @@ Yes, on Apple Silicon and on Intel, macOS 13 or later: the same installer, witho
 LaunchAgent that runs while you are logged in. [Install →](/en/docs/start/install/)
 
 **What does it cost to run?**
-64 MB of RAM is the measured floor, a first start included (2026-10-17), and 512 MB is the recommendation. Around 95 MB of disk. Under 1%
+64 MB of RAM is the measured floor, a first start included (2026-10-17, checked again 2026-12-05), and 512 MB is the recommendation. With no limit it idles around 80 MB, the binary's pages kept in while nothing needs the room. Around 95 MB of disk. Under 1%
 of one core at idle. An external agent's coding CLI is a process of its own on top: idle, about 330 MB for Claude Code
 and 190 MB for Codex. [Every measurement →](/en/docs/architecture/performance/)
 
@@ -112,7 +112,8 @@ standing grant. Creating and changing (`terraform apply`) ask once, as any new c
 **Why does it *not* ask about most things?**
 Where nobody set a level it is `balanced`: only changing a `config.toml`, giving someone access, stopping this
 daemon, replacing a stored secret, a credential leaving and changing this machine's system packages ask, besides the
-few [every level asks](/en/docs/manual/approvals/#the-fixed-list). `/approvals careful` in a chat asks before anything
+few [every level asks](/en/docs/manual/approvals/#the-fixed-list). Where the agents share the daemon's user (Docker,
+macOS, an install without the helper), a recursive delete outside the workspace asks too. `/approvals careful` in a chat asks before anything
 new for you. A new install is `balanced` too; one set up before 0.8.34 was written `careful`, and keeps it.
 
 **The agent forgot something after `/new`.**

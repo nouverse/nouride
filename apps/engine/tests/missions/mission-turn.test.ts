@@ -174,6 +174,18 @@ describe("a mission's turn", () => {
     expect(folders[0]).toBe(started.mission.workdir);
   });
 
+  // A turn the daemon starts in a chat says a coding CLI's own messages before its answer. A mission's chat is
+  // no platform's: a line "said" there reaches nobody, and is then left out of what the turn hands back.
+  test("is given nothing to say a line before its answer with", async () => {
+    const lines: unknown[] = [];
+    const recording: ExternalBrains = { runnerFor: (_agent, deps) => ({ run: (req) => (lines.push(deps.onPreamble), new TurnExecutor(deps).run(req)) }) };
+    const d = await missionDaemon([{ text: "Looked around." }], PACK, [], recording);
+    const started = d.missions().start({ agentId: "nouva", goal: "look around", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
+    if ("refused" in started) throw new Error(started.refused);
+    await eventually(() => lines.length > 0, 6_000, "the mission's first turn");
+    expect(lines[0]).toBeUndefined();
+  });
+
   test("in a worktree of its own, offers `delegate` its `isolated`; in its folder, not (0.8.1)", async () => {
     const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "delegate"]\n';
     const delegate = createDelegateTool({ run: async () => ({}) as never, isolate: async () => ({ refused: "unused" }) });

@@ -21,7 +21,8 @@ Sizes move with the runtime. Re-measure before trusting these against a much new
 
 | | |
 |---|---|
-| **Floor** | 64 MB of RAM, a first start included, measured 2026-10-17, `linux-arm64`, from a cold page cache. A start there takes tens of seconds |
+| **Floor** | 64 MB of RAM, a first start included, measured 2026-10-17, `linux-arm64`, from a cold page cache. A start there takes tens of seconds. Started again under 64 MiB on 2026-12-05 (`linux-x64`, a warm cache): [below](#the-floor) |
+| **Idle** | About 80 MB resident with no limit set (80–81 MiB, 37–38 MiB of it anonymous; `linux-x64`, 1 agent, 2026-12-05). More than the floor because, with memory to spare, the kernel keeps the binary's pages in: [below](#idle) |
 | **Comfortable** | 512 MB. 1 GB if the agent does real work through `exec`. Reasoning, not a measurement |
 | **External agents** | One coding CLI per agent on top, idle 324 MB for Claude Code and 187 MB for Codex ([below](#external-agents)); none below 512 MiB for the agents' commands |
 | **Disk** | 95 MB installed, a 40 MB download. A fresh `data/` is 364 KB (2026-08-14), and it grows with what is remembered |
@@ -39,13 +40,19 @@ against the second.
 
 | Shape | Resident idle | of it, anonymous | Peak during boot | Artifact |
 |---|---|---|---|---|
+| Compiled binary, `linux-x64`, 1 agent, the dashboard, no chat connection (2026-12-05) | 80.0–81.2 MiB | **37.3–38.0 MiB** | 109.7 MiB | 119 MB |
 | Compiled binary, `linux-arm64`, 1 agent (2026-10-17) | 59.0–67.5 MB | **27.3–27.5 MB** | 145.6 MB | 94 MB installed |
 | Live daemon, `linux-x64`, 6 agents, 9 gateways (2026-10-17) | 117–128 MB | 87–98 MB | not measured | not measured |
 | Compiled binary, macOS, 0 agents (2026-08-14) | 63.7 MB | not measured | not measured | 58 MB |
 | Docker image (2026-08-14) | 69 MB process / 96 MB container | not measured | 166 MB | 85 MB image |
 
 Sampled every 15 s for a minute after `ready`: anonymous memory flat, 16 threads settling to 5, no child
-processes. The live daemon carries six Discord bots, WhatsApp's session in-process, Telegram and a
+processes. The 2026-12-05 row is the binary built from 0.8.59's branch, set up with `nouride setup --yes` (one
+agent, a provider stand-in answering its list of models, no turn run) and started with no limit on an Ubuntu 24.04
+VM; `VmRSS`, `RssAnon` and `VmHWM` read from `/proc` every 15 s for a minute after `/health` answered, the first
+read right after `ready` (84.5 MiB) left out of the range. It is the figure a run with memory to spare reads, 75 to
+83 MB in a side-by-side run of 2026-12-05: what the kernel keeps of the binary's pages because nothing asks for the
+memory, not what the daemon needs, which the floor below is. The live daemon carries six Discord bots, WhatsApp's session in-process, Telegram and a
 41 MB database. The same box read 65.6 MB on 2026-09-02 (the `--smol` table below); WhatsApp's bridge
 has moved into the daemon since, and the memory index and the event stream arrived.
 
@@ -80,6 +87,13 @@ cost now, 19 MiB, and an account made before is hashed again at it the first tim
 anonymous memory in 25–28 MB under every limit from 48 to 128 MB. What a tight limit costs is time: the
 binary's pages are read again and again, so at 64 MB a start takes tens of seconds where 128 MB takes a
 few.
+
+**Checked again on 2026-12-05**, `linux-x64`, the same one-agent install as the idle row above, under
+`systemd-run --user -p MemoryMax=64M -p MemorySwapMax=0`, with a warm page cache (the cache was not dropped): ready
+in 0.37 s, `/health` answered every second for a minute, no OOM kill, the unit's peak 40 MiB. On that VM, with
+Claude Code's and Codex's ACP adapters installed, builds before 0.8.59 were killed there: the start asked each
+installed coding CLI its version at once, a Node process of 64 and 72 MiB in the daemon's own limit. A box with no
+room for a coding CLI asks none now ([external agents](#external-agents)).
 
 Do not deploy at the floor. It is the number that proves the daemon is small, not a recommendation:
 at 64 MB there is nothing left for a turn.

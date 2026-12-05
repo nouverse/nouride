@@ -26,7 +26,7 @@
  * same things once; where each agent runs as its own user, the operating system says the rest.
  */
 
-import { classifyHardline, classifyOwnState, credentialPath } from "./hardline.ts";
+import { classifyOnHost, credentialPath } from "./hardline.ts";
 import { launchedScript, programName, scriptSegments } from "./shell-segments.ts";
 import type { ExecGrant, ExecPolicy, ExecRequest, PolicyAsk, PolicyOutcome } from "./types.ts";
 
@@ -180,7 +180,7 @@ export function decideExec(input: DecideInput): PolicyOutcome {
 
   // The fixed list: above the grant lookup, which is exactly what never-grantable means. `classifyHardline` is asked
   // first so a command that is both — `rm -rf` of a pack — is reported by what it does rather than what it touches.
-  const listed = classifyHardline(argv) ?? (input.ownStateByOs ? null : classifyOwnState(argv, request.cwd));
+  const listed = classifyOnHost(argv, request.cwd, input.ownStateByOs);
   if (listed) {
     return askOr(canAsk, {
       action: "ask",

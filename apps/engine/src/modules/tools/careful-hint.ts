@@ -22,7 +22,7 @@ const HELD = 512;
  * that listed them would bury the few it is there to name. So "still", never "only".
  */
 const BALANCED_ASKS_IN_WORDS =
-  "which still asks before a config.toml changes, someone is given access, this daemon stops, a stored secret is replaced, a credential leaves this machine, or its system packages change";
+  "which still asks before a config.toml changes, someone is given access, this daemon stops, a stored secret is replaced, a credential leaves this machine, or its system packages change, and, where the agents share this machine's user, before a recursive delete outside the workspace";
 
 /** The hint, by who set the level a person is asked at. Null where the person set it themselves. */
 export function carefulHintText(source: ApprovalResolution["source"]): string | null {

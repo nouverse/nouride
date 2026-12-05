@@ -6,7 +6,7 @@
 
 import type { ProjectSkills } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
-import { dirname, join, totalMemoryBytes, type CommandIsolation } from "@nouride/runtime";
+import { dirname, join, type CommandIsolation, type MachineSpec } from "@nouride/runtime";
 import type { SecretStore } from "@nouride/secrets";
 import { cliAccountsState, cliLeftRunningState, cliLimitsState, cliNewestState, cliSignInChecksState, externalEffortsState, externalInstructionsState, externalModelsState, externalSessionsState, externalVersionsState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
@@ -20,7 +20,7 @@ import type { NotesStore } from "@/modules/notes/store.ts";
 import { runShared } from "@/modules/toolchain/run-shared.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
-export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[] }): ExternalAgents {
+export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; machine: Pick<MachineSpec, "memoryBytes">; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[] }): ExternalAgents {
   let lentKey: Uint8Array | undefined;
   const externalAgents = new ExternalAgents({
     // Read at each use, so a reload that adds a row is seen by the next agent load and turn.
@@ -55,7 +55,9 @@ export function startExternalAgents(params: { config: GlobalConfig; state: State
     installShared: (command, onOutput) => runShared(dirname(params.config.daemon.dataDir), command, { onOutput: (_stream, text) => onOutput(text) }),
     keepPlan: (key, task, steps) => params.notes().keepPlan(key, task, steps),
     mcpUrl: () => agentMcpUrl(params.config.dashboard.host, params.port?.()),
-    room: () => params.commands.commandsMaxBytes ?? totalMemoryBytes(),
+    // The machine as boot read it, the daemon's own cgroup limit among it: the machine's whole memory said a CLI fitted
+    // in a unit capped at 96 MiB.
+    room: () => params.commands.commandsMaxBytes ?? params.machine.memoryBytes,
     newest: new NewestVersions({ kept: cliNewestState(params.state) }),
     projectSkills: (agent) => params.projectSkills.forAgent(agent),
   });

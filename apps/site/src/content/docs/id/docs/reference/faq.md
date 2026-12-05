@@ -21,7 +21,7 @@ Ya, di Apple Silicon maupun Intel, macOS 13 ke atas: installer yang sama, tanpa 
 LaunchAgent yang jalan selama kamu login. [Pasang →](/id/docs/start/install/)
 
 **Berapa biaya menjalankannya?**
-RAM 64 MB adalah batas bawah terukur, start pertama juga (2026-10-17), dan 512 MB rekomendasinya. Sekitar 95 MB disk. Di bawah 1%
+RAM 64 MB adalah batas bawah terukur, start pertama juga (2026-10-17, dicek lagi 2026-12-05), dan 512 MB rekomendasinya. Tanpa limit ia idle di sekitar 80 MB, halaman binary-nya tetap disimpan selama ruangnya gak dibutuhkan. Sekitar 95 MB disk. Di bawah 1%
 dari satu core saat idle. CLI coding milik agent eksternal adalah proses tambahan di atas itu: saat diam, sekitar 330 MB
 untuk Claude Code dan 190 MB untuk Codex. [Setiap pengukuran →](/id/docs/architecture/performance/)
 
@@ -118,6 +118,8 @@ bacanya, `plan`, `get`, `describe`, `--dry-run`, sama sekali gak ditahan.
 Kalau gak ada yang menetapkan tingkat, ia `balanced`: cuma mengubah `config.toml`, memberi seseorang akses,
 menghentikan daemon ini, mengganti secret yang tersimpan, kredensial yang keluar, dan mengubah paket sistem mesin ini
 yang bertanya, selain yang sedikit yang [ditanyakan di setiap tingkat](/id/docs/manual/approvals/#daftar-tetap).
+Di tempat agent berbagi user daemon (Docker, macOS, instalasi tanpa helper), hapus rekursif di luar workspace juga
+bertanya.
 `/approvals careful` di chat membuatnya bertanya sebelum hal baru apa pun untuk kamu. Instalasi baru juga
 `balanced`; yang disiapkan sebelum 0.8.34 ditulis `careful`, dan tetap begitu.
 
