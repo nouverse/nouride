@@ -37,7 +37,7 @@ Kebanyakan framework AI agent modern butuh runtime Python yang berat, container 
 Nouride dirancang dari hari pertama dengan filosofi sebaliknya, **ringan, satu binary**:
 
 - **Binary ARM64 native**: Dirilis sebagai binary mandiri untuk `linux-arm64` (Raspberry Pi OS 64-bit, Ubuntu ARM, Armbian, DietPi) dan `linux-x64`, plus `darwin-arm64` dan `darwin-x64` untuk Mac, Apple Silicon maupun Intel.
-- **Batas bawah memori cuma 64 MB**: Seluruh daemon jalan di RAM 64 MB, start pertamanya juga (diukur 2026-10-17), dan idle di bawah 1% CPU. SBC hemat daya mana pun tetap adem, responsif, dan senyap.
+- **Batas bawah memori cuma 64 MB**: Seluruh daemon start dan jalan di bawah limit memori 64 MB, start pertamanya juga (diukur 2026-10-17, lagi 2026-12-05), dan idle di bawah 1% CPU. Tanpa limit dan dengan memori yang longgar, ia diam di sekitar 80 MB, karena kernel tetap menyimpan halaman binary-nya. SBC hemat daya mana pun tetap adem, responsif, dan senyap.
 - **Ramah MicroSD & flash**: State disimpan di SQLite lokal dengan Write-Ahead Logging (WAL) dan pembersihan retensi terbatas, jadi siklus tulis gak berlebihan dan kartu SD lebih awet.
 - **Gak wajib pakai container**: Jalan langsung di bare metal sebagai service `systemd` yang ringan.
 - **Gak butuh GPU**: Inferensi diserahkan ke API model atau Ollama lokal di LAN kamu.
@@ -94,6 +94,7 @@ Diukur, bukan diperkirakan, asal-usul tiap angka ada di
 | | |
 |---|---|
 | **Batas bawah** | RAM 64 MB, start pertama dan setiap start sesudahnya. Diukur 2026-10-17, linux-arm64, dari page cache yang dingin. Di batas itu start-nya lambat: puluhan detik. |
+| **Idle** | Sekitar 80 MB resident kalau gak ada limit, 37–38 MiB di antaranya memori milik daemon sendiri dan sisanya halaman binary yang disimpan kernel selama ruangnya gak dibutuhkan (diukur 2026-12-05, linux-x64, 1 agent). |
 | **Nyaman** | 512 MB. 1 GB kalau agent mengerjakan hal serius lewat `exec`. |
 | **Agent eksternal** | Satu CLI coding per agent, sebagai tambahan: diam dengan satu sesi terbuka, sekitar 330 MB untuk Claude Code dan 190 MB untuk Codex. Cuma ditawarkan kalau perintah agent kebagian 512 MiB, jadi box 512 MB gak dapat. |
 | **Disk** | ~95 MB terpasang, ditambah apa pun yang dihasilkan agent. |

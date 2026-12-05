@@ -34,8 +34,8 @@ Markdown, every page by name.
 <tr>
 <td width="110" align="center"><img src="packages/shared/assets/mascot/standing/05-laptop.webp" alt="" width="96"></td>
 <td><b>A few agents, each its own.</b> Every agent has its own personality, model, chat apps and tools. They all run in
-one small daemon from a single binary, which starts in 64 MB of memory and sits under 1% of one CPU core while it
-waits.</td>
+one small daemon from a single binary, which starts and runs under a 64 MB memory limit, settles around 80 MB when
+nothing limits it, and sits under 1% of one CPU core while it waits.</td>
 </tr>
 <tr>
 <td align="center"><img src="packages/shared/assets/mascot/standing/10-pointing.webp" alt="" width="96"></td>

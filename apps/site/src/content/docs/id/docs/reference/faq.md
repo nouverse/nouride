@@ -21,7 +21,7 @@ Ya, di Apple Silicon maupun Intel, macOS 13 ke atas: installer yang sama, tanpa 
 LaunchAgent yang jalan selama kamu login. [Pasang →](/id/docs/start/install/)
 
 **Berapa biaya menjalankannya?**
-RAM 64 MB adalah batas bawah terukur, start pertama juga (2026-10-17), dan 512 MB rekomendasinya. Sekitar 95 MB disk. Di bawah 1%
+RAM 64 MB adalah batas bawah terukur, start pertama juga (2026-10-17, dicek lagi 2026-12-05), dan 512 MB rekomendasinya. Tanpa limit ia idle di sekitar 80 MB, halaman binary-nya tetap disimpan selama ruangnya gak dibutuhkan. Sekitar 95 MB disk. Di bawah 1%
 dari satu core saat idle. CLI coding milik agent eksternal adalah proses tambahan di atas itu: saat diam, sekitar 330 MB
 untuk Claude Code dan 190 MB untuk Codex. [Setiap pengukuran →](/id/docs/architecture/performance/)
 

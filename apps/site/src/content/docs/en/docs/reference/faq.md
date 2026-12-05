@@ -21,7 +21,7 @@ Yes, on Apple Silicon and on Intel, macOS 13 or later: the same installer, witho
 LaunchAgent that runs while you are logged in. [Install →](/en/docs/start/install/)
 
 **What does it cost to run?**
-64 MB of RAM is the measured floor, a first start included (2026-10-17), and 512 MB is the recommendation. Around 95 MB of disk. Under 1%
+64 MB of RAM is the measured floor, a first start included (2026-10-17, checked again 2026-12-05), and 512 MB is the recommendation. With no limit it idles around 80 MB, the binary's pages kept in while nothing needs the room. Around 95 MB of disk. Under 1%
 of one core at idle. An external agent's coding CLI is a process of its own on top: idle, about 330 MB for Claude Code
 and 190 MB for Codex. [Every measurement →](/en/docs/architecture/performance/)
 
