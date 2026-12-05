@@ -112,7 +112,8 @@ standing grant. Creating and changing (`terraform apply`) ask once, as any new c
 **Why does it *not* ask about most things?**
 Where nobody set a level it is `balanced`: only changing a `config.toml`, giving someone access, stopping this
 daemon, replacing a stored secret, a credential leaving and changing this machine's system packages ask, besides the
-few [every level asks](/en/docs/manual/approvals/#the-fixed-list). `/approvals careful` in a chat asks before anything
+few [every level asks](/en/docs/manual/approvals/#the-fixed-list). Where the agents share the daemon's user (Docker,
+macOS, an install without the helper), a recursive delete outside the workspace asks too. `/approvals careful` in a chat asks before anything
 new for you. A new install is `balanced` too; one set up before 0.8.34 was written `careful`, and keeps it.
 
 **The agent forgot something after `/new`.**

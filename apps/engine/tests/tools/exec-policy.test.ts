@@ -113,8 +113,10 @@ describe("the gate", () => {
 
   test("a command on the fixed list asks and refuses to be granted", () => {
     const tool = createExecTool(base);
-    const decision = gateOf(tool, { command: ["rm", "-rf", "/var/lib/app"] });
+    const decision = gateOf(tool, { command: ["rm", "-f", "/var/lib/app/db"] });
     expect(decision).toMatchObject({ action: "ask", grantable: false, hardlineClass: "delete" });
+    // Recursive, where agents run as the daemon's user (as this test process has no helper): one balanced asks too.
+    expect(gateOf(tool, { command: ["rm", "-rf", "/var/lib/app"] })).toMatchObject({ action: "ask", grantable: false, hardlineClass: "shared-delete" });
   });
 
   test("nobody to ask means refuse, never run", () => {

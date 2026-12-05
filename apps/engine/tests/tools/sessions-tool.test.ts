@@ -391,9 +391,10 @@ describe("what the prompt and the audit row are told", () => {
   });
 
   test("something more specific in what is about to run is named instead", () => {
-    // "A recursive delete" is what the person deciding needs to read, not "a session".
+    // "A recursive delete" is what the person deciding needs to read, not "a session"; `shared-delete` where the session
+    // runs as the daemon's user, as this test process has no helper.
     const start = tool.gate?.({ action: "start", command: ["rm", "-rf", "/srv/data"] }, ctx());
-    expect(start).toMatchObject({ hardlineClass: "delete" });
+    expect(start).toMatchObject({ hardlineClass: "shared-delete" });
     expect((start as GateAsk).reason).toContain("recursive delete");
 
     // The daemon's own state, where the session runs as the daemon's user — as this test process has no helper.

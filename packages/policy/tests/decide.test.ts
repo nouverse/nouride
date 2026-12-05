@@ -51,7 +51,7 @@ describe("blocked beats everything", () => {
 
 describe("the fixed list", () => {
   test("asks, never grantable, with the entry it is on", () => {
-    expect(decide(["rm", "-rf", "/var/lib/app"])).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "delete" });
+    expect(decide(["rm", "-rf", "/var/lib/app"], { ownStateByOs: true })).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "delete" });
     expect(decide(["git", "push", "--force", "origin", "feature"])).toMatchObject({ hardlineClass: "force-push" });
   });
 
@@ -61,7 +61,7 @@ describe("the fixed list", () => {
   });
 
   test("refuses when nobody can be asked, carrying the question for the approval level", () => {
-    const outcome = decide(["rm", "-rf", "/srv/data"], { canAsk: false });
+    const outcome = decide(["rm", "-rf", "/srv/data"], { canAsk: false, ownStateByOs: true });
     expect(outcome.action).toBe("refuse");
     expect(outcome.action === "refuse" && outcome.unasked).toMatchObject({ action: "ask", hardlineClass: "delete", grantable: false });
   });
@@ -88,7 +88,41 @@ describe("the daemon's own state", () => {
   });
 
   test("a command on the list is reported by what it does, not what it touches", () => {
-    expect(decide(["rm", "-rf", "/srv/nouride/.nouride/agents/nix"])).toMatchObject({ hardlineClass: "delete" });
+    expect(decide(["rm", "-rf", "/srv/nouride/.nouride/agents/nix"])).toMatchObject({ hardlineClass: "shared-delete" });
+    expect(decide(["shred", "/srv/nouride/.nouride/agents/nix/skills.toml"])).toMatchObject({ hardlineClass: "delete" });
+  });
+});
+
+/**
+ * Where the agents run as the daemon's user nothing below the daemon stops a recursive delete outside the workspace,
+ * and a run on such an install removed a folder that way at `balanced`, asking nobody. There it is `shared-delete`,
+ * which `balanced` asks; where each agent is its own user it stays a `delete`, `careful`'s alone.
+ */
+describe("a recursive delete outside the workspace", () => {
+  const recursive: string[][] = [
+    ["rm", "-rf", "/srv/data"],
+    ["rm", "-r", "~/old"],
+    ["rm", "-rf", "../shared/x"],
+    ["sudo", "rm", "-rf", "/opt/app"],
+    ["sh", "-c", "rm -rf /srv/data"],
+    ["timeout", "30", "rm", "-Rf", "/srv/data"],
+  ];
+
+  test("is shared-delete where the agents share the daemon's user, a delete where each is its own", () => {
+    for (const argv of recursive) {
+      expect({ argv, class: (decide(argv) as { hardlineClass?: string }).hardlineClass }).toEqual({ argv, class: "shared-delete" });
+      expect({ argv, class: (decide(argv, { ownStateByOs: true }) as { hardlineClass?: string }).hardlineClass }).toEqual({ argv, class: "delete" });
+    }
+    expect((decide(["rm", "-rf", "/srv/data"]) as { reason?: string }).reason).toBe("recursive delete outside the workspace, the classic unrecoverable mistake; the agents share this machine's user, so nothing else stops it");
+  });
+
+  test("is not one where the delete is not recursive, is on another machine, or is not outside the workspace", () => {
+    expect(decide(["rm", "/etc/hosts"])).toMatchObject({ hardlineClass: "delete" });
+    expect(decide(["ssh", "box", "rm", "-rf", "/srv/data"])).toMatchObject({ hardlineClass: "delete" });
+    expect(decide(["pct", "exec", "102", "--", "rm", "-rf", "/srv/data"])).toMatchObject({ hardlineClass: "delete" });
+    expect(decide(["find", "/srv/data", "-delete"])).toMatchObject({ hardlineClass: "delete" });
+    expect(decide(["rm", "-rf", "build/"])).toMatchObject({ action: "ask", grantable: true });
+    expect(decide(["rm", "-rf", "/tmp/build-1"])).not.toMatchObject({ hardline: true });
   });
 });
 

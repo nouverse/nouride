@@ -110,7 +110,8 @@ describe("what the level reads", () => {
     // `grantable: false` is not the signal on its own — only `hardline` and its class say which question this is.
     for (const [argv, cls] of [
       [["sudo", "systemctl", "stop", "nouride"], "stop"],
-      [["rm", "-rf", "/srv"], "delete"],
+      [["rm", "-f", "/srv/x"], "delete"],
+      [["rm", "-rf", "/srv"], "shared-delete"],
       [["poweroff"], "stop"],
     ] as const) {
       expect(ask([...argv])).toMatchObject({ action: "ask", hardline: true, hardlineClass: cls });

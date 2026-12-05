@@ -393,6 +393,11 @@ export type HardlineClass =
   | "database"
   /** Deleted for good outside the workspace: a recursive or wide `rm`, `mkfs`, `dd`, a dropped database. */
   | "delete"
+  /**
+   * A recursive delete outside the workspace on this machine, where the agents run as the daemon's user (Docker, macOS,
+   * an install without the helper): no file permission stands below it, so `balanced` asks it too.
+   */
+  | "shared-delete"
   /** Infrastructure torn down: `terraform destroy`, `pct destroy`, `kubectl delete`. Creating and changing are not. */
   | "teardown"
   /** A scheduled job created or changed that runs without asking. */

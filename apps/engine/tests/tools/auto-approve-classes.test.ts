@@ -63,6 +63,6 @@ describe("the guarantee the design rests on", () => {
   });
 
   test("the set is the RFC's four, the two older guards, work nobody watches (0.8.0), an install every agent runs (0.8.1), a persona (0.8.8) and People (0.8.9)", () => {
-    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "own-state", "people", "persona", "secret", "shared-tools", "stop", "system-packages", "unwatched"]);
+    expect([...BALANCED_ASKS].sort()).toEqual(["access", "config", "credential-out", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
   });
 });

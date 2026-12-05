@@ -87,7 +87,14 @@ describe("--json without a daemon (D5)", () => {
     expect(schema.answer.data).toMatchObject({ title: expect.stringContaining("daemon"), properties: expect.any(Object) });
     expect(explain.answer.data).toMatchObject({ path: "daemon.data_dir", type: "string" });
     expect((rules.answer.data?.alwaysAsks as unknown[]).length).toBeGreaterThan(0);
-    expect(gated.answer.data).toMatchObject({ command: ["rm", "-rf", "/"], class: "delete", asks: { careful: true, balanced: false, trusted: false } });
+    // Where agents run as the daemon's user the same delete is `shared-delete`, asked at balanced too: said, since the
+    // command reads no daemon and cannot tell which this install is.
+    expect(gated.answer.data).toMatchObject({
+      command: ["rm", "-rf", "/"],
+      class: "delete",
+      asks: { careful: true, balanced: false, trusted: false },
+      withoutOwnUsers: { class: "shared-delete", asks: { careful: true, balanced: true, trusted: false } },
+    });
     // An everyday program runs unasked; one with a flag that runs something is a new command, asked once at careful.
     expect(ungated.answer.data).toMatchObject({ command: ["ls"], class: null, everyday: true, asks: { careful: false, balanced: false, trusted: false } });
     expect(flagged.answer.data).toMatchObject({ command: ["rg", "--pre=sh", "x"], class: null, asks: { careful: "once", balanced: false, trusted: false } });

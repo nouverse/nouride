@@ -73,7 +73,7 @@ daftar tetap berisi apa yang selalu bertanya.
 | | |
 |---|---|
 | `careful` | Perintah atau perubahan baru bertanya sekali, dan *allow always* mengingatnya. Semua yang ada di [daftar tetap](#daftar-tetap) bertanya setiap kali |
-| `balanced` | Cuma mengubah `config.toml`, memberi seseorang akses, menghentikan daemon ini, mengganti atau menghapus secret yang tersimpan, kredensial yang keluar dari mesin ini, dan mengubah paket sistemnya yang bertanya, begitu juga semua yang ditanyakan `trusted`. Sisanya jalan. Ini yang dipakai instalasi baru, dan setiap agent yang dibuat setup |
+| `balanced` | Cuma mengubah `config.toml`, memberi seseorang akses, menghentikan daemon ini, mengganti atau menghapus secret yang tersimpan, kredensial yang keluar dari mesin ini, dan mengubah paket sistemnya yang bertanya, begitu juga semua yang ditanyakan `trusted`; di tempat agent berbagi user daemon, hapus rekursif di luar workspace juga. Sisanya jalan. Ini yang dipakai instalasi baru, dan setiap agent yang dibuat setup |
 | `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), dan perubahan agent pada [siapa seseorang menurut People](#daftar-tetap) |
 
 Instalasi baru `balanced` seluruhnya: agent yang dibuat `nouride setup` dan dashboard menyebutnya sendiri, dan tingkat
@@ -102,7 +102,8 @@ menyarankan `trusted`.
 Di tempat setiap agent berjalan sebagai user-nya sendiri (instalasi Linux dengan helper yang dipasang
 `install.sh`), file daemon sendiri dan pekerjaan agent lain tertutup baginya lewat permission file, apa pun
 tingkatnya. Di Docker, macOS, atau instalasi tanpa helper, perintah yang menyentuh state daemon sendiri bertanya
-di `careful` dan `balanced`.
+di `careful` dan `balanced`, begitu juga hapus rekursif di luar workspace di mesin ini (`shared-delete`, sejak
+0.8.59): di sana gak ada apa pun di bawah daemon yang menahan `rm -rf` folder lain.
 
 Satu jenis tulisan dihitung sebagai perubahan pada diri agent itu di mana pun terjadinya: menyimpan sesuatu ke
 memori agent, atau ke catatan dan record seseorang, dalam giliran yang sudah membaca konten dari luar
@@ -188,6 +189,7 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `stop`: daemon ini dihentikan | ✔ | `nouride stop`, `service uninstall`, `systemctl stop nouride`, `pkill nouride`, `shutdown` (restart gak termasuk) |
 | `secret`: secret tersimpan diganti atau dihapus | ✔ | `nouride secret set` / `rm`, `secret_save` atas nama yang sudah ada |
 | `credential-out`: kredensial keluar | ✔ | `scp .env host:`, perintah yang diberi secret oleh entri `exec_secrets`, [secret guard](#secret-guard) |
+| `shared-delete`: hapus rekursif di luar workspace, di tempat agent berbagi user daemon | ✔ | `rm -rf /srv/data`, `rm -r ~/old`, `sudo rm -rf /opt/x` di Docker, macOS atau instalasi tanpa helper. Di tempat setiap agent berjalan sebagai user-nya sendiri ia `delete`, dan permission file yang menahannya; lewat `ssh` ia `delete` di mana pun |
 | `replace`: daemon ini diganti | | `nouride update --start`, apply di tool `update` |
 | `database`: database daemon | | `sqlite3 …/nouride.db`, `nouride db restore` |
 | `delete`: dihapus permanen di luar workspace | | `rm` dengan path absolut, `~`, glob atau `..`, apa pun yang di-`rm` lewat ssh; `mkfs`, `dd`, `shred`; `docker volume rm`, `dropdb`, `redis-cli FLUSHALL`; `find … -delete`, `crontab -r`, `apt purge` |

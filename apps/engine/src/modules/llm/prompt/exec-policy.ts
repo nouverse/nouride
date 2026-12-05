@@ -17,7 +17,10 @@ export const BALANCED_LIST =
   "changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential" +
   ` leaving this machine, changing this machine's system packages, ${EVERY_LEVEL_ASKS}`;
 
-import { isRoot } from "@nouride/runtime";
+/** `shared-delete`, as the model reads it at `balanced` where the agents share the daemon's user. */
+const SHARED_DELETE_ASKS = "On this machine the agents share one user, so a recursive delete outside your workspace asks too.";
+
+import { agentCommandsHaveOwnUsers, isRoot } from "@nouride/runtime";
 import type { ApprovalLevel } from "@nouride/shared";
 import type { HarnessFacts } from "./types.ts";
 
@@ -41,6 +44,11 @@ export function renderExecPolicy(
    * asks" and "this always asks" once left the model to pick one.
    */
   approvals: ApprovalLevel = "careful",
+  /**
+   * Whether the agents run as the daemon's user (Docker, macOS, no helper): there a recursive delete outside the
+   * workspace asks at `balanced` too (`shared-delete`), and the model is told so it says that this will ask.
+   */
+  sharedUser = !agentCommandsHaveOwnUsers(),
 ): string[] {
   const lines: string[] = [];
 
@@ -52,7 +60,8 @@ export function renderExecPolicy(
   } else if (approvals === "balanced") {
     lines.push(
       "- You may run any command on this host, and at this conversation's approval level it runs without asking, except" +
-        ` ${BALANCED_LIST}, which a human answers every time.`,
+        ` ${BALANCED_LIST}, which a human answers every time.` +
+        (sharedUser ? ` ${SHARED_DELETE_ASKS}` : ""),
     );
   } else {
     lines.push(

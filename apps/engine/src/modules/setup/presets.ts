@@ -6,7 +6,7 @@
  * would be a second answer to "what may this agent do", and the two would drift.
  *
  * Approvals are not part of a preset: every agent is created with `[agent] approvals = "balanced"` —
- * nothing asks except what is destructive, touches the system, infrastructure or credentials — so
+ * nothing asks but `BALANCED_ASKS` (`@nouride/policy`) — so
  * "full access" and "asks only before risky actions" are the same agent. Set on the agent rather than
  * left to follow each person, so it is one answer for everyone who talks to it.
  *

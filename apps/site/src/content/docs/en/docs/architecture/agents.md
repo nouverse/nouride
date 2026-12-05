@@ -428,9 +428,10 @@ A new agent from the dashboard starts from a **preset**, which decides its first
 of how it works in `AGENTS.md`, and is not kept afterwards. **New Agent** is an admin's to use, and under
 **Answered by** it can pick a coding CLI the box has instead of a model: an
 [external agent](/en/docs/manual/external-agents/). Approvals are not part of a preset: every
-new agent is written with `[agent] approvals = "balanced"`, so it asks only before what is destructive,
-touches the system, infrastructure or credentials, or opens an interactive session, for everyone who
-talks to it.
+new agent is written with `[agent] approvals = "balanced"`, for everyone who talks to it: it asks only
+before [`balanced`'s few](/en/docs/manual/approvals/#the-fixed-list), a `config.toml` changed, someone given
+access, the daemon stopped, a stored secret replaced, a credential leaving, this machine's packages changed,
+and where the agents share the daemon's user a recursive delete outside the workspace.
 
 | Preset | Starts with |
 |---|---|

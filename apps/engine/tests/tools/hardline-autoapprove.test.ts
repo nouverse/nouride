@@ -33,8 +33,10 @@ const field = (d: object, name: string) => (d as Record<string, unknown>)[name];
 
 describe("the gate carries the fixed list through", () => {
   test("a command on it asks, never grantable, with its class", () => {
+    // `shared-delete`, not `delete`: the tests run agents' commands as the daemon's user, as Docker and macOS do.
     const d = gateFor(["rm", "-rf", "/w/../var/lib/app"]);
-    expect(d).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "delete" });
+    expect(d).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "shared-delete" });
+    expect(gateFor(["shred", "/w/../var/lib/app/db"])).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "delete" });
   });
 
   test("the class is what the level reads: what an elevation runs, not that it elevates", () => {
@@ -90,6 +92,6 @@ describe("with nobody to ask", () => {
   test("a command on the list is refused, carrying its question for the level", () => {
     const d = gateFor(["sudo", "rm", "-rf", "/"], false);
     expect(d.action).toBe("refuse");
-    expect(field(d, "unasked")).toMatchObject({ hardline: true, hardlineClass: "delete" });
+    expect(field(d, "unasked")).toMatchObject({ hardline: true, hardlineClass: "shared-delete" });
   });
 });

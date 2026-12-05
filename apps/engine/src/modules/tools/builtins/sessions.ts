@@ -37,7 +37,7 @@ import {
   type ToolContext,
   type ToolResult,
 } from "@nouride/shared";
-import { classifyHardline, classifyOwnState } from "@nouride/policy";
+import { classifyOnHost } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
 import { ownSecretCommandRefusal, ownSecretNamed } from "@/modules/tools/credential-files.ts";
@@ -270,7 +270,7 @@ async function waitFor(
  * button that would be downgraded teaches the operator the prompt lies.
  */
 function interactiveAsk(reason: string, argv: string[] | null, cwd?: string): GateAsk {
-  const specific = argv ? (classifyHardline(argv) ?? (agentCommandsHaveOwnUsers() ? null : classifyOwnState(argv, cwd))) : null;
+  const specific = argv ? classifyOnHost(argv, cwd, agentCommandsHaveOwnUsers()) : null;
   return {
     action: "ask",
     grantable: false,

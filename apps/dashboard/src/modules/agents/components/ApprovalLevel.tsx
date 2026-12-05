@@ -47,7 +47,7 @@ const OPTIONS: {
     value: "balanced",
     label: "Balanced: only ask about the few that matter",
     detail:
-      "Everything else runs unprompted. Changing Nouride's settings, giving someone access, stopping Nouride, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages still ask, as does everything Trusted still asks.",
+      "Everything else runs unprompted. Changing Nouride's settings, giving someone access, stopping Nouride, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages still ask, as does everything Trusted still asks. Where the agents share one user on this machine (Docker, macOS, no helper), so does a recursive delete outside the workspace.",
     icon: ShieldAlert,
   },
   {
