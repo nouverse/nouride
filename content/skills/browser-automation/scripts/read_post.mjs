@@ -88,6 +88,10 @@ export function fromXOembed(raw) {
   };
 }
 
+/** What an agent does where the command itself had no network: ask its tool for it, then run this again. */
+const NO_NETWORK =
+  "Where your command tool lets you ask for network access for one command, run this again asking for it, in this turn, before you tell anyone the post cannot be read (SKILL.md step 0).";
+
 const who = (post) => (post.name && post.handle ? `${post.name} (@${post.handle})` : post.handle ? `@${post.handle}` : post.name || "someone");
 const inside = (post) => [
   post.text || "(no words)",
@@ -143,11 +147,12 @@ export async function readPost(link, fetchImpl = fetch) {
   if (words) return { code: 0, out: render(words) };
   // Neither address answered at all: the command has no way out (a coding tool's sandbox with no network), and that
   // says nothing of the post. Said as "deleted or private", it had an agent ask a person for a post anyone may read.
+  // The words name no sandbox and no permission: Codex takes a failed command whose output says "sandbox" for one its
+  // own sandbox refused, and reports no step for it, so a turn that ran this showed no run of it (`NO_NETWORK`'s test).
   if (embed.status === 0 && oembed.status === 0) {
     return {
       code: 4,
-      out: `X was not reached at all (its embed: ${embed.said}; its oEmbed: ${oembed.said}): this command has no network, which says nothing about the post. ` +
-        "A tool that runs commands in a sandbox lets you request network access for one command: run this again with that request (SKILL.md step 0).",
+      out: `X was not reached at all (its embed: ${embed.said}; its oEmbed: ${oembed.said}): this command has no network, which says nothing about the post. ${NO_NETWORK}`,
     };
   }
   return {

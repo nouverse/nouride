@@ -394,9 +394,25 @@ describe("read_post.mjs", () => {
     const read = await readPost("https://x.com/coco/status/20001", down);
     expect(read.code).toBe(4);
     expect(read.out).toStartWith("X was not reached at all (its embed: fetch failed; its oEmbed: fetch failed): this command has no network, which says nothing about the post.");
-    expect(read.out).toContain("run this again with that request");
+    expect(read.out).toContain("run this again asking for it, in this turn, before you tell anyone the post cannot be read");
     expect(read.out).not.toMatch(/deleted|private|screenshot/);
     expect(asked).toHaveLength(2);
+  });
+
+  test("a helper's words for a failure name nothing a coding tool takes for its own sandbox's refusal", async () => {
+    // Codex takes a failed command whose output holds one of these for a command its sandbox refused, and reports no
+    // step for it (seen in the dev sandbox: of two commands that ended 4, the one that printed "sandbox" left none).
+    // The reader's run then stood in no turn, and what ran could not be told from what was only said.
+    const REFUSAL = /sandbox|permission denied|operation not permitted|read-only file system|seccomp|landlock|failed to write file/i;
+    const { readPost } = await load();
+    const down = async (): Promise<Response> => {
+      throw new TypeError("fetch failed");
+    };
+    const refused = async (): Promise<Response> => new Response("<html>", { status: 404 });
+    for (const read of [await readPost("https://x.com/coco/status/20001", down), await readPost("https://x.com/coco/status/20001", refused), await readPost("https://example.com/a/b", down)]) {
+      expect(read.code).not.toBe(0);
+      expect(read.out).not.toMatch(REFUSAL);
+    }
   });
 
   test("one address that did answer is X's own word, exit 2 as before", async () => {
