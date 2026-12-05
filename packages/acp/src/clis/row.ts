@@ -116,9 +116,10 @@ export interface CliRow {
    */
   terms?: string;
   /**
-   * Where it reads its own skills, whatever folder it works in, in its profile folder (`<dir>/<name>/SKILL.md`): the
-   * agent's Nouride skills are copied there. Not a project's skills folder: the agent's folder is its HOME, and Claude
-   * Code reads no project skills where it works in HOME (its own log, on the box: `project=[]`). Absent: they do not
+   * Where it reads its own skills, whatever folder it works in (`<dir>/<name>/SKILL.md`): in its profile folder, or
+   * under its HOME where it has none (`profileEnv`). The agent's Nouride skills are copied there. Not a project's
+   * skills folder: the agent's folder is its HOME, and Claude Code reads no project skills where it works in HOME (its
+   * own log, on the box: `project=[]`), and a mission works in a folder that is not the agent's. Absent: they do not
    * reach it.
    */
   skillsDir?: string;

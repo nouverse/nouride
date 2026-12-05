@@ -125,9 +125,11 @@ To change one, copy it into the pool under the same name and edit the copy, whic
 the shipped file is wasted work: the next upgrade replaces it, and an agent that tries is refused.
 
 An [external agent](/en/docs/manual/external-agents/)'s skills, the ones switched on for it, are copied into its
-CLI's own skills folder, for Claude Code and Codex; one that needs a Nouride tool the CLI cannot call is left out. A
-CLI you add gets none. Since 0.8.9 that includes the project skills from its `skill_roots`, copied again before each
-turn, so a skill added to the repository reaches the CLI at its next message wherever it works.
+CLI's own skills folder, for Claude Code, Codex, Grok Build and Antigravity (for Antigravity, where its home folder is
+the agent's own: [its persona, its sign-ins, its skills](/en/docs/manual/external-agents/#its-persona-its-sign-ins-its-skills));
+one that needs a Nouride tool the CLI cannot call is left out. A CLI you add gets none. Since 0.8.9 that includes the
+project skills from its `skill_roots`, copied again before each turn, so a skill added to the repository reaches the
+CLI at its next message wherever it works.
 
 ## Where skills come from
 

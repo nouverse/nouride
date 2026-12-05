@@ -380,14 +380,21 @@ and, once a conversation and again when it changes (a scheduled job's too), how 
 Telegram, no tables.
 
 Each account's sign-in and settings are a profile folder, `workspace/private/<id>/.cli/<cli>/<profile>`
-(`.cli/codex/default`), which the CLI is pointed at with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. A Claude Code account
-signed in on the Models page is a token in the secret store instead.
+(`.cli/codex/default`), which the CLI is pointed at with `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GROK_HOME`. A Claude
+Code account signed in on the Models page is a token in the secret store instead. Antigravity has no such folder: it
+keeps its own under its home folder, `.gemini`.
 
-Its skills (the ones switched on on its Skills tab) are copied into the `skills` folder of that profile, which the
-CLI reads whatever folder it works in, a mission's repository too: when one is switched on or off, and before each
-message. A skill you put in that folder yourself stays, and one that needs a Nouride tool the CLI has no way to call is
-left out. That is Claude Code and Codex. Antigravity and Grok Build have no such folder of their own, so Nouride's
-skills do not reach an agent on either, and a CLI you add gets none; the agent's Skills tab says so.
+Its skills (the ones switched on on its Skills tab) are copied to where the CLI reads its own, whatever folder it
+works in, a mission's repository too: when one is switched on or off, and before each message. That is the `skills`
+folder of its profile for Claude Code, Codex and Grok Build, and `.gemini/config/skills` in the agent's own folder for
+Antigravity. A skill you put in that folder yourself stays, and one that needs a Nouride tool the CLI has no way to
+call is left out.
+
+Antigravity reads its skills from its home folder, so they reach it where that is the agent's own folder: on an
+install where each agent runs as its own user, and anywhere once Antigravity is signed in as an account on the Models
+page. Signed in from the agent's own tab where the agents share one user (Docker, a Mac), its home is one every agent
+shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets none. Where skills do not
+reach an agent, its Skills tab says so.
 
 The CLI lists its skills as a conversation starts and keeps that list, so a change reaches a conversation as it starts:
 in a chat already going, send `/new` or `/reset`. Either starts the CLI's side over too (a new session, with nothing of

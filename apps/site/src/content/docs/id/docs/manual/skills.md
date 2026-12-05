@@ -134,8 +134,10 @@ kemudian menang. Menyunting file bawaannya cuma buang tenaga: upgrade berikutnya
 agent yang mencobanya ditolak.
 
 Skill milik [agent eksternal](/id/docs/manual/external-agents/), yang dinyalakan untuknya, disalin ke folder skill
-milik CLI-nya, untuk Claude Code dan Codex; skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut
-disalin. CLI yang kamu tambahkan sendiri gak dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
+milik CLI-nya, untuk Claude Code, Codex, Grok Build dan Antigravity (untuk Antigravity, kalau folder home-nya memang
+milik agent itu sendiri: [persona, login, dan skill-nya](/id/docs/manual/external-agents/#persona-login-dan-skill-nya));
+skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri gak
+dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
 disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository sampai ke CLI di pesan berikutnya, di
 folder mana pun ia bekerja.
 

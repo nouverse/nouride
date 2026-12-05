@@ -193,11 +193,14 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
     <div className="space-y-6">
       <ExternalNote
         agentId={agentId}
-        says={({ name, cli, skills }) =>
+        says={({ name, cli, skills, account }) =>
           // A CLI lists its skills as a conversation's session opens, and keeps that list (0.8.1, Claude Code on the box).
           skills
             ? `${cli} gets the skills switched on here. A change reaches a conversation as it starts. In a chat already going, send /new or /reset.`
-            : `Nouride's skills do not reach ${cli} yet: it uses its own. What you switch here applies when ${name} goes back to its model.`
+            : account
+              ? // Its skills folder is one every agent here shares, so nothing of one agent's is put in it.
+                `Nouride's skills do not reach ${cli} for ${name} yet. Sign ${cli} in as an account on the Models page, and they do.`
+              : `Nouride's skills do not reach ${cli} yet: it uses its own. What you switch here applies when ${name} goes back to its model.`
         }
       />
       {/* Above the list, not under it: below forty skills it was a page's scroll away, and read as not there at all. */}

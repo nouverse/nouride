@@ -293,8 +293,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   worktree (§13.5) too. Codex reads `AGENTS.md` from its project's root — a repository's top, else the folder it works
   in — down to that folder, so it reads the block only in a session that works in the agent's folder itself: not in a
   mission. A mission that works in a folder outside the agent's reaches neither.
-- **Its skills:** the ones switched on, where the CLI reads its own; not one that needs a tool the CLI neither has nor
-  is lent. A claude.ai account's connectors stay off in Claude Code: they reach outside the gate.
+- **Its skills:** the ones switched on, where the CLI reads its own (its row's `skillsDir`: under its profile folder,
+  or under its HOME where it has none, and then only where that HOME is the agent's own folder, never the one every
+  agent shares); not one that needs a tool the CLI neither has nor is lent. A claude.ai account's connectors stay off in Claude Code: they reach outside the gate.
 - **The models it offers:** the CLI's model option, as a session that opened listed it, kept per agent across a
   restart (`daemon_state`; `external-models.json` before 0.8.18) and suggested on the Brain tab.
 - **The orchestrator, on a CLI that asks** (0.8.50): an external agent may be the orchestrator where Nouride can set

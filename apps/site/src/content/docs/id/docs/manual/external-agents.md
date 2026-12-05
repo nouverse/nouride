@@ -399,14 +399,22 @@ tentang seseorang di fakta orang itu (mulai 0.8.10). Pesan pertama tiap giliran 
 menulis di tempat kata-katanya dikirim: di Telegram, tanpa tabel.
 
 Login dan pengaturan tiap akun adalah satu folder profil, `workspace/private/<id>/.cli/<cli>/<profile>`
-(`.cli/codex/default`), yang ditunjuk ke CLI lewat `CLAUDE_CONFIG_DIR` atau `CODEX_HOME`. Akun Claude Code yang
-login di halaman Models disimpan sebagai token di secret store.
+(`.cli/codex/default`), yang ditunjuk ke CLI lewat `CLAUDE_CONFIG_DIR`, `CODEX_HOME` atau `GROK_HOME`. Akun Claude
+Code yang login di halaman Models disimpan sebagai token di secret store. Antigravity gak punya folder seperti itu:
+dia menyimpan miliknya di bawah folder home-nya, `.gemini`.
 
-Skill-nya (yang menyala di tab Skills) disalin ke folder `skills` di profil itu, yang dibaca CLI di folder mana pun
-dia kerja, termasuk repo sebuah misi: saat sebuah skill dinyalakan atau dimatikan, dan sebelum tiap pesan. Skill yang
-kamu taruh sendiri di folder itu tetap utuh, dan skill yang butuh tool Nouride yang gak bisa dipanggil CLI-nya gak ikut
-disalin. Itu Claude Code dan Codex. Antigravity dan Grok Build gak punya folder skill seperti itu, jadi skill Nouride
-gak sampai ke agent di keduanya, dan CLI yang kamu tambahkan sendiri gak dapat skill; tab Skills agent-nya bilang begitu.
+Skill-nya (yang menyala di tab Skills) disalin ke tempat CLI membaca skill-nya sendiri, di folder mana pun dia kerja,
+termasuk repo sebuah misi: saat sebuah skill dinyalakan atau dimatikan, dan sebelum tiap pesan. Tempatnya folder
+`skills` di profil untuk Claude Code, Codex dan Grok Build, dan `.gemini/config/skills` di folder agent itu sendiri
+untuk Antigravity. Skill yang kamu taruh sendiri di folder itu tetap utuh, dan skill yang butuh tool Nouride yang gak
+bisa dipanggil CLI-nya gak ikut disalin.
+
+Antigravity membaca skill dari folder home-nya, jadi skill sampai ke dia kalau home itu folder agent-nya sendiri: di
+instalasi yang tiap agent-nya jalan sebagai user sendiri, dan di mana pun begitu Antigravity login sebagai akun di
+halaman Models. Kalau login dari tab agent-nya sendiri di instalasi yang agent-nya berbagi satu user (Docker, Mac),
+home-nya dipakai bersama semua agent, di Mac itu home kamu sendiri, dan Nouride gak menaruh skill agent mana pun di
+sana. CLI yang kamu tambahkan sendiri gak dapat skill. Kalau skill gak sampai ke sebuah agent, tab Skills-nya bilang
+begitu.
 
 CLI membaca daftar skill-nya saat sebuah percakapan dimulai dan memakai daftar itu terus, jadi perubahan baru berlaku di
 percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset`. Keduanya juga memulai ulang sisi CLI

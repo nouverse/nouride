@@ -44,6 +44,9 @@ export const grok: CliRow = {
   versionArgs: ["--no-auto-update", "--version"],
   profileEnv: "GROK_HOME",
   instructionFile: "AGENTS.md",
+  // GROK_HOME/skills: its user skills, read in any folder (seen on Linux, 1.0.100: `grok inspect` lists one put there
+  // as `user`, and a file beside the skills' folders is not counted as one).
+  skillsDir: "skills",
   // A link and a code to confirm on any device.
   login: ["--no-auto-update", "login", "--device-code"],
   loginNote: "Signs in with a Grok account on a SuperGrok or X Premium+ plan.",

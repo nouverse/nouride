@@ -8,11 +8,14 @@
  * off is removed by that list — a skill the person put in that folder themselves is never touched.
  */
 
-import { dirname, join, linkTarget, listDir, readFileBytes, readPlainTextFile, runCommand, statFile, writeFileAsAgent } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, dirname, join, linkTarget, listDir, readFileBytes, readPlainTextFile, runCommand, statFile, writeFileAsAgent } from "@nouride/runtime";
 import type { CliRow } from "@nouride/acp";
 import { missingToolsFor } from "@nouride/persona";
-import type { LoadedAgent, Skill } from "@nouride/shared";
+import { createLogger, type LoadedAgent, type Skill } from "@nouride/shared";
+import { profileDirOf } from "./launch.ts";
 import { lends } from "./lent-tools.ts";
+
+const log = createLogger("external-agents");
 
 const KEPT = ".nouride-skills";
 /** A line a skill: far more than any agent holds. */
@@ -169,16 +172,72 @@ export async function syncSkills(agent: LoadedAgent, row: CliRow, folder: string
   return skipped;
 }
 
+/** What the copies ask of the service that runs the CLIs. */
+export interface SkillsHost {
+  /** The agent's own folder. */
+  privateDir(agentId: string): string;
+  /** Its account's sign-in was given to that folder, which is then the HOME its CLI starts with (`launchFor`). */
+  given(agent: LoadedAgent, row: CliRow): boolean;
+  /** What the folders in its `skill_roots` bring, read now. */
+  projectSkills?: ((agent: LoadedAgent) => Promise<Skill[]>) | undefined;
+}
+
 /**
- * Each agent's copies one at a time: a reload's and a turn's together would each remove what the other was writing.
- * Each waits for the one before it, failed or not.
+ * Each agent's skills where its CLI reads them, and whether they reach it at all. Its copies run one at a time: a
+ * reload's and a turn's together would each remove what the other was writing. Each waits for the one before it, failed
+ * or not.
  */
-export class SkillCopies {
+export class CliSkills {
   private readonly last = new Map<string, Promise<string[]>>();
 
-  run(agentId: string, copy: () => Promise<string[]>): Promise<string[]> {
-    const next = (this.last.get(agentId) ?? Promise.resolve([])).catch(() => []).then(copy);
-    this.last.set(agentId, next);
+  constructor(private readonly host: SkillsHost) {}
+
+  /**
+   * Where the agent's CLI keeps its own skills: under its profile folder, or under its HOME where it has none. That
+   * HOME is the agent's folder where agents are their own users, and where its account's sign-in was given to the
+   * folder. Otherwise it is the one every agent shares with the daemon, on a Mac the person's own: null, and nothing
+   * of one agent's is written where every agent's CLI, and the person's own copy of it, would read it.
+   */
+  home(agent: LoadedAgent, row: CliRow): string | null {
+    const folder = this.host.privateDir(agent.config.id);
+    if (row.profileEnv) return profileDirOf(folder, row.id, agent.config.external?.profile ?? "default");
+    return agentCommandsHaveOwnUsers() || this.host.given(agent, row) ? folder : null;
+  }
+
+  /**
+   * Whether the agent's Nouride skills reach its CLI, and where they do not, whether an account would bring them: its
+   * Skills tab says which. `account`: the CLI reads its skills from a HOME every agent shares, and signed in as an
+   * account on the Models page it is given the agent's folder as its HOME.
+   */
+  reach(agent: LoadedAgent, row: CliRow | undefined): { reach: boolean; account?: true } {
+    if (!row?.skillsDir) return { reach: false };
+    return this.home(agent, row) === null ? { reach: false, account: true } : { reach: true };
+  }
+
+  /** The agent's skills copied where its CLI reads them: the ones that could not be read, for the turn to say. */
+  sync(agent: LoadedAgent, row: CliRow): Promise<string[]> {
+    const copy = async (): Promise<string[]> => {
+      const home = this.home(agent, row);
+      if (home === null) return [];
+      // Read at each copy, as the prompt reads them at each turn: a SKILL.md added to the repository reaches the next one.
+      const project = await (this.host.projectSkills?.(agent) ?? Promise.resolve([])).catch(() => [] as Skill[]);
+      return syncSkills(agent, row, home, undefined, project);
+    };
+    const next = (this.last.get(agent.config.id) ?? Promise.resolve([])).catch(() => []).then(copy);
+    this.last.set(agent.config.id, next);
     return next;
+  }
+
+  /**
+   * A pack reloaded — a skill switched on or off on the Skills tab is one — and its skills copied now, so a CLI that
+   * watches its skills folder (Claude Code does) has them before the next message rather than as it arrives.
+   */
+  reloaded(agent: LoadedAgent, row: CliRow | undefined): void {
+    const home = row?.skillsDir ? this.home(agent, row) : null;
+    // A profile not made yet — an agent that has not answered — gets its skills at its first message.
+    if (!row || home === null || statFile(home)?.isDirectory !== true) return;
+    void this.sync(agent, row)
+      .then((skipped) => skipped.length > 0 && log.warn("could not read some skills to give an external agent's CLI", { agent_id: agent.config.id, skills: skipped }))
+      .catch((err: unknown) => log.warn("could not copy an external agent's skills to its CLI", { agent_id: agent.config.id, error: String(err) }));
   }
 }
