@@ -37,7 +37,7 @@ const settled = async () => {
 };
 
 describe("a message held for a running prompt", () => {
-  function mid(o: { busy?: () => boolean; replying?: () => boolean; outcome?: SteerOutcome; holdMs?: number; waiting?: string[] }) {
+  function mid(o: { busy?: () => boolean; replying?: () => boolean; outcome?: SteerOutcome; holdMs?: number | null; waiting?: string[]; slept?: (clock: number) => void }) {
     const waiting = o.waiting ?? ["also this"];
     const sent: string[] = [];
     const taken: string[] = [];
@@ -48,9 +48,9 @@ describe("a message held for a running prompt", () => {
       busy: o.busy ?? (() => false),
       ...(o.replying ? { replying: o.replying } : {}),
       taken: (message) => void taken.push(String(message.content)),
-      holdMs: o.holdMs ?? 1_000,
+      ...(o.holdMs === null ? {} : { holdMs: o.holdMs ?? 1_000 }),
       now: () => clock,
-      sleep: async (ms) => void (clock += ms),
+      sleep: async (ms) => void ((clock += ms), o.slept?.(clock)),
     });
     return { prompt, sent, taken, waiting };
   }
@@ -109,6 +109,21 @@ describe("a message held for a running prompt", () => {
     await settled();
     await m.prompt.end();
     expect(m.sent).toEqual(["also this"]);
+  });
+
+  test("the hold is half a minute where none is given: behind a command that goes on, a person's words are read then", async () => {
+    // Five minutes at first: "do not tag it yet" was read after the release had gone out (seen live).
+    const at: number[] = [];
+    let clock = 0;
+    const m = mid({ busy: () => true, holdMs: null, slept: (now) => void (clock = now) });
+    const send = m.sent.push.bind(m.sent);
+    m.sent.push = (...words: string[]) => (at.push(clock), send(...words));
+    m.prompt.poke();
+    // The fake clock's sleeps, as many as the hold takes: until it is sent, however long the hold is.
+    for (let i = 0; i < 20_000 && m.sent.length === 0; i += 1) await Promise.resolve();
+    await m.prompt.end();
+    expect(m.sent).toEqual(["also this"]);
+    expect(at).toEqual([30_000]);
   });
 
   test("the prompt ending while it is held leaves it the turn's, for the next prompt", async () => {

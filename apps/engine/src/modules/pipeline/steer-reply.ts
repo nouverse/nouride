@@ -14,6 +14,12 @@
  * conversation it read "yg ini bisa ga sih kita akalim supaya diinstall armbian", a question about a TV box, as one
  * about Nouride's own OS, and the turn said so a step later (live, 2026-11-05). So it sees what `/btw` sees.
  *
+ * It speaks for a turn that has not read the message and cannot act on it yet, so it promises no outcome and no "now".
+ * Asked not to tag a release yet, a line said "I am holding it now, so it stops after the merge with no tag" while the
+ * turn sat in a ten-minute wait: the tag had gone out 44 seconds before the message, the turn read the message five
+ * minutes later, and the person had been told it was held (seen live). So it is told the step still running and
+ * for how long, and to say it will check how far a thing has got.
+ *
  * A turn quicker than its reply: the moment the turn reads the message, answers, or ends, the call is aborted
  * (`ActiveTurn.replyAbort`) — what the turn does with the message is the answer then, and a line arriving after it
  * would promise what is already done or settled. The same for a reply past `steer_reply_timeout_ms`, even from a
@@ -28,11 +34,13 @@
  */
 
 import { clipTrimmed, createLogger, helperModel, type ChatParams, type LLMProvider, type MessageEnvelope, oneLine, type TokenUsage, tiersOf } from "@nouride/shared";
+import { formatDuration } from "@/modules/hooks/format.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { conversationSoFar } from "./aside-context.ts";
 import { isSystemEvent } from "./deps.ts";
 import { unaddressed } from "./steering.ts";
 import type { ActiveTurn, TurnContext } from "./turn-context.ts";
+import type { TurnStep } from "@/modules/turns/turns.store.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
 
 const log = createLogger("pipeline.steering");
@@ -70,6 +78,8 @@ export interface SteerReplyInput {
   working: string;
   /** The turn's steps so far, oldest first. */
   steps: readonly { kind: string; text: string }[];
+  /** The step still running as their message came, and for how long: what the message waits behind. */
+  running?: { text: string; forMs: number };
   /** What they just sent. */
   said: string;
   /** The message theirs replies to, when the platform says (`MessageEnvelope.quotedText`), and who wrote it. */
@@ -94,7 +104,15 @@ function steerReplyParams(input: Omit<SteerReplyInput, "provider" | "timeoutMs">
       "act on it at your next step. Right now, reply with ONE short sentence saying what you will do with it, " +
       "in their language, their register and the voice described above, like a colleague answering without stopping work. " +
       'Never say it is done, never answer a question with facts you have not checked, and do not start with "Got it" or ' +
-      "a greeting: that was already said. If they asked you to stop, say you will stop after the current step. " +
+      "a greeting: that was already said. " +
+      // The turn has not read the message: a line that said "I am holding it now" spoke for a turn five minutes from
+      // reading it, about a tag already pushed (the file's first lines).
+      "You have looked at nothing since their message came, and you do nothing about it before your next step. So never say " +
+      "you are doing it now, and never say that something is stopped, held back, cancelled or has not happened: you do not " +
+      "know that yet. Where a step is still running, say it is after that step. " +
+      "If they ask you to stop, say you will stop after the current step. If what they want stopped, held back or undone " +
+      "is already under way (a command, a deploy, a release), say you will check how far it has got and stop what can " +
+      "still be stopped: part of it may have happened already. " +
       // Read with the conversation, and still not certain: "I mean you yourself" read as being about a mission once
       // (0.8.7, live), and the turn took the guess for its plan.
       "Read their message in the light of the conversation and the task. If what they mean is still not clear, do not guess at it: " +
@@ -107,6 +125,9 @@ function steerReplyParams(input: Omit<SteerReplyInput, "provider" | "timeoutMs">
           input.conversation ? `The conversation before this task:\n${input.conversation}` : "",
           input.working ? `Working on: ${clipTrimmed(oneLine(input.working), LINE_MAX)}` : "Working on a task you started yourself.",
           steps.length ? `Latest steps:\n${steps.join("\n")}` : "",
+          input.running
+            ? `Still running as their message came, begun ${formatDuration(Math.round(input.running.forMs / 1000))} ago: ${clipTrimmed(oneLine(input.running.text), 160)}\nTheir message waits behind it.`
+            : "",
           // What a reply points at — without it, "this one" or "you" in their message is a guess.
           input.repliedTo?.text.trim()
             ? `Their message replies to this one${input.repliedTo.sender ? ` from ${input.repliedTo.sender}` : ""}: "${clipTrimmed(oneLine(input.repliedTo.text), 1000)}"`
@@ -171,6 +192,8 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
       const started = turn.trigger && !isSystemEvent(turn.trigger) ? unaddressed(turn.trigger.text, ...names) : "";
       const provider = agent.config.llm.provider;
       const startedAt = Date.now();
+      const steps = stepsSoFar(ctx, turn);
+      const open = stillRunning(steps);
       const reply = await steerReply(
         {
           provider: providerOf(ctx.deps.providers, agent),
@@ -181,7 +204,8 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
           ...senderOf(ctx, envelope),
           conversation: conversationSoFar(ctx.deps.sessions.load({ agentId: turn.agentId, gatewayId: turn.gatewayId, chatId: turn.chatId }).messages, CONVERSATION_MAX),
           working: started,
-          steps: stepsSoFar(ctx, turn),
+          steps,
+          ...(open ? { running: { text: open.text, forMs: Date.now() - open.at } } : {}),
           said: unaddressed(envelope.text, ...names),
           ...(envelope.quotedText?.trim()
             ? { repliedTo: { text: envelope.quotedText, ...(envelope.quotedSender ? { sender: envelope.quotedSender } : {}) } }
@@ -222,6 +246,12 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
  * seconds of generation, so after three minutes it held no tool step at all. A turn with no record — no store, or an
  * insert that failed — has nothing to speak for, and the reply says only what it was told.
  */
-function stepsSoFar(ctx: TurnContext, turn: ActiveTurn): readonly { kind: string; text: string }[] {
+function stepsSoFar(ctx: TurnContext, turn: ActiveTurn): readonly TurnStep[] {
   return turn.recordId && ctx.deps.turns ? ctx.deps.turns.stepsSince(turn.recordId) : [];
+}
+
+/** The newest step begun and not ended: a `tool` whose `tool_done` has not come. What a message sent now waits behind. */
+function stillRunning(steps: readonly Pick<TurnStep, "kind" | "text" | "at" | "callId">[]): Pick<TurnStep, "text" | "at"> | null {
+  const ended = new Set(steps.filter((step) => step.kind === "tool_done" && step.callId).map((step) => step.callId));
+  return steps.findLast((step) => step.kind === "tool" && step.callId !== undefined && !ended.has(step.callId)) ?? null;
 }

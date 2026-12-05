@@ -202,7 +202,7 @@ were: the checks still decide when it is done, and if your words would fail them
 altogether, the agent asks you. To change the goal, stop it and start another.
 
 - **Working:** read before its next step. A mission an agent answered by Claude Code or Codex works on takes it into the
-  prompt it is in; while a command of its runs, your words wait for that command to end, five minutes at most.
+  prompt it is in; while a command of its runs, your words wait for that command to end, half a minute at most.
 - **Waiting or queued:** kept for its next turn, and the answer says what moves it: your answer, continue, accept. A tell
   never answers a question and never lets a waiting mission go on by itself.
 - **Being checked:** if the checks fail, its next turn reads it. If they pass, a mission you accept waits for you with

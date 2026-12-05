@@ -137,6 +137,12 @@ notes from People, so it calls you what you like to be called, the latest part o
 steps and your message. The turn is shown what it said as a quick guess, and goes by your words where
 the guess misread them.
 
+The line speaks for a turn that has not read your message yet, so it promises nothing (0.8.60). It is
+told which step is still running and for how long, and says what the agent will check or do once that
+step ends: never that it is doing it now, and never that something is already stopped. Ask it to hold
+back something already under way, a release say, and it answers that it will check how far that has
+got and stop what can still be stopped.
+
 When the turn is quicker than the line, reading your message, answering or ending before the line is
 ready, the call is stopped and nothing more is sent: what the turn does with your message is the
 answer then. The same when the call fails or takes longer than `steer_reply_timeout_ms` (15 seconds).
@@ -163,8 +169,11 @@ approval's own message). A "yes" typed as a message does not answer it.
 - **Only words are read this way.** A file or a picture waits for the turn, and a slash command is
   answered at once, as always.
 - **An agent answered by Claude Code or Codex** (from 0.8.10) is handed your message in the prompt it is
-  running, through its CLI. While a command of its runs, the message waits for that command to end, five
-  minutes at most, so a test run is not pushed aside; the CLI then stops what it was writing to read it. A
+  running, through its CLI. While a command of its runs, the message waits for that command to end, half a
+  minute at most (five minutes before 0.8.60), so a command about to end is not pushed aside. Past that the
+  message is handed over while the command runs on: Claude Code moves the command to the background, reads
+  your message, and still reads what the command printed when it ends; Codex reads it beside its command,
+  which runs on to its end unless your message has it stopped. A
   command of a helper that Claude Code started in the background is not the agent's own, and is not waited
   for (0.8.39). Once the agent has said its part and only such helpers work on, its turn is over: the chat is
   free, your next message is a turn of its own, and the agent says what came of the helpers when they end. A

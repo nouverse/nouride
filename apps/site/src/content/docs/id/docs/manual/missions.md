@@ -214,7 +214,7 @@ atau minta pekerjaan yang sama sekali lain, agent-nya nanya ke kamu. Mau ganti t
 
 - **Lagi bekerja:** dibaca sebelum langkah berikutnya. Misi yang dikerjakan agent ber-Claude Code atau Codex
   menerimanya di tengah prompt yang sedang jalan; kalau ada perintahnya yang lagi jalan, pesan kamu nunggu perintah itu
-  selesai, paling lama lima menit.
+  selesai, paling lama setengah menit.
 - **Lagi menunggu atau antre:** disimpan untuk giliran berikutnya, dan balasannya bilang apa yang bikin misinya jalan
   lagi: jawaban kamu, continue, atau accept. Tell gak pernah menjawab pertanyaan dan gak pernah bikin misi yang menunggu
   jalan sendiri.

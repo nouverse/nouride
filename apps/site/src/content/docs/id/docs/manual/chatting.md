@@ -143,6 +143,13 @@ supaya "yang itu" di pesanmu berarti sama seperti maksudmu, lalu permintaan yang
 giliran itu, beberapa langkah terakhirnya dan pesan kamu. Giliran itu diberi tahu apa yang sudah ia
 katakan sebagai tebakan cepat, dan mengikuti kata-katamu kalau tebakannya salah tangkap.
 
+Kalimat itu bicara atas nama giliran yang belum membaca pesan kamu, jadi ia gak menjanjikan apa-apa
+(0.8.60). Ia diberi tahu langkah mana yang masih jalan dan sudah berapa lama, lalu bilang apa yang akan
+dicek atau dikerjakan agent begitu langkah itu selesai: gak pernah bilang sedang dikerjakan sekarang,
+dan gak pernah bilang sesuatu sudah dihentikan. Kalau kamu minta menahan sesuatu yang sudah berjalan,
+misalnya sebuah rilis, jawabannya: ia akan cek dulu sudah sampai mana, lalu menghentikan yang masih
+bisa dihentikan.
+
 Kalau giliran itu lebih cepat dari kalimatnya, membaca pesan kamu, menjawab atau selesai sebelum
 kalimatnya siap, panggilannya dihentikan dan gak ada lagi yang dikirim: yang dilakukan giliran itu
 dengan pesan kamu itulah jawabannya. Sama halnya kalau panggilannya gagal atau lebih lama dari
@@ -173,8 +180,10 @@ pesan approval itu sendiri). "Iya" yang diketik sebagai pesan gak menjawabnya.
   dijawab saat itu juga, seperti biasa.
 - **Agent yang dijawab Claude Code atau Codex** (sejak 0.8.10) menerima pesan kamu di tengah prompt yang
   sedang jalan, lewat CLI-nya. Kalau ada perintahnya yang lagi jalan, pesannya nunggu perintah itu selesai,
-  paling lama lima menit, supaya test yang lagi jalan gak tergeser; setelah itu CLI-nya berhenti dari apa
-  yang sedang ditulisnya untuk membacanya. Perintah milik helper yang dinyalakan Claude Code di latar bukan
+  paling lama setengah menit (lima menit sebelum 0.8.60), supaya perintah yang sebentar lagi selesai gak
+  tergeser. Lewat dari itu pesannya diserahkan selagi perintahnya tetap jalan: Claude Code memindahkan
+  perintah itu ke latar, membaca pesan kamu, dan tetap membaca hasil perintahnya waktu selesai; Codex membacanya
+  di samping perintahnya, yang tetap jalan sampai selesai kecuali pesan kamu minta dihentikan. Perintah milik helper yang dinyalakan Claude Code di latar bukan
   perintah agent itu sendiri, jadi gak ditunggu (0.8.39). Begitu agent selesai dengan bagiannya dan tinggal
   helper itu yang kerja, gilirannya selesai: chat bebas, pesan kamu berikutnya jadi giliran sendiri, dan agent
   bilang hasil helper-nya waktu mereka selesai. CLI yang gak bisa menerima pesan di tengah prompt membacanya
