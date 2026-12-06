@@ -129,6 +129,9 @@ describe("through the pipeline, on a model whose window nobody knows", () => {
     const calls = Array.from({ length: 5 }, (_, n) => ({ toolCalls: [{ id: `c${n}`, name: "probe", args: { service: `svc${n}` } }] }));
     bench = await pipelineBench({
       turns: [...calls, { text: "all five are running" }],
+      // A SOUL.md of some length: an agent with every tool and a pack of one line fits the guess, since the tools it
+      // needs least are sent as one entry.
+      agents: [{ id: "nouva", soul: `Be brief. ${"You look after a household's machines, and you say what you did in plain words. ".repeat(160)}` }],
       agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["*"]\n',
       // The summarizer by its own model, so a request of its is told from a request of the turn's and counted.
       configure: (config) => {

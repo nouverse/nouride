@@ -73,9 +73,14 @@ describe("through the pipeline", () => {
   let bench: Bench | undefined;
   afterEach(() => bench?.dispose());
 
-  /** An agent with every built-in tool, its pack saying `window` where one is given, asked one thing. */
+  /**
+   * An agent with every built-in tool and a long SOUL.md, its pack saying `window` where one is given, asked one
+   * thing. The SOUL is what makes it too heavy for 32k: with the tools needed least sent as one entry, an agent with
+   * every tool and a pack of one line fits there.
+   */
   async function asked(window?: number): Promise<Bench> {
-    bench = await pipelineBench({ turns: [{ text: "here I am" }], agentToml: `[llm]\nprovider = "test"\n${window ? `context_window = ${window}\n` : ""}\n[tools]\nenabled = ["*"]\n` });
+    const soul = `Be brief. ${"You look after a household's machines, and you say what you did in plain words. ".repeat(160)}`;
+    bench = await pipelineBench({ turns: [{ text: "here I am" }], agents: [{ id: "nouva", soul }], agentToml: `[llm]\nprovider = "test"\n${window ? `context_window = ${window}\n` : ""}\n[tools]\nenabled = ["*"]\n` });
     const stub = new Proxy({}, { get: () => () => ({}) });
     bench.pipeline.setTools(createBuiltinTools({ security: DEFAULT_CONFIG.security, startJob: (() => ({})) as never, memory: stub as never, sendFile: stub as never, attachmentRead: stub as never, nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never, update: stub as never, people: stub as never, sessionStatus: stub as never, runSubagent: stub as never, askAgent: stub as never, harness: stub as never, reflection: stub as never, mcpCatalog: { catalog: stub as never, linkFor: () => null }, notes: stub as never }));
     bench.pipeline.attach();

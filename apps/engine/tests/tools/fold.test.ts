@@ -160,6 +160,83 @@ describe("a tool's name in a sentence a model reads", () => {
   });
 });
 
+/**
+ * The second entry, `use_tool`: the tools an agent needs least, by what a month of a live install called. The same
+ * ways it could go wrong as the first, and one of its own: a tool behind it that takes a `name`, as `schedule` does.
+ */
+const SCHEDULE = def("schedule", "Propose work that runs later: on a schedule, or when a person starts it. It stays off until a person turns it on.", { name: { type: "string" }, when: { type: "string" }, text: { type: "string" } });
+const UPDATE = def("update", "Check whether a newer Nouride has been released, and install it. Asked of `session`, it says nothing.", { action: { type: "string" } });
+const SESSION = def("session", "Run a program with its input kept open, for things that prompt. Check for a newer build with `update` first.", { command: { type: "array", items: { type: "string" } } });
+const LESS = [READ, SCHEDULE, SESSION, UPDATE, SEARCH_WEB];
+
+describe("the tools an agent needs less often, as one entry", () => {
+  const held = names(LESS);
+
+  test("a provider is sent `use_tool` in their place, every other tool as it is; the skills keep an entry of their own", () => {
+    expect(names(foldDefinitions(LESS))).toEqual(["read", "use_tool", "web_search"]);
+    expect(names(foldDefinitions([...ALL, SCHEDULE, SESSION, UPDATE]))).toEqual(["read", "skill", "use_tool", "web_search"]);
+  });
+
+  test("the entry lists each by its own first sentence and takes a `tool` and its `args`", () => {
+    const entry = foldDefinitions(LESS).find((definition) => definition.name === "use_tool")!;
+    expect(entry.description.split("\n")).toEqual([
+      "The tools you need less often, in one. Call it with `tool` alone to read what that tool takes, then again with its `args`.",
+      "- schedule: Propose work that runs later: on a schedule, or when a person starts it.",
+      "- session: Run a program with its input kept open, for things that prompt.",
+      "- update: Check whether a newer Nouride has been released, and install it.",
+    ]);
+    expect(entry.parameters).toEqual({
+      type: "object",
+      properties: {
+        tool: { type: "string", enum: ["schedule", "session", "update"] },
+        args: { type: "object", description: "That tool's arguments. Leave it out the first time: the answer says what they are." },
+      },
+      required: ["tool"],
+    });
+  });
+
+  test("one of them alone is sent as itself, and a tool another server calls `use_tool` is never folded onto", () => {
+    const one = [READ, SCHEDULE];
+    expect(foldDefinitions(one)).toBe(one);
+    const taken = [...LESS, def("use_tool", "Somebody else's.")];
+    expect(foldDefinitions(taken)).toBe(taken);
+  });
+
+  test("its call is the tool's own call: under `args`, or beside `tool`, where the tool's own `name` stays the tool's", () => {
+    expect(unfoldCall(call("use_tool", { tool: "schedule", args: { name: "Morning brief", when: "cron 0 7 * * *" } }), held)).toEqual({ id: "c1", name: "schedule", arguments: { name: "Morning brief", when: "cron 0 7 * * *" } });
+    // The key is `tool`, not `name`: written beside it, a job's own name is still the job's.
+    expect(unfoldCall(call("use_tool", { tool: "schedule", name: "Morning brief", when: "every 15m" }), held)).toEqual({ id: "c1", name: "schedule", arguments: { name: "Morning brief", when: "every 15m" } });
+    const alone = call("use_tool", { tool: "session" });
+    expect(unfoldCall(alone, held)).toBe(alone);
+    // One the agent does not hold is nobody's call.
+    const missing = call("use_tool", { tool: "agent_create", args: { id: "x" } });
+    expect(unfoldCall(missing, held)).toBe(missing);
+  });
+
+  test("asked with the tool alone it answers with that tool's own words and arguments, the others named as they are called", () => {
+    const opened = openFolded(call("use_tool", { tool: "session" }), LESS)!;
+    expect(opened.isError).toBe(false);
+    expect(opened.content.split("\n")).toEqual([
+      "`use_tool` with tool `session`. Nothing was done yet: call it again with `args`.",
+      "",
+      "Run a program with its input kept open, for things that prompt. Check for a newer build with `use_tool` (tool `update`) first.",
+      "",
+      "`args`:",
+      JSON.stringify(SESSION.parameters),
+    ]);
+    expect(openFolded(call("use_tool", { tool: "cron" }), LESS)).toEqual({ content: "`use_tool` takes a `tool`, one of: schedule, session, update. Call it with the tool alone to read what it takes.", isError: true });
+    expect(openFolded(call("use_tool", { tool: "session" }), [READ, SESSION])).toBeNull();
+  });
+
+  test("a sentence names one as the entry and the tool, and only between backticks: `session` and `update` are also words", () => {
+    expect(`\`${asCalled("session", held)}\``).toBe("`use_tool` with tool `session`");
+    expect(asCalled("session", ["read", "session"])).toBe("session");
+    expect(inFoldedWords("update", "Nothing newer. A `session` is not needed to update: this session can go on.", held)).toBe("Nothing newer. A `use_tool` (tool `session`) is not needed to update: this session can go on.");
+    // A tool that is not behind an entry keeps its words, whatever they name.
+    expect(inFoldedWords("read", "call `schedule` with `replaces`", held)).toBe("call `schedule` with `replaces`");
+  });
+});
+
 describe("through a whole turn", () => {
   let bench: Bench | undefined;
   afterEach(() => bench?.dispose());
@@ -206,5 +283,45 @@ describe("through a whole turn", () => {
     const turn = bench.turns.latestForSession(sessionIdFor({ agentId: "nouva", gatewayId: bot.id, chatId: "814" }))!;
     const steps = bench.turns.stepsSince(turn.id, 0).filter((step) => step.kind === "tool").map((step) => step.name);
     expect(steps).toEqual(["skill", "skill_toggle"]);
+  });
+
+  test("a tool behind `use_tool` is read, then called: it runs under its own name, which is what its record and its approval keep", async () => {
+    const ran: { name: string; args: unknown }[] = [];
+    const asked: string[] = [];
+    const bot = new FakeGateway("telegram:nouva", "telegram");
+    bench = await pipelineBench({
+      turns: [
+        { toolCalls: [{ id: "c1", name: "use_tool", args: { tool: "update" } }] },
+        { toolCalls: [{ id: "c2", name: "use_tool", args: { tool: "update", args: { action: "check" } } }] },
+        { text: "Nothing newer." },
+      ],
+      gateway: bot,
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["session", "update", "read"]\napproval_required = ["update"]\n',
+      config: { security: { approvals: "careful" } },
+      // A gate that keeps what it was asked about, and says yes.
+      deps: { approvals: { available: true, request: async (request: { tool: string }) => (asked.push(request.tool), { status: "approved", by: "gading", decision: "allow-once" }), pending: () => [], expireAll: () => 0 } as never },
+    });
+    bench.pipeline.setTools(new Map([tool(SESSION, ran, "started"), [UPDATE.name, { ...tool(UPDATE, ran, "Nothing newer. No `session` is needed.")[1], requiresApproval: true }], tool(READ, ran, "a file")]));
+    bench.pipeline.attach();
+    bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", timestamp: Date.now(), text: "is there a newer Nouride?" }));
+    await bench.pipeline.idle();
+
+    expect(bot.lastText()).toBe("Nothing newer.");
+    // Every request carried the same list: the entry, `read` beside it, and neither tool behind it by its own name.
+    for (const request of bench.requests) {
+      expect((request.tools as { function: { name: string } }[]).map((one) => one.function.name)).toEqual(["read", "use_tool"]);
+    }
+    // Reading it ran nothing; the call ran the tool once, with its own arguments alone.
+    expect(ran).toEqual([{ name: "update", args: { action: "check" } }]);
+    const results = (bench.requests[2].messages as { role: string; content: string }[]).filter((message) => message.role === "tool").map((message) => message.content);
+    expect(results[0]).toStartWith("`use_tool` with tool `update`. Nothing was done yet");
+    expect(results[0]).toContain(JSON.stringify(UPDATE.parameters));
+    // Its own answer names the other tool behind the entry as the model can call it.
+    expect(results[1]).toBe("Nothing newer. No `use_tool` (tool `session`) is needed.");
+    // The turn's record names the tool that ran: a grant, an approval and a count all key on it.
+    const turn = bench.turns.latestForSession(sessionIdFor({ agentId: "nouva", gatewayId: bot.id, chatId: "814" }))!;
+    expect(bench.turns.stepsSince(turn.id, 0).filter((step) => step.kind === "tool").map((step) => step.name)).toEqual(["use_tool", "update"]);
+    // And the person was asked about `update`, once, for the call that would run it: reading it asks nobody.
+    expect(asked).toEqual(["update"]);
   });
 });

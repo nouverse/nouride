@@ -1,54 +1,123 @@
 /**
- * The skill tools, sent to a model as one.
+ * Tools an agent rarely calls, sent to a model as one entry each group.
  *
- * Every tool an agent holds is sent whole with every request of every step. The six that manage its skills weigh about
- * a seventh of all the built-in schemas together, and on a month of a live install (13,823 tool calls) they were
- * called once. So a model is sent one entry, `skill`, that names what each does in a line; called with an `action`
- * alone it answers with that action's own description and arguments, and called again with them it is that tool's
- * call.
+ * Every tool an agent holds is sent whole with every request of every step. Two groups of them are sent as one entry
+ * instead, which names what each tool does in a line; called with the tool's name alone it answers with that tool's
+ * own description and arguments, and called again with them it is that tool's call.
+ *
+ * - `skill`: the six that manage an agent's skills. They weigh about a seventh of all the built-in schemas together,
+ *   and on a month of a live install (13,823 tool calls) they were called once.
+ * - `use_tool`: the ones an agent needs least (`LESS_OFTEN`), by what a month of a live install called.
  *
  * Only what the model is sent changes. The tools keep their names everywhere a name is read: a pack's `[tools]`, a
  * standing grant, an approval, the audit log, a turn's steps. The call is given its tool's name back before anything
- * runs (`unfoldCall`), and one made by the old name still runs.
+ * runs (`unfoldCall`), and one made by the old name still runs. The list a provider is sent is the same on every
+ * request of an agent, whatever was opened, so the prefix a provider caches is not moved by reading a tool.
  */
 
 import type { ToolCall, ToolDefinition, ToolResult } from "@nouride/shared";
 
-/** The entry's name. */
-const SKILL_ENTRY = "skill";
+/**
+ * The tools sent behind `use_tool`, in the order the entry lists them.
+ *
+ * Chosen by what was called, not by guess: of 20,820 finished tool calls over a month of a live install, the coding
+ * CLIs' own among them, `schedule` was 15, `session` 10, `secret_save` 5, `memory_analyze` 3,
+ * `update` and `mcp_search` 1 each, and `agent_create`, `agent_configure` and `persona` none. Together they were
+ * about a quarter of the schemas every request carried. Opening one costs a round trip the first time it is needed
+ * in a conversation, which is the price: none of these is called in one conversation in a hundred.
+ *
+ * Not here, though as rare: `delegate`, which was called zero times in 2,225 runs until the harness named it, and a
+ * round trip more would send it back there; `attachment_read`, `ask_choice`, `person_record`, `person_notes` and
+ * `session_status`, which a person's own message leads to at once (a file sent earlier, a choice to offer, a name
+ * given) and which are small. And not `mission` or `work`: a mission's own turn calls `mission` every time.
+ */
+const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "session", "memory_analyze", "persona", "secret_save", "mcp_search", "update"] as const;
 
-/** Each action of the entry, and the tool it is. In the order a person meets them. */
-const ACTIONS: readonly (readonly [string, string])[] = [
-  ["create", "skill_create"],
-  ["improve", "skill_improve"],
-  ["toggle", "skill_toggle"],
-  ["search", "skill_search"],
-  ["install", "skill_install"],
-  ["root", "skill_root"],
-];
+/** One group of tools sent as one entry. */
+interface Entry {
+  /** The entry's name, as the model is sent it. */
+  name: string;
+  /** The argument that says which tool. */
+  key: string;
+  /** That argument in a sentence, with its article: "an `action`", "a `tool`". */
+  article: string;
+  /** The entry's own first line. */
+  intro: string;
+  /** What `args` is, in the entry's schema. */
+  args: string;
+  /** Each value of `key` and the tool it is, in the order the entry lists them. */
+  members: readonly (readonly [string, string])[];
+}
+
+const SKILL: Entry = {
+  name: "skill",
+  key: "action",
+  article: "an",
+  intro: "Your skills, in one tool. Call it with `action` alone to read what that action takes, then again with its `args`.",
+  args: "That action's arguments. Leave it out the first time: the answer says what they are.",
+  // In the order a person meets them.
+  members: [
+    ["create", "skill_create"],
+    ["improve", "skill_improve"],
+    ["toggle", "skill_toggle"],
+    ["search", "skill_search"],
+    ["install", "skill_install"],
+    ["root", "skill_root"],
+  ],
+};
+
+const USE_TOOL: Entry = {
+  name: "use_tool",
+  // Not `name`: several of these tools take a `name` of their own, and a model that writes the arguments beside the
+  // key instead of under `args` would have one stand for both.
+  key: "tool",
+  article: "a",
+  intro: "The tools you need less often, in one. Call it with `tool` alone to read what that tool takes, then again with its `args`.",
+  args: "That tool's arguments. Leave it out the first time: the answer says what they are.",
+  members: LESS_OFTEN.map((name) => [name, name] as const),
+};
+
+const ENTRIES: readonly Entry[] = [SKILL, USE_TOOL];
 
 /** One tool behind an entry costs a round trip and saves little: from two up. */
 const FOLD_FROM = 2;
 
-const heldActions = (names: readonly string[]) => ACTIONS.filter(([, tool]) => names.includes(tool));
+const heldOf = (entry: Entry, names: readonly string[]) => entry.members.filter(([, tool]) => names.includes(tool));
 
-/** Whether these tools are sent as the one entry. */
-function folds(names: readonly string[]): boolean {
-  return heldActions(names).length >= FOLD_FROM && !names.includes(SKILL_ENTRY);
+/** Whether these tools are sent as this entry. Never onto the name of a tool the agent holds. */
+function folds(entry: Entry, names: readonly string[]): boolean {
+  return heldOf(entry, names).length >= FOLD_FROM && !names.includes(entry.name);
+}
+
+/** The entry a tool is sent behind in this toolset, with the value that names it there. */
+function entryOf(tool: string, names: readonly string[]): { entry: Entry; value: string } | undefined {
+  if (!names.includes(tool)) return undefined;
+  for (const entry of ENTRIES) {
+    const value = entry.members.find(([, name]) => name === tool)?.[0];
+    if (value !== undefined && folds(entry, names)) return { entry, value };
+  }
+  return undefined;
 }
 
 /**
- * How a tool is called as the model is sent it: its own name, or the entry and its action where it is one of the
- * folded ones. For every sentence that tells a model which tool to reach for.
+ * How a tool is called as the model is sent it: its own name, or the entry and the value that names it where it is one
+ * of the folded ones. For every sentence that tells a model which tool to reach for.
  */
 export function asCalled(name: string, names: readonly string[]): string {
-  const action = folds(names) && names.includes(name) ? ACTIONS.find(([, tool]) => tool === name)?.[0] : undefined;
-  return action ? `${SKILL_ENTRY}\` with action \`${action}` : name;
+  const folded = entryOf(name, names);
+  return folded ? `${folded.entry.name}\` with ${folded.entry.key} \`${folded.value}` : name;
 }
 
-/** A tool's own words with the other folded tools named as the model can call them. */
+/**
+ * A folded tool's own words with the other folded tools named as the model can call them. A skill tool is named
+ * wherever its name stands; one of the rest only between backticks, since `session` and `update` are also words.
+ */
 function inWords(text: string, names: readonly string[]): string {
-  return text.replace(/\bskill_(create|improve|toggle|search|install|root)\b/g, (whole, action: string) => (names.includes(whole) ? `\`${SKILL_ENTRY}\` (action \`${action}\`)` : whole));
+  const skills = text.replace(/\bskill_(create|improve|toggle|search|install|root)\b/g, (whole, action: string) => (entryOf(whole, names) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole));
+  return skills.replace(/`([a-z_]+)`/g, (whole, name: string) => {
+    const folded = entryOf(name, names);
+    return folded && folded.entry === USE_TOOL ? `\`${USE_TOOL.name}\` (${USE_TOOL.key} \`${name}\`)` : whole;
+  });
 }
 
 const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? text;
@@ -58,42 +127,48 @@ const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? te
  * skill_create" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words.
  */
 export function inFoldedWords(tool: string, text: string, names: readonly string[]): string {
-  return folds(names) && ACTIONS.some(([, name]) => name === tool) ? inWords(text, names) : text;
+  return entryOf(tool, names) ? inWords(text, names) : text;
 }
 
-/** What a provider is sent for these tools: the same list, the skill tools as the one entry where they fold. */
+/** What a provider is sent for these tools: the same list, each group of folded tools as its one entry. */
 export function foldDefinitions(definitions: ToolDefinition[]): ToolDefinition[] {
   const names = definitions.map((definition) => definition.name);
-  if (!folds(names)) return definitions;
-  const actions = heldActions(names);
+  const folding = ENTRIES.filter((entry) => folds(entry, names));
+  if (folding.length === 0) return definitions;
   const of = (tool: string) => definitions.find((definition) => definition.name === tool)!;
-  const entry: ToolDefinition = {
-    name: SKILL_ENTRY,
-    description: [
-      "Your skills, in one tool. Call it with `action` alone to read what that action takes, then again with its `args`.",
-      ...actions.map(([action, tool]) => `- ${action}: ${inWords(firstSentence(of(tool).description), names)}`),
-    ].join("\n"),
-    parameters: {
-      type: "object",
-      properties: {
-        action: { type: "string", enum: actions.map(([action]) => action) },
-        args: { type: "object", description: "That action's arguments. Leave it out the first time: the answer says what they are." },
+  const entries = folding.map((entry): ToolDefinition => {
+    const held = heldOf(entry, names);
+    return {
+      name: entry.name,
+      description: [entry.intro, ...held.map(([value, tool]) => `- ${value}: ${inWords(firstSentence(of(tool).description), names)}`)].join("\n"),
+      parameters: {
+        type: "object",
+        properties: {
+          [entry.key]: { type: "string", enum: held.map(([value]) => value) },
+          args: { type: "object", description: entry.args },
+        },
+        required: [entry.key],
       },
-      required: ["action"],
-    },
-  };
-  const held = new Set(actions.map(([, tool]) => tool));
-  return [...definitions.filter((definition) => !held.has(definition.name)), entry].sort((a, b) => a.name.localeCompare(b.name));
+    };
+  });
+  const behind = new Set(folding.flatMap((entry) => heldOf(entry, names).map(([, tool]) => tool)));
+  return [...definitions.filter((definition) => !behind.has(definition.name)), ...entries].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The entry this call names, where these tools are sent as it. */
+function entryCalled(call: ToolCall, names: readonly string[]): Entry | undefined {
+  return ENTRIES.find((entry) => entry.name === call.name && folds(entry, names));
 }
 
 /**
  * The entry's call as the call of the tool it names, where it carries that tool's arguments: under `args`, or beside
- * `action` as a model that skipped the nesting writes them. Any other call is handed back as it is.
+ * the key as a model that skipped the nesting writes them. Any other call is handed back as it is.
  */
 export function unfoldCall(call: ToolCall, names: readonly string[]): ToolCall {
-  if (call.name !== SKILL_ENTRY || !folds(names)) return call;
-  const { action, args, ...beside } = call.arguments;
-  const tool = heldActions(names).find(([name]) => name === action)?.[1];
+  const entry = entryCalled(call, names);
+  if (!entry) return call;
+  const { [entry.key]: which, args, ...beside } = call.arguments;
+  const tool = heldOf(entry, names).find(([value]) => value === which)?.[1];
   if (!tool) return call;
   const nested = args !== null && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : undefined;
   if (!nested && Object.keys(beside).length === 0) return call;
@@ -101,25 +176,27 @@ export function unfoldCall(call: ToolCall, names: readonly string[]): ToolCall {
 }
 
 /**
- * The entry called with an action alone: that action's description and arguments, as its own tool states them. Null
- * for any other call, which is some tool's to answer.
+ * The entry called with the tool's name alone: that tool's description and arguments, as it states them. Null for any
+ * other call, which is some tool's to answer.
  */
 export function openFolded(call: ToolCall, definitions: ToolDefinition[]): ToolResult | null {
   const names = definitions.map((definition) => definition.name);
-  if (call.name !== SKILL_ENTRY || !folds(names)) return null;
-  const actions = heldActions(names);
+  const entry = entryCalled(call, names);
+  if (!entry) return null;
+  const held = heldOf(entry, names);
+  const values = held.map(([value]) => value).join(", ");
   // Arguments that were not one JSON object: said as that, where "takes an action" would send the same call back.
   if (call.argumentsError) {
-    return { content: `The arguments of \`${SKILL_ENTRY}\` were not one JSON object (${call.argumentsError.reason}). Send \`action\`, one of ${actions.map(([name]) => name).join(", ")}, and \`args\` as an object.`, isError: true };
+    return { content: `The arguments of \`${entry.name}\` were not one JSON object (${call.argumentsError.reason}). Send \`${entry.key}\`, one of ${values}, and \`args\` as an object.`, isError: true };
   }
-  const tool = actions.find(([name]) => name === call.arguments.action)?.[1];
+  const tool = held.find(([value]) => value === call.arguments[entry.key])?.[1];
   if (!tool) {
-    return { content: `\`${SKILL_ENTRY}\` takes an \`action\`, one of: ${actions.map(([name]) => name).join(", ")}. Call it with the action alone to read what it takes.`, isError: true };
+    return { content: `\`${entry.name}\` takes ${entry.article} \`${entry.key}\`, one of: ${values}. Call it with the ${entry.key} alone to read what it takes.`, isError: true };
   }
   const definition = definitions.find((one) => one.name === tool)!;
   return {
     content: [
-      `\`${SKILL_ENTRY}\` with action \`${String(call.arguments.action)}\`. Nothing was done yet: call it again with \`args\`.`,
+      `\`${entry.name}\` with ${entry.key} \`${String(call.arguments[entry.key])}\`. Nothing was done yet: call it again with \`args\`.`,
       "",
       inWords(definition.description, names),
       "",

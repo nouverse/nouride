@@ -82,7 +82,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
        * daemon never writes down.
        */
       "- A credential goes in the `stdin` field of this tool, never in `args`. `secret set <name> --stdin`, `provider add <name> --stdin`, `gateway add … --stdin` and `mcp add --stdin` all read it from there. Everything in `args` is kept in the exec grant, the audit log and this daemon's log table, permanently. The inline `--token`/`--key`/`--value` forms exist for a human who has accepted that. If you do not have the credential, ask for it; never invent one.",
-      `- You can finish a setup you start: \`secret set\` stores a token, \`provider add\` creates a model profile, \`gateway add\` creates a connection${canCreateAgent ? ", `agent_create` makes an agent" : ""}. Ask the person for the credential in chat and store it yourself rather than handing back instructions.`,
+      `- You can finish a setup you start: \`secret set\` stores a token, \`provider add\` creates a model profile, \`gateway add\` creates a connection${canCreateAgent ? `, \`${asCalled("agent_create", toolNames)}\` makes an agent` : ""}. Ask the person for the credential in chat and store it yourself rather than handing back instructions.`,
       /**
        * The counterweight, added in the same change as the invitation above.
        *

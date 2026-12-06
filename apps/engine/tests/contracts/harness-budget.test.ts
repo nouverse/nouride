@@ -52,9 +52,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * what a turn adds (the model tiers, the dashboard's links) and `ask_choice`, which this set did not hold. From here
  * the number goes down, a cut at a time: 37,930 with what still asks a person said once at `balanced` (38,110) and a
  * background job said in one line where there were three (37,926). 37,620 with the MEMORY section saying where a
- * piece of work stands in one place, and who keeps what once (37,614).
+ * piece of work stands in one place, and who keeps what once (37,614). 37,720, a hundred more, with four lines naming a
+ * tool the way it is called behind `use_tool` (37,719): the schemas that entry stands for left 11,901 characters of
+ * every request.
  */
-const HARNESS = 37_620;
+const HARNESS = 37_720;
 /**
  * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
@@ -113,10 +115,12 @@ describe("what rides on every request", () => {
       bench.pipeline.attach();
       bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", chatType: "dm", text: "hey", timestamp: Date.now() }));
       await bench.pipeline.idle();
-      const request = bench.requests[0] as { messages: { content: string }[]; tools: { function: { name: string } }[] } | undefined;
+      const request = bench.requests[0] as { messages: { content: string }[]; tools: { function: { name: string; parameters: { properties: { tool?: { enum: string[] } } } } }[] } | undefined;
       if (!request) throw new Error("the provider was sent nothing");
-      // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's.
-      expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "persona", "schedule", "work"]));
+      // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's,
+      // two of them by name and two behind `use_tool`, where the tools needed least are sent (`tools/fold.ts`).
+      expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "use_tool", "work"]));
+      expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["persona", "schedule"]));
       const harness = request.messages[0]!.content.match(/<<<NOURIDE:HARNESS>>>\n([\s\S]*?)\n<<<NOURIDE:\/HARNESS>>>/)?.[1] ?? "";
       const same = harness
         .replaceAll(bench.dataDir, "/D")

@@ -248,9 +248,12 @@ const TOTAL = 55_100;
  * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976). 50,320 with a conversation read
  * in pages and a search's matched lines (measured at 50,309 against 55,140). 50,340 with what `session`'s `command`
  * holds (measured at 50,335 against 55,166). 50,270 with `memory_write`'s refused mode and its words on work in
- * progress out (measured at 50,264 against 55,095).
+ * progress out (measured at 50,264 against 55,095). 38,370 with the nine tools an agent needs least sent as one entry
+ * too, `use_tool` (measured at 38,363 against 55,095): `schedule`, `agent_create`, `agent_configure`, `session`,
+ * `memory_analyze`, `persona`, `secret_save`, `mcp_search` and `update`, together 49 of 20,820 tool calls on a month of
+ * a live install, and about a quarter of what every request carried.
  */
-const SENT = 50_270;
+const SENT = 38_370;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
@@ -267,9 +270,11 @@ describe("tool schema budget", () => {
     expect(total).toBeLessThanOrEqual(TOTAL);
   });
 
-  test(`what a provider is sent stays under ${SENT} characters: the skill tools go as one entry`, () => {
+  test(`what a provider is sent stays under ${SENT} characters: the skill tools go as one entry, and the tools needed least as another`, () => {
     const sent = foldDefinitions([...tools.values()].map((tool) => tool.definition));
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["skill", "use_tool"].includes(name))).toEqual(["skill", "use_tool"]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "session", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
   });
