@@ -33,13 +33,16 @@ import {
 import { joinBlocks, renderDynamic, renderRuntime, renderSkills } from "./sections.ts";
 import { renderHarness } from "./harness.ts";
 import { OPEN_DYNAMIC, renderOpenHarness, renderOpenRuntime } from "./harness-open.ts";
-import { renderRecall } from "./recall.ts";
+import { renderRecall, renderWaiting } from "./recall.ts";
 
 export type { BuiltPrompt, HarnessFacts, PromptContext } from "./types.ts";
 export { workFacts } from "./harness-work.ts";
 
-/** The section sent after the conversation rather than in the system prompt (`BuiltPrompt.situation`). */
-const SITUATION = "dynamic";
+/**
+ * The sections sent after the conversation rather than in the system prompt (`BuiltPrompt.situation`), in the order
+ * they are sent: what was said elsewhere today, then who is speaking, which stays the very last thing of a request.
+ */
+const SITUATION: readonly string[] = ["today", "dynamic"];
 
 /** What a forged marker becomes: readable, and not the marker. */
 const INERT_START = "<<< NOURIDE:";
@@ -91,8 +94,8 @@ export function buildSystemPrompt(ctx: PromptContext): BuiltPrompt {
   }
 
   // Who is speaking goes after the conversation, not in front of it (`BuiltPrompt.situation`).
-  const speaking = sections.filter((section) => section.name === SITUATION);
-  const blocks = toBlocks(sections.filter((section) => section.name !== SITUATION));
+  const speaking = sections.filter((section) => SITUATION.includes(section.name));
+  const blocks = toBlocks(sections.filter((section) => !SITUATION.includes(section.name)));
   const situation = speaking.length ? render(speaking) : "";
   // Derived from the blocks rather than rendered a second time, so the two can never disagree: the
   // provider sends the blocks and this number is what the context budget was checked against.
@@ -106,7 +109,7 @@ export function buildSystemPrompt(ctx: PromptContext): BuiltPrompt {
     // Exposed so `/prompt` can print the operator's own material and elide ours without a second
     // assembly path — the thing this module's header exists to prevent.
     sections: sections.map((s) => ({ name: s.name, origin: s.origin, chars: s.content.length })),
-    parts: Object.fromEntries(sections.filter((s) => s.name !== SITUATION).map((s) => [s.name, sha256Text(s.content)])),
+    parts: Object.fromEntries(sections.filter((s) => !SITUATION.includes(s.name)).map((s) => [s.name, sha256Text(s.content)])),
     /**
      * The same prompt with everything Nouride wrote replaced by a one-line note.
      *
@@ -229,6 +232,13 @@ function collectSections(ctx: PromptContext): Section[] {
    * costs the operator nothing they cannot read elsewhere.
    */
   push("runtime", open ? renderOpenRuntime(ctx) : renderRuntime(ctx), true, "request", "shipped");
+  /**
+   * What was said since the last nightly pass, by its first lines: a section of its own after the conversation, in
+   * front of who is speaking. It moves whenever a chat this one may see begins to talk, so it is not recalled in front
+   * of the conversation (`renderWaiting`), and it is not put inside DYNAMIC either: its lines were typed by people,
+   * and DYNAMIC is the one place the daemon says who is speaking.
+   */
+  if (!open) push("today", renderWaiting(ctx), false, "request", "operator");
   /**
    * Who the agent is speaking to, which is the operator's `[[people]]` entry and not our prose.
    *

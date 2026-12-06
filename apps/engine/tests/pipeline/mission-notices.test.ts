@@ -160,8 +160,8 @@ async function room(turns: { text?: string }[]) {
     /** The message the provider was sent last, as the model reads it. */
     lastUser(): string {
       const sent = JSON.parse(JSON.stringify(bench.requests.at(-1))) as { messages: { content: unknown }[] };
-      // The request ends with the daemon's own section on who is speaking: the message is the one before it.
-      const said = sent.messages.map((message) => JSON.stringify(message.content)).filter((content) => !content.includes("<<<NOURIDE:DYNAMIC>>>"));
+      // The request ends with the daemon's own sections (what was said elsewhere, who is speaking): the message is the one before them.
+      const said = sent.messages.map((message) => JSON.stringify(message.content)).filter((content) => !content.startsWith('"<<<NOURIDE:'));
       return said.at(-1) ?? "";
     },
   };

@@ -176,6 +176,11 @@ never speaker first — a group's change of speaker used to rewrite the cached p
 
 Anything that moves inside a conversation goes in the last tier or in the message, never in a cached
 block: the date and the installed programs are in `runtime`, the time is on the message (`clockNote`).
+And what moves *between* turns for reasons that are not this conversation's goes after the conversation
+(`BuiltPrompt.situation`), never in front of it: who is speaking (`dynamic`), and since 0.8.62 the
+conversations not filed yet (`today`). That list sat in `recall`, and it moves whenever any chat the
+agent may see begins to talk: on a live install 26 of 29 turns that began with their cache lost while it
+was still warm had lost it to the recall, the whole conversation written again each time.
 `tests/llm/prompt.test.ts` ("cacheable blocks do not move between requests") and
 `tests/memory/recall-cache.test.ts` build the prompt twice with one input moved and compare the cached
 blocks byte for byte; a new section that varies goes through the same test.

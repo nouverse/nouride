@@ -376,7 +376,7 @@ export interface Section {
  * many a local one — the full list pushed the agent's own MEMORY.md out of the prompt (the upgrade run, before the
  * tag). A skill's name and first sentence say when to open it; the agent's notes are said nowhere else.
  */
-export const TRIM_ORDER = ["dynamic", "recall", "skills:short", "memory", "skills"] as const;
+export const TRIM_ORDER = ["today", "dynamic", "recall", "skills:short", "memory", "skills"] as const;
 
 /** The trim step that shortens the skills list rather than dropping a section (`TRIM_ORDER`). */
 export const SHORTEN_SKILLS = "skills:short";
