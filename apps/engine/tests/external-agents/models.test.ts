@@ -92,14 +92,21 @@ test("an external agent's row of /status carries its CLI's model: the pack's, an
     pipeline: anything,
     providers: anything,
     approvals: anything,
-    externalAgents: { row: (id: string) => ({ name: id === "codex" ? "Codex" : "Claude Code" }), models: { runsOn: (id: string) => (id === "nix" ? "Opus 5.5" : "gpt-6-luna") } },
+    externalAgents: {
+      row: (id: string) => ({ name: id === "codex" ? "Codex" : "Claude Code" }),
+      models: { runsOn: (id: string) => (id === "nix" ? "Opus 5.5" : "gpt-6-luna") },
+      // Nix's skills reach its CLI; Kuro's CLI reads its own from a HOME every agent shares.
+      skillsReach: (agent: { config: { id: string } }) => (agent.config.id === "nix" ? { reach: true } : { reach: false, account: true }),
+    },
   } as unknown as ControlDeps);
   const response = await app.request("/api/control/status", { headers: { "x-nouride-token": token } }, { clientAddress: "203.0.113.10" });
-  const body = (await response.json()) as { agents: { external: { name: string; model: string | null; cliDefault: string | null } }[] };
+  const body = (await response.json()) as { agents: { external: { name: string; model: string | null; cliDefault: string | null; skills: boolean; skillsWithAccount?: true } }[] };
   expect(body.agents.map(({ external }) => [external.name, external.model, external.cliDefault])).toEqual([
     ["Claude Code", null, "Opus 5.5"],
     ["Codex", "gpt-5.6-luna", "gpt-6-luna"],
   ]);
+  // Whether its skills reach its CLI, and where they do not for want of an account, that: its Skills tab says which.
+  expect(body.agents.map(({ external }) => [external.skills, external.skillsWithAccount])).toEqual([[true, undefined], [false, true]]);
 });
 
 describe("the lists after a CLI's new version passed its check", () => {

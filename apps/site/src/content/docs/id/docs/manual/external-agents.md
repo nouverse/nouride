@@ -399,13 +399,22 @@ tentang seseorang di fakta orang itu (mulai 0.8.10). Pesan pertama tiap giliran 
 menulis di tempat kata-katanya dikirim: di Telegram, tanpa tabel.
 
 Login dan pengaturan tiap akun adalah satu folder profil, `workspace/private/<id>/.cli/<cli>/<profile>`
-(`.cli/codex/default`), yang ditunjuk ke CLI lewat `CLAUDE_CONFIG_DIR` atau `CODEX_HOME`. Akun Claude Code yang
-login di halaman Models disimpan sebagai token di secret store.
+(`.cli/codex/default`), yang ditunjuk ke CLI lewat `CLAUDE_CONFIG_DIR`, `CODEX_HOME` atau `GROK_HOME`. Akun Claude
+Code yang login di halaman Models disimpan sebagai token di secret store. Antigravity gak punya folder seperti itu:
+dia menyimpan miliknya di bawah folder home-nya, `.gemini`.
 
-Skill-nya (yang menyala di tab Skills) disalin ke folder `skills` di profil itu, yang dibaca CLI di folder mana pun
-dia kerja, termasuk repo sebuah misi: saat sebuah skill dinyalakan atau dimatikan, dan sebelum tiap pesan. Skill yang
-kamu taruh sendiri di folder itu tetap utuh, dan skill yang butuh tool Nouride yang gak bisa dipanggil CLI-nya gak ikut
-disalin. CLI yang kamu tambahkan sendiri gak dapat skill; tab Skills-nya bilang begitu.
+Skill-nya (yang menyala di tab Skills) disalin ke tempat CLI membaca skill-nya sendiri, di folder mana pun dia kerja,
+termasuk repo sebuah misi: saat sebuah skill dinyalakan atau dimatikan, dan sebelum tiap pesan. Tempatnya folder
+`skills` di profil untuk Claude Code, Codex dan Grok Build, dan `.gemini/config/skills` di folder agent itu sendiri
+untuk Antigravity. Skill yang kamu taruh sendiri di folder itu tetap utuh, dan skill yang butuh tool Nouride yang gak
+bisa dipanggil CLI-nya gak ikut disalin.
+
+Antigravity membaca skill dari folder home-nya, jadi skill sampai ke dia kalau home itu folder agent-nya sendiri: di
+instalasi yang tiap agent-nya jalan sebagai user sendiri, dan di mana pun begitu Antigravity login sebagai akun di
+halaman Models. Kalau login dari tab agent-nya sendiri di instalasi yang agent-nya berbagi satu user (Docker, Mac),
+home-nya dipakai bersama semua agent, di Mac itu home kamu sendiri, dan Nouride gak menaruh skill agent mana pun di
+sana. CLI yang kamu tambahkan sendiri gak dapat skill. Kalau skill gak sampai ke sebuah agent, tab Skills-nya bilang
+begitu.
 
 CLI membaca daftar skill-nya saat sebuah percakapan dimulai dan memakai daftar itu terus, jadi perubahan baru berlaku di
 percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset`. Keduanya juga memulai ulang sisi CLI
@@ -553,6 +562,14 @@ grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket
 ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembuatnya: ketentuan mereka layak
 dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
+**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan sampai ia memintanya.** Di *Ask when risky* dan
+*Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan membatasi apa
+yang boleh ditulis sebuah perintah. Perintah yang butuh jaringan, misalnya helper sebuah skill yang membaca halaman atau
+sebuah instalasi, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu, pertanyaannya
+muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Nouride memberi tahu agent di
+Codex soal ini di awal percakapan: kalau dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada
+bertanya. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not
 permitted`), dan setiap perintah gagal sebelum Codex sempat bertanya: orchestrator di Codex yang disetel untuk bertanya
@@ -560,11 +577,26 @@ gak punya shell yang jalan di sana. Container bisa berperilaku sama. Claude Code
 bertanya, menjalankan perintahnya di Mac, tiap perintah ditanyakan dulu.
 
 Sandbox itu butuh user namespace yang dibuat user biasa, dan Ubuntu 24.04 menolaknya secara default
-(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride mencoba membuatnya waktu mencari coding CLI: kalau host
-menolak, kartu Codex di halaman **Models** dan `nouride doctor` bilang begitu, beserta setelan mana yang gagal. Setel
-agent-agent itu ke *Free in its folder*, yang menjalankan Codex tanpa sandbox-nya, atau minta yang mengelola server untuk
-mengizinkannya (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah
-`/etc/sysctl.d/` supaya tetap berlaku setelah restart).
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride mencoba membuatnya waktu mencari coding CLI, dan kalau
+host menolak, meminta Codex menjalankan satu perintah kosong di sandbox-nya. Kalau itu juga gagal, kartu Codex di halaman
+**Models** dan `nouride doctor` bilang begitu, beserta setelan mana yang gagal. Setel agent-agent itu ke *Free in its
+folder*, yang menjalankan Codex tanpa sandbox-nya, atau minta yang mengelola server untuk mengizinkannya
+(`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, dan baris yang sama di file di bawah `/etc/sysctl.d/`
+supaya tetap berlaku setelah restart).
+
+Cara yang lebih sempit: izinkan hanya `bwrap` bawaan Codex yang membuatnya, dan program lain tetap ditolak. Caranya
+profil AppArmor di `/etc/apparmor.d/codex-bwrap`, dimuat dengan `sudo apparmor_parser -r /etc/apparmor.d/codex-bwrap`.
+Sandbox Codex lalu bisa start, dan Nouride gak bilang apa-apa.
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile codex-bwrap /**/codex-resources/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/codex-bwrap>
+}
+```
 
 Antigravity juga punya sandbox terminal sendiri, tempat mode *auto*-nya, yang dipakai *Free in its folder*, menjalankan
 setiap perintah. Sandbox itu butuh user namespace apa saja. Kalau AppArmor di Ubuntu 24.04 membatasinya, Antigravity

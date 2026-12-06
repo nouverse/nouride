@@ -9,7 +9,7 @@ author: Nouride
 # Making a mockup
 
 A mockup is **written as HTML first, always**: one file per screen, drawn by a real browser at a desktop's width and
-at a phone's. Never a picture made any other way: not an image generator, not a drawing in SVG, not boxes in text.
+at a phone's. Not a drawing in SVG and not boxes in text in its place.
 HTML because you write it reliably, a browser lays it out exactly, one file is both the desktop and the phone, the
 person can open it and press things, and it is the start of the real page if they like it.
 
@@ -123,7 +123,8 @@ theirs go in `<work>/mockup/assets/`. Each rule here prevents a failure that has
   made up to fill a table is plainly a sample.
 - **The screen as it is most of the time.** An empty, a loading or a failed state is a file of its own, when they
   ask for it or when it is the point.
-- **Pictures: theirs first.** Otherwise a plain box that says what goes there ("product photo, 4:3"). Never a photo
+- **Pictures: theirs first.** Otherwise one made for it (a tool of your own that makes pictures, or the `api-calls`
+  skill), or a plain box that says what goes there ("product photo, 4:3"). Never a photo
   from the web you have no licence for; the `motion-graphics` skill's `references/assets.md` says where to find
   ones you may use. Icons are inline SVG or words: an icon font from a CDN is an empty square offline.
 - **Fonts**: the ones their brand names, loaded with a `<link>` or `@font-face`, with a fallback in the list.

@@ -20,7 +20,7 @@ import {
 } from "@nouride/shared";
 import { parseToml } from "@nouride/runtime";
 import { editPackFile, editSkillStates, type ConfigEdit } from "@/modules/config/config-file.ts";
-import { removeTomlKey, upsertTomlTable } from "@/modules/config/edit.ts";
+import { removeTomlKey, removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
 
 const log = createLogger("settings");
@@ -345,7 +345,12 @@ function withExecSecret(source: string, name: string): string {
 
 function withoutExecSecret(source: string, name: string): string {
   const named = parseToml<{ security?: { exec_secrets?: unknown } }>(source).security?.exec_secrets;
-  return named && typeof named === "object" && name in named ? removeTomlKey(source, "security.exec_secrets", name) : source;
+  if (!named || typeof named !== "object" || !(name in named)) return source;
+  const without = removeTomlKey(source, "security.exec_secrets", name);
+  // The table goes with its last name where its header is all that is left: a secret kept and deleted again left a
+  // header with nothing under it in a pack a person keeps in git. One with a comment under it is theirs, and stays.
+  if (Object.keys(named).length > 1 || !/(^|\n)\[security\.exec_secrets\]\n(\n|\[|$)/.test(without)) return without;
+  return removeTomlTable(without, "security.exec_secrets").replace(/\n+$/, "\n");
 }
 
 // ── An agent's built-in skills ─────────────────────────────────────────────

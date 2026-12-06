@@ -4,10 +4,17 @@
  * next prompt, read once the running one ended: hours later, in a mission whose one prompt ran 2h42m — while the person
  * had been told "I'll read that before my next step".
  *
- * Never on top of a command: Claude's adapter moves a foreground tool call to the background
- * when a steer lands on it, and a test run's result would then go unread. Held while a tool call is open,
- * `STEER_HOLD_MS` at most, then sent anyway. The CLI stops the generation it was in to read it — that is how its
- * steering works, and the prompt answers once it has answered the steer too.
+ * Not on top of a command that is about to end: Claude's adapter moves a foreground tool call to the background when a
+ * steer lands on it, and the CLI then has to go and read its result. Held while a tool call is open, `STEER_HOLD_MS` at
+ * most, then sent anyway: the command goes on in the background and the person's words are read. The CLI stops the
+ * generation it was in to read it — that is how its steering works, and the prompt answers once it has answered the
+ * steer too.
+ *
+ * The hold was five minutes at first. On the box, of 101 messages sent to a working agent in thirty days, 33 met
+ * an open command; 16 of those then waited half a minute or more, 13 a minute or more, and 4 the whole five minutes,
+ * nearly all behind a command whose one job was to wait (a release's run, a build, a poll). The last was "do not tag
+ * it yet" during a release, read five minutes later, after the release had gone out. Half a minute lets
+ * the 17 commands that ended inside it end by themselves, and no person's words wait longer behind one.
  *
  * Held, too, while the line in the agent's own words is written for them (`pipeline/steer-reply.ts`, no longer than
  * `steer_reply_timeout_ms`): taken at once, the CLI read them before that line existed, the line was dropped as late,
@@ -22,8 +29,8 @@
 import type { SteerOutcome } from "@nouride/acp";
 import type { ChatMessage, ContentPart } from "@nouride/shared";
 
-/** How long a message waits for an open tool call to end before it goes into the prompt anyway. */
-const STEER_HOLD_MS = 5 * 60_000;
+/** How long a message waits for an open tool call to end before it goes into the prompt anyway: a starting value, from the box's month above. */
+const STEER_HOLD_MS = 30_000;
 /** How often a held message looks again. */
 const HOLD_POLL_MS = 500;
 

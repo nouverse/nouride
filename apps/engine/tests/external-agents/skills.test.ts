@@ -8,9 +8,9 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { CliRow } from "@nouride/acp";
+import { BUILT_IN_CLIS, type CliRow } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
-import { runCommand } from "@nouride/runtime";
+import { runAgentCommandsThrough, runCommand } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { neverForCli, syncSkills, toolsOfCli } from "@/modules/external-agents/skills.ts";
@@ -18,6 +18,7 @@ import { eventually } from "../wait.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
+  runAgentCommandsThrough(null);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -213,5 +214,88 @@ describe("an external agent's skills when its pack reloads", () => {
     project = [];
     await service.syncSkills(agent, row);
     expect(existsSync(join(profile, "skills/repo-testing"))).toBe(false);
+  });
+});
+
+describe("each built-in coding CLI is given its agent's skills where it reads its own", () => {
+  // Grok Build and Antigravity each read user skills from a folder of their own, and their rows named none: an agent
+  // on either was offered every Nouride skill on its Skills tab and held none, so a link its fetch was refused went
+  // unread where the skill written for it would have read it.
+  function host() {
+    const { skill } = setup();
+    const dir = mkdtempSync(join(tmpdir(), "external-skills-rows-"));
+    dirs.push(dir);
+    const accounts = join(dir, "accounts");
+    const service = new ExternalAgents({ rows: () => [...BUILT_IN_CLIS], workspaceDir: () => dir, signInsDir: () => accounts, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
+    const folder = (id: string) => {
+      mkdirSync(privateWorkspace(dir, id), { recursive: true });
+      return privateWorkspace(dir, id);
+    };
+    const agent = (id: string, cli: string) => ({ config: { id, external: { cli }, tools: { enabled: [] } }, skills: [skill("deploy")] }) as unknown as LoadedAgent;
+    /** Antigravity signed in as an account on the Models page: what its sign-in wrote, in the account's own folder. */
+    const signedIn = () => {
+      const at = join(accounts, "antigravity", "default", ".gemini", "antigravity-cli");
+      mkdirSync(at, { recursive: true });
+      writeFileSync(join(at, "antigravity-oauth-token"), "a-sign-in");
+    };
+    return { service, folder, agent, signedIn, row: (id: string) => service.row(id)! };
+  }
+
+  test("every one of them names a folder", () => {
+    expect(BUILT_IN_CLIS.filter((row) => !row.skillsDir).map((row) => row.id)).toEqual([]);
+  });
+
+  test("Grok Build's in its profile folder, which it is pointed at wherever it works", async () => {
+    const { service, folder, agent, row } = host();
+    const nix = agent("nix", "grok");
+    // Its profile folder, which its first start makes.
+    const profile = join(folder("nix"), ".cli", "grok", "default");
+    mkdirSync(profile, { recursive: true });
+    expect(await service.syncSkills(nix, row("grok"))).toEqual([]);
+    expect(readFileSync(join(profile, "skills", "deploy", "SKILL.md"), "utf8")).toContain("Do deploy.");
+    expect(service.skillsReach(nix)).toEqual({ reach: true });
+  });
+
+  test("Antigravity's under its HOME, where that is the agent's own folder: agents with their own users, or an account's sign-in given to it", async () => {
+    const own = host();
+    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path] });
+    const nova = own.agent("nova", "antigravity");
+    const home = own.folder("nova");
+    expect(await own.service.syncSkills(nova, own.row("antigravity"))).toEqual([]);
+    expect(readFileSync(join(home, ".gemini", "config", "skills", "deploy", "SKILL.md"), "utf8")).toContain("Do deploy.");
+    expect(own.service.skillsReach(nova)).toEqual({ reach: true });
+    runAgentCommandsThrough(null);
+
+    const given = host();
+    given.signedIn();
+    const kuro = given.agent("kuro", "antigravity");
+    const folder = given.folder("kuro");
+    expect(await given.service.syncSkills(kuro, given.row("antigravity"))).toEqual([]);
+    expect(existsSync(join(folder, ".gemini", "config", "skills", "deploy", "SKILL.md"))).toBe(true);
+    expect(given.service.skillsReach(kuro)).toEqual({ reach: true });
+  });
+
+  test("and not where its HOME is the one every agent shares: nothing is written, and its Skills tab is told an account brings them", async () => {
+    // Agents that share the daemon's user share its HOME, and Antigravity signed in from the agent's own tab reads its
+    // skills there: on a Mac, the person's own folder of them. One agent's skills are not every agent's, nor the person's.
+    const { service, folder, agent, row } = host();
+    const nova = agent("nova", "antigravity");
+    const home = folder("nova");
+    expect(await service.syncSkills(nova, row("antigravity"))).toEqual([]);
+    expect(existsSync(join(home, ".gemini"))).toBe(false);
+    expect(service.skillsReach(nova)).toEqual({ reach: false, account: true });
+    // A pack reloaded copies in the background: the agent's copies run one after another, so the next one ending
+    // says that one, had it begun, has ended too.
+    service.reloaded(nova);
+    expect(await service.syncSkills(nova, row("antigravity"))).toEqual([]);
+    expect(existsSync(join(home, ".gemini"))).toBe(false);
+  });
+
+  test("a CLI of a person's own, whose row names no folder, is told nothing would bring them", () => {
+    const dir = mkdtempSync(join(tmpdir(), "external-skills-rows-"));
+    dirs.push(dir);
+    const mine = { id: "mine", name: "Mine", command: "mine", args: [], install: "x", versionArgs: ["--version"], instructionFile: "AGENTS.md" } as CliRow;
+    const service = new ExternalAgents({ rows: () => [mine], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
+    expect(service.skillsReach({ config: { id: "nox", external: { cli: "mine" } }, skills: [] } as unknown as LoadedAgent)).toEqual({ reach: false });
   });
 });

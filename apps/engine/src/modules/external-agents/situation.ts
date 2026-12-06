@@ -17,6 +17,10 @@
  * on Discord the id, not the name — so it handed work over through `ask_agent`, which nobody in the room saw, and it was
  * not told the hop limit.
  *
+ * And how its commands run, where its CLI runs them in a sandbox of its own on the agent's level (`sandboxSaid`): what
+ * the sandbox withholds and how one command is given it. A CLI knows its sandbox and not that asking is wanted of it:
+ * Codex read that a command had no network and said the link could not be read, without asking, more often than it asked.
+ *
  * And the front desk's lines, where the agent is the orchestrator: a room's untagged message is its, as it is a model
  * orchestrator's, in the same words. With one more for a coding CLI (`frontDeskOnCli`): left to itself it takes
  * every request as work for its own shell, and the room's front desk then sits in one long turn while the agent whose
@@ -38,6 +42,11 @@ export interface Situation {
   recall: string;
   writing: string;
   agents: string;
+  /**
+   * What its CLI's own sandbox withholds from a command on this level, and how one command is given it
+   * (`sandboxSaid`); empty where its commands run in none. Not in a session kept by a build before the line.
+   */
+  commands?: string;
 }
 
 /**
@@ -81,9 +90,10 @@ function agentsOf(req: TurnRequest): string {
  * session was told them. How to write does not — a scheduled job's words go to Telegram as a person's do, and a job's
  * session, which no person opened, was told nothing and wrote the tables the line is there to stop.
  */
-export function situationOf(req: TurnRequest, told?: Situation): Situation {
+export function situationOf(req: TurnRequest, told?: Situation, commands = ""): Situation {
   // Who else is here is the room's, not the speaker's: a job's turn is told it as a person's is, and keeps what was told.
-  if (req.systemEvent) return { who: told?.who ?? "", recall: told?.recall ?? "", writing: writingLine(req.formatting), agents: agentsOf(req) || (told?.agents ?? "") };
+  // How its commands run is the level's, whoever started the turn: a job's command meets the same sandbox.
+  if (req.systemEvent) return { who: told?.who ?? "", recall: told?.recall ?? "", writing: writingLine(req.formatting), agents: agentsOf(req) || (told?.agents ?? ""), commands };
   const [personRef, personRefPlatform] = req.gatewayId && req.senderId ? idFormsFor({ gatewayId: req.gatewayId, senderId: req.senderId }) : [];
   const who = renderDynamic({
     tools: req.toolset.definitions,
@@ -99,7 +109,7 @@ export function situationOf(req: TurnRequest, told?: Situation): Situation {
   // What the one speaking brings into a group (`Recall.own`) is not told to a CLI: its session keeps every prompt it
   // was given, so the next person's turn would hold what was only the last one's. `who` above is built without it.
   const recall = req.recall ? (renderRecall({ recall: { ...req.recall, recent: [], waiting: [] } }) ?? "") : "";
-  return { who, recall, writing: writingLine(req.formatting), agents: agentsOf(req) };
+  return { who, recall, writing: writingLine(req.formatting), agents: agentsOf(req), commands };
 }
 
 /**
@@ -108,5 +118,8 @@ export function situationOf(req: TurnRequest, told?: Situation): Situation {
  */
 export function untold(now: Situation, told: Situation | undefined): string {
   const parts = [now.who !== told?.who ? now.who : "", now.recall !== told?.recall ? now.recall : "", now.writing !== told?.writing ? now.writing : "", now.agents !== told?.agents ? now.agents : ""].filter(Boolean);
-  return parts.length ? `[Nouride: who is here, the other agents and how to write here, said again only when it changes]\n${parts.join("\n\n")}\n\n` : "";
+  const here = parts.length ? `[Nouride: who is here, the other agents and how to write here, said again only when it changes]\n${parts.join("\n\n")}\n\n` : "";
+  // A note of its own: it is the level's, changed on the agent's page, and not the room's.
+  const commands = now.commands && now.commands !== told?.commands ? `[Nouride: how your commands run on this level, said again only when it changes]\n${now.commands}\n\n` : "";
+  return here + commands;
 }

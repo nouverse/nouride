@@ -262,6 +262,23 @@ describe("an agent's commands", () => {
     expect(read("nouva")).toBe(`[security.exec_secrets]\ngithub_token = ["gh"]\n`);
   });
 
+  test("the last name deleted takes its table with it: a secret kept and deleted again leaves the pack as it was", async () => {
+    // Seen live: `/secret set` then a delete left `[security.exec_secrets]` with nothing under it in the agent's pack.
+    const { secrets } = await inventory();
+    const before = `[agent]\nname = "Nouva"\n\n[security]\nsecret_guard = false\n`;
+    const { deps, read, reloads } = packs({
+      nouva: `${before}\n[security.exec_secrets]\nstirling_api_key = ["*"]\n`,
+      nix: `[security.exec_secrets]\nstirling_api_key = ["*"]\n\n[skills]\nenabled = ["x"]\n`,
+      nero: `[security.exec_secrets]\n# what my commands are handed\nstirling_api_key = ["*"]\n`,
+    });
+    expect(await deleteSecret(deps(secrets), { name: "stirling_api_key" })).toBe(true);
+    expect(read("nouva")).toBe(before);
+    expect(read("nix")).toBe(`[skills]\nenabled = ["x"]\n`);
+    // A table the person wrote a comment under is theirs: it loses the name and stays.
+    expect(read("nero")).toBe(`[security.exec_secrets]\n# what my commands are handed\n`);
+    expect(reloads.sort()).toEqual(["nero", "nix", "nouva"]);
+  });
+
   test("keep it while the environment still sets it: only the stored copy goes", async () => {
     const { secrets } = await inventory({ STIRLING_API_KEY: "from-the-deployment" });
     await secrets.set("stirling_api_key", "stored-copy-1");

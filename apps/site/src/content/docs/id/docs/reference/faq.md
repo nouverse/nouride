@@ -145,6 +145,26 @@ Docker, yang berbasis Alpine, agent memasang Chromium dan Node milik sistem seba
 tidak bisa mendapatkan browser, ia mengatakannya lebih dulu, bukan menjawab dari hasil pencarian saja.
 [Skill bawaan →](/id/docs/manual/skills/#bawaan)
 
+**Bisa baca post di X, atau halaman yang butuh login?**
+Link ke sebuah post di X dibaca dari embed publik milik X sendiri: tanpa login, tanpa browser, dan
+jalan di board paling kecil. Yang didapat post itu, post yang dikutipnya dan gambarnya, bukan
+balasan di bawahnya. Halaman yang cuma butuh script-nya dijalankan dibuka di browser, tanpa login.
+Agent baru bertanya soal login setelah ia melihat sendiri halaman login: kamu kirim sendiri
+kata-katanya atau screenshot, atau ia login sebagai kamu. Ia bilang sekali apa risikonya: sebuah
+situs bisa membatasi akun yang dilihatnya dikendalikan program, jadi akun yang dibuat khusus untuk
+ini lebih aman daripada akun utamamu.
+
+Sebuah situs cukup di-login sekali. Yang disimpan agent adalah login yang diberikan situs itu ke
+browser-nya, dalam sebuah file di foldernya sendiri, dan setiap kunjungan berikutnya memuat file itu,
+bukan login ulang. Login pertama datang dari password-mu, atau, kalau situsnya meminta kode atau
+memeriksa perangkat baru, dari sesi yang sudah kamu punya: salin cookie sesi situs itu dari browser-mu
+sendiri dan simpan dengan `/secret set <nama> <nilai>` di chat, atau di halaman Secrets di dashboard.
+Password maupun cookie itu tidak pernah diketik ke dalam sebuah perintah. Password yang dikirim
+sebagai `password: …` diambil dari pesanmu sebelum agent membacanya; yang ditulis dalam kalimat biasa
+tidak, jadi agent memintamu mengirimnya lagi dengan `/secret set`. Setelah itu agent mencatat di
+memorinya sendiri bahwa ia memegang login untuk situs itu, sehingga percakapan baru tahu untuk
+memakainya.
+
 **Bisa agent memasang program?**
 Bisa, tanpa root, sebagai service atau di container. Instalasi global `npm`, `bun`, `pipx`, `uv`, `go`
 dan `cargo` mendarat di `.nouride/bin`, dan `pip install` masuk ke satu Python env yang dipakai

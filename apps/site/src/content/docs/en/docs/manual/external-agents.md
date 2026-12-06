@@ -380,13 +380,21 @@ and, once a conversation and again when it changes (a scheduled job's too), how 
 Telegram, no tables.
 
 Each account's sign-in and settings are a profile folder, `workspace/private/<id>/.cli/<cli>/<profile>`
-(`.cli/codex/default`), which the CLI is pointed at with `CLAUDE_CONFIG_DIR` or `CODEX_HOME`. A Claude Code account
-signed in on the Models page is a token in the secret store instead.
+(`.cli/codex/default`), which the CLI is pointed at with `CLAUDE_CONFIG_DIR`, `CODEX_HOME` or `GROK_HOME`. A Claude
+Code account signed in on the Models page is a token in the secret store instead. Antigravity has no such folder: it
+keeps its own under its home folder, `.gemini`.
 
-Its skills (the ones switched on on its Skills tab) are copied into the `skills` folder of that profile, which the
-CLI reads whatever folder it works in, a mission's repository too: when one is switched on or off, and before each
-message. A skill you put in that folder yourself stays, and one that needs a Nouride tool the CLI has no way to call is
-left out. A CLI you add gets none; its Skills tab says so.
+Its skills (the ones switched on on its Skills tab) are copied to where the CLI reads its own, whatever folder it
+works in, a mission's repository too: when one is switched on or off, and before each message. That is the `skills`
+folder of its profile for Claude Code, Codex and Grok Build, and `.gemini/config/skills` in the agent's own folder for
+Antigravity. A skill you put in that folder yourself stays, and one that needs a Nouride tool the CLI has no way to
+call is left out.
+
+Antigravity reads its skills from its home folder, so they reach it where that is the agent's own folder: on an
+install where each agent runs as its own user, and anywhere once Antigravity is signed in as an account on the Models
+page. Signed in from the agent's own tab where the agents share one user (Docker, a Mac), its home is one every agent
+shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets none. Where skills do not
+reach an agent, its Skills tab says so.
 
 The CLI lists its skills as a conversation starts and keeps that list, so a change reaches a conversation as it starts:
 in a chat already going, send `/new` or `/reset`. Either starts the CLI's side over too (a new session, with nothing of
@@ -527,17 +535,39 @@ room's among them, so whoever you let reach it is answered from the plan of the 
 and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
 reading before you pair a second person or add the bot to a group.
 
+**Codex, set to ask, gives a command no network until it asks for it.** On *Ask when risky* and *Ask for everything*
+Codex runs each command in its own sandbox, which has no network and limits what a command may write. A command that
+needs the network, a skill's helper that reads a page or an install, fails there the first time; Codex then asks for
+that one command, the question comes to the chat like any other, and the command runs on your yes. Nouride tells an
+agent on Codex this as a conversation starts: left to itself, Codex more often said the page could not be reached than
+asked. On *Free in its folder* there is no sandbox, and nothing is asked.
+
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command
 failed before Codex asked anything: an orchestrator on Codex set to ask had no working shell there. A container may
 behave the same. Claude Code as the orchestrator, set to ask, ran its commands on a Mac, each asked first.
 
 The sandbox needs a user namespace made by an ordinary user, and Ubuntu 24.04 refuses one by default
-(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride tries to make one when it looks for the coding CLIs: where
-the host refuses, Codex's card on the **Models** page and `nouride doctor` say so, and which settings it fails on. Set
-those agents to *Free in its folder*, which runs Codex without its sandbox, or have whoever runs the server allow it
+(`kernel.apparmor_restrict_unprivileged_userns = 1`). Nouride tries to make one when it looks for the coding CLIs, and
+where the host refuses, has Codex run a command that does nothing in its sandbox. Where that fails too, Codex's card on
+the **Models** page and `nouride doctor` say so, and which settings it fails on. Set those agents to *Free in its
+folder*, which runs Codex without its sandbox, or have whoever runs the server allow it
 (`sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0`, and the same line in a file under `/etc/sysctl.d/` to keep
 it after a restart).
+
+A narrower way lets only the `bwrap` Codex ships make one, and leaves every other program refused: an AppArmor profile
+in `/etc/apparmor.d/codex-bwrap`, loaded with `sudo apparmor_parser -r /etc/apparmor.d/codex-bwrap`. Codex's sandbox
+starts then, and Nouride says nothing.
+
+```
+abi <abi/4.0>,
+include <tunables/global>
+
+profile codex-bwrap /**/codex-resources/bwrap flags=(unconfined) {
+  userns,
+  include if exists <local/codex-bwrap>
+}
+```
 
 Antigravity has a terminal sandbox of its own too, which its *auto* mode, the one *Free in its folder* uses, runs every
 command in. It needs a user namespace of any kind. Where Ubuntu 24.04's AppArmor restricts them, Antigravity finds no

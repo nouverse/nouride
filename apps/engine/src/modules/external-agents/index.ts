@@ -30,7 +30,7 @@
 
 import { BUILT_IN_CLIS, helpersUpdate, type CliRow, type CliUse, type McpServer } from "@nouride/acp";
 import { contained, createLogger, NourideError, type ExternalPermissions, type LoadedAgent, type Skill } from "@nouride/shared";
-import { agentCommandsHaveOwnUsers, commandsRunningUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived, statFile } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, commandsRunningUnder, join, removePath, renamePath, runCommand, sha256Text, spawnInteractive, spawnLongLived } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
@@ -63,7 +63,7 @@ import type { Situation } from "./situation.ts";
 import { OwnWords, ownKey, type OwnChat } from "./own-words.ts";
 import { LeftRunning, type LeftRunningFile } from "./left-running.ts";
 import { MACHINE_GROUPS, ownChildren, SessionGroups, type GroupOs, type SessionLeft } from "./session-groups.ts";
-import { SkillCopies, syncSkills } from "./skills.ts";
+import { CliSkills } from "./skills.ts";
 import { answeringOf, CliContexts, CliSpending } from "./usage.ts";
 import type { CliAnswering } from "@/modules/pipeline/brain.ts";
 
@@ -197,7 +197,7 @@ export class ExternalAgents implements RunnerHost {
   private readonly logins = new Map<string, { login: SignIn; profile: string }>();
   /** What each profile's sign-in check last found, and the asking (`sign-in-checks.ts`). */
   private readonly checks: SignInChecks;
-  private readonly skillCopies = new SkillCopies();
+  private readonly skills: CliSkills;
   /** The models each agent's CLI offered when its last session opened, and the one it opened on. */
   readonly models: OfferedModels;
   /** The efforts each agent's CLI offered for the model its last session was on, the one it is set to marked. */
@@ -264,6 +264,7 @@ export class ExternalAgents implements RunnerHost {
     this.signIns = new AccountSignIns({ dir: deps.signInsDir ?? (() => join(deps.workspaceDir(), ".cli-accounts")), ...(deps.run ? { run: deps.run } : {}) });
     this.accounts = new CliAccounts({ ...(deps.accounts ?? {}), signedIn: (row, account) => this.signIns.signedIn(row, account), forget: (cli, account) => this.signIns.forget(cli, account) });
     this.rotation = new AccountRotation({ usable: (row, account) => this.accounts.token(row, account) !== undefined || (!row.sharedLogin && this.signIns.signedIn(row, account)), record: (action, details) => deps.audit?.record({ action, actor: "nouride:system", details }), ...(deps.limits ? { file: deps.limits } : {}), ...(deps.now ? { now: deps.now } : {}) });
+    this.skills = new CliSkills({ privateDir: (agentId) => this.privateDir(agentId), given: (agent, row) => this.signInGiven(agent, row), projectSkills: deps.projectSkills });
     this.uses = new AccountUses({
       sharedToken: (row, account) => this.accounts.token(row, account),
       folderOf: (row, agentId, account) => (row.profileEnv ? profileDirOf(this.privateDir(agentId), row.id, account) : this.privateDir(agentId)),
@@ -569,24 +570,17 @@ export class ExternalAgents implements RunnerHost {
 
   /** The agent's skills copied where its CLI reads them (`skills.ts`), one copy at a time per agent. */
   syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]> {
-    return this.skillCopies.run(agent.config.id, async () => {
-      // Read at each copy, as the prompt reads them at each turn: a SKILL.md added to the repository reaches the next one.
-      const project = await (this.deps.projectSkills?.(agent) ?? Promise.resolve([])).catch(() => [] as Skill[]);
-      return syncSkills(agent, row, this.skillsHome(agent, row), undefined, project);
-    });
+    return this.skills.sync(agent, row);
   }
 
-  /**
-   * A pack reloaded — a skill switched on or off on the Skills tab is one — and its skills copied now, so a CLI that
-   * watches its skills folder (Claude Code does) has them before the next message rather than as it arrives.
-   */
+  /** Whether the agent's Nouride skills reach its CLI, and whether an account would bring them where they do not. */
+  skillsReach(agent: LoadedAgent): { reach: boolean; account?: true } {
+    return this.skills.reach(agent, agent.config.external ? this.row(agent.config.external.cli) : undefined);
+  }
+
+  /** A pack reloaded, a skill switched on or off on the Skills tab too: its skills copied now, where its CLI is there. */
   reloaded(agent: LoadedAgent): void {
-    const row = agent.config.external && this.row(agent.config.external.cli);
-    // A profile not made yet — an agent that has not answered — gets its skills at its first message.
-    if (!row?.skillsDir || statFile(this.skillsHome(agent, row))?.isDirectory !== true) return;
-    void this.syncSkills(agent, row)
-      .then((skipped) => skipped.length > 0 && log.warn("could not read some skills to give an external agent's CLI", { agent_id: agent.config.id, skills: skipped }))
-      .catch((err: unknown) => log.warn("could not copy an external agent's skills to its CLI", { agent_id: agent.config.id, error: String(err) }));
+    this.skills.reloaded(agent, agent.config.external ? this.row(agent.config.external.cli) : undefined);
   }
 
   /**
@@ -1069,10 +1063,14 @@ export class ExternalAgents implements RunnerHost {
     return privateWorkspace(this.deps.workspaceDir(), agentId);
   }
 
-  /** Where the agent's CLI keeps its own skills: under its profile folder, or its HOME — the agent's folder — where it has none. */
-  private skillsHome(agent: LoadedAgent, row: CliRow): string {
-    const privateDir = this.privateDir(agent.config.id);
-    return row.profileEnv ? profileDirOf(privateDir, row.id, agent.config.external?.profile ?? "default") : privateDir;
+  /**
+   * The agent's CLI starts with the agent's folder as its HOME because its account's sign-in is given to it: the
+   * account it is on, or will start on, was signed in on the Models page (`connection`, `launchFor`).
+   */
+  private signInGiven(agent: LoadedAgent, row: CliRow): boolean {
+    const external = agent.config.external;
+    const account = this.rotation.accountOf(agent.config.id) ?? (external ? accountsOf(external)[0] : undefined);
+    return account !== undefined && !row.sharedLogin && this.signIns.signedIn(row, account);
   }
 }
 

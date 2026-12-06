@@ -28,6 +28,8 @@ through Nouride's own gate. Nothing that drives a CLI names one. Everything a CL
    - `steering` or `steerByPrompt`: how it takes a message mid-prompt, by `_session/steering` (its handshake says so)
      or as a second prompt into the running one, from a version on. Neither: the message is its next prompt.
    - `instructionFile` and `skillsDir`: where Nouride writes the agent's instructions and copies its skills.
+     `skillsDir` is where the CLI reads its user skills in any folder, under its profile folder or, where it has none,
+     under its HOME. Prove it on a real install: put a skill there and have the CLI list it.
    - `login`, `status`, `signedOut`: how a person signs it in from the dashboard's terminal, and how Nouride tells it is
      signed in. A `status` command that exits 0 whether or not it is signed in is no status: leave it out.
    - `authenticate`: the sign-in methods to name when it refuses a session as signed out.

@@ -9,7 +9,7 @@
  * a model. `/stop` and a shutdown are a `session/cancel`.
  */
 
-import { modesOf, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
+import { modesOf, sandboxSaid, type CliRow, type CliUse, type McpServer, type PlanEntry, type PromptAnswer, type RequestPermissionParams, type StopReason as AcpStopReason } from "@nouride/acp";
 import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, type ExternalPermissions, type LoadedAgent, type StopReason } from "@nouride/shared";
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
@@ -105,6 +105,8 @@ export interface RunnerHost {
   ownSandboxRefused?(row: CliRow): Promise<boolean>;
   /** The agent's skills copied where its CLI reads them; returns those it could not read. */
   syncSkills(agent: LoadedAgent, row: CliRow): Promise<string[]>;
+  /** Whether those skills reach its CLI at all (`CliSkills.reach`): it is told what they are for where they do. */
+  skillsReach?(agent: LoadedAgent): { reach: boolean };
   /**
    * The preset the CLI runs in: the pack's, or `folder` where it says none — and never `folder` where agents are not
    * their own users. The orchestrator's too; what its CLI does ask is an admin's to answer (`asksAdmin`).
@@ -439,7 +441,7 @@ export class ExternalTurnRunner {
       let message: ChatMessage | null = req.signal?.aborted || !sessionId ? null : req.userMessage;
       /** What the CLI did not take mid-prompt (`steering.ts`): the next prompt's, in front of what waits. */
       let left: ChatMessage | null = null;
-      const situation = situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined);
+      const situation = await this.situation(cli, req, sessionId);
       while (message && sessionId) {
         /** This prompt's held messages (`steering.ts`), told the moment its last tool call ends. */
         let held: MidPrompt | null = null;
@@ -581,6 +583,12 @@ export class ExternalTurnRunner {
     };
   }
 
+  /** This turn's situation beside what its session was told: who is here, and how its CLI's commands run on the agent's level. */
+  private async situation(cli: CliConnection, req: TurnRequest, sessionId: string | undefined): Promise<Situation> {
+    const sandboxed = sandboxSaid(cli.row, this.host.preset(this.agent.config.external!.permissions), (await this.host.ownSandboxRefused?.(cli.row)) === true);
+    return situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined, sandboxed);
+  }
+
   /**
    * The conversation's session, ready for a prompt: its instruction file and skills where the CLI reads them, opened or
    * reopened, and set to the preset, model and effort the pack names now.
@@ -596,7 +604,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });

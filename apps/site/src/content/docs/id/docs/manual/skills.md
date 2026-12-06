@@ -116,8 +116,25 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   adegan, kata-katanya di layar cukup lama untuk dibaca, dan kartu penutup. Tiap putaran diukur selain
   dilihat: teks kekecilan, teks di tempat aplikasi HP menimpa video vertikal, dan teks yang terlalu pucat.
 - **browser-automation**: browser sungguhan yang dikendalikan dengan Playwright untuk login, menelusuri
-  dan mengisi situs. Ia bertanya dulu sebelum apa pun yang gak bisa dibatalkan, dan mengubah alur yang
-  berhasil jadi script yang bisa jalan lagi sendiri.
+  dan mengisi situs. Link yang gak mau terbuka, misalnya sebuah post di X, dibaca dulu dari pembaca
+  publik milik situs itu atau di browser tanpa login, sebelum siapa pun diminta login. Kalau memang
+  ada halaman login yang menghalangi, ia bertanya dulu, login sekali saja (dengan password-mu, atau
+  dengan sesi dari browser tempat kamu sudah login, disimpan sebagai secret) dan menyimpan login itu
+  untuk kunjungan berikutnya, dengan satu skill khusus untuk situs itu supaya tiap percakapan berikutnya
+  tahu ia sudah login di sana (satu baris di memory-nya sendiri, kalau agent itu gak punya tool untuk
+  menulis skill). Ia mengunggah file kalau sebuah form memintanya. Ia bertanya dulu sebelum
+  apa pun yang gak bisa dibatalkan, dan yang bakal dikerjakan lagi dijadikan script yang jalan sendiri,
+  lalu skill tersendiri. Kalau sebuah situs menolak browser tanpa jendela (X begitu), ia menawarkan
+  browser berjendela di mesin itu, di layar virtual kalau mesinnya gak punya layar, atau remote browser:
+  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker.
+- **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
+  milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
+  dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat
+  API seperti remote browser. Agent lebih dulu membaca dokumentasi dan spec resmi layanan itu, lalu
+  memintamu menyimpan key-nya sebagai secret, menyebut sekali berapa biaya satu panggilan, menulis
+  panggilannya sebagai script, dan menjadikannya skill tersendiri yang mencatat di mana dokumentasinya,
+  alamat yang dipanggil dan bentuk jawabannya, sehingga permintaan berikutnya cukup satu perintah. Agent yang tool-nya sendiri
+  sudah bisa membuat gambar (beberapa coding CLI bisa) memakai itu dan melewati skill ini.
 - **nouclip**: ringkasan sebuah video atau link YouTube dari transkrip bertimestamp, dan klip vertikal
   pendek dengan subtitle per kata, yang memakai caption video itu sendiri sebelum mentranskrip apa pun.
 - **coding-agents**: pekerjaan coding yang diserahkan ke coding agent CLI seperti OpenCode, Claude Code,
@@ -130,10 +147,13 @@ kemudian menang. Menyunting file bawaannya cuma buang tenaga: upgrade berikutnya
 agent yang mencobanya ditolak.
 
 Skill milik [agent eksternal](/id/docs/manual/external-agents/), yang dinyalakan untuknya, disalin ke folder skill
-milik CLI-nya, untuk Claude Code dan Codex; skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut
-disalin. CLI yang kamu tambahkan sendiri gak dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
+milik CLI-nya, untuk Claude Code, Codex, Grok Build dan Antigravity (untuk Antigravity, kalau folder home-nya memang
+milik agent itu sendiri: [persona, login, dan skill-nya](/id/docs/manual/external-agents/#persona-login-dan-skill-nya));
+skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri gak
+dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
 disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository sampai ke CLI di pesan berikutnya, di
-folder mana pun ia bekerja.
+folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang sesuatu gak bisa dibuka, dijangkau atau
+dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
 
 ## Dari mana skill datang
 

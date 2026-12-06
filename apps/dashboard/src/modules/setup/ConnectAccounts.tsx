@@ -85,7 +85,19 @@ function ProviderRow(props: {
           {props.open ? "Cancel" : connected ? "Add another" : (<><LogIn size={12} /> Sign in</>)}
         </button>
       </div>
+      {props.open && <Caution text={provider.accountCopy?.caution} />}
       {props.open && <SignIn mount={props.mount} provider={provider} onDone={props.onDone} />}
+    </div>
+  );
+}
+
+/** The provider's own words on signing its account in here, above the sign-in. Nothing where it gave none. */
+function Caution({ text }: { text: string | undefined }) {
+  if (!text?.trim()) return null;
+  return (
+    <div role="note" className="border-t border-base-content/10 px-4 py-3 flex items-start gap-2 text-xs text-warning" data-account-caution>
+      <AlertTriangle size={14} className="shrink-0 mt-0.5" aria-hidden="true" />
+      <span>{text}</span>
     </div>
   );
 }

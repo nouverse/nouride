@@ -13,6 +13,8 @@ export interface AgentExternal {
   name?: string;
   /** Whether its Nouride skills reach the CLI. */
   skills?: boolean;
+  /** They do not, and would with the CLI signed in as an account on the Models page: its HOME is every agent's. */
+  skillsWithAccount?: true;
   /** The model its pack sets the CLI to; null for the CLI's own default. */
   model?: string | null;
   /** The CLI's own default, as its last session named it; null before its first. */

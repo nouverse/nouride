@@ -14,7 +14,7 @@
  */
 
 import { useCliAccounts } from "@/commons/hooks/use-cli-accounts";
-import { ArrowLeft, ArrowRight, Sparkles, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, Sparkles, Terminal, TriangleAlert } from "lucide-react";
 import type { CliAccountsView, SetupState } from "@nouride/wire";
 import { NougateMark } from "@/commons/components/brand/logos";
 import { gatewayOffer } from "@/commons/lib/bundled-gateway";
@@ -120,6 +120,18 @@ export function SubscriptionStep({
               <span className="mt-1 block pl-7 text-xs text-base-content/65">{rows[one].lines}</span>
             </label>
           ))}
+        </div>
+      ) : null}
+
+      {way === "gateway" ? (
+        <div role="note" className="rounded-xl border border-warning/40 bg-warning/10 p-3 flex items-start gap-2 text-xs text-base-content" data-gateway-caution>
+          <TriangleAlert size={15} className="text-warning shrink-0 mt-0.5" aria-hidden="true" />
+          <span>
+            Some providers (Antigravity, Claude Code and Codex) do not allow their subscription in third-party apps, and an account used through Nougate may be limited or closed.{" "}
+            {ways.includes("cli")
+              ? "Where this server has the memory for it, a coding app is the proper way to use them. Or go on with Nougate and accept that risk."
+              : "Going on with Nougate means accepting that risk."}
+          </span>
         </div>
       ) : null}
 

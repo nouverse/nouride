@@ -94,6 +94,13 @@ models those accounts can serve. Claude, ChatGPT and Gemini sign in by OAuth: th
 ends on a `localhost` page that does not load, and you paste its address back. Copilot and Kiro give
 you a short code to enter on their site, and the wizard finishes by itself.
 
+**Three providers keep their subscription for their own apps** (0.8.60). Anthropic (Claude), OpenAI (ChatGPT) and
+Google (Antigravity) do not allow the subscription in third-party apps, and an account used through Nougate may be
+limited or closed. The setup says so when you pick **Through Nougate** and again on each of those three as you
+sign in, and Nougate's own page says it on their **Accounts** tab and in the sign-in dialog. Their own coding
+apps (Claude Code, Codex, Antigravity) are the proper way to use them: **Through a coding app** in setup. No other
+provider carries the caution. Signing in anyway is your choice, and your account's risk.
+
 **Models come from the accounts.** Nougate asks each provider which models it serves: when it starts, when an
 account is added, and every six hours. A model the provider releases shows up in the agent's model list without an
 update of Nouride, and one it retires leaves. The last list is kept on disk, so a restart or an outage of the

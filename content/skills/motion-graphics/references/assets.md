@@ -9,7 +9,8 @@ Before you look for anything, ask, in one message beside the storyboard:
 
 - **Their own assets.** A logo (SVG or a large PNG), product screenshots, photos, footage, a brand font and colours.
   Theirs always beat anything found: ask where they are, or ask them to send them.
-- **Music.** None, theirs, or one you find. Say that found music needs a licence that allows it, and usually a credit.
+- **Music.** None, theirs, one you find, or one made for it (§2's last row). Say that found music needs a licence
+  that allows it, and usually a credit.
 - **What not to use.** A competitor's logo, a face, a page they do not want shown.
 
 Only when they say "find it yourself", or have nothing, go to §2. Write each asset in the storyboard with where it
@@ -25,6 +26,7 @@ comes from: `logo: theirs, /path/logo.svg`, `music: "Chill Wave", Kevin MacLeod,
 | Brand logos | The brand's own press kit or site, never redrawn or recoloured | The brand's usage rules |
 | Fonts | Google Fonts, through `@remotion/google-fonts` | OFL or Apache, on the font's page |
 | Music | incompetech (Kevin MacLeod, CC BY 4.0), Pixabay Music, Free Music Archive per track | The track's own page; CC BY needs a credit on screen |
+| A picture, a voice-over or music made for this | A tool of your own that makes one, or the `api-calls` skill with a generator the person has a key for | The service's terms for what it makes |
 
 A file whose licence you cannot find is not used. Download the file itself, not the page, and check you got it:
 

@@ -49,11 +49,16 @@ import { pipelineBench } from "../pipeline-bench.ts";
  */
 const HARNESS = 36_330;
 /**
- * The eighteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
+ * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
- * every request of every agent.
+ * every request of every agent. 8,066 with 70 more in `browser-automation`'s: read before an agent says a link
+ * cannot be opened or needs a login, or answers about signing in. An agent sent such a link never opened the skill
+ * and reported a fetch a site had refused as a login; another, asked to sign in, answered from its own head. 8,559
+ * with `api-calls`, 493 of its own: what brings an agent to it before its first call to a service (one handed a
+ * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
+ * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
  */
-const SKILL_DESCRIPTIONS = 8_000;
+const SKILL_DESCRIPTIONS = 8_570;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });

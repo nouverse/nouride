@@ -583,6 +583,46 @@ describe("a reply in the agent's own words, in place of 'Got it'", () => {
     expect(b.replyRequests[0]!.asked).toMatch(/Latest steps:\n- slow/);
   });
 
+  test("is told the step still running and for how long: the message waits behind it", async () => {
+    const b = await bench([{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "done" }]);
+    b.say("m1", "release it");
+    await b.stepStarted();
+    b.say("m2", "do not tag it yet");
+    await b.pipeline.idle();
+    expect(b.replyRequests).toHaveLength(1);
+    expect(b.replyRequests[0]!.asked).toMatch(/\n\nStill running as their message came, begun 0s ago: slow[^\n]*\nTheir message waits behind it\.\n\nTheir message: do not tag it yet$/);
+  });
+
+  test("a step that has ended is not one still running: after it, the line is told of none", async () => {
+    const b = await bench([{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "done" }], { providerDelayMs: 200 });
+    b.say("m1", "release it");
+    // The step has ended and the model is being asked what is next.
+    await eventually(() => b.steps().some((text) => text.startsWith("slow ok")), 4_000, "the step's end");
+    b.say("m2", "do not tag it yet");
+    await b.pipeline.idle();
+    expect(b.replyRequests).toHaveLength(1);
+    expect(b.replyRequests[0]!.asked).toMatch(/Latest steps:\n- slow/);
+    expect(b.replyRequests[0]!.asked).not.toContain("Still running");
+  });
+
+  test("promises no outcome and no 'now': it speaks for a turn that has not read the message", async () => {
+    // Asked not to tag a release yet, a line said "I am holding it now, so it stops with no tag": the tag had gone out
+    // 44 seconds before, and the turn read the message five minutes later, from inside a wait (seen live).
+    const b = await bench([{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "done" }]);
+    b.say("m1", "release it");
+    await b.stepStarted();
+    b.say("m2", "do not tag it yet");
+    await b.pipeline.idle();
+    const { system } = b.replyRequests[0]!;
+    expect(system).toContain("You have looked at nothing since their message came, and you do nothing about it before your next step.");
+    expect(system).toContain("So never say you are doing it now, and never say that something is stopped, held back, cancelled or has not happened: you do not know that yet.");
+    expect(system).toContain("Where a step is still running, say it is after that step.");
+    expect(system).toContain("If they ask you to stop, say you will stop after the current step.");
+    expect(system).toContain(
+      "If what they want stopped, held back or undone is already under way (a command, a deploy, a release), say you will check how far it has got and stop what can still be stopped: part of it may have happened already.",
+    );
+  });
+
   test("one at a time: messages while it is being written get 'Got it' alone", async () => {
     const b = await bench([{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "done" }], { steerReplyMs: 100 });
     b.say("m1", "migrate the database");

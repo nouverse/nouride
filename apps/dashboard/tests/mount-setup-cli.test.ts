@@ -401,6 +401,67 @@ describe("the two ways a subscription is used, on a build that carries Nougate",
     }
   });
 
+  test("picking Nougate says which providers keep their subscription for their own apps, a coding app as the proper way, and the risk; picking the coding app takes it away", async () => {
+    answer({ "/setup/state": state(OFF), "/cli-accounts": ok({ clis: [CLAUDE] }), ...jobs });
+    await renderPage("/setup", async (host) => {
+      await open(host);
+      await eventually(() => host.querySelector("[data-cli-step]") !== null, 3_000, "the coding app's steps");
+      expect(host.querySelector("[data-gateway-caution]") === null).toBe(true);
+      host.querySelector<HTMLInputElement>('[data-subscription-way="gateway"] input')!.click();
+      await eventually(() => host.querySelector("[data-gateway-caution]") !== null, 3_000, "the caution");
+      expect(text(host.querySelector<HTMLElement>("[data-gateway-caution]")!).trim()).toBe(
+        "Some providers (Antigravity, Claude Code and Codex) do not allow their subscription in third-party apps, and an account used through Nougate may be limited or closed. Where this server has the memory for it, a coding app is the proper way to use them. Or go on with Nougate and accept that risk.",
+      );
+      // Above Nougate's own part, so it is read before anything is turned on or signed in.
+      const caution = host.querySelector("[data-gateway-caution]")!;
+      expect(Boolean(caution.compareDocumentPosition(host.querySelector("[data-gateway-off]")!) & 4)).toBe(true);
+      host.querySelector<HTMLInputElement>('[data-subscription-way="cli"] input')!.click();
+      await eventually(() => host.querySelector("[data-cli-step]") !== null, 3_000, "the coding app's steps again");
+      expect(host.querySelector("[data-gateway-caution]") === null).toBe(true);
+    });
+  });
+
+  test("where the server offers no coding app, the caution names the risk and suggests no app that is not there", async () => {
+    answer({ "/setup/state": state(OFF), "/cli-accounts": ok({ clis: [GROK] }), ...jobs });
+    await renderPage("/setup", async (host) => {
+      await open(host);
+      await eventually(() => host.querySelector("[data-gateway-caution]") !== null, 3_000, "the caution");
+      expect(text(host.querySelector<HTMLElement>("[data-gateway-caution]")!).trim()).toBe(
+        "Some providers (Antigravity, Claude Code and Codex) do not allow their subscription in third-party apps, and an account used through Nougate may be limited or closed. Going on with Nougate means accepting that risk.",
+      );
+    });
+  });
+
+  test("a provider's row says the provider's own caution once it is opened to sign in, and a provider that gave none says nothing", async () => {
+    const provider = (id: string, order: number, caution?: string) => ({ id, displayName: id, accountCount: 0, accountLimit: null, isCustom: false, accountFlow: "oauth-token", accountCopy: { label: id, hint: "Sign in", order, ...(caution ? { caution } : {}) } });
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      const url = String(typeof input === "string" ? input : (input as Request).url);
+      if (new URL(url, "http://localhost").pathname === "/llm-gateway/api/providers") {
+        return Promise.resolve(new Response(JSON.stringify([provider("kept", 1, "Kept does not allow its subscription in third-party apps."), provider("free", 2)]), { status: 200, headers: { "content-type": "application/json" } }));
+      }
+      return (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    try {
+      answer({ "/setup/state": state(ON), "/cli-accounts": ok({ clis: [CLAUDE] }), ...jobs });
+      await renderPage("/setup?via=subscription&way=gateway", async (host) => {
+        await eventually(() => host.querySelectorAll("[data-gateway-sign-in] button").length >= 2, 3_000, "the two rows");
+        const signIn = () => [...host.querySelectorAll<HTMLButtonElement>("[data-gateway-sign-in] button")].filter((button) => (button.textContent ?? "").includes("Sign in"));
+        // Closed rows say nothing: the caution is for the one being signed in.
+        expect(host.querySelector("[data-account-caution]") === null).toBe(true);
+        signIn()[0]!.click();
+        await eventually(() => host.querySelector("[data-account-caution]") !== null, 3_000, "the first row's caution");
+        expect(text(host.querySelector<HTMLElement>("[data-account-caution]")!).trim()).toBe("Kept does not allow its subscription in third-party apps.");
+        // The other row, opened in its place: no caution of its own, and not the first one's.
+        signIn()[0]!.click();
+        await eventually(() => host.querySelector("[data-account-caution]") === null, 3_000, "no caution on the second row");
+        expect([...host.querySelectorAll<HTMLButtonElement>("[data-gateway-sign-in] button")].some((button) => button.textContent === "Cancel")).toBe(true);
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+  });
+
   test("a gateway already running goes straight to its sign-in when picked", async () => {
     answer({ "/setup/state": state(ON), "/cli-accounts": ok({ clis: [CLAUDE] }), ...jobs });
     await renderPage("/setup", async (host) => {

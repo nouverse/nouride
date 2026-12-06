@@ -4,12 +4,12 @@
  */
 
 import { identityLine } from "@/modules/router/agent-mentions.ts";
-import { tierModel } from "@nouride/shared";
+import { tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { statFile } from "@nouride/runtime";
 import { groupAdvisories, readAdvisories } from "@/boot/advisories.ts";
-import type { AdvisoryLine, AgentSummary, RetentionScope, StatusPayload } from "@nouride/wire";
+import type { AdvisoryLine, AgentExternal, AgentSummary, RetentionScope, StatusPayload } from "@nouride/wire";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { openOf } from "../agent-open.ts";
@@ -22,6 +22,27 @@ import { inForceFor } from "@/modules/missions/slots.ts";
 
 /** Days a route's cache is judged over, at least — a starting value. */
 const ROUTE_DAYS = 7;
+
+/**
+ * An external agent (0.8.1): the coding CLI that answers it, by id and as it is called, the profile it is signed in
+ * on, and whether its Nouride skills reach the CLI (`skillsReach`) — its Skills tab says so where they do not, and that
+ * an account would bring them where that is why. Its model is the pack's `[external] model`, else the CLI's own default
+ * as its last session named it: the row's `model` is its `[llm]`, which answers none of its turns, and the agent
+ * picker showed it as the agent's.
+ */
+function externalOf(deps: ControlDeps, agent: LoadedAgent, external: ExternalAgentConfig): AgentExternal {
+  const row = deps.externalAgents?.row(external.cli);
+  const skills = deps.externalAgents?.skillsReach(agent) ?? { reach: false };
+  return {
+    cli: external.cli,
+    name: row?.name ?? external.cli,
+    profile: external.profile ?? "default",
+    skills: skills.reach,
+    ...(skills.account ? { skillsWithAccount: true as const } : {}),
+    model: external.model ?? null,
+    cliDefault: deps.externalAgents?.models.runsOn(agent.config.id) ?? null,
+  };
+}
 
 /** Both limits as they hold now for the whole daemon, read as the dispatcher and a turn read them. */
 function atOnceNow(deps: ControlDeps): AtOnce {
@@ -205,26 +226,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         // The second look (0.8.0): this pack's own `model_guard`, null when it follows the daemon's — and the daemon's.
         secondLook: { own: agent.config.modelGuard ?? null, install: deps.ctx.config.security.modelGuard },
         skills: agent.skills.map((s) => s.name),
-        // An external agent (0.8.1): the coding CLI that answers it, by id and as it is called, the profile it is signed in
-        // on, and whether its Nouride skills reach the CLI (`skillsDir`) — its Skills tab says so where they do not. Its
-        // model is the pack's `[external] model`, else the CLI's own default as its last session named it: `model` above
-        // is its `[llm]`, which answers none of its turns, and the agent picker showed it as the agent's.
-        ...(agent.config.external
-          ? (() => {
-              const external = agent.config.external;
-              const row = deps.externalAgents?.row(external.cli);
-              return {
-                external: {
-                  cli: external.cli,
-                  name: row?.name ?? external.cli,
-                  profile: external.profile ?? "default",
-                  skills: Boolean(row?.skillsDir),
-                  model: external.model ?? null,
-                  cliDefault: deps.externalAgents?.models.runsOn(agent.config.id) ?? null,
-                },
-              };
-            })()
-          : {}),
+        ...(agent.config.external ? { external: externalOf(deps, agent, agent.config.external) } : {}),
         // Its cat in Nouride Office (0.8.1): the parts its pack picks; the page fills the rest from its id.
         ...(agent.config.look ? { look: agent.config.look } : {}),
         // Resolved and checked, so `doctor` can report a root that does not exist. A missing root is

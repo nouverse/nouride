@@ -73,7 +73,7 @@ describe("an external agent's tabs", () => {
   test("the Skills and Settings tabs of an external agent say what reaches its CLI and what does not, and no other agent's do", async () => {
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input), "http://localhost").pathname;
-      if (path === "/api/control/status") return json({ gateways: [], agents: [{ id: "coder", displayName: "Coder", external: { cli: "codex", name: "codex", profile: "default", skills: true } }, { id: "nouva", displayName: "Nouva" }] });
+      if (path === "/api/control/status") return json({ gateways: [], agents: [{ id: "coder", displayName: "Coder", external: { cli: "codex", name: "codex", profile: "default", skills: true } }, { id: "gem", displayName: "Gem", external: { cli: "antigravity", name: "Antigravity", profile: "default", skills: false, skillsWithAccount: true } }, { id: "nouva", displayName: "Nouva" }] });
       return json({});
     }) as typeof fetch;
     const React = await import("react");
@@ -86,13 +86,15 @@ describe("an external agent's tabs", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const note = (agentId: string) => React.createElement(ExternalNote, { agentId, says: ({ name, cli }) => `${cli} answers ${name}` });
     // A note says what holds for this CLI: Claude Code reads the agent's skills.
-    const skillsNote = React.createElement(ExternalNote, { agentId: "coder", says: ({ skills }) => (skills ? "skills reach it" : "skills do not reach it") });
-    root.render(React.createElement(QueryClientProvider, { client }, note("coder"), note("nouva"), skillsNote));
+    const skillsNote = (agentId: string) => React.createElement(ExternalNote, { agentId, says: ({ name, skills, account }) => (skills ? `skills reach ${name}` : account ? `an account brings ${name} its skills` : `skills do not reach ${name}`) });
+    root.render(React.createElement(QueryClientProvider, { client }, note("coder"), note("nouva"), skillsNote("coder"), skillsNote("gem")));
     try {
       await eventually(() => (host.textContent ?? "").includes("codex answers Coder"), 2_000, "the note");
       expect(host.textContent).not.toContain("Nouva");
-      expect(host.textContent).toContain("skills reach it");
-      expect(host.textContent).not.toContain("skills do not reach it");
+      expect(host.textContent).toContain("skills reach Coder");
+      // And one whose CLI reads its skills from a home every agent shares is told what brings them, not that nothing does.
+      expect(host.textContent).toContain("an account brings Gem its skills");
+      expect(host.textContent).not.toContain("skills do not reach");
     } finally {
       root.unmount();
       host.remove();
@@ -102,6 +104,7 @@ describe("an external agent's tabs", () => {
     const page = (name: string) => readFileSync(join(import.meta.dir, "../src/modules/agents", name), "utf8");
     expect(page("skills.page.tsx")).toContain("`${cli} gets the skills switched on here. A change reaches a conversation as it starts. In a chat already going, send /new or /reset.`");
     expect(page("skills.page.tsx")).toContain("`Nouride's skills do not reach ${cli} yet: it uses its own. What you switch here applies when ${name} goes back to its model.`");
+    expect(page("skills.page.tsx")).toContain("`Nouride's skills do not reach ${cli} for ${name} yet. Sign ${cli} in as an account on the Models page, and they do.`");
     expect(page("agent-settings.page.tsx")).toContain("`${cli} runs its own tool loop, so the tool budget does not apply to it.`");
     expect(page("agent-tools.page.tsx")).toContain("`${cli} runs its own tools. The ones picked here are the Nouride tools lent to it: memory, asking another agent, missions, schedules.`");
   });
