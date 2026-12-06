@@ -37,6 +37,19 @@ describe("the TOOLS block's level line", () => {
     expect(text).not.toContain("recursive deletes");
   });
 
+  test("balanced says that list once: where the exec line above it named it, the level line points there", () => {
+    // An agent that runs commands is told the list by its exec line. The level line said it again, word for word.
+    const base = view("balanced");
+    const withExecLines = renderTools({ ...base, ctx: { ...base.ctx, harness: { ...base.ctx.harness, execPolicy: { grantsHeld: 0 } } } } as HarnessView).join("\n");
+    expect(withExecLines.split("changing a config.toml").length - 1).toBe(1);
+    expect(withExecLines).toContain("which a human answers every time.");
+    expect(withExecLines).toContain("- Most other calls run without asking anybody. Plan on the ones just named pausing.");
+    expect(withExecLines.indexOf("which a human answers every time.")).toBeLessThan(withExecLines.indexOf("Plan on the ones just named pausing."));
+    // Where nothing above named it (no exec lines), the level line still carries it whole.
+    expect(tools("balanced").split("changing a config.toml").length - 1).toBe(1);
+    expect(tools("balanced")).toContain("Plan on those pausing.");
+  });
+
   test("trusted says only what every level asks still asks — config changes and stopping this daemon do not", () => {
     const text = tools("trusted");
     expect(text).toContain(

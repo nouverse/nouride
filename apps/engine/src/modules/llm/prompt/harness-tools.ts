@@ -141,8 +141,11 @@ export function renderTools(view: HarnessView): string[] {
      * loosened levels are stated — at `careful` the exec-policy lines above already describe the behaviour,
      * and a line saying "you will be asked as configured" is prompt budget spent on a tautology.
      */
+    // The list itself is said once: by the exec line just above where this agent runs commands, and here where it
+    // does not. Both carried it, three hundred characters twice on every request of every agent at this level.
     if (level === "balanced") {
-      lines.push(`- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`);
+      const named = harness.execPolicy !== undefined && toolNames.includes("exec");
+      lines.push(named ? "- Most other calls run without asking anybody. Plan on the ones just named pausing." : `- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`);
     }
     if (level === "trusted") {
       lines.push(

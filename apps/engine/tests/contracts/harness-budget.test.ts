@@ -49,9 +49,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * exec line at `balanced` where the agents share the daemon's user (~98): a recursive delete outside the workspace asks
  * there too (`shared-delete`), so the agent can say a person will be asked rather than appear to stall. 38,430 with nothing
  * added: the same text read from a request, 38,423, where the rendering with no turn read 36,316. The difference is
- * what a turn adds (the model tiers, the dashboard's links) and `ask_choice`, which this set did not hold.
+ * what a turn adds (the model tiers, the dashboard's links) and `ask_choice`, which this set did not hold. From here
+ * the number goes down, a cut at a time: 37,930 with what still asks a person said once at `balanced` (38,110) and a
+ * background job said in one line where there were three (37,926).
  */
-const HARNESS = 38_430;
+const HARNESS = 37_930;
 /**
  * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs

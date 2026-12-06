@@ -87,10 +87,21 @@ export function renderExecPolicy(
   }
 
   lines.push(
+    /**
+     * One line for a background job, where there were three: that long work must be one, that starting one ends the
+     * turn, and `keep_working`. Each said again that the daemon tells you when the job ends. The executor ends the turn
+     * the moment a job starts (`background_started`), so "unless one follow-up read is required" described a call that
+     * could never happen; and `keep_working` is for other work and only then: an agent that started a build and had
+     * an unrelated fix to make had to end its turn and sit idle until the build woke it.
+     */
     "- Anything that could take more than a couple of minutes (a test suite, a build, a" +
-      " deploy) must use `background: true`. You get a job id immediately and are told when it" +
-      " finishes; a foreground command is killed at the turn deadline and its work is lost. If you" +
-      " forget on an obviously long-running command, Nouride may move it to the background for you.",
+      " deploy) must use `background: true`: a foreground command is killed at the turn deadline and its" +
+      " work is lost. If you forget on an obviously long-running command, Nouride may move it to the" +
+      " background for you. Starting a background job ends this turn: after it you get one short reply" +
+      " and no further tool calls, so make any other call you need before it or in the same message." +
+      " The daemon wakes you when the job finishes. With other work that does not need its result, pass" +
+      " `keep_working: true` and do it while the job runs; when what comes next needs the result," +
+      " leave it off.",
     /**
      * A server is not that. It never finishes, so as a background job it ends the turn and never wakes
      * it: found live, an agent asked for a preview link started the server with `background: true`
@@ -100,11 +111,6 @@ export function renderExecPolicy(
       " finishes, so it is not a background job: start it with `service: true`. Your turn goes on, so" +
       " check it answers and use it in the same turn; it is listed in the jobs, and you stop it with" +
       " `nouride jobs kill <id>`. Tell the person it is running and that you can stop it.",
-    // The executor ends the turn the moment a job starts (`background_started`), so "unless one
-    // follow-up read is required" described a call that could never happen.
-    "- Starting a background job ends this turn: after it you get one short reply and no further" +
-      " tool calls, so make any other call you need before it or in the same message. The daemon" +
-      " wakes you when the job finishes.",
     /**
      * Multi-line content inside double quotes is where commands broke: a file written over ssh as
      * `ssh host "cat << 'EOF' > f ..."`, a `python3 -c "..."` script — the local shell ran the backticks
@@ -113,13 +119,6 @@ export function renderExecPolicy(
     "- Multi-line content (a file, a script) goes in through a quoted heredoc: `cat > path <<'EOF'`," +
       " `python3 - <<'EOF'`, and to another machine `ssh host 'cat > path' <<'EOF'`. Never inside a" +
       " double-quoted argument, where your shell runs its backticks and `$(...)` first.",
-    /**
-     * Unless there is other work, and only then. An agent that started a build and had an unrelated
-     * fix to make had to end its turn and sit idle until the build woke it.
-     */
-    "- If you have other work that does not need the job's result, pass `keep_working: true` and do it" +
-      " while the job runs; its result comes to you after your turn. If what comes next needs the" +
-      " result (reading its output, deploying what it builds), leave it off and wait to be woken.",
     /**
      * The shape the rule above does not cover, and the one that actually burned a turn.
      *
