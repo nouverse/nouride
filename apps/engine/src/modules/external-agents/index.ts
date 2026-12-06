@@ -113,6 +113,8 @@ export interface ExternalAgentsDeps {
   signInsDir?: () => string;
   /** The secrets bound to a command of the agent's (`[security.exec_secrets]`), as variables. */
   secretsFor: (agentId: string, argv: readonly string[]) => Record<string, string>;
+  /** Every credential an agent's CLI could have met, by name: its commands' and the daemon's own (`kept-masked.ts`). */
+  knownSecrets?: (agentId: string) => Record<string, string>;
   /** How long a turn waits for a busy CLI to start again with changed secrets (`forTurn`). Absent: two minutes. */
   freshWaitMs?: number;
   sessions: { load(): Record<string, string>; save(sessions: Record<string, string>): void };
@@ -357,6 +359,10 @@ export class ExternalAgents implements RunnerHost {
     if (!row.readUse || !this.sharedSignIn(row, account)) return;
     this.rotation.seen(row, account, this.uses.known(row, account)?.use ?? null);
     void this.uses.of(row, account).then((seen) => this.rotation.seen(row, account, seen?.use ?? null), () => undefined);
+  }
+
+  known(agentId: string): Record<string, string> {
+    return this.deps.knownSecrets?.(agentId) ?? {};
   }
 
   /** The turn's brain for an external agent; null for any other, which the executor answers. */

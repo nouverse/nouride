@@ -11,7 +11,7 @@ import { createLogger, type ChatMessage, type MessageEnvelope } from "@nouride/s
 import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
-import { mergeEnvelopes } from "./messages.ts";
+import { mergeEnvelopes, type HandleTools } from "./messages.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
 
 const log = createLogger("pipeline.active-turns");
@@ -91,6 +91,8 @@ export interface ActiveTurn {
    * coding CLI's turn listens while a prompt runs, to hand the words over then rather than once the prompt ends.
    */
   onSteer?: () => void;
+  /** Which tools of its toolset use or keep a credential's handle (`equip`): what one steered into a coding CLI's turn is said to be used with (`secretsNote`). */
+  handles?: HandleTools;
 }
 
 /** A hand-over as it came in: the agent that handed it over, how deep in its chain, and since when it has waited. */
@@ -238,7 +240,7 @@ export class ActiveTurns {
     // Whether an edit read here is of what this turn works on, decided before this round's own messages count as read.
     const own = (messageId: string) => ActiveTurns.works(turn, messageId) !== undefined;
     const agent = this.deps.registry.get(turn.agentId);
-    const message = steerMessage(read, [turn.agentId, agent?.config.displayName ?? ""], turn.replied?.splice(0), own, { ownShell: agent?.config.external !== undefined });
+    const message = steerMessage(read, [turn.agentId, agent?.config.displayName ?? ""], turn.replied?.splice(0), own, { ownShell: agent?.config.external !== undefined, ...turn.handles });
     for (const envelope of read) {
       this.deps.inbox?.settle(inboxIds(envelope), "done");
       for (const id of [envelope.id, ...(envelope.mergedIds ?? []), ...(envelope.edit ? [envelope.edit.of] : [])]) (turn.read ??= new Map()).set(id, envelope.text);

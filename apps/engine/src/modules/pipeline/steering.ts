@@ -22,7 +22,7 @@ import { type ChatMessage, clipTrimmed, type MessageEnvelope, oneLine } from "@n
 import { formatDuration } from "@/modules/hooks/format.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { inert, pageNote, secretsNote, withQuotedContext } from "./messages.ts";
+import { inert, pageNote, secretsNote, withQuotedContext, type HandleTools } from "./messages.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 
 /** Messages one turn reads before the next ones wait for it to finish: a turn rewritten more is a conversation. */
@@ -228,8 +228,8 @@ export function steerMessage(
   names: readonly string[] = [],
   replied: readonly string[] = [],
   own: (messageId: string) => boolean = () => false,
-  /** The turn is a coding CLI's, whose own shell no handle reaches (`secretsNote`, 0.8.11). */
-  options: { ownShell?: boolean } = {},
+  /** The turn is a coding CLI's, whose own shell no handle reaches, and the tools it holds that use or keep one (`secretsNote`). */
+  options: { ownShell?: boolean } & Partial<HandleTools> = {},
 ): ChatMessage {
   const who = envelopes[0]?.senderName?.trim() || "The person";
   // With what its handles stand for in front, and the message it replies to, as a turn's own question has them

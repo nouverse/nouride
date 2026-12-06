@@ -60,7 +60,8 @@ function setup(options: { envHeaders?: boolean; unsaid?: boolean; rowSays?: bool
   const ran: { name: string; agentId: string; chatId: string }[] = [];
   const tools = new Map<string, Tool>([
     ["notes", tool("notes", (args, ctx) => (ran.push({ name: "notes", agentId: ctx.agentId, chatId: ctx.chatId }), `kept: ${String(args.text)}`))],
-    ["exec", tool("exec", () => (ran.push({ name: "exec", agentId: "", chatId: "" }), "ran"))],
+    // Held by the turn and never lent (`lent-tools.ts`): what a call to it over MCP is answered.
+    ["update", tool("update", () => (ran.push({ name: "update", agentId: "", chatId: "" }), "ran"))],
   ]);
   // `notes` asks, so a lent call is seen to meet the turn's own gate and approval.
   const toolset = {
@@ -111,7 +112,7 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const result = await runner.run(req);
     expect(asked).toEqual(["notes"]);
     // The turn's first prompt opens with who is here (`situation.ts`), whose words are its own test.
-    expect(result.text).toBe(`listed=notes notes=kept: ${untold(situationOf(req), undefined)}[telegram] Mira: hello\n\n${CLOCK}/false exec=exec is not one of the tools Nouride lends. Use your own/true`);
+    expect(result.text).toBe(`listed=notes notes=kept: ${untold(situationOf(req), undefined)}[telegram] Mira: hello\n\n${CLOCK}/false update=update is not one of the tools Nouride lends/true`);
     expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
   });
 
@@ -185,10 +186,10 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect((await all.runner.run(all.req)).text).toStartWith("listed=notes notes=kept: ");
     expect(all.asked).toEqual(["fake:mcp_nouride_notes", "notes"]);
 
-    // A tool of that name the turn is not lent (the CLI has its own shell) is the CLI's question, the person's to answer.
-    const other = setup({ asks: "risky", asksFor: "exec" });
+    // A tool of that name the turn is not lent is the CLI's question, the person's to answer.
+    const other = setup({ asks: "risky", asksFor: "update" });
     await other.runner.run(other.req);
-    expect(other.asked[0]).toBe("fake:mcp_nouride_exec");
+    expect(other.asked[0]).toBe("fake:mcp_nouride_update");
   });
 
   test("between turns, from another address, or without its session's token, nothing runs", async () => {
@@ -207,13 +208,23 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     expect(ran).toEqual([]);
   });
 
+  test("the server says of itself what it lends: Nouride's shell among it, the one that hands a command its credential", async () => {
+    // A CLI reads a server's instructions as its session opens, before any tool's description.
+    const { service, url } = setup();
+    const token = service.lent.tokenFor("coder", "telegram:coder|555");
+    const hello = await fetch(url(), { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }) });
+    const said = ((await hello.json()) as { result: { instructions: string } }).result.instructions;
+    expect(said).toContain("and Nouride's own shell, files and web where they are on for it (`exec` hands a command the credential kept for it, which the CLI's own shell is not handed).");
+    expect(said).toEndWith("Each call is the agent's, gated and audited as Nouride's own.");
+  });
+
   test("to a CLI that fills its headers from its environment, the token is there, never in the headers its command line carries (0.8.1)", async () => {
     // On the live box Claude Code put the session's headers in its argv, and another agent's user read Nix's bearer from
     // /proc — enough to call Nouride's tools as Nix.
     const { service, agent, runner, req, ran, url } = setup({ envHeaders: true });
     const result = await runner.run(req);
     // The turn's first prompt opens with who is here (`situation.ts`), whose words are its own test.
-    expect(result.text).toBe(`listed=notes notes=kept: ${untold(situationOf(req), undefined)}[telegram] Mira: hello\n\n${CLOCK}/false exec=exec is not one of the tools Nouride lends. Use your own/true`);
+    expect(result.text).toBe(`listed=notes notes=kept: ${untold(situationOf(req), undefined)}[telegram] Mira: hello\n\n${CLOCK}/false update=update is not one of the tools Nouride lends/true`);
     expect(ran).toEqual([{ name: "notes", agentId: "coder", chatId: "555" }]);
     const given = await stderrSaid(await service.connection(agent), (line) => line.startsWith("mcp-headers:"), 1);
     expect(given).toEqual([`mcp-headers:Bearer \${NOURIDE_MCP_TOKEN} ${service.lent.conversationFor("coder", "telegram:coder|555")}`]);

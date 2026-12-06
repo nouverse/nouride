@@ -30,7 +30,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
 
   if (!action || action === "list") {
     const { secrets, sealedInSnapshots, lock } = await client.get<{
-      secrets: { name: string; origin: string; usedBy?: string[]; fields?: Record<string, string> }[];
+      secrets: { name: string; origin: string; usedBy?: string[]; fields?: Record<string, string>; notHandedTo?: string[] }[];
       sealedInSnapshots?: boolean;
       lock?: { encrypted: boolean; key?: { where: string; level: string } };
     }>("/secrets");
@@ -51,6 +51,12 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     say();
     const unset = secrets.filter((entry) => entry.origin === "missing");
     for (const entry of unset) say(`${RED}✗${RESET} ${entry.name} is not set: nouride secret set ${entry.name} --stdin`);
+    // Named by a pack and handed to no command of its agent: listed as "for agent …'s commands" alone, it read as working.
+    for (const entry of secrets) {
+      for (const agent of entry.notHandedTo ?? []) {
+        say(`${YELLOW}!${RESET} ${entry.name} reaches no command of ${agent}: it is kept for some commands only, and ${agent} runs on a coding CLI with \`exec\` off. Turn \`exec\` on in its tools.`);
+      }
+    }
     // Encrypted, and how far its key is from the data (0.8.19); then where a restore would find them (0.8.18).
     if (lock) say(`${DIM}${lockLine(lock)}${RESET}`);
     say(

@@ -81,6 +81,9 @@ describe("what the skill tells an agent", () => {
     expect(skill).toContain("`/secret set example_api_key <key>` in the chat, or add it on the dashboard's Secrets page");
     expect(skill).toContain("it reaches you as a `$TMP_SECRET_…` handle: keep it with `secret_save` under that name");
     expect(skill).toContain("From then on every command of yours has it as `$EXAMPLE_API_KEY`.");
+    // An agent on a coding CLI tried the call in the turn that kept the key, from its own shell, where the variable was
+    // empty until its next turn.
+    expect(skill).toContain("On a coding CLI that is your own shell from your next turn on; in the turn that kept it, and for a key the person keeps for some commands only, the command goes through Nouride's `exec`, which hands it at once.");
     expect(skill).toContain("It goes nowhere else: not written into a command, a script, a file, a skill or a reply.");
   });
 

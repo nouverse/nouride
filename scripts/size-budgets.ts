@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 702,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, a sandbox refused, use, the last refusal",
+    lines: 704,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, use, what a CLI's words are masked of",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 494,
-    why: "one turn of a CLI from its session to its answer: its key, its mode where its sandbox is refused, each prompt, what a session is told first, of that sandbox and of its skills, steering, usage, calls",
+    lines: 512,
+    why: "one turn of a CLI from its session to its answer: its key, its mode, each prompt, what a session is told first (its sandbox, skills, credentials), steering, usage, calls, its words masked before kept",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -68,8 +68,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; and the names the daemon hands out itself, no pack's mistake",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
-    lines: 429,
-    why: "the exec tool's gate and run: each check a command passes before it starts, in its order and rechecked in `execute`; the checks live beside it; three lines hand over what a command left running",
+    lines: 436,
+    why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
   "apps/engine/src/modules/tools/builtins/files.ts": {
     lines: 429,

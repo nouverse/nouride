@@ -239,6 +239,26 @@ describe("an agent's commands", () => {
     ]);
   });
 
+  test("one that no command of an agent is handed is listed with that agent's name, beside what uses it", async () => {
+    // Kept for some commands, for an agent on a coding CLI with `exec` off: "needed by" alone read as working.
+    const { secrets } = await inventory();
+    await secrets.set("cloudflare_api_key", "cf_x");
+    await secrets.set("github_token", "ghp_x");
+    const deps = {
+      config,
+      secrets,
+      packs: () => [
+        { agentId: "nouva", configPath: "", reload: async () => {}, secrets: ["cloudflare_api_key", "github_token"], outOfReach: ["cloudflare_api_key"] },
+        { agentId: "kuro", configPath: "", reload: async () => {}, secrets: ["cloudflare_api_key"], outOfReach: ["cloudflare_api_key"] },
+        { agentId: "nix", configPath: "", reload: async () => {}, secrets: ["github_token"], outOfReach: [] },
+      ],
+    } as unknown as SettingsDeps;
+    const listed = secretInventory(deps);
+    expect(listed.find((entry) => entry.name === "cloudflare_api_key")).toMatchObject({ usedBy: ["agent nouva's commands", "agent kuro's commands"], notHandedTo: ["nouva", "kuro"] });
+    // Handed to every agent that names it: the key is absent, not an empty list.
+    expect(listed.find((entry) => entry.name === "github_token")).not.toHaveProperty("notHandedTo");
+  });
+
   test("lose it when it is deleted — the rest of each pack kept, each agent that named it reloaded", async () => {
     const { secrets } = await inventory();
     await secrets.set("stirling_api_key", "s3cr3t-value-1");

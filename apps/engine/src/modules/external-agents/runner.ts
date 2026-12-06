@@ -14,6 +14,8 @@ import { contained, createLogger, effortOnCli, NourideError, type ChatMessage, t
 import type { ExecutorDeps, TurnRequest, TurnResult } from "@/modules/llm/executor/types.ts";
 import { clockNote, withReminders } from "@/modules/llm/executor/reminders.ts";
 import type { PlanStep } from "@/modules/notes/store.ts";
+import { credentialsSaid } from "./credentials.ts";
+import { KeptMasked } from "./kept-masked.ts";
 import { writeInstruction } from "./instruction.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
@@ -122,6 +124,8 @@ export interface RunnerHost {
   leftRunning?(key: string, chat: OwnChat): void;
   /** What each conversation's CLI session last said of its context, for `/status` (0.8.8). */
   readonly contexts?: Pick<CliContexts, "keep">;
+  /** Every credential the agent's CLI could have met: what it says is masked of them before it is kept (`kept-masked.ts`). */
+  known?(agentId: string): Record<string, string>;
   /** What each conversation's running turn has spent so far, estimated, for a mission's limit (0.8.8). */
   readonly spending?: Pick<CliSpending, "set" | "clear">;
   /** A conversation's running turn has spent more, by its estimate: a mission's limits are read as it does (0.8.8). */
@@ -151,17 +155,31 @@ export class ExternalTurnRunner {
   private readonly deps: ExecutorDeps;
   /** Whether the attempt running has done a step: after a limit it is told to go on, not handed the message again. */
   private worked = false;
+  /** What the CLI says, masked of the credentials it could have met before any of it is kept. */
+  private readonly kept: KeptMasked;
+  /** The reply's pieces as the turn's deps take them, for what the mask held back to a prompt's end. */
+  private readonly sayRaw: ExecutorDeps["onText"];
 
   constructor(
     private readonly agent: LoadedAgent,
     deps: ExecutorDeps,
     private readonly host: RunnerHost,
   ) {
-    const said: NonNullable<ExecutorDeps["onActivity"]> = (...step) => {
-      if (step[0] === "tool") this.worked = true;
-      return deps.onActivity?.(...step);
+    const kept = new KeptMasked(() => host.known?.(agent.config.id) ?? {});
+    const said: NonNullable<ExecutorDeps["onActivity"]> = (kind, text, detail) => {
+      if (kind === "tool") this.worked = true;
+      return deps.onActivity?.(kind, kept.whole(text), detail);
     };
-    this.deps = { ...deps, onActivity: said };
+    const { onText, onPreamble } = deps;
+    this.kept = kept;
+    this.sayRaw = onText;
+    this.deps = {
+      ...deps,
+      onActivity: said,
+      // A piece that ends inside a value is held until the next one, or the prompt's end (`take`).
+      ...(onText ? { onText: (delta: string) => ((delta = kept.delta(delta)), delta ? onText(delta) : undefined) } : {}),
+      ...(onPreamble ? { onPreamble: (words: string, from?: { own?: boolean }) => onPreamble(kept.whole(words), from) } : {}),
+    };
   }
 
   /**
@@ -366,11 +384,15 @@ export class ExternalTurnRunner {
     /** What the prompt read said, into the turn: at its end, or where the CLI was closed under it. */
     const take = (read: UpdateReader) => {
       read.end();
+      const held = this.kept.rest();
+      if (held) this.sayRaw?.(held);
       calls += read.toolCalls;
       steps.push(...read.steps);
-      if (read.text) text = text ? `${text}\n\n${read.text}` : read.text;
-      if (read.unsaid) answer = answer ? `${answer}\n\n${read.unsaid}` : read.unsaid;
-      last = read.last || last;
+      // Masked as the pieces were (`kept-masked.ts`): this is what the conversation keeps.
+      const [said, unsaid, lastSaid] = [read.text, read.unsaid, read.last].map((words) => this.kept.whole(words));
+      if (said) text = text ? `${text}\n\n${said}` : said;
+      if (unsaid) answer = answer ? `${answer}\n\n${unsaid}` : unsaid;
+      last = lastSaid || last;
       spoke = spoke || read.spoke;
     };
     /**
@@ -450,7 +472,7 @@ export class ExternalTurnRunner {
           text: (delta) => this.deps.onText?.(delta),
           activity: (kind, said, detail) => void inOrder(() => this.deps.onActivity?.(kind, said, detail)).catch(() => undefined),
           preamble: (words) => (this.deps.onPreamble ? inOrder(async () => (await this.deps.onPreamble!(words, { own: true })) === true).catch(() => false) : Promise.resolve(false)),
-          plan: (entries) => void this.host.keepPlan?.({ agentId, gatewayId: req.gatewayId, chatId: req.chatId }, entries.map(planStep)).catch(() => {}),
+          plan: (entries) => void this.host.keepPlan?.({ agentId, gatewayId: req.gatewayId, chatId: req.chatId }, entries.map((entry) => planStep({ ...entry, content: this.kept.whole(entry.content) }))).catch(() => {}),
           context: (used, size) => {
             this.host.contexts?.keep(agentId, key, { used, size });
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
@@ -583,10 +605,12 @@ export class ExternalTurnRunner {
     };
   }
 
-  /** This turn's situation beside what its session was told: who is here, and how its CLI's commands run on the agent's level. */
+  /** This turn's situation beside what its session was told: who is here, how its CLI's commands run on the agent's level, and its credentials. */
   private async situation(cli: CliConnection, req: TurnRequest, sessionId: string | undefined): Promise<Situation> {
     const sandboxed = sandboxSaid(cli.row, this.host.preset(this.agent.config.external!.permissions), (await this.host.ownSandboxRefused?.(cli.row)) === true);
-    return situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined, sandboxed);
+    // Its credentials by where each is: read by the command its CLI was started as, as its start reads them (`launchFor`).
+    const credentials = credentialsSaid({ bindings: this.agent.config.execSecrets ?? [], argv: [cli.row.command, ...cli.row.args], exec: lent(req, "exec"), asks: (this.deps.approvalLevel?.() ?? "careful") !== "trusted" });
+    return situationOf(req, sessionId ? this.host.told?.get(sessionId) : undefined, sandboxed, credentials);
   }
 
   /**
@@ -604,7 +628,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });

@@ -47,6 +47,11 @@ export interface SecretEntry {
   shadowed: boolean;
   /** What is said about it (0.8.19): free fields, a name and a text each. Never secret, so shown to whoever lists. */
   fields: Record<string, string>;
+  /**
+   * The agents whose commands are not handed it, though their pack names it: kept for some commands, for an agent on
+   * a coding CLI with Nouride's `exec` off. "Needed by" alone read as working.
+   */
+  notHandedTo?: string[];
   addedBy?: string;
   addedAt?: string;
   changedAt?: string;
@@ -91,8 +96,10 @@ export function secretInventory(
     note(gateway.encryptionKeySecret, `gateway ${gateway.id} (session encryption)`);
   }
   note(deps.config.dashboard.oauth?.secretName, "dashboard sign-in");
+  const notHanded = new Map<string, string[]>();
   for (const pack of deps.packs?.() ?? []) {
     for (const name of pack.secrets) note(name, `agent ${pack.agentId}'s commands`);
+    for (const name of pack.outOfReach ?? []) notHanded.set(name, [...(notHanded.get(name) ?? []), pack.agentId]);
   }
   // Only when something would use it: the stock config names `brave_search_api_key` whether or not
   // anybody has one, and a "missing" row for a key nobody needs is a false alarm.
@@ -115,6 +122,7 @@ export function secretInventory(
       usedBy: usage.get(name) ?? [],
       shadowed: origin === "env" && stored.has(name),
       fields: said?.fields ?? {},
+      ...(notHanded.has(name) ? { notHandedTo: notHanded.get(name)! } : {}),
       ...(said?.addedBy ? { addedBy: said.addedBy } : {}),
       ...(said?.addedAt ? { addedAt: said.addedAt } : {}),
       ...(said?.changedAt ? { changedAt: said.changedAt } : {}),

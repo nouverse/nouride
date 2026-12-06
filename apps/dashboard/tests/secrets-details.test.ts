@@ -92,6 +92,34 @@ describe("a secret's details", () => {
   });
 });
 
+describe("a secret an agent cannot use as it is set up", () => {
+  test("the row says which agent, why, and what to turn on, in plain words; a secret every agent can use says nothing", async () => {
+    // An agent on a coding CLI with Nouride's terminal off, and a secret saved for some of its commands: the row read
+    // "Needed by agent nouva's commands", as a working one does, and the agent asked for a key that was already here.
+    const React = await import("react");
+    const { SecretRow, notHandedNote } = await import("@/modules/secrets/components/SecretRow");
+    expect(notHandedNote(["nouva"])).toBe(
+      'nouva cannot use this yet. It is saved for some commands only, and Nouride\'s terminal, the tool that gives a command its secret, is turned off for this agent. Turn on "exec" under Terminal in its Tools.',
+    );
+    expect(notHandedNote(["nouva", "kuro", "nexa"])).toStartWith("nouva, kuro and nexa cannot use this yet.");
+    expect(notHandedNote(["nouva", "kuro"])).toEndWith('is turned off for these agents. Turn on "exec" under Terminal in their Tools.');
+    const row = (entry: object) => React.createElement(SecretRow, { entry: entry as never, admin: true, busy: false, onReplace: () => {}, onDelete: () => {}, onSaveFields: async () => true });
+    const base = { name: "cloudflare_api_key", origin: "store", usedBy: ["agent nouva's commands"], shadowed: false, fields: {} };
+    const stuck = await mountTo(row({ ...base, notHandedTo: ["nouva"] }));
+    const fine = await mountTo(row(base));
+    try {
+      await eventually(() => (stuck.host.textContent ?? "").includes("Needed by"));
+      expect(stuck.host.querySelector("[data-not-handed]")?.textContent).toBe(notHandedNote(["nouva"]));
+      expect(stuck.host.textContent ?? "").not.toMatch(TECHNICAL);
+      await eventually(() => (fine.host.textContent ?? "").includes("Needed by"));
+      expect(fine.host.querySelector("[data-not-handed]")).toBeNull();
+    } finally {
+      stuck.unmount();
+      fine.unmount();
+    }
+  });
+});
+
 describe("the backup password", () => {
   function serve(sealed: boolean) {
     const posted: { path: string; body: unknown }[] = [];

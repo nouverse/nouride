@@ -1,6 +1,6 @@
 /**
- * What a coding CLI is lent of Nouride's own tools (`external-agents/lent-tools.ts`): its own reach, not what the CLI does
- * as well itself. `agent_configure` since 0.8.7: asked to think harder, a CLI agent had no way to set its effort — its
+ * What a coding CLI is lent of Nouride's own tools (`external-agents/lent-tools.ts`): its own reach, and Nouride's shell,
+ * files and web beside the CLI's own. `agent_configure` since 0.8.7: asked to think harder, a CLI agent had no way to set its effort — its
  * config.toml is not its user's to write, and no tool reached it.
  */
 
@@ -15,8 +15,12 @@ describe("what a coding CLI is lent", () => {
     for (const name of ["mission", "work", "memory_search", "ask_agent", "agent_configure"]) expect(lends(name)).toBe(true);
   });
 
-  test("not what it does itself: files, the shell, the web", () => {
-    for (const name of ["read", "write", "exec", "web_fetch"]) expect(lends(name)).toBe(false);
+  test("Nouride's own files, shell and web too, beside the ones it has itself", () => {
+    for (const name of ["read", "write", "exec", "web_fetch"]) expect(lends(name)).toBe(true);
+  });
+
+  test("not what stays a Nouride agent's: its own update, and its model's session", () => {
+    for (const name of ["update", "session_status"]) expect(lends(name)).toBe(false);
   });
 });
 

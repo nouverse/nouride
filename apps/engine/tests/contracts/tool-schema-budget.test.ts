@@ -225,8 +225,9 @@ const PER_TOOL = 5_040;
 // five choices. An agent that had to ask "which of these?" wrote a numbered list and waited for a typed number, where
 // an approval has buttons. Its words were cut to what a model needs: when to use it, and to end its turn after.
 // 55,150 with a long conversation read a page at a time, and a search's lines where its words were found (measured at
-// 55,140): an agent passed over the talk it was asked for, shown by its first line.
-const TOTAL = 55_150;
+// 55,140): an agent passed over the talk it was asked for, shown by its first line. 55,170 with what `session`'s
+// `command` holds said (measured at 55,166): a coding CLI's vendor refused a turn over the array left open.
+const TOTAL = 55_170;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -243,9 +244,10 @@ const TOTAL = 55_150;
  * 49,310 with another chat's talk not filed yet (measured at 49,305 against 54,136). 49,390 with the list of that talk
  * (measured at 49,384 against 54,215). 49,630 with a kept file's line written later (measured at 49,620 against
  * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976). 50,320 with a conversation read
- * in pages and a search's matched lines (measured at 50,309 against 55,140).
+ * in pages and a search's matched lines (measured at 50,309 against 55,140). 50,340 with what `session`'s `command`
+ * holds (measured at 50,335 against 55,166).
  */
-const SENT = 50_320;
+const SENT = 50_340;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
@@ -267,6 +269,29 @@ describe("tool schema budget", () => {
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
+  });
+});
+
+/** Every array a schema declares, at any depth, that does not say what it holds: by its path from the tool's name. */
+function arraysLeftOpen(schema: unknown, path: string): string[] {
+  if (!schema || typeof schema !== "object") return [];
+  const node = schema as { type?: unknown; items?: unknown; properties?: Record<string, unknown>; anyOf?: unknown[]; oneOf?: unknown[] };
+  return [
+    ...(node.type === "array" && (node.items === undefined || node.items === null) ? [path] : []),
+    ...Object.entries(node.properties ?? {}).flatMap(([key, value]) => arraysLeftOpen(value, `${path}.${key}`)),
+    ...arraysLeftOpen(node.items, `${path}[]`),
+    ...[...(node.anyOf ?? []), ...(node.oneOf ?? [])].flatMap((part) => arraysLeftOpen(part, path)),
+  ];
+}
+
+describe("what every tool's schema says", () => {
+  test("what an array holds: a coding CLI hands a lent schema to its vendor as it is, and one refuses a turn over an array left open", () => {
+    // `session`'s `command` was `{ type: "array" }` alone. A model's provider client took it; lent to a coding CLI it
+    // went to the CLI's vendor untouched, which answered every turn of that agent with "items: missing field".
+    expect([...tools.values()].flatMap((tool) => arraysLeftOpen(tool.definition.parameters, tool.definition.name))).toEqual([]);
+    // The walk finds one where there is one, at any depth.
+    expect(arraysLeftOpen({ type: "object", properties: { rows: { type: "array", items: { type: "object", properties: { tags: { type: "array" } } } } } }, "t")).toEqual(["t.rows[].tags"]);
+    expect(arraysLeftOpen({ type: "object", properties: { command: { type: "array" } } }, "session")).toEqual(["session.command"]);
   });
 });
 

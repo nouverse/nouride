@@ -87,6 +87,11 @@ export interface ToolContext {
    */
   lent?: true;
   /**
+   * When the CLI made that call, in epoch milliseconds: a tool that waits takes what the call has left, since a person's
+   * answer may have been waited on inside it first (`lentLeft`). A CLI counts the whole call, not the tool's part of it.
+   */
+  lentSince?: number;
+  /**
    * Set only by the daemon for a mission's check (0.8.7): the command is handed none of the agent's secrets bound to
    * its program — those bound to every command it still gets, as every command does. A check reads a result; handed a
    * bound credential it asks a person (`credential-out`), nobody is there to answer, and it is refused — so no `git`

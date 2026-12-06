@@ -1,8 +1,8 @@
 /**
- * Nouride's tools, lent to an external agent's CLI over MCP while its turn runs: what the
- * CLI has no way to do itself — ask another agent, search what the household remembers, keep the conversation's plan
- * and notes, schedule, a mission's own tools — and the agent's MCP servers from its library, proxied, their credentials
- * staying in the daemon. Its own files, shell and web the CLI has, and those are not lent.
+ * Nouride's tools, lent to an external agent's CLI over MCP while its turn runs: every tool the agent's own toolset
+ * holds, and the agent's MCP servers from its library, proxied, their credentials staying in the daemon. What the CLI
+ * has no way to do itself (ask another agent, search what the household remembers, keep the conversation's plan and
+ * notes, schedule, a mission's own tools), and Nouride's own shell, files and web beside the CLI's (`BESIDE_ITS_OWN`).
  *
  * Each call runs as one of the turn's own: the turn's toolset, so the per-agent tool choice holds and a mission's
  * tools are there only in a mission; the executor's own `ToolCaller`, so the gate, the approval, the second look and
@@ -26,10 +26,21 @@ import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
 
 /**
- * The built-ins a CLI is lent: Nouride's own reach. Left out is what the CLI does as well itself — its files, shell and
- * web, `CLI_OWN`'s eight names (`skills.ts`), and `session` and `multi_edit`, the same shell and files — and two that
- * stay a Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its
- * turn, and `session_status`, which reports the Nouride model's session, none of it the CLI's.
+ * Nouride's own shell, files and web, lent beside the ones a CLI has of its own. They were left out as what the CLI
+ * does as well itself, and it does not: a credential kept for some commands is handed to a command by `exec` alone (a
+ * CLI's process starts with those kept for every command and no other), and so is a credential sent in chat; a job or
+ * a service that outlives the turn and wakes the agent is the daemon's; `session` holds a program that asks something
+ * back; `web_search` asks the service this install is set up with, by a key the daemon holds; and each of them masks
+ * what it hands back and is held to the roots, the blocked patterns and the approval level the agent's pack names. An
+ * agent moved from a model to a coding CLI kept its bindings and its switches, and none of them did anything.
+ */
+const BESIDE_ITS_OWN = ["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep", "web_fetch", "web_search"];
+
+/**
+ * The built-ins a CLI is lent: Nouride's own reach, and its shell, files and web (`BESIDE_ITS_OWN`). Two stay a
+ * Nouride agent's (RFC Part C §C.10): `update`, whose `apply` restarts the daemon and the CLI's process with its turn
+ * (the lent `nouride` tool's update waits for that turn to end instead), and `session_status`, which reports the
+ * Nouride model's session, none of it the CLI's.
  */
 const LENT = new Set([
   "ask_agent",
@@ -77,6 +88,7 @@ const LENT = new Set([
   // A later word to the agent that asked (`pipeline/ask-update.ts`), held by an asked turn's toolset alone. Left out, an
   // agent on a coding CLI asked to send one answered that the tool was not there, and stopped.
   "tell_asker",
+  ...BESIDE_ITS_OWN,
 ]);
 
 /** Whether a CLI is lent this tool of Nouride's. */
@@ -263,7 +275,7 @@ export class LentTools {
   async call(session: Session, name: string, args: Record<string, unknown>): Promise<ToolResult> {
     const running = this.running.get(`${session.agentId}|${session.key}`);
     if (!running) return { content: `${name}: no turn of this conversation is running, and Nouride's tools answer inside one`, isError: true };
-    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends. Use your own`, isError: true };
+    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
     this.calls += 1;
     const conversation = `${session.agentId}|${session.key}`;
     const result = await running.caller.run(running.req, { id: `lent_${this.calls}`, name, arguments: args }, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });

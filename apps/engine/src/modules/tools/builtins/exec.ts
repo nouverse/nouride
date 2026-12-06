@@ -15,7 +15,8 @@ import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
 import { execHint, oomKillNote } from "./exec-hints.ts";
-import { foregroundWait, timeoutAdvice } from "./exec-timeout.ts";
+import { foregroundWait, lentLeft, lentWait, timeoutAdvice } from "./exec-timeout.ts";
+import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { followerIn, followerRefusal } from "./exec-follow.ts";
 import { OWN_INSTALL_REFUSAL, writesOwnInstall } from "./exec-own-install.ts";
 import { ownUserEnv, TOOLCHAIN_ENV_NAMES } from "@/modules/toolchain/env.ts";
@@ -95,6 +96,8 @@ export interface ExecToolOptions {
    * the toolset and the model deciding to run something must change the answer.
    */
   canAsk?: () => boolean;
+  /** The most a coding CLI's call waits in the foreground (`lentWait`): `FOREGROUND_WAIT_MS`. A test's is shorter. */
+  lentWaitMs?: number;
 }
 
 /**
@@ -371,8 +374,12 @@ export function createExecTool(options: ExecToolOptions): Tool {
       // Only the secrets bound to this command; its output is masked with every one the agent has.
       const offered = options.childEnv?.forCommand(ctx.agentId, command.argv) ?? { env: {}, secrets: [], bound: [] };
       const handed = ctx.checkOnly ? withoutBound(offered) : offered;
+      const planned = foregroundWait(args.timeout_ms, foregroundTimeoutFor(command.argv, options.timeoutMs), ctx.commandMaxMs);
+      // A coding CLI's call is waited on no longer than the CLI waits for it, and one given longer is a job (`lentWait`).
+      const lentMost = options.lentWaitMs ?? FOREGROUND_WAIT_MS;
+      const lent = ctx.lent ? lentWait(planned, lentLeft(ctx.lentSince, lentMost)) : null;
       // Not for an agent another one asked: its job would report to that one, and it would hand back before the result.
-      const autoBackground = !ctx.askedBy && shouldAutoBackground(command.argv, args.timeout_ms, options.startJob !== undefined);
+      const autoBackground = !ctx.askedBy && options.startJob !== undefined && (lent?.asJob === true || shouldAutoBackground(command.argv, args.timeout_ms, true));
       // A server is a service whether it was asked for as one or not: as an ordinary job it ends the
       // turn, and it never finishes to wake it (`isService`).
       const service = args.service === true || (args.service !== false && args.background !== false && isService(command.argv));
@@ -422,6 +429,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
             service,
             keepWorking: args.keep_working === true,
             requested: args.background === true || !autoBackground,
+            ...(lent?.asJob && planned <= lentMost ? { afterAnswer: true } : {}),
             ...(ctx.askedBy ? { reportsTo: ctx.askedBy } : {}),
           }));
         } catch (err) {
@@ -431,7 +439,7 @@ export function createExecTool(options: ExecToolOptions): Tool {
         }
       }
 
-      const timeoutMs = foregroundWait(args.timeout_ms, foregroundTimeoutFor(command.argv, options.timeoutMs), ctx.commandMaxMs);
+      const timeoutMs = lent?.wait ?? planned;
       // The output streams through this rather than being collected; see `exec-output.ts`.
       const capture = new OutputCapture({
         ...(ctx.spoolPath ? { spoolPath: ctx.spoolPath } : {}),

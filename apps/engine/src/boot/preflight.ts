@@ -20,6 +20,8 @@ import { skillsDirFor } from "@nouride/persona";
 import { assertCredentialsUnreadable } from "@nouride/persona";
 import type { AgentRegistry } from "@nouride/persona";
 import { reportConfigAdvisories } from "@/modules/config/global/index.ts";
+import { cliRows } from "@/modules/config/global/external-clis.ts";
+import { outOfReach } from "@/modules/external-agents/credentials.ts";
 import { openAdvisories, type Advise } from "./advisories.ts";
 import { lintConfig } from "@/modules/config/schema.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -86,6 +88,8 @@ export function runPreflightChecks(deps: {
   for (const agent of registry.active()) {
     for (const warning of secretBindingWarnings(agent.config.execSecrets)) advise(warning, { agent_id: agent.config.id });
   }
+  warnAboutSecretsOutOfReach(registry, config, advise);
+  warnAboutBlockedOnACli(registry, advise);
 
   // Said once, at boot. A setting that silently does nothing is the class of bug this codebase keeps
   // finding, and "I set a memory limit" is exactly the belief somebody would carry into a decision.
@@ -118,6 +122,42 @@ export function runPreflightChecks(deps: {
   // Every start, for whoever reads the container's log: the image this runs from stops getting updates under its name.
   const movedTo = imageMovedTo();
   if (movedTo) log.warn("this image has a new name: pull that one instead, before 0.9, which this name does not get", { image: movedTo });
+}
+
+/**
+ * A credential kept for some commands, for an agent on a coding CLI with `exec` off: its CLI's own shell starts with
+ * the ones kept for every command and no other, and Nouride's `exec` is what hands one to its command. The pack reads
+ * as set up, and the agent meets an empty variable and asks for a key already kept.
+ */
+function warnAboutSecretsOutOfReach(registry: AgentRegistry, config: GlobalConfig, advise: Advise): void {
+  const rows = cliRows(config.externalClis);
+  for (const agent of registry.active()) {
+    const row = rows.find((known) => known.id === agent.config.external?.cli);
+    for (const secret of outOfReach(agent, row ? [row.command, ...row.args] : null)) {
+      advise(
+        `agents/${agent.config.id}/config.toml [security.exec_secrets] ${secret.name} is kept for ${secret.commands.map((command) => `\`${command}\``).join(", ")} alone, ` +
+          `and ${agent.config.id} runs on a coding CLI with \`exec\` off: no command of its is handed it`,
+        { agent_id: agent.config.id, hint: "turn `exec` on for it (its Tools tab, or [tools] enabled): Nouride's `exec` hands the secret to those commands" },
+      );
+    }
+  }
+}
+
+/**
+ * A pack's `blocked` patterns on a coding CLI: they are held inside Nouride's `exec`, and the CLI runs its commands in
+ * a shell of its own, which no pattern reaches. The pack reads as a wall around every command of the agent, and is one
+ * around the commands it runs with Nouride's tool alone.
+ */
+function warnAboutBlockedOnACli(registry: AgentRegistry, advise: Advise): void {
+  for (const agent of registry.active()) {
+    const { id, external, tools } = agent.config;
+    if (!external || tools.blocked.length === 0) continue;
+    advise(
+      `agents/${id}/config.toml [tools] blocked holds ${tools.blocked.length === 1 ? "a pattern" : `${tools.blocked.length} patterns`}, and ${id} runs on a coding CLI: ` +
+        "what is blocked there is a command run with Nouride's `exec`, never one its CLI runs in its own shell",
+      { agent_id: id, hint: "its CLI's own shell is held by the agent's approval level, as the CLI's own mode, and by the user it runs as" },
+    );
+  }
 }
 
 /**

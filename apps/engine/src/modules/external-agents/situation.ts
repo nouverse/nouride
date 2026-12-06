@@ -25,6 +25,9 @@
  * orchestrator's, in the same words. With one more for a coding CLI (`frontDeskOnCli`): left to itself it takes
  * every request as work for its own shell, and the room's front desk then sits in one long turn while the agent whose
  * work it was is never asked.
+ *
+ * And the credentials kept for its commands (`credentials.ts`): which of them its own shell has, and which only
+ * Nouride's `exec` hands to the command each is kept for.
  */
 
 import { renderRecall } from "@/modules/llm/prompt/recall.ts";
@@ -47,6 +50,11 @@ export interface Situation {
    * (`sandboxSaid`); empty where its commands run in none. Not in a session kept by a build before the line.
    */
   commands?: string;
+  /**
+   * The credentials kept for its commands, by where each is: its own shell, or Nouride's `exec` alone
+   * (`credentialsSaid`); empty where the pack keeps none. Not in a session kept by a build before the line.
+   */
+  credentials?: string;
 }
 
 /**
@@ -90,10 +98,11 @@ function agentsOf(req: TurnRequest): string {
  * session was told them. How to write does not — a scheduled job's words go to Telegram as a person's do, and a job's
  * session, which no person opened, was told nothing and wrote the tables the line is there to stop.
  */
-export function situationOf(req: TurnRequest, told?: Situation, commands = ""): Situation {
+export function situationOf(req: TurnRequest, told?: Situation, commands = "", credentials = ""): Situation {
   // Who else is here is the room's, not the speaker's: a job's turn is told it as a person's is, and keeps what was told.
-  // How its commands run is the level's, whoever started the turn: a job's command meets the same sandbox.
-  if (req.systemEvent) return { who: told?.who ?? "", recall: told?.recall ?? "", writing: writingLine(req.formatting), agents: agentsOf(req) || (told?.agents ?? ""), commands };
+  // How its commands run is the level's, whoever started the turn: a job's command meets the same sandbox. And its
+  // credentials are the pack's: a job's command is handed the same ones.
+  if (req.systemEvent) return { who: told?.who ?? "", recall: told?.recall ?? "", writing: writingLine(req.formatting), agents: agentsOf(req) || (told?.agents ?? ""), commands, credentials };
   const [personRef, personRefPlatform] = req.gatewayId && req.senderId ? idFormsFor({ gatewayId: req.gatewayId, senderId: req.senderId }) : [];
   const who = renderDynamic({
     tools: req.toolset.definitions,
@@ -109,7 +118,7 @@ export function situationOf(req: TurnRequest, told?: Situation, commands = ""): 
   // What the one speaking brings into a group (`Recall.own`) is not told to a CLI: its session keeps every prompt it
   // was given, so the next person's turn would hold what was only the last one's. `who` above is built without it.
   const recall = req.recall ? (renderRecall({ recall: { ...req.recall, recent: [], waiting: [] } }) ?? "") : "";
-  return { who, recall, writing: writingLine(req.formatting), agents: agentsOf(req), commands };
+  return { who, recall, writing: writingLine(req.formatting), agents: agentsOf(req), commands, credentials };
 }
 
 /**
@@ -121,5 +130,7 @@ export function untold(now: Situation, told: Situation | undefined): string {
   const here = parts.length ? `[Nouride: who is here, the other agents and how to write here, said again only when it changes]\n${parts.join("\n\n")}\n\n` : "";
   // A note of its own: it is the level's, changed on the agent's page, and not the room's.
   const commands = now.commands && now.commands !== told?.commands ? `[Nouride: how your commands run on this level, said again only when it changes]\n${now.commands}\n\n` : "";
-  return here + commands;
+  // And one for its credentials, the pack's: a credential kept or bound since is said at the session's next turn.
+  const credentials = now.credentials && now.credentials !== told?.credentials ? `[Nouride: the credentials kept for your commands, said again only when it changes]\n${now.credentials}\n\n` : "";
+  return here + commands + credentials;
 }

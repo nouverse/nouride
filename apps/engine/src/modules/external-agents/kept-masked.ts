@@ -1,0 +1,44 @@
+/**
+ * What a coding CLI says, masked of every credential it could have met before Nouride keeps any of it.
+ *
+ * A model of ours never holds a credential's value: a tool's result is masked before the model reads it
+ * (`tools/secret-mask.ts`). A CLI's own shell holds the ones kept for every command, and what its own tools print is
+ * its own to read: `echo $TOKEN` there put the value in its context, and from there in a step's line or in its reply,
+ * which the turn's record, the event stream and the conversation kept as they came. The chat was sent them masked
+ * (`commons/egress.ts`), and what was kept was not.
+ *
+ * Whole values, and only those worth masking in a conversation, as what leaves the daemon is masked of them
+ * (`egressValues`): a CLI's words are a conversation, where the start of a stored value is too often an ordinary word.
+ */
+
+import { maskSecrets, SecretMasker } from "@nouride/secrets";
+import { egressValues } from "@/commons/egress.ts";
+
+export class KeptMasked {
+  /** The reply as it streams, from its first piece to its prompt's end. */
+  private stream: SecretMasker | null = null;
+
+  /** `known`: every value to mask, read at each use, so a credential kept a minute ago counts. */
+  constructor(private readonly known: () => Record<string, string>) {}
+
+  /** Text that came whole: a step's line, an opening line, the reply as the turn keeps it. */
+  whole(text: string): string {
+    return text ? maskSecrets(text, egressValues(this.known()), { whole: true }) : text;
+  }
+
+  /**
+   * A piece of the reply as it streams. May return less than it was given: an end that is the start of a value is held
+   * until the next piece says whether the rest follows, or `rest` releases it.
+   */
+  delta(text: string): string {
+    this.stream ??= new SecretMasker(egressValues(this.known()), { whole: true });
+    return this.stream.push(text);
+  }
+
+  /** What the stream still holds, at its prompt's end. */
+  rest(): string {
+    const held = this.stream?.end() ?? "";
+    this.stream = null;
+    return held;
+  }
+}

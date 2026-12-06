@@ -25,7 +25,7 @@ import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { isSystemEvent } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
 import { forOperator } from "./fallback-alert.ts";
-import { effortRefusedNote, emptyTurnMessage } from "./messages.ts";
+import { effortRefusedNote, emptyTurnMessage, handleTools } from "./messages.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import { STOPPED_BY_PERSON, TurnContext } from "./turn-context.ts";
@@ -83,7 +83,10 @@ export class TurnRunner {
 
     try {
       const kit = equip(this.ctx, turn, this.modelOverrides);
-      const { asked, workspace } = await compose(this.ctx, turn, { rooms: this.rooms, attachments: this.attachments }, kit.override);
+      // For a message steered into it: a credential's handle is said to be used with the tools the turn holds.
+      const active = this.ctx.activeTurns.get(turn.turnKey);
+      if (active) active.handles = handleTools(kit.toolset.definitions);
+      const { asked, workspace } = await compose(this.ctx, turn, { rooms: this.rooms, attachments: this.attachments }, kit);
       const recall = await this.ctx.recallFor(agent.config.id, turn.asPerson);
       const result = await brain.executor.run(turnRequest(this.ctx, turn, { kit, asked, workspace, recall, modelOverrides: this.modelOverrides }));
       // No step left to read a message sent from here on — `ActiveTurn.answered`.

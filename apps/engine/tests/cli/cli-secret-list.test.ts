@@ -43,3 +43,10 @@ test("with nothing missing there is no line about setting one", async () => {
   expect(lines.find((line) => line.startsWith("brave_search_api_key"))).toContain("env");
   expect(lines.join("\n")).not.toContain("not set");
 });
+
+test("a secret no command of an agent is handed is said, with the agent and what turns it on", async () => {
+  // Listed as "for agent nouva's commands" alone, it read as working: the agent runs on a coding CLI with `exec` off.
+  const lines = await list([{ ...row("cloudflare_api_key", "store", ["agent nouva's commands"]), notHandedTo: ["nouva"] }, row("github_token", "store", ["agent nouva's commands"])]);
+  expect(lines).toContain("! cloudflare_api_key reaches no command of nouva: it is kept for some commands only, and nouva runs on a coding CLI with `exec` off. Turn `exec` on in its tools.");
+  expect(lines.filter((line) => line.includes("reaches no command"))).toHaveLength(1);
+});

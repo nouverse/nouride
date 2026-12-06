@@ -24,6 +24,8 @@ export interface SecretEntry {
   shadowed: boolean;
   /** What is said about it (0.8.19): free fields, a name and a text each. Never secret; the value is never sent. */
   fields?: Record<string, string>;
+  /** The agents that cannot use it as they are set up, though it is saved for them: one on a coding CLI with Nouride's terminal off. */
+  notHandedTo?: string[];
   addedBy?: string;
   addedAt?: string;
   changedAt?: string;

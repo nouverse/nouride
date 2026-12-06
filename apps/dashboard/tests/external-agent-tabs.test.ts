@@ -106,7 +106,10 @@ describe("an external agent's tabs", () => {
     expect(page("skills.page.tsx")).toContain("`Nouride's skills do not reach ${cli} yet: it uses its own. What you switch here applies when ${name} goes back to its model.`");
     expect(page("skills.page.tsx")).toContain("`Nouride's skills do not reach ${cli} for ${name} yet. Sign ${cli} in as an account on the Models page, and they do.`");
     expect(page("agent-settings.page.tsx")).toContain("`${cli} runs its own tool loop, so the tool budget does not apply to it.`");
-    expect(page("agent-tools.page.tsx")).toContain("`${cli} runs its own tools. The ones picked here are the Nouride tools lent to it: memory, asking another agent, missions, schedules.`");
+    // Nouride's terminal among them: the tool was switched on here for an agent on a coding CLI, and was lent to nobody.
+    expect(page("agent-tools.page.tsx")).toContain(
+      "`${cli} has its own tools for everyday work. The ones picked here are Nouride's, lent to it beside its own: memory, asking another agent, missions, schedules, and Nouride's terminal, the one that gives a command a secret saved for it. Nouride may ask you before one of them runs.`",
+    );
   });
 
   test("its card says the CLI, its model and account, and why it cannot answer; its page has one Brain tab for CLI and Model", async () => {

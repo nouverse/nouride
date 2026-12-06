@@ -18,6 +18,8 @@ export interface StartedJob {
   keepWorking: boolean;
   /** Asked for with `background: true`, rather than chosen because the command is obviously slow. */
   requested: boolean;
+  /** A coding CLI's call made a job only because a person's answer was waited on first and took the call's time (`lentLeft`). */
+  afterAnswer?: boolean;
   /** In a turn another agent asked for (`ToolContext.askedBy`): that agent, which its end is reported to. */
   reportsTo?: string;
 }
@@ -31,7 +33,7 @@ function reportsToAsker(asker: string): string {
   return `You are answering ${asker}, which asked you: a background job's end is reported to ${asker}, not to you, and you are not woken when it finishes. Say in your answer that it is running, with its id, and that ${asker} gets its result. Do not promise to follow up.`;
 }
 
-export function jobStarted({ job, argv, cwd, service, keepWorking, requested, reportsTo }: StartedJob): ToolResult {
+export function jobStarted({ job, argv, cwd, service, keepWorking, requested, afterAnswer, reportsTo }: StartedJob): ToolResult {
   if (service) {
     return {
       content:
@@ -51,7 +53,11 @@ export function jobStarted({ job, argv, cwd, service, keepWorking, requested, re
       metadata: { job: job.id, argv, cwd, background: true, service: true },
     };
   }
-  const startedBy = requested ? "requested" : "chosen automatically for this long-running command";
+  const startedBy = requested
+    ? "requested"
+    : afterAnswer
+      ? "chosen automatically: a person's answer was waited on first, and this call had less time left than the command was given"
+      : "chosen automatically for this long-running command";
   /**
    * Said here, when it applies, and not in the prompt: the limit is the install's and is often off, and this is the
    * one reply the agent reads as it starts the job — the moment to pick `service: true` or smaller steps instead.

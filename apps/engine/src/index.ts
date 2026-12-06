@@ -147,7 +147,7 @@ export async function runDaemon(): Promise<void> {
   // share the scan rather than each paying for it.
   const projectSkills = new ProjectSkills();
   // `agentsOn` reads the registry, which loads below: it is asked only once a CLI's new version is checked.
-  const externalAgents = startExternalAgents({ config, state, childEnv, notes: () => notes, port: () => web?.server.port, commands, machine, secrets, audit, projectSkills, agentsOn: (cliId) => registry.all().flatMap((agent) => (agent.config.external?.cli === cliId ? [agent.config.id] : [])) });
+  const externalAgents = startExternalAgents({ config, state, childEnv, notes: () => notes, port: () => web?.server.port, commands, machine, secrets, knownSecrets, audit, projectSkills, agentsOn: (cliId) => registry.all().flatMap((agent) => (agent.config.external?.cli === cliId ? [agent.config.id] : [])) });
   progress.phase = "loading agents";
   const registry = await AgentRegistry.create({
     agentsDir: config.daemon.agentsDir,
