@@ -13,10 +13,12 @@
  * it" is a change of behaviour, to be measured as one. What this asks is that growth be a decision: past a ceiling, it
  * fails here and has to be argued for, in the same change, with the reason in the commit.
  *
- * Measured, not estimated: characters of the text the model is sent, for an agent that holds every built-in tool, in
- * a one-to-one chat. The test's own folders are written as one letter and the three lines that differ by machine are
- * left out (the install ladder, which names this platform's package manager, the system, and the machine's size), so the number
- * is the same on a laptop and on the runner.
+ * Measured, not estimated: characters of the text the model is sent, read from the request a provider received for one
+ * direct message to an agent that holds every built-in tool. Not from a rendering with no turn behind it: that one
+ * leaves out what only a turn knows (the model tiers a helper runs on, the dashboard's links, the tools the daemon
+ * hands a turn itself) and read 2,107 characters under what a request carried. The test's own folders are written as
+ * one letter and the three lines that differ by machine are left out (the install ladder, which names this platform's
+ * package manager, the system, and the machine's size), so the number is the same on a laptop and on the runner.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -45,9 +47,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * query lists it. The prompt names the newest four of those conversations; on a box where eight to fifteen chats talk
  * each day nothing reached the rest, and memory was searched 46 times in 3,054 turns. 36,316 with a sentence in the
  * exec line at `balanced` where the agents share the daemon's user (~98): a recursive delete outside the workspace asks
- * there too (`shared-delete`), so the agent can say a person will be asked rather than appear to stall.
+ * there too (`shared-delete`), so the agent can say a person will be asked rather than appear to stall. 38,430 with nothing
+ * added: the same text read from a request, 38,423, where the rendering with no turn read 36,316. The difference is
+ * what a turn adds (the model tiers, the dashboard's links) and `ask_choice`, which this set did not hold.
  */
-const HARNESS = 36_330;
+const HARNESS = 38_430;
 /**
  * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
@@ -69,6 +73,7 @@ function everyTool() {
     startJob: (() => ({})) as never,
     memory: stub as never,
     sendFile: stub as never,
+    askChoice: stub as never,
     attachmentRead: stub as never,
     nourideCli: { binary: "/bin/nouride", installDir: "/srv/nouride" } as never,
     update: stub as never,
@@ -81,22 +86,35 @@ function everyTool() {
     mcpCatalog: { catalog: stub as never, linkFor: () => null },
     notes: stub as never,
   });
-  tools.set("mission", createMissionTools(stub as never).chat);
-  tools.set("work", createWorkTool(stub as never));
-  tools.set("schedule", createScheduleTool({ chats: () => ({ chats: [], othersGateways: [] }), store: stub as never, timezone: () => "UTC", agentExists: () => true, post: async () => true }));
-  tools.set("persona", createPersonaTool({ files: stub as never }));
   return tools;
 }
+
+/** The four tools the daemon hands a turn itself (`resolveToolset`): no registry carries them into a request. */
+function daemonHanded() {
+  return {
+    missionTools: { ...createMissionTools(stub as never), work: createWorkTool(stub as never) },
+    scheduleTool: createScheduleTool({ chats: () => ({ chats: [], othersGateways: [] }), store: stub as never, timezone: () => "UTC", agentExists: () => true, post: async () => true }),
+    personaTool: createPersonaTool({ files: stub as never }),
+  };
+}
+
+/** The agent the message is for, by its chat: two agents and no orchestrator answer nothing nobody was named for. */
+const HOLDS_EVERY_TOOL = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["*"]\n\n[channels]\n"telegram:nouva" = ["814"]\n';
 
 describe("what rides on every request", () => {
   test("the harness of an agent with every built-in tool stays under its ceiling", async () => {
     const bot = new FakeGateway("telegram:nouva", "telegram");
-    const bench = await pipelineBench({ turns: [{ text: "ok" }], gateway: bot, agents: [{ id: "nouva" }, { id: "nix" }], agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["*"]\n' });
+    const bench = await pipelineBench({ turns: [{ text: "ok" }], gateway: bot, agents: [{ id: "nouva", configToml: HOLDS_EVERY_TOOL }, { id: "nix" }], deps: daemonHanded() as never });
     try {
       bench.pipeline.setTools(everyTool());
-      const built = await bench.pipeline.renderPrompt("nouva", envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", chatType: "dm", text: "hey" }));
-      if (typeof built === "string") throw new Error(built);
-      const harness = built.text.match(/<<<NOURIDE:HARNESS>>>\n([\s\S]*?)\n<<<NOURIDE:\/HARNESS>>>/)?.[1] ?? "";
+      bench.pipeline.attach();
+      bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", chatType: "dm", text: "hey", timestamp: Date.now() }));
+      await bench.pipeline.idle();
+      const request = bench.requests[0] as { messages: { content: string }[]; tools: { function: { name: string } }[] } | undefined;
+      if (!request) throw new Error("the provider was sent nothing");
+      // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's.
+      expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "persona", "schedule", "work"]));
+      const harness = request.messages[0]!.content.match(/<<<NOURIDE:HARNESS>>>\n([\s\S]*?)\n<<<NOURIDE:\/HARNESS>>>/)?.[1] ?? "";
       const same = harness
         .replaceAll(bench.dataDir, "/D")
         .replaceAll(bench.agentsDir, "/A")
