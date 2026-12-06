@@ -50,7 +50,7 @@ import {
   type TurnResult,
 } from "./types.ts";
 import { prepareTurn } from "./prepare.ts";
-import { roomInTurn } from "./room-in-turn.ts";
+import { roomInTurn, type RoomInTurn } from "./room-in-turn.ts";
 import { beforeRound, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
 import { longTurnHelperNote, longWorkNotesNote, nudgeRead, repeatedEditNote, roundShape, SAME_ANSWER_END_AT, SameAnswers, sameAnswerNote, singleCallChainNote, type RoundShape } from "./nudges.ts";
 import { ToolCaller, readToolControl, spilledOf } from "./tool-caller.ts";
@@ -141,7 +141,7 @@ export class TurnExecutor {
       /** Stopped at a step boundary for a shutdown — see `TurnRequest.pause`. */
       let paused = false;
       /** How summing up this turn's own steps last went: one that failed is not asked for again this turn. */
-      let stepsSummed: "done" | "failed" | "none" = "none";
+      let stepsSummed: RoomInTurn = "none";
 
       /**
        * This agent's budget, or the daemon's when it names none.
@@ -239,7 +239,7 @@ export class TurnExecutor {
           this.deps.onActivity?.("compact", `context full: ${cleared} to make room`, { phase: "pruned", pruned: room.trimmed });
         }
         // Still over with the old output out: the turn's own steps fill the window (`roomInTurn`).
-        if (stepsSummed !== "failed") stepsSummed = await roomInTurn({ deps: this.deps, req, plan, working, turnStart: window.messages.length, ceilings });
+        if (stepsSummed !== "failed") stepsSummed = await roomInTurn({ deps: this.deps, req, plan, working, turnStart: window.messages.length, ceilings, last: stepsSummed });
 
         this.deps.onActivity?.("thinking", iterations === 1 ? "thinking" : `thinking (step ${iterations})`);
         sayRequest(working);

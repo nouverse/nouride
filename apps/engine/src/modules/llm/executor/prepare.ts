@@ -29,6 +29,7 @@ import { agentBins } from "@/modules/toolchain/env.ts";
 import { clockNote, withReminders } from "./reminders.ts";
 import {
   MAX_TOOL_RESULT_TOKENS,
+  MIN_CONVERSATION_TOKENS,
   MIN_TOOL_RESULT_TOKENS,
   PROMPT_SHARE,
   TOOL_RESULT_SHARE,
@@ -147,6 +148,10 @@ export function ceilingsAt(facts: WindowFacts, scale: number): TurnCeilings {
     facts.compactAtRatio,
     Math.max(MIN_HISTORY_TOKENS, Math.floor(facts.totalLimit.tokens / scale) - overhead),
   );
+  // Where a model is asked to make room, never under the least a conversation is planned for: a line of nothing is
+  // passed by whatever there is, and a summary that cannot bring the request under it was asked for again at every
+  // step (`MIN_CONVERSATION_TOKENS`). Clearing old tool output asks no model, and keeps the window's own line.
+  const summarizeAt = Math.max(MIN_CONVERSATION_TOKENS, compactAt);
 
   /**
    * What one tool result may cost, in tokens.
@@ -168,8 +173,8 @@ export function ceilingsAt(facts: WindowFacts, scale: number): TurnCeilings {
     compactAt,
     trimTo: Math.floor(compactAt * TRIM_TO_SHARE),
     compaction: {
-      threshold: compactAt,
-      limit: compactAt,
+      threshold: summarizeAt,
+      limit: summarizeAt,
       totalLimit: facts.totalLimit.tokens,
       source: facts.totalLimit.source,
       summaryModel: facts.summaryModel,
@@ -383,7 +388,7 @@ export async function prepareTurn(
   // its real size from this turn's first call, not only once that call has reported — or, for a conversation
   // that has measured nothing yet, where its agent's did (`context-scale.ts`).
   const scale = deps.tokenScales?.get(req.sessionId, requested, agent.config.id) ?? 1;
-  const { budget, compactAt, compaction } = ceilingsAt(facts, scale);
+  const { budget, compaction } = ceilingsAt(facts, scale);
 
   /**
    * Context upkeep is said out loud, as a `note`, at the moment it happens.
@@ -401,7 +406,7 @@ export async function prepareTurn(
       provider: summarizer.provider,
       ...(req.signal ? { signal: req.signal } : {}),
       model: summaryModel,
-      maxTokens: compactAt,
+      maxTokens: compaction.threshold,
       limit: compaction.limit,
       summarizerWindow: compaction.summarizerWindow,
       timezone: deps.timezone,

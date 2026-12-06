@@ -98,6 +98,17 @@ export interface Unattended {
  */
 export const MIN_TOOL_RESULT_TOKENS = 2_000;
 
+/**
+ * The least room a conversation is planned for, in the estimator's tokens: the message and two tool results at their
+ * smallest (`MIN_TOOL_RESULT_TOKENS`), which is also about what a compaction leaves at its least, a summary and the
+ * newest step.
+ *
+ * No summary is asked for under it (`ceilingsAt`): with a prompt and tools that fill the window the history's room is
+ * nothing, the line was a share of nothing, and at zero the conversation was summed up before every answer, after
+ * every answer, and the turn's steps before every request, one model call each time for a request no smaller.
+ */
+export const MIN_CONVERSATION_TOKENS = 4_000;
+
 export interface TurnRequest {
   agent: LoadedAgent;
   provider: LLMProvider;
