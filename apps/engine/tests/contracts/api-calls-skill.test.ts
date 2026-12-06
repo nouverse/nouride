@@ -52,8 +52,15 @@ describe("what the skill tells an agent", () => {
     const research = source.indexOf("## 1. Research first: the service's own docs and its spec");
     expect(research).toBeGreaterThan(-1);
     expect(source.indexOf("## 2. The key is a secret")).toBeGreaterThan(research);
+    // Said with the job at the top as well: what a model does of this file is what its first screen holds.
+    expect(skill.indexOf("**It starts at the service's own docs, opened and read** (step 1)")).toBeGreaterThan(skill.indexOf("**The job is three things**"));
+    expect(skill.indexOf("**It starts at the service's own docs, opened and read** (step 1)")).toBeLessThan(skill.indexOf("## 0. Is there a way already?"));
+    expect(skill).toContain("the address, the key's header and the model's name are taken from that page, not from a line of a search result and not from memory.");
     expect(skill).toContain("This comes before the key is asked for and before a line of the script.");
     expect(skill).toContain("What the docs say decides which key the person makes, what a call costs, and whether the service does the job at all.");
+    // A real run searched four times and opened no page: it took an older model's name and put the key in the address.
+    expect(skill).toContain('`web_search` (the service\'s name with "API reference") only finds the page: open it with `web_fetch`, or with `curl` where you have no such tool, and read it before the first request.');
+    expect(skill).toContain("What a search result shows of a page is a line or two, and as often an older model's.");
     expect(skill).toContain("- **the reference page of this one call**, with its example as plain HTTP (the `curl` one)");
     expect(skill).toContain("- **its spec, where it publishes one**: an OpenAPI file has every address, field and answer exactly.");
     expect(skill).toContain("or list their pages in an `llms.txt`");

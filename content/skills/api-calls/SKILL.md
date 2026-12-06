@@ -29,6 +29,9 @@ rest.
 3. a skill of its own carries that script (step 4), which is how your next conversation makes the next one with one
    command, in place of setting all this up again.
 
+**It starts at the service's own docs, opened and read** (step 1): the address, the key's header and the model's name
+are taken from that page, not from a line of a search result and not from memory.
+
 ## 0. Is there a way already?
 
 Stop at the first that fits:
@@ -53,8 +56,10 @@ Which service: the one the person names, or the one they already pay for or hold
 two or three with `web_search`, say what each costs from its own pricing page and whether it has a free tier, and
 let them pick. The key and the bill are theirs.
 
-Then read what the service itself publishes for this job, on its own site (`web_search` for the service's name with
-"API reference", then `web_fetch`):
+Then read what the service itself publishes for this job, on its own site. `web_search` (the service's name with
+"API reference") only finds the page: open it with `web_fetch`, or with `curl` where you have no such tool, and read
+it before the first request. What a search result shows of a page is a line or two, and as often an older model's.
+Read these:
 
 - **the reference page of this one call**, with its example as plain HTTP (the `curl` one): a quickstart shows the
   service's own library, which the script does not use;
