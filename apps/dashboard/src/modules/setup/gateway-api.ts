@@ -29,6 +29,8 @@ export interface AccountCopy {
   consent?: string;
   pasteLabel?: string;
   pastePlaceholder?: string;
+  /** What the provider says a person should know before signing this account in here. Absent for most. */
+  caution?: string;
 }
 
 export interface GatewayProvider {

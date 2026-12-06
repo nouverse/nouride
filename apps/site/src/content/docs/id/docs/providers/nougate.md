@@ -97,6 +97,14 @@ OAuth: tab tempat kamu menyetujui berakhir di halaman `localhost` yang tidak ter
 kamu tempel kembali. Copilot dan Kiro memberi kode pendek untuk dimasukkan di situs mereka, dan wizard
 selesai sendiri.
 
+**Tiga provider menyimpan langganannya untuk aplikasi mereka sendiri** (0.8.60). Anthropic (Claude), OpenAI (ChatGPT)
+dan Google (Antigravity) gak mengizinkan langganannya dipakai di aplikasi pihak ketiga, dan akun yang dipakai lewat
+Nougate bisa dibatasi atau ditutup. Setup mengatakannya waktu kamu memilih **Through Nougate** dan sekali lagi di
+tiap provider itu waktu kamu login, dan halaman Nougate sendiri mengatakannya di tab **Accounts** mereka dan di
+dialog login. Coding app mereka sendiri (Claude Code, Codex, Antigravity) adalah cara yang semestinya:
+**Through a coding app** di setup. Provider lain gak membawa peringatan ini. Tetap login adalah pilihan kamu, dan
+risiko akun kamu.
+
 **Model datang dari akunnya.** Nougate menanyakan ke tiap provider model apa saja yang dilayaninya: saat start,
 saat akun ditambahkan, dan tiap enam jam. Model baru dari provider langsung muncul di daftar model agent tanpa perlu
 update Nouride, dan model yang dipensiunkan hilang dari daftar. Daftar terakhir disimpan di disk, jadi restart atau
