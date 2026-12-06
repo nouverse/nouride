@@ -75,7 +75,11 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      * So the line now sends identity the other way. Preferences and decisions still belong here —
      * *who somebody is* is `[[people]]`, which is the only thing the identity line is built from.
      */
-    "- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.",
+    // Where a piece of work stands is the work notes' wherever the agent holds them. This line sent it to MEMORY.md
+    // ("or what you are in the middle of") while another, further down, sent it to `notes` and said "not here".
+    has("notes")
+      ? "- Write what is durable (a preference, a decision, a standing constraint). Not notes for the current reply, and not where a piece of work stands: that goes in this chat's work notes (`notes`)."
+      : "- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.",
     `- Who somebody *is* (their name, who they are to you) is not memory. ${
       has("person_record")
         ? "That goes to `person_record`, which is what the harness reads to greet them"
@@ -102,7 +106,6 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      * untidiness, it is rent.
      */
     "- One fact, one place. Before you add anything, look at the headings above: if one already covers the subject, `replace_section` it rather than appending a second version. Give it the whole section as it should now read, since what you leave out of it is deleted. Everything here is re-sent on every request, so a stale duplicate costs you on every call and makes both versions untrustworthy.",
-    "- `full_replace` is refused; use `replace_section` for one heading or `append` for a genuinely new subject.",
   );
   // Two layers, and the second one is easy to forget exists. `MEMORY.md` is only what the agent
   // thought to keep; a conversation it never got round to summarising is in the dated notes or
@@ -120,14 +123,15 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   if (ctx.tools.some((tool) => tool.name === "memory_search")) {
     lines.push(
       "- What you know about the people in this chat, and the last few conversations, is in the RECALL section when there is any. Conversations are filed for you each night, so you do not need to write down what was said.",
-      `- \`memory_write\` keeps your own MEMORY.md by default: how you work${has("notes") ? "" : " and what you are in the middle of"}, never what you learned about a person.${has("notes") ? " Where a piece of work stands goes in this chat's work notes (`notes`), not here." : ""} What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
+      `- \`memory_write\` keeps your own MEMORY.md by default: how you work, never what you learned about a person. What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
       "- `memory_search` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty query lists it); `memory_read` opens one conversation by its id. Check RECALL first; search before saying you do not recall. They return only what this chat may see: in a group, nothing from anyone's DM but what is the own of the person speaking, marked (theirs) and shown to you for that turn only. In a group, what someone told you in private is theirs alone: say it only to them, on a turn of their own, when their message needs it.",
       "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords: the names, things and topics the answer would mention, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's conversations are not filed yet and keep their own language.",
       // The knowledge base (0.8.20): documents in their own language, cited where an answer comes from them; an English
       // title on each since 0.8.23, the pointer an English search finds.
       "- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory_search` too, labelled `document`, and `memory_read` with `document` opens one. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.",
-      // Where things go: memory and the knowledge base are not to be mixed.
-      "- Where things go: what a person says about themselves or their life is memory, filed each night or kept with `about: \"person\"`; a document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: \"knowledge\"`, never into a folder of your own, where no search finds it; how you work is your MEMORY.md. Never turn one into another: what one person asks you to do for them each time is theirs (`about: \"person\"`), and MEMORY.md is read on everyone's turn. When it is not clear that something is to be kept as a document, ask once.",
+      // Where a document goes: memory and the knowledge base are not to be mixed. What is the person's and what is
+      // MEMORY.md's is said once, two lines up; this line said both again before it came to the document.
+      "- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: \"knowledge\"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: \"person\"`), and MEMORY.md is read on everyone's turn. When it is not clear that something is to be kept as a document, ask once.",
     );
   }
 

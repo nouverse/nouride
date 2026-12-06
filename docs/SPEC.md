@@ -1772,7 +1772,7 @@ In a turn that has read outside content — a fetched page, a search, an MCP ser
 ```typescript
 interface MemoryWriteParams {
   about?: "agent" | "person";
-  mode?: "append" | "replace_section" | "full_replace";   // for MEMORY.md
+  mode?: "append" | "replace_section";   // for MEMORY.md
   section?: string;                    // Heading to target; for a person, where a new fact goes
   change?: "add" | "update" | "remove"; // for a person
   current?: string;                    // the fact as it reads now, for update or remove
@@ -1783,7 +1783,7 @@ interface MemoryWriteParams {
 **Write semantics:**
 - `append` — add content to end of file
 - `replace_section` — find section by header, replace its content (between this header and next same-level header); a heading that is not there is an error, not an append
-- `full_replace` — always refused: it would let an agent erase its own identity
+- `full_replace` is not offered: it would let an agent erase its own identity. A call that still sends it is refused with what to use instead
 - Text that is not English is refused, and past 8KB the result says the whole file costs tokens on every request and is worth tidying
 
 **Conflict resolution:**

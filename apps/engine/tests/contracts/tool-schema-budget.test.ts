@@ -227,7 +227,9 @@ const PER_TOOL = 5_040;
 // 55,150 with a long conversation read a page at a time, and a search's lines where its words were found (measured at
 // 55,140): an agent passed over the talk it was asked for, shown by its first line. 55,170 with what `session`'s
 // `command` holds said (measured at 55,166): a coding CLI's vendor refused a turn over the array left open.
-const TOTAL = 55_170;
+// From here the number goes down, a cut at a time. 55,100 with `memory_write` no longer offering `full_replace`, a
+// mode it always refused, or naming MEMORY.md for work in progress (measured at 55,095).
+const TOTAL = 55_100;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -245,9 +247,10 @@ const TOTAL = 55_170;
  * (measured at 49,384 against 54,215). 49,630 with a kept file's line written later (measured at 49,620 against
  * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976). 50,320 with a conversation read
  * in pages and a search's matched lines (measured at 50,309 against 55,140). 50,340 with what `session`'s `command`
- * holds (measured at 50,335 against 55,166).
+ * holds (measured at 50,335 against 55,166). 50,270 with `memory_write`'s refused mode and its words on work in
+ * progress out (measured at 50,264 against 55,095).
  */
-const SENT = 50_340;
+const SENT = 50_270;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

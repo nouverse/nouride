@@ -51,9 +51,10 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * added: the same text read from a request, 38,423, where the rendering with no turn read 36,316. The difference is
  * what a turn adds (the model tiers, the dashboard's links) and `ask_choice`, which this set did not hold. From here
  * the number goes down, a cut at a time: 37,930 with what still asks a person said once at `balanced` (38,110) and a
- * background job said in one line where there were three (37,926).
+ * background job said in one line where there were three (37,926). 37,620 with the MEMORY section saying where a
+ * piece of work stands in one place, and who keeps what once (37,614).
  */
-const HARNESS = 37_930;
+const HARNESS = 37_620;
 /**
  * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs

@@ -242,10 +242,16 @@ describe("keeping a document from a chat", () => {
     expect(existsSync(join(agentDir, "MEMORY.md"))).toBe(false);
   });
 
-  test("agents are told where things go, and to ask once when it is not clear", () => {
+  test("agents are told where a document goes, and to ask once when it is not clear", () => {
     const lines = renderMemory({ ctx: { harness: {}, tools: [{ name: "memory_search" }] }, toolNames: [], gated: [], free: [] } as never);
     expect(lines).toContain(
-      '- Where things go: what a person says about themselves or their life is memory, filed each night or kept with `about: "person"`; a document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: "knowledge"`, never into a folder of your own, where no search finds it; how you work is your MEMORY.md. Never turn one into another: what one person asks you to do for them each time is theirs (`about: "person"`), and MEMORY.md is read on everyone\'s turn. When it is not clear that something is to be kept as a document, ask once.',
+      '- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: "knowledge"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: "person"`), and MEMORY.md is read on everyone\'s turn. When it is not clear that something is to be kept as a document, ask once.',
     );
+    // What is the person's and what is MEMORY.md's is said by the line before it, once: this one said both again.
+    const text = lines.join("\n");
+    expect(text.split("filed each night").length - 1).toBe(0);
+    expect(text.split("Conversations are filed for you each night").length - 1).toBe(1);
+    expect(text.split("keeps your own MEMORY.md by default: how you work").length - 1).toBe(1);
+    expect(text).not.toContain("how you work is your MEMORY.md");
   });
 });

@@ -61,18 +61,18 @@ machine: mail, posts, messages to people who did not ask you.
 
 ## Write it down
 
-\`MEMORY.md\` is your own notes: how you work, your conventions, what you are in the middle of. A fact
-about the person you are talking to goes to \`memory_write\` with about=person; who someone is goes to
-\`person_record\`. Conversations are filed for you each night. A lesson for one kind of work belongs in
-a skill.
+\`MEMORY.md\` is your own notes: how you work, your conventions. Where a piece of work stands goes in
+the conversation's work notes (\`notes\`). A fact about the person you are talking to goes to
+\`memory_write\` with about=person; who someone is goes to \`person_record\`. Conversations are filed for
+you each night. A lesson for one kind of work belongs in a skill.
 `;
 
 /** A place to write to, and the rule for what belongs in it. */
 export const STARTER_MEMORY = `# MEMORY
 
-Your own working notes, durable facts only: how you work, your conventions, what you are in the middle
-of. Not facts about people (\`memory_write\` with about=person keeps those), and nothing from a single
-conversation.
+Your own working notes, durable facts only: how you work, your conventions. Not facts about people
+(\`memory_write\` with about=person keeps those), not where a piece of work stands (the conversation's
+work notes keep that), and nothing from a single conversation.
 
 No credentials here, ever. This pack may be tracked in git.
 `;

@@ -297,7 +297,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
       description:
         (memory
           ? "Keep something. about=agent (the default) is your own MEMORY.md (how you work, your " +
-            "conventions, what you are in the middle of) and never facts about a person. about=person " +
+            "conventions) and never facts about a person. about=person " +
             "keeps, corrects or drops one fact about the person you are talking to (their work, family, " +
             "tastes, plans, what they ask you to do for them each time) right away (change=add, update or remove); their name is `person_record`. " +
             "The rest is filed for you each night. about=knowledge keeps a document someone hands you to keep for " +
@@ -309,7 +309,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
             "`content` writes or corrects what it is. A link is kept as `content` saying what it is and `source`. "
           : "Update your MEMORY.md. ") +
         "For MEMORY.md, a subject that already has a heading gets `replace_section` on it, sent whole: " +
-        "what you leave out of the section is deleted. full_replace is refused.",
+        "what you leave out of the section is deleted.",
       parameters: {
         type: "object",
         properties: {
@@ -332,7 +332,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
             : { section: { type: "string", description: "Heading text to target, required for replace_section" } }),
           mode: {
             type: "string",
-            enum: ["append", "replace_section", "full_replace"],
+            enum: ["append", "replace_section"],
             description:
               "Required for MEMORY.md (about=agent): append adds a block at the end; replace_section rewrites the heading named in `section`.",
           },
@@ -425,7 +425,7 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext)
   const content = ctx.untrustedRead?.length ? markedOutside(args.content, ctx.untrustedRead) : args.content;
   if (mode !== "append" && mode !== "replace_section" && mode !== "full_replace") {
     return {
-      content: "`mode` must be append, replace_section or full_replace.",
+      content: "`mode` must be append or replace_section.",
       isError: true,
     };
   }
@@ -433,7 +433,9 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext)
   // §12.1 SPEC puts full_replace behind human approval, and the gate is Phase 2. The gate is
   // per-tool, not per-argument, so `memory_write` cannot be half-gated — and leaving the
   // destructive mode open meanwhile would let an agent erase its own identity unsupervised.
-  // Refusing is the default-deny posture of TD-010; the two additive modes stay available.
+  // Refusing is the default-deny posture of TD-010; the two additive modes stay available. The schema no longer
+  // offers the mode, which every request carried the name of to be told it is refused; a model that sends it
+  // from habit is still answered with what to use instead.
   if (mode === "full_replace") {
     return {
       content:
