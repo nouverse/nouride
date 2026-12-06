@@ -676,8 +676,8 @@ the container answered.
 `bash`, `openssh-client`, `util-linux` (for `script(1)`), `ripgrep`, and `socat` for the package service. And what
 the built-in skills name in `requires` (0.8.46): `python3`, `git`, `ffmpeg`, `nodejs` with `npm` (so `npx`), and
 `poppler-utils` for `pdftotext`. A container that never runs as root, as a pod's does, cannot serve `nouride-pkg`, so
-nothing an agent asked for was installed there and three of the eighteen built-in skills could run; with these,
-fifteen can. Graphviz, pandoc, tectonic and yt-dlp stay out, to be asked for.
+nothing an agent asked for was installed there and three of the nineteen built-in skills could run; with these,
+sixteen can. Graphviz, pandoc, tectonic and yt-dlp stay out, to be asked for.
 `apps/engine/tests/contracts/image-programs.test.ts` holds the Dockerfile's line, the skills and the Docker page
 to each other. Not in the image: `kubectl`, a cloud CLI, a browser.
 
