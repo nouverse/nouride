@@ -63,9 +63,12 @@ const line = (id: number, text: string, more: Partial<NonNullable<Facts["texts"]
 const kinds = (found: Finding[]) => found.map((one) => one.kind);
 
 describe("what the skill tells an agent", () => {
-  test("HTML first, always, and never a picture made another way", () => {
+  test("HTML first, always, and no drawing or boxes of text in its place; a picture inside it may be one made for it", () => {
     expect(flat).toContain("A mockup is **written as HTML first, always**: one file per screen, drawn by a real browser at a desktop's width and at a phone's.");
-    expect(flat).toContain("Never a picture made any other way: not an image generator, not a drawing in SVG, not boxes in text.");
+    expect(flat).toContain("Not a drawing in SVG and not boxes in text in its place.");
+    // No ban on a generator: a picture nobody has is made, by the agent's own tool or through the `api-calls` skill.
+    expect(flat).not.toMatch(/not an image generator/i);
+    expect(flat).toContain("**Pictures: theirs first.** Otherwise one made for it (a tool of your own that makes pictures, or the `api-calls` skill), or a plain box that says what goes there");
   });
 
   test("the person says what form they want before anything is drawn: four of them, asked once", () => {

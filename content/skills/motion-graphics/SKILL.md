@@ -118,7 +118,8 @@ The probe measures the clock. Nobody receives it.
 - **Where it is watched**, which decides its shape: a screen or YouTube (16:9); Reels, TikTok, Shorts or a story
   (9:16, a full phone screen); a feed post (4:5 or square).
 - **How long**, when they have a length in mind. With none, it is as long as its scenes need to be read (below).
-- **Sound**: their music or their voice as a file, music found with a licence, or none. Many people watch a feed
+- **Sound**: their music or their voice as a file, music found with a licence, a voice or music made for it
+  (the `api-calls` skill), or none. Many people watch a feed
   with the sound off, so what the clip says is on screen either way.
 
 When their words already say it ("reels", "for TikTok", "an intro for my talk"), do not ask it again: say in one

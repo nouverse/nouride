@@ -163,7 +163,8 @@ This step starts once the outline has its yes. `<work>` is a folder in your work
   buttons there.
 - **The outline's words**, every slide of it, in its order, and no more: a slide that grew a second idea while you
   wrote it is cut back before it is drawn. No lorem ipsum (`slides.mjs` finds it).
-- **Pictures: theirs first.** Otherwise a plain box that says what goes there ("photo of the product, 4:5"). Never a
+- **Pictures: theirs first.** Otherwise one made for it (a tool of your own that makes pictures, or the `api-calls`
+  skill), or a plain box that says what goes there ("photo of the product, 4:5"). Never a
   photo from the web you have no licence for; the `motion-graphics` skill's `references/assets.md` says where to find
   ones you may use. A picture's path is relative to the file.
 - **Icons are inline SVG or words.** An icon font from a CDN is an empty square offline, and an **emoji** is drawn
