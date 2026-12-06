@@ -48,8 +48,23 @@ describe("what the skill tells an agent", () => {
     expect(skill).toContain("3. a skill of its own carries that script (step 4), which is how your next conversation makes the next one with one command");
   });
 
+  test("the service's own docs and spec are read first: before the key is asked for, and before a line of the script", () => {
+    const research = source.indexOf("## 1. Research first: the service's own docs and its spec");
+    expect(research).toBeGreaterThan(-1);
+    expect(source.indexOf("## 2. The key is a secret")).toBeGreaterThan(research);
+    expect(skill).toContain("This comes before the key is asked for and before a line of the script.");
+    expect(skill).toContain("What the docs say decides which key the person makes, what a call costs, and whether the service does the job at all.");
+    expect(skill).toContain("- **the reference page of this one call**, with its example as plain HTTP (the `curl` one)");
+    expect(skill).toContain("- **its spec, where it publishes one**: an OpenAPI file has every address, field and answer exactly.");
+    expect(skill).toContain("or list their pages in an `llms.txt`");
+    expect(skill).toContain("- **its pages on keys and on pricing.**");
+    expect(skill).toContain("Another site's tutorial, or a search result's summary, is not the reference: it may be a year old.");
+  });
+
   test("the address, the key's header and the model's name come from the service's reference, never from memory", () => {
-    expect(skill).toContain("take these from it, never from memory:");
+    expect(skill).toContain("Take these from it, never from memory, and keep them as you read, because step 4 writes them into the skill:");
+    expect(skill).toContain("and any other header the call requires (a version, a date);");
+    expect(skill).toContain("- **the fields of the request**: the ones it requires, and the ones a person will want to change;");
     expect(skill).toContain("**the exact name of the model or the voice.** These change every few months, and the one you remember is likely gone");
     expect(skill).toContain("If they name none, find two or three with `web_search`, say what each costs from its own pricing page");
     expect(skill).toContain("The key and the bill are theirs.");
@@ -82,8 +97,20 @@ describe("what the skill tells an agent", () => {
     expect(skill).toContain('**description**: starts with "Use when"');
     expect(skill).toContain("the secret's name (never its value)");
     expect(skill).toContain("**files**: the script, as `scripts/<name>.py`, so that the skill carries it.");
-    expect(skill).toContain("An email address or a machine's address in the body is refused: leave them out.");
+    // A docs page's address is what the skill is asked to keep: only an account or an IP is refused in a body.
+    expect(skill).toContain("An email address, or a machine's address as numbers (an IP), in the body is refused: leave them out. A page's address is not one of those.");
     expect(skill).not.toContain("memory_write");
+  });
+
+  test("the skill it writes keeps the reference: the docs' address and the day, the endpoint, the key's header, the model, the fields and the answer's shape", () => {
+    expect(skill).toContain("- **the reference, in the body too**, as you read it in step 1:");
+    expect(skill).toContain("the address of the docs page, and of the spec where there is one, with the day you read them;");
+    expect(skill).toContain("the call's method and address; the header that carries the key and any other it requires; the model's or the voice's name; the fields the request takes; the shape the answer came in.");
+    expect(skill).toContain("It is what your next conversation knows the service by, and where it looks first on the day the call stops working;");
+    expect(skill).toContain("read the reference again at the address the skill keeps, then fix the script and the skill, not only this run.");
+    // An agent with no tool that writes a skill keeps the reference in the script it keeps.
+    expect(skill).toContain("the first of them `REFERENCE`, the address of the page you read");
+    expect(skill).toContain("keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and its command.");
   });
 
   test("it is for any service with an API, not only for making things: data, a person's platforms, what is rented by API", () => {
@@ -247,6 +274,14 @@ describe("call_template.py, filled in as an agent fills it in", () => {
   test("an answer shaped another way names the keys it does hold, so the next look is at the reference", async () => {
     const got = await run(filled("other", "/other"), ["x", "--out", join(work, "no.png")]);
     expect(got.code).toBe(2);
-    expect(got.out).toContain("the answer has no `data.0.b64_json`: it holds ['result']. Read the reference again for what this call returns");
+    expect(got.out).toContain("the answer has no `data.0.b64_json`: it holds ['result']. Read the reference again for what this call returns: https://docs.example.com/api/images\n");
+  });
+
+  test("a request the service no longer takes is answered with the reference's address; a refused key is not", async () => {
+    const gone = await run(filled("gone", "/retired"), ["x", "--out", join(work, "no.png")]);
+    expect(gone.code).toBe(2);
+    expect(gone.out).toBe('the service answered HTTP 404: {"error":"no such address"}. The reference: https://docs.example.com/api/images\n');
+    const refused = await run(filled("refused-again", "/refused"), ["x", "--out", join(work, "no.png")]);
+    expect(refused.out).not.toContain("The reference:");
   });
 });

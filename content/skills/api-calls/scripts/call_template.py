@@ -17,6 +17,7 @@ import urllib.error
 import urllib.request
 
 # FILL IN, from the service's own API reference, never from memory.
+REFERENCE = "https://docs.example.com/api/images"   # the page these lines were read from: where to look when it changes
 KEY_ENV = "EXAMPLE_API_KEY"                 # the secret `example_api_key` reaches a command under this name
 URL = "https://api.example.com/v1/images"   # the address the reference gives for this job
 MODEL = "example-image-1"                   # the model's or the voice's exact name, as the reference lists it today
@@ -88,7 +89,9 @@ def request(method, url, head=None, body=None):
     except urllib.error.HTTPError as err:
         said = err.read().decode("utf-8", "replace").strip().replace("\n", " ")[:400]
         later = err.headers.get("Retry-After")
-        stop(f"the service answered HTTP {err.code}{f' (try again in {later} s)' if later else ''}: {said or err.reason}")
+        # A request the service no longer takes (a field renamed, a model retired) is answered by its reference.
+        where = f". The reference: {REFERENCE}" if err.code in (400, 404, 422) else ""
+        stop(f"the service answered HTTP {err.code}{f' (try again in {later} s)' if later else ''}: {said or err.reason}{where}")
     except (urllib.error.URLError, TimeoutError, OSError) as err:
         stop(f"the service was not reached ({getattr(err, 'reason', err)}): nothing was made")
 
@@ -101,7 +104,7 @@ def at(found, path):
             here = here[int(step)] if isinstance(here, list) else here[step]
         except (KeyError, IndexError, ValueError, TypeError):
             keys = sorted(found) if isinstance(found, dict) else type(found).__name__
-            stop(f"the answer has no `{path}`: it holds {keys}. Read the reference again for what this call returns")
+            stop(f"the answer has no `{path}`: it holds {keys}. Read the reference again for what this call returns: {REFERENCE}")
     return here
 
 

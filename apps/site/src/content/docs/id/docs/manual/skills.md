@@ -130,9 +130,10 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
   milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
   dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat
-  API seperti remote browser. Agent membaca referensi resmi layanan itu, memintamu menyimpan key-nya sebagai secret,
-  menyebut sekali berapa biaya satu panggilan, menulis panggilannya sebagai script, dan menjadikannya
-  skill tersendiri, sehingga permintaan berikutnya cukup satu perintah. Agent yang tool-nya sendiri
+  API seperti remote browser. Agent lebih dulu membaca dokumentasi dan spec resmi layanan itu, lalu
+  memintamu menyimpan key-nya sebagai secret, menyebut sekali berapa biaya satu panggilan, menulis
+  panggilannya sebagai script, dan menjadikannya skill tersendiri yang mencatat di mana dokumentasinya,
+  alamat yang dipanggil dan bentuk jawabannya, sehingga permintaan berikutnya cukup satu perintah. Agent yang tool-nya sendiri
   sudah bisa membuat gambar (beberapa coding CLI bisa) memakai itu dan melewati skill ini.
 - **nouclip**: ringkasan sebuah video atau link YouTube dari transkrip bertimestamp, dan klip vertikal
   pendek dengan subtitle per kata, yang memakai caption video itu sendiri sebelum mentranskrip apa pun.

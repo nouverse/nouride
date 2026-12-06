@@ -44,19 +44,33 @@ Stop at the first that fits:
 Light: one HTTPS request, made with standard-library Python. It runs on a 512 MB board. The work is done at
 the service. What it costs here is disk: a video is tens of megabytes, so look at `df -h .` before a long one.
 
-## 1. Read the service's own reference
+## 1. Research first: the service's own docs and its spec
+
+This comes before the key is asked for and before a line of the script. What the docs say decides which key the
+person makes, what a call costs, and whether the service does the job at all.
 
 Which service: the one the person names, or the one they already pay for or hold a key for. If they name none, find
 two or three with `web_search`, say what each costs from its own pricing page and whether it has a free tier, and
 let them pick. The key and the bill are theirs.
 
-Then find its API reference (`web_search` for the service's name with "API reference", `web_fetch` the page on the
-service's own site) and take these from it, never from memory:
+Then read what the service itself publishes for this job, on its own site (`web_search` for the service's name with
+"API reference", then `web_fetch`):
+
+- **the reference page of this one call**, with its example as plain HTTP (the `curl` one): a quickstart shows the
+  service's own library, which the script does not use;
+- **its spec, where it publishes one**: an OpenAPI file has every address, field and answer exactly. Some docs sites
+  also serve a page as plain Markdown, or list their pages in an `llms.txt`: that is the page without its menus;
+- **its pages on keys and on pricing.**
+
+Another site's tutorial, or a search result's summary, is not the reference: it may be a year old.
+
+Take these from it, never from memory, and keep them as you read, because step 4 writes them into the skill:
 
 - **the address** of the call, and its method;
-- **how the key is sent**: which header, or which field;
+- **how the key is sent**: which header, or which field, and any other header the call requires (a version, a date);
 - **the exact name of the model or the voice.** These change every few months, and the one you remember is likely
   gone or no longer the good one. The reference lists what there is today;
+- **the fields of the request**: the ones it requires, and the ones a person will want to change;
 - **what the answer looks like**: step 3's table;
 - **the price of one call, and the limits** (a size, a length, calls a minute).
 
@@ -87,8 +101,9 @@ mkdir -p <private>/apis && cp API/scripts/call_template.py <private>/apis/exampl
 ```
 
 `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your
-conversation starts in). Fill in the lines at its top and `ask()` with what the reference says, then look at what
-comes back before you write anything to a file:
+conversation starts in). Fill in the lines at its top and `ask()` with what the reference says, the first of them
+`REFERENCE`, the address of the page you read: the script says it again on the day the service no longer answers as
+that page said. Then look at what comes back before you write anything to a file:
 
 ```sh
 python3 <private>/apis/example-image.py "a red bicycle on a beach" --shape
@@ -138,13 +153,19 @@ one `skill` entry, its `create` action).
   picture, an illustration, a logo sketch, a cover");
 - **body**: the command with its arguments; the secret's name (never its value) and where its key is made; what one
   call costs; the limits you met; what went wrong on the way and how it was put right;
+- **the reference, in the body too**, as you read it in step 1: the address of the docs page, and of the spec where
+  there is one, with the day you read them; the call's method and address; the header that carries the key and any
+  other it requires; the model's or the voice's name; the fields the request takes; the shape the answer came in.
+  It is what your next conversation knows the service by, and where it looks first on the day the call stops working;
 - **files**: the script, as `scripts/<name>.py`, so that the skill carries it.
 
-Write it for a reader who is not you and knows nothing of this conversation. An email address or a machine's address
-in the body is refused: leave them out. Where you have no `skill_create`, keep the script where it is and tell the
-person its path and its command.
+Write it for a reader who is not you and knows nothing of this conversation. An email address, or a machine's address
+as numbers (an IP), in the body is refused: leave them out. A page's address is not one of those. Where you have no
+`skill_create`, keep the script where it is, with its `REFERENCE` line filled in, and tell the person its path and
+its command.
 
-When the service changes (a model's name retired, a field renamed), fix the script and the skill, not only this run.
+When the service changes (a model's name retired, a field renamed), read the reference again at the address the skill
+keeps, then fix the script and the skill, not only this run.
 
 ## Other kinds of call
 

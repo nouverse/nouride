@@ -123,8 +123,9 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **api-calls**: a service's API called by hand, for what no tool of the agent's does: a picture, a
   video, a voice or a song from a generator you have a key for, data read from or written to a platform
   you use (a store, a tracker, a channel), or something rented by API such as a remote browser. The
-  agent reads the service's own reference, asks you to keep the key as a secret, says once what a call
-  costs, writes the call as a script, and makes it a skill of its own, so the next ask is one command.
+  agent first reads the service's own docs and spec, then asks you to keep the key as a secret, says once
+  what a call costs, writes the call as a script, and makes it a skill of its own that keeps where the
+  docs are, the address it calls and what the answer looks like, so the next ask is one command.
   An agent whose own tool already makes pictures (some coding CLIs do) uses that and skips this.
 - **nouclip**: summaries of a video or a YouTube link from its timed transcript, and short vertical
   clips with word-by-word subtitles, using the video's own captions before transcribing anything.
