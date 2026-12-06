@@ -112,8 +112,20 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   sites. A link that would not open, a post on X for one, is read from the site's own public reader or
   in the browser signed out before anyone is asked to sign in. Where a sign-in is really in the way it
   asks first, signs in once (with your password, or with the session of a browser you are already
-  signed in on, kept as a secret) and keeps that login for later visits. It asks before anything that
-  cannot be undone, and turns a flow that works into a script that runs again on its own.
+  signed in on, kept as a secret) and keeps that login for later visits, with a skill of that site's own
+  so every later conversation knows it is signed in there (a line in its own memory, where the agent has
+  no tool that writes skills). It uploads a file where a form asks for one.
+  It asks before anything that cannot be undone, and what will be done again becomes a script that runs
+  on its own, and then a skill of its own. Where a site turns a browser without a window away (X does),
+  it offers a browser with a window on the machine, on a virtual display where the machine has no
+  screen, or a remote browser: one rented from a provider with a key of yours, or one you run yourself
+  in Docker.
+- **api-calls**: a service's API called by hand, for what no tool of the agent's does: a picture, a
+  video, a voice or a song from a generator you have a key for, data read from or written to a platform
+  you use (a store, a tracker, a channel), or something rented by API such as a remote browser. The
+  agent reads the service's own reference, asks you to keep the key as a secret, says once what a call
+  costs, writes the call as a script, and makes it a skill of its own, so the next ask is one command.
+  An agent whose own tool already makes pictures (some coding CLIs do) uses that and skips this.
 - **nouclip**: summaries of a video or a YouTube link from its timed transcript, and short vertical
   clips with word-by-word subtitles, using the video's own captions before transcribing anything.
 - **coding-agents**: coding work handed to a coding agent CLI such as OpenCode, Claude Code, Codex,

@@ -126,6 +126,61 @@ describe("a flow kept as a script runs from its folder, by itself", () => {
     expect(skill).toContain("a copy elsewhere fails with \"Cannot find package 'playwright-core'\"");
   });
 
+  test("what will be done again is a script and then a skill of its own: the way here, not an extra to offer", () => {
+    expect(skill).toContain("becomes a script that needs no model to run, and then a skill of its own. That is the way here for anything routine, not an extra to offer.");
+    expect(skill).toContain("Then **make it a skill of its own** (`skill_create`): a script in your folder is known to this conversation only, and a skill is in your SKILLS list in every one.");
+    expect(skill).toContain('Its `name` is the job\'s (`shop-price-check`), its `description` starts with "Use when" and the asks it answers, and its `body` has the command, `cd` and all');
+    expect(skill).toContain("The script stays in this folder, where it finds Playwright.");
+    expect(skill).toContain("Where you have no tool that writes a skill, the command and what it is for go in your own memory instead (`memory_write`, or the notes file you keep), and you tell the person the command.");
+    expect(skill).not.toMatch(/offer to keep it, as a skill/);
+  });
+
+  test("a site that turns the headless browser away is opened with a window: on a screen, or on a virtual one on a server", () => {
+    // Measured from a server: X answered the headless build with HTTP 403, and the same browser with a window with its page.
+    expect(skill).toContain("| an empty page or HTTP 403, where `curl` of the same address gets 200 | the site turned the headless browser away: step 9, a browser with a window or a remote one | the same |");
+    expect(skill).toContain("The site knew the browser by its kind; the page is not closed.");
+    expect(source).toContain("npx playwright-cli install-browser chromium\nnpx playwright-cli open --headed https://example.com");
+    expect(source).toContain("Xvfb :99 -screen 0 1280x800x24 -nolisten tcp >/dev/null 2>&1 &\nDISPLAY=:99 npx playwright-cli open --headed https://example.com");
+    expect(skill).toContain("Install `xvfb` the way your instructions say a system package is installed here");
+    expect(source).toContain('{ "browser": { "browserName": "chromium", "launchOptions": { "headless": false } } }');
+    expect(skill).toContain("Say which this machine can take, and let the person pick where one costs money or a machine of theirs.");
+  });
+
+  test("the template and the page reader open a window where the config says one, and are headless otherwise", () => {
+    // `headless` first: the config's own value, where it has one, is the later key and wins.
+    for (const script of ["flow_template.mjs", "read_page.mjs"]) {
+      expect(readFileSync(join(import.meta.dir, "../../../../content/skills/browser-automation/scripts", script), "utf8")).toContain("await chromium.launch({ headless: true, ...launch })");
+    }
+  });
+
+  test("a remote browser is rented through the api-calls skill, and attached to without its address printed", () => {
+    for (const name of ["Browserbase", "Browserless", "Steel", "Hyperbrowser", "Bright Data's Browser API"]) expect(skill).toContain(name);
+    expect(skill).toContain("look up what each costs today, and the person picks and makes the key");
+    expect(skill).toContain("Set it up with the **`api-calls` skill**: the key kept as a secret, the session made by the call the service's reference gives");
+    // Run on the pinned CLI: a plain `attach` answers "attached to `ws://…?token=…`", the key with it; `--raw` does not.
+    expect(source).toContain('npx playwright-cli --raw attach --cdp="$BROWSER_WS"');
+    expect(skill).toContain("so it stays in a variable and `attach` is run with `--raw`, which does not print it back");
+    expect(skill).toContain("In a script it is `chromium.connectOverCDP(process.env.BROWSER_WS)` in place of `launch()`.");
+    expect(skill).toContain("What goes through that browser (a password, a session) passes through that company: say so before a login goes there.");
+    expect(skill).toContain("Where they have no other machine, a remote browser needs none: step 9.");
+  });
+
+  test("one the person runs is attached to the same way, and is given a window in its address", () => {
+    expect(skill).toContain("Browserless's open image or Steel Browser, in Docker, here or on another machine of theirs (the `network-reach` skill)");
+    expect(source).toContain('npx playwright-cli --raw attach --cdp="ws://127.0.0.1:3000?token=$BROWSER_TOKEN&headless=false"');
+    // Run against that image: headless as it comes, and X answered it as it answers any headless browser.
+    expect(skill).toContain("without it the browser is headless there too, and a site that turns one away still does");
+  });
+
+  test("a file is uploaded while the chooser is open, by its full path; a script sets it on the field", () => {
+    // Run on the pinned CLI: `upload` with no chooser open answers that it "can only be used when there is related
+    // modal state present", and after the click that opens one it sets the file.
+    expect(skill).toContain("| a file to upload (a photo, a document) | click what opens the file chooser, then `upload` with the file's full path: it only works while the chooser is open |");
+    expect(skill).toContain('`setInputFiles("/full/path/photo.jpg")` on the file field');
+    const template = readFileSync(join(import.meta.dir, "../../../../content/skills/browser-automation/scripts/flow_template.mjs"), "utf8");
+    expect(template).toContain('await page.getByLabel("Photo").setInputFiles("/full/path/photo.jpg");');
+  });
+
   test("on a schedule it is a command, with its cd, and no model", () => {
     expect(skill).toContain("`schedule` with `command` set to that same line, `cd` and all (a scheduled command starts in the shared folder)");
     expect(skill).toContain("It runs with no model at all; what it prints is sent to the chat as it is, and a run that prints nothing sends nothing");
@@ -266,13 +321,23 @@ describe("a login", () => {
     expect(source).toContain("state-save state/shop.json     # named for the site, so a later conversation finds it");
   });
 
-  test("is written down where the next conversation reads it: a fetch of that site would only get its sign-in page", () => {
-    // Seen live: a login saved and reported with no line written, which the next conversation then knew nothing of.
-    expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and write down that you hold it.");
-    expect(skill).toContain("**Then write down that you hold it**, where your next conversation reads it: one line in your own memory (`memory_write`, or the notes file you keep)");
-    expect(skill).toContain("Never the password or the token:");
-    expect(source).toContain("shop.example: signed in as <account>. The login is kept in <private>/browser/state/shop.json: open that site with\nthe browser-automation skill and `state-load` it first. A plain fetch only gets its sign-in page.");
+  test("becomes a skill of the site's own, which the next conversation's list holds: a fetch of that site would only get its sign-in page", () => {
+    // Seen live: a login saved and reported with nothing kept of it, which the next conversation then knew nothing of.
+    // A skill and not a line in memory: a skill is in the list of every conversation, with how to come back.
+    expect(skill).toContain("Two things, both in the turn you signed in and before you answer: save it, and make the site a skill of its own.");
+    // The skill tools reach a model as one entry: a file that names only the tool reads as one it does not hold.
+    expect(skill).toContain("**Then make the site a skill of its own** (`skill_create`; where your skill tools are one `skill` entry, its `create` action), which is how your next conversation knows you hold a login there: a skill is in your SKILLS list every time.");
+    // Seen live: the tool called with `instructions` for `body`, refused, and a line in memory written in its place.
+    expect(skill).toContain('It takes three arguments by these names. `name` is the site\'s (`shop-example`); `description` starts with "Use when" and the asks that lead there');
+    expect(skill).toContain("`body` says how to come back.");
+    expect(skill).toContain("Never the password, the token or an email address:");
+    expect(source).toContain("You are signed in on shop.example. The login is kept in your browser folder, as state/shop.json: open the site with\nthe browser-automation skill and `state-load` that file first. A plain fetch only gets its sign-in page.");
     expect(skill).toContain("A conversation that does not know this fetches the page, gets the sign-in page, and asks the person to sign in again.");
+    // Most new agents hold no tool that writes a skill (three presets of four), and one that kept a login and wrote
+    // nothing of it anywhere fetched the sign-in page in its next conversation: its memory, where a skill cannot be.
+    // "or the notes file you keep": an agent on a coding CLI with no `memory_write` writes the file its CLI reads.
+    expect(skill).toContain("Where you have no tool that writes a skill, those same lines go in your own memory instead (`memory_write`, or the notes file you keep): one or the other, so that your next conversation knows.");
+    expect(skill.match(/memory_write/g)?.length).toBe(2);
   });
 
   test("a handle a coding CLI's shell cannot use is kept first, or asked for as a secret: never a dead end", () => {

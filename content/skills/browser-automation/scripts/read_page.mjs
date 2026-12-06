@@ -167,7 +167,8 @@ async function main() {
   }
   let browser;
   try {
-    browser = await chromium.launch({ ...launch, headless: true });
+    // Headless unless the config says a window (SKILL.md step 9): some sites answer a headless browser with nothing.
+    browser = await chromium.launch({ headless: true, ...launch });
   } catch (e) {
     console.error(`read_page.mjs: the browser did not start: ${String(e.message).split("\n")[0]} - install it from the browser folder (SKILL.md step 2)`);
     process.exit(3);

@@ -120,8 +120,20 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   publik milik situs itu atau di browser tanpa login, sebelum siapa pun diminta login. Kalau memang
   ada halaman login yang menghalangi, ia bertanya dulu, login sekali saja (dengan password-mu, atau
   dengan sesi dari browser tempat kamu sudah login, disimpan sebagai secret) dan menyimpan login itu
-  untuk kunjungan berikutnya. Ia bertanya dulu sebelum apa pun yang gak bisa dibatalkan, dan mengubah
-  alur yang berhasil jadi script yang bisa jalan lagi sendiri.
+  untuk kunjungan berikutnya, dengan satu skill khusus untuk situs itu supaya tiap percakapan berikutnya
+  tahu ia sudah login di sana (satu baris di memory-nya sendiri, kalau agent itu gak punya tool untuk
+  menulis skill). Ia mengunggah file kalau sebuah form memintanya. Ia bertanya dulu sebelum
+  apa pun yang gak bisa dibatalkan, dan yang bakal dikerjakan lagi dijadikan script yang jalan sendiri,
+  lalu skill tersendiri. Kalau sebuah situs menolak browser tanpa jendela (X begitu), ia menawarkan
+  browser berjendela di mesin itu, di layar virtual kalau mesinnya gak punya layar, atau remote browser:
+  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker.
+- **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
+  milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
+  dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat
+  API seperti remote browser. Agent membaca referensi resmi layanan itu, memintamu menyimpan key-nya sebagai secret,
+  menyebut sekali berapa biaya satu panggilan, menulis panggilannya sebagai script, dan menjadikannya
+  skill tersendiri, sehingga permintaan berikutnya cukup satu perintah. Agent yang tool-nya sendiri
+  sudah bisa membuat gambar (beberapa coding CLI bisa) memakai itu dan melewati skill ini.
 - **nouclip**: ringkasan sebuah video atau link YouTube dari transkrip bertimestamp, dan klip vertikal
   pendek dengan subtitle per kata, yang memakai caption video itu sendiri sebelum mentranskrip apa pun.
 - **coding-agents**: pekerjaan coding yang diserahkan ke coding agent CLI seperti OpenCode, Claude Code,

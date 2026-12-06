@@ -24,13 +24,16 @@ async function steps(page) {
   // A frame:      page.locator('iframe[title="Payment"]').contentFrame().getByRole("textbox", { name: "Card number" })
   // A new tab:    const tab = page.waitForEvent("popup"); await link.click(); const popup = await tab;
   // A download:   const dl = page.waitForEvent("download"); await button.click(); await (await dl).saveAs(`downloads/${(await dl).suggestedFilename()}`);
+  // A file:       await page.getByLabel("Photo").setInputFiles("/full/path/photo.jpg");   (a button in its place: page.waitForEvent("filechooser"), click, then setFiles)
   // A secret:     process.env.SHOP_PASS - filled, never printed
   return { price: (await price.textContent())?.trim() };
 }
 
 const config = ".playwright/cli.config.json";
 const launch = existsSync(config) ? JSON.parse(readFileSync(config, "utf8"))?.browser?.launchOptions ?? {} : {};
-const browser = await chromium.launch({ ...launch, headless: true });
+// Headless unless the config says a window (SKILL.md step 9): a site that turns a headless browser away is run with one.
+// A browser somewhere else: const browser = await chromium.connectOverCDP(process.env.BROWSER_WS);   (its address is a secret)
+const browser = await chromium.launch({ headless: true, ...launch });
 const context = await browser.newContext(existsSync(LOGIN) ? { storageState: LOGIN } : {});
 context.setDefaultTimeout(TIMEOUT);
 const page = await context.newPage();
