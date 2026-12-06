@@ -228,8 +228,9 @@ const PER_TOOL = 5_040;
 // 55,140): an agent passed over the talk it was asked for, shown by its first line. 55,170 with what `session`'s
 // `command` holds said (measured at 55,166): a coding CLI's vendor refused a turn over the array left open.
 // From here the number goes down, a cut at a time. 55,100 with `memory_write` no longer offering `full_replace`, a
-// mode it always refused, or naming MEMORY.md for work in progress (measured at 55,095).
-const TOTAL = 55_100;
+// mode it always refused, or naming MEMORY.md for work in progress (measured at 55,095). 55,130 with `grep`'s `path`
+// saying it takes one file too (measured at 55,118): given a file it searched nothing and said "No matches".
+const TOTAL = 55_130;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -251,9 +252,10 @@ const TOTAL = 55_100;
  * progress out (measured at 50,264 against 55,095). 38,370 with the nine tools an agent needs least sent as one entry
  * too, `use_tool` (measured at 38,363 against 55,095): `schedule`, `agent_create`, `agent_configure`, `session`,
  * `memory_analyze`, `persona`, `secret_save`, `mcp_search` and `update`, together 49 of 20,820 tool calls on a month of
- * a live install, and about a quarter of what every request carried.
+ * a live install, and about a quarter of what every request carried. 38,390 with `grep`'s `path` taking one file
+ * (measured at 38,386 against 55,118).
  */
-const SENT = 38_370;
+const SENT = 38_390;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

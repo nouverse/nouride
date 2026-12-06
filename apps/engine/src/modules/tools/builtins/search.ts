@@ -16,7 +16,7 @@
  * Unbounded output here does not error — it silently fills the context window, which is worse.
  */
 
-import { globFiles, join, readTextFile, relative, resolveWithin, statFile } from "@nouride/runtime";
+import { basename, dirname, globFiles, join, readTextFile, relative, resolveWithin, statFile } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { expandAgentHome, rootsFor } from "@/modules/tools/builtins/files.ts";
 import { credentialKind, maskCredentials } from "@/modules/tools/credential-files.ts";
@@ -41,6 +41,12 @@ const MAX_GREP_MATCHES = 100;
 const MAX_GREP_PATTERNS = 5;
 /** Files bigger than this are skipped by `grep`: they are minified bundles or data, not source. */
 const MAX_GREP_FILE_BYTES = 512 * 1024;
+/**
+ * The most a file is read for when it is the one `path` names. Not the walk's limit: a file met on a walk and too
+ * large to be source is passed over, but one asked for by its path is what the person or the harness pointed at, and
+ * a command's kept output (`spill.ts`) is large by what it is. Past this it is said, with the way that does read it.
+ */
+const MAX_NAMED_FILE_BYTES = 32 * 1024 * 1024;
 /** Cap on files opened in one `grep`, so a broad pattern cannot turn into a filesystem scan. */
 const MAX_GREP_FILES = 2000;
 
@@ -159,7 +165,7 @@ export const grepTool: Tool = {
           type: "string",
           description: "Only search files matching this glob, e.g. '**/*.ts'. Defaults to all files.",
         },
-        path: { type: "string", description: "Directory to search under. Defaults to your workspace." },
+        path: { type: "string", description: "Directory to search under, or one file to search. Defaults to your workspace." },
         case_sensitive: { type: "boolean", description: "Defaults to false" },
         context: {
           type: "integer",
@@ -219,8 +225,16 @@ export const grepTool: Tool = {
     let filesScanned = 0;
     let truncated = false;
 
-    for (const root of roots.paths) {
-      const { paths } = await globFiles(filePattern, root, MAX_GREP_FILES);
+    /**
+     * A file named by its path is searched itself. `path` was a directory to search under and nothing else: given a
+     * file, the listing under it was empty and the answer was "No matches in 0 file(s)", a search that reads as
+     * having found nothing. And one that is not there is said as that, for the same reason.
+     */
+    const named = args.path === undefined ? undefined : namedFile(roots.paths[0]!, String(args.path), ctx);
+    if (named && "error" in named) return fail(named.error);
+
+    for (const root of named ? [named.dir] : roots.paths) {
+      const { paths } = named ? { paths: [named.name] } : await globFiles(filePattern, root, MAX_GREP_FILES);
 
       for (const relativePath of paths) {
         if (matches.length >= MAX_GREP_MATCHES) {
@@ -230,9 +244,9 @@ export const grepTool: Tool = {
 
         const absolute = join(root, relativePath);
         // Skipped rather than truncated: a match at byte 900,000 of a minified bundle is not something
-        // anyone asked for, and reading it costs the whole file.
+        // anyone asked for, and reading it costs the whole file. Not the file `path` names: that one was asked for.
         const stat = statFile(absolute);
-        if (!stat || stat.isDirectory || stat.size > MAX_GREP_FILE_BYTES) continue;
+        if (!stat || stat.isDirectory || stat.size > (named ? MAX_NAMED_FILE_BYTES : MAX_GREP_FILE_BYTES)) continue;
 
         // Searched as `read` would show them: Nouride's own secrets not at all, other credential files
         // with their values hidden — so a pattern cannot find a secret one guessed character at a time.
@@ -326,6 +340,21 @@ export const grepTool: Tool = {
     };
   },
 };
+
+/**
+ * The file `path` names, where it names one and not a directory: its folder and its name, as the walk hands a file
+ * on. Undefined for a directory, which is walked. An error for a path that is not there, and for a file past what is
+ * read for a search, with the way that does read it.
+ */
+function namedFile(resolved: string, requested: string, ctx: ToolContext): { dir: string; name: string } | { error: string } | undefined {
+  const stat = statFile(resolved);
+  if (!stat) return { error: `\`${requested}\` does not exist under ${rootsOf(ctx).find((root) => resolved.startsWith(root)) ?? rootsOf(ctx).join(", ")}: nothing was searched.` };
+  if (stat.isDirectory) return undefined;
+  if (stat.size > MAX_NAMED_FILE_BYTES) {
+    return { error: `\`${requested}\` is ${Math.round(stat.size / (1024 * 1024))}MB, more than \`grep\` reads for a search. Search it with a command: \`grep -n '<pattern>' ${resolved}\`.` };
+  }
+  return { dir: dirname(resolved), name: basename(resolved) };
+}
 
 /**
  * Which directories this call searches.
