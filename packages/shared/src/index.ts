@@ -39,5 +39,6 @@ export * from "./mcp-limits.ts";
 export * from "./turn-causes.ts";
 export * from "./mission-words.ts";
 export * from "./mission-limits.ts";
+export * from "./memory-limits.ts";
 export * from "./sender-list.ts";
 export * from "./skill-moves.ts";

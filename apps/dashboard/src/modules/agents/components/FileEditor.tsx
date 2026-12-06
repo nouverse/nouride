@@ -18,6 +18,8 @@ import { api } from "@/commons/lib/api";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { EditPreviewSwitch, MarkdownArea, type MarkdownMode } from "@/commons/components/ui/MarkdownEditor";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
+import { memoryRoom } from "@/commons/lib/agents";
+import { MemoryRoom, ROOM_TONE } from "./MemoryRoom";
 
 export function FileEditor({ agent, editable }: { agent: string; editable: boolean }) {
   const queryClient = useQueryClient();
@@ -56,6 +58,8 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
   });
 
   const dirty = content.data ? draft !== content.data.content : false;
+  // The agent's own notes are held to a limit: said under the editor, by the text as it stands there.
+  const ceiling = files.data?.files?.find((file) => file.name === selected)?.ceiling;
   const markdown = Boolean(selected) && selected?.endsWith(".md");
 
   return (
@@ -90,6 +94,9 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                 <FileCode size={14} className="shrink-0 opacity-80" />
               )}
               <span className="truncate">{file.name}</span>
+              {file.ceiling ? (
+                <span className={`ml-auto font-mono text-[10px] ${selected === file.name ? "opacity-80" : ROOM_TONE[memoryRoom(file.ceiling).tone]}`}>{memoryRoom(file.ceiling).share}</span>
+              ) : null}
             </button>
           ))}
         </nav>
@@ -139,6 +146,7 @@ export function FileEditor({ agent, editable }: { agent: string; editable: boole
                 readOnly={!editable || save.isPending}
                 onChange={setDraft}
               />
+              {ceiling ? <MemoryRoom ceiling={ceiling} chars={draft.length} /> : null}
 
               {!editable && (
                 <p className="text-base-content/65 text-xs italic">

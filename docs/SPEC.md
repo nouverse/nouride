@@ -1785,6 +1785,7 @@ interface MemoryWriteParams {
 - `replace_section` — find section by header, replace its content (between this header and next same-level header); a heading that is not there is an error, not an append
 - `full_replace` is not offered: it would let an agent erase its own identity. A call that still sends it is refused with what to use instead
 - Text that is not English is refused, and past 8KB the result says the whole file costs tokens on every request and is worth tidying
+- The file is held to a ceiling, 32,000 characters unless the agent's pack sets its own (`[memory] max_chars`, at least 4,000): a write that would take the file past it is refused with both numbers and writes nothing, and a write that leaves the file no larger is always taken, so a file over the line is brought back under it with `replace_section`. Past four fifths of the ceiling each write's result says how close the file is. The dashboard's Files tab shows the file's length against its ceiling; a person's own edit there is never refused
 
 **Conflict resolution:**
 - Writes to one file are serialized by a per-file lock and written atomically (temp file + rename), so a reader never sees a half-file

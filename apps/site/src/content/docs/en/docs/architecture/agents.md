@@ -88,6 +88,11 @@ to the [memory vault](/en/docs/architecture/memory/) instead. **Nothing can rebu
 is not in git, and it accumulates. The daemon keeps dated copies under `data/backups/agents/` for
 that reason.
 
+The whole file goes with every request, so what the agent adds to it is held to 32,000 characters
+(`[memory] max_chars` in its `config.toml` sets another number). A write that would pass the limit is
+refused and the agent is told to tidy first: rewriting a section so the file is no larger is always
+taken. The **Files** tab shows how full the file is. Your own edit there is never refused.
+
 ## Isolation is by construction
 
 An agent loads only its own directory. What one agent knows about another comes from its own
@@ -144,6 +149,10 @@ max_background = 1
 # Missions it may have working at once (absent: the daemon's [missions] per_agent, 1). 1 to 4.
 [missions]
 per_agent = 3
+
+# How long its own MEMORY.md may grow by its own writes, in characters (absent: 32000). At least 4000.
+[memory]
+max_chars = 48000
 
 # Directories this agent's file and exec tools may reach, beyond its own pack and the workspace.
 # Empty means those only: safe, but it cannot touch a project.

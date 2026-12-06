@@ -279,4 +279,10 @@ export interface FileSummary {
   exists: boolean;
   bytes: number;
   modifiedAt: number | null;
+  /**
+   * For the agent's own notes (`MEMORY.md`), in characters: how long they are, the ceiling the agent's own writes are
+   * held to, and the length past which each of its writes says how close the file is. Absent on every other file, and
+   * from a daemon that does not hold the file to one.
+   */
+  ceiling?: { chars: number; limit: number; nearAt: number };
 }

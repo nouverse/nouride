@@ -1,4 +1,4 @@
-import type { AgentSummary } from "@nouride/wire";
+import type { AgentSummary, FileSummary } from "@nouride/wire";
 
 /**
  * The orchestrator first, the rest as the daemon listed them — on every page that lists agents, so
@@ -50,6 +50,23 @@ export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
   if (!fit?.refused) return null;
   const count = (amount: number): string => amount.toLocaleString("en-US");
   return `Too small for this agent: its instructions and tools take about ${count(fit.prompt + fit.tools)} of the ${count(fit.usable)} tokens it may use on ${fit.model}, before a reply. Its messages are refused until it has a model that reads more, or fewer tools.`; // plain-words-ok: tokens, the unit a model's reading is counted in
+}
+
+/**
+ * An agent's own notes against their ceiling, as its Files tab says it: how full they are always, and past the length
+ * the agent itself is warned from, what happens at the line. `chars` is the text being edited where it is open.
+ */
+export function memoryRoom(ceiling: NonNullable<FileSummary["ceiling"]>, chars: number = ceiling.chars): { share: string; text: string; tone: "plain" | "near" | "over" } {
+  const count = (amount: number): string => amount.toLocaleString("en-US");
+  const share = `${Math.floor((chars / ceiling.limit) * 100)}%`;
+  const figure = `${count(chars)} of ${count(ceiling.limit)} characters`;
+  if (chars > ceiling.limit) {
+    return { share, tone: "over", text: `${figure}. Until these notes are under ${count(ceiling.limit)}, the agent can shorten them but not add to them.` };
+  }
+  if (chars > ceiling.nearAt) {
+    return { share, tone: "near", text: `${figure}. Past ${count(ceiling.limit)} the agent cannot add to these notes until it tidies them.` };
+  }
+  return { share, tone: "plain", text: figure };
 }
 
 /**

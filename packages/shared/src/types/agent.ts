@@ -509,6 +509,8 @@ export interface AgentConfig {
   maxBackgroundHelpers?: number;
   /** `[missions] per_agent`: how many missions this agent may have working at once, its own `MissionsSection.perAgent` (0.8.11). Absent follows it. */
   missionsPerAgent?: number;
+  /** `[memory] max_chars`: how long this agent's own `MEMORY.md` may grow by its own writes. Absent is `MEMORY_MAX_CHARS`. */
+  memoryMaxChars?: number;
   /**
    * Extra directories this agent may read and write, on top of its own.
    *

@@ -22,7 +22,7 @@ import { rotateBackups } from "@/commons/backups.ts";
 import type { AttachmentReadOptions } from "@/modules/tools/builtins/attachment.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { appendBlock, hasSection, leadingHeading, replaceSection } from "@/modules/tools/builtins/memory-markdown.ts";
-import type { Tool, ToolContext, ToolResult } from "@nouride/shared";
+import { MEMORY_MAX_CHARS, MEMORY_NEAR_SHARE, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { memoryTextIsEnglish, WRITE_IN_ENGLISH, type FactReach, type Memory, type Speaker, type Page } from "@/modules/memory/index.ts";
 import { keepDocument } from "@/modules/tools/builtins/memory-keep.ts";
 
@@ -31,10 +31,40 @@ const MEMORY_FILE = "MEMORY.md";
 /**
  * Where `MEMORY.md` stops being free. The whole file is in the system prompt on every request, so
  * past about 2,000 tokens the agent is told, in the result it is already reading, that merging
- * duplicate facts is worth a minute. Not a limit: refusing a write would lose a fact to save a
- * rounding error.
+ * duplicate facts is worth a minute. Not a limit: refusing a write here would lose a fact to save a
+ * rounding error. The limit is the file's ceiling (`pastCeiling`), four times this by default.
  */
 const CONSOLIDATE_AT_BYTES = 8 * 1024;
+
+/**
+ * A write that would take `MEMORY.md` past its ceiling: nothing is written, and the answer says how to make room.
+ *
+ * Only a write that makes the file larger is refused. One that leaves it no larger is taken whatever its size, or a
+ * file already over the line (a person's own edit, a ceiling lowered) could never be brought back under it by the
+ * agent that has to.
+ */
+function pastCeiling(mode: string, existing: number, would: number, ceiling: number): ToolResult {
+  return {
+    content:
+      `Not written: MEMORY.md would be ${would} characters, past its ceiling of ${ceiling}${existing > ceiling ? ` (it is at ${existing} now)` : ""}. ` +
+      "The whole file is in your prompt on every request, so make room first: replace_section on a heading, sent whole with its " +
+      "duplicate facts merged and what has stopped being true left out. A replace that leaves the file no larger is always taken. Then write this again.",
+    isError: true,
+    metadata: { mode, bytes: existing, ceiling, refused: "ceiling" },
+  };
+}
+
+/** How close `MEMORY.md` is to its ceiling, for the result of a write that left it past `MEMORY_NEAR_SHARE` of it. */
+function nearCeiling(length: number, ceiling: number): string {
+  if (length <= ceiling * MEMORY_NEAR_SHARE) return "";
+  if (length > ceiling) {
+    return ` It is still ${length - ceiling} characters over its ceiling of ${ceiling}: until it is under, only a replace_section that leaves it no larger is taken.`;
+  }
+  return (
+    ` MEMORY.md is at ${Math.floor((length / ceiling) * 100)}% of its ceiling of ${ceiling} characters, and a write that would pass it is refused. ` +
+    "Worth a pass now to merge duplicate facts and drop what has stopped being true, with replace_section per heading."
+  );
+}
 
 /** How many lines a `replace_section` may take out of `MEMORY.md` before its result says so. */
 const SHRINK_WARN_LINES = 5;
@@ -287,7 +317,8 @@ function readDocument(memory: MemoryToolsDeps, ctx: ToolContext, item: string): 
  * `files`: the conversation's list of files (`attachment_read`'s), which has the name each was sent under. Absent where
  * there is none, and a file kept from the chat then takes the name it is stored by, its storing prefix taken off.
  */
-export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<AttachmentReadOptions, "list">): Tool {
+export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<AttachmentReadOptions, "list">, ceilingOf?: (agentId: string) => number): Tool {
+  const ownMemory = (args: Record<string, unknown>, ctx: ToolContext) => writeAgentMemory(args, ctx, ceilingOf?.(ctx.agentId) ?? MEMORY_MAX_CHARS);
   return {
     requiresApproval: false,
     // `MEMORY.md` and a person's facts are in every prompt after: after outside content, a person says yes first.
@@ -345,7 +376,7 @@ export function createMemoryWriteTool(memory?: MemoryToolsDeps, files?: Pick<Att
       if (given(args.about) && args.about !== "agent" && args.about !== "person" && args.about !== "knowledge") return { content: '`about` must be "agent", "person" or "knowledge".', isError: true };
       // A document goes to the knowledge base or nowhere: never into MEMORY.md, which a harness without one would reach.
       if (args.about === "knowledge") return memory?.knowledge ? await keepDocument(memory.knowledge, args, ctx, speakerOf(ctx), files) : { content: "Documents cannot be kept here: this Nouride has no knowledge base.", isError: true };
-      if (args.about !== "person" || !memory) return await writeAgentMemory(args, ctx);
+      if (args.about !== "person" || !memory) return await ownMemory(args, ctx);
       const change = args.change ?? "add";
       if (change !== "add" && change !== "update" && change !== "remove") return { content: "`change` must be add, update or remove.", isError: true };
       const text = typeof args.content === "string" ? args.content.trim() : "";
@@ -415,7 +446,7 @@ function factMarkedOutside(text: string, read: readonly string[]): string {
 }
 
 /** The agent's own `MEMORY.md`, in its pack — what `memory_write` has always done. */
-async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
+async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext, ceiling: number): Promise<ToolResult> {
   const path = memoryPath(ctx);
   const mode = args.mode;
   if (typeof args.content !== "string") {
@@ -485,6 +516,8 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext)
 
     }
 
+    if (updated.length > ceiling && updated.length > existing.length) return pastCeiling(mode, existing.length, updated.length, ceiling);
+
     if (existing) await rotateBackups(path, existing);
     await writeTextFileAtomic(path, updated);
 
@@ -497,7 +530,8 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext)
      * The tool result is the one place this can be said for free, and it is read at exactly the
      * moment the agent is thinking about what its memory contains.
      */
-    const oversized = updated.length > CONSOLIDATE_AT_BYTES;
+    const near = nearCeiling(updated.length, ceiling);
+    const oversized = !near && updated.length > CONSOLIDATE_AT_BYTES;
 
     /**
      * What a replace took out, said where it is read.
@@ -522,9 +556,9 @@ async function writeAgentMemory(args: Record<string, unknown>, ctx: ToolContext)
           ? ` This whole file is in your system prompt on every request, so it now costs about ` +
             `${Math.round(updated.length / 4)} tokens every time you are called. Worth a pass to ` +
             `merge duplicate facts and drop what has stopped being true, with replace_section per heading.`
-          : ""),
+          : near),
       isError: false,
-      metadata: { mode, bytes: updated.length, ...(oversized ? { oversized: true } : {}), ...(shrunk ? { removed } : {}) },
+      metadata: { mode, bytes: updated.length, ...(oversized ? { oversized: true } : {}), ...(near ? { ceiling } : {}), ...(shrunk ? { removed } : {}) },
     };
   });
 }
