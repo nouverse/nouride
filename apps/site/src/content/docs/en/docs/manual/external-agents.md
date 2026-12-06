@@ -40,7 +40,7 @@ down this page.
 |---|---|---|
 | What answers | The model you picked, through a provider and its key | The app, on its own model, signed in with your subscription |
 | Nouride's tools: memory, plans, notes, schedules, missions, messages, skills, connectors | Those its switches give it | The same, lent while a turn runs, on Claude Code, Codex and Antigravity; on Grok Build where it takes them |
-| Files, the shell, the web | Nouride's tools, each call through the agent's approval level | The app's own tools. One of three settings says how much it asks: Free in its folder, Ask when risky, Ask for everything |
+| Files, the shell, the web | Nouride's tools, each call through the agent's approval level | The app's own tools. One of three settings says how much it asks: Free in its folder, Ask when risky, Ask for everything. Nouride's own are lent beside them where the agent's Tools turn them on, for what the app's cannot do: a command that needs a secret kept for it |
 | Helpers, the nightly memory pass, learning skills | On its model, or on the tier you set for lighter work | Through the app where it is the agent's only model, on the model you picked for it, or on a lighter or a stronger one you name beside it |
 | When it cannot answer | Its fallback models, in order | Its Nouride model, where a provider is set. On a subscription alone nothing answers until the app can |
 | What it costs | Priced by the token, inside your daily caps | Paid from the plan. A chat's tokens are outside the daily caps and no price is shown; what the nightly work takes is counted |
@@ -416,6 +416,25 @@ when it arrives; asked of you as well, it was one call asked about twice. On **A
 question is still yours. Claude Code's claude.ai connectors, the Gmail, Drive and Docs tools a
 claude.ai sign-in brings, are switched off: they reached outside the gate.
 
+Since 0.8.61 Nouride's own shell, file and web tools are lent the same way, beside the ones the CLI has itself:
+`exec`, `session`, `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `web_fetch` and `web_search`, each where the
+agent's Tools tab (or `[tools] enabled`) turns it on. Before, they were held back because the CLI has its own, and an
+agent moved from a model to a coding CLI lost what only Nouride's do. The CLI's own stay the ones for everyday work,
+and the agent is told so. Nouride's are for the rest:
+
+- `exec` runs a command that needs a secret [kept for that command](#secrets-on-a-coding-cli) or sent in chat, and
+  starts a job or a service that outlives the turn and tells the agent when it ends.
+- `session` holds a program that asks something back.
+- `web_search` asks the search service this install is set up with.
+
+A coding CLI gives one call to a lent tool about a minute. So a command run with Nouride's `exec` is waited on for 45
+seconds at most: one given longer, by what the call asks or by what the command is (a push), is started as a job and
+its end wakes the agent. A `session` wait comes back at 45 seconds saying the program still runs. The time a call
+waits for your answer to a question counts too: the whole call answers within 55 seconds, so after a slow answer a
+command is waited on for what is left, or started as a job. Each schema a CLI is lent is part of what it reads when a
+conversation starts: all ten together are about 12,000 characters. Switch off on the Tools tab what an agent does not
+need.
+
 Each conversation's session reaches these tools with a key of its own, which stays the same when Nouride restarts. A
 coding app that picks a conversation up again after a restart keeps its tools under the names it used before
 (Antigravity names them by that key: before 0.8.56 such a conversation called the old names, was told there was no
@@ -429,9 +448,11 @@ What each of those does for a CLI that it could not do itself:
 - **A file sent earlier in the conversation** (before a `/new`, or to another agent in the room) comes back from
   `attachment_read` as a path in its own folder, which its file tools open, a picture as a picture.
 - **A credential sent in chat** never reaches the CLI's shell: its process keeps the environment it started with, so the
-  handle is empty there, and it is told so. Asked to keep one, it saves it with `secret_save`, and the CLI is started
+  handle is empty there, and it is told so. With Nouride's `exec` switched on, the handle is the credential in a command
+  run with that tool, in the same turn (0.8.61). Asked to keep one, it saves it with `secret_save`, and the CLI is started
   again with it at the agent's next turn, once nothing else of the agent is at work, so no other conversation is cut
-  off. Its conversations carry on where the CLI keeps them. A turn that comes while another one still works (a
+  off. An agent that holds neither tool is told that the person keeps it: `/secret set <name> <value>` in the chat, or
+  the Secrets page. Its conversations carry on where the CLI keeps them. A turn that comes while another one still works (a
   mission the agent started in the turn that kept the key) waits for that one, up to two minutes, so that it starts
   with the key; past that, or where a command the CLI left running keeps it going, it is told which variables its shell
   does not have yet, rather than asking the person for them again.
@@ -449,10 +470,34 @@ agent on a coding CLI it did nothing. A restart or an update of Nouride such an 
 end, as for any agent; asked to do either at once it is refused, since that would stop its own CLI in the middle of
 the turn. Installing a program for every agent stays the orchestrator's, as it is among agents on a Nouride model.
 
+### Secrets on a coding CLI
+
+A secret an agent's pack keeps for every command (`["*"]`) is in the CLI's own shell, as an environment variable, from
+the moment the CLI starts. So is one kept for the program the CLI itself is started as. A secret kept for
+[some commands only](/en/docs/manual/approvals/#secrets-an-agent-may-spend-but-never-read) (`["curl", "wrangler"]`) is
+not: the CLI's shell is not one of those commands, and `$CLOUDFLARE_API_KEY` is empty there. Nouride's `exec` hands it
+to a command that matches, as it does for an agent on a model: asked first on the levels that ask, the value never
+shown, its output masked.
+
+Since 0.8.61 the agent is told which is which at the start of a conversation, and again when its secrets change: the
+variables its own shell has, and the ones only Nouride's `exec` hands, each with its commands. Before, it met an empty
+variable, tried other ways to the same service, and asked for a key that was already kept.
+
+Where `exec` is off for such an agent, nothing hands it that secret. Nouride says so in three places: at a start (and
+so in `nouride doctor` and under **Setup notes** on the dashboard's Home), as a note on the secret's row on the
+**Secrets** page, and in `nouride secret list`. The agent says what stops it instead of asking for the key again. Turn
+on `exec` on its Tools tab, or keep the secret for every command.
+
+What the CLI says is masked of every kept secret before Nouride keeps any of it (0.8.61): its steps, its plan and its
+reply, in the turn's record, the event stream and the conversation. A command in the CLI's own shell that prints a
+secret is the CLI's to read, and it stays in the CLI's own session.
+
 ## What Nouride decides, and what the CLI decides
 
 The CLI's own tools (its files, its shell, its web) are the CLI's. The agent's approval level, the fixed list and
-its `[tools]` do not reach them; the preset does, as the CLI's own mode. What the CLI asks under its preset comes to
+its `[tools]` do not reach them; the preset does, as the CLI's own mode. Nouride's own shell, file and web tools,
+lent beside them, are held by all three as they are for an agent on a model: a pattern under `[tools] blocked` stops
+a command run with Nouride's `exec`, and never one the CLI runs in its own shell. What the CLI asks under its preset comes to
 you as a Nouride approval, in your chat or on the dashboard, and in a mission it is parked like any other. No approval
 level answers it for you. **Always** is offered only where the CLI offers an always of its own, and the CLI keeps that
 rule, not Nouride.

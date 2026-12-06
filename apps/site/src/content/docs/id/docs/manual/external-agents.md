@@ -40,7 +40,7 @@ di bagian bawah halaman ini.
 |---|---|---|
 | Yang menjawab | Model yang kamu pilih, lewat provider dan key-nya | App-nya, dengan modelnya sendiri, login pakai langganan kamu |
 | Tool Nouride: memory, plan, notes, jadwal, misi, pesan, skill, connector | Yang dinyalakan untuknya | Sama, dipinjamkan selama satu giliran jalan, di Claude Code, Codex dan Antigravity; di Grok Build kalau dia menerimanya |
-| File, shell, web | Tool Nouride, tiap panggilan lewat tingkat approval agent | Tool milik app-nya. Satu dari tiga pilihan menentukan seberapa sering ia bertanya: Free in its folder, Ask when risky, Ask for everything |
+| File, shell, web | Tool Nouride, tiap panggilan lewat tingkat approval agent | Tool milik app-nya. Satu dari tiga pilihan menentukan seberapa sering ia bertanya: Free in its folder, Ask when risky, Ask for everything. Tool Nouride sendiri dipinjamkan di sampingnya kalau Tools agent-nya menyalakannya, untuk yang gak bisa dilakukan tool app: perintah yang butuh secret yang disimpan untuknya |
 | Helper, proses memori malam, belajar skill | Di modelnya, atau di tier yang kamu atur untuk kerjaan ringan | Lewat app-nya kalau itu satu-satunya model agent, di model yang kamu pilih untuknya, atau di model yang lebih ringan atau lebih kuat yang kamu sebut di sampingnya |
 | Kalau gak bisa menjawab | Model cadangannya, berurutan | Model Nouride-nya, kalau ada provider. Hanya dengan langganan, gak ada yang menjawab sampai app-nya bisa |
 | Biayanya | Dihitung per token, di dalam batas harian kamu | Dibayar dari paketnya. Token chat di luar batas harian dan gak ada harga yang ditampilkan; yang dipakai kerjaan malam ikut dihitung |
@@ -436,6 +436,26 @@ panggilan diputuskan gate Nouride sendiri saat sampai; kalau ditanyakan ke kamu 
 Di **Ask for everything** pertanyaan itu tetap milikmu. Connector claude.ai milik Claude Code,
 yaitu tool Gmail, Drive, dan Docs yang ikut terbawa login claude.ai, dimatikan: tool itu menjangkau keluar gate.
 
+Sejak 0.8.61 tool shell, file, dan web milik Nouride dipinjamkan dengan cara yang sama, di samping tool yang sudah
+dimiliki CLI: `exec`, `session`, `read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `web_fetch`, dan `web_search`,
+masing-masing kalau tab Tools agent-nya (atau `[tools] enabled`) menyalakannya. Sebelumnya tool itu ditahan karena CLI
+punya sendiri, dan agent yang dipindah dari model ke coding CLI kehilangan hal yang cuma bisa dilakukan tool Nouride.
+Tool milik CLI tetap dipakai untuk kerja sehari-hari, dan agent-nya diberi tahu begitu. Tool Nouride untuk sisanya:
+
+- `exec` menjalankan perintah yang butuh secret [yang disimpan untuk perintah itu](#secret-di-coding-cli) atau yang
+  dikirim di chat, dan memulai job atau service yang hidup lebih lama dari gilirannya lalu memberi tahu agent saat
+  selesai.
+- `session` memegang program yang bertanya balik.
+- `web_search` bertanya ke layanan pencarian yang dipasang di instalasi ini.
+
+Coding CLI memberi satu panggilan ke tool pinjaman kira-kira satu menit. Jadi perintah yang dijalankan dengan `exec`
+Nouride ditunggu paling lama 45 detik: yang diberi waktu lebih lama, karena panggilannya meminta begitu atau karena
+jenis perintahnya (push), dimulai sebagai job dan selesainya membangunkan agent. `session` yang menunggu kembali di
+detik ke-45 dan bilang programnya masih jalan. Waktu menunggu jawabanmu atas sebuah pertanyaan ikut dihitung: seluruh
+panggilan menjawab dalam 55 detik, jadi setelah jawaban yang lama, perintahnya ditunggu selama sisa waktunya, atau
+dimulai sebagai job. Tiap skema tool yang dipinjamkan ikut dibaca CLI saat percakapan dimulai: sepuluh tool itu
+bersama-sama kira-kira 12.000 karakter. Matikan di tab Tools yang gak dibutuhkan agent-nya.
+
 Session tiap percakapan menjangkau tool ini dengan kunci miliknya sendiri, yang tetap sama saat Nouride restart.
 Coding app yang melanjutkan percakapan setelah restart tetap punya tool-nya dengan nama yang sama seperti sebelumnya
 (Antigravity menamai tool dengan kunci itu: sebelum 0.8.56 percakapan seperti itu memanggil nama lama, diberi tahu
@@ -449,9 +469,12 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
 - **File yang dikirim sebelumnya di percakapan** (sebelum `/new`, atau ke agent lain di ruang yang sama) dikembalikan
   `attachment_read` sebagai path di foldernya sendiri, yang bisa dibuka tool file-nya, gambar pun tampil sebagai gambar.
 - **Kredensial yang dikirim di chat** tidak pernah sampai ke shell CLI: prosesnya memakai environment saat ia dimulai,
-  jadi handle-nya kosong di sana, dan ia diberi tahu soal itu. Kalau diminta menyimpannya, ia memakai `secret_save`,
+  jadi handle-nya kosong di sana, dan ia diberi tahu soal itu. Kalau `exec` Nouride menyala, handle itu adalah
+  kredensialnya di perintah yang dijalankan dengan tool tersebut, di giliran yang sama (0.8.61). Kalau diminta
+  menyimpannya, ia memakai `secret_save`,
   dan CLI dimulai ulang dengan kredensial itu di giliran agent berikutnya, setelah tidak ada pekerjaan lain dari agent
-  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Percakapannya berlanjut dari tempat CLI
+  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Agent yang gak memegang kedua tool itu diberi tahu
+  bahwa orangnya yang menyimpan: `/secret set <nama> <nilai>` di chat, atau halaman Secrets. Percakapannya berlanjut dari tempat CLI
   menyimpannya. Giliran yang datang saat giliran lain masih berjalan (misi yang dimulai agent di giliran yang menyimpan
   key itu) menunggu giliran tersebut selesai, paling lama dua menit, supaya ia mulai dengan key-nya; lewat dari itu, atau
   kalau ada perintah yang ditinggal berjalan oleh CLI, ia diberi tahu variabel mana yang belum ada di shell-nya, alih-alih
@@ -471,10 +494,35 @@ update Nouride yang diminta agent seperti itu menunggu gilirannya selesai, seper
 saat itu juga, ditolak, karena itu akan mematikan CLI-nya sendiri di tengah giliran. Memasang program untuk semua agent
 tetap urusan orchestrator, sama seperti di antara agent yang memakai model Nouride.
 
+### Secret di coding CLI
+
+Secret yang disimpan pack agent untuk semua perintah (`["*"]`) ada di shell CLI sendiri, sebagai environment
+variable, sejak CLI dimulai. Begitu juga secret yang disimpan untuk program yang dipakai menjalankan CLI itu sendiri.
+Secret yang disimpan [untuk beberapa perintah saja](/id/docs/manual/approvals/#secret-yang-boleh-dipakai-agent-tapi-gak-pernah-dibacanya)
+(`["curl", "wrangler"]`) tidak: shell CLI bukan salah satu perintah itu, dan `$CLOUDFLARE_API_KEY` kosong di sana.
+`exec` Nouride yang memberikannya ke perintah yang cocok, sama seperti untuk agent di model: ditanya dulu di level yang
+bertanya, nilainya gak pernah diperlihatkan, output-nya di-mask.
+
+Sejak 0.8.61 agent diberi tahu mana yang mana di awal percakapan, dan lagi saat secret-nya berubah: variabel yang ada
+di shell-nya sendiri, dan yang cuma diberikan `exec` Nouride, masing-masing dengan perintahnya. Sebelumnya ia ketemu
+variabel kosong, mencoba jalan lain ke layanan yang sama, lalu meminta key yang sebenarnya sudah disimpan.
+
+Kalau `exec` mati untuk agent seperti itu, gak ada yang memberikan secret tersebut. Nouride bilang di tiga tempat:
+saat mulai (jadi juga di `nouride doctor` dan di **Setup notes** pada Home dashboard), sebagai catatan di baris secret
+itu di halaman **Secrets**, dan di `nouride secret list`. Agent-nya bilang apa yang menghalangi, bukan meminta key itu
+lagi. Nyalakan `exec` di tab Tools-nya, atau simpan secret itu untuk semua perintah.
+
+Yang dikatakan CLI di-mask dari semua secret yang disimpan sebelum Nouride menyimpannya (0.8.61): langkahnya,
+rencananya, dan jawabannya, di catatan giliran, event stream, dan percakapan. Perintah di shell CLI sendiri yang
+mencetak secret tetap bisa dibaca CLI itu, dan tinggal di session milik CLI.
+
 ## Yang diputuskan Nouride, dan yang diputuskan CLI
 
 Tool milik CLI sendiri (file, shell, web) urusan CLI. Approval level agent, daftar tetap, dan `[tools]`-nya gak
-menyentuh tool itu; yang menyentuh adalah preset, sebagai mode CLI itu sendiri. Yang ditanyakan CLI di bawah preset-nya
+menyentuh tool itu; yang menyentuh adalah preset, sebagai mode CLI itu sendiri. Tool shell, file, dan web milik
+Nouride, yang dipinjamkan di sampingnya, dipegang ketiganya seperti untuk agent di model: pola di `[tools] blocked`
+menghentikan perintah yang dijalankan dengan `exec` Nouride, dan gak pernah perintah yang dijalankan CLI di shell-nya
+sendiri. Yang ditanyakan CLI di bawah preset-nya
 datang ke kamu sebagai approval Nouride, di chat atau di dashboard, dan di dalam misi di-park seperti approval lain.
 Approval level gak pernah menjawabnya atas nama kamu. **Always** cuma ditawarkan kalau CLI-nya punya pilihan always
 sendiri, dan aturan itu disimpan oleh CLI, bukan oleh Nouride.
