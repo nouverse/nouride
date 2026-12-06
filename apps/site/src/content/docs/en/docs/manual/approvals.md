@@ -312,6 +312,10 @@ secret worked before 0.7.4. The old list form, `exec_secrets = ["twit_auth_token
 a pack that still has it does not load, and the message names the table to write instead. Bind each secret to
 the commands that need it.
 
+An agent on a coding CLI runs its commands in the CLI's own shell, which holds the secrets kept for every command
+and no other. One kept for some commands reaches its command through Nouride's `exec`, lent to the CLI where the
+agent's Tools turn it on: [Secrets on a coding CLI](/en/docs/manual/external-agents/#secrets-on-a-coding-cli).
+
 Deleting a secret (from the **Secrets** page or with `nouride secret rm`) takes it out of every
 agent's `exec_secrets` as well, unless the environment still sets it, so no command goes on looking
 for a value that is not there. The page asks first and names everything that uses it.

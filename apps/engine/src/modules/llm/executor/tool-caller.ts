@@ -61,6 +61,12 @@ function approvalWait(req: TurnRequest, parked: boolean, cap: number | undefined
   return cap === undefined ? untilDeadline : Math.min(untilDeadline ?? cap, cap);
 }
 
+/** A call a coding CLI made over MCP, as `ToolCaller.run` is handed it. */
+interface LentCall {
+  lent: true;
+  approvalWaitMs?: number;
+}
+
 export class ToolCaller {
   constructor(private readonly deps: ExecutorDeps) {}
 
@@ -186,7 +192,7 @@ export class ToolCaller {
      * A call an external agent's CLI made over MCP (`LentTools.call`): `ToolContext.lent`. `approvalWaitMs`: the
      * longest it waits on a person's answer, since the CLI itself gives the call only so long.
      */
-    from?: { lent: true; approvalWaitMs?: number },
+    from?: LentCall,
   ): Promise<ToolResult> {
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
@@ -200,7 +206,7 @@ export class ToolCaller {
     call: ToolCall,
     maxResultTokens: number,
     cutAt: number | undefined,
-    from?: { lent: true; approvalWaitMs?: number },
+    from?: LentCall,
   ): Promise<ToolResult> {
     this.lastApprovalWaitMs = 0;
     this.lastToolNotApproved = false;
@@ -280,7 +286,8 @@ export class ToolCaller {
         ? { unattended: { goal: req.unattended.goal, ...(req.unattended.jobId ? { jobId: req.unattended.jobId } : {}), level: this.deps.approvalLevel?.() ?? "careful" } }
         : {}),
       signal: req.signal ?? new AbortController().signal,
-      ...(from?.lent ? { lent: true as const } : {}),
+      // Read here, before the gate and any wait for a person: a tool that waits takes what the call has left (`lentLeft`).
+      ...(from?.lent ? { lent: true as const, lentSince: Date.now() } : {}),
     };
 
     // What the gate decided — or, for work nobody watches that would send something out after reading outside content,

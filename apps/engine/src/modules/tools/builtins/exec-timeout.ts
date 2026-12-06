@@ -49,6 +49,31 @@ export function foregroundWait(raw: unknown, fallback: number, max = FOREGROUND_
 }
 
 /**
+ * How a coding CLI's call to `exec` waits (`ToolContext.lent`): in the foreground no longer than `most`, what
+ * `ask_agent` and `delegate` wait there (`wait-then-move.ts`), because a CLI gives one call to a lent tool a minute by
+ * default and tells its model a call still running then has timed out, while the command goes on for nobody. And
+ * `asJob`: the command was given longer than that, for what it is or by what the call asked, so it runs as a job from
+ * the start and its end wakes the agent, rather than being killed part-way with its work lost.
+ */
+export function lentWait(planned: number, most: number): { wait: number; asJob: boolean } {
+  return { wait: Math.min(planned, most), asJob: planned > most };
+}
+
+/** The whole of a coding CLI's call, a person's answer waited on inside it: under the minute a CLI gives one. */
+export const LENT_CALL_MS = 55_000;
+
+/**
+ * The most a lent call still waits: `most`, or what the call has left where a person's answer took part of it.
+ *
+ * The answer is waited on for up to 45 seconds, and a command after it for 45 more made a call of a minute and a
+ * half: the CLI told its model the call had timed out while the command ran on, to be run a second time. Never under a
+ * second, so a call whose time is gone is one short wait and not a wait with no end.
+ */
+export function lentLeft(since: number | undefined, most: number, now: number = Date.now()): number {
+  return since === undefined ? most : Math.min(most, Math.max(1_000, LENT_CALL_MS - (now - since)));
+}
+
+/**
  * `reportsTo`: in a turn another agent asked for (`ToolContext.askedBy`), the agent a job's end goes to — not this one,
  * which is never woken for it (0.8.8).
  */

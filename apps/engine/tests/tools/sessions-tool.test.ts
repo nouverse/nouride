@@ -88,6 +88,47 @@ afterAll(() => {
  * came back `error: true` at 30001ms: a wait that always failed by a millisecond, three times, each
  * costing an iteration and a tenth of the five-minute turn.
  */
+describe("session wait, called by a coding CLI over MCP", () => {
+  // A CLI gives one call to a lent tool a minute. A wait of the default sixty seconds was answered after the CLI had
+  // told its model the call timed out: the wait is cut to what a lent call waits, and says to wait again.
+  const lentTool = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined, lentWaitMs: 300 });
+
+  test("is waited on no longer than a lent call waits, and comes back with the program still running", async () => {
+    const lent = { ...ctx(), lent: true } as ToolContext;
+    const started = await lentTool.execute({ action: "start", command: ["sh", "-c", "sleep 3; echo done-late"] }, lent);
+    const id = started.metadata?.session as string;
+    const began = Date.now();
+    const waited = await lentTool.execute({ action: "wait", id, timeout_ms: 8000, quiet_ms: 8000 }, lent);
+    // Back well before the three seconds the program takes, with the program still there to wait on again.
+    expect(Date.now() - began).toBeLessThan(2000);
+    expect(waited.metadata?.running).toBe(true);
+    expect(waited.content).not.toContain("done-late");
+    await lentTool.execute({ action: "close", id }, lent);
+  });
+
+  test("after a person's answer took the call's time, the wait is what the call has left", async () => {
+    // The tool's own most is the 45 seconds a lent call waits: what cuts this wait is the call's clock.
+    const whole = createSessionTool({ normalizeCommand, resolveCwd, env: (c) => commandEnv(c), findBlocked: () => undefined });
+    const lent = { ...ctx(), lent: true } as ToolContext;
+    const started = await whole.execute({ action: "start", command: ["sh", "-c", "sleep 4; echo done-late"] }, lent);
+    const id = started.metadata?.session as string;
+    const began = Date.now();
+    const waited = await whole.execute({ action: "wait", id, timeout_ms: 8000, quiet_ms: 8000 }, { ...lent, lentSince: Date.now() - 120_000 });
+    expect(Date.now() - began).toBeLessThan(3000);
+    expect(waited.metadata?.running).toBe(true);
+    expect(waited.content).not.toContain("done-late");
+    await whole.execute({ action: "close", id }, lent);
+  });
+
+  test("the same wait by an agent on a model takes the time it asked for", async () => {
+    const started = await lentTool.execute({ action: "start", command: ["sh", "-c", "sleep 1; echo done-late"] }, ctx());
+    const id = started.metadata?.session as string;
+    const waited = await lentTool.execute({ action: "wait", id, timeout_ms: 8000, quiet_ms: 8000 }, ctx());
+    expect(waited.content).toContain("done-late");
+    expect(waited.metadata?.reason).toBe("exited");
+  });
+});
+
 describe("session wait", () => {
   test("it waits for output that arrives later than send would ever have waited", async () => {
     // 1.2s is past `FIRST_OUTPUT_TIMEOUT_MS` (500ms) by enough that `send` provably cannot see it,

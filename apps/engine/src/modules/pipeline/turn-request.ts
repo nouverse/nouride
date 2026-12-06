@@ -14,7 +14,7 @@ import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { isSystemEvent, peerSender } from "./deps.ts";
 import { editedQuestionNote, isEdit } from "./edit-rules.ts";
-import { arrivingQuestion, composeContent, composeQuestion, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
+import { arrivingQuestion, composeContent, composeQuestion, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
 import { missionQuestions } from "./mission-questions.ts";
 import { OWN_WORDS } from "./own-words-wake.ts";
 import { scheduledInChat } from "./job-turns.ts";
@@ -59,8 +59,9 @@ export async function compose(
     rooms: Pick<RoomMemory, "filesBefore" | "overheardBefore" | "eventsBefore" | "missionNoticesBefore">;
     attachments: Pick<AttachmentIntake, "store" | "pictures" | "quotedFiles">;
   },
-  override: string | undefined,
+  kit: Pick<TurnKit, "toolset" | "override">,
 ): Promise<{ asked: ChatMessage; workspace: ReturnType<TurnContext["workspaceFor"]> }> {
+  const { override } = kit;
   const { agent, envelope, text, session, history, record } = turn;
   const { rooms, attachments } = with_;
   /**
@@ -155,8 +156,8 @@ export async function compose(
     // An edit of a message already answered is asked as one, so the agent can say what changes (`edit-rules.ts`).
     ...(isEdit(envelope) ? { edit: editedQuestionNote(envelope) } : {}),
     // What its handles stand for, in the model's copy only: the turn's record keeps what the person wrote. A coding
-    // CLI's own shell never has a handle (0.8.11), and is told so.
-    ...(envelope.secrets?.length ? { secrets: secretsNote(envelope.secrets, { ownShell: agent.config.external !== undefined }) } : {}),
+    // CLI's own shell never has a handle (0.8.11), and is told so, with the tool of its turn that uses or keeps one.
+    ...(envelope.secrets?.length ? { secrets: secretsNote(envelope.secrets, { ownShell: agent.config.external !== undefined, ...handleTools(kit.toolset.definitions) }) } : {}),
   });
 
   const workspace = ctx.workspaceFor(agent.config.id);

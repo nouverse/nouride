@@ -14,6 +14,7 @@ import type { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
+import { packSecrets } from "@/boot/pack-secrets.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
 import { tryCommand } from "@/modules/cron/try-step.ts";
@@ -81,7 +82,7 @@ import { VERSION } from "@/commons/version.ts";
 import type { WebServer } from "@/modules/web/server.ts";
 import { LLM_GATEWAY_PREFIX, mountLlmGateway } from "@/modules/web/llm-gateway.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
-import { join, localIPv4Addresses } from "@nouride/runtime";
+import { localIPv4Addresses } from "@nouride/runtime";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { OpenStreams } from "@/modules/web/control/streams.ts";
 import type { AgentUsersBoot } from "@/boot/agent-users.ts";
@@ -316,13 +317,7 @@ export async function startControlPlane(deps: {
     providers,
     gatewayStatus: () => ctx.gateways,
     // What names a secret besides this config, and what deleting one takes it out of: each pack's `exec_secrets`.
-    packs: () =>
-      registry.all().map((agent) => ({
-        agentId: agent.config.id,
-        configPath: join(agent.dir, "config.toml"),
-        reload: () => registry.reload(agent.config.id),
-        secrets: agent.config.execSecrets.map((secret) => secret.name),
-      })),
+    packs: () => packSecrets(registry, config),
     /**
      * Take a connection down for real, so removing it does not need a restart.
      *

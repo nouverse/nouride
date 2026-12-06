@@ -20,7 +20,7 @@ import type { NotesStore } from "@/modules/notes/store.ts";
 import { runShared } from "@/modules/toolchain/run-shared.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 
-export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; machine: Pick<MachineSpec, "memoryBytes">; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[] }): ExternalAgents {
+export function startExternalAgents(params: { config: GlobalConfig; state: StateRows; childEnv: ChildEnv; notes: () => NotesStore; port?: () => number | undefined; commands: CommandIsolation; machine: Pick<MachineSpec, "memoryBytes">; secrets: SecretStore; audit: AuditPort; projectSkills: ProjectSkills; agentsOn: (cliId: string) => string[]; knownSecrets?: () => Record<string, string> }): ExternalAgents {
   let lentKey: Uint8Array | undefined;
   const externalAgents = new ExternalAgents({
     // Read at each use, so a reload that adds a row is seen by the next agent load and turn.
@@ -34,6 +34,8 @@ export function startExternalAgents(params: { config: GlobalConfig; state: State
     // Kept, so a conversation's lent tools keep their names across a restart (`lent-tools.ts`). Read once, at first use.
     lentKey: () => (lentKey ??= lentToolsKey(params.config.daemon.dataDir)),
     secretsFor: (agentId, argv) => params.childEnv.forCommand(agentId, argv).env,
+    // What its CLI says is masked of before it is kept: the values its commands are handed, and every one the daemon holds.
+    knownSecrets: (agentId) => ({ ...params.childEnv(agentId), ...params.knownSecrets?.() }),
     sessions: externalSessionsState(params.state),
     instructions: externalInstructionsState(params.state),
     versions: externalVersionsState(params.state),

@@ -25,6 +25,16 @@ export function plainUse(use: string): string {
   return use.replace(/^gateway /, "connection ").replace(/^provider /, "AI provider ").replace(/ \(session encryption\)$/, " (its sign-in)");
 }
 
+/**
+ * Why some agents cannot use it though it is saved for them, in a sentence. Pure. "Needed by" alone read as working,
+ * and the agent then asked its person for a key that was already here.
+ */
+export function notHandedNote(agents: readonly string[]): string {
+  const who = agents.length === 1 ? agents[0]! : `${agents.slice(0, -1).join(", ")} and ${agents[agents.length - 1]!}`;
+  const its = agents.length === 1 ? "its" : "their";
+  return `${who} cannot use this yet. It is saved for some commands only, and Nouride's terminal, the tool that gives a command its secret, is turned off for ${agents.length === 1 ? "this agent" : "these agents"}. Turn on "exec" under Terminal in ${its} Tools.`;
+}
+
 /** When and by whom it was added, in a few words; nothing when the daemon does not say. */
 function addedLine(entry: SecretEntry): string | null {
   if (!entry.addedAt) return null;
@@ -147,6 +157,13 @@ export function SecretRow({
         <p className="mt-2 ps-7 text-xs text-base-content/65">Nothing in your settings uses this name.</p>
       )}
       {added ? <p className="mt-1 ps-7 text-xs text-base-content/65">{added}</p> : null}
+
+      {entry.notHandedTo?.length ? (
+        <p className="mt-2 ps-7 flex items-start gap-1.5 text-xs text-warning" data-not-handed>
+          <AlertTriangle size={13} className="shrink-0 mt-0.5" aria-hidden="true" />
+          <span>{notHandedNote(entry.notHandedTo)}</span>
+        </p>
+      ) : null}
 
       {entry.shadowed ? (
         <p className="mt-2 ps-7 flex items-start gap-1.5 text-xs text-warning">

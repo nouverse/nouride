@@ -611,7 +611,7 @@
   "apps/engine/src/modules/pipeline/side-question.ts": { "version": 2, "date": 3 },
   "apps/engine/src/modules/pipeline/steer-accept.ts": { "version": 2, "date": 1 },
   "apps/engine/src/modules/pipeline/steer-reply.ts": { "version": 3, "date": 1 },
-  "apps/engine/src/modules/pipeline/steering.ts": { "version": 5, "date": 2 },
+  "apps/engine/src/modules/pipeline/steering.ts": { "version": 4, "date": 2 },
   "apps/engine/src/modules/pipeline/subagent.ts": { "version": 9 },
   "apps/engine/src/modules/pipeline/tool-ports.ts": { "version": 1 },
   "apps/engine/src/modules/pipeline/turn-brain.ts": { "version": 1, "date": 1 },

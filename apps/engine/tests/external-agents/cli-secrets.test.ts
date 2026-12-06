@@ -4,6 +4,9 @@
  * credential" — was false for it, and `curl -H "Authorization: Bearer $TMP_SECRET_…"` sent an empty token. Now it is told
  * the handle does not reach its shell and that `secret_save` keeps one for its next turn; and its CLI is started again
  * with the secrets it starts with when they changed, at a turn where nothing else of the agent is at work.
+ *
+ * And where the agent holds Nouride's `exec`, lent to its CLI: there the handle is the credential, as it is in a model's
+ * turn, and the note says to run the command with that tool.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -14,7 +17,7 @@ import type { CliRow } from "@nouride/acp";
 import { privateWorkspace } from "@nouride/persona";
 import { spawnLongLived } from "@nouride/runtime";
 import { TransientSecrets } from "@nouride/secrets";
-import type { LoadedAgent, MessageEnvelope } from "@nouride/shared";
+import type { LoadedAgent, MessageEnvelope, Tool } from "@nouride/shared";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import { ActiveTurns } from "@/modules/pipeline/active-turns.ts";
@@ -49,6 +52,32 @@ describe("the note beside a credential's handle", () => {
     expect(secretsNote(taken)).toContain("In an exec command the handle is the credential");
     expect(secretsNote(taken)).not.toContain(OWN_SHELL);
   });
+
+  test("to a coding CLI that holds Nouride's `exec`: not in its own shell, and the credential in a command run with that tool", () => {
+    // Told only to keep it, an agent asked to use a key once kept it for good, for every command, and waited a turn for it.
+    const note = secretsNote(taken, { ownShell: true, exec: true });
+    expect(note).toContain(`${OWN_SHELL}, so "$TMP_SECRET_3F9A1C2B7D4E" is empty there.`);
+    expect(note).toContain("In a command you run with Nouride's `exec` tool (the `nouride` MCP server's) the handle is the credential: its shell expands \"$TMP_SECRET_3F9A1C2B7D4E\" to the value");
+    expect(note).toContain('`curl -H "Authorization: Bearer $TMP_SECRET_3F9A1C2B7D4E" …` works there.');
+    expect(note).toContain("Keep one under a name with secret_save only if the person asks you to.");
+    expect(note).not.toContain("Where the person wants it used, keep it under a name with secret_save");
+    // `exec` alone says nothing of a CLI: a model's turn holds it too.
+    expect(secretsNote(taken, { exec: true })).toBe(secretsNote(taken));
+  });
+
+  test("to a coding CLI that holds neither `exec` nor `secret_save`: no tool of its is named, and it asks the person to keep it", () => {
+    // Told to keep it with `secret_save`, it looked for a tool it did not have before saying so.
+    const note = secretsNote(taken, { ownShell: true, exec: false, keeps: false });
+    expect(note).toContain(`${OWN_SHELL}, so "$TMP_SECRET_3F9A1C2B7D4E" is empty there.`);
+    expect(note).toContain("No tool of yours uses or keeps one. Where the person wants it used, ask them to keep it under a name themselves, with `/secret set <name> <value>` in this chat or on the dashboard's Secrets page: it is in your commands' environment from your next turn after that.");
+    expect(note).not.toContain("with secret_save");
+    expect(note).not.toContain("Nouride's `exec` tool");
+    // With `secret_save` in hand it is told to keep it, as before; with `exec`, to use it, whatever else it holds.
+    expect(secretsNote(taken, { ownShell: true, exec: false, keeps: true })).toBe(secretsNote(taken, { ownShell: true }));
+    expect(secretsNote(taken, { ownShell: true, exec: true, keeps: false })).toBe(secretsNote(taken, { ownShell: true, exec: true }));
+    // A model's turn is told the exec line whatever it holds: without `exec` it runs no command at all.
+    expect(secretsNote(taken, { exec: false, keeps: false })).toBe(secretsNote(taken));
+  });
 });
 
 describe("in a coding CLI's turn", () => {
@@ -73,7 +102,55 @@ describe("in a coding CLI's turn", () => {
     const said = JSON.stringify(seen[0]!.userMessage.content);
     expect(said).toContain(OWN_SHELL);
     expect(said).not.toContain("In an exec command the handle is the credential");
+    // Its pack holds neither `exec` nor `secret_save`, so no tool of its turn is named: the person keeps it.
+    expect(said).toContain("No tool of yours uses or keeps one. Where the person wants it used, ask them to keep it under a name themselves");
+    expect(said).not.toContain("In a command you run with Nouride's `exec` tool");
+    expect(said).not.toContain("with secret_save");
     expect(said).not.toContain(TOKEN);
+  });
+
+  test("where its pack turns Nouride's `exec` on, its message says the handle is used with that tool", async () => {
+    const seen: TurnRequest[] = [];
+    const cli = {
+      runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
+        run: async (req) => {
+          seen.push(req);
+          d.onText?.("noted");
+          const turn = [req.userMessage, { role: "assistant" as const, content: "noted", timestamp: Date.now() }];
+          const compaction = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test", summaryModel: "", summarizerWindow: 0 };
+          return { text: "noted", messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 0, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction, tokenScale: 1 };
+        },
+      }),
+    };
+    // The registry's `exec`, a stand-in: the turn's toolset holds it because the pack names it and the daemon has one.
+    const exec = { definition: { name: "exec", description: "the exec tool", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) } as unknown as Tool;
+    const bench: Bench = await pipelineBench({ agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["exec"]\n\n[external]\ncli = "fake"\n', deps: { externalAgents: cli, heldSecrets: new TransientSecrets(), tools: new Map([["exec", exec]]) } });
+    cleanups.push(bench.dispose);
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "u1", senderName: "Gading", text: `deploy with ${TOKEN}`, timestamp: Date.now() }));
+    await eventually(() => seen.length > 0, 5_000, "the CLI's turn");
+    const said = JSON.stringify(seen[0]!.userMessage.content);
+    expect(said).toContain(OWN_SHELL);
+    expect(said).toContain("In a command you run with Nouride's `exec` tool (the `nouride` MCP server's) the handle is the credential");
+    expect(said).not.toContain("Where the person wants it used, keep it under a name with secret_save");
+    expect(said).not.toContain(TOKEN);
+  });
+
+  test("a message steered into a turn that holds `exec` says the same; with `secret_save` alone, to keep it first; with neither, to ask the person", () => {
+    const steered = (handles?: { exec: boolean; keeps: boolean }) => {
+      const deps = { registry: { get: () => ({ config: { displayName: "Nix", external: { cli: "claude-code" } } }) }, turns: { runningFor: () => null } } as unknown as PipelineDeps;
+      const turns = new ActiveTurns(deps);
+      const key = ActiveTurns.turnKey("nix", "814", "telegram:main");
+      const sent = { id: "m2", timestamp: 1, gateway: "telegram", gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "u1", senderName: "Gading", text: "and use $TMP_SECRET_3F9A1C2B7D4E", secrets: [{ handle: "$TMP_SECRET_3F9A1C2B7D4E", label: "a GitHub token" }] } as unknown as MessageEnvelope;
+      turns.activeTurns.set(key, { controller: new AbortController(), agentId: "nix", chatId: "814", gatewayId: "telegram:main", steers: [sent], steered: 0, ...(handles ? { handles } : {}) });
+      return String(turns.takeSteers(key)!.content);
+    };
+    expect(steered({ exec: true, keeps: true })).toContain("In a command you run with Nouride's `exec` tool");
+    expect(steered({ exec: false, keeps: true })).toContain("Where the person wants it used, keep it under a name with secret_save");
+    expect(steered({ exec: false, keeps: false })).toContain("No tool of yours uses or keeps one.");
+    // A turn whose tools are not known yet is told as a coding CLI's was before: to keep it.
+    expect(steered()).toContain("Where the person wants it used, keep it under a name with secret_save");
+    expect(steered({ exec: false, keeps: true })).not.toContain("In a command you run with Nouride's `exec` tool");
   });
 
   test("a message steered into its running prompt carries the CLI's note too; a model's keeps its own", () => {

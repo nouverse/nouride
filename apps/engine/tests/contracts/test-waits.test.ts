@@ -50,8 +50,9 @@ const FIXED_SLEEPS: Record<string, number> = {
   // to arrive (`attachment-store.test.ts`): one paces a stand-in download past the deadline a file of no weight is given.
   // 220 → 222 for a message taken as a second prompt (`mid-prompt.test.ts`, the fake CLI's `byprompt` mode): one paces
   // the fake's first word, which a message sent before it must wait for, and one holds a person's approval open while
-  // a message comes, the refusal under test.
-  "apps/engine": 222,
+  // a message comes, the refusal under test. 222 → 223 for a stand-in person's time to answer (`lent-parity.test.ts`):
+  // a coding CLI's call is shown to count from before the answer was waited on, which no condition can show.
+  "apps/engine": 223,
   // 37 → 38 for a page shown again but not from the back/forward cache (`chat-event-stream.test.ts`): it opens no second
   // stream, shown by nothing new in a render's time.
   "apps/dashboard": 38,

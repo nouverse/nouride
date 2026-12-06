@@ -148,6 +148,16 @@ export function arrivingQuestion(text: string, attachments: MessageEnvelope["att
   return said ? `${said}\n\n${note}` : note;
 }
 
+/** Which of the tools that use or keep a credential's handle a turn holds: what the note beside one names. */
+export interface HandleTools {
+  exec: boolean;
+  keeps: boolean;
+}
+
+export function handleTools(definitions: readonly { name: string }[]): HandleTools {
+  return { exec: definitions.some((tool) => tool.name === "exec"), keeps: definitions.some((tool) => tool.name === "secret_save") };
+}
+
 /**
  * What the model is told about the credentials taken out of a message (`chat-secrets.ts`): which handle stands for
  * what, and the one way to use one. With the message rather than in the system prompt — there only where a handle is,
@@ -157,12 +167,37 @@ export function arrivingQuestion(text: string, attachments: MessageEnvelope["att
  * is the one its process started with, so a handle there is empty — a CLI told the exec line sent
  * `Authorization: Bearer ` with nothing after it. What does reach it is a credential kept with `secret_save`: the CLI is
  * started again with it at the agent's next turn (`ExternalAgents.connection`).
+ *
+ * `exec`, beside it: the agent holds Nouride's `exec`, lent to its CLI (`lent-tools.ts`), where a handle is the
+ * credential as it is in a model's turn. Told only to keep it, an agent asked to use a key once kept it for good, for
+ * every command, and could not use it until its next turn.
+ *
+ * `keeps`: it holds `secret_save`. Without either tool nothing of its turn uses or keeps a handle, and it was told to
+ * keep it with a tool it did not have: it is told what the person does instead.
  */
-export function secretsNote(taken: readonly TakenSecret[] | undefined, options: { ownShell?: boolean } = {}): string {
+export function secretsNote(taken: readonly TakenSecret[] | undefined, options: { ownShell?: boolean } & Partial<HandleTools> = {}): string {
   if (!taken?.length) return "";
   const list = taken.map((secret) => `${secret.handle} (${secret.label})`).join(", ");
   const handle = taken[0]!.handle;
   const head = `[The daemon took ${plural(taken.length, "a credential", "credentials")} out of the message below before you saw it: ${list}. `;
+  if (options.ownShell && options.exec) {
+    return (
+      head +
+      `The handle does not reach your own shell: your commands run with the environment your CLI started with, so "${handle}" is empty there. ` +
+      `In a command you run with Nouride's \`exec\` tool (the \`nouride\` MCP server's) the handle is the credential: its shell expands "${handle}" to the value, so ` +
+      `\`curl -H "Authorization: Bearer ${handle}" …\` works there. You never see the value, and output that prints it comes back masked. ` +
+      "Each lasts an hour. Keep one under a name with secret_save only if the person asks you to.]"
+    );
+  }
+  if (options.ownShell && options.keeps === false) {
+    return (
+      head +
+      `The handle does not reach your own shell: your commands run with the environment your CLI started with, so "${handle}" is empty there. ` +
+      "No tool of yours uses or keeps one. Where the person wants it used, ask them to keep it under a name themselves, with " +
+      "`/secret set <name> <value>` in this chat or on the dashboard's Secrets page: it is in your commands' environment from your next turn after that. " +
+      "You never see the value. Each handle lasts an hour.]"
+    );
+  }
   if (options.ownShell) {
     return (
       head +

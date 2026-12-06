@@ -42,7 +42,7 @@
  *   machine reads them apart — "Finished: …", and `went-on:<session>` on stderr once it has. With `FAKE_LATER_SAYS`, those
  *   words and one more step come between the step and "Finished: …". A session it reopens replays its history first;
  * - `mcp` — a prompt that lists the tools of the `nouride` MCP server its session was given, calls `notes` with the
- *   prompt and `exec`, and replies with what each answered. Its headers' `${VAR}`s are filled from its environment, as
+ *   prompt and `update`, and replies with what each answered. Its headers' `${VAR}`s are filled from its environment, as
  *   Claude Code fills them, and each session's headers as given go to stderr. A prompt holding
  *   `CALL:<tool> ARGS:{json}` on one line calls that one tool with those arguments instead, and replies
  *   "called=<tool> <what it answered>/<whether it was an error>": a CLI that hands work off with `delegate` on a tier.
@@ -421,8 +421,8 @@ async function useNouride(given: McpServer[], prompt: string, listedThen?: strin
   }
   const listed = listedThen ?? (await rpc("tools/list", {})).tools?.map((tool) => tool.name).join(",");
   const notes = await rpc("tools/call", { name: "notes", arguments: { text: prompt } });
-  const exec = await rpc("tools/call", { name: "exec", arguments: { command: "ls" } });
-  return `listed=${listed} notes=${notes.content?.[0]?.text}/${notes.isError} exec=${exec.content?.[0]?.text}/${exec.isError}`;
+  const update = await rpc("tools/call", { name: "update", arguments: { action: "check" } });
+  return `listed=${listed} notes=${notes.content?.[0]?.text}/${notes.isError} update=${update.content?.[0]?.text}/${update.isError}`;
 }
 
 /** `steer` mode: the extension `AcpServer` does not know, answered here — true where the line was it. */

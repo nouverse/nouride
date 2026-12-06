@@ -56,6 +56,21 @@ beforeEach(async () => {
 });
 afterEach(() => removePath(dir));
 
+describe("read, on a picture, called by a coding CLI over MCP", () => {
+  test("answers in words that the CLI's own reader shows it: a reply over MCP carries text alone, and a picture promised would never come", async () => {
+    const result = await createReadTool(images("native")).execute({ path: "shot.png" }, { ...ctx(), lent: true } as ToolContext);
+    expect(result.isError).toBe(false);
+    expect(result.media ?? []).toEqual([]);
+    expect(String(result.content)).toContain("is a picture, and a reply to your CLI carries text alone. Open it with your own file-reading tool, which shows a picture as a picture.");
+    expect(String(result.content)).not.toContain("the picture follows these results");
+  });
+
+  test("a picture this install describes in words is still described to it: that is text", async () => {
+    const result = await createReadTool(images("described")).execute({ path: "shot.png" }, { ...ctx(), lent: true } as ToolContext);
+    expect(String(result.content)).toContain("a single grey pixel");
+  });
+});
+
 describe("read, on a picture", () => {
   test("puts it in front of the model, by its path — and says to read it again when a request leaves it out", async () => {
     const result = await createReadTool(images("native")).execute({ path: "shot.png" }, ctx());

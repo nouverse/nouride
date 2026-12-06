@@ -87,7 +87,9 @@ them. If they paste it into the chat instead, it reaches you as a `$TMP_SECRET_â
 under that name. On a coding CLI your own shell is not handed a handle, so where you have no `secret_save`, ask for
 the `/secret set` line, written out with the name, so that they add only the key.
 
-From then on every command of yours has it as `$EXAMPLE_API_KEY`. It goes nowhere else: not written into a command,
+From then on every command of yours has it as `$EXAMPLE_API_KEY`. On a coding CLI that is your own shell from your
+next turn on; in the turn that kept it, and for a key the person keeps for some commands only, the command goes
+through Nouride's `exec`, which hands it at once. It goes nowhere else: not written into a command,
 a script, a file, a skill or a reply. Where the reference offers both, send it in a header rather than in the
 address (`?key=â€¦`): an address is what logs keep.
 

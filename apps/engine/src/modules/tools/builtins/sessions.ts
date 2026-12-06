@@ -40,6 +40,8 @@ import {
 import { classifyOnHost } from "@nouride/policy";
 import { agentCommandsHaveOwnUsers, spawnInteractive, type InteractiveProcess } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
+import { lentLeft, lentWait } from "./exec-timeout.ts";
+import { FOREGROUND_WAIT_MS } from "./wait-then-move.ts";
 import { ownSecretCommandRefusal, ownSecretNamed } from "@/modules/tools/credential-files.ts";
 import { printedOutput, printedSource, type PrintedSource } from "@/modules/tools/credential-output.ts";
 
@@ -214,6 +216,8 @@ export interface SessionToolOptions {
   heldSecrets?: TransientSecrets;
   /** The values already masked by name — the store's, the agent's own — which keep that mask rather than a handle. */
   known?: (ctx: ToolContext) => Record<string, string>;
+  /** The most one `wait` of a coding CLI's call takes (`lentWait`). Absent: what a lent call waits. A test's is shorter. */
+  lentWaitMs?: number;
 }
 
 /**
@@ -316,7 +320,9 @@ export function createSessionTool(options: SessionToolOptions): Tool {
             type: "string",
             enum: ["start", "send", "read", "wait", "list", "close"],
           },
-          command: { type: "array", description: "For start: the argv array." },
+          // `items` said: a coding CLI hands a lent tool's schema to its vendor as it is, and one that asks what an
+          // array holds refused every turn of an agent lent this tool over the one line that left it out.
+          command: { type: "array", items: { type: "string" }, description: "For start: the argv array." },
           cwd: { type: "string", description: "For start: directory, inside your workspace." },
           id: { type: "string", description: "For send, read, wait and close." },
           input: { type: "string", description: "For send: written verbatim." },
@@ -493,7 +499,9 @@ export function createSessionTool(options: SessionToolOptions): Tool {
           });
         }
 
-        const timeoutMs = clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS);
+        // A coding CLI's call is waited on no longer than the CLI waits for it: it is told to wait again (`lentWait`).
+        const asked = clampMs(args.timeout_ms, WAIT_DEFAULT_MS, WAIT_MAX_MS);
+        const timeoutMs = ctx.lent ? lentWait(asked, lentLeft(ctx.lentSince, options.lentWaitMs ?? FOREGROUND_WAIT_MS)).wait : asked;
         const result = await waitFor(session, {
           timeoutMs,
           quietMs: clampMs(args.quiet_ms, WAIT_QUIET_MS, timeoutMs),

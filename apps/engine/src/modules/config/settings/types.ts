@@ -118,6 +118,8 @@ export interface PackSecrets {
   configPath: string;
   reload: () => Promise<unknown>;
   secrets: readonly string[];
+  /** Of those, the ones no command of the agent is handed as its pack stands (`external-agents/credentials.ts`). */
+  outOfReach?: readonly string[];
 }
 
 export type SaveResult<Field extends string = string> =

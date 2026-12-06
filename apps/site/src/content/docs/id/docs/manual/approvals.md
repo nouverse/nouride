@@ -324,6 +324,11 @@ sesi interaktif, seperti cara kerja semua secret sebelum 0.7.4. Bentuk daftar ya
 `exec_secrets = ["twit_auth_token"]`, berarti itu; sejak 0.8.0 pack yang masih memakainya gak dimuat, dan
 pesannya menyebut tabel yang harus ditulis. Ikat tiap secret ke perintah yang memakainya.
 
+Agent di coding CLI menjalankan perintahnya di shell CLI sendiri, yang cuma memegang secret yang disimpan untuk
+semua perintah. Secret yang disimpan untuk beberapa perintah sampai ke perintahnya lewat `exec` Nouride, yang
+dipinjamkan ke CLI kalau Tools agent-nya menyalakannya:
+[Secret di coding CLI](/id/docs/manual/external-agents/#secret-di-coding-cli).
+
 Menghapus secret (dari halaman **Secrets** atau dengan `nouride secret rm`) juga mengeluarkannya dari
 `exec_secrets` semua agent, kecuali environment masih menyetelnya, jadi gak ada perintah yang terus
 mencari nilai yang sudah gak ada. Halamannya bertanya dulu dan menyebut semua yang memakainya.

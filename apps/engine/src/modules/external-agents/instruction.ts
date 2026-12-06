@@ -88,6 +88,30 @@ export const NOURIDE_TOOL =
   "A program every agent runs is the orchestrator's to install (`tools run`, `agents install|uninstall <cli>`): ask it with `ask_agent`. What changes the install asks a person first. " +
   "A restart or an update of Nouride waits for your turn to end: say with `--then` what to check when it is back.";
 
+/**
+ * Which of two shells, said to a CLI that is lent Nouride's own shell, files and web beside its own (`lent-tools.ts`).
+ * A tool's description says what it does, and nothing said when the CLI's own is not the one: a credential kept for
+ * some commands is in no variable of its own shell, and an agent took the empty one for a missing key. Its own stay
+ * first: each call to one of Nouride's goes through Nouride's gate, and a file read by one is not known to the other.
+ * Nothing where the turn holds none of the three that do what a CLI's own cannot.
+ */
+export function besideItsOwn(lent: { exec: boolean; session: boolean; search: boolean }): string | null {
+  const does = [
+    lent.exec
+      ? "`exec` runs a command that needs a credential kept for it by name or sent in chat (a `$TMP_SECRET_…` handle), neither of which your own shell is handed, " +
+        "and starts a job or a service that outlives your turn and tells you when it ends (`background`, `service`)"
+      : "",
+    lent.session ? "`session` holds a program that asks something back" : "",
+    lent.search ? "`web_search` asks the search service this install is set up with" : "",
+  ].filter(Boolean);
+  if (does.length === 0) return null;
+  return (
+    "Your own shell, file and web tools stay the ones for everyday work, where a file below names `exec`, `read`, `write`, `edit` or `web_fetch` too. " +
+    `Nouride's of those names, on the \`nouride\` MCP server beside yours, are for what yours cannot do: ${does.join("; ")}. ` +
+    "Each follows Nouride's approval level, so one may ask a person before it runs."
+  );
+}
+
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -102,7 +126,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[] }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -114,6 +138,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     WORKING_LANGUAGE,
     // The harness's line: every coding CLI reads the web with a tool of its own.
     manual("Fetch that with your own tool"),
+    ...(input.beside ? [input.beside] : []),
     ...(input.runs ? [input.runs] : []),
     ...(input.tiers ?? []),
     ...(input.admin ? [ORCHESTRATORS_TOOL] : input.nouride ? [NOURIDE_TOOL] : []),
@@ -195,18 +220,20 @@ async function rewrite(agent: LoadedAgent, path: string, change: (current: strin
  * job's in the same chat: compared, a daily job dropped that chat's session twice a day. Another agent's asks go on in a
  * session of their own (`askedSessionKey`). What runs the agent is left out too: compared, an update of the CLI would cost every conversation its session.
  * So are its tiers' lines, which follow the turn's tools as those do: a lighter model picked on its page is no change of
- * who the agent is, and would have cost every conversation what its CLI holds of it.
+ * who the agent is, and would have cost every conversation what its CLI holds of it. And the line on Nouride's shell
+ * beside its own (`besideItsOwn`), for the same reason: a tool switched on its Tools tab is no change of who it is.
  */
 export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; exec?: boolean; session?: boolean; search?: boolean } = {},
 ): Promise<string> {
   const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}) });
+  const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
