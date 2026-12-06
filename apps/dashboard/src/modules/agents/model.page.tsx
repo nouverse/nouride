@@ -12,12 +12,12 @@ import { offeredProfiles } from "@/commons/lib/bundled-gateway";
 import { api } from "@/commons/lib/api";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { Card, ErrorNote, Field } from "@/commons/components/ui/ui";
-import { Details } from "@/commons/components/ui/Details";
 import { Combobox } from "@/commons/components/ui/Combobox";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { AgentModelTiers } from "./components/AgentModelTiers";
 import { AgentFallbacks } from "./components/AgentFallbacks";
 import { AgentEffort } from "./components/AgentEffort";
+import { AgentWindow } from "./components/AgentWindow";
 import { ExternalNote } from "./components/ExternalNote";
 import { NougateHidden } from "./components/NougateStanding";
 import { chatModels } from "@/commons/lib/model-kind";
@@ -71,8 +71,6 @@ export default function AgentModelPage({ agentId }: { agentId: string }) {
   const models = modelList.data?.ok ? chatModels(modelList.data.models) : [];
   const dirty = currentProvider !== agent?.provider || currentModel !== agent?.model;
 
-  const budgeted = agent?.contextWindow;
-
   return (
     <div className="space-y-6">
       <ExternalNote
@@ -125,18 +123,7 @@ export default function AgentModelPage({ agentId }: { agentId: string }) {
             </Field>
           </div>
 
-          {budgeted && (
-            <div className={`space-y-1 font-mono text-xs ${budgeted.source === "default" ? "text-warning" : "text-base-content/65"}`}>
-              <p>
-                Reads up to {budgeted.tokens.toLocaleString("en-US")} tokens at a time ({WINDOW_SOURCE[budgeted.source]}) {/* plain-words-ok: tokens, the unit a model's reading is counted in */}
-              </p>
-              {budgeted.source === "default" ? (
-                <Details>
-                  <p>Set context_window in the agent's pack, or have the gateway state it.</p>
-                </Details>
-              ) : null}
-            </div>
-          )}
+          <AgentWindow agent={agent} />
 
           {profile && !profile.hasCredential && (
             <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning text-xs rounded-xl p-3">
@@ -192,11 +179,3 @@ export default function AgentModelPage({ agentId }: { agentId: string }) {
     </div>
   );
 }
-
-/** Where the window a turn is budgeted at comes from, as the daemon reports it. */
-const WINDOW_SOURCE: Record<"pack" | "gateway" | "table" | "default", string> = {
-  pack: "set for this agent",
-  gateway: "as its provider says",
-  table: "as Nouride knows this model",
-  default: "a guess",
-};

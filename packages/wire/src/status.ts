@@ -218,6 +218,13 @@ export interface AgentSummary {
   tiers?: Record<"small" | "high", { own: string | null; inherits: string }>;
   /** What its turns are budgeted at, and where that number comes from. Absent from a daemon before 0.7.13. */
   contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
+  /**
+   * Its prompt and tools against its model's window, in tokens, as its last turn measured them: what a request may use
+   * (`usable`), the prompt, the tool schemas, the room kept for a reply, and what is left for the conversation.
+   * `refused`: the window is known and leaves too little, so its turns are refused. Absent before its first turn since
+   * the daemon started, and from an older daemon.
+   */
+  windowFit?: { model: string; usable: number; prompt: number; tools: number; reply: number; room: number; refused: boolean };
   tools: string[];
   /** The pack says every tool (`*`): `tools` spells this release's out, and a later one's come on too. Absent before. */
   everyTool?: boolean;

@@ -29,6 +29,7 @@ import type { AgentToolset } from "@/modules/tools/registry.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import type { TokenScales } from "@/modules/llm/context-scale.ts";
+import type { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ActivityKind } from "@/commons/activity.ts";
 import type { ContextLine } from "./context-line.ts";
 import type { FallbackHolds } from "./fallback-holds.ts";
@@ -658,5 +659,7 @@ export interface ExecutorDeps {
    * and corrects it from its own first call: a helper or a peer, whose turn carries no history.
    */
   tokenScales?: TokenScales;
+  /** Where each agent's prompt is kept against its model's window as a turn measures it, for its page and `doctor` (`window-fit.ts`). */
+  windowFits?: WindowFits;
   now?: () => Date;
 }

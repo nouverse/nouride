@@ -15,6 +15,7 @@ import { createLogger, type ChatMessage, type LLMProvider, type Skill, type Syst
 import { compactionThreshold, conversationBudget, pruneToolOutputs, resolveCompactionLimit, truncateContext } from "@/modules/llm/context.ts";
 import { ASSUMED_CACHE_LIFETIME_MS, CacheBreaks } from "@/modules/llm/cache-breaks.ts";
 import { compactHistory } from "@/modules/llm/summarize.ts";
+import { holdToWindow } from "@/modules/llm/window-fit.ts";
 import { outputCap, plannedOutputTokens } from "@/modules/llm/output-cap.ts";
 import { summarizerRoute, summarizerWindowFor } from "@/modules/llm/summarizer.ts";
 import { metered } from "@/modules/llm/metered.ts";
@@ -384,6 +385,8 @@ export async function prepareTurn(
     summaryModel,
     summarizerWindow: summarizerWindowFor(summaryModel, requested, contextWindow.tokens),
   };
+  // A window somebody stated that the prompt and tools fill is refused here, before anything is asked of a model.
+  holdToWindow(deps.windowFits, agent.config.id, { model: requested, window: contextWindow.tokens, stated: contextWindow.source !== "default", maxContextRatio: facts.maxContextRatio, promptTokens: facts.promptTokens, toolsTokens, replyTokens: facts.maxOutputTokens });
   // Where the conversation's last measured scale left it — so a log-heavy history is cut and compacted at
   // its real size from this turn's first call, not only once that call has reported — or, for a conversation
   // that has measured nothing yet, where its agent's did (`context-scale.ts`).

@@ -17,6 +17,7 @@
 import { estimateMessagesTokens } from "@nouride/llm";
 import { capStoredTurns } from "@/modules/llm/context.ts";
 import { TokenScales } from "@/modules/llm/context-scale.ts";
+import { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import { closeTurn, type ClosedTurn, type InterruptCause } from "@/modules/turns/close.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
@@ -108,6 +109,8 @@ export class TurnContext extends ActiveTurns {
   takeAnswers?: (at: { agentId: string; gatewayId: string; chatId: string }) => { note: string; jobs: string[] } | null;
   /** What each conversation's provider counted per estimated token, for its next turn to start from — `context-scale.ts`. */
   readonly tokenScales = new TokenScales();
+  /** Each agent's prompt against its model's window, as its last turn measured it — `llm/window-fit.ts`. */
+  readonly windowFits = new WindowFits();
   /** What an asleep agent is sent meanwhile — `asleep.ts`. Its requeue is the pipeline's. */
   readonly asleep = new Asleep();
   /** What the buttons under a stopped chain and under handed-over work that ended early need (`way-on.ts`). */

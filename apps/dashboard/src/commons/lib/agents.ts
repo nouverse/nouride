@@ -42,6 +42,17 @@ export function workingWords(working: boolean, helpers: number): string | undefi
 }
 
 /**
+ * Why an agent's messages are refused on its model, in the page's words, or null where they are not: its instructions
+ * and tools leave the model's reading no room for a conversation (`AgentSummary.windowFit`). The person who wrote to it
+ * was told in the chat; its Model tab says it where the model is chosen.
+ */
+export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
+  if (!fit?.refused) return null;
+  const count = (amount: number): string => amount.toLocaleString("en-US");
+  return `Too small for this agent: its instructions and tools take about ${count(fit.prompt + fit.tools)} of the ${count(fit.usable)} tokens it may use on ${fit.model}, before a reply. Its messages are refused until it has a model that reads more, or fewer tools.`; // plain-words-ok: tokens, the unit a model's reading is counted in
+}
+
+/**
  * The model an agent answers with, as lists show it. An external agent's is its CLI's — the pack's, or the CLI's own
  * default, named once a session has said it: "Claude Code · Opus 5.5 (default)". Its `model` is its `[llm]`, which
  * answers none of its turns, and the agent picker showed that as the agent's (0.8.1).

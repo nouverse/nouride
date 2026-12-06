@@ -475,6 +475,8 @@ export class Pipeline {
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }
+  /** An agent's prompt against its model's window, as its last turn measured it: absent before its first turn. */
+  windowFit(agentId: string) { return this.turnContext.windowFits.of(agentId); }
 
   // The chats the daemon knows, as the dashboard asks — `chat-directory.ts`.
   /** What a conversation chose over its agent's own (`/model`, `/effort`), for the picker on its page. */

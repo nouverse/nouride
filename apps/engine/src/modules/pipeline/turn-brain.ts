@@ -63,6 +63,7 @@ export function turnBrain(
     ...statedBy(ctx.deps.providers?.catalog, agent.config.llm.provider),
     ...(ctx.deps.spill ? { spill: ctx.deps.spill } : {}),
     tokenScales: ctx.tokenScales,
+    windowFits: ctx.windowFits,
     llm: ctx.deps.config.llm,
     approvals: ctx.deps.approvals,
     approvalLevel: level,

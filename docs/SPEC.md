@@ -774,6 +774,14 @@ When the last resort fires it is logged as a warning naming the model, the budge
 | System prompt | Half the usable window; sections dropped in `TRIM_ORDER` past that |
 | One tool result | `min(12k, budget/4)` tokens as the provider counts them, with a 2k floor, spilled to disk past that |
 
+**A window the prompt does not fit in.** Where the system prompt, the tool schemas as sent and the room planned for a
+reply are together over what a request may use of the window, the turn is refused before any model is asked, and the
+person is told why with the numbers (`llm/window-fit.ts`). Only over a window somebody stated, in the pack, by the
+gateway or in the table: one that is the 32k guess refuses nothing. `/status` carries what each agent's last turn
+measured, which its Model tab and `nouride doctor` say. And no summary is asked for under 4,000 tokens of
+conversation (`MIN_CONVERSATION_TOKENS`): with a prompt that fills the window the line was zero, and the conversation
+was summed up at every step for a request no smaller.
+
 **Group context (`[agents] group_context_messages`, default 20):**
 
 In a group, an agent is only handed the message that addressed it. Everything else in the room is
