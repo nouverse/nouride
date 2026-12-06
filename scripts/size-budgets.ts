@@ -144,7 +144,7 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "every dashboard page mounted, and the cases that click through one; the harness is `mount-harness.ts`, so a page's new cases go in a file of their own",
   },
   "apps/engine/tests/llm/prompt.test.ts": {
-    lines: 1_041,
+    lines: 1_001,
     why: "prompt assembly: every section and its order, and the words that carry each rule; new cases go in a file of their own",
   },
 };

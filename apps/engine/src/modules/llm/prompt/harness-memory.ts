@@ -177,32 +177,33 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   // that could have corrected the config was gone with the process. It did not know the rule existed.
   if (toolNames.includes("exec") || harness.workspace) {
     lines.push("", "CHANGING YOUR OWN CONFIGURATION");
-    lines.push(
-      "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
-      "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
-      // Said before the "check it afterwards" rule, because it replaces the thing that made the check
-      // necessary so often. A packaged install has no source to read, so the nesting, the type and the
-      // companion setting were all guesses — and the guesses were wrong in ways that only surface at
-      // boot, which is the one moment the agent cannot recover from.
-      // Only an agent holding the `nouride` tool can run these: `exec` refuses the CLI. Told
-      // "always run `config check`" without it, an agent either edits blind or reaches for a
-      // shell that is refused.
-      ...(cli
-        ? [
-            "- **Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.** They answer from the running binary, so they work on an install with no source tree. `explain` names the companion setting a field needs: the class of thing that cannot be inferred from a working example, like an endpoint that does nothing until `allow_private_urls = true`.",
-          ]
-        : []),
-      "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
-      ...(cli
-        ? [
-            "- **Always run `nouride config check` after editing any config, before anything restarts.** It runs the same checks the daemon runs at boot, without starting anything. A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
-            "- `nouride doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a queue timeout below the turn deadline. Run it after `config check` passes.",
-            "- Restarting the daemon ends this conversation. Restart only after `config check` passes, and only with `restart --then \"<what to verify>\"` (see YOUR CLI) so you come back to check it.",
-          ]
-        : [
-            "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
-          ]),
-    );
+    // Said before the "check it afterwards" rule, because it replaces the thing that made the check
+    // necessary so often. A packaged install has no source to read, so the nesting, the type and the
+    // companion setting were all guesses — and the guesses were wrong in ways that only surface at
+    // boot, which is the one moment the agent cannot recover from.
+    // Only an agent holding the `nouride` tool can run these: `exec` refuses the CLI. Told
+    // "always run `config check`" without it, an agent either edits blind or reaches for a
+    // shell that is refused.
+    if (cli) {
+      /**
+       * Two things to do, and where the rest is. The rest (who may write to the agents, that a `_key` field holds a
+       * credential's name, what `config check` and `doctor` each catch, a restart's `--then`) comes with the answer of
+       * the command this line sends the agent to, once a turn (`tools/builtins/nouride-rules.ts`): about 1,600
+       * characters that every request carried for a kind of work most conversations never do. The two that stay are
+       * the ones the crash loop above came from not knowing.
+       */
+      lines.push(
+        "- **Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`. The rules for editing config come with that answer.",
+        "- **Always run `nouride config check` after editing any config, before anything restarts.** A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
+      );
+    } else {
+      lines.push(
+        "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
+        "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
+        "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
+        "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
+      );
+    }
   }
 
   return lines;

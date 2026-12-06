@@ -37,6 +37,7 @@
 import type { Tool, ToolContext } from "@nouride/shared";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
+import { rulesWith } from "./nouride-rules.ts";
 
 export interface NourideCliOptions {
   /** The real `exec` tool. Its gate and sandbox are used verbatim. */
@@ -311,7 +312,10 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
       if (reason) return { content: `${reason}.`, isError: true };
       const result = await options.exec.execute(asExecArgs(args, ctx), withInstallRoot(ctx));
       const said = withoutColour(result.content);
-      return { ...result, content: !result.isError && onOwnCli(args, ctx) ? `${said}\n\n${OWN_CLI_WAITS}` : said };
+      // The tool's own rules, with the first answer of a turn they apply to (`nouride-rules.ts`).
+      const rules = rulesWith(cliArgv(args) ?? [], ctx);
+      const answer = !result.isError && onOwnCli(args, ctx) ? `${said}\n\n${OWN_CLI_WAITS}` : said;
+      return { ...result, content: rules ? `${answer}\n\n${rules}` : answer };
     },
   };
 }

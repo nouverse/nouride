@@ -40,7 +40,6 @@ describe("a tool behind `use_tool`, in the harness's own lines", () => {
     expect(memory).toContain("- `use_tool` with tool `agent_configure`: change your OWN provider or model, persistently");
     const cli = renderCli(view(names)).join("\n");
     expect(cli).toContain("your own provider and model goes to `use_tool` with tool `agent_configure`");
-    expect(cli).toContain("`use_tool` with tool `agent_create` makes an agent");
     // A tool that is not behind the entry keeps its name beside them.
     expect(cli).toContain("a person goes to `person_record`");
   });

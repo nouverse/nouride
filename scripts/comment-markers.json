@@ -980,7 +980,7 @@
   "apps/engine/tests/llm/nudges.test.ts": { "version": 1 },
   "apps/engine/tests/llm/output-by-kind.test.ts": { "version": 1 },
   "apps/engine/tests/llm/output-limit.test.ts": { "version": 1, "date": 1 },
-  "apps/engine/tests/llm/prompt.test.ts": { "version": 4, "date": 1 },
+  "apps/engine/tests/llm/prompt.test.ts": { "version": 3, "date": 1 },
   "apps/engine/tests/llm/request-lines.test.ts": { "version": 1 },
   "apps/engine/tests/llm/settle.test.ts": { "version": 1 },
   "apps/engine/tests/llm/stale-output.test.ts": { "version": 1 },

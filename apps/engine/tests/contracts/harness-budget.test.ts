@@ -54,9 +54,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * background job said in one line where there were three (37,926). 37,620 with the MEMORY section saying where a
  * piece of work stands in one place, and who keeps what once (37,614). 37,720, a hundred more, with four lines naming a
  * tool the way it is called behind `use_tool` (37,719): the schemas that entry stands for left 11,901 characters of
- * every request.
+ * every request. 34,010 with the `nouride` tool's rules and the rules for editing config said with that tool's
+ * answers, once a turn, where they were two sections on every request (34,000): the harness keeps what has to be
+ * known before a command runs.
  */
-const HARNESS = 37_720;
+const HARNESS = 34_010;
 /**
  * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs

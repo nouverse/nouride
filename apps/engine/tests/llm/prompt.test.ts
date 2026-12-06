@@ -236,10 +236,11 @@ describe("the harness block", () => {
         harness: { ...HARNESS, execPolicy: { grantsHeld: 0 } },
       }),
     );
-    expect(text).toContain("Do not reach this CLI through `exec`");
-    // The exception, or the rule reads as "never run anything called nouride" and an agent that
-    // built one in its own checkout stops being able to check what it built.
-    expect(text).toContain("binary you built yourself");
+    expect(text).toContain("Never through `exec`, which refuses it.");
+    // Why, and the exception for a binary the agent built itself, come with the tool's first answer in a turn
+    // (`tests/tools/nouride-rules.test.ts`): the harness keeps the one clause that saves the round trip.
+    expect(text).toContain("comes with its first answer in a turn");
+    expect(text).not.toContain("binary you built yourself");
   });
 
   test("tells the agent that waiting is background work too", () => {
@@ -1190,50 +1191,6 @@ describe("what the agent is told about the CLI it can run", () => {
     }
   });
 
-  test("it is told not to hunt for a token", () => {
-    // Two mistakes in one line. It read `data/.control-token` to build a command — a credential path
-    // that stops the turn — and, when a command failed, retried it four different ways. Running from
-    // the install directory authenticates by itself, which the tool now does for it.
-    const prompt = buildSystemPrompt(withCli()).text;
-
-    expect(prompt).toContain("It authenticates by itself");
-    expect(prompt).toContain("data/.control-token");
-  });
-
-  test("it is told that a restart needs a wake-up, not that restarting is forbidden", () => {
-    /**
-     * This used to assert `"Never run \`stop\`"`, and the rule behind it solved the problem by
-     * removing the capability: `restart` kills the process the agent is running inside — it has done
-     * that to itself once, deliberately, mid-turn — so the prompt forbade it, and an agent that
-     * needed a gateway restarted could only describe the job and hand it back.
-     *
-     * `--then` answers the same objection without giving up the capability: the follow-up turn is
-     * created *before* the service goes down, so the agent comes back and checks. The prompt has to
-     * name the flag, because the CLI refuses without it and a refusal nobody was warned about reads
-     * as a broken command.
-     */
-    const prompt = buildSystemPrompt(withCli()).text;
-
-    expect(prompt).toContain("--then");
-    expect(prompt).toContain("end this conversation");
-    expect(prompt).toContain("REQUIRE");
-    // And the half that stops a false report: the wake-up fires whether the restart worked or not.
-    expect(prompt).toContain("verify rather than assume");
-    // The old blanket ban is gone — leaving it would contradict the flag two lines above it.
-    expect(prompt).not.toContain("Never run `stop`");
-  });
-
-  test("a credential is told to travel in `stdin`, not in the arguments", () => {
-    /**
-     * The advice this replaced could not be followed. It said to pipe an MCP token in, and the
-     * sandbox ran every command with `stdin: "ignore"` — so the only path that worked was the inline
-     * flag the same sentence warned against.
-     */
-    const prompt = buildSystemPrompt(withCli()).text;
-    expect(prompt).toContain("`stdin` field of this tool");
-    expect(prompt).toContain("secret set <name> --stdin");
-  });
-
   test("a credential kept from the chat reaches every command, and narrowing it is the table form, never the list", () => {
     // Keeping one binds it to `"*"` itself (`secret_save`, `/secret set`), so the agent is not sent to edit its pack. The
     // list form hands every command every secret in it (the leak per-command binding closed) and is not taught.
@@ -1263,48 +1220,6 @@ describe("what the agent is told about the CLI it can run", () => {
     expect(prompt).toContain("the things nothing else can answer");
     expect(prompt).toContain("that tool is the way and the command is not");
     expect(prompt).toContain("person_record");
-  });
-
-  test("provisioning carries a brake, not only an invitation", () => {
-    /**
-     * `gateway add`, `provider add` and `secret set` were dashboard-only until they were given CLI
-     * verbs, so the prompt had never needed to say when *not* to use them. An invitation with no
-     * counterweight is how an agent provisions something nobody asked for — and the approval gate is
-     * a poor substitute, because it asks "allow this?" without conveying that the decision was ever
-     * the operator's to make.
-     */
-    const prompt = buildSystemPrompt(withCli()).text;
-    expect(prompt).toContain("change what this daemon *is*");
-    expect(prompt).toContain("say what you are about to create before you create it");
-  });
-
-  test("it is told it can finish a setup rather than hand back instructions", () => {
-    // The three verbs that used to be dashboard-only, which is why an agent asked to add a
-    // connection could get exactly as far as naming what it could not do.
-    const prompt = buildSystemPrompt(withCli()).text;
-    expect(prompt).toContain("secret set");
-    expect(prompt).toContain("provider add");
-    expect(prompt).toContain("gateway add");
-  });
-
-  /**
-   * What `nouride help` does not say, and therefore has to stay written down. Each of these is a
-   * mistake that was made once — the command list was never what was load-bearing here.
-   */
-  test("it must not predict a webhook URL it has not created", () => {
-    // It invented `/api/v1/webhooks/<token>` — plausible, wrong, pasted into GitHub before anyone
-    // checks. This has to be known *before* a command runs, so it cannot live in the output.
-    expect(buildSystemPrompt(withCli()).text).toContain("Never describe or predict a webhook URL");
-  });
-
-  test("a credential is piped, never passed as an argument", () => {
-    // The exec grant and the audit log both keep the full command text, permanently.
-    const prompt = buildSystemPrompt(withCli()).text;
-
-    // One name since 0.7.4, `--stdin`: the old per-command names still work, but are not what an agent is taught.
-    expect(prompt).toContain("mcp add --stdin");
-    expect(prompt).not.toMatch(/--(?:token|key|value)-stdin/);
-    expect(prompt).toContain("audit log");
   });
 
   test("what the CLI already prints is not written out here as well", () => {
@@ -1549,10 +1464,6 @@ describe("the agent is told how to look a config field up", () => {
     const prompt = withCli();
     expect(prompt).toContain("nouride config explain");
     expect(prompt).toContain("nouride config schema");
-  });
-
-  test("the credential-name rule is stated, because pasting the key is the costly mistake", () => {
-    expect(withCli()).toContain("holds the **name** of a credential");
   });
 
   test("doctor is named as the half that catches what boots and then fails", () => {
