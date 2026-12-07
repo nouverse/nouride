@@ -8,7 +8,7 @@
 import { ArrowDown } from "lucide-react";
 import { newWords } from "@/commons/lib/unread-line";
 
-/** `count`: what agents said since the reader last saw the conversation (`unread-line.ts`), on the way down to it. */
+/** `count`: what agents said below the reader, after they last were at the end (`use-stream-marks.ts`). */
 export function ToNewest({ onPress, count }: { onPress: () => void; count?: number | undefined }) {
   return (
     // Drawn after the conversation's box and taking no room: the button stands over the box's foot, above whatever

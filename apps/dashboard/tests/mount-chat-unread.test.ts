@@ -78,4 +78,39 @@ describe("a line where the unread messages begin", () => {
     });
     expect(seen.lines).toBe(0);
   });
+
+  test("scrolled up from the end of a conversation read there, the way back to the newest counts nothing", async () => {
+    dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": LAST_SEEN }, groups: 0 }));
+    const turns = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 20 * 60_000, "new, twenty minutes ago"), turn("t3", 60_000, "the newest")];
+    answer({
+      "/chat-list": { status: 200, body: LIST },
+      "/sessions/ses_1/turns": { status: 200, body: { ...transcript, turns, events: [], messages: [] } },
+      "/sessions/ses_1/live": { status: 200, body: { turn: null, jobs: [] } },
+    });
+    // happy-dom lays nothing out: the conversation is said to be 2000 pixels tall, 500 of them shown.
+    const proto = (dom as unknown as { HTMLElement: { prototype: object } }).HTMLElement.prototype;
+    const before = ["scrollHeight", "clientHeight"].map((key) => [key, Object.getOwnPropertyDescriptor(proto, key)] as const);
+    Object.defineProperty(proto, "scrollHeight", { configurable: true, get: () => 2_000 });
+    Object.defineProperty(proto, "clientHeight", { configurable: true, get: () => 500 });
+    const seen = { label: "" };
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => unreadLines(host).length === 1, 3_000, "the unread line");
+        const box = [...host.querySelectorAll<HTMLElement>(".overflow-y-auto")].find((el) => el.textContent?.includes("new, twenty minutes ago"))!;
+        box.scrollTop = 1_500;
+        box.dispatchEvent(new (box.ownerDocument.defaultView as unknown as typeof globalThis).Event("scroll"));
+        box.scrollTop = 200;
+        box.dispatchEvent(new (box.ownerDocument.defaultView as unknown as typeof globalThis).Event("scroll"));
+        await eventually(() => host.querySelector('[aria-label^="Go to the newest message"]') !== null, 2_000, "the way back");
+        seen.label = host.querySelector('[aria-label^="Go to the newest message"]')!.getAttribute("aria-label") ?? "";
+      });
+    } finally {
+      for (const [key, was] of before) {
+        if (was) Object.defineProperty(proto, key, was);
+        else delete (proto as Record<string, unknown>)[key];
+      }
+    }
+    // The line still says what came since the last visit; the button has nothing below to count.
+    expect(seen.label).toBe("Go to the newest message");
+  });
 });

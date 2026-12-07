@@ -28,6 +28,7 @@ import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
+import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
 import { doingNow, orchestratorFirst, workingWords } from "@/commons/lib/agents";
 import { api } from "@/commons/lib/api";
 import { refreshChatLists } from "@/commons/lib/chat-lists";
@@ -45,7 +46,6 @@ import { PlanStrip } from "./PlanStrip";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 import { ToNewest } from "./ToNewest";
 import { EntryMarks } from "./StreamMarks";
-import { streamMarks } from "@/commons/lib/stream-marks";
 import { EarlierMessage, UserBubble } from "./Turn";
 import { StreamEntry, type StreamContext } from "./StreamEntry";
 
@@ -373,9 +373,9 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     { scope: roomChatId ?? sessionId ?? "", opensEmpty: conversation.startedHere },
   );
 
-  // Where each day begins, in the reader's own time zone, and where what came since they last saw it begins: what an
-  // agent said, by when it came.
-  const { days, unread } = streamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen);
+  // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
+  // below the reader since they were last at the end: what an agent said, by when it came.
+  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "" });
 
   const empty =
     conversation.turns.length === 0 &&
@@ -473,7 +473,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
             )}
           </div>
           {/* On the Chats page: the floating chat is a few messages tall, and its end a flick away. */}
-          {!narrow && scroll.away ? <ToNewest onPress={() => scroll.toEnd("smooth")} count={unread?.count} /> : null}
+          {!narrow && scroll.away ? <ToNewest onPress={() => scroll.toEnd("smooth")} count={below} /> : null}
 
           {!room && <PlanStrip plan={workNotes.data?.plan} chat={conversation.session} busy={busy} />}
 

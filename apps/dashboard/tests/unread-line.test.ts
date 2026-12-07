@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { newWords, unreadFrom } from "../src/commons/lib/unread-line.ts";
+import { newBelow, newWords, nextReadMark, unreadFrom } from "../src/commons/lib/unread-line.ts";
 import { ToNewest } from "../src/commons/components/chat/ToNewest.tsx";
 
 const agent = (at: number) => ({ fromAgent: true, at });
@@ -35,5 +35,37 @@ describe("the count on the way to the newest", () => {
     expect(plain).toContain('aria-label="Go to the newest message"');
     expect(plain).not.toContain("data-new-count");
     expect(newWords(1)).toBe("1 new message");
+  });
+});
+
+describe("the count on the button counts only what came below the reader", () => {
+  const scope = "ses_1";
+  const opened = [agent(10), person(20), agent(30)];
+
+  test("what was there while the reader was at the end is read, however much came since the conversation was opened", () => {
+    // Open all day: each answer came while the reader was at the end.
+    let mark = nextReadMark(null, { scope, away: false, entries: opened });
+    const allDay = [...opened, ...Array.from({ length: 39 }, (_, index) => agent(100 + index))];
+    mark = nextReadMark(mark, { scope, away: false, entries: allDay });
+    // Then they scroll up to read an answer again: nothing below is new.
+    mark = nextReadMark(mark, { scope, away: true, entries: allDay });
+    expect(newBelow(allDay, mark)).toBe(0);
+  });
+
+  test("an answer that comes while the reader is up the conversation is counted, and read once they are back at the end", () => {
+    let mark = nextReadMark(null, { scope, away: false, entries: opened });
+    mark = nextReadMark(mark, { scope, away: true, entries: opened });
+    const more = [...opened, person(40), agent(50), agent(60)];
+    mark = nextReadMark(mark, { scope, away: true, entries: more });
+    expect(newBelow(more, mark)).toBe(2);
+    mark = nextReadMark(mark, { scope, away: false, entries: more });
+    expect(newBelow(more, mark)).toBe(0);
+  });
+
+  test("another conversation is not read by this one's mark", () => {
+    const mark = nextReadMark(null, { scope, away: false, entries: [agent(500)] });
+    const other = nextReadMark(mark, { scope: "ses_2", away: true, entries: [agent(30)] });
+    expect(other).toBeNull();
+    expect(newBelow([agent(30)], other)).toBe(0);
   });
 });
