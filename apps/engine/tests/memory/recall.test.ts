@@ -158,7 +158,9 @@ describe("a new session knows the last one, before the night files it", () => {
     // One line was not enough: an agent answered "your earlier question" from it (2026-10-22). It is told it has not
     // read the rest, and to open it or say so.
     expect(text).toContain("You have read only the first line of each, not what was said after it, or what you answered.");
-    expect(text).toContain("Open one with `memory_read` before you rely on it, or say that you have not read it:");
+    // Sent after the conversation, beside the message, the list read as part of what was asked: a model opened a
+    // conversation whose first line looked like the message, a round trip for nothing. Closed unless asked about.
+    expect(text).toContain("Leave them closed unless the message you are answering asks about something said elsewhere: then open the one it means with `memory_read` before you rely on it, or say that you have not read it:");
     expect(h.memory.recall(speaker({ ...FAMILY, senderId: "62811" })).waiting).toEqual([]);
 
     // Filed: it leaves the waiting list and is among the summaries.
