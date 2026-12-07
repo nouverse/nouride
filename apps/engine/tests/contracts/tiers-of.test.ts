@@ -6,6 +6,10 @@
  * `high` into a model for an agent has to read those: one that read `[llm]` handed the CLI the name of a provider's
  * model, or kept a side job set to `small` on the model picked for the hard work. A new helper key written the old way
  * would do it again, and no test of that helper would say so.
+ *
+ * A turn of the agent's own on a tier (its answer to another agent's ask, a mission's work) is not such side work: it
+ * runs on what answers the agent's turns, its CLI where it has one, a provider named or not. That rule is one function,
+ * `turnTierModel(config, …)`, which is handed the config whole and is held by its own tests beside `tiersOf`'s.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -21,7 +25,6 @@ const WHOLE_LLM = /\.config\.llm(?![.\w?])|\b(?:agent|parent|peer|blank)\.llm(?!
 
 /** Where `[llm]` whole is the rule, and why. A file listed here that no longer does it is taken out. */
 const OWN_RULE: Record<string, string> = {
-  "apps/engine/src/modules/pipeline/peer-turn.ts": "an asked agent's own turn: its CLI's tiers where a CLI answers it (`cliTierModel`), a provider or not, else its `[llm]`'s",
   "apps/engine/src/modules/llm/executor/prepare.ts": "the lines an agent on Nouride's own loop reads of its tiers: a turn only a provider's model has",
 };
 
@@ -56,5 +59,7 @@ describe("a tier resolved for an agent", () => {
     expect(offending("summarizerFor(deps, { profile: agent.config.llm.provider, tiers: tiersOf(agent.config) })")).toEqual([]);
     expect(offending("helperModel(deps.config.media.imageModel, tiersOf(agent.config), deps.config.llm?.defaults ?? { provider: \"\" })")).toEqual([]);
     expect(offending(" * `tierModel(agent.config.llm, …)` was how it read before")).toEqual([]);
+    // A turn of the agent's own on a tier: the config whole, to the one function that knows what answers its turns.
+    expect(offending("  const { model, asked } = turnTierModel(peer.config, ctx.deps.config.llm.defaults, request.tier ?? \"default\");")).toEqual([]);
   });
 });

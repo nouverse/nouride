@@ -35,6 +35,7 @@ import { MissionCounts } from "./counts.ts";
 import { carryBack, carryInto, carryWait, closePlan } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
 import { isFinal, seenAs, type Mission } from "./types.ts";
+import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
 
 const log = createLogger("missions");
@@ -386,6 +387,7 @@ export class Missions implements TurnShaper {
       ...(worktreeBranch(mission) ? { helperWorktrees: true as const } : {}),
       parked: parked.length,
       person: { gatewayId: mission.gatewayId, senderId: mission.startedBy },
+      tier: MISSION_TIER,
       ...(mission.untrusted ? { outsideContent: [OUTSIDE_EARLIER] } : {}),
       // An automation's mission carries its job: a person turned it on, so the look is taken only where a model is
       // named for it, and a person may then answer *always for this job* (0.8.0).

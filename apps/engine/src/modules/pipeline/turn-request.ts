@@ -4,7 +4,7 @@
  * Phases of `TurnRunner.runTurn` (`turn.ts`), in the order it runs them.
  */
 
-import { isOpenAgent, newId, type ChatMessage, type LLMProvider } from "@nouride/shared";
+import { isOpenAgent, newId, turnTierModel, type ChatMessage, type LLMProvider } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
 import type { Recall } from "@/modules/memory/index.ts";
@@ -26,7 +26,10 @@ import { doneNotes, doneSources, heldIn } from "./work-done.ts";
 import { sourcesFrom, workNotes } from "./work-now.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
 
-/** What the turn holds to answer with: its provider, its tools, and the chat's `/model` when it has one. */
+/**
+ * What the turn holds to answer with: its provider, its tools, and the model it names where that is not the agent's
+ * own: the conversation's `/model` when it has one, else the model of the tier a shaped turn works on.
+ */
 export interface TurnKit {
   provider: LLMProvider;
   toolset: ReturnType<typeof resolveToolset>;
@@ -43,7 +46,9 @@ export function equip(ctx: TurnContext, turn: TurnState, modelOverrides: Pick<Mo
   const scheduleTool = shape ? undefined : ctx.deps.scheduleTool;
   const workTool = ctx.deps.missionTools?.work;
   const toolset = resolveToolset(agent, ctx.tools, ctx.deps.config.security, { ...ctx.toolsetDeps(), ...(missionTool ? { missionTool } : {}), ...(workTool ? { workTool } : {}), ...(scheduleTool ? { scheduleTool } : {}), ...(shape?.helperWorktrees ? { helperWorktrees: true } : {}) });
-  const override = modelOverrides.get(turn.session.id);
+  // A shaped turn works on its tier (a mission's on the agent's stronger model), read from the agent as it is loaded
+  // now: a stronger model set while a mission runs is its next turn's. A model chosen for the conversation comes first.
+  const override = modelOverrides.get(turn.session.id) ?? (shape ? turnTierModel(agent.config, ctx.deps.config.llm.defaults, shape.tier).asked : undefined);
   return { provider, toolset, override };
 }
 

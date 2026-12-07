@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { cliTierModel, helperModel, isModelTier, MODEL_TIERS, tierModel, tiersOf } from "../src/index.ts";
+import { cliTierModel, helperModel, isModelTier, MODEL_TIERS, tierModel, tiersOf, turnTierModel } from "../src/index.ts";
 
 const install = { provider: "main", smallModel: "m-small", highModel: "m-high" };
 const agent = { provider: "main", model: "m-default" };
@@ -70,6 +70,29 @@ describe("the tiers of an agent a coding CLI answers", () => {
     const left = { provider: "", smallModel: "m-small", highModel: "m-high" };
     expect(tierModel(tiersOf({ llm: { provider: "", model: "" }, external: { model: "gpt-5.5-codex" } }), left, "small")).toBe("gpt-5.5-codex");
     expect(tierModel(tiersOf({ llm: { provider: "", model: "" }, external: {} }), left, "high")).toBe("");
+  });
+});
+
+describe("the model a turn of an agent's own runs on for a tier", () => {
+  test("an agent on a model: its own model of the tier, named to the turn only where it is not the one it is on", () => {
+    expect(turnTierModel({ llm: { ...agent, highModel: "own-high" } }, install, "high")).toEqual({ model: "own-high", asked: "own-high" });
+    // The install's, while it runs on the install's provider.
+    expect(turnTierModel({ llm: agent }, install, "high")).toEqual({ model: "m-high", asked: "m-high" });
+    // No stronger model anywhere: `high` is the model it is on, and nothing is named.
+    expect(turnTierModel({ llm: agent }, { provider: "main" }, "high")).toEqual({ model: "m-default" });
+    expect(turnTierModel({ llm: { ...agent, highModel: "own-high" } }, install, "default")).toEqual({ model: "m-default" });
+  });
+
+  test("an agent a coding CLI answers: its CLI's model of the tier, never `[llm]`'s, a provider named or not", () => {
+    const cli = { model: "gpt-5.5-codex", smallModel: "gpt-5.5-mini", highModel: "gpt-5.5-pro" };
+    const llm = { ...agent, highModel: "own-high" };
+    expect(turnTierModel({ llm, external: cli }, install, "high")).toEqual({ model: "gpt-5.5-pro", asked: "gpt-5.5-pro" });
+    expect(turnTierModel({ llm: { provider: "", model: "" }, external: cli }, install, "small")).toEqual({ model: "gpt-5.5-mini", asked: "gpt-5.5-mini" });
+    // A tier it names no model for is the one its CLI is on already: nothing is named, and the install's is not taken.
+    expect(turnTierModel({ llm, external: { model: "gpt-5.5-codex" } }, install, "high")).toEqual({ model: "gpt-5.5-codex" });
+    expect(turnTierModel({ llm, external: {} }, install, "high")).toEqual({ model: "" });
+    // A stronger model beside the CLI's own default: named, since the default is not it.
+    expect(turnTierModel({ llm, external: { highModel: "gpt-5.5-pro" } }, install, "high")).toEqual({ model: "gpt-5.5-pro", asked: "gpt-5.5-pro" });
   });
 });
 
