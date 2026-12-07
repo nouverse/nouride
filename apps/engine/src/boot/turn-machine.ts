@@ -110,6 +110,7 @@ export function buildTurnParts(
     cliLeft: (agentId, gatewayId, chatId) => externalAgents.leftBy(agentId, gatewayId, chatId),
     freeToDelete: (agent) => externalAgents.freeToDelete(agent),
     cliSpentNow: (agentId, gatewayId, chatId) => externalAgents.spentNow(agentId, gatewayId, chatId),
+    cliWorksOn: (agentId, gatewayId, chatId) => externalAgents.worksOn(registry.get(agentId), gatewayId, chatId),
     lastSaid: (gatewayId, chatId, senderId) => turns.lastSaid(gatewayId, chatId, senderId),
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
     childEnv: stores.childEnv,

@@ -23,7 +23,7 @@ import { workedMs } from "@/modules/missions/page.ts";
 import type { Acted, Deleted, Refused } from "@/modules/missions/person.ts";
 import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import type { TellAnswer, TellWhere } from "@/modules/missions/tell.ts";
-import { seenAs, type Mission } from "@/modules/missions/types.ts";
+import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
@@ -53,7 +53,9 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, ...shown } = mission;
   const active = activeAt(turns, mission);
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
-  return { ...shown, ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...things.said(thingOfMission(mission)) };
+  // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.
+  const worksOn = isFinal(mission.status) ? null : missions.worksOn(mission);
+  return { ...shown, ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**

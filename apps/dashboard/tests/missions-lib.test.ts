@@ -11,7 +11,7 @@ import { stepNow } from "@/commons/lib/steps";
 import { badgeOf, cardLine, columnOf, timeLine, whenLines } from "@/modules/missions/lib/board";
 import { waitingLine, waitsForReader } from "@/commons/lib/mission-waits";
 import { missionName } from "@/commons/lib/mission-name";
-import { actionsFor, briefShown, inFolder, isHeldUp, isPaused, meters, needsYouSaid, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted } from "@/modules/missions/lib/mission";
+import { actionsFor, briefShown, inFolder, isHeldUp, isPaused, meters, needsYouSaid, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted, worksOnSaid } from "@/modules/missions/lib/mission";
 import { ownPicture } from "@/modules/missions/components/MissionResult";
 import { startInput } from "@/modules/missions/components/NewMissionForm";
 import { limitsAreNumbers } from "@/modules/missions/components/OwnLimits";
@@ -434,5 +434,32 @@ describe("a picture a report names", () => {
     expect(at("logo.svg")).toBeNull();
     expect(at("https://example.com/flow.png")).toBeNull();
     expect(at("%E0%A4%A")).toBeNull();
+  });
+});
+
+describe("the model a mission works on, as its page says it", () => {
+  const open = { agentId: "nova", startedAt: 1_000 };
+
+  test("the stronger model, with that it costs more; the agent's own, with why", () => {
+    expect(worksOnSaid({ ...open, worksOn: { model: "strong-model", stronger: true } })).toBe("Works on strong-model, nova's stronger model. A stronger model costs more.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "own-model", stronger: false } })).toBe("Works on own-model, nova's own model. No stronger model is set for it.");
+  });
+
+  test("one not started yet will work on it: a draft is read before anything is spent", () => {
+    expect(worksOnSaid({ agentId: "nova", startedAt: null, worksOn: { model: "strong-model", stronger: true } })).toBe("Will work on strong-model, nova's stronger model. A stronger model costs more.");
+  });
+
+  test("a coding app that stayed on the agent's own model is said so, with the stronger model it could not switch to", () => {
+    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, kept: "huge" } })).toBe(
+      "Works on sonnet, nova's own model. Claude Code could not switch this mission to its stronger model, huge.",
+    );
+  });
+
+  test("a coding app's default it has not named yet is said as that app's", () => {
+    expect(worksOnSaid({ ...open, worksOn: { cli: "Claude Code", stronger: false } })).toBe("Works on Claude Code's default, nova's own model. No stronger model is set for it.");
+  });
+
+  test("nothing where the server says none: a mission that ended, or a server from before the field", () => {
+    expect(worksOnSaid(open)).toBeNull();
   });
 });

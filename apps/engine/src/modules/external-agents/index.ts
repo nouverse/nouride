@@ -394,11 +394,12 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
-   * The model a conversation's turn named that its CLI session could not be set to, so that it works on the agent's
-   * own: a mission's page says so of its stronger model. Null where its session took the model, or its turn named none.
+   * The CLI as a conversation of the agent's meets it, for what says which model that conversation works on (a
+   * mission's page): its name, the model its last session opened on, and the model the conversation's turn named that
+   * its session could not be set to, so that it works on the agent's own. Null for an agent no CLI answers.
    */
-  keptOwnModel(agentId: string, gatewayId: string, chatId: string): string | null {
-    return this.keptOwn.of(agentId, cliSessionKey(gatewayId, chatId));
+  worksOn(agent: LoadedAgent | undefined, gatewayId: string, chatId: string): { name: string; runsOn: string | null; kept: string | null } | null {
+    return agent?.config.external ? { name: this.cliName(agent) ?? agent.config.external.cli, runsOn: this.models.runsOn(agent.config.id), kept: this.keptOwn.of(agent.config.id, cliSessionKey(gatewayId, chatId)) } : null;
   }
 
   /**

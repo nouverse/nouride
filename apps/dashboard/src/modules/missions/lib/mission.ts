@@ -54,6 +54,22 @@ export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "star
 }
 
 /**
+ * The model a mission works on, in a sentence or two for its page: its agent's stronger model, with that it costs
+ * more, or the agent's own, with why. Said of one still open, before it starts ("Will work on") and while it works.
+ * Null for one that ended, whose turns each name the model they ran on, and where the server does not say.
+ */
+export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">): string | null {
+  const on = mission.worksOn;
+  if (!on) return null;
+  const verb = mission.startedAt === null ? "Will work on" : "Works on";
+  // A coding app's own default it has not named yet is said as that app's.
+  const model = on.model ?? (on.cli ? `${on.cli}'s default` : "its own model");
+  if (on.kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to its stronger model, ${on.kept}.`;
+  if (on.stronger) return `${verb} ${model}, ${mission.agentId}'s stronger model. A stronger model costs more.`;
+  return `${verb} ${model}, ${mission.agentId}'s own model. No stronger model is set for it.`;
+}
+
+/**
  * Paused by someone: its work cut where it was and kept, until someone resumes it. It stands with what needs the
  * reader, under its own word, since going on is theirs to say; nothing reminds them of a wait they chose.
  */

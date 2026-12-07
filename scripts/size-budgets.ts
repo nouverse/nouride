@@ -60,8 +60,8 @@ export const BUDGET: Record<string, Budget> = {
   },
 
   "apps/engine/src/boot/missions.ts": {
-    lines: 414,
-    why: "the missions' wiring: every port of the service bound to the daemon's parts, in the one place to read what a mission reaches: learning, a coding CLI's leftovers, its report and brief sent as files",
+    lines: 417,
+    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a coding CLI's leftovers, the model it works on, report and brief sent",
   },
   "apps/engine/src/modules/tools/registry.ts": {
     lines: 465,
@@ -84,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on (chat, asked agent, memory), marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 608,
-    why: "the missions' one service (start, dispatcher, a turn's shape with its tier, its end, ask, stop, pause, continue, going on after tries, slots, jobs, what commands left); a start's brief kept, then sent",
+    lines: 609,
+    why: "the missions' one service (start, dispatcher, a turn's shape and tier, its end, the model it works on, ask, stop, pause, continue, retries, slots, jobs, what commands left); a start's brief",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
     lines: 408,

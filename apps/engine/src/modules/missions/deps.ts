@@ -5,6 +5,7 @@
  */
 
 import type { ApprovalStatus, MessageButton, MessageEnvelope } from "@nouride/shared";
+import type { MissionWorksOn } from "@nouride/wire";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { Review } from "./checking.ts";
 import type { CheckResult } from "./checks.ts";
@@ -74,6 +75,8 @@ export interface MissionsDeps {
    * rather than a new one sent each time. Absent: `tell`.
    */
   progress?: (mission: Mission, text: string) => Promise<void>;
+  /** The model a mission's work runs on, from its agent as set up now (`works-on.ts`); null for an agent that is gone. */
+  worksOn?: (mission: Mission) => MissionWorksOn | null;
   /** A turn of a mission's conversation, into the pipeline's queue. False when it could not be queued. */
   queueTurn: (envelope: MessageEnvelope) => boolean;
   /** Stop a mission's turn that is running now. */

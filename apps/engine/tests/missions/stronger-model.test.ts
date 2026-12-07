@@ -103,7 +103,9 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
   const ranOn = (gatewayId: string, chatId: string) => [...bench.turns.forChat(gatewayId, chatId)].sort((a, b) => a.startedAt - b.startedAt).map((turn) => turn.model);
   /** What a conversation's turns noted as they went: the lines its page shows among a turn's steps. */
   const noted = (gatewayId: string, chatId: string) => bench.turns.forChat(gatewayId, chatId).flatMap((turn) => turn.steps.filter((step) => step.kind === "note").map((step) => step.text));
-  return { bench, gateway, chat, mission, ranOn, noted, cli: () => service! };
+  /** The model a conversation's turn named that its CLI session could not be set to, as the CLI's service keeps it. */
+  const kept = (gatewayId: string, chatId: string) => service!.worksOn(bench.registry.get("nouva"), gatewayId, chatId)?.kept ?? null;
+  return { bench, gateway, chat, mission, ranOn, noted, kept, cli: () => service! };
 }
 
 /** The model each request to the provider named, in order. */
@@ -180,10 +182,10 @@ describe("a mission's work runs on its agent's stronger model", () => {
       expect(await stderrSaid(connection, (line) => line.startsWith("model:"), 1)).toEqual(["model:big"]);
       expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · big"]));
       expect(d.noted(MISSION_GATEWAY_ID, id)[0]).toStartWith("Fake CLI kept its own model: ");
-      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBe("huge");
+      expect(d.kept(MISSION_GATEWAY_ID, id)).toBe("huge");
       // A chat's turn names no model, so nothing is kept of it.
       await d.chat("hello");
-      expect(d.cli().keptOwnModel("nouva", d.gateway.id, "chat-1")).toBeNull();
+      expect(d.kept(d.gateway.id, "chat-1")).toBeNull();
     }, 30_000);
 
     test("offering no model to switch to: nothing is set, and the record names the agent's own, not the stronger model", async () => {
@@ -194,14 +196,17 @@ describe("a mission's work runs on its agent's stronger model", () => {
       expect(connection.stderrTail.filter((line) => line.startsWith("model:"))).toEqual([]);
       expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · small"]));
       expect(d.noted(MISSION_GATEWAY_ID, id)[0]).toBe("Fake CLI kept its own model: it offers none to switch to");
-      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBe("big");
+      expect(d.kept(MISSION_GATEWAY_ID, id)).toBe("big");
     }, 30_000);
 
     test("and one that takes the stronger model keeps nothing: the mission is on it", async () => {
       const d = await daemon('[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\nmodel = "small"\nhigh_model = "big"\n', { cli: true });
       const id = await d.mission(1);
-      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBeNull();
+      expect(d.kept(MISSION_GATEWAY_ID, id)).toBeNull();
       expect(d.noted(MISSION_GATEWAY_ID, id)).toEqual([]);
+      // What the service answers of its CLI for the mission's page: its name, what its sessions open on, nothing kept.
+      expect(d.cli().worksOn(d.bench.registry.get("nouva"), MISSION_GATEWAY_ID, id)).toEqual({ name: "Fake CLI", runsOn: "small", kept: null });
+      expect(d.cli().worksOn(undefined, MISSION_GATEWAY_ID, id)).toBeNull();
     }, 30_000);
   });
 });
