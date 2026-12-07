@@ -69,7 +69,10 @@ yesterday at the furthest, finds them with `memory_search`, and opens them with 
 same rule a cut episode is read by; where recall is off, for the person or the install, they are not read.
 Asked in a direct chat what was decided in a group an hour ago, it no longer has to be asked there.
 
-The prompt names the newest four of them, by their first line. The search reaches every one (since
+The prompt names the newest four of them, by their first line. While a conversation is being talked in,
+that list stays as it read when the conversation was last quiet for as long as the provider keeps its
+cache, so another chat that begins to talk does not make the next request pay for the whole conversation
+again; what began in between is found by the search, and named from then on. The search reaches every one (since
 0.8.54): by a word said there, in the language it was said, and asked with no words at all it lists them,
 newest first, each with its day and time, where it was, who took part and the line it begins with. Nothing
 is written for it and no model is asked: the talk is read from the turn log when the search is made, and

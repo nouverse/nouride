@@ -15,6 +15,7 @@ import { compactionThreshold, conversationBudget, pruneToolOutputs, resolveCompa
 import { ASSUMED_CACHE_LIFETIME_MS, CacheBreaks } from "@/modules/llm/cache-breaks.ts";
 import { compactHistory } from "@/modules/llm/summarize.ts";
 import { holdToWindow } from "@/modules/llm/window-fit.ts";
+import { WaitingStill } from "@/modules/llm/recall-still.ts";
 import { profileFor } from "./profile.ts";
 import { outputCap, plannedOutputTokens } from "@/modules/llm/output-cap.ts";
 import { summarizerRoute, summarizerWindowFor } from "@/modules/llm/summarizer.ts";
@@ -248,6 +249,8 @@ export async function prepareTurn(
     contextWindow.tokens * deps.llm.context.maxContextRatio * PROMPT_SHARE,
   );
 
+  // The list of conversations not summarized yet as this conversation last read it, while its cache is warm (`recall-still.ts`).
+  const recall = waitingStill.held(req.sessionId, req.recall, req.history.findLast((message) => message.timestamp !== undefined)?.timestamp, at.getTime(), req.provider.cacheLifetimeMs ?? ASSUMED_CACHE_LIFETIME_MS);
   const promptOf = (compact: boolean) => buildSystemPrompt({
     agent,
     maxTokens: promptCeiling,
@@ -315,7 +318,7 @@ export async function prepareTurn(
     ...(req.senderName ? { senderName: req.senderName } : {}),
     ...(req.senderVerified ? { senderVerified: true } : {}),
     ...(req.person ? { person: req.person } : {}),
-    ...(req.recall ? { recall: req.recall } : {}),
+    ...(recall ? { recall } : {}),
     ...(req.peopleConfigured ? { peopleConfigured: true } : {}),
     ...(req.gatewayId && req.senderId
       ? (() => {
@@ -457,6 +460,7 @@ const STALE_AFTER_TURNS = 2;
  */
 const CLEAR_WORTH_TOKENS = 16_000;
 const cacheBreaks = new CacheBreaks();
+const waitingStill = new WaitingStill();
 
 /**
  * Tool output older than the last few turns, out of the history at a turn's start (0.8.13): the

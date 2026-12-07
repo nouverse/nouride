@@ -560,12 +560,12 @@ export class UnavailableApprovalGate implements ApprovalGate {
 }
 
 /**
- * A request's messages as the conversation ends: the daemon's tail — what was said elsewhere today, who is speaking, the work notes — left off. On an
+ * A request's messages as the conversation ends: the daemon's tail — who is speaking, the work notes — left off. On an
  * OpenAI-compatible wire it is sent as one more user message after the conversation (`ChatParams.tail`), so a test that
  * reads "the last message" as the question, or as the tool result it answers, reads this instead.
  */
 export function conversationOf<T extends { role: string; content?: unknown }>(messages: readonly T[]): T[] {
   const last = messages.at(-1);
-  const tail = last?.role === "user" && typeof last.content === "string" && (last.content.startsWith("<<<NOURIDE:") || last.content.startsWith("WORK NOTES"));
+  const tail = last?.role === "user" && typeof last.content === "string" && (last.content.startsWith("<<<NOURIDE:DYNAMIC>>>") || last.content.startsWith("WORK NOTES"));
   return tail ? messages.slice(0, -1) : [...messages];
 }

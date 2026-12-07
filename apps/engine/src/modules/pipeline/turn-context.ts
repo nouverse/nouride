@@ -36,7 +36,7 @@ import type { ApprovalLevel } from "@nouride/shared";
 import { todaysVerdict, type BudgetVerdict } from "@/modules/llm/budget.ts";
 import { findPerson } from "@/modules/people/match.ts";
 import { roomName as nameOfRoom } from "@/modules/rooms/room-names.store.ts";
-import type { Recall } from "@/modules/memory/index.ts";
+import { recallSaysAnything, type Recall } from "@/modules/memory/index.ts";
 import { ImageShrinker } from "@/modules/attachments/shrink-image.ts";
 import { isStored } from "@/modules/attachments/store.ts";
 import type { PipelineDeps } from "./deps.ts";
@@ -542,8 +542,7 @@ export class TurnContext extends ActiveTurns {
         chatId: envelope.chatId,
         chatType: envelope.chatType,
       });
-      // What waits to be summarized counts too: alone, it was dropped, and with it what other chats said today.
-      return recall.profiles.length || recall.shared.length || recall.recent.length || recall.waiting.length || recall.knowledge?.length || recall.own ? recall : undefined;
+      return recallSaysAnything(recall) ? recall : undefined;
     } catch (err) {
       log.warn("could not read memory for this turn, answering without recall", { agent_id: agentId, error: String(err) });
       return undefined;

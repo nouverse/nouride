@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { readTextFileIfExists, writeTextFile } from "@nouride/runtime";
-import { renderRecall, renderWaiting } from "@/modules/llm/prompt/recall.ts";
+import { renderRecall } from "@/modules/llm/prompt/recall.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { createMemoryReadTool, createMemoryWriteTool } from "@/modules/tools/builtins/memory.ts";
 import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
@@ -150,17 +150,12 @@ describe("a new session knows the last one, before the night files it", () => {
     expect(recall.waiting).toEqual([
       { id: "2026-09-25-2305-nouva", day: "2026-09-25", time: "23:05", agents: ["nouva"], preview: "Tolong bandingkan harga NAS Synology dan QNAP", theirs: false },
     ]);
-    // Said after the conversation, with who is speaking, and not in what is recalled in front of it: the list moves
-    // through a day, and in the cached block it took every conversation's cache with it (`renderWaiting`).
-    const text = renderWaiting({ recall } as never) ?? "";
-    expect(renderRecall({ recall } as never) ?? "").not.toContain("2026-09-25-2305-nouva");
+    const text = renderRecall({ recall } as never) ?? "";
     expect(text).toContain('"Tolong bandingkan harga NAS Synology dan QNAP" ⟨2026-09-25-2305-nouva⟩');
     // One line was not enough: an agent answered "your earlier question" from it (2026-10-22). It is told it has not
     // read the rest, and to open it or say so.
     expect(text).toContain("You have read only the first line of each, not what was said after it, or what you answered.");
-    // Sent after the conversation, beside the message, the list read as part of what was asked: a model opened a
-    // conversation whose first line looked like the message, a round trip for nothing. Closed unless asked about.
-    expect(text).toContain("Leave them closed unless the message you are answering asks about something said elsewhere: then open the one it means with `memory_read` before you rely on it, or say that you have not read it:");
+    expect(text).toContain("Open one with `memory_read` before you rely on it, or say that you have not read it:");
     expect(h.memory.recall(speaker({ ...FAMILY, senderId: "62811" })).waiting).toEqual([]);
 
     // Filed: it leaves the waiting list and is among the summaries.

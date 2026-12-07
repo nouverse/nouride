@@ -71,7 +71,10 @@ dengan aturan yang sama seperti episode yang sudah dipotong; kalau recall dimati
 untuk seluruh install, percakapan itu tidak dibaca. Ditanya di chat pribadi soal apa yang diputuskan di grup sejam
 lalu, ia gak perlu lagi ditanya ulang di grup itu.
 
-Prompt menyebut empat yang terbaru, dengan baris pertamanya. Pencarian menjangkau semuanya (sejak 0.8.54):
+Prompt menyebut empat yang terbaru, dengan baris pertamanya. Selama sebuah percakapan masih berjalan,
+daftar itu tetap seperti saat percakapannya terakhir diam selama provider menyimpan cache-nya, jadi chat
+lain yang mulai ngobrol gak bikin request berikutnya membayar ulang seluruh percakapan; yang dimulai di
+antaranya tetap ketemu lewat pencarian, dan disebut sejak saat itu. Pencarian menjangkau semuanya (sejak 0.8.54):
 lewat kata yang diucapkan di sana, dalam bahasa aslinya, dan kalau ditanya tanpa kata sama sekali, ia
 mendaftar semuanya, terbaru dulu, masing-masing dengan hari dan jamnya, di mana, siapa yang ikut, dan
 baris pembukanya. Gak ada yang ditulis untuk itu dan gak ada model yang ditanya: obrolannya dibaca dari

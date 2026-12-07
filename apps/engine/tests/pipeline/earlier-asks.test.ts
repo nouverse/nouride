@@ -104,10 +104,7 @@ async function daemon(answer: (who: string, body: Body) => Said | Promise<Said>,
 
 /** What each asked agent was handed, in order, as `<who>: <its message>`. */
 function asked(seen: string[]) {
-  return (who: string, sent: Body): Said => {
-    // The conversation, read past what the daemon sends after it (what was said elsewhere today, who is speaking): a
-    // model answers the person's message, and so does this one.
-    const body = { messages: sent.messages.filter((message) => !(message.role === "user" && textOf(message.content).startsWith("<<<NOURIDE:"))) };
+  return (who: string, body: Body): Said => {
     const last = textOf(body.messages.filter((message) => message.role === "user").at(-1)?.content);
     // Asked, not asking: the brief another agent's ask hands it.
     if (last.includes("is asking you to do something.")) {

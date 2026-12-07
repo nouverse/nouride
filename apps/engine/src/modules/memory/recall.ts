@@ -90,6 +90,14 @@ function learned(fact: IndexedFact): { learned?: string } {
 
 const recalled = (fact: IndexedFact): RecalledFact => ({ section: fact.section, text: fact.text, ...learned(fact) });
 
+/**
+ * Whether a recall holds anything a prompt says: where it holds nothing the prompt has no recall section rather than
+ * an empty one. What waits to be summarized counts: alone, it was dropped once, and with it what other chats said today.
+ */
+export function recallSaysAnything(recall: Recall): boolean {
+  return Boolean(recall.profiles.length || recall.shared.length || recall.recent.length || recall.waiting.length || recall.knowledge?.length || recall.own);
+}
+
 export function recallFor(input: {
   index: MemoryIndexPort;
   people: readonly Person[];
