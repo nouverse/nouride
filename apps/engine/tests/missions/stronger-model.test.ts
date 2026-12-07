@@ -2,7 +2,8 @@
  * A mission works on its agent's stronger model: every turn of its work runs on the agent's `high` tier, through the
  * pipeline every chat uses. An agent on a model has the stronger model named in the turn's requests and its record; one
  * a coding CLI answers has the mission's own session set to the CLI's stronger model. With no stronger model set the
- * mission is on the agent's own, and a chat turn of the same agent stays on the agent's own either way.
+ * mission is on the agent's own, and a chat turn of the same agent stays on the agent's own either way. A coding CLI
+ * that cannot switch a session to the stronger model stays on the agent's own, and the turn's record says that.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -34,7 +35,7 @@ afterEach(async () => {
 });
 
 /** A daemon with one agent, `nouva`, on `pack`: its chat's gateway, its missions, and its coding CLI where `cli` asks for one. */
-async function daemon(pack: string, options: { cli?: boolean; config?: Record<string, unknown> } = {}) {
+async function daemon(pack: string, options: { cli?: boolean | Record<string, string>; config?: Record<string, unknown> } = {}) {
   let missions!: Missions;
   let bench!: Bench;
   let service: ExternalAgents | undefined;
@@ -64,7 +65,7 @@ async function daemon(pack: string, options: { cli?: boolean; config?: Record<st
       });
       if (options.cli) {
         service = new ExternalAgents({
-          rows: () => [{ id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE_CLI], install: "a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: {}, instructionFile: "AGENTS.md" }],
+          rows: () => [{ id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE_CLI], install: "a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: typeof options.cli === "object" ? options.cli : {}, instructionFile: "AGENTS.md" }],
           workspaceDir: () => config.daemon.workspaceDir,
           secretsFor: () => ({}),
           sessions: { load: () => ({}), save: () => {} },
@@ -100,7 +101,9 @@ async function daemon(pack: string, options: { cli?: boolean; config?: Record<st
   };
   /** The model each turn in a conversation ran on, as its record says, oldest first. */
   const ranOn = (gatewayId: string, chatId: string) => [...bench.turns.forChat(gatewayId, chatId)].sort((a, b) => a.startedAt - b.startedAt).map((turn) => turn.model);
-  return { bench, gateway, chat, mission, ranOn, cli: () => service! };
+  /** What a conversation's turns noted as they went: the lines its page shows among a turn's steps. */
+  const noted = (gatewayId: string, chatId: string) => bench.turns.forChat(gatewayId, chatId).flatMap((turn) => turn.steps.filter((step) => step.kind === "note").map((step) => step.text));
+  return { bench, gateway, chat, mission, ranOn, noted, cli: () => service! };
 }
 
 /** The model each request to the provider named, in order. */
@@ -166,4 +169,39 @@ describe("a mission's work runs on its agent's stronger model", () => {
     expect(await stderrSaid(connection, (line) => line.startsWith("model:"), 1)).toEqual(["model:small"]);
     expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · small"]));
   }, 30_000);
+
+  describe("a coding CLI that cannot switch the mission's session", () => {
+    test("refusing the stronger model's name: the session is on the agent's own, and the record and the conversation say so", async () => {
+      // The fake CLI offers `small` and `big`: a stronger model called anything else is refused, as a real CLI refuses a name it does not have.
+      const d = await daemon('[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\nmodel = "big"\nhigh_model = "huge"\n', { cli: true });
+      const id = await d.mission(1);
+      const connection = await d.cli().connection(d.bench.registry.get("nouva")!);
+      // Its session opens on the CLI's default, `small`: refused the stronger model, it is set to the model the agent runs on.
+      expect(await stderrSaid(connection, (line) => line.startsWith("model:"), 1)).toEqual(["model:big"]);
+      expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · big"]));
+      expect(d.noted(MISSION_GATEWAY_ID, id)[0]).toStartWith("Fake CLI kept its own model: ");
+      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBe("huge");
+      // A chat's turn names no model, so nothing is kept of it.
+      await d.chat("hello");
+      expect(d.cli().keptOwnModel("nouva", d.gateway.id, "chat-1")).toBeNull();
+    }, 30_000);
+
+    test("offering no model to switch to: nothing is set, and the record names the agent's own, not the stronger model", async () => {
+      const d = await daemon('[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\nmodel = "small"\nhigh_model = "big"\n', { cli: { FAKE_MODELS: "none" } });
+      const id = await d.mission(1);
+      const connection = await d.cli().connection(d.bench.registry.get("nouva")!);
+      expect(await stderrSaid(connection, (line) => line.startsWith("cwd:"), 1)).toHaveLength(1);
+      expect(connection.stderrTail.filter((line) => line.startsWith("model:"))).toEqual([]);
+      expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · small"]));
+      expect(d.noted(MISSION_GATEWAY_ID, id)[0]).toBe("Fake CLI kept its own model: it offers none to switch to");
+      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBe("big");
+    }, 30_000);
+
+    test("and one that takes the stronger model keeps nothing: the mission is on it", async () => {
+      const d = await daemon('[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\nmodel = "small"\nhigh_model = "big"\n', { cli: true });
+      const id = await d.mission(1);
+      expect(d.cli().keptOwnModel("nouva", MISSION_GATEWAY_ID, id)).toBeNull();
+      expect(d.noted(MISSION_GATEWAY_ID, id)).toEqual([]);
+    }, 30_000);
+  });
 });

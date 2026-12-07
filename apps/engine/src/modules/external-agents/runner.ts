@@ -20,6 +20,7 @@ import { writeInstruction } from "./instruction.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
 import { offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
+import { settleSession, type KeptOwnModels } from "./session-model.ts";
 import { folderReady } from "./launch.ts";
 import { newSessionOpens } from "./earlier-talk.ts";
 import { lookForHeld } from "./held.ts";
@@ -83,6 +84,8 @@ export interface RunnerHost {
   models?: Pick<OfferedModels, "keep" | "of" | "runsOn">;
   /** The efforts the CLI offers for the model its last session is on, for the Brain tab to show beside the model. */
   efforts?: Pick<OfferedModels, "keep">;
+  /** The model a conversation's turn named that its session could not be set to (`KeptOwnModels`). */
+  readonly keptOwn?: Pick<KeptOwnModels, "set" | "of">;
   /** How long a CLI asked to stop has before it is stopped. Absent: `STOP_GRACE_MS`. */
   readonly stopGraceMs?: number;
   /** How long a message for a running prompt waits for an open tool call. Absent: `STEER_HOLD_MS`. */
@@ -547,7 +550,7 @@ export class ExternalTurnRunner {
           // hours of work. Recorded here and counted from the turn's result, so no prompt is either twice.
           if (answered.usage) {
             reported = (reported ?? 0) + answered.usage.totalTokens;
-            this.deps.onUsage?.({ ...cliUsage(answered.usage), model: this.answering(req.model) ?? cli.row.name, agentId, provider: cli.row.id });
+            this.deps.onUsage?.({ ...cliUsage(answered.usage), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
           }
           // How far the estimate was from what the CLI then reported: the measure of the running count a limit reads.
           log.info("a CLI prompt ended", { agent_id: agentId, estimated: read.spent, ...(answered.usage ? { reported: answered.usage.totalTokens } : {}) });
@@ -600,7 +603,7 @@ export class ExternalTurnRunner {
     return {
       ...this.result(req, text, turnMessages, steps, calls, refused, stop, req.pause?.() === true, prompts, answer || last),
       externalTokens: reported,
-      answeredBy: [cli.row.name, this.answering(req.model)].filter(Boolean).join(" · "),
+      answeredBy: [cli.row.name, this.answering(req.model, key)].filter(Boolean).join(" · "),
       ...(spoke ? { told: text } : {}),
     };
   }
@@ -656,31 +659,34 @@ export class ExternalTurnRunner {
       if (offered) this.host.models?.keep(agentId, offered);
     }, this.host.born?.(agentId, req.gatewayId, req.chatId));
     hold(sessionId);
-    // Each turn, not only a session's first: a preset or model changed on the Brain tab reaches a chat already going.
-    const offered = this.host.models?.of(agentId) ?? [];
-    await cli.settle(sessionId, {
+    // Set each turn (`settleSession`), and the conversation marked where its session kept the agent's own model.
+    const keptOwn = await settleSession(cli, sessionId, {
       // Not a mode whose commands run in its own sandbox where this host refuses it: each would fail once (`ownSandboxModes`).
       mode: modesOf(cli.row, preset, (await this.host.ownSandboxRefused?.(cli.row)) === true),
-      // This chat's choice (`/model`, the page's picker), else the agent's own; a session is one chat's, so the choice
-      // reaches no other. Only where the CLI offers models; its own default back where nothing names one any more.
-      ...(offered.length > 0 ? { model: req.model ?? external.model ?? offered.find((model) => model.current)?.value, own: req.model === undefined && external.model === undefined } : {}),
+      // This chat's choice (`/model`, the page's picker) or a mission's stronger model, else the agent's own.
+      named: req.model,
+      own: external.model,
+      offered: this.host.models?.of(agentId) ?? [],
       // `/effort` in this chat, else the one effort an API agent's model thinks with too: `[llm] effort`, else
       // `[llm.defaults] effort`. None at all puts back the CLI's own, where this chat had set another.
       // A level the CLI names itself, this chat's or the pack's, is the CLI's alone and comes first.
       effort: req.cliEffort ?? req.effort ?? effortOnCli(this.agent.config),
       note: (line) => this.deps.onActivity?.("note", line),
     });
+    this.host.keptOwn?.set(agentId, key, keptOwn);
     this.host.efforts?.keep(agentId, offeredEfforts(cli.optionsOf(sessionId)));
     return sessionId;
   }
 
   /**
-   * The model a turn was answered by: its chat's choice where it made one, else the agent's own. A turn on a model its
-   * chat picked was recorded, and its usage counted, under the agent's own. By the id its CLI takes, as the agent's
-   * own is recorded: a usage row under a display name would be a second model in every count.
+   * The model a turn was answered by: the one its turn named (its chat's choice, a mission's stronger model) where the
+   * session took it, else the agent's own. A turn on a model its chat picked was recorded, and its usage counted,
+   * under the agent's own; and one whose CLI stayed on its own was recorded under the model it was asked on. By the id
+   * its CLI takes, as the agent's own is recorded: a usage row under a display name would be a second model in every count.
    */
-  private answering(chosen: string | undefined): string | undefined {
-    return chosen ?? this.agent.config.external?.model ?? this.host.models?.runsOn(this.agent.config.id) ?? undefined;
+  private answering(chosen: string | undefined, key: string): string | undefined {
+    const taken = chosen !== undefined && this.host.keptOwn?.of(this.agent.config.id, key) === chosen ? undefined : chosen;
+    return taken ?? this.agent.config.external?.model ?? this.host.models?.runsOn(this.agent.config.id) ?? undefined;
   }
 
   /**

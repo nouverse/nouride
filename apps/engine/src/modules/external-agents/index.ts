@@ -38,6 +38,7 @@ import type { CliModel } from "@/commons/daemon-state.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { CliConnection, signedOut, unavailableReason, type ChildrenOf, type Spawn } from "./connection.ts";
 import { OfferedModels, offeredModels, renewLists } from "./models.ts";
+import { KeptOwnModels } from "./session-model.ts";
 import { accountLaunch, launchFor, ownFolder, profileDirOf } from "./launch.ts";
 import { useSources } from "./use-sources.ts";
 import { AccountSignIns, signInFiles, signInRoot } from "./account-sign-in.ts";
@@ -233,6 +234,8 @@ export class ExternalAgents implements RunnerHost {
   readonly contexts = new CliContexts();
   /** What each conversation's running CLI turn has spent so far, estimated (`usage.ts` `PromptSpend`). */
   readonly spending = new CliSpending();
+  /** The model each conversation's turn named that its session could not be set to (`session-model.ts`). */
+  readonly keptOwn = new KeptOwnModels();
   /** Told when a conversation's running CLI turn has spent more: a mission reads its limits then. Set once missions exist. */
   onSpent?: (agentId: string, gatewayId: string, chatId: string) => void;
   private kept: Record<string, string>;
@@ -391,6 +394,14 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
+   * The model a conversation's turn named that its CLI session could not be set to, so that it works on the agent's
+   * own: a mission's page says so of its stronger model. Null where its session took the model, or its turn named none.
+   */
+  keptOwnModel(agentId: string, gatewayId: string, chatId: string): string | null {
+    return this.keptOwn.of(agentId, cliSessionKey(gatewayId, chatId));
+  }
+
+  /**
    * What the agent's CLI turn running in a conversation has spent so far, estimated — 0 where none runs (0.8.8): what a
    * mission's token limit reads before the CLI says what the prompt spent, at its end.
    */
@@ -526,6 +537,7 @@ export class ExternalAgents implements RunnerHost {
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
+    this.keptOwn.set(agentId, key, null);
     const open = this.running.get(agentId);
     const sessionId = open?.sessionOf(key);
     if (sessionId) this.ownWords.forget(ownKey(agentId, sessionId));
