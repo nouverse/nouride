@@ -127,7 +127,13 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   apa pun yang gak bisa dibatalkan, dan yang bakal dikerjakan lagi dijadikan script yang jalan sendiri,
   lalu skill tersendiri. Kalau sebuah situs menolak browser tanpa jendela (X begitu), ia menawarkan
   browser berjendela di mesin itu, di layar virtual kalau mesinnya gak punya layar, atau remote browser:
-  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker.
+  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker. Kalau
+  kamu lebih suka login dengan tangan sendiri (kode dari HP, single sign-on kantor), ia menyiapkan
+  virtual browser di mesinnya yang kamu buka dari browser kamu sendiri: satu link dan satu password
+  yang dibuat untuk sekali buka itu, cuma bisa dijangkau dari mesin itu sendiri kecuali kamu bilang
+  lain, dan langsung ditutup begitu kamu selesai. Login kamu tersimpan di profile akun itu, yang
+  dipakai script-nya sesudahnya, dan ia gak pernah memegang password kamu. Sebelumnya ia bilang dulu
+  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker.
 - **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
   milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
   dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat

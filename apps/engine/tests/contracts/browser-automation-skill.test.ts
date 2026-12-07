@@ -5,7 +5,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const source = readFileSync(join(import.meta.dir, "../../../../content/skills/browser-automation/SKILL.md"), "utf8");
@@ -296,6 +298,235 @@ describe("a link that would not open", () => {
   });
 });
 
+/**
+ * A browser the person can see and use from their own browser, set up by the agent: to sign in with their own hands
+ * (a code from the phone, a company's single sign-on), to watch, or to take over one step. An agent asked to "set up a
+ * browser I can sign in on" had nothing here to go by and built one by hand, differently each time. The reference is
+ * that setup, and these are the words that carry its rules, with the launcher held to the ones it enforces itself.
+ */
+describe("a virtual browser the person can see and use", () => {
+  const folder = join(import.meta.dir, "../../../../content/skills/browser-automation");
+  const referenceSource = readFileSync(join(folder, "references/virtual-browser.md"), "utf8");
+  const reference = referenceSource.replace(/\s+/g, " ");
+  const launcherPath = join(folder, "scripts/virtual_browser.sh");
+  const launcher = readFileSync(launcherPath, "utf8");
+  const image = readFileSync(join(folder, "scripts/virtual_browser.Dockerfile"), "utf8");
+  const run = (args: string[], env: Record<string, string> = {}) => spawnSync("sh", [launcherPath, ...args], { encoding: "utf8", timeout: 20_000, env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: process.env.HOME ?? "/tmp", ...env } });
+
+  test("an agent is brought to it: the description, the line the skill is listed by, and each step where the need shows", () => {
+    const description = /^description: (.*)$/m.exec(source)![1]!;
+    const when = /^when: (.*)$/m.exec(source)![1]!;
+    expect(description).toContain("set a browser up on a machine, also a virtual one the person sees and signs in on by hand");
+    // The list of skills shows this line, not the description: an ask to set a browser up has to match here.
+    expect(when).toContain("or set one up on a machine (a virtual browser the person can see and sign in on)");
+    // Step 2 (setting up), step 5 (a step that is the person's), step 6 (logins) and step 9 (a window) each name the file.
+    expect(skill).toContain("read `references/virtual-browser.md`, beside this file, before you build one by hand");
+    expect(skill).toContain("A step they have to do in the page itself, they do in a virtual browser, and you go on after it: `references/virtual-browser.md`, its step 8.");
+    expect(skill).toContain("The first token comes one of three ways, and the person picks.");
+    expect(skill).toContain("**With their own hands, in a virtual browser.**");
+    expect(skill).toContain("One the person sees and uses from their own browser is the virtual browser, `references/virtual-browser.md`.");
+    expect(skill.match(/references\/virtual-browser\.md/g)?.length).toBe(6);
+  });
+
+  test("step 1 says what one needs on top of a headless browser, and checks for it before anything is installed", () => {
+    // Seen live: told to "say what it takes", a small model asked the person to choose between Docker and packages,
+    // with nothing said of what the machine had. The check's table decides; the person is told, and asked only what is theirs.
+    expect(skill).toContain("**Asked to set a browser up on this machine**, find out what the machine has before you install anything, and tell the person in a line or two what you found and what you are setting up.");
+    expect(skill).toContain("One command says which of these this machine has, and so which way to take");
+    expect(reference).toContain("**Say what `check` found and which way you are taking, in a line or two, and go on**");
+    expect(reference).toContain("The table decides the way. A question to the person is only for what is theirs to do or to decide: a system package to install, Docker for a user who may not run it.");
+    expect(skill).toContain("a display that is not a screen (Xvfb), a window manager, a VNC server (x11vnc) and the page that shows it (noVNC through websockify), all system packages, or Docker, which brings them as one image");
+    expect(skill).toContain("about 320 MB of memory with a page open (measured); and a port the person can reach");
+    expect(source).toContain("sh BA/scripts/virtual_browser.sh check");
+    expect(reference).toContain("The names are the same on Debian, Ubuntu and Alpine: `xvfb xauth fluxbox x11vnc novnc websockify`");
+    // The packages are installed the way the agent's instructions say, never by a package manager's name.
+    expect(reference).toContain("install them the way your instructions say a system package is installed here, then `check` again");
+    expect(referenceSource).not.toMatch(/\b(apt-get|apt|apk|dnf|yum|pacman|brew) (install|add)\b/);
+  });
+
+  test("check runs on any machine and ends on a verdict, with what to install where it is not ready", () => {
+    const said = run(["check"]);
+    expect(said.stdout).toMatch(/^docker: (usable by this user|installed, not usable by this user|not installed)$/m);
+    expect(said.stdout).toMatch(/^(READY: this machine can open one from its own programs|NOT READY from this machine's own programs)$/m);
+    expect(said.status).toBe(said.stdout.includes("\nREADY:") ? 0 : 1);
+    if (said.status === 1) expect(said.stdout).toMatch(/^(system packages to install:|the browser to install|the browser's libraries to install)/m);
+  }, 30_000);
+
+  test("it is bound to 127.0.0.1 unless said, reached the closest way, and never on a public tunnel or every network", () => {
+    expect(reference).toContain("**It is bound to `127.0.0.1` unless you say otherwise**");
+    expect(reference).toContain("it is reached the closest way of the `share-preview` skill's three and never the third");
+    expect(reference).toContain("an ssh tunnel, which opens nothing to anyone else. They run `ssh -N -L 6080:127.0.0.1:6080 <their user>@<this machine>`, then open the same link.");
+    // Seen live: the line reached the person with both placeholders in it. The launcher writes the machine's name.
+    expect(reference).toContain("The launcher prints that line with this machine's name in it: send it as printed, and their login is theirs to fill in.");
+    expect(launcher).toContain("ssh -N -L $port:127.0.0.1:$port <their user>@$(hostname 2>/dev/null || echo '<this machine>')");
+    expect(reference).toContain("**On the tailnet or the local network**, only when they are on it and you said first that the page will answer there");
+    expect(reference).toContain("**Never a public tunnel**, and never every network at once: the launcher refuses `--bind 0.0.0.0`.");
+    expect(skill).toContain("It is bound to `127.0.0.1` unless they say otherwise, opened with a password made for that one opening, and closed the moment they are done");
+    // The launcher's own default, and its refusal, run: neither needs a display.
+    expect(launcher).toContain('bind="127.0.0.1"');
+    for (const everywhere of ["0.0.0.0", "::"]) {
+      const refused = run(["open", "--profile", "/nonexistent/profile", "--bind", everywhere]);
+      expect(refused.status).toBe(2);
+      expect(refused.stderr).toContain("would put a live login on every network this machine is on: name one address of this machine");
+    }
+  });
+
+  test("the password is made for one opening and never kept: not by the agent, not on disk", () => {
+    expect(reference).toContain("**One link, and a password made for this opening.**");
+    expect(reference).toContain("It is made new each time, is never kept anywhere, and dies when you close: send it with the link, and never save it as a secret or in your memory.");
+    expect(reference).toContain("The page asks for the password before it shows anything; a wrong one is refused.");
+    // Made from the system's random source on every open, and read by the VNC server from a file it deletes.
+    expect(launcher).toContain("password=$(head -c 6 /dev/urandom | base64 | tr '+/' 'pq')");
+    expect(launcher).toContain('-passwdfile "rm:$STATE/passwd"');
+    expect(launcher).not.toMatch(/-passwd |-storepasswd|-nopw/);
+    // The VNC port itself stays on loopback: the page is the only way in.
+    expect(launcher).toContain("-localhost");
+  });
+
+  test("one profile per account, in the agent's own folder, a live login, one browser on it at a time", () => {
+    expect(reference).toContain("**One profile per account, never two accounts in one.**");
+    expect(reference).toContain("**In your private folder, by its full path**");
+    expect(reference).toContain("**It is a live login.** Never read, print, copy or send its files, never put it in a repository, and delete the folder when the person asks you to forget the account.");
+    expect(reference).toContain("**One browser on a profile at a time.**");
+    expect(referenceSource).toContain("mkdir -p <private>/browser/profiles/<account> && chmod 700 <private>/browser/profiles <private>/browser/profiles/<account>");
+    expect(launcher).toContain("one browser on a profile at a time");
+    const bare = run(["open", "--profile", "profiles/shop"]);
+    expect(bare.status).toBe(2);
+    expect(bare.stderr).toContain("--profile takes the full path of one account's profile folder");
+    // A new profile is not one that offers to keep the password typed into it.
+    expect(launcher).toContain('"credentials_enable_service":false');
+  });
+
+  test("the image runs as the agent's own user, or the profile's files are root's on the machine: refused, with the fix", () => {
+    // Seen live: a model shortened the docker line and dropped --user. The sign-in worked, as root; the next start,
+    // as the agent's user, could not read its own profile, and the agent changed the folder's owner through Docker.
+    expect(reference).toContain("**Copy that line whole: `--user` is not optional.**");
+    expect(reference).toContain("The launcher refuses to start as root in the image, and refuses a profile folder that is another user's.");
+    expect(image).toContain("ENV VIRTUAL_BROWSER_IMAGE=1");
+    expect(launcher).toContain('if [ -n "${VIRTUAL_BROWSER_IMAGE:-}" ] && [ "$(id -u)" = 0 ]; then');
+    expect(launcher).toContain('add --user "$(id -u):$(id -g)" to the docker run line');
+    for (const line of referenceSource.split("\n").filter((one) => /^\s*docker run /.test(one))) expect(line).toContain('--user "$(id -u):$(id -g)"');
+    // A folder that is root's, asked for by a user who is not root: refused before anything starts.
+    if (process.getuid?.() !== 0) {
+      const others = run(["open", "--profile", "/"]);
+      expect(others.status).toBe(2);
+      expect(others.stderr).toContain(`the profile folder belongs to user 0 and this runs as user ${process.getuid?.()}`);
+    }
+  });
+
+  test("it is closed at once, the port proven gone, and by a close the browser can write its login through", () => {
+    expect(reference).toContain("## 6. Close it at once");
+    expect(reference).toContain("The moment they say they are done, or the task is over, three things, all in that turn and before you answer:");
+    expect(reference).toContain("**1. Close it.**");
+    expect(reference).toContain("**2. Prove the port is gone**, and say so: the password died with it.");
+    expect(referenceSource).toContain("curl -s -m 3 -o /dev/null http://127.0.0.1:6080/vnc.html || echo closed");
+    expect(reference).toContain("**Never `kill -9` or `docker rm -f` on an open one**");
+    expect(reference).toContain("If they never came back to an open one, close it the next time you have a turn in that conversation");
+    // The launcher says the three at the moment it opens: its output is what the agent reads last before the close.
+    expect(launcher).toContain("When the person is done, three things in that turn (references/virtual-browser.md, step 6): close it, prove the port is gone, keep how to come back.");
+  });
+
+  test("how to come back is kept in the turn it is closed: the next conversation knows nothing of this one", () => {
+    // Seen live: with nothing kept, a new conversation fetched the page, got the sign-in page, read the profile's
+    // cookie file and then answered from the site's source on the same machine, with the skill unread.
+    // And again with the paragraph there but unnumbered: the browser was closed, the port checked, and nothing kept.
+    expect(reference).toContain("**3. Keep how to come back**");
+    expect(reference).toContain("a skill of the site's own (`skill_create`), or the same lines in your own memory (`memory_write`, or the notes file you keep) where you have no tool that writes a skill");
+    expect(skill).toContain("closed the moment they are done, with how to come back kept for your next conversation");
+    expect(reference).toContain("Never the password, the code or an email address:");
+    expect(reference).toContain("You are signed in on shop.example as <account>. The login is the browser profile <private>/browser/profiles/<account>.");
+    expect(reference).toContain("Use it only through the browser-automation skill, references/virtual-browser.md step 7. This reads a page signed in: <the command of step 7 for the way this profile was made, written out whole>");
+    expect(reference).toContain("Never list, open or read the profile's files.");
+    expect(reference).toContain("If the sign-in page comes back from the profile, the login has ended: open the virtual browser again for the person (its step 5).");
+    // Seen live: with the command left to be looked up, a profile made in the image was read with the other way's line.
+    expect(reference).toContain("The command is written out because step 7 has one for each way, and a profile is read by the way it was made.");
+    // Seen on a test site: ended by a signal, the browser had not written a sign-in made seconds before.
+    expect(launcher).toContain("fluxbox-remote CloseAllWindows");
+    expect(launcher.indexOf("fluxbox-remote CloseAllWindows")).toBeLessThan(launcher.indexOf('kill -TERM "$chrome"'));
+    const state = mkdtempSync(join(tmpdir(), "nouride-virtual-browser-"));
+    try {
+      const none = run(["close"], { VIRTUAL_BROWSER_STATE: join(state, "none") });
+      expect(none.status).toBe(0);
+      expect(none.stdout).toContain("CLOSED: none was open");
+    } finally {
+      rmSync(state, { recursive: true, force: true });
+    }
+  });
+
+  test("Docker is never got for this without saying what the docker group is: root on that machine, the person's choice", () => {
+    expect(reference).toContain("**Docker is not something to get for this.** A user who may run Docker is root on that machine, since a container can mount any of its folders.");
+    expect(reference).toContain("say what it would take (the person adding your user to the `docker` group) together with what that means (root on this machine), and let them choose");
+    expect(reference).toContain("The system packages are the smaller thing to ask for.");
+  });
+
+  test("a signed-in page is read in one command, on both ways, and the sign-in page coming back is read as the login ended", () => {
+    expect(reference).toContain("**Reading a page signed in is one command**");
+    expect(referenceSource).toContain("node BA/scripts/read_page.mjs https://shop.example/orders --browser-dir <private>/browser --profile <private>/browser/profiles/<account>");
+    expect(referenceSource).toContain("nouride-virtual-browser run node /work/read_page.mjs https://shop.example/orders --browser-dir /work --profile /profile");
+    expect(reference).toContain("**Look at the title and the address before the content: the sign-in page coming back means the login has ended. Only then is the window opened again** (step 5), for the person to sign in once more. You do not try to sign in for them with anything you saw.");
+    const reader = readFileSync(join(folder, "scripts/read_page.mjs"), "utf8");
+    expect(reader).toContain("profile: process.env.BROWSER_PROFILE || null");
+    expect(reader).toContain('else if (a === "--profile") opt.profile = args[++i];');
+    expect(reader).toContain("await chromium.launchPersistentContext(resolve(opt.profile), { headless: true, ...launch, viewport: { width: 1280, height: 900 } })");
+    // The image carries the reader, so the line above finds it there.
+    expect(image).toContain("COPY read_page.mjs /work/read_page.mjs");
+  });
+
+  test("scripts drive the same profile and check the login first", () => {
+    expect(reference).toContain("**What will be done again is a script**");
+    expect(reference).toContain("**It checks the login still holds before the work**");
+    expect(referenceSource).toContain('if (new URL(page.url()).pathname.startsWith("/login")) return { signedIn: false };   // the sign-in page showed');
+    expect(referenceSource).toContain("cd <private>/browser && BROWSER_PROFILE=profiles/<account> node scripts/orders.mjs");
+    expect(referenceSource).toContain("npx playwright-cli open --profile=profiles/<account> https://shop.example/orders");
+    // The template every script starts from opens a profile where one is named, and closes it so the login is written.
+    const template = readFileSync(join(folder, "scripts/flow_template.mjs"), "utf8");
+    expect(template).toContain('const PROFILE = process.env.BROWSER_PROFILE ?? "";');
+    expect(template).toContain("await chromium.launchPersistentContext(PROFILE, { headless: true, ...launch })");
+    expect(template).toContain("await context.close();");
+    expect(reference).toContain("The script's command goes into the site's skill or your memory beside the lines of step 6.");
+  });
+
+  test("why a profile and not a saved state alone, and for what it is not needed", () => {
+    expect(reference).toContain("**Why a profile, and not `state-save` alone.**");
+    expect(reference).toContain("Here the person signs in on a browser that nothing drives, which some sign-in pages insist on, and what that browser wrote is the profile itself: there is nothing to export.");
+    expect(reference).toContain("A site that keeps its token in session storage");
+    expect(reference).toContain("comes back signed in, with no prompt, on that page's own cookie");
+    expect(reference).toContain("A login that `state-save` holds well needs none of this.");
+    expect(reference).toContain("On a machine the person sits at, none of this is needed");
+  });
+
+  test("watching changes nothing about what the agent may do, and a machine that cannot run one is offered what works", () => {
+    expect(referenceSource).toContain("sh VB open --no-browser --profile <private>/browser/profiles/<account>");
+    expect(reference).toContain("At the step that is theirs, stop, tell them which step it is, and wait for their word.");
+    expect(reference).toContain("a click that counts still waits for a yes in the chat (the skill's step 5), not for the person to have seen it");
+    expect(reference).toContain("## 9. Where it does not run");
+    expect(reference).toContain("say so before anything else, and offer what does work");
+    expect(reference).toContain("the `network-reach` skill");
+  });
+
+  test("the image is Playwright's own, pinned with the library of the same version, and the launcher is its entry", () => {
+    const version = /^FROM mcr\.microsoft\.com\/playwright:v([\d.]+)-noble$/m.exec(image)?.[1];
+    expect(version).toBeDefined();
+    expect(image).toContain(`npm i --save-exact playwright-core@${version}`);
+    expect(reference).toContain(`The browser in it is the one Playwright ${version} ships, pinned in that file.`);
+    expect(image).toContain("xauth fluxbox x11vnc novnc websockify");
+    expect(image).toContain('ENTRYPOINT ["/usr/local/bin/virtual-browser"]');
+    expect(referenceSource).toContain("docker build -t nouride-virtual-browser -f BA/scripts/virtual_browser.Dockerfile BA/scripts");
+    // The bind is the launcher's on both ways, so the image's line never publishes a port of its own.
+    expect(referenceSource).not.toMatch(/docker run[^\n]* -p /);
+  });
+
+  test("the launcher parses in the strictest shell it meets, and prints how it is used", () => {
+    const parsed = spawnSync("sh", ["-n", launcherPath], { encoding: "utf8" });
+    expect(parsed.stderr).toBe("");
+    expect(parsed.status).toBe(0);
+    const usage = run([]);
+    expect(usage.status).toBe(2);
+    for (const verb of ["check", "open --profile DIR", "close", "run COMMAND..."]) expect(usage.stdout).toContain(`virtual_browser.sh ${verb}`);
+    expect(usage.stdout).not.toContain("set -eu");
+  });
+});
+
 describe("a login", () => {
   test("is offered with what it may cost the account, never assumed", () => {
     expect(skill).toContain("**Offer it, never assume it.**");
@@ -314,7 +545,10 @@ describe("a login", () => {
   });
 
   test("is looked for before any sign-in: a new conversation does not know it kept one", () => {
-    expect(skill).toContain("**So look for a kept login before any sign-in**, in every conversation: `ls state/` in your browser folder.");
+    // Seen live: a new conversation listed `state/` alone, found nothing, and told the person no login was kept,
+    // with the browser they had signed in on an hour before in `profiles/` beside it.
+    expect(skill).toContain("**So look for a kept login before any sign-in**, in every conversation: `ls state/ profiles/` in your browser folder.");
+    expect(skill).toContain("A folder in `profiles/` is a browser the person signed in on with their own hands: read a page with it in one command, as `references/virtual-browser.md` says in its step 7, and never look inside it.");
     expect(skill).toContain("A file named for the site is a login made earlier, perhaps in a conversation you no longer have.");
     // Loaded into a browser that is open, then the page: the order that was run on the pinned CLI.
     expect(source).toContain("npx playwright-cli open https://shop.example\nnpx playwright-cli state-load state/shop.json\nnpx playwright-cli goto https://shop.example/orders");

@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Read a page its own scripts build, as Markdown - what web_fetch gets empty. Part of the browser-automation skill.
 //
-//   node read_page.mjs URL --browser-dir DIR [--wait-for TEXT] [--max N] [--out FILE] [--shot FILE]
+//   node read_page.mjs URL --browser-dir DIR [--profile DIR] [--wait-for TEXT] [--max N] [--out FILE] [--shot FILE]
 //
 // Opens the page in the headless browser from the browser folder (SKILL.md steps 1 and 2), lets it settle - and waits
 // for --wait-for TEXT when the content comes late - then prints its title, its address and its main content as
 // Markdown: headings, paragraphs, lists, tables, links. Pictures, scripts, buttons and, on a page without a <main>,
 // its menus and footer are left out. Prints up to --max characters (default 20000); --out FILE writes all of it.
+// --profile DIR (or BROWSER_PROFILE) reads the page signed in, from the browser profile a person signed in on
+// (references/virtual-browser.md): a sign-in page that comes back from it means that login has ended.
 //
 // A bot check in the way - "Just a moment", "Verify you are human", a CAPTCHA - is reported, never fought: exit 4,
 // with a screenshot to show the person. Exit: 0 read; 1 wrong arguments; 2 the page did not load (its HTTP status or
@@ -125,7 +127,7 @@ export function botWall({ title = "", text = "", frames = [] }) {
 
 function usage(msg, code = 1) {
   if (msg) console.error(`read_page.mjs: ${msg}`);
-  console.error("usage: node read_page.mjs URL --browser-dir DIR [--wait-for TEXT] [--max N] [--out FILE] [--shot FILE]");
+  console.error("usage: node read_page.mjs URL --browser-dir DIR [--profile DIR] [--wait-for TEXT] [--max N] [--out FILE] [--shot FILE]");
   process.exit(code);
 }
 
@@ -135,10 +137,11 @@ async function main() {
     console.log(readFileSync(new URL(import.meta.url), "utf8").split("\n").filter((l) => l.startsWith("//")).map((l) => l.slice(3)).join("\n"));
     return;
   }
-  const opt = { url: null, browserDir: null, waitFor: null, max: 20000, out: null, shot: null };
+  const opt = { url: null, browserDir: null, profile: process.env.BROWSER_PROFILE || null, waitFor: null, max: 20000, out: null, shot: null };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === "--browser-dir") opt.browserDir = args[++i];
+    else if (a === "--profile") opt.profile = args[++i];
     else if (a === "--wait-for") opt.waitFor = args[++i];
     else if (a === "--max") opt.max = Number(args[++i]);
     else if (a === "--out") opt.out = args[++i];
@@ -166,18 +169,21 @@ async function main() {
     try { launch = JSON.parse(readFileSync(cfg, "utf8"))?.browser?.launchOptions ?? {}; } catch { /* the defaults */ }
   }
   let browser;
+  let context;
   try {
     // Headless unless the config says a window (SKILL.md step 9): some sites answer a headless browser with nothing.
-    browser = await chromium.launch({ headless: true, ...launch });
+    // A profile is the browser itself, with the login a person made in it.
+    if (opt.profile) context = await chromium.launchPersistentContext(resolve(opt.profile), { headless: true, ...launch, viewport: { width: 1280, height: 900 } });
+    else browser = await chromium.launch({ headless: true, ...launch });
   } catch (e) {
     console.error(`read_page.mjs: the browser did not start: ${String(e.message).split("\n")[0]} - install it from the browser folder (SKILL.md step 2)`);
     process.exit(3);
   }
   try {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    context ??= await browser.newContext({ viewport: { width: 1280, height: 900 } });
     // Pictures, video and fonts are not read: leaving them out makes a heavy page load in a fraction of the time.
     await context.route("**/*", (r) => (["image", "media", "font"].includes(r.request().resourceType()) ? r.abort() : r.continue()));
-    const page = await context.newPage();
+    const page = context.pages()[0] ?? (await context.newPage());
     let response;
     try {
       response = await page.goto(opt.url, { waitUntil: "domcontentloaded", timeout: 45_000 });
@@ -223,7 +229,9 @@ async function main() {
       console.log(whole);
     }
   } finally {
-    await browser.close();
+    // The context first: closed, a profile's browser writes its state out and leaves.
+    await context?.close().catch(() => {});
+    await browser?.close();
   }
   return 0;
 }

@@ -120,7 +120,12 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   on its own, and then a skill of its own. Where a site turns a browser without a window away (X does),
   it offers a browser with a window on the machine, on a virtual display where the machine has no
   screen, or a remote browser: one rented from a provider with a key of yours, or one you run yourself
-  in Docker.
+  in Docker. Where you would rather sign in with your own hands (a code from your phone, your
+  company's single sign-on), it sets up a virtual browser on its machine that you open from your own
+  browser: one link and a password made for that one opening, reachable only from the machine itself
+  unless you say otherwise, and closed as soon as you are done. Your login stays in a profile of that
+  account, which its scripts use afterwards, and it never holds your password. It first says what the
+  machine needs for this: a few system packages, or Docker.
 - **api-calls**: a service's API called by hand, for what no tool of the agent's does: a picture, a
   video, a voice or a song from a generator you have a key for, data read from or written to a platform
   you use (a store, a tracker, a channel), or something rented by API such as a remote browser. The

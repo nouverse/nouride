@@ -13,6 +13,9 @@ import { fileURLToPath } from "node:url";
 
 const NAME = basename(fileURLToPath(import.meta.url), ".mjs");
 const LOGIN = "state/site.json";      // a login kept with `state-save state/site.json`; ignored while it is not there
+// Or the profile the person signed in on by hand (references/virtual-browser.md), which then is the browser itself:
+// its folder here, "profiles/<account>", or in BROWSER_PROFILE. One browser on a profile at a time.
+const PROFILE = process.env.BROWSER_PROFILE ?? "";
 const TIMEOUT = 30_000;               // every wait ends: a step that waits longer is a step that failed
 
 async function steps(page) {
@@ -26,6 +29,7 @@ async function steps(page) {
   // A download:   const dl = page.waitForEvent("download"); await button.click(); await (await dl).saveAs(`downloads/${(await dl).suggestedFilename()}`);
   // A file:       await page.getByLabel("Photo").setInputFiles("/full/path/photo.jpg");   (a button in its place: page.waitForEvent("filechooser"), click, then setFiles)
   // A secret:     process.env.SHOP_PASS - filled, never printed
+  // A login that ended (the sign-in page shows where the work should be): return { signedIn: false } before the work.
   return { price: (await price.textContent())?.trim() };
 }
 
@@ -33,10 +37,10 @@ const config = ".playwright/cli.config.json";
 const launch = existsSync(config) ? JSON.parse(readFileSync(config, "utf8"))?.browser?.launchOptions ?? {} : {};
 // Headless unless the config says a window (SKILL.md step 9): a site that turns a headless browser away is run with one.
 // A browser somewhere else: const browser = await chromium.connectOverCDP(process.env.BROWSER_WS);   (its address is a secret)
-const browser = await chromium.launch({ headless: true, ...launch });
-const context = await browser.newContext(existsSync(LOGIN) ? { storageState: LOGIN } : {});
+const browser = PROFILE ? null : await chromium.launch({ headless: true, ...launch });
+const context = browser ? await browser.newContext(existsSync(LOGIN) ? { storageState: LOGIN } : {}) : await chromium.launchPersistentContext(PROFILE, { headless: true, ...launch });
 context.setDefaultTimeout(TIMEOUT);
-const page = await context.newPage();
+const page = context.pages()[0] ?? (await context.newPage());
 const pageErrors = [];
 page.on("pageerror", (e) => pageErrors.push(String(e.message).split("\n")[0]));
 try {
@@ -50,5 +54,7 @@ try {
   console.log(`${NAME} failed at ${page.url()}: ${String(e.message).split("\n")[0]} - what it saw is in ${dir}/`);
   process.exitCode = 1;
 } finally {
-  await browser.close();
+  // The context first: closed, a profile's browser writes the login out and leaves.
+  await context.close();
+  await browser?.close();
 }
