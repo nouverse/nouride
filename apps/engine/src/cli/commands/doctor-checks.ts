@@ -245,20 +245,21 @@ export function guessedWindows(agents: readonly { id: string; model: string; con
 /**
  * Each agent whose turns are refused because its prompt and tools leave its model's window no room for a conversation
  * (`llm/window-fit.ts`), with the numbers its last turn measured. The person who wrote to it was told; this is where
- * whoever runs the daemon reads it. An agent with no turn since the daemon started has measured nothing yet.
+ * whoever runs the daemon reads it. And each agent that works on the compact profile because the whole prompt did not
+ * fit, as a warning: it answers, with a short harness and its less used tools a round trip away. An agent with no turn
+ * since the daemon started has measured nothing yet.
  */
-export function smallWindows(agents: readonly { id: string; windowFit?: { model: string; usable: number; prompt: number; tools: number; reply: number; refused: boolean } }[]): Check[] {
+export function smallWindows(agents: readonly { id: string; windowFit?: { model: string; usable: number; prompt: number; tools: number; reply: number; refused: boolean; compact?: boolean } }[]): Check[] {
   const count = (tokens: number): string => tokens.toLocaleString("en-US");
   return agents.flatMap((agent): Check[] => {
     const fit = agent.windowFit;
-    if (!fit?.refused) return [];
-    return [
-      {
-        level: "bad",
-        message: `${agent.id}: refused on ${fit.model}. Its instructions (about ${count(fit.prompt)} tokens) and tools (about ${count(fit.tools)}), with ${count(fit.reply)} kept for a reply, need ${count(fit.prompt + fit.tools + fit.reply)} of the ${count(fit.usable)} a request may use`,
-        hint: `Give it a model with a larger window, or fewer tools in agents/${agent.id}/config.toml ([tools] enabled). If the model takes more than Nouride knows, set [llm] context_window there.`,
-      },
-    ];
+    if (!fit) return [];
+    const needs = `Its instructions (about ${count(fit.prompt)} tokens) and tools (about ${count(fit.tools)}), with ${count(fit.reply)} kept for a reply, need ${count(fit.prompt + fit.tools + fit.reply)} of the ${count(fit.usable)} a request may use`;
+    const hint = `Give it a model with a larger window, or fewer tools in agents/${agent.id}/config.toml ([tools] enabled). If the model takes more than Nouride knows, set [llm] context_window there.`;
+    if (fit.refused) return [{ level: "bad", message: `${agent.id}: refused on ${fit.model}. ${needs}${fit.compact ? ", on the compact profile" : ""}`, hint }];
+    // Working, on the short harness and the core tools: said so whoever runs the daemon knows why it does less at a step.
+    if (fit.compact) return [{ level: "warn", message: `${agent.id}: on the compact profile on ${fit.model}, whose window the whole prompt leaves no room in. ${needs}`, hint }];
+    return [];
   });
 }
 

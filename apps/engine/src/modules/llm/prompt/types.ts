@@ -33,6 +33,11 @@ export interface HarnessFacts {
   /** Whether a human can actually be asked right now. */
   approvalAvailable: boolean;
   /**
+   * This turn's window does not fit the whole harness: the compact one is rendered (`harness-compact.ts`), and the
+   * tools are sent as the compact profile sends them. Decided when the turn is planned (`executor/profile.ts`).
+   */
+  compact?: boolean;
+  /**
    * The exec permission posture, when the agent has `exec`: whether any command already has standing permission. What
    * asks is the approval level's (`approvals`), over one fixed list.
    *

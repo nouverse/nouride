@@ -70,7 +70,7 @@ export interface StatusResponse {
     /** What its turns are budgeted at, and where the number comes from. Absent from a daemon before 0.7.13. */
     contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
     /** Its prompt and tools against that window as its last turn measured them; `refused` where its turns are. Absent from an older daemon. */
-    windowFit?: { model: string; usable: number; prompt: number; tools: number; reply: number; room: number; refused: boolean };
+    windowFit?: { model: string; usable: number; prompt: number; tools: number; reply: number; room: number; refused: boolean; compact?: boolean };
     tools: string[];
     approvals: string;
     /** Whether its connections take new senders; `open` is open to everyone. Absent from an older daemon. */

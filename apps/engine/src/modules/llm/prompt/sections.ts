@@ -80,9 +80,12 @@ export function renderSkills(ctx: PromptContext, short = false): string {
     const origin = skill.scope === "project" ? " [project]" : "";
     const gaps = skillGaps(ctx, skill);
     const unavailable = gaps.length > 0 ? ` (UNAVAILABLE here: no ${gaps.join(", ")})` : "";
-    // Its own line of when to open it, where it has one: what it does besides is in the file (`Skill.when`).
+    // Its own line of when to open it, where it has one: what it does besides is in the file (`Skill.when`). On the
+    // compact profile that line stays whole and only a description is cut to its first sentence: a line cut there
+    // lost its "read it whenever", and the skill was opened in 1 run of 3 where it had been in 3.
     const said = skill.when ?? skill.description;
-    const description = said ? (short ? shortDescription(said) : said) : "(no description)";
+    const cut = short || (ctx.harness?.compact === true && skill.when === undefined);
+    const description = said ? (cut ? shortDescription(said) : said) : "(no description)";
     lines.push(`- ${skill.name}${origin}: ${description} → ${skill.path}${unavailable}`);
   }
   if (ctx.activeSkill) {

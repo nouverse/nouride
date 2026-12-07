@@ -33,7 +33,7 @@ function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pip
       ...(agent.config.llm.contextWindow !== undefined ? { declared: agent.config.llm.contextWindow } : {}),
       stated: deps.providers.catalog?.windowNow(agent.config.llm.provider, agent.config.llm.model) ?? null,
     }),
-    ...(fit ? { windowFit: { model: fit.model, usable: fit.usable, prompt: fit.prompt, tools: fit.tools, reply: fit.reply, room: fit.room, refused: fit.stated && !fit.fits } } : {}),
+    ...(fit ? { windowFit: { model: fit.model, usable: fit.usable, prompt: fit.prompt, tools: fit.tools, reply: fit.reply, room: fit.room, refused: fit.stated && !fit.fits, ...(fit.compact ? { compact: true } : {}) } } : {}),
   };
 }
 

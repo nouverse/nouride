@@ -246,6 +246,16 @@ families, a gateway's prefix ignored, so `antigravity:claude-sonnet-4-6` is look
 than it needs to be; the log says so once per model. `context_window` in the agent's `[llm]` is the fix,
 and wins over both.
 
+**A model with a small window.** An agent's instructions and tools go whole with every request, about
+17,000 tokens for one that holds every built-in tool. Where that leaves a model's window under 4,000
+tokens for the conversation, the agent works on short instructions instead: the essential rules, the ten
+tools it works with at every step, and one entry (`use_tool`) through which it opens any other tool it
+holds when it needs it. That is about 6,000 tokens, so a 32k model answers and keeps its conversation.
+It does less at a step than on the whole instructions, and its Model tab and `nouride doctor` say it is
+on them. Where even the short instructions do not fit a window somebody stated, the agent's turns are
+refused with the numbers, in the chat and on the same page: give it a model that reads more, or fewer
+tools.
+
 A route can also allow less than the table says: the same model behind another account or plan. When the provider
 answers that a request is past its window, the turn is asked once more with the older half of what was sent left out,
 and answers from what is left. An overflow on every turn of a long conversation is a window set too high: put the

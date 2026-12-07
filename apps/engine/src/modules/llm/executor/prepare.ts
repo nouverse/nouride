@@ -9,13 +9,13 @@
  * one declared window rather than derived twice.
  */
 
-import { estimateTokens, estimateToolsTokens } from "@nouride/llm";
-import { foldDefinitions } from "@/modules/tools/fold.ts";
+import { estimateTokens } from "@nouride/llm";
 import { createLogger, type ChatMessage, type LLMProvider, type Skill, type SystemBlock , toolIterationsFor, resolveTurnDurationMs, tierModel } from "@nouride/shared";
 import { compactionThreshold, conversationBudget, pruneToolOutputs, resolveCompactionLimit, truncateContext } from "@/modules/llm/context.ts";
 import { ASSUMED_CACHE_LIFETIME_MS, CacheBreaks } from "@/modules/llm/cache-breaks.ts";
 import { compactHistory } from "@/modules/llm/summarize.ts";
 import { holdToWindow } from "@/modules/llm/window-fit.ts";
+import { profileFor } from "./profile.ts";
 import { outputCap, plannedOutputTokens } from "@/modules/llm/output-cap.ts";
 import { summarizerRoute, summarizerWindowFor } from "@/modules/llm/summarizer.ts";
 import { metered } from "@/modules/llm/metered.ts";
@@ -248,12 +248,13 @@ export async function prepareTurn(
     contextWindow.tokens * deps.llm.context.maxContextRatio * PROMPT_SHARE,
   );
 
-  const prompt = buildSystemPrompt({
+  const promptOf = (compact: boolean) => buildSystemPrompt({
     agent,
     maxTokens: promptCeiling,
     ...(projectSkills.length ? { projectSkills } : {}),
     tools: toolset.definitions,
     harness: {
+      ...(compact ? { compact } : {}),
       approvalRequired: toolset.definitions
         .map((t) => t.name)
         .filter((name) => toolset.requiresApproval(name)),
@@ -332,13 +333,10 @@ export async function prepareTurn(
       : {}),
     ...(req.gatewayId ? { gatewayId: req.gatewayId } : {}),
   });
-
-  if (prompt.trimmed.length > 0) {
-    log.warn("system prompt sections trimmed to fit the context window", {
-      agent_id: agent.config.id, turn_id: req.turnId,
-      trimmed: prompt.trimmed,
-    });
-  }
+  // The whole prompt where the window has room for a conversation after it, the compact one where it has not.
+  const replyTokens = plannedOutputTokens(outputCap(agent.config.llm.maxTokens, requested, deps.llm.limits.maxTokensPerTurn, deps.outputOf?.(requested) ?? null));
+  const notesTokens = estimateTokens(req.notes?.() ?? "");
+  const { prompt, toolsTokens } = profileFor({ build: promptOf, toolset, room: Math.floor(contextWindow.tokens * deps.llm.context.maxContextRatio) - replyTokens - notesTokens, about: { agent_id: agent.config.id, turn_id: req.turnId } });
 
   // Compaction happens before truncation and only when configured, because it costs a provider
   // call. The compacted history is what gets persisted — `messages` below is built from it — so a
@@ -355,8 +353,6 @@ export async function prepareTurn(
   // resent itself twenty times in one turn. The ceiling is inert on small windows, where the ratio
   // is already the smaller number. First match wins for the ceiling: the agent, the operator, the
   // model's own figure.
-  // As they are sent: several of them as one entry (`tools/fold.ts`).
-  const toolsTokens = estimateToolsTokens(foldDefinitions(toolset.definitions));
   // Who summarises: the runner's route (`llm/summarizer.ts`) — `[memory]`'s pass model when set — else the
   // turn's own provider, metered here as its compaction, with `summary_model` or the turn's model.
   const own = { profile: agent.config.llm.provider, model: requested };
@@ -373,20 +369,20 @@ export async function prepareTurn(
     contextWindow: contextWindow.tokens,
     maxContextRatio: deps.llm.context.maxContextRatio,
     // The work notes ride at the end of every request (`ChatParams.tail`): room for them comes off the history's.
-    promptTokens: prompt.tokens + estimateTokens(req.notes?.() ?? ""),
+    promptTokens: prompt.tokens + notesTokens,
     toolsTokens,
     // The room the history plans to leave for a reply: the request's cap, but no more than a typical reply's
     // (`plannedOutputTokens`). Planning for the whole 32k cap took a quarter of a Claude conversation's room and
     // cleared tool results the agent had only just read (live, 0.7.25's first run); the request still asks for the
     // whole cap, and the compaction limit keeps it inside the window (`output-limit.test.ts`).
-    maxOutputTokens: plannedOutputTokens(outputCap(agent.config.llm.maxTokens, requested, deps.llm.limits.maxTokensPerTurn, deps.outputOf?.(requested) ?? null)),
+    maxOutputTokens: replyTokens,
     compactAtRatio: deps.llm.context.compactAtRatio,
     totalLimit: resolveCompactionLimit(agent.config.llm.compactAtTokens, deps.llm.context.compactAtTokens, requested),
     summaryModel,
     summarizerWindow: summarizerWindowFor(summaryModel, requested, contextWindow.tokens),
   };
   // A window somebody stated that the prompt and tools fill is refused here, before anything is asked of a model.
-  holdToWindow(deps.windowFits, agent.config.id, { model: requested, window: contextWindow.tokens, stated: contextWindow.source !== "default", maxContextRatio: facts.maxContextRatio, promptTokens: facts.promptTokens, toolsTokens, replyTokens: facts.maxOutputTokens });
+  holdToWindow(deps.windowFits, agent.config.id, { model: requested, window: contextWindow.tokens, stated: contextWindow.source !== "default", maxContextRatio: facts.maxContextRatio, promptTokens: facts.promptTokens, toolsTokens, replyTokens, compact: toolset.compact === true });
   // Where the conversation's last measured scale left it — so a log-heavy history is cut and compacted at
   // its real size from this turn's first call, not only once that call has reported — or, for a conversation
   // that has measured nothing yet, where its agent's did (`context-scale.ts`).

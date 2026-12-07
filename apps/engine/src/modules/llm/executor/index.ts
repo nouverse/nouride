@@ -321,7 +321,7 @@ export class TurnExecutor {
         // Each call under its own tool's name, where the model was sent several as one entry (`tools/fold.ts`): what
         // is announced, gated, run and written down is the tool, as it would be had the model named it.
         const held = req.toolset.definitions.map((definition) => definition.name);
-        const calls = response.toolCalls.map((call) => unfoldCall(call, held));
+        const calls = response.toolCalls.map((call) => unfoldCall(call, held, req.toolset.compact));
 
         for (const group of groupParallelCalls(calls, canParallelise)) {
           // Between groups is a step boundary too. The calls left never start, and the journal says so.

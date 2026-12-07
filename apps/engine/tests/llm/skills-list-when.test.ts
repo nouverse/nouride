@@ -24,7 +24,7 @@ const REACH: Skill = {
 };
 const NOTES: Skill = { name: "release-notes", description: "Write the release notes of a version from its commits. Use before a tag.", path: "/pool/release-notes/SKILL.md", scope: "shared" };
 
-const listed = (skills: Skill[], short = false) => renderSkills({ agent: { config: { tools: { enabled: [] } }, skills }, gateway: "web", tools: [] } as never, short);
+const listed = (skills: Skill[], short = false, compact = false) => renderSkills({ agent: { config: { tools: { enabled: [] } }, skills }, gateway: "web", tools: [], harness: { compact } } as never, short);
 
 describe("the line a skill is listed by", () => {
   test("its own line of when to open it, where it has one, and not its description", () => {
@@ -41,6 +41,15 @@ describe("the line a skill is listed by", () => {
   test("cut to its first sentence when the prompt has to be made to fit, the line as the description is", () => {
     const list = listed([REACH, NOTES], true);
     expect(list).toContain("- network-reach: Reach a device that is not this machine. → /skills/network-reach/SKILL.md");
+    expect(list).toContain("- release-notes: Write the release notes of a version from its commits. → /pool/release-notes/SKILL.md");
+  });
+});
+
+describe("the list on the compact profile, for a window the whole prompt leaves no room in", () => {
+  test("a skill's own line stays whole, and a description is cut to its first sentence", () => {
+    const list = listed([REACH, NOTES], false, true);
+    // Cut to a first sentence, the line lost what it is picked by: "Read it whenever someone asks...".
+    expect(list).toContain(`- network-reach: ${REACH.when} → /skills/network-reach/SKILL.md`);
     expect(list).toContain("- release-notes: Write the release notes of a version from its commits. → /pool/release-notes/SKILL.md");
   });
 });

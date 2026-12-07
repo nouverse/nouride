@@ -386,6 +386,11 @@ export interface AgentToolset {
   backgroundHelpers?: number;
   /** The machine under this agent, as its prompt says it. Absent where the daemon was not given one. */
   machine?: MachineFacts;
+  /**
+   * Set when a turn is planned on a window its whole prompt does not fit (`llm/executor/profile.ts`): its tools are
+   * sent as the compact profile sends them, the core ones whole and every other behind `use_tool` (`tools/fold.ts`).
+   */
+  compact?: boolean;
 }
 
 /**

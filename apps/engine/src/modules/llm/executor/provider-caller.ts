@@ -376,7 +376,7 @@ export class ProviderCaller {
       // Read now, at every request, so a note written in the step before is in this one (`ChatParams.tail`) — after who
       // is speaking, which is sent there too, out of the cached prefix (`BuiltPrompt.situation`).
       ...tailOf(prompt, req),
-      ...(toolset.definitions.length > 0 ? { tools: foldDefinitions(toolset.definitions) } : {}),
+      ...(toolset.definitions.length > 0 ? { tools: foldDefinitions(toolset.definitions, toolset.compact) } : {}),
       temperature: agent.config.llm.temperature,
       ...this.effortOf(req),
       maxTokens: outputCap(agent.config.llm.maxTokens, this.modelFor(req), this.deps.llm.limits.maxTokensPerTurn, this.deps.outputOf?.(this.modelFor(req)) ?? null),
@@ -556,7 +556,7 @@ export class ProviderCaller {
          * over at its first byte, the tools being the first thing in a request: a 90k-token conversation written again for
          * one closing sentence (live, 2026-10-22). With `none` the prefix is the turn's own, and only the instruction is new.
          */
-        ...(offered && req.toolset.definitions.length > 0 ? { tools: foldDefinitions(req.toolset.definitions), toolChoice: "none" as const } : {}),
+        ...(offered && req.toolset.definitions.length > 0 ? { tools: foldDefinitions(req.toolset.definitions, req.toolset.compact), toolChoice: "none" as const } : {}),
         ...tailOf(prompt, req),
         temperature: req.agent.config.llm.temperature,
         ...this.effortOf(req),

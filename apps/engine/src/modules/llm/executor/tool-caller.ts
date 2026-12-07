@@ -197,7 +197,7 @@ export class ToolCaller {
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
     const names = req.toolset.definitions.map((definition) => definition.name);
-    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, names).name, ran.content, names) };
+    const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, names, req.toolset.compact).name, ran.content, names, req.toolset.compact) };
     return cutAt !== undefined && result.isError && arrivedEmpty(call) ? withCutNote(result, cutAt) : result;
   }
 
@@ -214,8 +214,8 @@ export class ToolCaller {
     const { toolset, agent } = req;
     // The entry several tools are sent as (`tools/fold.ts`): its call is the call of the tool it names, and asked
     // with an action alone it answers with what that action takes. Here too, for a caller that did not unfold it.
-    call = unfoldCall(call, toolset.definitions.map((definition) => definition.name));
-    const opened = openFolded(call, toolset.definitions);
+    call = unfoldCall(call, toolset.definitions.map((definition) => definition.name), toolset.compact);
+    const opened = openFolded(call, toolset.definitions, toolset.compact);
     if (opened) return opened;
     const tool = toolset.get(call.name);
 

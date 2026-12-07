@@ -237,6 +237,51 @@ describe("the tools an agent needs less often, as one entry", () => {
   });
 });
 
+describe("on a small window: the tools worked with at every step whole, every other behind `use_tool`", () => {
+  const MISSION = def("mission", "Long work, drafted as a mission for the person to start. It proves itself done with checks.", { goal: { type: "string" } });
+  const MEMORY_WRITE = def("memory_write", "Keep something. Ask `session` nothing about it.", { content: { type: "string" } });
+  const GITHUB = def("github__issue_create", "Open an issue. On the repository named.", { title: { type: "string" } });
+  const EXEC = def("exec", "Run a command.", { command: { type: "string" } });
+  const HELD = [READ, EXEC, SEARCH_WEB, MISSION, MEMORY_WRITE, GITHUB, SCHEDULE, SESSION, CREATE, TOGGLE];
+  const held = names(HELD);
+
+  test("a provider is sent the core tools as they are and one entry for the rest; the skills keep theirs", () => {
+    expect(names(foldDefinitions(HELD, true))).toEqual(["exec", "read", "skill", "use_tool", "web_search"]);
+    // The tools needed least first, in their own order, then every other the agent holds, a server's own among them.
+    const entry = foldDefinitions(HELD, true).find((definition) => definition.name === "use_tool")!;
+    expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "session", "mission", "memory_write", "github__issue_create"]);
+    expect(entry.description.split("\n").slice(1)).toEqual([
+      "- schedule: Propose work that runs later: on a schedule, or when a person starts it.",
+      "- session: Run a program with its input kept open, for things that prompt.",
+      "- mission: Long work, drafted as a mission for the person to start.",
+      "- memory_write: Keep something.",
+      "- github__issue_create: Open an issue.",
+    ]);
+  });
+
+  test("without it, the same tools are sent as they always are: only the ones needed least behind the entry", () => {
+    expect(names(foldDefinitions(HELD))).toEqual(["exec", "github__issue_create", "memory_write", "mission", "read", "skill", "use_tool", "web_search"]);
+  });
+
+  test("a tool behind it there is opened and called like any other behind it, and runs under its own name", () => {
+    const opened = openFolded(call("use_tool", { tool: "mission" }), HELD, true);
+    expect(opened?.isError).toBe(false);
+    expect(opened?.content).toContain("`use_tool` with tool `mission`. Nothing was done yet: call it again with `args`.");
+    expect(opened?.content).toContain("It proves itself done with checks.");
+    expect(unfoldCall(call("use_tool", { tool: "mission", args: { goal: "g" } }), held, true)).toEqual({ id: "c1", name: "mission", arguments: { goal: "g" } });
+    // On the whole profile `mission` is sent by its own name, so the entry does not hold it there.
+    expect(openFolded(call("use_tool", { tool: "mission" }), HELD)?.isError).toBe(true);
+    expect(unfoldCall(call("use_tool", { tool: "mission", args: { goal: "g" } }), held).name).toBe("use_tool");
+  });
+
+  test("a sentence names such a tool as the model can call it there, and a core tool by its own name", () => {
+    expect(asCalled("memory_write", held, true)).toBe("use_tool` with tool `memory_write");
+    expect(asCalled("memory_write", held)).toBe("memory_write");
+    expect(asCalled("exec", held, true)).toBe("exec");
+    expect(inFoldedWords("memory_write", "Kept. Ask `session` nothing.", held, true)).toBe("Kept. Ask `use_tool` (tool `session`) nothing.");
+  });
+});
+
 describe("through a whole turn", () => {
   let bench: Bench | undefined;
   afterEach(() => bench?.dispose());

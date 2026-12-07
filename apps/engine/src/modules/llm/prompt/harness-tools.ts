@@ -39,8 +39,52 @@ function joinClauses(parts: string[]): string {
   return parts.length <= 1 ? (parts[0] ?? "") : `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
 }
 
+/**
+ * What asks a person before it runs, at this conversation's approval level: the same lines in the whole harness and
+ * in the compact one, so the two cannot say different things about a gate.
+ */
+export function approvalLines({ ctx, toolNames, gated }: HarnessView): string[] {
+  const { harness } = ctx;
+  const lines: string[] = [];
+  // Worded per approval level: at `trusted` and `balanced` the gate is partly or wholly off, and a line
+  // saying "these pause for a human" beside "nothing will ask" left the model to pick one.
+  const level = harness.approvals ?? "careful";
+  // Only where they pause. At `balanced` and `trusted` a list of tools that run without asking was a line of names
+  // nothing acted on: what still asks there is said by the lines below, in what it does and not by tool.
+  if (gated.length > 0 && level === "careful") {
+    lines.push(
+      harness.approvalAvailable
+        ? `- These pause for a human to approve, which may take a while or be denied: ${gated.join(", ")}.`
+        : `- These need human approval, and no approver is available in this build, so they WILL be refused: ${gated.join(", ")}. Do not promise to run them: say you cannot and offer an alternative.`,
+    );
+  }
+  if (harness.execPolicy && toolNames.includes("exec")) {
+    lines.push(...renderExecPolicy(harness.execPolicy, undefined, level));
+  }
+  /**
+   * What will actually be asked, which the policy above does not answer on its own.
+   *
+   * The gate says what it wants to ask; the approval level says what happens to that want. Only the two
+   * loosened levels are stated — at `careful` the exec-policy lines above already describe the behaviour,
+   * and a line saying "you will be asked as configured" is prompt budget spent on a tautology.
+   */
+  // The list itself is said once: by the exec line just above where this agent runs commands, and here where it
+  // does not. Both carried it, three hundred characters twice on every request of every agent at this level.
+  if (level === "balanced") {
+    const named = harness.execPolicy !== undefined && toolNames.includes("exec");
+    const refused = harness.approvalAvailable ? "" : " No approver is available in this build, so those WILL be refused.";
+    lines.push((named ? "- Most other calls run without asking anybody. Plan on the ones just named pausing." : `- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`) + refused);
+  }
+  if (level === "trusted") {
+    lines.push(
+      `- **Almost nothing will ask**: only ${EVERY_LEVEL_ASKS}. Every other gate is off for this conversation, including deletes, config changes and stopping this daemon. Nothing downstream will stop a mistake, so the care that a prompt used to provide is now yours: re-read a destructive command before running it, prefer the narrow version of it, and say what you are about to do before you do it rather than after.`,
+    );
+  }
+  return lines;
+}
+
 export function renderTools(view: HarnessView): string[] {
-  const { ctx, toolNames, gated } = view;
+  const { ctx, toolNames } = view;
   const { harness } = ctx;
   const lines: string[] = [];
 
@@ -117,40 +161,7 @@ export function renderTools(view: HarnessView): string[] {
           ]
         : []),
     );
-    // Worded per approval level: at `trusted` and `balanced` the gate is partly or wholly off, and a line
-    // saying "these pause for a human" beside "nothing will ask" left the model to pick one.
-    const level = harness.approvals ?? "careful";
-    // Only where they pause. At `balanced` and `trusted` a list of tools that run without asking was a line of names
-    // nothing acted on: what still asks there is said by the lines below, in what it does and not by tool.
-    if (gated.length > 0 && level === "careful") {
-      lines.push(
-        harness.approvalAvailable
-          ? `- These pause for a human to approve, which may take a while or be denied: ${gated.join(", ")}.`
-          : `- These need human approval, and no approver is available in this build, so they WILL be refused: ${gated.join(", ")}. Do not promise to run them: say you cannot and offer an alternative.`,
-      );
-    }
-    if (harness.execPolicy && toolNames.includes("exec")) {
-      lines.push(...renderExecPolicy(harness.execPolicy, undefined, level));
-    }
-    /**
-     * What will actually be asked, which the policy above does not answer on its own.
-     *
-     * The gate says what it wants to ask; the approval level says what happens to that want. Only the two
-     * loosened levels are stated — at `careful` the exec-policy lines above already describe the behaviour,
-     * and a line saying "you will be asked as configured" is prompt budget spent on a tautology.
-     */
-    // The list itself is said once: by the exec line just above where this agent runs commands, and here where it
-    // does not. Both carried it, three hundred characters twice on every request of every agent at this level.
-    if (level === "balanced") {
-      const named = harness.execPolicy !== undefined && toolNames.includes("exec");
-      const refused = harness.approvalAvailable ? "" : " No approver is available in this build, so those WILL be refused.";
-      lines.push((named ? "- Most other calls run without asking anybody. Plan on the ones just named pausing." : `- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`) + refused);
-    }
-    if (level === "trusted") {
-      lines.push(
-        `- **Almost nothing will ask**: only ${EVERY_LEVEL_ASKS}. Every other gate is off for this conversation, including deletes, config changes and stopping this daemon. Nothing downstream will stop a mistake, so the care that a prompt used to provide is now yours: re-read a destructive command before running it, prefer the narrow version of it, and say what you are about to do before you do it rather than after.`,
-      );
-    }
+    lines.push(...approvalLines(view));
     lines.push(
       "- A tool result marked as an error is information, not a dead end. Read it and adapt; the message usually says what to do instead.",
     // Said because it has happened: asked for a current price with no search tool available, the model

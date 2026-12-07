@@ -8,7 +8,7 @@
 
 import type { AgentSummary } from "@nouride/wire";
 import { Details } from "@/commons/components/ui/Details";
-import { windowRefusal } from "@/commons/lib/agents";
+import { windowCompact, windowRefusal } from "@/commons/lib/agents";
 
 /** Where the window a turn is budgeted at comes from, as the daemon reports it. */
 const WINDOW_SOURCE: Record<"pack" | "gateway" | "table" | "default", string> = {
@@ -21,7 +21,8 @@ const WINDOW_SOURCE: Record<"pack" | "gateway" | "table" | "default", string> = 
 export function AgentWindow({ agent }: { agent: Pick<AgentSummary, "contextWindow" | "windowFit"> | undefined }) {
   const budgeted = agent?.contextWindow;
   const refusal = windowRefusal(agent?.windowFit);
-  if (!budgeted && !refusal) return null;
+  const compact = windowCompact(agent?.windowFit);
+  if (!budgeted && !refusal && !compact) return null;
   return (
     <>
       {budgeted && (
@@ -37,6 +38,7 @@ export function AgentWindow({ agent }: { agent: Pick<AgentSummary, "contextWindo
         </div>
       )}
       {refusal ? <p className="text-error text-xs">{refusal}</p> : null}
+      {compact ? <p className="text-warning text-xs">{compact}</p> : null}
     </>
   );
 }

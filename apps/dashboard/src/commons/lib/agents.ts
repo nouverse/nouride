@@ -53,6 +53,16 @@ export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
 }
 
 /**
+ * What the Model tab says of an agent that works on short instructions because its model reads too little for the
+ * whole of them, or null where it runs on the whole (`AgentSummary.windowFit.compact`). It answers; whoever chose
+ * the model reads why it may do less at a step.
+ */
+export function windowCompact(fit: AgentSummary["windowFit"]): string | null {
+  if (!fit?.compact || fit.refused) return null;
+  return `On short instructions: ${fit.model} reads too little at a time for this agent's whole instructions and tools, so it gets the essential ones and opens the rest when it needs them. A model that reads more, or fewer tools, gives it the whole.`;
+}
+
+/**
  * An agent's own notes against their ceiling, as its Files tab says it: how full they are always, and past the length
  * the agent itself is warned from, what happens at the line. `chars` is the text being edited where it is open.
  */

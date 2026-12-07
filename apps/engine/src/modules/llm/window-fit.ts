@@ -31,6 +31,11 @@ export interface WindowFit {
   /** What is left for the conversation: negative where the prompt, the tools and a reply are already over. */
   room: number;
   /**
+   * Whether these are the compact profile's numbers: the whole prompt left this window no room for a conversation, so
+   * the turn is planned with the short harness and the core tools (`executor/profile.ts`).
+   */
+  compact: boolean;
+  /**
    * Whether anything is left. Not a comfortable room: an agent with little of it answers short messages, and is
    * cramped rather than broken, so it is not stopped. One with none sends every request over what its window was
    * planned for.
@@ -38,10 +43,10 @@ export interface WindowFit {
   fits: boolean;
 }
 
-export function windowFit(of: { model: string; window: number; stated: boolean; maxContextRatio: number; promptTokens: number; toolsTokens: number; replyTokens: number }): WindowFit {
+export function windowFit(of: { model: string; window: number; stated: boolean; maxContextRatio: number; promptTokens: number; toolsTokens: number; replyTokens: number; compact?: boolean }): WindowFit {
   const usable = Math.floor(of.window * of.maxContextRatio);
   const room = usable - of.promptTokens - of.toolsTokens - of.replyTokens;
-  return { model: of.model, window: of.window, stated: of.stated, usable, prompt: of.promptTokens, tools: of.toolsTokens, reply: of.replyTokens, room, fits: room >= 0 };
+  return { model: of.model, window: of.window, stated: of.stated, usable, prompt: of.promptTokens, tools: of.toolsTokens, reply: of.replyTokens, room, compact: of.compact === true, fits: room >= 0 };
 }
 
 const count = (tokens: number): string => tokens.toLocaleString("en-US");
@@ -50,7 +55,7 @@ const count = (tokens: number): string => tokens.toLocaleString("en-US");
 function windowFitWords(fit: WindowFit): string {
   return (
     `its instructions (about ${count(fit.prompt)} tokens) and tools (about ${count(fit.tools)}), with ${count(fit.reply)} kept for a reply, ` +
-    `need ${count(fit.prompt + fit.tools + fit.reply)} of the ${count(fit.usable)} tokens a request may use on ${fit.model} (a window of ${count(fit.window)})`
+    `need ${count(fit.prompt + fit.tools + fit.reply)} of the ${count(fit.usable)} tokens a request may use on ${fit.model} (a window of ${count(fit.window)})${fit.compact ? ", on the compact profile" : ""}`
   );
 }
 
@@ -59,7 +64,7 @@ export function windowTooSmall(agentId: string, fit: WindowFit): NourideError {
   return new NourideError(
     "window_too_small",
     `${agentId} refused on ${fit.model}: ${windowFitWords(fit)}`,
-    `I cannot answer on ${fit.model}: its context window is ${count(fit.window)} tokens, and my instructions and tools alone take about ` +
+    `I cannot answer on ${fit.model}: its context window is ${count(fit.window)} tokens, and my instructions and tools alone${fit.compact ? ", at their shortest," : ""} take about ` +
       `${count(fit.prompt + fit.tools)} of the ${count(fit.usable)} I may use, before the ${count(fit.reply)} kept for a reply. ` +
       "That leaves no room for a conversation. An admin can give me a model with a larger window, or fewer tools.",
   );

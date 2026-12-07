@@ -62,7 +62,17 @@ import { pipelineBench } from "../pipeline-bench.ts";
  */
 const HARNESS = 30_320;
 /**
- * The nineteen built-in skills' descriptions together, which every agent's list carries. 7,996 measured: 65 of them
+ * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
+ * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
+ * to it is paid by the agents with the least room, so it has a ceiling of its own.
+ */
+const HARNESS_COMPACT = 6_800;
+/** The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. */
+const SENT_COMPACT = 17_300;
+/**
+ * The nineteen built-in skills' descriptions together. Every agent's list carried them whole; it carries a skill's
+ * own line of when to open it now, where it has one, and the description is read with the file (what the list carries
+ * has its ceiling in `builtin-skills-shipped.test.ts`). 7,996 measured: 65 of them
  * are what `nouride` says of setting up semantic search, and 479 are `carousel`'s, which is what a carousel costs
  * every request of every agent. 8,066 with 70 more in `browser-automation`'s: read before an agent says a link
  * cannot be opened or needs a login, or answers about signing in. An agent sent such a link never opened the skill
@@ -107,40 +117,67 @@ function daemonHanded() {
   };
 }
 
-/** The agent the message is for, by its chat: two agents and no orchestrator answer nothing nobody was named for. */
-const HOLDS_EVERY_TOOL = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["*"]\n\n[channels]\n"telegram:nouva" = ["814"]\n';
+/**
+ * The agent the message is for, by its chat: two agents and no orchestrator answer nothing nobody was named for. Its
+ * pack states its model's window, since that decides which harness it is given: the whole one where a conversation
+ * fits after it, the compact one where it does not.
+ */
+const holdsEveryTool = (window: number) => `[llm]\nprovider = "test"\ncontext_window = ${window}\n\n[tools]\nenabled = ["*"]\n\n[channels]\n"telegram:nouva" = ["814"]\n`;
+
+type Sent = { messages: { content: string }[]; tools: { function: { name: string; parameters: { properties: { tool?: { enum: string[] } } } } }[] };
+
+/** One message to that agent on a window of this size: the request a provider was sent, and its harness with this run's paths taken out. */
+async function firstRequest(window: number): Promise<{ request: Sent; harness: string }> {
+  const bot = new FakeGateway("telegram:nouva", "telegram");
+  const bench = await pipelineBench({ turns: [{ text: "ok" }], gateway: bot, agents: [{ id: "nouva", configToml: holdsEveryTool(window) }, { id: "nix" }], deps: daemonHanded() as never });
+  try {
+    bench.pipeline.setTools(everyTool());
+    bench.pipeline.attach();
+    bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", chatType: "dm", text: "hey", timestamp: Date.now() }));
+    await bench.pipeline.idle();
+    const request = bench.requests[0] as Sent | undefined;
+    if (!request) throw new Error("the provider was sent nothing");
+    const harness = request.messages[0]!.content.match(/<<<NOURIDE:HARNESS>>>\n([\s\S]*?)\n<<<NOURIDE:\/HARNESS>>>/)?.[1] ?? "";
+    const same = harness
+      .replaceAll(bench.dataDir, "/D")
+      .replaceAll(bench.agentsDir, "/A")
+      .replaceAll(tmpdir(), "/T")
+      .split("\n")
+      .filter((line) => !line.startsWith("- `Executable not found in $PATH`") && !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
+      .join("\n");
+    return { request, harness: same };
+  } finally {
+    bench.dispose();
+  }
+}
 
 describe("what rides on every request", () => {
   test("the harness of an agent with every built-in tool stays under its ceiling", async () => {
-    const bot = new FakeGateway("telegram:nouva", "telegram");
-    const bench = await pipelineBench({ turns: [{ text: "ok" }], gateway: bot, agents: [{ id: "nouva", configToml: HOLDS_EVERY_TOOL }, { id: "nix" }], deps: daemonHanded() as never });
-    try {
-      bench.pipeline.setTools(everyTool());
-      bench.pipeline.attach();
-      bot.receive(envelope({ gatewayId: bot.id, chatId: "814", senderId: "814", chatType: "dm", text: "hey", timestamp: Date.now() }));
-      await bench.pipeline.idle();
-      const request = bench.requests[0] as { messages: { content: string }[]; tools: { function: { name: string; parameters: { properties: { tool?: { enum: string[] } } } } }[] } | undefined;
-      if (!request) throw new Error("the provider was sent nothing");
-      // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's,
-      // two of them by name and two behind `use_tool`, where the tools needed least are sent (`tools/fold.ts`).
-      expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "use_tool", "work"]));
-      expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["persona", "schedule"]));
-      const harness = request.messages[0]!.content.match(/<<<NOURIDE:HARNESS>>>\n([\s\S]*?)\n<<<NOURIDE:\/HARNESS>>>/)?.[1] ?? "";
-      const same = harness
-        .replaceAll(bench.dataDir, "/D")
-        .replaceAll(bench.agentsDir, "/A")
-        .replaceAll(tmpdir(), "/T")
-        .split("\n")
-        .filter((line) => !line.startsWith("- `Executable not found in $PATH`") && !line.startsWith("- **This machine** has") && !line.startsWith("- **This system** is"))
-        .join("\n");
-      // It is the whole block that was measured: each of its sections is there.
-      for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "YOUR CLI", "CONVERSATION"]) expect(same).toContain(`\n${section}\n`);
-      expect({ characters: same.length, under: same.length <= HARNESS }).toEqual({ characters: same.length, under: true });
-      // And a ceiling that has fallen far behind the text holds nothing: lower it in the change that shrinks the text.
-      expect(same.length).toBeGreaterThan(HARNESS - 1_500);
-    } finally {
-      bench.dispose();
-    }
+    const { request, harness } = await firstRequest(200_000);
+    // It is the agent with every tool that was asked: the daemon's own four are in the request beside the registry's,
+    // two of them by name and two behind `use_tool`, where the tools needed least are sent (`tools/fold.ts`).
+    expect(request.tools.map((tool) => tool.function.name)).toEqual(expect.arrayContaining(["ask_choice", "mission", "use_tool", "work"]));
+    expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["persona", "schedule"]));
+    // It is the whole block that was measured: each of its sections is there.
+    for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "YOUR CLI", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);
+    expect({ characters: harness.length, under: harness.length <= HARNESS }).toEqual({ characters: harness.length, under: true });
+    // And a ceiling that has fallen far behind the text holds nothing: lower it in the change that shrinks the text.
+    expect(harness.length).toBeGreaterThan(HARNESS - 1_500);
+  });
+
+  test("the compact harness and the tools sent with it, for the same agent on a window of 32k, stay under theirs", async () => {
+    const { request, harness } = await firstRequest(32_000);
+    // The same agent: every tool it holds is there, the ones it works with at each step whole and the rest named by one entry.
+    const names = request.tools.map((tool) => tool.function.name);
+    expect(names).toEqual(expect.arrayContaining(["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search", "skill", "use_tool"]));
+    expect(names).toHaveLength(12);
+    expect(request.tools.find((tool) => tool.function.name === "use_tool")!.function.parameters.properties.tool!.enum).toEqual(expect.arrayContaining(["mission", "work", "ask_choice", "persona", "schedule", "delegate", "memory_write"]));
+    for (const section of ["CHECK BEFORE YOU ANSWER", "FILES", "TOOLS", "MEMORY", "CONVERSATION"]) expect(harness).toContain(`\n${section}\n`);
+    expect({ characters: harness.length, under: harness.length <= HARNESS_COMPACT }).toEqual({ characters: harness.length, under: true });
+    expect(harness.length).toBeGreaterThan(HARNESS_COMPACT - 600);
+    const sent = JSON.stringify(request.tools).length;
+    expect({ characters: sent, under: sent <= SENT_COMPACT }).toEqual({ characters: sent, under: true });
+    expect(sent).toBeGreaterThan(SENT_COMPACT - 1_000);
   });
 
   test("the built-in skills' descriptions together stay under theirs: each new skill adds its own to every agent's list", () => {
