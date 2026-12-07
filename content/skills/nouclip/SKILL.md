@@ -1,6 +1,7 @@
 ---
 name: nouclip
 description: "Summarize a video or YouTube link from its timed transcript, download a video or a section, and cut short vertical clips with nouclip: splice ranges in any order (hook first), skip bumpers, reframe to 9:16, 1:1 or 4:5, burn word-by-word subtitles, trim silences, mix ducked music, find the best moments. Reads YouTube captions before transcribing. Use when asked what a video says, to summarize it, to download a video or section, or for shorts, reels, TikToks, clips, subtitles or highlights."
+when: Summarize a video or YouTube link from its timed transcript, download a video or a section, and cut short vertical clips with nouclip. Use when asked what a video says, to summarize it, to download a video or section, or for shorts, reels, TikToks, clips, subtitles or highlights.
 requires: nouclip, ffmpeg, yt-dlp
 needs_tools: exec, read, write, send_file
 author: Nouride

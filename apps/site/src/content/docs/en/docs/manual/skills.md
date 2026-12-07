@@ -182,6 +182,11 @@ It gets the checks a draft gets, so a procedure that names an address, an accoun
 is sent back to be rewritten. That tool is approval-gated like `write`, so whether you are asked first
 follows your [approval level](/en/docs/manual/approvals/).
 
+An agent's list of skills goes with every request, each skill by its `description`. A skill written by
+hand may add a `when:` line to its frontmatter, one line saying when to open it: the list then shows
+that line, and the agent reads the description with the file. Most of the skills that ship with
+Nouride have one.
+
 **An agent fixes one it is using.** An agent that finds a skill wrong or incomplete mid-task proposes
 the fix with `skill_improve`. Nothing changes until you approve it: the fix arrives as a draft.
 

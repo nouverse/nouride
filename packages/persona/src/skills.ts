@@ -154,6 +154,7 @@ export async function readSkills(
     skills.push({
       name: fields.name ?? name,
       description: fields.description ?? "",
+      ...(fields.when?.trim() ? { when: fields.when.trim() } : {}),
       path,
       scope,
       ...(requires.length > 0 ? { requires } : {}),

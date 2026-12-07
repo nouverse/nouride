@@ -1,6 +1,7 @@
 ---
 name: motion-graphics
 description: Make a motion graphic or short video from code with Remotion (animated titles, explainers, intros, lower thirds, social clips, animated charts) and render it to MP4. Checks first whether this machine can render at all, and moves the render to another device through network-reach when it cannot. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
+when: Make a motion graphic or short video from code with Remotion and render it to MP4. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride

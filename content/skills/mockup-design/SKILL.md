@@ -1,6 +1,7 @@
 ---
 name: mockup-design
 description: "Read before designing or mocking up a screen, a page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then delivered the way the person picks: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It has no look of its own: colours and fonts come from the person, their brand, or the request."
+when: Read before designing or mocking up a screen, a page, an app or a site for someone to look at.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride

@@ -1,6 +1,7 @@
 ---
 name: network-reach
 description: "Reach, check or control a device that is not this machine, at home or away through Tailscale: phone (Android, iPhone), computer, CCTV, NAS, router, TV, an air purifier, an AC, a robot vacuum, lights, smart-home gear. Read it whenever someone asks whether you can access or control a device of theirs ('can you access my phone / laptop / CCTV / air purifier?') or what is on the network: it gives the way in and what they must switch on."
+when: "Reach, check or control a device that is not this machine, at home or away through Tailscale: phone, computer, CCTV, NAS, router, TV, smart-home gear. Read it whenever someone asks whether you can access or control a device of theirs ('can you access my phone / laptop / CCTV / air purifier?') or what is on the network."
 needs_tools: exec
 author: Nouride
 ---

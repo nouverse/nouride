@@ -1,6 +1,7 @@
 ---
 name: diagrams
 description: Draw a diagram as a sharp PNG (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after) with Graphviz from a short JSON list of boxes and arrows, or as a page where a browser is already set up. Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture
+when: Draw a diagram as a sharp PNG (architecture, network map, flowchart, process, data flow, org chart, steps, a timeline, a before and after). Use when asked to draw, sketch, map, diagram or visualise how something connects, and for a report's picture.
 requires: dot, python3
 needs_tools: exec, read, write, send_file
 author: Nouride

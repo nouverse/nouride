@@ -25,6 +25,19 @@ const dir = resolveBuiltinSkillsDir();
 // model to pick it — a camera or a phone is not "another machine" to it otherwise.
 const MAX_DESCRIPTION = 500;
 
+/**
+ * What an agent's list of skills carries of the skills we ship, added up: each skill's line of when to open it
+ * (`when:`), or its whole description where it has none. What the list costs each request.
+ */
+const LISTED_TOTAL = 5_240;
+/**
+ * The skills listed by their whole description. A shorter line was written for each and tried on the bench, and the
+ * skill was opened in fewer runs with it (`api-calls` asked for a picture, `research` asked for a figure with
+ * sources): what the description names besides when to read it is what it is picked by. A line for one of these comes
+ * with the runs that show it is opened as often.
+ */
+const BY_DESCRIPTION: readonly string[] = ["api-calls", "research"];
+
 describe("the skills we ship", () => {
   test("the directory is found from a checkout", () => {
     // If this fails in CI, `skills/` is missing or the resolver stopped looking in the working
@@ -49,6 +62,14 @@ describe("the skills we ship", () => {
     expect(CANDIDATES).toContain("content/skills");
   });
 
+  test("what an agent's list of skills carries of them stays under a ceiling", () => {
+    // 5,236 measured for nineteen skills, where their descriptions together are 8,559. A skill added raises it with its own
+    // line; a line grown into a description again fails here.
+    const listed = names.map((name) => parseFrontmatter(readFileSync(join(dir as string, name, "SKILL.md"), "utf8")).fields).map((fields) => fields.when ?? fields.description ?? "");
+    const total = listed.reduce((sum, line) => sum + line.length, 0);
+    expect({ characters: total, under: total <= LISTED_TOTAL }).toEqual({ characters: total, under: true });
+  });
+
   for (const name of names) {
     describe(name, () => {
       const source = readFileSync(join(dir as string, name, "SKILL.md"), "utf8");
@@ -64,6 +85,13 @@ describe("the skills we ship", () => {
       test("has a description, and a short one", () => {
         expect(fields.description ?? "").not.toBe("");
         expect((fields.description ?? "").length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+      });
+
+      test("says when to open it in a line of its own, shorter than its description, unless it is listed by that", () => {
+        // What an agent's list of skills shows of it on every request; the description is read with the file.
+        if (BY_DESCRIPTION.includes(name)) return void expect(fields.when).toBeUndefined();
+        expect(fields.when ?? "").not.toBe("");
+        expect((fields.when ?? "").length).toBeLessThan((fields.description ?? "").length);
       });
 
       test("has a body", () => {

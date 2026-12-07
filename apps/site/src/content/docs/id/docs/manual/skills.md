@@ -193,6 +193,11 @@ kumpulan, menyala untuk agent itu. Ia diperiksa sama seperti draft, jadi prosedu
 akun, atau sesi yang sudah lewat dikembalikan untuk ditulis ulang. Tool itu ditahan approval seperti
 `write`, jadi ditanya dulu atau gak mengikuti [tingkat approval](/id/docs/manual/approvals/) kamu.
 
+Daftar skill sebuah agent ikut di setiap request, tiap skill lewat `description`-nya. Skill yang ditulis
+tangan boleh menambahkan baris `when:` di frontmatter-nya, satu baris yang bilang kapan skill itu
+dibuka: daftar lalu menampilkan baris itu, dan agent membaca description-nya bersama file-nya.
+Sebagian besar skill bawaan Nouride punya satu.
+
 **Agent membetulkan skill yang sedang dipakainya.** Agent yang menemukan sebuah skill salah atau kurang
 di tengah tugas mengusulkan perbaikannya lewat `skill_improve`. Gak ada yang berubah sampai kamu
 menyetujuinya: perbaikannya datang sebagai draft.

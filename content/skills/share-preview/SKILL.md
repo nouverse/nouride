@@ -1,6 +1,7 @@
 ---
 name: share-preview
 description: Give the person a public link to something running on this machine (a web app you are building, a dev server, a static site) through a Cloudflare quick tunnel (trycloudflare.com), with no account and no port opened. Use when you built or changed something with a web interface and the person should see it, or when asked for a preview link, a demo URL or to "show me".
+when: Give the person a public link to something running on this machine (a web app you are building, a dev server, a static site). Use when you built or changed something with a web interface and the person should see it, or when asked for a preview link, a demo URL or to "show me".
 needs_tools: exec, read
 author: Nouride
 ---
