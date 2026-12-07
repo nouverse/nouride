@@ -44,6 +44,20 @@ const LESS_OFTEN = ["schedule", "agent_create", "agent_configure", "session", "m
  */
 const CORE: readonly string[] = ["read", "write", "edit", "multi_edit", "glob", "grep", "exec", "web_search", "web_fetch", "memory_search"];
 
+/**
+ * The tools lent by name to a coding CLI that sends every lent schema with each of its requests (`"lent"`). By what a
+ * month of a live install's CLI agents called of Nouride's: these ten were 986 of 1,048 lent calls. Every other lent
+ * tool is behind `use_tool` there, Nouride's own shell, files and web among them, which a CLI has of its own and
+ * reaches for a credential or a job that outlives its turn.
+ */
+const LENT_CORE: readonly string[] = ["memory_write", "plan", "nouride", "mission", "notes", "work", "memory_search", "send_file", "ask_agent", "memory_read"];
+
+/**
+ * How a toolset is sent: as it is to any agent (`false`), on a small window (`true`, the compact profile), or as a
+ * coding CLI that sends every schema each request is lent it (`"lent"`).
+ */
+export type Folded = boolean | "lent";
+
 /** One group of tools sent as one entry. */
 interface Entry {
   /** The entry's name, as the model is sent it. */
@@ -91,12 +105,13 @@ const USE_TOOL: Entry = {
 const ENTRIES: readonly Entry[] = [SKILL, USE_TOOL];
 
 /**
- * The entries these tools are sent behind. On a small window `use_tool` holds every tool that is not one of the core
- * ones or a skill tool: the ones it always holds first, in their order, then the rest as the agent holds them.
+ * The entries these tools are sent behind. On a small window, and lent to a coding CLI that sends every schema,
+ * `use_tool` holds every tool that is not one of that case's core ones or a skill tool: the ones it always holds
+ * first, in their order, then the rest as the agent holds them.
  */
-function entriesFor(names: readonly string[], compact: boolean): readonly Entry[] {
+function entriesFor(names: readonly string[], compact: Folded): readonly Entry[] {
   if (!compact) return ENTRIES;
-  const apart = new Set([...CORE, ...SKILL.members.map(([, tool]) => tool), SKILL.name, USE_TOOL.name]);
+  const apart = new Set([...(compact === "lent" ? LENT_CORE : CORE), ...SKILL.members.map(([, tool]) => tool), SKILL.name, USE_TOOL.name]);
   const rest = names.filter((name) => !apart.has(name));
   const less: readonly string[] = LESS_OFTEN;
   const ordered = [...less.filter((name) => rest.includes(name)), ...rest.filter((name) => !less.includes(name))];
@@ -114,7 +129,7 @@ function folds(entry: Entry, names: readonly string[]): boolean {
 }
 
 /** The entry a tool is sent behind in this toolset, with the value that names it there. */
-function entryOf(tool: string, names: readonly string[], compact = false): { entry: Entry; value: string } | undefined {
+function entryOf(tool: string, names: readonly string[], compact: Folded = false): { entry: Entry; value: string } | undefined {
   if (!names.includes(tool)) return undefined;
   for (const entry of entriesFor(names, compact)) {
     const value = entry.members.find(([, name]) => name === tool)?.[0];
@@ -127,7 +142,7 @@ function entryOf(tool: string, names: readonly string[], compact = false): { ent
  * How a tool is called as the model is sent it: its own name, or the entry and the value that names it where it is one
  * of the folded ones. For every sentence that tells a model which tool to reach for.
  */
-export function asCalled(name: string, names: readonly string[], compact = false): string {
+export function asCalled(name: string, names: readonly string[], compact: Folded = false): string {
   const folded = entryOf(name, names, compact);
   return folded ? `${folded.entry.name}\` with ${folded.entry.key} \`${folded.value}` : name;
 }
@@ -136,7 +151,7 @@ export function asCalled(name: string, names: readonly string[], compact = false
  * A folded tool's own words with the other folded tools named as the model can call them. A skill tool is named
  * wherever its name stands; one of the rest only between backticks, since `session` and `update` are also words.
  */
-function inWords(text: string, names: readonly string[], compact = false): string {
+function inWords(text: string, names: readonly string[], compact: Folded = false): string {
   const skills = text.replace(/\bskill_(create|improve|toggle|search|install|root)\b/g, (whole, action: string) => (entryOf(whole, names, compact) ? `\`${SKILL.name}\` (action \`${action}\`)` : whole));
   return skills.replace(/`([a-z_]+)`/g, (whole, name: string) => {
     const folded = entryOf(name, names, compact);
@@ -150,12 +165,12 @@ const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? te
  * What one of the folded tools answered, with the other folded tools named as the model can call them: "write one with
  * skill_create" names a tool it was not sent. Only those tools' own answers: a file an agent reads keeps its words.
  */
-export function inFoldedWords(tool: string, text: string, names: readonly string[], compact = false): string {
+export function inFoldedWords(tool: string, text: string, names: readonly string[], compact: Folded = false): string {
   return entryOf(tool, names, compact) ? inWords(text, names, compact) : text;
 }
 
 /** What a provider is sent for these tools: the same list, each group of folded tools as its one entry. */
-export function foldDefinitions(definitions: ToolDefinition[], compact = false): ToolDefinition[] {
+export function foldDefinitions(definitions: ToolDefinition[], compact: Folded = false): ToolDefinition[] {
   const names = definitions.map((definition) => definition.name);
   const folding = entriesFor(names, compact).filter((entry) => folds(entry, names));
   if (folding.length === 0) return definitions;
@@ -180,7 +195,7 @@ export function foldDefinitions(definitions: ToolDefinition[], compact = false):
 }
 
 /** The entry this call names, where these tools are sent as it. */
-function entryCalled(call: ToolCall, names: readonly string[], compact = false): Entry | undefined {
+function entryCalled(call: ToolCall, names: readonly string[], compact: Folded = false): Entry | undefined {
   return entriesFor(names, compact).find((entry) => entry.name === call.name && folds(entry, names));
 }
 
@@ -188,7 +203,7 @@ function entryCalled(call: ToolCall, names: readonly string[], compact = false):
  * The entry's call as the call of the tool it names, where it carries that tool's arguments: under `args`, or beside
  * the key as a model that skipped the nesting writes them. Any other call is handed back as it is.
  */
-export function unfoldCall(call: ToolCall, names: readonly string[], compact = false): ToolCall {
+export function unfoldCall(call: ToolCall, names: readonly string[], compact: Folded = false): ToolCall {
   const entry = entryCalled(call, names, compact);
   if (!entry) return call;
   const { [entry.key]: which, args, ...beside } = call.arguments;
@@ -203,7 +218,7 @@ export function unfoldCall(call: ToolCall, names: readonly string[], compact = f
  * The entry called with the tool's name alone: that tool's description and arguments, as it states them. Null for any
  * other call, which is some tool's to answer.
  */
-export function openFolded(call: ToolCall, definitions: ToolDefinition[], compact = false): ToolResult | null {
+export function openFolded(call: ToolCall, definitions: ToolDefinition[], compact: Folded = false): ToolResult | null {
   const names = definitions.map((definition) => definition.name);
   const entry = entryCalled(call, names, compact);
   if (!entry) return null;

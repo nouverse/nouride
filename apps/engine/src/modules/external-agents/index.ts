@@ -548,7 +548,8 @@ export class ExternalAgents implements RunnerHost {
   }
 
   lend(agentId: string, key: string, req: TurnRequest, deps: ExecutorDeps): () => void {
-    return this.lent.begin(agentId, key, req, deps);
+    // A CLI that sends every lent schema with each request is listed them folded (`CliRow.mcpEverySchema`).
+    return this.lent.begin(agentId, key, req, deps, this.running.get(agentId)?.row.mcpEverySchema === true);
   }
 
   made(agentId: string, key: string): { page?: string; liveEdit?: string } | null {

@@ -156,6 +156,15 @@ export interface CliRow {
    * there was no such tool. Nouride then names its server for each conversation (`LentTools.serverName`).
    */
   mcpSharedServers?: boolean;
+  /**
+   * It sends every MCP tool's whole schema with each of its requests (Antigravity, measured in the dev sandbox on one
+   * short turn: 30,273 input tokens with the 34 tools Nouride lends an agent that holds every one, 13,098 with none
+   * lent, so 17,175 for the schemas, more than everything else it sent). Nouride then lends such a CLI the tools a
+   * coding CLI calls most by name and every other behind one entry (`LentTools.listed`). Absent: every lent tool by
+   * name. Claude Code and Codex list an MCP server's tools and load a schema when it is needed: the same 34 cost them
+   * 3,421 and 2,294 tokens a request.
+   */
+  mcpEverySchema?: boolean;
   /** Run in a terminal on the box to sign in: it prints a link, and a code where the flow has one. Absent: none works. */
   login?: readonly string[];
   /**

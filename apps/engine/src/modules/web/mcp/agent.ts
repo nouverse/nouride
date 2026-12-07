@@ -19,7 +19,7 @@ const log = createLogger("web.mcp.agent");
 const LOOPBACK = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+)$/;
 
 export interface AgentMcpDeps {
-  lent: Pick<LentTools, "resolve" | "definitions" | "call">;
+  lent: Pick<LentTools, "resolve" | "listed" | "call">;
   version: string;
 }
 
@@ -41,7 +41,7 @@ async function answer(deps: AgentMcpDeps, session: Session, message: Message): P
     case "ping":
       return ok(id, {});
     case "tools/list":
-      return ok(id, { tools: deps.lent.definitions(session).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
+      return ok(id, { tools: deps.lent.listed(session).map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};

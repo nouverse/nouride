@@ -23,6 +23,7 @@ import type { ToolDefinition, ToolResult } from "@nouride/shared";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/modules/llm/executor/types.ts";
 import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
+import { foldDefinitions, openFolded, unfoldCall } from "@/modules/tools/fold.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
 
 /**
@@ -115,6 +116,8 @@ export const CONVERSATION_HEADER = "x-nouride-conversation";
 interface Running {
   req: TurnRequest;
   caller: ToolCaller;
+  /** Its CLI sends every lent schema with each request (`CliRow.mcpEverySchema`): it is listed the tools folded. */
+  folded: boolean;
 }
 
 /**
@@ -165,6 +168,8 @@ export class LentTools {
   private readonly running = new Map<string, Running>();
   /** What was lent the last turn, for a CLI that lists its tools between turns. */
   private readonly lastLent = new Map<string, ToolDefinition[]>();
+  /** The conversations whose CLI is listed its lent tools folded, kept past the turn as `lastLent` is. */
+  private readonly foldedFor = new Set<string>();
   /** What the running turn's lent calls made, by conversation, until the CLI's step that made it ends (`takeMade`). */
   private readonly made = new Map<string, LentMade>();
   private calls = 0;
@@ -242,11 +247,13 @@ export class LentTools {
   }
 
   /** The turn now running in this conversation, whose toolset and context its calls are answered with; returns its end. */
-  begin(agentId: string, key: string, req: TurnRequest, deps: ExecutorDeps): () => void {
+  begin(agentId: string, key: string, req: TurnRequest, deps: ExecutorDeps, folded = false): () => void {
     const conversation = `${agentId}|${key}`;
-    const running = { req, caller: new ToolCaller(deps) };
+    const running = { req, caller: new ToolCaller(deps), folded };
     this.running.set(conversation, running);
     this.lastLent.set(conversation, req.toolset.definitions.filter((definition) => lends(definition.name)));
+    if (folded) this.foldedFor.add(conversation);
+    else this.foldedFor.delete(conversation);
     return () => {
       if (this.running.get(conversation) !== running) return;
       this.running.delete(conversation);
@@ -272,13 +279,33 @@ export class LentTools {
     return running ? running.req.toolset.definitions.filter((definition) => lends(definition.name)) : (this.lastLent.get(conversation) ?? []);
   }
 
-  async call(session: Session, name: string, args: Record<string, unknown>): Promise<ToolResult> {
+  /**
+   * What the CLI's MCP client is listed: every lent tool by name, or, for a CLI that sends every schema with each of
+   * its requests, the ones a coding CLI calls most by name and every other behind one entry (`tools/fold.ts`, `"lent"`).
+   * The same list on every request of a conversation, so what the CLI caches of it holds.
+   */
+  listed(session: Session): ToolDefinition[] {
+    const lent = this.definitions(session);
+    return this.foldedFor.has(`${session.agentId}|${session.key}`) ? foldDefinitions(lent, "lent") : lent;
+  }
+
+  async call(session: Session, called: string, given: Record<string, unknown>): Promise<ToolResult> {
     const running = this.running.get(`${session.agentId}|${session.key}`);
-    if (!running) return { content: `${name}: no turn of this conversation is running, and Nouride's tools answer inside one`, isError: true };
-    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
+    if (!running) return { content: `${called}: no turn of this conversation is running, and Nouride's tools answer inside one`, isError: true };
     this.calls += 1;
+    let call = { id: `lent_${this.calls}`, name: called, arguments: given };
+    if (running.folded) {
+      // The entry's call is the call of the tool it names, by what this CLI was listed: asked with the tool alone it
+      // is answered with what that tool takes, and a tool that is not lent is no more reached through it than by name.
+      const lent = this.definitions(session);
+      call = unfoldCall(call, lent.map((definition) => definition.name), "lent");
+      const opened = openFolded(call, lent, "lent");
+      if (opened) return opened;
+    }
+    const { name } = call;
+    if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
     const conversation = `${session.agentId}|${session.key}`;
-    const result = await running.caller.run(running.req, { id: `lent_${this.calls}`, name, arguments: args }, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });
+    const result = await running.caller.run(running.req, call, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });
     // Kept only while the turn that made it still runs: one that ended meanwhile has no step left to say it on.
     if (!result.isError && (result.page || result.liveEdit) && this.running.get(conversation) === running) {
       this.made.set(conversation, { ...this.made.get(conversation), ...(result.page ? { page: result.page } : {}), ...(result.liveEdit ? { liveEdit: result.liveEdit } : {}) });

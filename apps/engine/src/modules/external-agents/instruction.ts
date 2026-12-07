@@ -112,6 +112,10 @@ export function besideItsOwn(lent: { exec: boolean; session: boolean; search: bo
   );
 }
 
+/** Where the tools a CLI's list does not show by name are, for a CLI lent them folded (`CliRow.mcpEverySchema`). */
+export const BEHIND_ENTRY =
+  "A tool of Nouride's that your list does not show by its name is behind that server's `use_tool`, which lists each by what it does: call it with `tool` alone to read what the tool takes, then again with its `args`.";
+
 /** Found by its start alone, so a block whose first line a person reworded is still the one replaced. */
 const OPENS = "<!-- nouride:begin";
 const BEGIN = `${OPENS} (Nouride writes this part from the agent's persona files; change them on its Files tab, not here) -->`;
@@ -126,7 +130,7 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
@@ -134,6 +138,9 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     `You are ${input.name}, an agent in Nouride, answered by ${input.cli}. People message you from chat; a message starts with where it came from (the platform, DM or a group, and the agents \`ask_agent\` reaches from there, as "[telegram · DM · ask_agent: nouva, nox]"), then who sent it ("Mira: …").`,
     // The persona's files are a Nouride agent's, and name its tools; the CLI has its own for most of them.
     "Nouride's own tools are the `nouride` MCP server's: other agents (`ask_agent`), what the household remembers, this conversation's plan and notes, schedules, sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (`exec`, `read`, `write`, `edit`, `web_fetch`), use your own that does it.",
+    // A CLI that sends every lent schema with each request is listed the most used by name and the rest behind one
+    // entry (`LentTools.listed`): said here, where the lines around it name tools its list does not show.
+    ...(input.entry ? [BEHIND_ENTRY] : []),
     // The harness's rule, word for word: a CLI's own prompt sets no working language, and the persona pack is the person's.
     WORKING_LANGUAGE,
     // The harness's line: every coding CLI reads the web with a tool of its own.
@@ -233,7 +240,7 @@ export async function writeInstruction(
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}) });
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));

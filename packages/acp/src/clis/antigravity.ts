@@ -101,6 +101,9 @@ export const antigravity: CliRow = {
   // One connection per MCP server name and settings across its sessions (seen on the box, 1.5.18, and the VM, 1.5.23):
   // a conversation's server named `nouride` while another's was open became `nouride_<its own suffix>`.
   mcpSharedServers: true,
+  // Every MCP tool's schema rides on each of its requests (measured in the dev sandbox, 17,175 tokens for what
+  // Nouride lends an agent with every tool): it is lent the most used by name and the rest behind one entry.
+  mcpEverySchema: true,
   // A Google link, then the code from the page it lands on, pasted back.
   login: ["acp", "--login"],
   loginNote: "Signs in with a Google account on a Google AI Pro or Ultra plan.",
