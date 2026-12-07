@@ -57,7 +57,17 @@ export const MISSION_DRAFT =
   "judged done. A draft waits in the person's Backlog: asked to put something in the backlog, draft it. " +
   "What other harnesses call `/goal` is a mission here.";
 
-/** The whole rule, where it is read alone: the tool's description and a coding CLI's instructions. */
+/**
+ * What the tool is, in its own description. When work is a mission's and who signs it off are said where that is
+ * decided, before the tool is reached for: the harness's "Who does the work" and its `mission` line, and a coding
+ * CLI's instructions. The description said both again, word for word, on every request of every agent that holds
+ * the tool: about 1,100 characters that an agent of either kind had already read.
+ */
+const MISSION_TOOL =
+  "Long work, drafted as a mission for the person to start: it runs on its own, proves itself done with checks and is " +
+  "signed off. When work is a mission's and who signs it off are in your instructions.";
+
+/** The whole rule, where it is read alone: a coding CLI's instructions. */
 export const WHEN_TO_START =
   `${MISSION_IS_FOR} Shorter work is not a mission's: a few minutes is done here; longer, it goes to a helper or another ` +
   `agent in the background. ${MISSION_DRAFT}`;
@@ -307,7 +317,7 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
     requiresApproval: false,
     definition: {
       name: "mission",
-      description: `${WHEN_TO_START} ${WHO_SIGNS} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts.`,
+      description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts.`,
       parameters: {
         type: "object",
         properties: { action: { type: "string", enum: ["start", "edit"] }, ...START_FIELDS, ...CHAT_FIELDS },

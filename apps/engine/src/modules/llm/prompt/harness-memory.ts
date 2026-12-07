@@ -125,7 +125,7 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
       "- What you know about the people in this chat, and the last few conversations, is in the RECALL section when there is any. Conversations are filed for you each night, so you do not need to write down what was said.",
       `- \`memory_write\` keeps your own MEMORY.md by default: how you work, never what you learned about a person. What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
       "- `memory_search` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty query lists it); `memory_read` opens one conversation by its id. Check RECALL first; search before saying you do not recall. They return only what this chat may see: in a group, nothing from anyone's DM but what is the own of the person speaking, marked (theirs) and shown to you for that turn only. In a group, what someone told you in private is theirs alone: say it only to them, on a turn of their own, when their message needs it.",
-      "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords: the names, things and topics the answer would mention, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's conversations are not filed yet and keep their own language.",
+      "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's talk keeps its own language.",
       // The knowledge base (0.8.20): documents in their own language, cited where an answer comes from them; an English
       // title on each since 0.8.23, the pointer an English search finds.
       "- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory_search` too, labelled `document`, and `memory_read` with `document` opens one. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.",
@@ -157,17 +157,21 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   if (selfManagement.length > 0) {
     lines.push("", "OPERATING THE HARNESS");
     lines.push(
-      // Named as the model can call them: the skill tools are sent as one entry (`tools/fold.ts`).
-      ...selfManagement.map(([name, what]) => `- \`${asCalled(name!, toolNames)}\`: ${what}`),
-      "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
-      "- After creating an agent, tell the person its id and whether it is enabled. An agent that exists but is off looks broken from the outside.",
+      // One sent behind an entry (`tools/fold.ts`) is listed by that entry, with its own first sentence, on every
+      // request: named here as well, each was said twice. One sent by its own name is still named.
+      ...selfManagement.filter(([name]) => asCalled(name!, toolNames) === name).map(([name, what]) => `- \`${name}\`: ${what}`),
+      // An agent with the `nouride` tool adds a provider and stores a credential with it (`provider add`,
+      // `secret set`): told it cannot, in the same prompt that told it how, it handed the setup back.
+      cli
+        ? "- You cannot edit another agent's persona or memory. Those are the operator's; say so and describe what they would need to do."
+        : "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
       // Pushed unconditionally, so it named `agent_enable` to every agent holding any of these — long
       // after that tool was deleted. And `resume` was the wrong verb even before: it lifts a pause, and an
       // agent turned off in its config.toml stays off however often it is resumed.
       cli
         ? "- To turn another agent on, run `nouride agent enable <id>`, which writes it to the agent's config.toml. `nouride agent resume <id>` only lifts a pause. `/start` does neither."
         : "- Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool). `agent resume` only lifts a pause, and `/start` does neither.",
-      `- A skill is the procedure for a kind of task: the steps for the next time work like this comes up, on another task. Write one when you worked out such a procedure and it will recur, not for one task. Where this task stands goes ${has("notes") ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
+      `- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task. Where this task stands goes ${has("notes") ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
     );
   }
 

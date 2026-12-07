@@ -170,7 +170,7 @@ describe("what the agent is told", () => {
     const text = prompt(["exec", "read"]);
     expect(text).toContain("A credential file (a .env, a key, a CLI's login) shows its values hidden when `read` opens it");
     // A printed one — here or over ssh — gives handles to use, never values (2026-10-21).
-    expect(text).toContain("shows each value as a $TMP_SECRET_… handle,\n  held for this conversation for an hour: use it in a command");
+    expect(text).toContain("command that prints one or an environment, here or over ssh, shows each value as a $TMP_SECRET_… handle\n  to use in a command: its output says so.");
     expect(text).toContain("a commit or a push that would\n  carry a credential file is refused");
     expect(prompt(["read"])).not.toContain("A credential file (a .env");
   });

@@ -132,11 +132,10 @@ export function renderExecPolicy(
      * model no way to wait at all, which is the mistake the UNAVAILABLE wording made.
      */
     "- Waiting is background work too. When you are watching something you cannot speed up (a build," +
-      " a deployment, a job on another machine), do not sit in a loop of sleep-then-check. Put the" +
-      " wait itself in a background job: the sleep and the check as one command with" +
-      " `background: true` and an `on_complete` saying what to do with the result. Then reply saying" +
-      " what you are waiting on, and answer properly when you are woken. Each poll costs a round" +
-      " trip, and what you run out of is the turn, not their patience.",
+      " a deployment, a job on another machine), do not sit in a loop of sleep-then-check: each poll" +
+      " costs a round trip, and what you run out of is the turn. Put the wait itself in a background" +
+      " job, the sleep and the check as one command with `background: true` and an `on_complete` saying" +
+      " what to do with the result, then reply saying what you are waiting on.",
   );
   // At `trusted` and `balanced` the first line above already names what asks. Here the whole fixed list, `balanced`'s
   // in its words, so the levels never name one entry two ways.

@@ -53,7 +53,7 @@ function machineLine({ ctx, toolNames }: HarnessView): string[] {
  * what the machine has.
  */
 const IN_PARALLEL =
-  "- **In parallel or in order**: parts that do not depend on each other run at once, and in the background where they are long; parts that need another's result run in order. Heavy commands (a build, a test suite, an install) are the exception on a small machine: each takes cores and memory from everything else on it, so run no more of them at once than the machine above carries, and one after another when in doubt.";
+  "- **In parallel or in order**: parts that do not depend on each other run at once, and in the background where they are long; parts that need another's result run in order. Heavy commands (a build, a test suite, an install) are the exception: run no more of them at once than the machine above carries, and one after another when in doubt.";
 
 export function renderWork(view: HarnessView): string[] {
   const { ctx, toolNames } = view;

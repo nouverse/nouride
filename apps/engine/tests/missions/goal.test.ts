@@ -62,7 +62,9 @@ describe("/mission <goal>, and /goal as its other name", () => {
   test("the rule says where a draft waits, in the word a person has for it: asked to put something in the backlog, an agent drafts", () => {
     // "Put it in the backlog" was answered with a note to self: the board's first column was named nowhere in the rule.
     expect(WHEN_TO_START).toContain("A draft waits in the person's Backlog: asked to put something in the backlog, draft it.");
-    expect(createMissionTools({} as never).chat.definition.description).toContain("asked to put something in the backlog, draft it.");
+    // Said where the decision is made (the harness's `mission` line, a coding CLI's instructions: both carry this
+    // rule), not a third time in the tool's own description, which every request carried beside them.
+    expect(createMissionTools({} as never).chat.definition.description).not.toContain("backlog");
   });
 
   test("the rule for when work is a mission's says it is what other harnesses call /goal", () => {

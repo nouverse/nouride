@@ -51,7 +51,7 @@ import {
 } from "./types.ts";
 import { prepareTurn } from "./prepare.ts";
 import { roomInTurn, type RoomInTurn } from "./room-in-turn.ts";
-import { beforeRound, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
+import { beforeRound, capDial, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
 import { longTurnHelperNote, longWorkNotesNote, nudgeRead, repeatedEditNote, roundShape, SAME_ANSWER_END_AT, SameAnswers, sameAnswerNote, singleCallChainNote, type RoundShape } from "./nudges.ts";
 import { ToolCaller, readToolControl, spilledOf } from "./tool-caller.ts";
 import { ProviderCaller } from "./provider-caller.ts";
@@ -567,7 +567,7 @@ export class TurnExecutor {
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool });
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
         if (!rescue) continue;
         sayRequest(working);
         finalText = await this.provider.wrapUp(req, prompt, working, usage, rescue.instruction, rescue.reason, { notApproved });

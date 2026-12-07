@@ -170,7 +170,9 @@ describe("section assembly", () => {
 describe("the harness block", () => {
   test("separates tools that are ready from tools that need approval", () => {
     const { text } = buildSystemPrompt(context());
-    expect(text).toMatch(/Ready to use: read, memory_write/);
+    // The ones that pause are named; the rest are the tools it was sent, listed once with the runtime's facts.
+    expect(text).not.toContain("Ready to use:");
+    expect(text).toMatch(/Tools available: read, exec, memory_write|Tools available: [a-z_, ]*read[a-z_, ]*memory_write/);
     expect(text).toContain("exec");
   });
 
@@ -203,22 +205,6 @@ describe("the harness block", () => {
       context({ harness: { ...HARNESS, maxToolIterations: 7, maxTurnDurationMs: 120_000 } }),
     );
     expect(text).toContain("At most 7 tool round-trips and 120 seconds of wall clock");
-  });
-
-  test("names the command that changes the round-trip cap, and only when the agent can run it", () => {
-    /**
-     * The cap is a setting the agent can write, and being told the number without being told that
-     * left it reading as a wall — the one thing an agent can do about a wall is apologize for it.
-     * Conditional because a pack without the `nouride` tool cannot run the command, and a prompt that
-     * advertises a command the model cannot reach buys a failed call and a confused turn.
-     */
-    const withCli = buildSystemPrompt(
-      context({ tools: [...TOOLS, { name: "nouride", description: "", parameters: { type: "object" } }] }),
-    ).text;
-    expect(withCli).toContain("nouride tool-budget --agent");
-    expect(withCli).toContain("costs real money");
-
-    expect(buildSystemPrompt(context()).text).not.toContain("tool-budget");
   });
 
   test("names the one door to the daemon's own CLI, so the closed one costs nothing", () => {
@@ -307,7 +293,8 @@ describe("the harness block", () => {
     const { text } = buildSystemPrompt(
       context({ tools: [TOOLS[0]!], harness: { ...HARNESS, approvalRequired: ["exec"] } }),
     );
-    expect(text).toContain("Ready to use: read");
+    expect(text).toContain("Tools available: read");
+    expect(text).not.toContain("These pause for a human");
     expect(text).not.toContain("WILL be refused");
   });
 });
@@ -1076,7 +1063,7 @@ describe("reaching for the right tool", () => {
     expect(prompt).toContain("reads like the complete page");
     // The metadata half is now a clause, not a trigger: the common `<head>` questions are answered
     // in the default output, so the line says to read that first and re-fetch only past it.
-    expect(prompt).toContain("frontmatter already answers the ordinary `<head>` questions");
+    expect(prompt).toContain("frontmatter answers the ordinary `<head>` questions");
     expect(prompt).toContain("re-fetch only for a tag it does not list");
   });
 

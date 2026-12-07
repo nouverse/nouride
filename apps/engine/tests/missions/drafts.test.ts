@@ -128,7 +128,8 @@ describe("every mission an agent starts is a draft first", () => {
     expect(Object.keys(definition.parameters.properties)).not.toContain("said");
     const read = [definition.description, ...Object.values(definition.parameters.properties).map((field) => field.description)].join(" ");
     expect(read).not.toMatch(/at once|`said`|run now/);
-    expect(read).toContain("makes a draft, which runs once the person starts it");
+    expect(read).toContain("drafted as a mission for the person to start");
+    expect(read).toContain('Action "start" drafts one; "edit" changes your draft before it starts.');
   });
 
   test("a turn nobody typed proposes, as before — as a draft", async () => {

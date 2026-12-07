@@ -70,6 +70,8 @@ export interface SettleState {
   aborted: boolean;
   /** A tool ended the turn with its reply written (`ToolControl` "end"): an empty one is what it meant to say. */
   endedByTool?: boolean;
+  /** That the cap is a setting and how it is changed, for an agent that can change it (`capDial`). */
+  capDial?: string;
 }
 
 /** One more call, tools withheld, with this instruction — or nothing, and the turn is over. */
@@ -82,10 +84,25 @@ const EMPTY_REPLY_PROMPT =
   "[system] Your last reply came back empty. Say what you found or changed, in one short" +
   " message, and stop. Do not request more tools.";
 
+/**
+ * The round-trip cap is a setting, and an agent that holds the `nouride` tool can change its own: said with the
+ * wrap-up at the cap, where "I ran out of steps" becomes a decision somebody can make. It was a line of the harness
+ * on every request; the number of round trips is still there. The cost clause is not decoration: this is the one
+ * setting that multiplies a bill, and the effect is invisible until an invoice arrives. Nothing for an agent without
+ * the tool: a command it cannot reach buys a failed call.
+ */
+export function capDial(agentId: string, toolNames: readonly string[]): string | undefined {
+  if (!toolNames.includes("nouride")) return undefined;
+  return (
+    `That limit is a setting, not a wall: \`nouride tool-budget --agent ${agentId} <n>\` sets yours for good, and \`follow\` in place of the number puts you back on the daemon default.` +
+    " Raising it costs real money (every round-trip resends the whole conversation): say it exists if this work genuinely needs the room, and never raise it just to avoid summarizing."
+  );
+}
+
 /** The loop ran out of rounds while the model still wanted tools. */
 function iterationCap(state: SettleState): Rescue {
   return state.iterations >= state.maxIterations && state.stopReason === "tool_calls"
-    ? { instruction: ITERATION_CAP_PROMPT, reason: OUT_OF_ROUNDS }
+    ? { instruction: state.capDial ? `${ITERATION_CAP_PROMPT} ${state.capDial}` : ITERATION_CAP_PROMPT, reason: OUT_OF_ROUNDS }
     : null;
 }
 

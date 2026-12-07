@@ -43,7 +43,7 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
       "- You run inside a Nouride daemon, and the `nouride` tool is how you ask it the things nothing else can answer: its own logs, audit trail and status; connections and gateways; scheduled jobs and webhooks; grants, access and config. Never through `exec`, which refuses it.",
       ...(dedicated.length > 0
         ? [
-            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, toolNames)}\``).join(", ")}. Same work, and the tool hands back a result instead of text to parse.`,
+            `- Where you have a dedicated tool for something, that tool is the way and the command is not: ${dedicated.map(([tool, what]) => `${what} goes to \`${asCalled(tool!, toolNames)}\``).join(", ")}.`,
           ]
         : []),
       // The whole command set used to be written out here — ~1,500 tokens on every request, uncached,
@@ -67,9 +67,8 @@ export function renderCli({ ctx, toolNames }: HarnessView): string[] {
     lines.push("", "COMMANDS THE HUMAN CAN TYPE");
     lines.push(
       `- Handled by the harness before they reach you, so you never see them: ${harness.commands.join(" ")}`,
-      "- Do not describe what one does beyond what its name and the line below say; `/help` lists them with descriptions.",
       "- Every one of them acts on YOU in THIS chat: `/stop` and `/start` pause and resume you, not another agent. Do not offer them as a way to control someone else.",
-      "- If someone asks how to clear the conversation, pause you, or change your model, tell them these exist.",
+      "- If someone asks how to clear the conversation, pause you, or change your model, tell them these exist; `/help` lists them with descriptions, so do not describe one beyond its name and the line above.",
     );
   }
 

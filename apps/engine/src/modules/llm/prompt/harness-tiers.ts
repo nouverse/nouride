@@ -30,7 +30,7 @@ export function tiersSaid(tiers: { small: string; default: string; high: string 
       ? `Your three tiers here are all ${tiers.default}${delegates ? ", so for `delegate` `tier` changes nothing: leave it out" : ""}.`
       : `Your tiers here: small is ${tiers.small}, default is ${tiers.default}, high is ${tiers.high}.`;
   return [
-    `Work you hand off with ${which} runs on one of three model tiers, chosen with \`tier\`: \`small\` is the cheapest, for quick and simple work (a lookup, a check, a summary, reformatting); \`default\` is for most work, and is what runs when you leave \`tier\` out; \`high\` is the strongest and the dearest, for hard work that has to be right (a subtle bug, a design, a review). Pick the cheapest that will do the job well: a helper on \`small\` that gets it wrong costs more than one on \`default\` that does not.`,
+    `Work you hand off with ${which} runs on one of three model tiers, chosen with \`tier\`: \`small\` is the cheapest, for quick and simple work (a lookup, a check, a summary); \`default\` is for most work, and is what runs when you leave \`tier\` out; \`high\` is the strongest and the dearest, for hard work that has to be right (a subtle bug, a design, a review). Pick the cheapest that will do the job well.`,
     `${mine}${asks ? " With `ask_agent` the tier is the other agent's own: its small, default or high model." : ""}`,
   ];
 }

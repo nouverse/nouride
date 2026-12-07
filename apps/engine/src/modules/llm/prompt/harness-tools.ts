@@ -25,8 +25,8 @@ function listShapedTools(toolNames: string[]): string[] {
   const shapes = [
     toolNames.includes("read") && "`read` accepts `paths` for up to ten files",
     toolNames.includes("grep") && "`grep` accepts `patterns` for up to five searches in one pass over the files",
-    toolNames.includes("web_search") && "`web_search` accepts `queries` for up to three searches at the same time",
-    toolNames.includes("web_fetch") && "`web_fetch` accepts `urls` for up to five pages, fetched at the same time",
+    // The web tools' lists are the web research line's, below, wherever that line is: said there and not twice.
+    toolNames.includes("web_search") && !toolNames.includes("web_fetch") && "`web_search` accepts `queries` for up to three searches at the same time",
   ].filter((shape): shape is string => typeof shape === "string");
   if (shapes.length === 0) return [];
   const which = shapes.length === 1 ? "One of these takes" : `${["", "", "Two", "Three", "Four"][shapes.length]} of these take`;
@@ -40,7 +40,7 @@ function joinClauses(parts: string[]): string {
 }
 
 export function renderTools(view: HarnessView): string[] {
-  const { ctx, toolNames, gated, free } = view;
+  const { ctx, toolNames, gated } = view;
   const { harness } = ctx;
   const lines: string[] = [];
 
@@ -49,7 +49,7 @@ export function renderTools(view: HarnessView): string[] {
     lines.push("- You have none. Say so rather than describing what you would run.");
   } else {
     lines.push(
-      `- Call them; never write out a result you did not get back. Ready to use: ${free.join(", ") || "none"}.`,
+      "- Call them; never write out a result you did not get back.",
       /**
        * Ask for several things in one message.
        *
@@ -78,7 +78,6 @@ export function renderTools(view: HarnessView): string[] {
        * "batch your calls" has a preference it can weigh against its own habit — and it did.
        */
       "- **Ask for everything you need in ONE message.** Every reply you make re-sends this entire conversation to the model, so four separate tool calls pay for the whole context four times and four calls in one reply pay once. When the next calls do not depend on each other (files to read, greps to run, pages to fetch, commands whose output you want side by side), put them all in the same reply. The read-only ones then also run at the same time.",
-      "- Before you call a tool a second time in a row, ask whether the second call could have gone in the first message. If it could, that round trip was paid for nothing.",
       /**
        * The two tools with a batch shape, named because a schema is not read the way a rule is.
        *
@@ -97,7 +96,7 @@ export function renderTools(view: HarnessView): string[] {
        */
       ...(toolNames.includes("exec")
         ? [
-            "- **Whenever you already know the next commands, run them in ONE `exec`.** This is a rule about every shell task, not a list of approved workflows: setup, installs, builds, tests, git, file moves, deploys, ssh, docker, data wrangling, anything. Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script. Examples only to show the shape: `mkdir -p out && cp -r src/* out/ && ls out`, `docker build -t app . && docker run --rm app npm test`, `ssh host 'systemctl restart app && journalctl -u app -n 50'`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
+            "- **Whenever you already know the next commands, run them in ONE `exec`**, whatever the shell task: setup, builds, tests, git, deploys, ssh, docker. Chain steps that depend on each other with `&&` (it stops at the first failure and you get that error back), pipe with `|`, or write a multi-line script: `docker build -t app . && docker run --rm app npm test`. On another machine, send the whole sequence through ONE `ssh` (`ssh host 'bash -s' <<'EOF'` … `EOF`), not one `ssh` per command. Only split across turns when you genuinely need to read one output before deciding the next command. Independent commands go as separate `exec` calls in the same message.",
           ]
         : []),
       /**
@@ -114,22 +113,20 @@ export function renderTools(view: HarnessView): string[] {
        */
       ...(toolNames.includes("exec") && (toolNames.includes("read") || toolNames.includes("grep"))
         ? [
-            "- When a tool and a shell command do the same thing, use the tool. `read` over `cat` and `head`, the `grep` tool over shell `grep`, `glob` over `ls` and `find`, `edit` over `sed -i`. Two reasons that are not taste: a tool call batches (one `read` takes ten paths where ten `cat`s are ten round trips, each re-sending this whole conversation), and a command's arguments are recorded permanently in the exec grant, the audit log and this daemon's log table; a tool call's arguments are not. Reach for `exec` when there is no tool for it: running a script, a binary, git, ssh, a package manager.",
+            "- When a tool and a shell command do the same thing, use the tool: `read` over `cat` and `head`, the `grep` tool over shell `grep`, `glob` over `ls` and `find`, `edit` over `sed -i`. A tool call batches (one `read` takes ten paths where ten `cat`s are ten round trips), and a command's arguments are recorded permanently in the exec grant, the audit log and this daemon's log table, where a tool call's are not. Reach for `exec` when there is no tool for it: a script, a binary, git, ssh, a package manager.",
           ]
         : []),
     );
     // Worded per approval level: at `trusted` and `balanced` the gate is partly or wholly off, and a line
     // saying "these pause for a human" beside "nothing will ask" left the model to pick one.
     const level = harness.approvals ?? "careful";
-    if (gated.length > 0) {
+    // Only where they pause. At `balanced` and `trusted` a list of tools that run without asking was a line of names
+    // nothing acted on: what still asks there is said by the lines below, in what it does and not by tool.
+    if (gated.length > 0 && level === "careful") {
       lines.push(
-        level === "trusted"
-          ? `- Normally gated, but at this conversation's approval level they run without asking: ${gated.join(", ")}.`
-          : level === "balanced"
-            ? `- Normally gated: ${gated.join(", ")}. At this conversation's approval level they run without asking, except the calls listed below that still stop for a human${harness.approvalAvailable ? "" : ". No approver is available in this build, so those WILL be refused"}.`
-            : harness.approvalAvailable
-              ? `- These pause for a human to approve, which may take a while or be denied: ${gated.join(", ")}.`
-              : `- These need human approval, and no approver is available in this build, so they WILL be refused: ${gated.join(", ")}. Do not promise to run them: say you cannot and offer an alternative.`,
+        harness.approvalAvailable
+          ? `- These pause for a human to approve, which may take a while or be denied: ${gated.join(", ")}.`
+          : `- These need human approval, and no approver is available in this build, so they WILL be refused: ${gated.join(", ")}. Do not promise to run them: say you cannot and offer an alternative.`,
       );
     }
     if (harness.execPolicy && toolNames.includes("exec")) {
@@ -146,7 +143,8 @@ export function renderTools(view: HarnessView): string[] {
     // does not. Both carried it, three hundred characters twice on every request of every agent at this level.
     if (level === "balanced") {
       const named = harness.execPolicy !== undefined && toolNames.includes("exec");
-      lines.push(named ? "- Most other calls run without asking anybody. Plan on the ones just named pausing." : `- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`);
+      const refused = harness.approvalAvailable ? "" : " No approver is available in this build, so those WILL be refused.";
+      lines.push((named ? "- Most other calls run without asking anybody. Plan on the ones just named pausing." : `- Most calls run without asking anybody. What still stops for a human, every time: ${BALANCED_LIST}. Plan on those pausing.`) + refused);
     }
     if (level === "trusted") {
       lines.push(
@@ -186,9 +184,9 @@ export function renderTools(view: HarnessView): string[] {
      */
     ...(toolNames.includes("web_fetch")
       ? [
-          "- **Web research goes in batches, never one page per reply.** Whenever you want more than one page, fetch them in ONE `web_fetch` with `urls`. They are fetched at the same time. After a search, choose every source worth reading from the results and fetch them all together; do not read the first, then the second, then the third." +
+          "- **Web research goes in batches, never one page per reply.** After a search, choose every source worth reading from the results and fetch them all in ONE `web_fetch` with `urls`; do not read the first, then the second, then the third." +
             (toolNames.includes("web_search")
-              ? " The same for searching: the angles you already know you want go in ONE `web_search` with `queries`, not one search per reply."
+              ? " The angles you already know you want go in ONE `web_search` with `queries`, not one search per reply."
               : "") +
             " Another round of fetching is only for what the last round revealed (a link inside a page you just read), not for the next item on a list you already had.",
         ]
@@ -253,7 +251,7 @@ export function renderTools(view: HarnessView): string[] {
      */
     ...(toolNames.includes("web_fetch")
       ? [
-          '- Before you write a scraper or a parser for a page, fetch it with `format: "html"`. The default Markdown has already thrown away every class and id attribute, and what is left reads like the complete page, so nothing in it will tell you that the selector you are about to write is a guess. Its frontmatter already answers the ordinary `<head>` questions (who wrote this, when, what is the canonical URL), so re-fetch only for a tag it does not list.',
+          '- Before you write a scraper or a parser for a page, fetch it with `format: "html"`. The default Markdown has dropped every class and id attribute and still reads like the complete page, so nothing in it will tell you that the selector you are about to write is a guess. Its frontmatter answers the ordinary `<head>` questions (who wrote this, when, the canonical URL): re-fetch only for a tag it does not list.',
         ]
       : []),
     // Who does the work: here, a helper, another agent or a mission, by whose and how long (`harness-work.ts`, 0.8.17).
@@ -274,14 +272,14 @@ export function renderTools(view: HarnessView): string[] {
     // take — and the four-hour audit that lost its place had nothing else to fall back on.
     ...(toolNames.includes("notes")
       ? [
-          "- Long work (more than one turn, or anything you wait on a person for) keeps its place in your work notes (`notes`), shown to you at the end of every request: the goal, what is done, what is next, the rules the person set and the facts you found. Write them when the work starts and as it moves; your plan is kept with its task there while steps are left. When the steps change something the person cares about (files on their machine, messages sent), send them the plan and ask once before the first step, rather than at every step.",
+          "- Long work (more than one turn, or anything you wait on a person for) keeps its place in your work notes (`notes`), shown to you at the end of every request. Write them when the work starts and as it moves; your plan is kept with its task there. When the steps change something the person cares about (files on their machine, messages sent), send them the plan and ask once before the first step, rather than at every step.",
         ]
       : []),
     // How a mission starts, once "Who does the work" (`harness-work.ts`) has said when: a draft the person starts, and
     // who signs it off (0.8.11), for every chat turn that can start one.
     ...(harness.startsMissions
       ? [
-          `- With \`mission\`: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${MISSION_DRAFT} ${WHO_SIGNS}`,
+          `- ${MISSION_DRAFT} ${WHO_SIGNS}`,
         ]
       : []),
     /**
@@ -346,21 +344,6 @@ export function renderTools(view: HarnessView): string[] {
       `- At most ${harness.maxToolIterations} tool round-trips and ${Math.round(harness.maxTurnDurationMs / 1000)} seconds of wall clock per reply. Past either, tools are withdrawn and you are asked to summarize what you did and what is left, so do the important call first and put anything slower than that in a background job.`,
       // Steering (`pipeline/steering.ts`): without this, a message arriving mid-turn reads like a second, unrelated question.
       "- A message the person sends while you work is put in front of you before your next step, marked as sent while you were working. Read it and adjust: it may add to, change or stop what you are doing. If it asks you something, answer it in your reply.",
-      /**
-       * The round-trip cap is configurable and the model was the last to know.
-       *
-       * It is told the number every turn and had no way to tell that the number was a setting, so
-       * hitting it read as a wall rather than as a dial — and the one thing an agent can do about a
-       * wall is apologize. Naming the command turns "I ran out of steps" into a decision somebody can
-       * make. The cost clause is not decoration: this is the one setting on the daemon that
-       * multiplies a bill rather than changing a behaviour, and the effect is invisible until an
-       * invoice arrives.
-       */
-      ...(toolNames.includes("nouride")
-        ? [
-            `- That round-trip cap is a setting, not a wall: \`nouride tool-budget --agent ${ctx.agent.config.id} <n>\` sets your own for good, and \`follow\` in place of the number puts you back on the daemon default. Raising it costs real money (every round-trip resends the whole conversation), so change it only when a task genuinely needs the room, say so when you do, and never raise it just to avoid summarizing.`,
-          ]
-        : []),
       // A helper has nobody to answer a question, so the stop-and-ask rule would strand it.
       harness.helper
         ? "- Nobody can answer a question from you: finish the job with what you were given, or say exactly what blocked it."
