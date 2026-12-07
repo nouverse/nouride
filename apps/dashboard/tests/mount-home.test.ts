@@ -164,13 +164,52 @@ describe("the page", () => {
     let card = "";
     await renderPage("/", async (host) => {
       await eventually(() => host.textContent?.includes("Moving now") === true, 3_000, "what is moving");
-      card = [...host.querySelectorAll("section")].find((section) => section.textContent?.includes("Moving now"))?.innerHTML ?? "";
+      card = [...host.querySelectorAll("a")].find((link) => link.textContent?.includes("Moving now"))?.innerHTML ?? "";
     });
     expect(card).toMatch(/mascot\/riding\/(01-wheelie|04-speeding|09-night-ride|19-turbo|27-zoom)/);
     expect(card.split("<img").length - 1).toBe(1);
     // Called by its title: its goal is what the agent was told, and is not on the card.
     expect(card).toContain("The delivery test");
     expect(card).not.toContain("Goal m1");
+  });
+
+  test("one mission moving: the card is the link, heading and all, as the cards beside it are", async () => {
+    // Only the mission's own line opened it: a click on the card beside the words did nothing.
+    answer({
+      "/approvals": ok({ pending: [] }),
+      "/missions": ok({ missions: [mission("m1", "running", { title: "The delivery test" })] }),
+      "/access": ok({ senders: [] }),
+      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
+      "/memory/proposals": ok({ proposals: [] }),
+      "/knowledge": ok({ collections: [] }),
+    });
+    let links: { href: string | null; inside: number; heading: boolean; rounded: boolean }[] = [];
+    await renderPage("/", async (host) => {
+      await eventually(() => host.textContent?.includes("Moving now") === true, 3_000, "what is moving");
+      links = [...host.querySelectorAll("a")].filter((link) => link.textContent?.includes("The delivery test")).map((link) => ({ href: link.getAttribute("href"), inside: link.querySelectorAll("a").length, heading: link.textContent?.includes("Moving now") === true, rounded: link.className.includes("rounded-[22px]") }));
+    });
+    expect(links).toEqual([{ href: "/dashboard/missions/m1", inside: 0, heading: true, rounded: true }]);
+  });
+
+  test("more than one moving: each has its row for a link, and the card is not one", async () => {
+    answer({
+      "/approvals": ok({ pending: [] }),
+      "/missions": ok({ missions: [mission("m1", "running", { title: "The delivery test" }), mission("m2", "queued", { title: "The night sweep" })] }),
+      "/access": ok({ senders: [] }),
+      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
+      "/memory/proposals": ok({ proposals: [] }),
+      "/knowledge": ok({ collections: [] }),
+    });
+    let rows: (string | null)[] = [];
+    let wrapped = true;
+    await renderPage("/", async (host) => {
+      await eventually(() => host.textContent?.includes("The night sweep") === true, 3_000, "both missions");
+      const card = [...host.querySelectorAll("section")].find((section) => section.textContent?.includes("Moving now") && section.className.includes("rounded-[22px]"));
+      rows = [...(card?.querySelectorAll("li > a") ?? [])].map((link) => link.getAttribute("href"));
+      wrapped = card?.closest("a") !== null;
+    });
+    expect(rows).toEqual(["/dashboard/missions/m1", "/dashboard/missions/m2"]);
+    expect(wrapped).toBe(false);
   });
 
   test("nothing waiting and nothing moving: the cat rests where the cards were, and not as it did last visit", async () => {
