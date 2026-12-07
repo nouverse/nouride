@@ -256,9 +256,11 @@ const TOTAL = 54_280;
  * `memory_analyze`, `persona`, `secret_save`, `mcp_search` and `update`, together 49 of 20,820 tool calls on a month of
  * a live install, and about a quarter of what every request carried. 38,390 with `grep`'s `path` taking one file
  * (measured at 38,386 against 55,118). 37,550 with `mission`'s description saying what the tool is (measured at
- * 37,547 against 54,279).
+ * 37,547 against 54,279). 39,070 with `session` sent by its own name again (measured at 39,068 against 54,279): a
+ * program that asks is run with it at once, where one more round trip to open it is a command left waiting at its
+ * prompt.
  */
-const SENT = 37_550;
+const SENT = 39_070;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
@@ -279,7 +281,9 @@ describe("tool schema budget", () => {
     const sent = foldDefinitions([...tools.values()].map((tool) => tool.definition));
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
     expect(sent.map((definition) => definition.name).filter((name) => ["skill", "use_tool"].includes(name))).toEqual(["skill", "use_tool"]);
-    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "session", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
+    // `session` is sent by its own name: a program that asks cannot wait for a tool to be opened first.
+    expect(sent.map((definition) => definition.name)).toContain("session");
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
   });

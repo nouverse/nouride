@@ -58,7 +58,7 @@ describe("a coding CLI that sends every lent schema with each request", () => {
     expect(names(listed)).toEqual(["ask_agent", "memory_search", "memory_write", "mission", "notes", "plan", "skill", "use_tool"]);
     const entry = listed.find((definition) => definition.name === "use_tool")!;
     // Nouride's own shell and files among them, which a CLI has of its own; and never a tool that is not lent.
-    expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "session", "exec", "read", "send_message"]);
+    expect((entry.parameters as { properties: { tool: { enum: string[] } } }).properties.tool.enum).toEqual(["schedule", "exec", "read", "send_message", "session"]);
     expect(entry.description).toContain("- exec: What exec does.");
     expect(JSON.stringify(listed)).not.toContain("update");
     // What the daemon answers "is this tool lent here" from is the tools themselves, not the list a CLI is shown.

@@ -1,9 +1,9 @@
 /**
  * A tool sent behind `use_tool` (`modules/tools/fold.ts`), as the harness names it.
  *
- * A line that tells a model to reach for a tool has to name it the way the model can call it. `session` is behind the
- * entry wherever an agent holds two or more of the tools sent there: a line that still said "needs `session`" named a
- * tool the model was not sent, beside an entry that lists it.
+ * A line that tells a model to reach for a tool has to name it the way the model can call it: a line that named one by
+ * its own name where it is behind the entry named a tool the model was not sent, beside an entry that lists it.
+ * `session` is not behind it: a program that asks is run with a tool the model is sent by its own name.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -21,16 +21,10 @@ const view = (toolNames: string[]): HarnessView =>
   }) as unknown as HarnessView;
 
 describe("a tool behind `use_tool`, in the harness's own lines", () => {
-  test("a program that asks is sent to the entry and the tool, where `session` is behind it", () => {
-    const text = renderTools(view(["exec", "session", "schedule"])).join("\n");
-    expect(text).toContain("needs `use_tool` with tool `session`, not `exec`.");
-    expect(text).not.toContain("needs `session`");
-  });
-
-  test("and to `session` itself where it is sent as itself: an agent that holds one such tool is sent that tool", () => {
-    const text = renderTools(view(["exec", "session"])).join("\n");
+  test("a program that asks is sent to `session` by its own name, whatever else the agent holds behind the entry", () => {
+    const text = renderTools(view(["exec", "session", "schedule", "update"])).join("\n");
     expect(text).toContain("needs `session`, not `exec`.");
-    expect(text).not.toContain("use_tool");
+    expect(text).not.toContain("with tool `session`");
   });
 
   test("the lines about its own configuration and a new agent name them the same way", () => {

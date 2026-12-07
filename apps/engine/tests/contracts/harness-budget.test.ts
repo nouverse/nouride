@@ -56,11 +56,12 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * tool the way it is called behind `use_tool` (37,719): the schemas that entry stands for left 11,901 characters of
  * every request. 34,010 with the `nouride` tool's rules and the rules for editing config said with that tool's
  * answers, once a turn, where they were two sections on every request (34,000): the harness keeps what has to be
- * known before a command runs. 30,210 with TOOLS gone through line by line and the other sections' long lines after
- * it (30,199): the tools' names and the gated ones at a level where nothing pauses, what a tool's own schema or its
- * entry says, an example where one shows the shape, and the round-trip cap's dial, said at the cap.
+ * known before a command runs. 30,320 with TOOLS gone through line by line and the other sections' long lines after
+ * it (30,317): the tools' names and the gated ones at a level where nothing pauses, what a tool's own schema or its
+ * entry says, an example where one shows the shape, and the round-trip cap's dial, said at the cap. 30,300 with a
+ * program that asks sent to `session` by its own name again, which is no longer behind `use_tool` (30,296).
  */
-const HARNESS = 30_320;
+const HARNESS = 30_300;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
