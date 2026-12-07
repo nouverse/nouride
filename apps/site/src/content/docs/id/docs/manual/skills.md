@@ -97,8 +97,9 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **network-reach**: menemukan dan menjangkau perangkat lain di jaringan kamu atau lewat Tailscale,
   dengan panduan setup untuk Windows, macOS, Android, kamera, NAS dan lainnya ketika ada yang harus
   dinyalakan di perangkatnya.
-- **share-preview**: link publik trycloudflare.com ke sesuatu yang dibangun agent, tanpa akun dan tanpa
-  membuka port.
+- **share-preview**: cara kamu membuka sesuatu yang dibangun agent di mesinnya, lewat jalan terdekat yang
+  sampai ke kamu: ssh tunnel dari komputer kamu, alamat Tailscale mesin itu kalau perangkat kamu ada di
+  tailnet yang sama, atau link publik trycloudflare.com, yang dibilang publik dulu sebelum dibuka.
 - **mockup-design**: mockup sebuah layar, halaman atau aplikasi, ditulis sebagai HTML dan digambar di
   browser sungguhan pada lebar desktop dan lebar HP, diukur dan dilihat dulu sebelum dikirim. Ia bertanya
   dulu kamu mau bentuk apa: link yang bisa dibuka, gambar, gambar di dalam HP dan laptop, atau file

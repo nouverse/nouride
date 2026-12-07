@@ -95,7 +95,7 @@ describe("what the skill tells an agent", () => {
   test("each form is sent its own way, and a link by the skill that exists for it", () => {
     expect(flat).toContain("load the `share-preview` skill and follow it");
     expect(existsSync(join(ROOT, "content/skills/share-preview/SKILL.md"))).toBe(true);
-    expect(flat).toContain("anyone with the link can open it, and it lasts while this machine keeps it up");
+    expect(flat).toContain("Say what `share-preview` says to say for the way it went: who can open it, and that it lasts while this machine keeps it up.");
     expect(flat).toContain("The last round's `read` held `home-devices.png`: `send_file` it");
     expect(flat).toContain("`send_file` the screen's `.html`, with one line that it opens in any browser");
   });

@@ -38,6 +38,15 @@ Away from this network, **Tailscale is the way**: never open a port on their rou
 A device that can run Tailscale runs it; one that cannot is reached through one machine at home that runs it as a subnet
 router (§5).
 
+## The other way round
+
+All of this file is you reaching a device. When it is the person's device that has to open something running on
+**this** machine (a page you built, a dev server, a browser set up for them to sign in on), **load the
+`share-preview` skill**: it has the three ways and which to take. An ssh tunnel from their computer, which opens
+nothing to anyone else; this machine's tailnet address, where their device is on the tailnet too (§5 is how both get
+on one); or a public link for someone outside, said to be public before it is opened. Never a port forwarded on
+their router for that either.
+
 ## 1. Already reachable?
 
 ```sh

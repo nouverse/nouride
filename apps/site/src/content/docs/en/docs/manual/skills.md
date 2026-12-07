@@ -91,8 +91,9 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **network-reach**: finding and reaching other devices on your network or through Tailscale, with a
   setup guide for Windows, macOS, Android, cameras, a NAS and more when something has to be switched
   on at the device.
-- **share-preview**: a public trycloudflare.com link to something an agent built, with no account and
-  no port opened.
+- **share-preview**: a way for you to open something an agent built on its machine, the closest that
+  reaches you: an ssh tunnel from your computer, the machine's Tailscale address when your device is on
+  the same tailnet, or a public trycloudflare.com link, which it says is public before it opens one.
 - **mockup-design**: a mockup of a screen, a page or an app, written as HTML and drawn in a real
   browser at a desktop's and a phone's width, measured and looked at before it is sent. It asks first
   how you want it: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It
