@@ -318,7 +318,9 @@ one, both optional, and unset each is `model`, so an install that never writes t
 An agent picks a tier for the work it hands off: `delegate` and `ask_agent` take `tier = "small" | "default" |
 "high"`, and leaving it out is `default`. Its prompt names the three, what each is for and how they compare in cost
 (in words, never in money, which Nouride does not know) and which models they are on this agent. A helper runs on
-the asking agent's model of that tier; an agent asked with `ask_agent` answers on its own.
+the asking agent's model of that tier; an agent asked with `ask_agent` answers on its own. A
+[mission](/en/docs/manual/missions/#the-model-it-works-on) picks nothing: all of its work runs on the agent's `high`
+(0.8.62).
 
 A pack can name its own pair in its `[llm]`. Without one it inherits the install's while it runs on the install's
 `provider` (a model id means nothing on another endpoint), and otherwise its tiers are its `model`. An agent on a

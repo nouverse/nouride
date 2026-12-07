@@ -95,7 +95,7 @@ waits for your yes.
 
 The chat stays quiet. A mission says:
 
-- that it **started**, with its whole goal and how to stop it;
+- that it **started**, with its whole goal, the model it works on (0.8.62) and how to stop it;
 - that it **needs you** (an approval, a question, a limit reached, a result to accept), with buttons for what you can
   say to it: Accept, Continue, Stop, or one per option of a question. A question is sent the moment it is asked
   (0.8.39), not at the end of the turn it was asked in;
@@ -211,6 +211,19 @@ altogether, the agent asks you. To change the goal, stop it and start another.
 Each tell is kept on the mission with the turn that read it, and is on every page after, so its later turns, and the
 reviewer, know what you said. An agent can pass your words on from your chat ("tell the report mission to use PDF")
 when you started the mission or are an admin; it cannot tell a mission anything of its own.
+
+## The model it works on
+
+A mission works on the agent's stronger model (0.8.62): every turn of its work runs on the agent's `high`
+[tier](/en/docs/reference/config/#three-model-tiers), since nobody reads along to catch a wrong step. Where no stronger
+model is set, `high` is the agent's own model, and a mission runs as it did before. An agent on a
+[coding CLI](/en/docs/manual/external-agents/) has the mission's own session set to the CLI's **Stronger model**, and
+its chats stay on **Model**. Where the CLI cannot switch a session (it offers no model to pick, or refuses the name),
+the mission works on the agent's own model, and its page says so.
+
+A stronger model costs more, so the start notice and the mission's page name the model. The checks, the reviewer and
+the helpers a mission starts keep their own tiers: the reviewer is on `high` by its own rule, and a helper runs on the
+tier it was started on.
 
 ## How it stays on track
 
