@@ -81,6 +81,10 @@ export class UpdateReader {
   private thought = "";
   /** Whether a step came since the reply's last words: what the CLI says next is a message of its own. */
   private stepped = false;
+  /** Whether its words surely ended since: a call of its own began, it thought, or what it said was set apart. */
+  private ended = false;
+  /** The message its last words were of, where its connector names one (`messageId`). */
+  private message: string | undefined;
   private readonly open = new Map<string, OpenCall>();
   private readonly done: ToolStep[] = [];
   private readonly parts: Part[] = [];
@@ -175,6 +179,7 @@ export class UpdateReader {
     this.flushThought();
     this.offerRest();
     this.stepped = this.stepped || this.reply !== "";
+    this.ended = this.stepped;
     await this.settled();
   }
 
@@ -203,17 +208,29 @@ export class UpdateReader {
     if (helpers) this.helperAt = this.now();
     else if (update.sessionUpdate === "agent_message_chunk" || update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") this.endedAt = null;
     if (update.sessionUpdate !== "agent_thought_chunk") this.flushThought();
-    if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "plan") this.stepped = this.stepped || this.reply !== "";
+    if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "plan") {
+      this.stepped = this.stepped || this.reply !== "";
+      const own = !helpers && (update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "tool_call" || (update.sessionUpdate === "tool_call_update" && !this.open.has(update.toolCallId)));
+      this.ended = this.ended || (own && this.reply !== "");
+    }
     switch (update.sessionUpdate) {
       case "agent_message_chunk": {
         const said = blockText(update.content);
         if (!said) return;
         // A CLI's messages around its steps arrive as one stream of chunks: joined as they came, one message ended where
         // the next began — "…sama branch lain.Masih audit." on the live box. A step between them is a paragraph.
-        const delta = this.stepped ? `\n\n${said.replace(/^\s+/, "")}` : said;
-        if (this.stepped || this.parts.length === 0) this.parts.push({ text: "", said: false, offered: false });
+        // Where its connector names the message each chunk is of, the name says where one ends: the same message goes
+        // on whatever arrived meanwhile (a helper's call, a word on a call still running, its use), and ends only at a
+        // call of its own or a thought. Read by the step alone, a message was cut inside a word and inside its code
+        // spans while a helper worked behind it.
+        const of = update.messageId || undefined;
+        const next = of !== undefined && this.message !== undefined ? of !== this.message || this.ended : this.stepped;
+        const delta = next ? `\n\n${said.replace(/^\s+/, "")}` : said;
+        if (next || this.parts.length === 0) this.parts.push({ text: "", said: false, offered: false });
         this.parts.at(-1)!.text += said;
         this.stepped = false;
+        this.ended = false;
+        this.message = of;
         this.reply += delta;
         this.sink.text(delta);
         if (this.running > 0) this.whileWorking();

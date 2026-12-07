@@ -57,6 +57,46 @@ describe("a CLI's turn", () => {
     expect(r.said.join("")).toBe(r.read.text);
   });
 
+  test("chunks of one message, as its connector names it, are one message whatever arrived between them", () => {
+    // "- test API sama `typecheck`/`lint`/`vitest` portal" came out as three paragraphs, cut inside a word and inside
+    // its code spans: a helper's commands began and ended between the chunks.
+    const said: string[] = [];
+    const helper = BUILT_IN_CLIS.find((row) => row.id === "claude-code")!.helper!;
+    const read = new UpdateReader({ text: (delta) => said.push(delta), activity: () => {}, plan: () => {}, preamble: async () => false }, undefined, { helper });
+    const helpers = { _meta: { claudeCode: { parentToolUseId: "agent_1" } } };
+    const says = (messageId: string, value: string): SessionUpdate => ({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: value }, messageId });
+    // A command of its own, begun before it wrote and still running: what it prints meanwhile ends nothing.
+    read.read({ sessionUpdate: "tool_call", toolCallId: "own", title: "docker compose up", kind: "execute", name: "Bash", status: "in_progress" });
+    read.read(says("msg_1", "- test API sama `"));
+    read.read({ sessionUpdate: "tool_call", toolCallId: "h1", title: "bun test", kind: "execute", name: "Bash", status: "in_progress", ...helpers });
+    read.read(says("msg_1", "typecheck`/`l"));
+    read.read({ sessionUpdate: "tool_call_update", toolCallId: "h1", status: "completed" });
+    read.read({ sessionUpdate: "usage_update", used: 1_000, size: 200_000 });
+    read.read({ sessionUpdate: "tool_call_update", toolCallId: "own", status: "in_progress", content: [{ type: "content", content: { type: "text", text: "pulling images" } }] });
+    read.read(says("msg_1", "int`/`vitest` portal"));
+    expect(read.text).toBe("- test API sama `typecheck`/`lint`/`vitest` portal");
+    expect(said.join("")).toBe(read.text);
+    // Another message is a paragraph with nothing between them; in one message, a call of its own or a thought is.
+    read.read(says("msg_2", "Up."));
+    read.read({ sessionUpdate: "tool_call", toolCallId: "own2", title: "git status", kind: "execute", name: "Bash", status: "in_progress" });
+    read.read(says("msg_2", "Clean."));
+    read.read(text("agent_thought_chunk", "One more look."));
+    read.read(says("msg_2", "Done."));
+    expect(read.text).toBe("- test API sama `typecheck`/`lint`/`vitest` portal\n\nUp.\n\nClean.\n\nDone.");
+    expect(said.join("")).toBe(read.text);
+  });
+
+  test("a connector that names no message is read by the step: whatever came between two chunks is a paragraph", () => {
+    const r = reader();
+    r.read.read(text("agent_message_chunk", "Started it."));
+    r.read.read({ sessionUpdate: "usage_update", used: 1_000, size: 200_000 });
+    r.read.read(text("agent_message_chunk", "It passed."));
+    // And one chunk named beside one that is not says nothing of where a message ends.
+    r.read.read({ sessionUpdate: "usage_update", used: 2_000, size: 200_000 });
+    r.read.read({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "All of it." }, messageId: "msg_1" });
+    expect(r.read.text).toBe("Started it.\n\nIt passed.\n\nAll of it.");
+  });
+
   test("a step's line is the output's first words, not the code fence Claude Code wraps it in (0.8.1, the live box)", () => {
     const r = reader();
     r.read.read({ sessionUpdate: "tool_call", toolCallId: "t1", title: "ls", kind: "execute", name: "Bash", status: "in_progress" });

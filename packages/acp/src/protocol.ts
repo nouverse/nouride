@@ -268,8 +268,8 @@ export interface PlanEntry {
 
 /** What a session says while a prompt runs, by `sessionUpdate`. Kinds this package does not read pass as `other`. */
 export type SessionUpdate =
-  | { sessionUpdate: "agent_message_chunk"; content: ContentBlock }
-  | { sessionUpdate: "agent_thought_chunk"; content: ContentBlock }
+  | { sessionUpdate: "agent_message_chunk"; content: ContentBlock; messageId?: string }
+  | { sessionUpdate: "agent_thought_chunk"; content: ContentBlock; messageId?: string }
   | { sessionUpdate: "user_message_chunk"; content: ContentBlock }
   | ({ sessionUpdate: "tool_call" } & ToolCall & { title: string })
   | ({ sessionUpdate: "tool_call_update" } & ToolCall)
