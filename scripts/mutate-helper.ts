@@ -110,7 +110,29 @@ const MUTANTS: Mutant[] = [
     edits: [[".custom_flags(libc::O_NOFOLLOW)", ".custom_flags(0)"]],
     lives: "`create_new` refuses a link in the temporary file's place before `O_NOFOLLOW` is read",
   },
-  { name: "client-local-root-only", file: "src/client.rs", edits: [["    if unsafe { libc::geteuid() } != 0 {\n        return refused(", "    if false {\n        return refused("]] },
+  { name: "client-local-root-only", file: "src/client.rs", edits: [["    if unsafe { libc::geteuid() } != 0 {\n        return refused(", "    if false {\n        return refused("]] },  // A deleted agent's user: whose it must be, what is ended and handed over before it goes, and who is never touched.
+  { name: "remove-marker", file: "src/account.rs", edits: [["    if user.gecos != marker(agent) {\n        return Err(format!(\n            \"a user named {name} exists that nouride did not make, so it is left as it is\"", "    if false {\n        return Err(format!(\n            \"a user named {name} exists that nouride did not make, so it is left as it is\""]] },
+  { name: "remove-never-root", file: "src/account.rs", edits: [["if user.uid == 0 || user.uid == service_uid {", "if user.uid == service_uid {"]] },
+  { name: "remove-never-service", file: "src/account.rs", edits: [["if user.uid == 0 || user.uid == service_uid {", "if user.uid == 0 {"]] },
+  { name: "remove-shared-uid", file: "src/account.rs", edits: [["if let Some(other) = shares_uid(&name, uid) {", "if let Some(other) = shares_uid(&name, uid).filter(|_| false) {"]] },
+  { name: "remove-stranger", file: "src/account.rs", edits: [["if let Some(pid) = leave::stranger(uid, at.daemon_cgroup.as_deref()) {", "if let Some(pid) = leave::stranger(uid, at.daemon_cgroup.as_deref()).filter(|_| false) {"]] },
+  { name: "remove-end-processes", file: "src/account.rs", edits: [["    leave::end_processes(uid)?;\n", ""]] },
+  { name: "remove-hand-over-shared", file: "src/account.rs", edits: [["let mut left = leave::hand_over_at(&at.workspace.join(\"shared\"), handing, true)?;", "let mut left = 0;"]] },
+  { name: "remove-hand-over-private", file: "src/account.rs", edits: [["    left += leave::hand_over_at(&at.workspace.join(\"private\").join(agent), handing, true)?;\n", ""]] },
+  { name: "remove-hand-over-reads", file: "src/account.rs", edits: [["        left += leave::hand_over_at(&root.join(agent), handing, true)?;", "        let _ = root;"]] },
+  { name: "remove-hand-over-temporary", file: "src/account.rs", edits: [["        left += leave::hand_over_at(Path::new(dir), handing, false).unwrap_or(0);", "        let _ = dir;"]] },
+  { name: "remove-still-there", file: "src/account.rs", edits: [["    if lookup_user(&name).is_some() {\n        return Err(gone", "    if false {\n        return Err(gone"]], lives: "`userdel` leaves a user only while it is busy, and its processes were ended before: no test makes it fail there" },
+  // Not swept: `end_processes` refusing uid 0. Its test asks it to end root's processes and reads the refusal; without
+  // the refusal they are ended, the tests and cargo among them, and the container stands still with no verdict.
+  { name: "leave-stop-first", file: "src/leave.rs", edits: [["        for pid in &alive {\n            signal(*pid, uid, libc::SIGSTOP);\n        }\n", ""]], lives: "killed round after round, the same processes end: stopping first only shortens the time one has to start another" },
+  { name: "leave-outside-prefix", file: "src/leave.rs", edits: [["!theirs.starts_with(&format!(\"{}/\", daemon.trim_end_matches('/')))", "!theirs.starts_with(daemon.trim_end_matches('/'))"]] },
+  { name: "leave-signal-recheck", file: "src/leave.rs", edits: [["if seen(pid).is_some_and(|process| process.uids.contains(&uid)) {", "if true {"]], lives: "a number given to another process between the listing and the signal is a race no test can stage" },
+  { name: "leave-give-own-only", file: "src/leave.rs", edits: [["let uid = if st.st_uid == handing.uid {", "let uid = if true {"]] },
+  { name: "leave-give-own-group-only", file: "src/leave.rs", edits: [["let gid = if st.st_gid == handing.gid {", "let gid = if true {"]] },
+  { name: "leave-hold-nofollow", file: "src/leave.rs", edits: [["libc::O_PATH | libc::O_NOFOLLOW | libc::O_CLOEXEC", "libc::O_PATH | libc::O_CLOEXEC"]] },
+  { name: "leave-walk-own-only", file: "src/leave.rs", edits: [["if is_dir(&st) && (everywhere || own) {", "if is_dir(&st) {"]] },
+  { name: "remove-valid-agent", file: "src/main.rs", edits: [["(Some(target), Some(agent)) if request::valid_agent(&agent) => client::remove(&target, agent),", "(Some(target), Some(agent)) => client::remove(&target, agent),"]] },
+  { name: "remove-daemon-cgroup", file: "src/serve.rs", edits: [["daemon_cgroup: cgroup_of(&cred.pid.to_string()),", "daemon_cgroup: None,"]], lives: "inside the tests' container every process is at the root of the cgroup tree, where nothing is outside: `remove-stranger` holds the rule itself" },
 ];
 
 type Verdict = "killed" | "lived" | "build-failed";
