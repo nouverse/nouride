@@ -283,6 +283,21 @@ export class ChatAttachmentIndex {
     return removed;
   }
 
+  /**
+   * Files taken back out of the list, by ref: what came with a message that is not kept in its conversation. Every
+   * message's files are listed as it arrives, before anything knows what the message is.
+   */
+  forget(refs: readonly string[]): number {
+    try {
+      const drop = this.db.prepare(`DELETE FROM chat_attachments WHERE ref = ?`);
+      return refs.reduce((removed, ref) => removed + Number(drop.run(ref).changes ?? 0), 0);
+    } catch (err) {
+      // Never fatal, as a file that could not be listed is not: the message it came with is still answered.
+      log.warn("could not take attachments off the list", { refs: refs.length, error: String(err) });
+      return 0;
+    }
+  }
+
   /** Everything in one conversation, for the dashboard's delete. */
   deleteForChat(scope: FileScope): number {
     const result = this.db

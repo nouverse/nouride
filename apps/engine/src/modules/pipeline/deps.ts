@@ -107,6 +107,8 @@ export interface PipelineDeps {
    * copy over in one go: at the real wait, sixty messages to a shared room were ninety seconds of one test file.
    */
   copiesWaitMs?: number;
+  /** A side question's clock, in place of its minute (`SIDE_MS` in `side-question.ts`). A test's is shorter. */
+  sideQuestionMs?: number;
   /** How long the background answers of one `ask_agent` call wait for the rest (`answers-together.ts`). A test's is shorter. */
   answersWaitMs?: number;
   /**

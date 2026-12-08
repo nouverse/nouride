@@ -79,12 +79,21 @@ agent. Hanya admin yang bisa, yaitu orang yang di **People** terhubung ke akun d
 `/daemon-restart`.
 
 `/btw port-nya tadi berapa?` mengajukan pertanyaan sampingan, saat agent sedang bekerja atau tidak. Agent menjawab
-sebagai dirinya sendiri, dalam bahasa Anda, dari percakapan sejauh ini dan pekerjaan yang sedang berjalan, di modelnya
+sebagai dirinya sendiri, dalam bahasamu, dari percakapan sejauh ini dan pekerjaan yang sedang berjalan, di modelnya
 sendiri dengan berpikir singkat, dalam satu menit. Dari sana ia tidak melakukan apa pun: tanpa alat, tidak ada yang
 dijalankan atau diubah. Minta ia mengerjakan sesuatu, dan ia bilang dengan kata-katanya sendiri bahwa itu lebih baik
 disampaikan di chat utama, tempat ia bisa mengerjakannya. Jawabannya diawali `btw:` dan tidak masuk ke percakapan:
 pekerjaan berjalan seperti semula, dan pesan berikutnya dijawab seolah pertanyaan itu tidak pernah ada. Dashboard
 menampilkannya di samping giliran. Satu per chat dalam satu waktu.
+
+Kirim gambar atau file dengan `/btw ...` sebagai caption-nya, dan pertanyaannya juga tentang file itu. Di sana agent
+gak punya tool, jadi Nouride yang membacakan file-nya dulu, dalam satu menit yang sama. Gambar ditunjukkan ke agent di
+samping pertanyaan, atau dideskripsikan untuknya kalau instalasi ini membaca gambar dengan model terpisah. File teks (log, Markdown, CSV, kode), PDF, dan file Word, Excel atau PowerPoint diberikan sebagai
+teksnya, sampai 20.000 karakter: yang lebih panjang dipotong di situ, dan agent diberi tahu berapa banyak yang ia baca,
+supaya gak menjawab untuk sisanya. Video, file suara, arsip, file yang lebih besar dari batas ukuran, dan dokumen yang
+pembacanya butuh program yang belum ada di mesin ini gak dibaca: agent diberi tahu yang mana dan kenapa, lalu bilang
+lebih baik dikirim di chat utama. Paling banyak empat gambar yang ditunjukkan. Seperti pertanyaannya, file itu gak
+disimpan: gak masuk ke daftar file percakapan, dan pesan berikutnya dijawab seolah file itu gak pernah dikirim.
 
 ## Sesi, dan apa yang sebenarnya dibersihkan `/new`
 

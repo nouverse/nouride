@@ -156,6 +156,8 @@ export class AttachmentStore {
     attachment: Attachment,
     fetch: (attachment: Attachment, signal: AbortSignal) => Promise<Uint8Array | AttachmentStream | null>,
     index: number,
+    /** The caller's own stop, where what it fetches for has a clock of its own: the download ends with it, as at the deadline. */
+    stop?: AbortSignal,
   ): Promise<AttachmentOutcome> {
     const max = this.options.maxBytes;
     // Checked before fetching when the platform told us the size: downloading 400MB to then refuse
@@ -168,7 +170,7 @@ export class AttachmentStore {
      * hold a chat's queue behind a download that never ends.
      */
     const deadlineMs = (this.options.deadlineMs ?? DOWNLOAD_DEADLINE_MS) + Math.ceil(((attachment.size ?? 0) / BYTES_A_SECOND) * 1000);
-    const signal = AbortSignal.timeout(deadlineMs);
+    const signal = stop ? AbortSignal.any([AbortSignal.timeout(deadlineMs), stop]) : AbortSignal.timeout(deadlineMs);
     const late = `took longer than ${deadlineMs % 1000 === 0 ? `${deadlineMs / 1000}s` : `${deadlineMs}ms`} to download`;
 
     let fetched: Uint8Array | AttachmentStream | null;
@@ -314,6 +316,14 @@ export class AttachmentStore {
       setFileMode(path, agentReadableMode());
     }
     return path;
+  }
+
+  /**
+   * A store with this one's limits that keeps its files in `rootDir`: for files that are no conversation's, fetched as a
+   * conversation's are and removed with that folder by whoever asked for it.
+   */
+  rootedAt(rootDir: string): AttachmentStore {
+    return new AttachmentStore({ ...this.options, rootDir });
   }
 
   /** Whether `path` is in this agent's own folder. */

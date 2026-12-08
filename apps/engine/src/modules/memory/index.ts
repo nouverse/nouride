@@ -85,6 +85,8 @@ export type { KnowledgeSyncReport } from "./knowledge/sync.ts";
 export type { CollectionView, KeepRequest, KeepResult, KnowledgeDeps } from "./knowledge/surface.ts";
 export type { PendingDocument } from "./knowledge/files.ts";
 export { collectionIdOf } from "./knowledge/files.ts";
+export { docPyIn, officeKind, readOffice, type OfficeReader } from "./knowledge/office.ts";
+export { TRAIL_MARK, type Section } from "./knowledge/sections.ts";
 
 const log = createLogger("memory");
 export type { SearchHit } from "./search.ts";

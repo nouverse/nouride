@@ -19,6 +19,11 @@ export interface OfficeReader {
   cacheDir: string;
 }
 
+/** Where `doc.py` is among the built-in skills. */
+export function docPyIn(builtinSkillsDir: string): string {
+  return join(builtinSkillsDir, "document-reading", "scripts", "doc.py");
+}
+
 /** What a read gave: sections, or why there are none, and the program that would read it when one is missing. */
 export type OfficeRead =
   | { kind: "read"; title: string; sections: Section[] }
@@ -118,8 +123,8 @@ function reasonFrom(code: number | null, stderr: string): { reason: string; need
   return { reason: "Its words could not be read." };
 }
 
-async function run(reader: OfficeReader, args: string[], env: Record<string, string>) {
-  return await runCommand(["python3", reader.script, ...args], { cwd: reader.cacheDir, timeoutMs: READ_MS, maxOutputBytes: 1_000_000, env });
+async function run(reader: OfficeReader, args: string[], env: Record<string, string>, signal?: AbortSignal) {
+  return await runCommand(["python3", reader.script, ...args], { cwd: reader.cacheDir, timeoutMs: READ_MS, maxOutputBytes: 1_000_000, env, ...(signal ? { signal } : {}) });
 }
 
 /**
@@ -135,8 +140,11 @@ function renamed(sections: Section[], from: string, to: string): Section[] {
   }));
 }
 
-/** A file `doc.py` reads, read: from the cache when its bytes were read before. */
-export async function readOffice(path: string, kind: "pages" | "text" | "book", title: string, reader: OfficeReader): Promise<OfficeRead> {
+/**
+ * A file `doc.py` reads, read: from the cache when its bytes were read before. `signal` ends the read with whatever asked
+ * for it, where that has less time than a read may take.
+ */
+export async function readOffice(path: string, kind: "pages" | "text" | "book", title: string, reader: OfficeReader, signal?: AbortSignal): Promise<OfficeRead> {
   ensureDir(reader.cacheDir);
   const hash = sha256File(path);
   const cached = hash ? join(reader.cacheDir, `${hash}.json`) : null;
@@ -154,7 +162,7 @@ export async function readOffice(path: string, kind: "pages" | "text" | "book", 
     const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: work, HOME: work, LANG: "C.UTF-8" };
     let sections: Section[];
     if (kind === "book") {
-      const result = await run(reader, ["extract", path, "--format", "csv"], env);
+      const result = await run(reader, ["extract", path, "--format", "csv"], env, signal);
       if (result.exitCode !== 0) return { kind: "unreadable", title, ...reasonFrom(result.exitCode, result.stderr) };
       // `- <sheet> -> <file>` for each sheet written; a single sheet's line has no name before the arrow.
       sections = [];
@@ -167,7 +175,7 @@ export async function readOffice(path: string, kind: "pages" | "text" | "book", 
       }
     } else {
       const out = join(work, kind === "pages" ? "text.txt" : "text.md");
-      const result = await run(reader, ["extract", path, "--out", out], env);
+      const result = await run(reader, ["extract", path, "--out", out], env, signal);
       if (result.exitCode !== 0 || !statFile(out)) return { kind: "unreadable", title, ...reasonFrom(result.exitCode, result.stderr) };
       const text = (await readTextFile(out)).slice(0, TEXT_MAX);
       // Named by the file: an Office file's first heading is more often its first section than its title.

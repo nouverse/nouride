@@ -82,6 +82,15 @@ says, in its own words, that this is better asked in the chat itself, where it c
 is kept out of the conversation: the work goes on as it was, and the next message is answered as if it was never asked.
 The dashboard shows it beside the turn. One at a time per chat.
 
+Send a picture or a file with `/btw ...` as its caption and the question is about that file too. The agent has no
+tools there, so Nouride reads the file for it first, inside the same minute. A picture is shown to the agent beside
+the question, or described to it where this install reads pictures with a separate model. A text file (a log, Markdown, CSV, code), a PDF and a Word, Excel or PowerPoint file are given as their
+text, up to 20,000 characters: a longer one is cut there, and the agent is told how much of it it read, so it does
+not answer for the rest. A video, a sound file, an archive, a file larger than the size limit, and a document whose
+reader needs a program this machine does not have are not read: the agent is told which and why, and says it is
+better sent in the chat itself. At most four pictures are shown. Like the question, the file is not kept: it is not
+added to the conversation's files, and the next message is answered as if it was never sent.
+
 ## Sessions, and what `/new` actually clears
 
 A conversation is stored per agent per chat. `/new` starts a fresh one, the agent stops seeing the

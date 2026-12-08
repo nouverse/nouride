@@ -109,9 +109,9 @@ const LIST_LIMIT = 20;
  *
  * A log is the common case and a log is unbounded. Truncated with the cut announced, because a model
  * that cannot tell a short file from a trimmed one summarises the first page as though it were the
- * whole thing.
+ * whole thing. The same limit holds a file read for a side question (`pipeline/side-files.ts`).
  */
-const TEXT_LIMIT = 20_000;
+export const TEXT_LIMIT = 20_000;
 
 /** Where a file this tool cannot turn into anything is, said to an agent that may be told and has a tool for it. */
 function onDisk(path: string | undefined, hidden: boolean): string {

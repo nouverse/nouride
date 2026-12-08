@@ -80,8 +80,10 @@ export interface IntakeResult {
  * Four, the same ceiling `resolveImages` puts on a request: past that the budget decides anyway, and
  * a reply is a gesture at *a* message rather than a request to re-send an album. Anything beyond it
  * is still reachable with `attachment_read`, which hands back the picture too.
+ *
+ * A side question is shown as many at most, of the pictures sent with it (`side-files.ts`).
  */
-const MAX_CARRIED_IMAGES = 4;
+export const MAX_CARRIED_IMAGES = 4;
 
 /** The parts of an indexed file this needs. Narrower than `ChatAttachment`, so a test can state one. */
 export interface CarriedFile {

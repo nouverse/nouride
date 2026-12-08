@@ -79,6 +79,8 @@ export async function readImage(
     prompt?: string;
     /** The turn that asked, when one did — `attachment_read`. */
     turnId?: string;
+    /** Ends the look with whatever asked for it, where that has a clock of its own. */
+    signal?: AbortSignal;
   },
 ): Promise<VisionResult> {
   /**
@@ -123,6 +125,7 @@ export async function readImage(
       // The sniffed type, so a JPEG named `.png` reaches the provider labelled as what it is.
       image: { type: "image", mimeType, data: toBase64(input.bytes) },
       ...(input.prompt?.trim() ? { prompt: input.prompt.trim() } : {}),
+      ...(input.signal ? { signal: input.signal } : {}),
     });
     log.info("image described", { agent_id: input.agentId, model, chars: described.text.length });
     return { description: described.text };
