@@ -132,7 +132,11 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   browser: one link and a password made for that one opening, reachable only from the machine itself
   unless you say otherwise, and closed as soon as you are done. Your login stays in a profile of that
   account, which its scripts use afterwards, and it never holds your password. It first says what the
-  machine needs for this: a few system packages, or Docker.
+  machine needs for this: a few system packages, or Docker. In that same browser you can show it a flow
+  instead of describing it: you do it once while it records what you click and type. It takes
+  everything you typed out of the recording before it reads it, asks which of those are secrets (you
+  send each one as a credential) and which change from one run to the next, and keeps the flow as a
+  script only when you say yes.
 - **voice-over**: a voice reading a text, as an audio file: a voice-over or narration for a video, an
   article read aloud, a spoken reply. With your key for a voice service it uses that, through
   **api-calls**. Without one it uses free online voices (your text is sent to the company that runs

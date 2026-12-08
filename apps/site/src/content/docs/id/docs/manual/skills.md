@@ -140,7 +140,11 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   yang dibuat untuk sekali buka itu, cuma bisa dijangkau dari mesin itu sendiri kecuali kamu bilang
   lain, dan langsung ditutup begitu kamu selesai. Login kamu tersimpan di profile akun itu, yang
   dipakai script-nya sesudahnya, dan ia gak pernah memegang password kamu. Sebelumnya ia bilang dulu
-  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker.
+  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker. Di browser yang sama kamu juga
+  bisa mencontohkan sebuah alur daripada menjelaskannya: kamu lakukan sekali sementara ia merekam apa
+  yang kamu klik dan ketik. Semua yang kamu ketik ia buang dari rekaman itu sebelum membacanya, lalu ia
+  bertanya mana yang rahasia (tiap rahasia kamu kirim sebagai credential) dan mana yang berubah tiap
+  kali jalan, dan alurnya baru disimpan sebagai script kalau kamu bilang ya.
 - **voice-over**: suara yang membacakan teks, sebagai file audio: voice-over atau narasi untuk video,
   artikel yang dibacakan, balasan berupa suara. Kalau kamu punya key layanan suara, itu yang dipakai,
   lewat **api-calls**. Kalau gak ada, ia pakai suara online gratis (teks kamu dikirim ke perusahaan yang

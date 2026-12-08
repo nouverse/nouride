@@ -319,13 +319,14 @@ describe("a virtual browser the person can see and use", () => {
     expect(description).toContain("set a browser up on a machine, also a virtual one the person sees and signs in on by hand");
     // The list of skills shows this line, not the description: an ask to set a browser up has to match here.
     expect(when).toContain("or set one up on a machine (a virtual browser the person can see and sign in on)");
-    // Step 2 (setting up), step 5 (a step that is the person's), step 6 (logins) and step 9 (a window) each name the file.
+    // Step 2 (setting up), step 5 (a step that is the person's), step 6 (logins), step 7 (a flow the person shows:
+    // `browser-flow-recording.test.ts`) and step 9 (a window) each name the file.
     expect(skill).toContain("read `references/virtual-browser.md`, beside this file, before you build one by hand");
     expect(skill).toContain("A step they have to do in the page itself, they do in a virtual browser, and you go on after it: `references/virtual-browser.md`, its step 8.");
     expect(skill).toContain("The first token comes one of three ways, and the person picks.");
     expect(skill).toContain("**With their own hands, in a virtual browser.**");
     expect(skill).toContain("One the person sees and uses from their own browser is the virtual browser, `references/virtual-browser.md`.");
-    expect(skill.match(/references\/virtual-browser\.md/g)?.length).toBe(6);
+    expect(skill.match(/references\/virtual-browser\.md/g)?.length).toBe(7);
   });
 
   test("step 1 says what one needs on top of a headless browser, and checks for it before anything is installed", () => {

@@ -335,6 +335,9 @@ week) becomes a script that needs no model to run, and then a skill of its own. 
 for anything routine, not an extra to offer. Every command prints the Playwright code
 it ran, or wrap the steps in `recording-start` / `recording-stop` to get them together.
 
+**Where the person would rather show you the flow than describe it**, they do it once in a virtual browser and you
+write the script from what was recorded: `references/virtual-browser.md`, its step 10.
+
 **Start from the template**, not from nothing: `cp BA/scripts/flow_template.mjs <private>/browser/scripts/price-check.mjs`
 and fill in its `steps()`. It already has what a script that runs unattended needs: a timeout on every wait, the saved
 login, the browser config, one line of output. On a failure it keeps a screenshot, the page's HTML and its own errors
