@@ -708,12 +708,13 @@ more press away. Press the line again to fold them. Once the turn is done the st
 is the fastest way to see *why* an answer took the shape it did.
 
 The turn lives on Nouride, not in the browser, so a reload or a second tab picks up a turn still running. Approvals wait
-under the conversation, background jobs show while they run, and typing `/` lists the slash commands. `/stop` and
+under the conversation, what the conversation has running shows while it runs (a command in the background, a server,
+a helper, a mission, each with its own page and its Stop), and typing `/` lists the slash commands. `/stop` and
 `/approve` act at once rather than waiting behind the turn they are meant to stop or answer. In a one-to-one chat,
 **Send** stays next to **Stop** while the agent works: what you send then is read by the running turn at its next step.
 
 Above the box you type in, the agent's plan for the conversation shows while it works: how many steps
-are done and the one in hand, with the whole list a press away. Missions started from the conversation
-sit beside it, each with its progress or what it needs from you, and open their own page. The agent
-keeps the plan; the line only reads it, and goes once the plan is finished.
+are done and the one in hand, with the whole list a press away. The agent keeps the plan; the line only
+reads it, and goes once the plan is finished. Missions started from the conversation are rows of what it
+has running, over the plan, each saying whether it works or needs you.
 [Talking to an agent →](/en/docs/manual/chatting/)

@@ -34,7 +34,7 @@ export function slashCommands(parts: {
   /** The credentials people send, for `/secret`. Absent, the command is not offered. */
   secrets: ChatSecrets | undefined;
   /** `/stop`, `/status`, `/new` and `/reset`: what a command does to the turns and the conversation. */
-  control: Pick<TurnControl, "cancelTurnFor" | "stopBackgroundFor" | "agentStatus" | "endConversation">;
+  control: Pick<TurnControl, "cancelTurnFor" | "stopBackgroundFor" | "agentStatus" | "runningHere" | "endConversation">;
   isAdmin: (envelope: MessageEnvelope) => boolean;
   /** The daemon's restart, handed to the pipeline once built: `/daemon-restart` reads it when it is typed. */
   restart: () => DaemonRestart | undefined;
@@ -72,6 +72,7 @@ export function slashCommands(parts: {
     workingForOthers: (agentId) =>
       parts.turnContext.atWorkForOthers(agentId).map((turn) => ({ by: turn.asked!.by, task: turn.asked!.task, gatewayId: turn.gatewayId, chatId: turn.chatId, senderId: turn.asked!.senderId, startedAt: turn.startedAt ?? Date.now() })),
     agentStatus: (agentId) => control.agentStatus(agentId),
+    runningHere: (agentId, gatewayId, chatId) => control.runningHere(agentId, gatewayId, chatId),
     ...(deps.externalAgents?.offeredEfforts ? { cliEfforts: (agentId: string) => deps.externalAgents!.offeredEfforts!(agentId) } : {}),
     ...(deps.externalAgents?.models ? { cliModels: (agentId: string) => deps.externalAgents!.models!.of(agentId) } : {}),
     ...(deps.agentEffort ? { agentEffort: { mayChange, set: deps.agentEffort } } : {}),

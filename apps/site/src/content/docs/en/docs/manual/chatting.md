@@ -15,7 +15,7 @@ nothing and always work. They are answered at once, even while a turn is running
 | | |
 |---|---|
 | `/help` | List available commands |
-| `/status` | The model, uptime and context size |
+| `/status` | What the agent is doing and what this chat has running, each by its line, then the model, uptime and context size ([below](#what-an-agent-has-running-from-its-chat)) |
 | `/new` | Start a new conversation |
 | `/compact` | Summarise the conversation so far, keeping the recent turns |
 | `/reset` | Hard reset: clear the conversation, expire approvals, reload config |
@@ -520,6 +520,40 @@ can carry on talking; the answer arrives by itself when it is ready, with what i
 
 Nothing to configure. The prompt tells each agent which of the two applies to the chat it is in, and
 `mentions_enabled = false` turns off both. The switch and the hop limit are on **Agents → Settings**.
+
+## What an agent has running, from its chat
+
+A chat used to say "Working" and no more: a command left in the background, a server the agent started and
+a mission were listed on other pages, and in the chat you knew of them only by the agent's own words. Since
+0.8.63 the same strip above the box you type in lists everything the conversation has running or waiting:
+
+- a command in the background, by its own line;
+- a server (a dev server, a tunnel), which says that it serves until stopped;
+- a helper by its goal, and an agent asked by its name and what it was asked;
+- a mission by its name: working, needs you, or a draft that has not started.
+
+Each row says since when and how it stands, and pressing it opens its own page: the job's, or the mission's.
+One a turn still waits on has no page yet. Stop asks once and then stops it. It is not drawn where you may
+not stop it: an account that only reads stops nothing, and a mission is stopped by whoever may change it.
+The strip's line counts each kind and folds the list away. It follows what starts and ends by itself, with
+no reload.
+
+A chat shows its own work only. What the same agent has running from another conversation is counted in one
+row at the foot, "2 more from other chats", which opens Work. It is never named there: a command or a goal
+can hold what that other chat said.
+
+On Telegram, Discord and WhatsApp, `/status` says the same list under its state line:
+
+```
+State: working (3 jobs, 2 missions)
+Running from this chat (3):
+- A command · 4m: `bun run build`
+- A server · 2h 10m · serves until stopped: `bun run dev`
+- A mission · 35m · working: Tidy the old logs
+And 2 more from other chats.
+```
+
+`/helpers` and `/backgrounds` say more of each, with its job.
 
 ## Files
 

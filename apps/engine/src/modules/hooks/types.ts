@@ -15,6 +15,7 @@ import type { ScheduleCommands } from "./builtins/schedule.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { AgentStatus } from "@/modules/pipeline/agent-status.ts";
 import type { CliAnswering } from "@/modules/pipeline/brain.ts";
+import type { RunningIn } from "@/modules/pipeline/running-here.ts";
 import type { ApprovalLevel } from "@nouride/shared";
 import type {
   ApprovalDecision,
@@ -249,6 +250,8 @@ export interface HookDeps {
   stopBackground?: (agentId: string, chatId: string) => StoppedInBackground;
   /** What an agent is doing now, for `/status` — `pipeline/agent-status.ts`. */
   agentStatus?: (agentId: string) => AgentStatus;
+  /** What a conversation has running or waiting, and how many more things the agent runs from other chats: `/status`'s list. */
+  runningHere?: (agentId: string, gatewayId: string, chatId: string) => RunningIn;
   /** What answers an agent its coding CLI answers, in this conversation, for `/status` (0.8.8); null for any other. */
   answering?: (agent: LoadedAgent, gatewayId: string, chatId: string) => CliAnswering | null;
   daemon: { startedAt: number; version: string };

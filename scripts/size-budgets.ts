@@ -140,7 +140,7 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "reflection end to end, written before `modules/reflection` was split, on its `enginePointedAt` harness; new cases go to tests/reflection/. Grew by its fixture's lines for new dials and an import",
   },
   "apps/dashboard/tests/mount.test.ts": {
-    lines: 1_495,
+    lines: 1_483,
     why: "every dashboard page mounted, and the cases that click through one; the harness is `mount-harness.ts`, so a page's new cases go in a file of their own",
   },
 };

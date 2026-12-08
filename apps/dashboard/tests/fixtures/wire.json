@@ -889,6 +889,7 @@
   },
   "/sessions/ses_1/live": {
     "jobs": [],
+    "elsewhere": 1,
     "turn": {
       "id": "turn_2",
       "agentId": "nouva",

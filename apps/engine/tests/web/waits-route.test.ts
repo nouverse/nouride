@@ -1,8 +1,9 @@
 /**
- * What the chat's strip is handed (`routes/chat.ts` `waitedOn`) and its Stop (`routes/conversations.ts`). What the
- * pipeline waits on is its own test (`pipeline/waited.test.ts`); this one holds the rows: an ask and a helper waited on,
- * then the jobs, each with the agent it is and what it was asked; `needs you` where an approval of that agent's waits
- * in this chat and not another's; and Stop, for one that is there, gone or another chat's.
+ * What the chat's strip is handed (`chat-waits.ts`, read by `pipeline/running-here.ts`) and its Stop
+ * (`routes/conversations.ts`). What the pipeline waits on is its own test (`pipeline/waited.test.ts`); this one holds
+ * the rows: an ask and a helper waited on, then the jobs, each with the agent it is and what it was asked, a server
+ * marked as one; `needs you` where an approval of that agent's waits in this chat and not another's; and Stop, for one
+ * that is there, gone or another chat's. The rows of real jobs and missions are `pipeline/running-here.test.ts`.
  */
 
 import { afterEach, expect, test } from "bun:test";
@@ -54,8 +55,10 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
             job("job_ask", { kind: "ask", command: "ask nera: Did the tests pass?", ask: { agent: "nera", task: "Did the tests pass?" } }),
             job("job_helper", { kind: "helper", command: "helper: Check the links", brief: { goal: "Check the links", context: "", deliverable: "" } }),
             job("job_cmd", { kind: "command", command: "bun run build" }),
+            job("job_srv", { kind: "command", command: "bun run dev" }),
             job("job_there", { kind: "command", command: "elsewhere", chatId: "web-9" }),
           ],
+    isService: (id: string) => id === "job_srv",
   };
   const approvals = { pending: () => (options.pendingFor ?? []).map((p, i) => ({ id: `ap_${i}`, ...p })) };
   const app = new Hono<{ Variables: { principal: unknown } }>();
@@ -68,7 +71,7 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
   registerConversationRoutes(app as never, deps);
   return {
     stops,
-    live: async () => ((await (await app.request(`/sessions/${encodeURIComponent(SESSION)}/live`)).json()) as { jobs: RunningJob[] }).jobs,
+    live: async () => (await (await app.request(`/sessions/${encodeURIComponent(SESSION)}/live`)).json()) as { jobs: RunningJob[]; elsewhere?: number },
     stop: async (id: string) => {
       const res = await app.request(`/waits/${id}/stop`, { method: "POST" });
       return [res.status, await res.json()] as const;
@@ -78,19 +81,22 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
 
 test("the strip's rows: what the turn waits on first, then the jobs, each with its agent and what it was asked", async () => {
   const h = await mount();
-  expect(await h.live()).toEqual([
+  expect((await h.live()).jobs).toEqual([
     { id: "wait_1", command: "ask nox: Which step failed?", startedAt: AT, kind: "ask", agentId: "nox", task: "Which step failed?", state: "working", waited: true },
     { id: "wait_2", command: "helper: Read the build log", startedAt: AT + 1, kind: "helper", agentId: "nouva", task: "Read the build log", state: "done", waited: true },
     { id: "job_ask", command: "ask nera: Did the tests pass?", startedAt: AT + 10, kind: "ask", agentId: "nera", state: "working", task: "Did the tests pass?" },
     { id: "job_helper", command: "helper: Check the links", startedAt: AT + 10, kind: "helper", agentId: "nouva", state: "working", task: "Check the links" },
     { id: "job_cmd", command: "bun run build", startedAt: AT + 10, kind: "command" },
+    { id: "job_srv", command: "bun run dev", startedAt: AT + 10, kind: "command", service: true },
   ]);
+  // The job this agent started from another chat is a number here, and no row.
+  expect((await h.live()).elsewhere).toBe(1);
 });
 
 test("needs you: an approval of that agent's waiting in this chat, and not one in another chat", async () => {
   const h = await mount({ pendingFor: [{ agentId: "nox", chatId: WHERE.chatId }, { agentId: "nera", chatId: "web-7" }] });
-  const states = Object.fromEntries((await h.live()).map((row) => [row.id, row.state]));
-  expect(states).toEqual({ wait_1: "needs you", wait_2: "done", job_ask: "working", job_helper: "working", job_cmd: undefined });
+  const states = Object.fromEntries((await h.live()).jobs.map((row) => [row.id, row.state]));
+  expect(states).toEqual({ wait_1: "needs you", wait_2: "done", job_ask: "working", job_helper: "working", job_cmd: undefined, job_srv: undefined });
 });
 
 test("Stop: one working is stopped; one ended is not running; one not there is not found", async () => {

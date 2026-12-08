@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningJob, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -72,7 +72,7 @@ export const chatApi = {
    * a list whose membership changes as agents finish.
    */
   roomLive: (chatId: string) =>
-    request<{ turns: ChatTurn[]; jobs: RunningJob[] }>(
+    request<{ turns: ChatTurn[] } & RunningHere>(
       `${control}/rooms/${encodeURIComponent(chatId)}/live`,
     ),
 
@@ -207,7 +207,7 @@ export const chatApi = {
    * discards it when it is answering about a different one.
    */
   live: (sessionId: string, after: number, turn?: string) =>
-    request<{ turn: LiveTurn | null; jobs?: RunningJob[] }>(
+    request<{ turn: LiveTurn | null } & Partial<RunningHere>>(
       `${control}/sessions/${encodeURIComponent(sessionId)}/live?after=${after}` +
         (turn ? `&turn=${encodeURIComponent(turn)}` : ""),
     ),

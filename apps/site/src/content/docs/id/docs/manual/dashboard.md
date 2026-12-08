@@ -734,14 +734,14 @@ lebih awal tinggal satu tekan lagi. Tekan barisnya lagi untuk melipatnya. Begitu
 bisa dibaca di bawah jawabannya. Ini cara tercepat melihat *mengapa* sebuah jawaban berbentuk seperti itu.
 
 Gilirannya tinggal di Nouride, bukan di browser, jadi reload atau tab kedua tetap melihat giliran yang masih jalan.
-Approval menunggu di bawah percakapan, background job tampil selama jalan, dan mengetik `/` menampilkan perintah slash.
+Approval menunggu di bawah percakapan, yang sedang dijalankan percakapan itu tampil selama jalan (perintah di background,
+server, helper, mission, masing-masing dengan halamannya sendiri dan Stop-nya), dan mengetik `/` menampilkan perintah slash.
 `/stop` dan `/approve` langsung bertindak, gak menunggu di belakang giliran yang mau dihentikan atau dijawabnya. Di chat
 satu lawan satu, **Send** tetap ada di sebelah **Stop** selagi agent bekerja: yang kamu kirim saat itu dibaca giliran
 yang sedang jalan di langkah berikutnya.
 
 Di atas kotak ketik, plan agent untuk percakapan itu tampil selagi ia bekerja: berapa langkah yang sudah
-selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Mission yang dimulai
-dari percakapan itu tampil di sebelahnya, masing-masing dengan progresnya atau apa yang ia butuhkan dari
-kamu, dan membuka halamannya sendiri. Plan-nya dipegang agent; baris itu hanya membacanya, dan hilang
-begitu plan-nya selesai.
+selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Plan-nya dipegang agent;
+baris itu hanya membacanya, dan hilang begitu plan-nya selesai. Mission yang dimulai dari percakapan itu
+jadi baris di daftar yang sedang jalan, di atas plan, masing-masing bilang apakah ia bekerja atau butuh kamu.
 [Mengobrol dengan agent →](/id/docs/manual/chatting/)

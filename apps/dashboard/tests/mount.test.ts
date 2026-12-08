@@ -1590,25 +1590,14 @@ describe("the chat's work notes", () => {
     for (const path of ["/chat", "/chat/room/room_1"]) expect(await renderPage(path)).not.toContain('aria-label="Work notes');
   });
 
-  test("the plan sits above the composer, a press from its steps, with the missions working from this chat (0.8.0)", async () => {
-    const mission = (WIRE["/missions"] as { missions: Record<string, unknown>[] }).missions[0]!;
-    const here = { gatewayId: "web:dashboard", chatId: "web-1" };
-    overrides["/missions"] = {
-      status: 200,
-      body: {
-        missions: [
-          { ...mission, id: "msn_here", ...here, status: "running", checklist: { done: 1, total: 3, active: "Read the build logs" } },
-          { ...mission, id: "msn_asks", ...here, status: "waiting", waitKind: "input", reason: "Which disk?", checklist: null },
-          { ...mission, id: "msn_over", ...here, status: "done", checklist: null },
-          { ...mission, id: "msn_else", gatewayId: "web:dashboard", chatId: "web-2", status: "running", checklist: null },
-        ],
-      },
-    };
+  test("the plan sits above the composer, a press from its steps; a mission of this chat is a row of what runs, and no line of the plan's", async () => {
+    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> };
+    overrides["/sessions/ses_1/live"] = { status: 200, body: { turn: live.turn, jobs: [{ id: "msn_here", kind: "mission", command: "Read the build logs", agentId: "nouva", state: "working", startedAt: Date.now() }] } };
     let strip = "";
     let steps = "";
     let links: string[] = [];
     await renderPage("/chat/ses_1", async (host) => {
-      await eventually(() => host.textContent?.includes("Read the build logs") === true, 2_000, "the strip");
+      await eventually(() => host.textContent?.includes("Read the build logs") === true, 2_000, "the mission's row");
       strip = host.textContent ?? "";
       links = [...host.querySelectorAll("a")].map((link) => link.getAttribute("href") ?? "").filter((href) => href.includes("/missions/msn_"));
       const plan = [...host.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Plan"));
@@ -1617,11 +1606,10 @@ describe("the chat's work notes", () => {
       steps = plan!.parentElement?.textContent ?? "";
     });
     expect(strip).toContain("2 of 4");
-    expect(strip).toContain("1 of 3");
-    expect([strip.includes("needs youWhich disk?"), strip.includes("needs you: ")]).toEqual([true, false]);
-    // Ended, or started from another chat: not here.
-    expect(links.map((href) => href.split("/").at(-1))).toEqual(["msn_here", "msn_asks"]);
+    // Listed once, where everything this chat has running is: the plan's strip drew it a second time.
+    expect(links).toEqual(["/dashboard/missions/msn_here"]);
     expect(steps).toContain("2 of 4 done");
+    expect(steps).not.toContain("Read the build logs");
   });
 
   test("a plan rewritten mid-turn is read again then, not when the turn ends", async () => {
