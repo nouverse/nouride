@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { existsSync, writeFileSync } from "node:fs";
-import { ensureDir, removePath, startBackgroundCommand, type SqliteDb } from "@nouride/runtime";
+import { ensureDir, processCommandLine, removePath, startBackgroundCommand, type SqliteDb } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
 import { reportInterruptedJobs } from "@/boot/jobs.ts";
 import { exitPathOf } from "@/modules/jobs/ended-while-down.ts";
@@ -114,16 +114,24 @@ describe("a job that ended while the daemon was down", () => {
 });
 
 describe("a job still at work at the start", () => {
-  /** A wrapped command as the previous daemon started it, its handle dropped as a `kill -9` drops it. */
-  function startedBefore(id: string, argv: string[]): number {
+  /**
+   * A wrapped command as the previous daemon started it, its handle dropped as a `kill -9` drops it.
+   *
+   * Returns once its process is the wrapper that names the job's exit file, which is how a start knows a job still at
+   * work. A daemon's job has been that long before the next start; started here a moment ago, on a busy machine the
+   * start read its command line before the wrapper was there, and took the job for cut off.
+   */
+  async function startedBefore(id: string, argv: string[]): Promise<number> {
     const logPath = leftRunning(id);
-    const handle = startBackgroundCommand(argv, { cwd: dir, env: { PATH: process.env.PATH ?? "" }, logPath: `${logPath}.previous`, exitPath: exitPathOf(logPath) });
+    const exitPath = exitPathOf(logPath);
+    const handle = startBackgroundCommand(argv, { cwd: dir, env: { PATH: process.env.PATH ?? "" }, logPath: `${logPath}.previous`, exitPath });
     db.prepare("UPDATE jobs SET pid = ? WHERE id = ?").run(handle.pid, id);
+    await eventually(() => processCommandLine(handle.pid)?.includes(exitPath) === true, 8_000, "its wrapper's command line");
     return handle.pid;
   }
 
   test("stays running, and is settled by the code it writes as it ends, its agent told", async () => {
-    startedBefore("job_eeeeeeeeeeeeeeeeeeee", ["sh", "-c", "sleep 1; exit 4"]);
+    await startedBefore("job_eeeeeeeeeeeeeeeeeeee", ["sh", "-c", "sleep 1; exit 4"]);
     const s = store();
     const woken: JobCompletion[] = [];
     s.setOnComplete((completion) => woken.push(completion));
@@ -135,7 +143,7 @@ describe("a job still at work at the start", () => {
    }, 20_000);
 
   test("stopped from here, it is killed, its process gone", async () => {
-    const pid = startedBefore("job_ffffffffffffffffffff", ["sleep", "30"]);
+    const pid = await startedBefore("job_ffffffffffffffffffff", ["sleep", "30"]);
     const s = store();
     const woken: JobCompletion[] = [];
     s.setOnComplete((completion) => woken.push(completion));
