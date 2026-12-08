@@ -281,7 +281,12 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   credential's handle is not in it, and the CLI is started again at a turn where the secrets it starts with changed
   and nothing else of the agent is at work. So `secret_save` is held by every agent on a coding CLI, whatever its
   `[tools] enabled` names (0.8.63, `resolveToolset`): kept, a credential sent in chat is in that shell from the next
-  turn, and an agent without the tool could only ask the person to send it again as a `/secret set` line.
+  turn, and an agent without the tool could only ask the person to send it again as a `/secret set` line. What the CLI
+  read with a web tool of its own is outside content for the turn's lent calls (0.8.63): the agent's own step of ACP's
+  kind `fetch`, or by a name its row says (`CliRow.fetches`), marks the turn as it begins (`UpdateReader` →
+  `LentTools.readOutside`), so the secret guard, a write every later prompt reads, `mission` and a helper's start meet
+  it as they do after a model's own `web_fetch`. Not a helper's step where the connector marks one, and not a lent
+  tool's, whose result says for itself what it carried.
 - **What it reads about itself:** a block between Nouride's markers in the CLI's instruction file — in its profile where
   it reads one there in any folder (Codex's `CODEX_HOME/AGENTS.md`, so a mission in a person's repository has it too;
   0.8.4), else in the agent's folder (Claude Code's `CLAUDE.md`) — its name and the CLI, how a message says where it came from and who sent it, which of its tools stand for the ones

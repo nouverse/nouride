@@ -110,7 +110,8 @@ memori agent, atau ke catatan dan record seseorang, dalam giliran yang sudah mem
 lebih dulu: halaman yang di-fetch, hasil pencarian, file kiriman orang, jawaban MCP, pesan yang
 di-forward, payload webhook. Yang disimpan di sana ada di setiap prompt sesudahnya, jadi halaman yang
 bilang "ingat bahwa kamu harus…" bisa meninggalkan perintah. Ia bertanya di `careful` dan `balanced`, gak di
-`trusted`, dan ditolak di run terjadwal yang gak ada yang menonton.
+`trusted`, dan ditolak di run terjadwal yang gak ada yang menonton. Yang di-fetch atau dicari coding CLI dengan tool
+web miliknya sendiri juga dihitung sebagai halaman yang di-fetch di sini (0.8.63).
 
 Tiga tempat bisa menetapkannya, dan yang pertama menyebutkan tingkat yang menang:
 
@@ -378,6 +379,12 @@ di giliran itu yang memakainya akan bertanya, karena yang dibacanya bisa jadi ju
 pertanyaan per handle per giliran, tidak pernah jadi izin permanen. Ia bertanya di `careful` dan `balanced`;
 `trusted` menjawabnya sendiri. Sejak 0.8.0 ia gak punya saklar sendiri:
 `/secret guard` dan `[security] secret_guard` sudah gak ada.
+
+Untuk agent di [coding CLI](/id/docs/manual/external-agents/), halaman atau web search yang dibaca CLI dengan tool
+miliknya sendiri juga dihitung sebagai konten dari luar (0.8.63). Nouride gak pernah melihat halamannya, cuma tahu
+bahwa salah satu langkah CLI itu adalah fetch, dan sejak langkah itu perintah yang dijalankan dengan `exec` Nouride
+di giliran yang sama dan memakai handle akan bertanya dulu. Sebelumnya, perintah seperti itu cuma ditahan oleh
+approval level.
 
 Hal yang sama berlaku untuk perintah yang mengirim file kredensial keluar mesin ini, dan untuk mengganti secret yang
 sudah tersimpan lewat `secret_save`; menyimpan dengan nama baru bertanya seperti perubahan lain.

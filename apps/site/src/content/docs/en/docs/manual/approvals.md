@@ -107,7 +107,8 @@ or in a person's record or notes, in a turn that has read outside content first:
 search result, a file somebody sent, an MCP answer, a forwarded message, a webhook's payload. What is
 kept there is in every prompt after, so a page that says "remember that you should…" would otherwise
 leave an order behind. It asks at `careful` and `balanced`, not at `trusted`, and is refused in a scheduled run
-nobody is watching.
+nobody is watching. What a coding CLI fetched or searched with its own web tool counts as a fetched page here too
+(0.8.63).
 
 Three places can set it, and the first one that states a level wins:
 
@@ -363,6 +364,11 @@ something from outside the conversation (a web page, a file, a forwarded message
 it that uses one asks, because what it read may be what asked for it. One question per handle per turn, never a
 standing grant. It asks at `careful` and `balanced`; `trusted` answers it. Since 0.8.0 it
 has no switch of its own: `/secret guard` and `[security] secret_guard` are gone.
+
+For an agent on a [coding CLI](/en/docs/manual/external-agents/), a page or a web search the CLI read with its own
+tool counts as outside content too (0.8.63). Nouride never sees that page, only that a step of the CLI's was a fetch,
+and from that step on a command run with Nouride's `exec` in the same turn that uses a handle asks first. Before,
+such a command was held by the approval level alone.
 
 The same holds for a command that sends a credential file off this machine, and for replacing a secret already
 stored with `secret_save`; saving one under a new name asks as any change does.

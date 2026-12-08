@@ -104,6 +104,8 @@ export interface RunnerHost {
   made?(agentId: string, key: string): { page?: string; liveEdit?: string } | null;
   /** Whether this tool of Nouride's is lent to the conversation's turn now. */
   lends?(agentId: string, key: string, tool: string): boolean;
+  /** The lent calls' own, told what the CLI read of the web with a tool of its own: outside content to them (`LentTools.readOutside`). */
+  readonly lent?: { readOutside(agentId: string, key: string, what: string): void };
   /** Nouride's MCP server as this conversation's session is given it, or none. */
   mcpServers?(agentId: string, key: string, connection: CliConnection): McpServer[];
   /** This host refuses the CLI's own sandbox, as the scan read it (`ScannedCli.sandboxRefused`). */
@@ -481,7 +483,7 @@ export class ExternalTurnRunner {
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
-        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), made: () => this.host.made?.(agentId, key) ?? null });
+        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what) });
         reader = read;
         let reason: AcpStopReason = "end_turn";
         if (follow) {

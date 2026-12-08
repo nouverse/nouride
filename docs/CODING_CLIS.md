@@ -33,6 +33,10 @@ through Nouride's own gate. Nothing that drives a CLI names one. Everything a CL
    - `login`, `status`, `signedOut`: how a person signs it in from the dashboard's terminal, and how Nouride tells it is
      signed in. A `status` command that exits 0 whether or not it is signed in is no status: leave it out.
    - `authenticate`: the sign-in methods to name when it refuses a session as signed out.
+   - `fetches`: the names its connector gives the calls of its own tools that read the web, where it says such a call
+     otherwise than by ACP's kind `fetch`. What the agent's own call of that kind, or of one of those names, brought is
+     outside content for the turn (`external-agents/updates.ts`): a command run with the lent `exec` after it asks
+     before it uses a credential sent in chat. Name only a tool seen in its source, its documentation or a real turn.
    - `limit`, `use`, `readUse`: how a refusal for the account's limit is marked, what it says of its use while it works,
      and how its account's use is asked for at any time. `readUse` parses the answer into `CliUse`, the one shape
      every CLI's use is shown and acted on in.

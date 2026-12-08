@@ -273,6 +273,17 @@ export class LentTools {
     return made;
   }
 
+  /**
+   * The conversation's running turn read outside content with a tool of the CLI's own, which no gate of Nouride's saw
+   * (`UpdateReader`): its lent calls from here on are calls after it, as a model's are after its own fetch. A credential
+   * sent in chat asks before a command uses it, and a write every later prompt reads waits for a person. Nothing
+   * where no turn of the conversation runs: no lent call is answered then either.
+   */
+  readOutside(agentId: string, key: string, what: string): void {
+    const running = this.running.get(`${agentId}|${key}`);
+    running?.caller.readOutside(running.req, what);
+  }
+
   definitions(session: Session): ToolDefinition[] {
     const conversation = `${session.agentId}|${session.key}`;
     const running = this.running.get(conversation);

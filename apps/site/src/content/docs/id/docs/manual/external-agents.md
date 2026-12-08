@@ -534,6 +534,17 @@ datang ke kamu sebagai approval Nouride, di chat atau di dashboard, dan di dalam
 Approval level gak pernah menjawabnya atas nama kamu. **Always** cuma ditawarkan kalau CLI-nya punya pilihan always
 sendiri, dan aturan itu disimpan oleh CLI, bukan oleh Nouride.
 
+Satu hal yang dikerjakan CLI dengan tool-nya sendiri ikut dihitung oleh gate Nouride (0.8.63): halaman yang ia fetch,
+atau web search yang ia jalankan, dengan tool web miliknya sendiri adalah konten dari luar untuk giliran itu, sama
+seperti halaman yang dibaca dengan `web_fetch` Nouride. Nouride gak membaca halamannya. Yang ia lihat adalah langkah
+yang dilaporkan CLI: langkah yang disebut CLI sebagai fetch, atau `WebFetch` dan `WebSearch` milik Claude Code lewat
+namanya. Dari langkah itu sampai giliran selesai, perintah yang dijalankan dengan `exec` Nouride dan memakai kredensial
+yang dikirim di chat akan bertanya dulu ([secret guard](/id/docs/manual/approvals/#secret-guard)), dan `memory_write`,
+atau perubahan pada record atau catatan seseorang, menunggu jawaban orang. Sebelumnya, perintah seperti itu cuma
+ditahan oleh approval level. Yang gak dihitung: halaman yang diambil CLI lewat shell-nya sendiri (`curl`), sama
+seperti agent di model, dan fetch oleh helper yang dimulai CLI sendiri kalau CLI-nya bilang langkah itu milik siapa
+(Claude Code begitu).
+
 `/model <nama>` di chat memindahkan CLI ke model itu untuk chat tersebut; model milik agent, untuk semua chat, diatur di
 tab Brain. Nama itu dicek ke daftar model yang ditawarkan CLI (0.8.38), dan balasannya menyebut nama itu maksudnya apa:
 `fable` adalah Fable yang mana pun yang dimiliki versi yang ter-install. Nama yang gak dimiliki CLI ditolak beserta

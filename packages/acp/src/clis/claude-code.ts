@@ -90,6 +90,10 @@ export const claudeCode: CliRow = {
   instructionFile: "CLAUDE.md",
   // CLAUDE_CONFIG_DIR/skills: its user skills, read in any folder — a mission's repository too.
   skillsDir: "skills",
+  // Claude Code's own names for its two web tools, as a skill's `allowed-tools` names them. Its connector says a call
+  // of either as kind `fetch`, read in its own source on the box, so the kind marks them there; the names hold for a
+  // connector that says one by its tool's name alone, as a `WebSearch` step once came to a chat.
+  fetches: ["WebFetch", "WebSearch"],
   mcpEnvHeaders: true,
   // Prints a link; the browser cannot reach the box's callback, so it asks for the code the page then shows.
   login: ["--cli", "auth", "login", "--claudeai"],

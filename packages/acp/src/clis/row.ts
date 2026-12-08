@@ -137,6 +137,13 @@ export interface CliRow {
    */
   skillsDir?: string;
   /**
+   * Its own tools that read the web, by the names its connector gives their calls, for a call it says otherwise than by
+   * the protocol's kind `fetch`: what such a call brought is outside content for the turn, as what Nouride's own
+   * `web_fetch` or `web_search` brought is (`external-agents/updates.ts`). Compared whatever the case of the letters.
+   * Absent: a call of kind `fetch` is all that says so.
+   */
+  fetches?: readonly string[];
+  /**
    * It fills `${VAR}` in an MCP server's headers from its own environment (Claude Code does — checked on the box, 2.1.309):
    * Nouride's bearer then goes in its environment, which only the agent's own user reads, and not in the headers, which
    * reach its command line — where any user on the box read one agent's token and could call Nouride as it (0.8.1).

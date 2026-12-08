@@ -510,6 +510,15 @@ you as a Nouride approval, in your chat or on the dashboard, and in a mission it
 level answers it for you. **Always** is offered only where the CLI offers an always of its own, and the CLI keeps that
 rule, not Nouride.
 
+One thing the CLI does with its own tools counts for Nouride's gate (0.8.63): a page it fetched, or a web search it
+ran, with its own web tool is outside content for that turn, as a page read with Nouride's `web_fetch` is. Nouride
+does not read the page. It sees the step the CLI reports: one the CLI calls a fetch, or Claude Code's `WebFetch` and
+`WebSearch` by name. From that step to the end of the turn, a command run with Nouride's `exec` that uses a credential
+sent in chat asks first (the [secret guard](/en/docs/manual/approvals/#the-secret-guard)), and a `memory_write`, or a
+change to a person's record or notes, waits for a person. Before, the approval level alone held such a command. Not
+counted: a page the CLI got with its own shell (`curl`), as for an agent on a model, and a fetch by a helper the CLI
+started itself where the CLI says whose step it is (Claude Code does).
+
 `/model <name>` in a chat puts the CLI on that model for that chat; the agent's own, for every chat, is set on the Brain
 tab. A name is checked against the models the CLI offers (0.8.38), and the reply says what it stands for: `fable` is
 whichever Fable the installed version has. A name the CLI does not have is refused with the list of the ones it has,

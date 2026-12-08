@@ -78,6 +78,14 @@ export class ToolCaller {
   private readonly untrustedRead = new WeakMap<TurnRequest, Set<string>>();
 
   /**
+   * The turn read outside content, by `what`: a tool of this caller's whose result carried it, or a way that is no call
+   * of its own, a coding CLI's own fetch (`LentTools.readOutside`). Every later call of the turn is handed it.
+   */
+  readOutside(req: TurnRequest, what: string): void {
+    this.untrustedRead.set(req, (this.untrustedRead.get(req) ?? new Set()).add(what));
+  }
+
+  /**
    * How long the last `run` call spent waiting on a human.
    *
    * The duration reported on a `tool_done` line was measured around the whole of `run`, and `run`
@@ -463,7 +471,7 @@ export class ToolCaller {
         this.deps.stoppedCallGraceMs ?? STOPPED_CALL_GRACE_MS,
         { tool: call.name, agentId: agent.config.id, ...(req.turnId ? { turnId: req.turnId } : {}) },
       );
-      if (result.untrusted) this.untrustedRead.set(req, (this.untrustedRead.get(req) ?? new Set()).add(call.name));
+      if (result.untrusted) this.readOutside(req, call.name);
 
       log.debug("tool executed", {
         agent_id: agent.config.id, turn_id: req.turnId,
