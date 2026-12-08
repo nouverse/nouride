@@ -22,6 +22,9 @@ model = "pro"
 /** What loading said of a person's row with a built-in one's id. */
 const said: unknown[] = [];
 addLogSink((entry) => void (entry.message.includes("has the id of one built in") && said.push(entry.data)));
+/** The keys loading warned about as ones it does not read. */
+const unread: unknown[] = [];
+addLogSink((entry) => void (entry.message === "unknown config key ignored" && unread.push(entry.data)));
 
 const read = (rows: string) => readConfigText(`${BASE}\n${rows}`, "config.toml").externalClis;
 
@@ -79,5 +82,41 @@ modes = { folder = "free", all = "ask" }
   test("writes its instructions in the folder it works in, never a path out of it", () => {
     expect(() => read(`[[external_clis]]\nid = "a"\ncommand = "x"\ninstruction_file = "../.bashrc"\n`)).toThrow("instruction_file must be a file name");
     expect(() => read(`[[external_clis]]\nid = "a"\ncommand = "x"\ninstruction_file = "sub/AGENTS.md"\n`)).toThrow("instruction_file must be a file name");
+  });
+
+  test("names where it reads its own skills, as a folder inside its profile folder or its HOME", () => {
+    const row = (dir: string) => read(`[[external_clis]]\nid = "a"\ncommand = "x"\nskills_dir = ${JSON.stringify(dir)}\n`)[0];
+    expect(row("skills")).toMatchObject({ id: "a", skillsDir: "skills" });
+    // Nested, and a name that begins with a dot: where a CLI with no profile folder keeps its own under HOME.
+    expect(row(".config/my-cli/skills")).toMatchObject({ skillsDir: ".config/my-cli/skills" });
+    expect(row("a/b/c/d")).toMatchObject({ skillsDir: "a/b/c/d" });
+    // Left out, the row carries none: its skills reach no folder, as before the key.
+    expect(read(`[[external_clis]]\nid = "a"\ncommand = "x"\n`)[0]).not.toHaveProperty("skillsDir");
+    // A key the row reads is not warned about as one it does not; a misspelling of it is, and brings no folder. Read
+    // as a start reads it, which says what it finds.
+    unread.splice(0);
+    expect(parseExternalClis([{ id: "a", command: "x", skills_dir: "skills" }])).toMatchObject([{ skillsDir: "skills" }]);
+    expect(unread).toEqual([]);
+    expect(parseExternalClis([{ id: "a", command: "x", skill_dir: "skills" }])[0]).not.toHaveProperty("skillsDir");
+    expect(unread).toEqual([{ key: `[[external_clis]] "a" skill_dir` }]);
+  });
+
+  test("has its skills written inside that folder, never a path out of it", () => {
+    /** What loading a row with this folder says: empty where it loads. */
+    const refusal = (dir: string): string => {
+      try {
+        read(`[[external_clis]]\nid = "a"\ncommand = "x"\nskills_dir = ${JSON.stringify(dir)}\n`);
+        return "";
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    // The agent's skills are written there and old copies removed: each of these would name a place outside it, or
+    // a name no folder of a CLI's has.
+    const outside = ["../x", "/abs", "a/../b", "a//b", "a\\b", "..", ".", "./skills", "skills/", "", "a/b/c/d/e", "my skills", "x".repeat(65)];
+    for (const dir of outside) {
+      expect({ dir, refusal: refusal(dir) }).toEqual({ dir, refusal: expect.stringContaining(`[[external_clis]] "a" skills_dir must be a folder inside the CLI's profile folder or its HOME`) });
+    }
+    expect(() => read(`[[external_clis]]\nid = "a"\ncommand = "x"\nskills_dir = ["skills"]\n`)).toThrow(`[[external_clis]] "a" skills_dir must be a string`);
   });
 });

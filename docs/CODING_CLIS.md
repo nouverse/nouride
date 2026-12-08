@@ -44,4 +44,7 @@ through Nouride's own gate. Nothing that drives a CLI names one. Everything a CL
    the answer its maker sends. Docs: the manual's coding CLIs page in both languages, and the release notes.
 
 A CLI a person adds by hand (`[[external_clis]]` in `config.toml`) is a row of the same shape, without the promise that
-it was tried.
+it was tried. It takes some of a row's fields, written in snake_case and each checked at load
+(`config/global/external-clis.ts`): `skills_dir` is `skillsDir`, held to folder names joined by `/`, so what a person
+writes cannot name a place outside the profile folder or the HOME it is read under. A row without it is given no
+skills.

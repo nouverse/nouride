@@ -161,11 +161,12 @@ agent yang mencobanya ditolak.
 Skill milik [agent eksternal](/id/docs/manual/external-agents/), yang dinyalakan untuknya, disalin ke folder skill
 milik CLI-nya, untuk Claude Code, Codex, Grok Build dan Antigravity (untuk Antigravity, kalau folder home-nya memang
 milik agent itu sendiri: [persona, login, dan skill-nya](/id/docs/manual/external-agents/#persona-login-dan-skill-nya));
-skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri gak
-dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
-disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository sampai ke CLI di pesan berikutnya, di
-folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang sesuatu gak bisa dibuka, dijangkau atau
-dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
+skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri dapat
+skill kalau barisnya menyebut folder tempat ia membaca skill-nya sendiri
+([`skills_dir`](/id/docs/reference/config/#external_clis)), dan gak dapat kalau gak menyebutnya. Sejak 0.8.9 skill
+project dari `skill_roots`-nya ikut disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository
+sampai ke CLI di pesan berikutnya, di folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang
+sesuatu gak bisa dibuka, dijangkau atau dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
 
 ## Dari mana skill datang
 

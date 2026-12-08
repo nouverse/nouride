@@ -395,7 +395,9 @@ call is left out.
 Antigravity reads its skills from its home folder, so they reach it where that is the agent's own folder: on an
 install where each agent runs as its own user, and anywhere once Antigravity is signed in as an account on the Models
 page. Signed in from the agent's own tab where the agents share one user (Docker, a Mac), its home is one every agent
-shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets none. Where skills do not
+shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets them where its row names the
+folder it reads its own skills from (`skills_dir`, [below](#a-cli-of-your-own)), by the same rule: in its profile
+folder, or in its home folder where that is the agent's own. A row that names no folder gets none. Where skills do not
 reach an agent, its Skills tab says so.
 
 The CLI lists its skills as a conversation starts and keeps that list, so a change reaches a conversation as it starts:
@@ -657,13 +659,17 @@ install = "npm i -g opencode-ai"
 login = ["auth", "login"]
 status = ["auth", "status"]       # exits 0 when signed in; absent: a session it opens says
 profile_env = "OPENCODE_HOME"   # absent: its profile is its HOME
+skills_dir = "skills"           # where it reads its own skills, inside its profile folder; absent: it gets none
 modes = { folder = "build", all = "plan" }
 ```
 
 A secret it needs is bound to its command in `[security.exec_secrets]`; there is no `env` in the row. An `id` a
 built-in CLI has (`claude-code`, `codex`) is refused at load. One of the two built in since (`antigravity`, `grok`)
 is yours: your row is kept in its place, and the start says so once, as `nouride config check` does. A CLI you add runs as the agent's own user only where
-each agent has one, gets no skills, and, with a `login`, is signed in on the account like the others.
+each agent has one and, with a `login`, is signed in on the account like the others. It is given the agent's skills
+where its row names `skills_dir`, the folder that CLI reads its own skills from: a path inside its profile folder, or
+with no `profile_env` inside its home folder, where that is the agent's own. A path that leaves the folder is refused
+at load.
 [Every key →](/en/docs/reference/config/#external_clis)
 
 ## Nouride in your editor

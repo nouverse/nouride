@@ -151,10 +151,11 @@ the shipped file is wasted work: the next upgrade replaces it, and an agent that
 An [external agent](/en/docs/manual/external-agents/)'s skills, the ones switched on for it, are copied into its
 CLI's own skills folder, for Claude Code, Codex, Grok Build and Antigravity (for Antigravity, where its home folder is
 the agent's own: [its persona, its sign-ins, its skills](/en/docs/manual/external-agents/#its-persona-its-sign-ins-its-skills));
-one that needs a Nouride tool the CLI cannot call is left out. A CLI you add gets none. Since 0.8.9 that includes the
-project skills from its `skill_roots`, copied again before each turn, so a skill added to the repository reaches the
-CLI at its next message wherever it works. The agent is told what they are for: before it says something cannot be
-opened, reached or done, it reads the skill that covers it and tries that way first.
+one that needs a Nouride tool the CLI cannot call is left out. A CLI you add gets them where its row names the folder
+it reads its own skills from ([`skills_dir`](/en/docs/reference/config/#external_clis)), and none without it. Since
+0.8.9 that includes the project skills from its `skill_roots`, copied again before each turn, so a skill added to the
+repository reaches the CLI at its next message wherever it works. The agent is told what they are for: before it says
+something cannot be opened, reached or done, it reads the skill that covers it and tries that way first.
 
 ## Where skills come from
 

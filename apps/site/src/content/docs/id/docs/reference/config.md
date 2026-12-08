@@ -497,6 +497,7 @@ install = "npm i -g opencode-ai"    # ditampilkan kalau belum ter-install
 version_args = ["--version"]        # yang mencetak versinya (default)
 profile_env = "OPENCODE_HOME"       # variabel yang menunjuk folder profil; kalau gak ada: profilnya adalah HOME-nya
 instruction_file = "AGENTS.md"      # file yang dibacanya tentang dirinya di tempat ia kerja (default)
+skills_dir = "skills"               # tempat ia membaca skill-nya sendiri, di dalam folder profilnya; kalau gak ada: gak dapat skill
 login = ["auth", "login"]           # dijalankan di terminal di box untuk login; kalau gak ada: gak bisa login dari Nouride
 # login_note = "…"                  # ditampilkan di samping login
 status = ["auth", "status"]         # keluar 0 kalau sudah login; kalau gak ada: dilihat dari sesi yang dibuka
@@ -506,8 +507,16 @@ modes = { folder = "build", all = "plan" }   # tiap preset sebagai id mode CLI i
 
 Id yang sama dengan CLI bawaan ditolak saat dimuat, begitu juga id yang ditulis dua kali; key yang gak dibaca
 diperingatkan. Gak ada `env`: secret yang dibutuhkan CLI diikat ke perintahnya di `[security.exec_secrets]` milik agent.
-CLI tambahan jalan sebagai user milik agent hanya kalau tiap agent punya user sendiri, gak dapat skill, dan, kalau punya
-`login`, di-login-kan di akun seperti yang lain.
+CLI tambahan jalan sebagai user milik agent hanya kalau tiap agent punya user sendiri dan, kalau punya `login`,
+di-login-kan di akun seperti yang lain.
+
+`skills_dir` adalah folder tempat CLI itu membaca skill-nya sendiri, di folder mana pun ia kerja: skill agent-nya
+disalin ke sana, sama seperti untuk CLI bawaan
+([skill-nya →](/id/docs/manual/external-agents/#persona-login-dan-skill-nya)). Folder yang mana, lihat dokumentasi
+CLI itu sendiri. Isinya path di dalam folder profil yang ditunjuk `profile_env`. Kalau gak ada `profile_env`, isinya
+path di dalam HOME milik CLI itu, dan skill hanya disalin kalau HOME itu folder agent-nya sendiri. Tulis sebagai
+maksimal empat nama folder yang disambung `/`, tiap nama dari huruf, angka, `.`, `_` dan `-`: path yang keluar dari
+folder itu (`..`, atau yang diawali `/`) ditolak saat dimuat. CLI tambahan tanpa `skills_dir` gak dapat skill.
 
 Per agent, di `config.toml` pack-nya:
 

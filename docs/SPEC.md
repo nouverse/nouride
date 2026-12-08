@@ -295,7 +295,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   mission. A mission that works in a folder outside the agent's reaches neither.
 - **Its skills:** the ones switched on, where the CLI reads its own (its row's `skillsDir`: under its profile folder,
   or under its HOME where it has none, and then only where that HOME is the agent's own folder, never the one every
-  agent shares); not one that needs a tool the CLI neither has nor is lent. A claude.ai account's connectors stay off in Claude Code: they reach outside the gate.
+  agent shares); not one that needs a tool the CLI neither has nor is lent. A row a person adds names the folder as
+  `skills_dir`, a path inside it that is refused at load where it would leave it (`..`, a path from the root); a row
+  without one is given no skills. A claude.ai account's connectors stay off in Claude Code: they reach outside the gate.
 - **The models it offers:** the CLI's model option, as a session that opened listed it, kept per agent across a
   restart (`daemon_state`; `external-models.json` before 0.8.18) and suggested on the Brain tab.
 - **The orchestrator, on a CLI that asks** (0.8.50): an external agent may be the orchestrator where Nouride can set
@@ -2709,7 +2711,7 @@ Every key people change, with its default and what it does, is in `config.exampl
 | `[cron]` | the scheduler (§8) |
 | `[skills]`, `[skills.learning]` | skills switched off for every agent; skill learning (§12.4) |
 | `[missions]` | long work an agent finishes alone (0.8.0): how many run at once for one agent and on the box, and the hours, turns and tokens one works before it asks to continue (§13.5) |
-| `[[external_clis]]` | coding CLIs added for external agents beside the built-in ones: Claude Code and Codex (0.8.1, §4.4), Antigravity, and Grok Build (Cursor CLI was built in from 0.8.49 to 0.8.51); read at the next start |
+| `[[external_clis]]` | coding CLIs added for external agents beside the built-in ones: Claude Code and Codex (0.8.1, §4.4), Antigravity, and Grok Build (Cursor CLI was built in from 0.8.49 to 0.8.51); a row may name where its CLI reads its own skills (`skills_dir`); read at the next start |
 
 ---
 

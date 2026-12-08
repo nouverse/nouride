@@ -16,11 +16,15 @@ import { isPlainObject, requireString } from "./merge.ts";
 
 const log = createLogger("config.external-clis");
 
-const KEYS = new Set(["id", "name", "command", "args", "install", "version_args", "profile_env", "modes", "instruction_file", "login", "login_note", "status", "signed_out"]);
+const KEYS = new Set(["id", "name", "command", "args", "install", "version_args", "profile_env", "modes", "instruction_file", "skills_dir", "login", "login_note", "status", "signed_out"]);
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const VARIABLE = /^[A-Z_][A-Z0-9_]*$/;
 /** A file in the folder the CLI works in: a name, never a path out of it. */
 const FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+/** One folder of a path inside the CLI's profile folder or its HOME. It may begin with a dot, as `.config` does. */
+const FOLDER_NAME = /^[A-Za-z0-9._-]{1,64}$/;
+/** How deep a skills folder may be written: deeper than any CLI known keeps one. */
+const MOST_FOLDERS = 4;
 
 export function parseExternalClis(raw: unknown): ExternalCliConfig[] {
   if (raw === undefined) return [];
@@ -57,6 +61,7 @@ function parseRow(entry: unknown, at: string): ExternalCliConfig {
   if (profileEnv !== undefined && !VARIABLE.test(profileEnv)) throw new ConfigError(`${where} profile_env must be a variable name, like MY_CLI_HOME`);
   const instructionFile = requireString(entry.instruction_file, `${where} instruction_file`) ?? "AGENTS.md";
   if (!FILE_NAME.test(instructionFile)) throw new ConfigError(`${where} instruction_file must be a file name in the folder the CLI works in, like AGENTS.md`);
+  const skillsDir = skillsDirOf(entry.skills_dir, where);
   const login = strings(entry.login, `${where} login`);
   const loginNote = requireString(entry.login_note, `${where} login_note`);
   const status = strings(entry.status, `${where} status`);
@@ -72,12 +77,27 @@ function parseRow(entry: unknown, at: string): ExternalCliConfig {
     versionArgs: strings(entry.version_args, `${where} version_args`) ?? ["--version"],
     instructionFile,
     ...(profileEnv ? { profileEnv } : {}),
+    ...(skillsDir ? { skillsDir } : {}),
     ...(modes ? { modes } : {}),
     ...(login?.length ? { login } : {}),
     ...(loginNote ? { loginNote } : {}),
     ...(status?.length ? { status } : {}),
     ...(signedOut?.length ? { signedOut } : {}),
   };
+}
+
+/**
+ * Where the CLI reads its own skills, as a path inside its profile folder or its HOME. The agent's skills are written
+ * there and their old copies removed, so it is folder names joined by "/" and nothing that names a place outside:
+ * no `..`, no path from the root, no empty name. A backslash is no part of a name here.
+ */
+function skillsDirOf(value: unknown, where: string): string | undefined {
+  const dir = requireString(value, `${where} skills_dir`);
+  if (dir === undefined) return undefined;
+  const names = dir.split("/");
+  const inside = names.length <= MOST_FOLDERS && names.every((name) => FOLDER_NAME.test(name) && name !== "." && name !== "..");
+  if (!inside) throw new ConfigError(`${where} skills_dir must be a folder inside the CLI's profile folder or its HOME, like skills or .config/my-cli/skills: up to ${MOST_FOLDERS} names joined by "/", never a path out of it`);
+  return dir;
 }
 
 function strings(value: unknown, where: string): string[] | undefined {

@@ -414,8 +414,10 @@ Antigravity membaca skill dari folder home-nya, jadi skill sampai ke dia kalau h
 instalasi yang tiap agent-nya jalan sebagai user sendiri, dan di mana pun begitu Antigravity login sebagai akun di
 halaman Models. Kalau login dari tab agent-nya sendiri di instalasi yang agent-nya berbagi satu user (Docker, Mac),
 home-nya dipakai bersama semua agent, di Mac itu home kamu sendiri, dan Nouride gak menaruh skill agent mana pun di
-sana. CLI yang kamu tambahkan sendiri gak dapat skill. Kalau skill gak sampai ke sebuah agent, tab Skills-nya bilang
-begitu.
+sana. CLI yang kamu tambahkan sendiri dapat skill kalau barisnya menyebut folder tempat ia membaca skill-nya sendiri
+(`skills_dir`, [di bawah](#cli-tambahan)), dengan aturan yang sama: di folder profilnya, atau di folder home-nya kalau
+home itu folder agent-nya sendiri. Baris yang gak menyebut folder gak dapat skill. Kalau skill gak sampai ke sebuah
+agent, tab Skills-nya bilang begitu.
 
 CLI membaca daftar skill-nya saat sebuah percakapan dimulai dan memakai daftar itu terus, jadi perubahan baru berlaku di
 percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset`. Keduanya juga memulai ulang sisi CLI
@@ -689,6 +691,7 @@ install = "npm i -g opencode-ai"
 login = ["auth", "login"]
 status = ["auth", "status"]       # keluar 0 kalau sudah login; tanpa ini: dilihat dari sesi yang dibuka
 profile_env = "OPENCODE_HOME"   # kalau gak diisi: profilnya adalah HOME-nya
+skills_dir = "skills"           # tempat ia membaca skill-nya, di dalam folder profilnya; kalau gak diisi: gak dapat skill
 modes = { folder = "build", all = "plan" }
 ```
 
@@ -696,7 +699,10 @@ Secret yang dia butuhkan diikat ke perintahnya di `[security.exec_secrets]`; bar
 dengan CLI bawaan (`claude-code`, `codex`) ditolak saat dimuat. `id` milik dua CLI yang baru dibawakan belakangan
 (`antigravity`, `grok`) jadi milikmu: baris kamu dipakai menggantikannya, dan start menyebutnya sekali, sama
 seperti `nouride config check`. CLI tambahan jalan sebagai user agent itu sendiri hanya
-kalau tiap agent punya user sendiri, gak dapat skill, dan, kalau punya `login`, di-login-kan di akun seperti yang lain.
+kalau tiap agent punya user sendiri dan, kalau punya `login`, di-login-kan di akun seperti yang lain. Skill agent-nya
+sampai ke CLI itu kalau barisnya mengisi `skills_dir`, folder tempat CLI itu membaca skill-nya sendiri: path di dalam
+folder profilnya, atau kalau gak ada `profile_env` di dalam folder home-nya, asal home itu folder agent-nya sendiri.
+Path yang keluar dari folder itu ditolak saat dimuat.
 [Semua key →](/id/docs/reference/config/#external_clis)
 
 ## Nouride di editor kamu

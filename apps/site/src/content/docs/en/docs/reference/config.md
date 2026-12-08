@@ -484,6 +484,7 @@ install = "npm i -g opencode-ai"    # said where it is not installed
 version_args = ["--version"]        # what prints its version (the default)
 profile_env = "OPENCODE_HOME"       # the variable pointing it at a profile folder; absent: its profile is its HOME
 instruction_file = "AGENTS.md"      # the file it reads about itself where it works (the default)
+skills_dir = "skills"               # where it reads its own skills, a folder inside its profile folder; absent: none
 login = ["auth", "login"]           # run in a terminal on the box to sign in; absent: no sign-in from Nouride
 # login_note = "…"                  # said beside the sign-in
 status = ["auth", "status"]         # exits 0 when signed in; absent: a session it opens says
@@ -493,8 +494,16 @@ modes = { folder = "build", all = "plan" }   # each preset as the CLI's own mode
 
 An id a built-in CLI has is refused at load, and so is an id written twice; a key it does not read is warned about.
 There is no `env`: a secret the CLI needs is bound to its command in the agent's `[security.exec_secrets]`. A CLI you add
-runs as the agent's own user only where each agent has one, gets no skills, and, with a `login`, is signed in on the
-account like the others.
+runs as the agent's own user only where each agent has one and, with a `login`, is signed in on the account like the
+others.
+
+`skills_dir` is the folder the CLI reads its own skills from, whatever folder it works in: the agent's skills are
+copied there, as they are for a built-in CLI
+([its skills →](/en/docs/manual/external-agents/#its-persona-its-sign-ins-its-skills)). Which folder that is, the
+CLI's own documentation says. It is a path inside the profile folder `profile_env` points at. With no `profile_env`
+it is a path inside the CLI's HOME, and the skills are copied only where that HOME is the agent's own folder. Write it
+as up to four folder names joined by `/`, each of letters, digits, `.`, `_` and `-`: a path that leaves the folder
+(`..`, or one that starts with `/`) is refused at load. A CLI you add without `skills_dir` is given no skills.
 
 Per agent, in its pack's `config.toml`:
 
