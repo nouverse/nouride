@@ -351,17 +351,21 @@ describe("Work's first tab", () => {
       "/approvals": ok({ pending: [approval] }),
       "/missions": ok({ missions: [mission("m2", "waiting", { waitKind: "input" }), mission("m3", "waiting", { waitKind: "approval" }), mission("m1", "running")] }),
     });
-    let seen = { badge: "", answerable: 0, missions: [] as string[] };
+    let seen = { badge: "", tab: "", greeting: "", answerable: 0, missions: [] as string[], road: [] as string[] };
     await renderPage("/work", async (host) => {
       await eventually(() => host.querySelector('main a[href="/dashboard/missions/m2"]') !== null, 3_000, "the waiting mission");
       seen = {
         badge: host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/work"] .badge')?.textContent ?? "",
+        tab: host.querySelector('main a[href="/dashboard/work"] [data-tab-badge]')?.textContent ?? "",
+        greeting: host.querySelector('main [data-overview="greeting"] h2')?.textContent ?? "",
         answerable: [...host.querySelectorAll("main button")].filter((button) => button.textContent?.includes("Allow once")).length,
-        missions: [...host.querySelectorAll('main a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
+        missions: [...host.querySelectorAll('main [data-overview="waiting"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
+        road: [...host.querySelectorAll('main [data-overview="road"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
       };
     });
-    // The mission waiting on a tool's approval is that approval, counted and answered once.
-    expect(seen).toEqual({ badge: "2", answerable: 1, missions: ["/dashboard/missions/m2"] });
+    // The mission waiting on a tool's approval is that approval, counted and answered once. The menu, the tab and the
+    // greeting say the one count, and the mission at work is on the road, not among what waits.
+    expect(seen).toEqual({ badge: "2", tab: "2", greeting: "Two things are waiting for you", answerable: 1, missions: ["/dashboard/missions/m2"], road: ["/dashboard/missions/m1"] });
   });
 });
 

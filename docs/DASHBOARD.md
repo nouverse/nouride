@@ -179,7 +179,7 @@ Confusing these once cost an operator an hour, and the words are chosen so it ca
 | **Access** | The Access page; counted beside it in the sidebar, and on Overview | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop, Pending; counted on Overview | An agent has *proposed* a skill, or the weekly review a change to the library, and wants your call. Blocks nothing, and never expires |
 | **Memory proposals** | Memory, Proposals | The nightly pass wants a change it may not make alone — shared knowledge, or any fact while `facts = "ask"` |
-| **A step waiting for a yes** | Work, Waiting for you; Home; the automation's own page | A run of an automation reached a step that asks a person. Continue or Stop; no answer in the step's time ends the run there |
+| **A step waiting for a yes** | Work, Overview; Home; the automation's own page | A run of an automation reached a step that asks a person. Continue or Stop; no answer in the step's time ends the run there |
 
 Overview counts the pairing requests and the drafts and links to them, but answers neither: it is a
 page you skim, and the decision belongs on the page that shows the whole request.
@@ -400,6 +400,7 @@ reaches the daemon over HTTP only (`ARCHITECTURE.md` §3).
 | `src/commons/components/ui/FlowLinks.tsx` | the curved lines between the cards of a flow, drawn over it from marks the cards carry |
 | `src/commons/components/ui/InlineTitle.tsx` | a page's title, edited where it is |
 | `src/commons/components/jobs/` | what more than one page draws of a job: `StepCard` (one step of a flow), `WaitingStepCard` (a step that waits for a person, on Work and Home), `ProposalBar`, `Allowances`, `ChatPicker` |
+| `src/commons/components/work/` | what says how work is going, for any page: `MissionRoad` (a mission as a road, the cat as far along as its checklist, a flag at the end, its steps as stops) and `DayLine` (the day's automations as beats: what ran, now, what is next), each drawn from a pure model (`lib/mission-road.ts`, `lib/automation-day.ts`) |
 | `src/commons/components/chat/` | the conversation and its parts (`Conversation`, `Composer`, `Turn`), drawn by the Chats page and by the floating chat |
 | `src/commons/components/floating-chat/` | the chat over every page: its button and card or sheet (`FloatingChat`), what is in it (`FloatingPanel`), the page a message says (`page-open.ts`) |
 | `src/commons/lib/page-link.ts` | `pageInDashboard(href)`: whether a link an agent wrote names a page of this dashboard, read as a browser reads it; `Markdown` opens such a link in place |

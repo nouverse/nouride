@@ -20,7 +20,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** A length of time, to the unit that matters: "less than a minute", "5 min", "3 h", "2 days". */
-function span(ms: number): string {
+export function howLong(ms: number): string {
   if (ms < MINUTE) return "less than a minute";
   if (ms < HOUR) return `${Math.round(ms / MINUTE)} min`;
   if (ms < DAY) return `${Math.round(ms / HOUR)} h`;
@@ -29,7 +29,7 @@ function span(ms: number): string {
 }
 
 /** How long ago: "just now" under a minute, then "5 min ago", "3 days ago". */
-export const ago = (at: number, now = Date.now()) => (now - at < MINUTE ? "just now" : `${span(now - at)} ago`);
+export const ago = (at: number, now = Date.now()) => (now - at < MINUTE ? "just now" : `${howLong(now - at)} ago`);
 
 /** How long until: "in 5 min"; a moment already past is "in less than a minute". */
-export const inTime = (at: number, now = Date.now()) => `in ${span(Math.max(0, at - now))}`;
+export const inTime = (at: number, now = Date.now()) => `in ${howLong(Math.max(0, at - now))}`;

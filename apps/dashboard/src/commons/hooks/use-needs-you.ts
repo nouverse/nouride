@@ -86,6 +86,11 @@ export function useNeedsYou(): NeedsYou {
   return { ...counts, documents: waitingDocuments, total };
 }
 
+/** What waits on Work: the count its menu item, its first tab and that tab's greeting all say, so they never disagree. */
+export function workWaiting(needs: Pick<NeedsYou, "approvals" | "missions" | "steps">): number {
+  return needs.approvals + needs.missions + needs.steps;
+}
+
 /** "1 thing needs you", "3 things need you", or null when nothing does. */
 export function needsYouWords(total: number): string | null {
   if (total === 0) return null;

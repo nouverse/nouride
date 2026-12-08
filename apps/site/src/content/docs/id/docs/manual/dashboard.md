@@ -26,8 +26,8 @@ Menunya diurutkan menurut seberapa sering halamannya dibuka: **Home, Chats, Work
 Home                yang butuh kamu · yang sedang jalan · Quick chat · agent kamu · box-nya · pemakaian AI hari ini
 Chats               agent dan room kamu dalam satu daftar, plus grup tempat mereka ada di aplikasi chat
 Work
-  Waiting for you   tool call yang ditunggu agent, misi yang menunggu jawabanmu, dan langkah automation
-                    yang menunggu persetujuanmu
+  Overview          yang menunggu kamu, dijawab di situ; misi yang sedang jalan; helper, job dan
+                    service yang jalan; automation hari ini dalam satu garis
   Automations       semua yang jalan sendiri, sesuai jadwal, saat webhook dipanggil, atau manual:
                     buat, ubah langkahnya, jalankan sekarang, lihat hasil tiap run
   Missions          kerjaan panjang yang diselesaikan agent sendiri: yang butuh kamu, yang jalan, yang selesai; Limits
@@ -84,8 +84,19 @@ Settings
 ```
 
 Work, Agents, Memory, dan System masing-masing berisi beberapa halaman, tampil sebagai tab di bagian atas tiap halamannya.
-Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Waiting for
-you**, dan angka di sebelah Work di menu adalah jumlah yang menunggu di sana.
+Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Overview**,
+dan angka di sebelah Work di menu, yang juga ada di tab itu, adalah jumlah yang menunggu di sana.
+
+**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa
+yang sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu
+kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**,
+langkah automation dengan **Continue** dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar
+tiap misi yang sedang dikerjakan sebagai jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana,
+dan sudah sejauh apa checklist-nya, dengan nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
+satu kartu untuk tiap helper, job di background, agent yang ditanya, dan service yang jalan, lengkap dengan punya
+siapa dan untuk apa. **Automations today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal
+dengan baris pertama alasannya), sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu.
+Kalau gak ada yang menunggu dan gak ada yang jalan, halamannya bilang begitu.
 
 **Settings** adalah halaman berisi kartu dalam empat kelompok, tiap kartu dengan satu baris tentang gunanya halaman
 itu, plus kotak pencarian yang menemukan halaman dari namanya atau baris itu. **Restart**, **Documentation**, dan
@@ -389,12 +400,12 @@ terulang.
 
 | | Di mana | Artinya |
 |---|---|---|
-| **Approvals** | Home, Work → *Waiting for you*, dan di bawah percakapan di Chats, hanya kalau gak kosong | Agent berhenti di tengah giliran, ingin menjalankan sesuatu |
+| **Approvals** | Home, Work → *Overview*, dan di bawah percakapan di Chats, hanya kalau gak kosong | Agent berhenti di tengah giliran, ingin menjalankan sesuatu |
 | **Permintaan pairing** | **Settings → Access** → *Pending*, dengan angka di sebelah Settings di menu | Seseorang meminta izin masuk sama sekali |
 | **Skill drafts** | Skills Workshop → *Pending*, dengan angka di sebelah Skills di menu | Agent *mengusulkan* sebuah skill, atau kamu mengambilnya dari hub |
 | **Memory proposals** | Home, dan Knowledge & Memory → *Proposals*, dengan angka di sebelah Memory di menu | Proses malam ingin mengubah sesuatu yang sebaiknya diputuskan orang |
 | **Dokumen untuk ditambahkan** | Home, dan kartu koleksinya di Knowledge & Memory → *Knowledge*, dengan angka di sebelah Memory | Agent menyimpan dokumen untuk sebuah koleksi, dan dokumen itu menunggu kamu tambahkan atau tolak |
-| **Langkah yang menunggu persetujuanmu** | Home, Work → *Waiting for you*, dan halaman automation itu sendiri, dengan **Continue** dan **Stop** | Sebuah run automation sampai di langkah yang bertanya ke orang sebelum lanjut |
+| **Langkah yang menunggu persetujuanmu** | Home, Work → *Overview*, dan halaman automation itu sendiri, dengan **Continue** dan **Stop** | Sebuah run automation sampai di langkah yang bertanya ke orang sebelum lanjut |
 
 Approval adalah giliran yang berhenti di tengah jalan dengan timer. Draft atau proposal adalah usulan
 tentang pekerjaan yang sudah selesai: gak menghalangi apa pun dan menunggu kamu. Menyatukan mereka
@@ -483,7 +494,7 @@ sebuah giliran, admin bisa menekannya untuk membuka berkas itu di Files.
 
 ### Apa yang Home katakan tentang yang lain
 
-Approval dijawab langsung di Home, paling depan di antara yang butuh kamu, dan di *Waiting for you* milik Work, karena
+Approval dijawab langsung di Home, paling depan di antara yang butuh kamu, dan di *Overview* milik Work, karena
 agent-nya memang terhenti dan jawabannya adalah alasan kenapa ia ditampilkan. Antrean yang gak bisa ditemukan siapa
 pun adalah giliran yang akhirnya kedaluwarsa.
 

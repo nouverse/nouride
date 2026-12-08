@@ -20,7 +20,7 @@ const tabBadge = (host: HTMLElement) => host.querySelector('nav[aria-label="Tabs
 /** How many things Home's greeting says need you. */
 const needs = (host: HTMLElement) => Number(/(\d+) things? needs? you/.exec(host.querySelector("main")?.textContent ?? "")?.[1] ?? 0);
 
-describe("Waiting for you", () => {
+describe("Work's overview, among what waits", () => {
   test("lists the step: whose automation, the question, what came before it, the two answers, and the way to it", async () => {
     answer(ONLY_STEPS);
     const seen = { text: "", folded: false, link: "", labels: [] as string[] };

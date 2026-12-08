@@ -1,12 +1,14 @@
 /**
- * What the Helpers & jobs page says about a job, decided apart from how it is drawn: which tab it is in, what it is
- * called, and the one line under it. Pure, so each answer is tested without a page.
+ * What the Helpers & jobs page says about a job, decided apart from how it is drawn: which tab it is in and the one
+ * line under it. Pure, so each answer is tested without a page. What a job is called and how long it ran are said on
+ * Work's overview too, so they are `commons/lib/job-words.ts`.
  */
 
 import type { BackgroundJob, HandedOffTurn } from "@nouride/wire";
+import { kindOf, type JobKind } from "@/commons/lib/job-words";
 
 export type JobTab = "all" | "running" | "done" | "failed" | "stopped";
-export type JobKindFilter = "all" | "helper" | "command" | "ask";
+export type JobKindFilter = "all" | JobKind;
 
 /** Where a job's row goes: by how it ended. A daemon that died mid-job leaves `interrupted`, which did not finish. */
 export function tabOf(job: BackgroundJob): Exclude<JobTab, "all"> {
@@ -15,8 +17,6 @@ export function tabOf(job: BackgroundJob): Exclude<JobTab, "all"> {
   if (job.status === "killed") return "stopped";
   return "failed";
 }
-
-export const kindOf = (job: BackgroundJob): Exclude<JobKindFilter, "all"> => job.kind ?? "command";
 
 /** The status in a word a person reads: a helper's `succeeded` is done, a command's is its exit 0. */
 export function statusWord(job: BackgroundJob): { word: string; tone: string } {
@@ -32,13 +32,6 @@ export function statusWord(job: BackgroundJob): { word: string; tone: string } {
     default:
       return { word: "failed", tone: "badge-error" };
   }
-}
-
-/** What it was asked to do: a helper's goal, an ask's agent and task, a command as it was run. */
-export function jobTitle(job: BackgroundJob): string {
-  if (job.brief?.goal) return job.brief.goal;
-  if (job.ask) return `${job.ask.agent}: ${job.ask.task}`;
-  return job.command.replace(/^helper: /, "");
 }
 
 /** The first line of a report, without the Markdown that would show as stars in a one-line row. */
@@ -62,13 +55,8 @@ export function rowLine(job: BackgroundJob, now = Date.now()): { label: string; 
   return null;
 }
 
-/** How long it ran, or has run so far. */
-export const ranFor = (job: BackgroundJob, now = Date.now()): number => (job.endedAt ?? now) - job.startedAt;
-
 /** What the search box looks in. */
 export const searchedIn = (job: BackgroundJob): string[] => [job.id, job.agentId, job.command, job.brief?.goal ?? "", job.ask?.task ?? "", job.ask?.agent ?? ""];
-
-export const anyRunning = (jobs: readonly BackgroundJob[]): boolean => jobs.some((job) => job.status === "running");
 
 /**
  * The job's own turn — a helper's work, an asked agent's answer — among those the turn that started it handed off.

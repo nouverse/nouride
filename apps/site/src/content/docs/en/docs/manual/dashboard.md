@@ -25,8 +25,8 @@ and **Memory** now and then, **System** for an admin, and everything you set up 
 Home                what needs you · what is moving · Quick chat · your agents · the box · today's AI use
 Chats               your agents and rooms in one list, and the groups they are in on chat apps
 Work
-  Waiting for you   tool calls an agent waits on, missions waiting for your answer, and steps of an
-                    automation waiting for your yes
+  Overview          what waits for you, answered there; the missions on the road; the helpers, jobs and
+                    services running; the day's automations on one line
   Automations       everything that runs on its own, on a schedule, when a webhook is called or by hand:
                     make one, change its steps, run it now, see how each run went
   Missions          long work agents finish alone: what needs you, what runs, what ended; Limits
@@ -83,8 +83,18 @@ Settings
 ```
 
 Work, Agents, Memory and System each hold several pages, shown as tabs across the top of each of them. Every tab keeps its own
-address, so a link to one still opens it. Work opens on **Waiting for you**, and the count beside Work in the menu is
-what waits there.
+address, so a link to one still opens it. Work opens on **Overview**, and the count beside Work in the menu, which
+that tab carries too, is what waits there.
+
+**Overview** reads top to bottom. A greeting says in one sentence how many things wait for you and what is moving
+meanwhile, with a button that opens a chat with the orchestrator to hand it a task. Under it is a card for each thing
+that waits, answered on the card: a tool call with **Allow once** and **Deny**, a step of an automation with
+**Continue** and **Stop**, a mission's question with **Answer**. **On the road** draws each mission at work as a road:
+who is on it, how long so far, the step it is at, and how far along its checklist it is, with the checklist's steps
+named under the first one. **Helping out** has a card for each helper, background job, asked agent and service
+running, with whose it is and what it is for. **Automations today** is one line of the day: what ran and how it went
+(a failure with its first line), now, and what runs next, in the timezone your automations use. With nothing waiting
+and nothing moving, the page says so.
 
 **Settings** is a page of cards in four groups, each card with a line on what its page is for, and a search box that
 finds one by its name or that line. **Restart**, **Documentation** and **Community** (Nouride's Discord server) sit at its foot. In the sidebar, Settings' own
@@ -374,12 +384,12 @@ operator an hour, and the wording is chosen so it cannot happen again.
 
 | | Where | What it means |
 |---|---|---|
-| **Approvals** | Home, Work → *Waiting for you*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
+| **Approvals** | Home, Work → *Overview*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
 | **Pairing requests** | **Settings → Access** → *Pending*, with a count beside Settings in the menu | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop → *Pending*, with a count beside Skills in the menu | An agent has *proposed* a skill, or you fetched one from a hub |
 | **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on |
 | **Documents to add** | Home, and the collection's card under Knowledge & Memory → *Knowledge*, with a count beside Memory | An agent saved a document for a collection, and it waits for you to add or decline it |
-| **A step waiting for your yes** | Home, Work → *Waiting for you*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
+| **A step waiting for your yes** | Home, Work → *Overview*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
 
 An approval is a turn stopped mid-flight with a timer on it. A draft or a proposal is a suggestion
 about work that already finished: it blocks nothing and waits for you. Putting them in one queue
@@ -464,7 +474,7 @@ admin can press it to open that file in Files.
 
 ### What Home says about the others
 
-Approvals are answered on Home, first among what needs you, and on Work's *Waiting for you*, because the agent is
+Approvals are answered on Home, first among what needs you, and on Work's *Overview*, because the agent is
 blocked and the answer is the whole point of showing it. A queue nobody can find is a turn that times out.
 
 Pairing requests and skill drafts are only *announced* there, one card each, saying how many are

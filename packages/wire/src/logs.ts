@@ -92,6 +92,8 @@ export interface BackgroundJob {
    * `running` with no process behind it is the shape a daemon that died mid-job leaves.
    */
   processAlive: boolean | null;
+  /** Started as a server, meant to run until it is stopped: said as one where jobs are listed. Absent from a daemon before it was sent. */
+  service?: boolean;
 }
 
 /** One route a model was reached through — `GET /usage`'s `routes` (0.8.13). */

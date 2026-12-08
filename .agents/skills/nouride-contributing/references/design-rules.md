@@ -68,9 +68,12 @@ state and is used for that state only. The table is `POSES` in the dashboard's `
 - the magnifying glass held up: a search or a filter that finds nothing; walking with it: a record nothing is written
   in yet;
 - typing on a laptop: an agent at work; the trophy: a mission done; pushing the scooter: a mission that ended short;
+- on Work's overview, what is helping out, by its kind: typing on a laptop a helper, a coffee in hand a command its
+  agent left running, the paper plane something asked of another agent, headphones at a laptop a server kept up;
 - a page's own subject: the shield (access, secrets), the calendar, the book, the star (skills), the paper plane
   (webhooks), the box, the delivery (connectors), the wrench (an update), headphones at a laptop (coding CLIs);
-- riding the scooter: something on its way (the dashboard loading, missions moving on Home);
+- riding the scooter: something on its way (the dashboard loading, missions moving on Home, and each mission's road
+  on Work's overview, where the cat stands as far along as the mission's checklist is);
 - the head alone: the logo, the favicon and the app icon.
 
 Where the cat goes in the dashboard:
@@ -127,7 +130,9 @@ new move is a few rows and a list of frames, never a part turned or scaled, whic
 `mascot-pixel-sprite.test.ts` holds the sheet to the script.
 
 At most one mascot per view, beside the content it explains and never on top of it; Home is the one
-exception its mockup draws, a small one beside the card it explains. The landing page is the other: a chapter has
+exception its mockup draws, a small one beside the card it explains. Work's overview is another, as its mockup
+draws it: the greeting's cat, the rider on each road, and a small cat on each card of what is helping out. The
+landing page is the other: a chapter has
 its own cat, and the rider at the window's foot is beside them. No mascot in a table, a form or a
 dialog's body. A view that reads as plain information gets none. The docs are the exception to that (the owner's
 call, 2026-11-12): one small cat at the foot of the window's right edge, under the table of contents, for company on

@@ -220,7 +220,7 @@ tiap jam gak memenuhi Backlog kamu. Draft yang menunggu gak menahan langkah lain
 ### Langkah yang menunggu kamu
 
 Chat automation itu mendapat kartu berisi pertanyaannya, apa yang dikatakan langkah sebelumnya, dan dua
-tombol, **Continue** dan **Stop**. Pertanyaan yang sama ada di dashboard, di **Waiting for you** dan di
+tombol, **Continue** dan **Stop**. Pertanyaan yang sama ada di dashboard, di **Overview** milik Work dan di
 halaman automation itu sendiri. Continue meneruskan apa yang dikatakan langkah sebelumnya ke langkah
 berikutnya. Stop, atau gak ada jawaban dalam waktu yang diberikan langkah itu (sehari kalau gak diatur,
 bisa lima menit sampai tujuh hari), mengakhiri automation di situ: gak ada langkah sesudahnya yang jalan,
@@ -467,7 +467,7 @@ antaranya apa yang mau dikatakan automation ke chat disimpan dulu. Automation te
 malam hari diketahui di pagi hari. Saat jam tenang berakhir, tiap chat mendapat satu pesan: setiap automation yang
 punya sesuatu untuk dikatakan, dengan namanya, apa yang ia katakan dan kapan, yang gagal lebih dulu. Pertanyaan yang
 ditunggu sebuah langkah juga ditanyakan saat itu, dan waktu menjawabnya dihitung dari saat itu; sementara itu ia ada di
-**Waiting for you** di dashboard. Selama ada yang disimpan, halaman Automations menyebut berapa pesan dari
+**Overview** milik Work di dashboard. Selama ada yang disimpan, halaman Automations menyebut berapa pesan dari
 automation-mu yang sedang ditahan, di samping jamnya.
 
 Tiga hal tetap disampaikan jam berapa pun: automation dengan **Tell me at once, even in quiet hours** menyala, untuk

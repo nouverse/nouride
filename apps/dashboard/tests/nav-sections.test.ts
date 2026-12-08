@@ -59,7 +59,9 @@ test("the community is beside the manual at the foot of Settings, and only there
 
 describe("a section's tabs", () => {
   test("over its list pages, and none over one mission or one agent", () => {
-    expect(sectionTabs("/jobs")?.map((tab) => tab.label)).toEqual(["Waiting for you", "Automations", "Missions", "Helpers"]);
+    expect(sectionTabs("/jobs")?.map((tab) => tab.label)).toEqual(["Overview", "Automations", "Missions", "Helpers"]);
+    // The first one alone carries a count: what waits is answered there.
+    expect(sectionTabs("/jobs")?.map((tab) => tab.badge !== undefined)).toEqual([true, false, false, false]);
     expect(sectionTabs("/automations")?.map((tab) => tab.to)).toEqual(["/work", "/automations", "/missions", "/jobs"]);
     // Schedule and Webhooks are not pages of the section any more: their addresses land on Automations.
     expect(sectionTabs("/schedule")).toBeNull();
@@ -112,6 +114,6 @@ describe("System, an admin's", () => {
     // Update is theirs to open from Settings, as Logs is: no bar over it either.
     expect(sectionTabs("/update", false)).toBeNull();
     // The other sections are everyone's.
-    expect(sectionTabs("/work", false)?.map((tab) => tab.label)).toEqual(["Waiting for you", "Automations", "Missions", "Helpers"]);
+    expect(sectionTabs("/work", false)?.map((tab) => tab.label)).toEqual(["Overview", "Automations", "Missions", "Helpers"]);
   });
 });

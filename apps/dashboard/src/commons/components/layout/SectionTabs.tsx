@@ -3,9 +3,14 @@
  * admin's Workspace beside it (the Office is the top of the Agents page), and System's four, which are an admin's:
  * anyone else reaches Logs and Update from Settings, with no bar over them. Drawn by the shell over a section's list
  * pages, never over one mission or one agent, so each page keeps its own address and a link to it still opens it.
+ *
+ * Work's first tab carries the count of what waits there, the same one the menu's item carries: on another of Work's
+ * tabs the menu says something waits and the tabs did not say where.
  */
 
 import { Link } from "@tanstack/react-router";
+import type { ComponentType } from "react";
+import { useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
 import { SEGMENTED_BAR } from "@/commons/components/ui/SegmentedTabs";
 import { cn } from "@/commons/lib/utils";
 
@@ -14,11 +19,24 @@ interface Tab {
   label: string;
   /** A tab only an admin has: anyone else on the section's other page sees no bar of one tab. */
   adminOnly?: boolean;
+  /** Something waiting on its page, drawn after its name, and nothing when nothing is. */
+  badge?: ComponentType;
+}
+
+/** How many things wait on Work's overview, in the needs-you pink of the menu's own count. */
+function WaitingCount() {
+  const waiting = workWaiting(useNeedsYou());
+  if (waiting === 0) return null;
+  return (
+    <span data-tab-badge className="badge badge-sm ml-2 border-0 bg-accent/15 px-1.5 font-mono font-semibold text-accent" title={`${waiting} waiting for your answer`}>
+      {waiting}
+    </span>
+  );
 }
 
 const SECTIONS: Tab[][] = [
   [
-    { to: "/work", label: "Waiting for you" },
+    { to: "/work", label: "Overview", badge: WaitingCount },
     { to: "/automations", label: "Automations" },
     { to: "/missions", label: "Missions" },
     { to: "/jobs", label: "Helpers" },
@@ -62,7 +80,8 @@ export function SectionTabs({ pathname, admin, className }: { pathname: string; 
     <div className={cn(SEGMENTED_BAR, "shrink-0 self-start", className)}>
       {tabs.map((tab) => (
         <Link key={tab.to} to={tab.to} aria-current={tab.to === path ? "page" : undefined} className={tabClass(tab.to === path)}>
-          {tab.label}
+          <span>{tab.label}</span>
+          {tab.badge ? <tab.badge /> : null}
         </Link>
       ))}
     </div>

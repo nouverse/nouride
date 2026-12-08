@@ -12,7 +12,8 @@ import { cn } from "@/commons/lib/utils";
 import { Lit } from "@/commons/components/ui/Lit";
 import { LIFTS } from "@/commons/components/ui/CardGrid";
 import { ENTER, type Motion } from "@/commons/hooks/use-motion-list";
-import { jobTitle, kindOf, ranFor, rowLine, statusWord } from "../lib/job";
+import { jobTitle, kindOf, ranFor } from "@/commons/lib/job-words";
+import { rowLine, statusWord } from "../lib/job";
 
 const KIND = {
   helper: { icon: Bot, label: "helper" },

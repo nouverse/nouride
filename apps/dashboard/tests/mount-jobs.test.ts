@@ -69,12 +69,13 @@ test("it is Work's last tab, after Automations and Missions, and the menu marks 
   await renderPage("/jobs", async (host) => {
     await eventually(() => host.querySelector('main a[href="/dashboard/automations"]') !== null, 2_000, "Work's tabs");
     seen = {
-      tabs: [...host.querySelectorAll("main a")].filter((a) => /\/dashboard\/(work|automations|missions|jobs|schedule|webhooks)$/.test(a.getAttribute("href") ?? "")).map((a) => a.textContent?.trim() ?? ""),
+      // A tab's name, without the count of what waits that the first one carries after it.
+      tabs: [...host.querySelectorAll("main a")].filter((a) => /\/dashboard\/(work|automations|missions|jobs|schedule|webhooks)$/.test(a.getAttribute("href") ?? "")).map((a) => a.querySelector("span")?.textContent?.trim() ?? ""),
       // The item's name, without the count of what waits there.
       current: [...host.querySelectorAll('nav[aria-label="Menu"] a[aria-current="page"]')].map((a) => a.querySelector("span")?.textContent?.trim() ?? ""),
     };
   });
-  expect(seen.tabs).toEqual(["Waiting for you", "Automations", "Missions", "Helpers"]);
+  expect(seen.tabs).toEqual(["Overview", "Automations", "Missions", "Helpers"]);
   expect(seen.current).toEqual(["Work"]);
 });
 

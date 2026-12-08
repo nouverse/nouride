@@ -25,7 +25,8 @@ import { EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { RetentionControl } from "@/commons/components/ui/RetentionControl";
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { JobRow } from "./components/JobRow";
-import { anyRunning, kindOf, searchedIn, tabOf, type JobKindFilter, type JobTab } from "./lib/job";
+import { anyRunning, kindOf } from "@/commons/lib/job-words";
+import { searchedIn, tabOf, type JobKindFilter, type JobTab } from "./lib/job";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
 /**

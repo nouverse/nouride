@@ -1,6 +1,7 @@
 /**
  * The missions that wait for the person, on Home and on Work, each said as what it waits for, and a mission at work
- * that asked a question: listed among them, and answered on its page while it works.
+ * that asked a question: listed among them, and answered on its page while it works. On Work a question is answered
+ * from its card (`mount-work-overview.test.ts` sends one).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -42,24 +43,52 @@ const PAGES = {
 };
 
 describe("the missions that wait, as their cards say it", () => {
-  for (const [page, path] of [["Home", "/"], ["Work", "/work"]] as const) {
-    test(`${page}: a card for each wait in its own words, one for a mission at work that asked, none for what does not wait`, async () => {
-      answer(PAGES);
-      await renderPage(path, async (host) => {
-        // The card among what waits, by its tag: one at work is also linked from what is moving now.
-        const card = (id: string) => [...host.querySelectorAll<HTMLAnchorElement>(`a[href="/dashboard/missions/${id}"]`)].find((link) => link.textContent?.startsWith("Mission · Nix")) ?? null;
-        await eventually(() => card("m_asking") !== null, 3_000, page);
-        for (const [id, line] of Object.entries(LINES)) {
-          const said = card(id)?.querySelectorAll("p")[1];
-          expect(said?.textContent, id).toBe(line);
-          // A question is long: its line breaks anywhere and stops at two, the whole of it on a pointer's rest.
-          expect(said?.getAttribute("title"), id).toBe(line);
-          expect(said?.querySelector("span")?.className.split(" "), id).toEqual(expect.arrayContaining(["line-clamp-2", "[overflow-wrap:anywhere]"]));
-        }
-        for (const id of ["m_draft", "m_working", "m_paused", "m_approval", "m_theirs"]) expect(card(id), id).toBeNull();
-      });
+  /** The card among what waits, by its tag: one at work is also linked from what is moving now. */
+  const card = (host: HTMLElement, id: string) => [...host.querySelectorAll<HTMLAnchorElement>(`a[href="/dashboard/missions/${id}"]`)].find((link) => link.textContent?.startsWith("Mission · Nix")) ?? null;
+  const says = (host: HTMLElement, id: string, line: string) => {
+    const said = card(host, id)?.querySelectorAll("p")[1];
+    expect(said?.textContent, id).toBe(line);
+    // A question is long: its line breaks anywhere and stops at two, the whole of it on a pointer's rest.
+    expect(said?.getAttribute("title"), id).toBe(line);
+    expect(said?.querySelector("span")?.className.split(" "), id).toEqual(expect.arrayContaining(["line-clamp-2", "[overflow-wrap:anywhere]"]));
+  };
+  const NOT_WAITING = ["m_draft", "m_working", "m_paused", "m_approval", "m_theirs"];
+
+  test("Home: a card for each wait in its own words, one for a mission at work that asked, none for what does not wait", async () => {
+    answer(PAGES);
+    await renderPage("/", async (host) => {
+      await eventually(() => card(host, "m_asking") !== null, 3_000, "Home");
+      for (const [id, line] of Object.entries(LINES)) says(host, id, line);
+      for (const id of NOT_WAITING) expect(card(host, id), id).toBeNull();
     });
-  }
+  });
+
+  test("Work: a question is answered from its card, the mission's own words quoted; every other wait is a card in its own words that opens the mission", async () => {
+    answer(PAGES);
+    await renderPage("/work", async (host) => {
+      const question = (id: string) => host.querySelector<HTMLElement>(`main [data-overview="waiting"] [data-question="${id}"]`);
+      await eventually(() => question("m_asking") !== null, 3_000, "Work");
+      // The two that ask: one that waits on its question, and one that asked and works on.
+      expect(question("m_question")?.querySelector("blockquote")?.textContent).toBe("“Keep the old sheet?\n\nA) keep it\nB) drop it”");
+      expect(question("m_asking")?.querySelector("blockquote")?.textContent).toBe("“Mermaid adds 735 KB. Take it?”");
+      expect(question("m_asking")?.textContent).toContain("It works on meanwhile.");
+      expect(question("m_question")?.textContent).not.toContain("It works on meanwhile.");
+      for (const id of ["m_question", "m_asking"]) {
+        expect([...question(id)!.querySelectorAll("button")].map((button) => button.textContent?.trim()), id).toEqual(["Answer"]);
+        expect(question(id)!.querySelector(`a[href="/dashboard/missions/${id}"]`)?.textContent?.trim(), id).toBe("Open the mission");
+        expect(card(host, id), id).toBeNull();
+      }
+      // The rest wait for something decided on the mission's page.
+      for (const id of ["m_result", "m_limit", "m_stuck", "m_cut"]) {
+        says(host, id, LINES[id]!);
+        expect(question(id), id).toBeNull();
+      }
+      for (const id of NOT_WAITING) {
+        expect(card(host, id), id).toBeNull();
+        expect(question(id), id).toBeNull();
+      }
+    });
+  });
 });
 
 describe("a mission at work that asked a question, on its page", () => {
