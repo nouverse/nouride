@@ -42,8 +42,9 @@ interface Facts {
   fields?: { what: string; handle?: string; said?: string; px: number; box: Box }[];
   pictures?: { src: string; handle?: string; loaded: boolean; box: Box }[];
   wide?: { what: string; handle?: string; said?: string; box: Box }[];
+  fixed?: { what: string; handle?: string; said?: string; box: Box; drawn?: Box }[];
 }
-const { judge, ratio, over, whereInFile, MIN_TEXT, MIN_FIELD_ON_A_PHONE, MIN_TAP, VIEWPORTS } = (await import(join(SKILL_DIR, "scripts/judge.mjs"))) as {
+const { judge, ratio, over, whereInFile, MIN_TEXT, MIN_FIELD_ON_A_PHONE, MIN_TAP, MOST_FIXED, VIEWPORTS } = (await import(join(SKILL_DIR, "scripts/judge.mjs"))) as {
   judge: (facts: Facts) => Finding[];
   whereInFile: (source: string, file: string, finding: { find?: string[]; rule?: string }) => string;
   ratio: (a: Colour, b: Colour) => number;
@@ -51,6 +52,7 @@ const { judge, ratio, over, whereInFile, MIN_TEXT, MIN_FIELD_ON_A_PHONE, MIN_TAP
   MIN_TEXT: number;
   MIN_FIELD_ON_A_PHONE: number;
   MIN_TAP: number;
+  MOST_FIXED: number;
   VIEWPORTS: Record<string, { width: number; height: number; scale: number; mobile: boolean }>;
 };
 const { frameHtml } = (await import(join(SKILL_DIR, "scripts/frame.mjs"))) as { frameHtml: (opts: { phone?: string | null; laptop?: string | null; bg?: string }) => string };
@@ -86,6 +88,8 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("A line that is not `none` is fixed, then **render again and read again**: a fix at one width can break the other.");
     expect(flat).toContain("**Four rounds is the limit**: then send what you have with your list and ask what to change.");
     expect(flat).toContain("Exit `4` means findings; `0` means nothing measured wrong, **not** that the mockup is good.");
+    // A phone's whole page was sent with its bottom tabs drawn across the middle of it, over the content.
+    expect(flat).toContain("A bar fixed to the window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a person holding the device sees it.");
     expect(flat).toContain("Both widths, always: the desktop and the phone.");
     // Seen with a real model: its message was a tour of the screen, and said nothing of what its rounds found.
     expect(flat).toContain("a short message, not a tour of the screen, which they can see");
@@ -96,6 +100,11 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("load the `share-preview` skill and follow it");
     expect(existsSync(join(ROOT, "content/skills/share-preview/SKILL.md"))).toBe(true);
     expect(flat).toContain("Say what `share-preview` says to say for the way it went: who can open it, and that it lasts while this machine keeps it up.");
+    // The three ways are `share-preview`'s, named here by who looks, so a link is never taken to mean a public one.
+    expect(flat).toContain("It takes the closest of three ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another device on this machine's tailnet, the tailnet; someone outside, a public link, which you say is public **before** you open it.");
+    const ways = readFileSync(join(ROOT, "content/skills/share-preview/SKILL.md"), "utf8").replace(/\s+/g, " ");
+    for (const theirs of ["an ssh tunnel (step 4)", "the tailnet (step 5)", "**A quick tunnel is public, and you say so before you open it**"]) expect(ways).toContain(theirs);
+    expect(flat).not.toContain("anyone with the link");
     expect(flat).toContain("The last round's `read` held `home-devices.png`: `send_file` it");
     expect(flat).toContain("`send_file` the screen's `.html`, with one line that it opens in any browser");
   });
@@ -140,6 +149,8 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain(`| \`small\` | text under ${MIN_TEXT} px |`);
     expect(flat).toContain(`a field with text under ${MIN_FIELD_ON_A_PHONE} px`);
     expect(flat).toContain(`something to press under ${MIN_TAP} by ${MIN_TAP} px`);
+    expect(flat).toContain("| `covers` | something fixed to the window covers more than a third of it, whatever is scrolled to |");
+    expect(MOST_FIXED).toBe(1 / 3);
     expect([VIEWPORTS.desktop!.width, VIEWPORTS.mobile!.width]).toEqual([1440, 390]);
   });
 });
@@ -257,6 +268,20 @@ describe("the checker's rules, from plain facts", () => {
     expect(judge({ viewport: desk, page: { ...fits(desk), hasViewportMeta: false }, texts: [line(1, "a page")] })).toEqual([]);
   });
 
+  test("what is fixed to the window is a finding once it covers more than a third of it, and a bar is not", () => {
+    const fixedAt = (one: Box, drawn?: Box) => judge({ viewport: phone, page: fits(phone), texts: [line(1, "a page")], fixed: [{ what: '<div#offer.sheet> "Add a pastry?"', handle: "offer", said: "Add a pastry?", box: one, ...(drawn ? { drawn } : {}) }] });
+    // A phone's bottom tabs and its top bar: a tenth of the window each.
+    expect(fixedAt(box(0, phone.height - 84, phone.width, 84))).toEqual([]);
+    expect(fixedAt(box(0, 0, phone.width, 64))).toEqual([]);
+    // A sheet over six tenths of it, named with how much, found where the whole page's picture has it.
+    const sheet = fixedAt(box(0, phone.height * 0.4, phone.width, phone.height * 0.6), box(0, 1500, phone.width, phone.height * 0.6));
+    expect(sheet.map((one) => [one.kind, one.what, one.box.y, one.rule])).toEqual([["covers", 'fixed to the window and covering 60% of it (more than a third), whatever is scrolled to: <div#offer.sheet> "Add a pastry?"', 1500, "offer"]]);
+    // The line is a third: at it nothing is said, a little over it is. And only what is inside the window counts.
+    expect(fixedAt(box(0, 0, phone.width, phone.height * MOST_FIXED))).toEqual([]);
+    expect(kinds(fixedAt(box(0, 0, phone.width, phone.height * MOST_FIXED + 8)))).toEqual(["covers"]);
+    expect(fixedAt(box(0, phone.height - 100, phone.width, 4000))).toEqual([]);
+  });
+
   test("text over text is found; a child inside its parent, the same element's two lines and a bar pinned to the window are not", () => {
     const here = box(20, 100, 200, 20);
     const pair = (second: Partial<NonNullable<Facts["texts"]>[number]>) => kinds(judge({ viewport: desk, page: fits(desk), texts: [line(1, "First label", { box: here }), line(2, "Second label", { box: here, ...second })] }));
@@ -361,22 +386,41 @@ describe("the frame", () => {
 });
 
 /**
- * The colour of a PNG's top-left pixel. Whatever filter its first row was written with, a row's first pixel has
- * nothing to its left and nothing above it, so its bytes are the colour itself.
+ * A PNG's pixels: eight bits a channel, with or without alpha, not interlaced, which is what a browser's screenshot
+ * is. Each row is stored as its difference from the pixel before and the row above, by one of five rules.
  */
-function cornerOf(file: string): number[] {
+function pictureOf(file: string): { width: number; height: number; at: (x: number, y: number) => number[] } {
   const png = readFileSync(file);
   const data: Buffer[] = [];
-  let colourType = 6;
+  let width = 0, height = 0, channels = 4;
   for (let at = 8; at < png.length; ) {
     const length = png.readUInt32BE(at);
     const kind = png.toString("latin1", at + 4, at + 8);
-    if (kind === "IHDR") colourType = png[at + 8 + 9]!;
+    if (kind === "IHDR") [width, height, channels] = [png.readUInt32BE(at + 8), png.readUInt32BE(at + 12), png[at + 8 + 9] === 6 ? 4 : 3];
     if (kind === "IDAT") data.push(png.subarray(at + 8, at + 8 + length));
     at += 12 + length;
   }
-  return [...inflateSync(Buffer.concat(data)).subarray(1, colourType === 6 ? 5 : 4)].slice(0, 3);
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const rule = raw[y * (stride + 1)]!;
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? out[y * stride + i - channels]! : 0;
+      const up = y > 0 ? out[(y - 1) * stride + i]! : 0;
+      const corner = y > 0 && i >= channels ? out[(y - 1) * stride + i - channels]! : 0;
+      const nearest = () => {
+        const [toLeft, toUp, toCorner] = [Math.abs(up - corner), Math.abs(left - corner), Math.abs(left + up - 2 * corner)];
+        return toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner;
+      };
+      out[y * stride + i] = (raw[y * (stride + 1) + 1 + i]! + (rule === 1 ? left : rule === 2 ? up : rule === 3 ? (left + up) >> 1 : rule === 4 ? nearest() : 0)) & 255;
+    }
+  }
+  return { width, height, at: (x, y) => [...out.subarray(y * stride + x * channels, y * stride + x * channels + 3)] };
 }
+
+/** The colour of a PNG's top-left pixel. */
+const cornerOf = (file: string): number[] => pictureOf(file).at(0, 0);
 
 describe("the scripts, run as an agent runs them", () => {
   const runner = whichBinary("node") ?? process.execPath;
@@ -440,6 +484,36 @@ describe("the scripts, run as an agent runs them", () => {
       // And another screen's pictures are left alone.
       expect(existsSync(join(out, "no-viewport-mobile-check.png"))).toBe(true);
       // Three renders, each starting a browser: more than the five seconds a test is given.
+    }, 90_000);
+
+    /**
+     * A phone's page was sent with its bottom tabs drawn across the middle of it, over the content: every picture was
+     * cut out of the page unscrolled, where a bar fixed to the window's foot stands at the foot of the first window,
+     * and so it was in no window after the first either. The page here has such a bar, in a colour nothing else has.
+     */
+    test("a bar fixed to the window's foot is drawn once, at the foot of the whole page, and at the foot of every window", () => {
+      const dir = join(out, "fixed");
+      const done = run("render.mjs", [join(PAGES, "fixed-bar.html"), "--browser-dir", BROWSER!, "--out", dir, ...chromium]);
+      expect({ code: done.code, err: done.err }).toEqual({ code: 0, err: "" });
+      for (const width of ["mobile", "desktop"]) {
+        const { scale, height } = VIEWPORTS[width]!;
+        const bar = 64 * scale;
+        // The rows of a picture that are the bar's colour, read down a column that crosses none of its words.
+        const barIn = (name: string) => {
+          const picture = pictureOf(join(dir, name));
+          const rows: number[] = [];
+          for (let y = 0; y < picture.height; y++) if (picture.at(20 * scale, y).join() === "255,0,255") rows.push(y);
+          return { name, tall: picture.height, from: rows[0], rows: rows.length };
+        };
+        expect(barIn(`fixed-bar-${width}.png`)).toEqual({ name: `fixed-bar-${width}.png`, tall: 2560 * scale, from: 2560 * scale - bar, rows: bar });
+        const windows = readdirSync(dir).filter((name) => new RegExp(`^fixed-bar-${width}-\\d\\.png$`).test(name)).sort();
+        expect(windows).toEqual([1, 2, 3].map((n) => `fixed-bar-${width}-${n}.png`));
+        for (const name of windows) expect(barIn(name)).toEqual({ name, tall: height * scale, from: height * scale - bar, rows: bar });
+      }
+      // And something fixed that takes most of the window is said, with where it is in the page's own file.
+      const covered = run("render.mjs", [join(PAGES, "fixed-cover.html"), "--only", "mobile", "--browser-dir", BROWSER!, "--out", dir, ...chromium]);
+      expect(covered.code).toBe(4);
+      expect(covered.out.split("\n").find((l) => l.includes("covers:"))).toContain('fixed to the window and covering 60% of it (more than a third), whatever is scrolled to: <div#offer.sheet> "Add a pastry? Fresh from the o" (fixed-cover.html:20)');
     }, 90_000);
 
     test("one command draws a round and its frames: the devices are read with the windows, and not while there is something to fix", () => {

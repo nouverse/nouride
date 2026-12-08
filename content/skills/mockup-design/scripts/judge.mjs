@@ -16,6 +16,8 @@
 //   viewport  on a phone, no <meta name="viewport">: a phone then draws the page 980 px wide and shrinks it
 //   cut       text cut off by its own box, in height, or in width with no "..." to say so
 //   overlap   one piece of text drawn over another
+//   covers    something fixed to the window that covers more than a third of it: it stays while the page scrolls under
+//             it, so a third gone is a third of every window gone. A bar at a window's top or foot is about a tenth
 //   picture   a picture that did not load
 //   filler    lorem ipsum left in: a mockup is judged by its real words
 //   empty     nothing on the page
@@ -25,6 +27,7 @@ export const MIN_FIELD_ON_A_PHONE = 16;
 export const MIN_TAP = 44;
 export const CONTRAST = 4.5;
 export const CONTRAST_LARGE = 3;
+export const MOST_FIXED = 1 / 3;
 
 /** The windows a mockup is drawn in. A phone's is drawn at twice the pixels, as its screen is. */
 export const VIEWPORTS = {
@@ -63,7 +66,7 @@ const px = (n) => `${Math.round(n)}px`;
  */
 export function judge(facts) {
   const { viewport, page } = facts;
-  const texts = facts.texts ?? [], controls = facts.controls ?? [], fields = facts.fields ?? [], pictures = facts.pictures ?? [], wide = facts.wide ?? [];
+  const texts = facts.texts ?? [], controls = facts.controls ?? [], fields = facts.fields ?? [], pictures = facts.pictures ?? [], wide = facts.wide ?? [], fixed = facts.fixed ?? [];
   const found = [];
   // `find` is what to look for in the page's own file to stand where the finding is: its words, then its element's.
   // `rule` is the id or class whose CSS rule the fix is most often in.
@@ -124,6 +127,13 @@ export function judge(facts) {
 
   for (const picture of pictures) if (!picture.loaded) add("picture", `a picture did not load: ${picture.src}`, picture.box, [picture.handle]);
 
+  // What is fixed to the window, by how much of the window it stands on: `box` is where it is in the window, `drawn`
+  // where the whole page's picture has it.
+  for (const one of fixed) {
+    const share = area(one.box, { x: 0, y: 0, w: viewport.width, h: viewport.height }) / (viewport.width * viewport.height);
+    if (share > MOST_FIXED) add("covers", `fixed to the window and covering ${Math.round(share * 100)}% of it (more than a third), whatever is scrolled to: ${one.what}`, one.drawn ?? one.box, [one.handle && `"${one.handle}`, one.said], one.handle);
+  }
+
   const seen = new Set();
   return found.filter((one) => {
     const key = one.kind + one.what;
@@ -171,6 +181,7 @@ export const FIXES = {
   contrast: "darker text or a lighter background (or the reverse), keeping the page's own colours",
   cut: "the box it names is the one to change: take its fixed height or width away, or its overflow, or say less in it",
   overlap: "one thing per place: remove the absolute position or the negative margin that put them together",
+  covers: "what stays on the window leaves most of it to the page: make it a bar, or let it scroll with the page; a dialog or a sheet is a screen of its own",
   picture: "the path is relative to the page's own file, and the file is there",
   filler: "write what the screen would really say, in the person's language",
   empty: "the page did not draw: read the page: lines below",

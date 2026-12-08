@@ -149,7 +149,9 @@ a second one: add `--frame --bg "<a colour of the mockup's own>"` (step 4 says w
 It writes `<work>/mockup/render/` (or `--out DIR`). For a screen named `home`: `home-desktop.png` and
 `home-mobile.png`, the whole page at each width, which is what the person is sent; `home-desktop-1.png`,
 `home-mobile-1.png`, `-2.png` and so on, the same page one window at a time, which is what **you** read; and
-`home-mobile-check.png` where something was found, each finding outlined in red and numbered. It prints:
+`home-mobile-check.png` where something was found, each finding outlined in red and numbered. A bar fixed to the
+window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a
+person holding the device sees it. It prints:
 
 ```text
 home at mobile (390 wide, 2140px tall): 3 finding(s), outlined in home-mobile-check.png
@@ -172,6 +174,7 @@ never the scripts, which say nothing a finding does not.
 | `contrast` | text too close in colour to what is behind it | darker or lighter, within the page's own colours |
 | `cut` | text cut off by its own box | let the box grow, wrap, or say less |
 | `overlap` | text over other text | one thing per place: remove what put them together |
+| `covers` | something fixed to the window covers more than a third of it, whatever is scrolled to | a bar, or let it scroll with the page; a dialog or a sheet is a screen of its own |
 | `picture` | a picture did not load | the path is relative to the screen's file, and the file is there |
 | `filler` | lorem ipsum | the page's real words |
 | `empty` | nothing was drawn | read the `page:` lines it printed |
@@ -225,9 +228,11 @@ the rounds found and fixed, in two or three lines.
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
 - **A link**: load the `share-preview` skill and follow it, serving the mockup's folder
-  (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`), and send the address of the
-  first screen. Say what `share-preview` says to say for the way it went: who can open it, and that it lasts while
-  this machine keeps it up.
+  (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`). It takes the closest of three
+  ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another
+  device on this machine's tailnet, the tailnet; someone outside, a public link, which you say is public **before**
+  you open it. Send the address of the first screen. Say what `share-preview` says to say for the way it went: who
+  can open it, and that it lasts while this machine keeps it up.
 - **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
   pictures beside it is sent as the folder, zipped: `cd <work> && zip -r mockup.zip mockup -x "mockup/render/*"`.
 - In a mission: `mission` done with what they picked in `files`, the round list in the report. The check pictures
