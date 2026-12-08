@@ -321,7 +321,7 @@ export class UpdateReader {
     // Told as the call begins, not as it ends: the page is being read from here, a CLI may never say that a call ended
     // well, and what the turn calls of Nouride's next must already meet it. By the tool's own name, else by Nouride's
     // word for a call the CLI names by its kind alone: a person reads it in the question.
-    if (outside) this.says.outside?.(name === "fetch" ? "web_fetch" : name);
+    if (outside) this.says.outside?.(name === "fetch" ? "web_fetch" : name === "search" ? "web_search" : name);
     if (!(call.status === "pending" && streaming(call.rawInput))) this.announced(call.toolCallId, open);
   }
 

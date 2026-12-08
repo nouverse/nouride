@@ -47,7 +47,7 @@ describe("the built-in coding CLIs", () => {
 
   test("one that names its own web tools names each tool once, by its bare name; the others are read by the protocol's kind alone", () => {
     // A name here marks a turn as having read outside content: one nobody saw the CLI use is not written down.
-    expect(Object.fromEntries(BUILT_IN_CLIS.filter((row) => row.fetches).map((row) => [row.id, row.fetches]))).toEqual({ "claude-code": ["WebFetch", "WebSearch"] });
+    expect(Object.fromEntries(BUILT_IN_CLIS.filter((row) => row.fetches).map((row) => [row.id, row.fetches]))).toEqual({ "claude-code": ["WebFetch", "WebSearch"], codex: ["search"] });
     for (const row of BUILT_IN_CLIS) {
       const names = (row.fetches ?? []).map((name) => name.toLowerCase());
       expect([row.id, new Set(names).size]).toEqual([row.id, names.length]);

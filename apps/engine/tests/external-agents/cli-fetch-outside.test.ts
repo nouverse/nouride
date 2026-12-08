@@ -152,12 +152,12 @@ describe("which of a CLI's steps are a read of the web", () => {
   const helpers = { _meta: { claudeCode: { parentToolUseId: "agent_1" } } };
 
   /** A turn's lent calls, and a reader of its CLI's updates wired to them as the turn's runner wires it, on Claude Code's row. */
-  function turn(lent = new LentTools()) {
+  function turn(lent = new LentTools(), fetches: readonly string[] = claude.fetches ?? []) {
     const { deps, req, asked, ran } = lending(tempDir());
     const end = lent.begin(SESSION.agentId, SESSION.key, req(), deps);
     const read = new UpdateReader({ text: () => {}, activity: () => {}, plan: () => {}, preamble: async () => false }, undefined, {
       helper: claude.helper!,
-      fetches: claude.fetches ?? [],
+      fetches,
       outside: (what) => lent.readOutside(SESSION.agentId, SESSION.key, what),
     });
     return { lent, read, asked, ran, end, exec: () => lent.call(SESSION, "exec", { command: COMMAND }) };
@@ -184,6 +184,15 @@ describe("which of a CLI's steps are a read of the web", () => {
     expect(await askedAfter(call("other", { title: "WebFetch" }))).toEqual([asksAfter("WebFetch")]);
     expect(await askedAfter(call("other", { name: "ToolSearch", title: "WebFetch and friends" }))).toEqual([]);
     expect(await askedAfter(call("other", { title: "mcp__github__get_issue" }))).toEqual([]);
+  });
+
+  test("Codex's own web search has no tool's name: its row says the kind it comes as, and a person is asked by Nouride's word for it", async () => {
+    // As it came in a real turn: no name, the protocol's kind `search`, the title "Web search".
+    const codex = BUILT_IN_CLIS.find((row) => row.id === "codex")!;
+    const t = turn(new LentTools(), codex.fetches ?? []);
+    t.read.read({ sessionUpdate: "tool_call", toolCallId: "t1", title: "Web search", kind: "search", status: "in_progress" } as SessionUpdate);
+    await t.exec();
+    expect(t.asked.map((ask) => ask.reason)).toEqual([asksAfter("web_search")]);
   });
 
   test("what reads no page is none: a file read, a search of files, a command, a thought", async () => {
