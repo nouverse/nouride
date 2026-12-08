@@ -70,7 +70,7 @@ describe("a line of text that is pressed", () => {
   test("Details, under a failure on the page and in a toast", async () => {
     let onPage: string[] = [];
     let inToast: string[] = [];
-    const posts = recordPosts({ "/access/mode": refused, "/chat/send": refused });
+    const posts = recordPosts({ "/access/mode": refused, "/cron/cron_3/disable": refused });
     try {
       await renderPage("/agents/settings", async (host) => {
         await eventually(() => host.querySelector('input[aria-label="Accept new senders"]') !== null, 3_000, "the switch");
@@ -78,11 +78,9 @@ describe("a line of text that is pressed", () => {
         await eventually(() => host.querySelector('[role="alert"] summary') !== null, 3_000, "the failure's Details");
         onPage = classes(host.querySelector('[role="alert"] summary'));
       });
-      await renderPage("/", async (host) => {
-        await eventually(() => host.querySelector('input[aria-label^="Message "]') !== null, 3_000, "Quick chat");
-        type(host.querySelector<HTMLInputElement>('input[aria-label^="Message "]')!, "hello");
-        await eventually(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')?.disabled === false, 2_000, "Send enabled");
-        host.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click();
+      await renderPage("/automations", async (host) => {
+        await eventually(() => host.querySelector('input[aria-label="Morning brief is on"]') !== null, 3_000, "an automation's switch");
+        host.querySelector<HTMLInputElement>('input[aria-label="Morning brief is on"]')!.click();
         await eventually(() => host.ownerDocument.body.querySelector('[role="status"] summary') !== null, 3_000, "the toast's Details");
         inToast = classes(host.ownerDocument.body.querySelector('[role="status"] summary'));
       });

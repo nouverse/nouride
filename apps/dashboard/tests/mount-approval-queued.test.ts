@@ -22,11 +22,11 @@ const request = (id: string, command: string, queued?: true) => ({
   ...(queued ? { queued } : {}),
 });
 
-test("Home marks the pending approval the chat has not been asked yet, and only that one", async () => {
+test("Work marks the pending approval the chat has not been asked yet, and only that one", async () => {
   // Tool calls alone wait here: no step of an automation, which the engine's own fixture has one of.
   answer({ "/approvals": { status: 200, body: { pending: [request("apr_1", "git push"), request("apr_2", "ls /tmp", true)] } }, "/automations/waiting": { status: 200, body: { waiting: [] } } });
   let cards: { command: string; marked: boolean }[] = [];
-  await renderPage("/", async (host) => {
+  await renderPage("/work", async (host) => {
     await eventually(() => host.textContent?.includes("ls /tmp") === true, 2_000, "the approvals");
     // Each card, by the tag every one of them carries.
     cards = [...host.querySelectorAll("[data-tag]")]

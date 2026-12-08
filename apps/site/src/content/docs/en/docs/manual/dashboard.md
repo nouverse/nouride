@@ -22,7 +22,7 @@ The menu is in the order its pages are opened: **Home, Chats, Work and Agents** 
 and **Memory** now and then, **System** for an admin, and everything you set up once behind **Settings**.
 
 ```
-Home                what needs you · what is moving · Quick chat · your agents · the box · today's AI use
+Home                what waits for you · what is on the road · the day's automations · your agents · the box · today's AI use
 Chats               your agents and rooms in one list, and the groups they are in on chat apps
 Work
   Overview          what waits for you, answered there; the missions on the road; the helpers, jobs and
@@ -147,26 +147,31 @@ admin or an operator sees it, there and at the foot of Settings.
 
 ## Home
 
-Home opens with a greeting and one line on what is going on: how many agents are awake, how many missions are moving,
-how many things need you. In the greeting's corner the box says whether everything is working, its version and how
+Home opens with a greeting and one line on what is going on: how many agents are awake, how many missions are on the
+road, and what waits for you by its kind (*2 answers and 12 facts wait for you*). In the greeting's corner the box says whether everything is working, its version and how
 long it has been up, beside the update badge and **Restart**; anything to look at is a card right under it. When a
 coding CLI one of your agents works in has an update out, an admin sees a second badge there, such as **Claude Code
 update out** (0.8.38), which opens **Models → Coding CLIs**. Then, in this order:
 
-- **What needs you.** A tool call an agent waits on is answered right there: **Allow once**, **Deny**, and **Always
-  allow** where it is offered. A step of an automation that waits for your yes is answered there too: **Continue**
-  or **Stop**. A mission waiting for an answer, a request to talk to the agents, a skill to review, a
-  fact the nightly pass wants to keep or change, or a document an agent saved for a collection is a card that opens
-  its page. Facts and documents are shown to whoever may decide them: an admin or an operator.
-- **What is moving.** Each mission at work, with how far along its checklist is.
-- **Quick chat**, on a laptop: a line to an agent, the orchestrator first and marked as such, and the chat opens with
-  the answer. On a phone the chat button that floats over every page stands in its place, above the tab bar.
+- **Waiting for you.** Who asked (*Claude and Nix each asked you something*) and two counts: the answers, and the
+  memory facts the nightly pass wants to keep or change. Home answers none of them. The card opens Work, where a tool
+  call an agent waits on, a mission's question and a step of an automation are answered; the facts' count opens
+  Memory. A request to talk to the agents, a skill to review or a document an agent saved for a collection is counted
+  with the answers and named under them, each a line that opens its page. Facts and documents are shown to whoever
+  may decide them: an admin or an operator.
+- **On the road.** The first mission at work, drawn as a road: the cat rides as far as its checklist has come, toward
+  the flag. Under it, the step it is at and how many helpers run alongside (*at the upgrade run · 3 helpers
+  alongside*), and how many more missions are on the road. Its name opens the mission.
+- **Automations today.** The last one that ran with how it went, now, and the next one, top to bottom. A name opens
+  its automation.
 - **Your agents.** The Office, small, and beside it each agent as a chip: its cat, its name, a crown on the
   orchestrator and a dot for what it is doing. A chip opens the agent; the picture opens Agents, where the Office is.
 - Then today's AI use, folded to one line, and setup notes when the last start found something.
 
-When nothing waits and nothing moves, the cat says *Nothing is waiting for you*: asleep, with a coffee, or leaning on
-its scooter, a different picture each time you open Home. While a mission is moving, it rides beside the list.
+Each of the three cards keeps its place whatever it holds, and opens Work, whose overview says the same at length.
+A card with nothing to say says so. When nothing waits, the cat says *Nothing is waiting for you*: asleep, with a
+coffee, or leaning on its scooter, a different picture each time you open Home. A chat starts from **New chat** in the
+greeting, or from the chat button that floats over every page.
 
 ## A chat on every page
 

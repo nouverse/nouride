@@ -7,9 +7,10 @@
 import { describe, expect, test } from "bun:test";
 import type { AutomationSummary, BackgroundJob, CronRunEntry, KnownChat } from "@nouride/wire";
 import { clockAt, comingNext, dayBeats, whenNext, whenNextRuns } from "@/commons/lib/automation-day";
+import { runningNow } from "@/commons/lib/job-words";
 import { onTheRoad, roadLine, roadShare, roadStops } from "@/commons/lib/mission-road";
 import { busyLine, waitingTitle } from "@/modules/work/lib/greeting";
-import { helpingOut, runningNow } from "@/modules/work/lib/helping";
+import { helpingOut } from "@/modules/work/lib/helping";
 import { automation } from "./automation-fixtures.ts";
 
 const MIN = 60_000;

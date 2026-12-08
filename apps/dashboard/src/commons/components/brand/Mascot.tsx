@@ -11,14 +11,10 @@
  * bundle, for the screen shown while the daemon does not answer, when nothing more can be fetched from it.
  */
 
-import wheelie from "@brand/mascot/riding/01-wheelie.webp";
 import speeding from "@brand/mascot/riding/04-speeding.webp";
 import delivery from "@brand/mascot/riding/08-delivery.webp";
-import nightRide from "@brand/mascot/riding/09-night-ride.webp";
 import coffeeBreak from "@brand/mascot/riding/11-coffee-break.webp";
 import stuck from "@brand/mascot/riding/12-pushing.webp";
-import turbo from "@brand/mascot/riding/19-turbo.webp";
-import zoom from "@brand/mascot/riding/27-zoom.webp";
 import waving from "@brand/mascot/standing/01-waving.webp";
 import thumbsUp from "@brand/mascot/standing/02-thumbs-up.webp";
 import ready from "@brand/mascot/standing/03-scooter-lean.webp";
@@ -91,13 +87,8 @@ const POSES = {
   coding: [coding, "The Nouride cat, at a laptop with headphones on"],
   // An agent at work on something long, a helper handed a piece of it among them.
   working: [working, "The Nouride cat, typing on a laptop"],
-  // On its way: the dashboard loading, Home while missions move (`modules/home/moments.ts`), and the rider on a
-  // mission's road (`MissionRoad`).
+  // On its way: the dashboard loading, and the rider on a mission's road (`MissionRoad`).
   speeding: [speeding, "The Nouride cat, riding fast on its scooter"],
-  wheelie: [wheelie, "The Nouride cat, doing a wheelie on its scooter"],
-  turbo: [turbo, "The Nouride cat, riding at full speed"],
-  zoom: [zoom, "The Nouride cat, riding past"],
-  nightRide: [nightRide, "The Nouride cat, riding at night with its light on"],
   // A quiet Home, between one thing and the next (`modules/home/moments.ts`). The coffee is also a command an agent
   // left running and waits on.
   meditating: [meditating, "The Nouride cat, sitting cross-legged with headphones on"],

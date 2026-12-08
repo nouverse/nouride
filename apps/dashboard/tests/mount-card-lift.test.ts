@@ -43,15 +43,19 @@ describe("a card that opens something", () => {
     });
   }
 
-  test("on Home, lifts only the cards that open something: an agent, what waits for you elsewhere (0.8.24)", async () => {
+  test("on Home, lifts only the cards that open something: the three that open Work, each by its name stretched over it", async () => {
     let found: { tag: string; eased: boolean }[] = [];
+    let opens: (string | null)[] = [];
     await renderPage("/", async (host) => {
       await eventually(() => host.textContent?.includes("Everything is working") ?? false, 4_000, "Home");
       found = lifting(host);
+      opens = [...host.querySelectorAll("main *")]
+        .filter((element) => (element.getAttribute("class") ?? "").split(/\s+/).includes(LIFT))
+        .map((card) => [...card.querySelectorAll("a")].find((link) => link.className.split(/\s+/).includes("after:inset-0"))?.getAttribute("href") ?? null);
     });
-    // The harness's install has a request to talk to the agents and a skill to review, each a card that opens its page.
-    expect(found.length).toBeGreaterThan(0);
-    for (const card of found) expect(card).toEqual({ tag: "a", eased: true });
+    // A card that holds links of its own cannot be a link itself: it is a section whose name is the link, over all of it.
+    expect(found).toEqual([{ tag: "section", eased: true }, { tag: "section", eased: true }, { tag: "section", eased: true }]);
+    expect(opens).toEqual(["/dashboard/work", "/dashboard/work", "/dashboard/work"]);
   });
 
   test("and every card of Settings, each a page", async () => {

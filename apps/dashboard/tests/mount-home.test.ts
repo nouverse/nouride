@@ -1,18 +1,19 @@
 /**
- * Home (0.8.24, where Overview was): an inbox before a dashboard, in the design rules' order — what needs you, what is
- * moving, Quick chat, the agents — and the cat, waving by day and saying good night late, resting where the cards would
- * be when nothing waits and nothing moves and riding beside what moves: another picture each visit
- * (`home-moments.test.ts`). The menu's count and the browser tab's title are the same count.
+ * Home: the greeting, three cards that keep their places (what waits for you, what is on the road, the day's
+ * automations), then the agents. Home answers nothing itself: each card says what there is and opens where it is
+ * answered or listed whole. The cat waves by day and says good night late, and rests in the first card while nothing
+ * waits, another picture each visit (`home-moments.test.ts`). The menu's count and the browser tab's title are the
+ * same count.
  */
 
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { answer, dom, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 import { greetingAt } from "@/modules/home/components/Hero";
 import { doingNow } from "@/commons/lib/agents";
-import { summaryLine } from "@/modules/home/index.page";
+import { askedLine, roadCardLine, summaryLine, waitWords } from "@/modules/home/lib/home-words";
 import { QUIET } from "@/modules/home/moments";
 import type { AgentSummary } from "@nouride/wire";
 
@@ -41,11 +42,35 @@ describe("the words", () => {
     expect(greetingAt(9).night).toBe(false);
   });
 
-  test("the line says only what is so: nothing awake, moving or waiting is left out, not said as zero", () => {
-    expect(summaryLine(4, 2, 1)).toBe("4 agents awake · 2 missions moving · 1 thing needs you");
-    expect(summaryLine(1, 1, 3)).toBe("1 agent awake · 1 mission moving · 3 things need you");
-    expect(summaryLine(2, 0, 0)).toBe("2 agents awake");
-    expect(summaryLine(0, 0, 0)).toBe("");
+  test("the line says only what is so, and what waits by its kind: nothing awake, on the road or waiting is left out, not said as zero", () => {
+    expect(summaryLine(7, 1, 2, 12)).toBe("7 agents awake · 1 mission on the road · 2 answers and 12 facts wait for you");
+    expect(summaryLine(1, 2, 1, 0)).toBe("1 agent awake · 2 missions on the road · 1 answer waits for you");
+    expect(summaryLine(2, 0, 0, 0)).toBe("2 agents awake");
+    expect(summaryLine(0, 0, 0, 0)).toBe("");
+    expect(waitWords(0, 12)).toBe("12 facts wait for you");
+    expect(waitWords(0, 1)).toBe("1 fact waits for you");
+    expect(waitWords(1, 1)).toBe("1 answer and 1 fact wait for you");
+    expect(waitWords(0, 0)).toBeNull();
+  });
+
+  test("who asked is said by name, each once, and what has no agent behind it is said as what it is", () => {
+    expect(askedLine(["Claude"], 1, 0)).toBe("Claude asked you something");
+    expect(askedLine(["Claude", "Nix", "Claude"], 3, 12)).toBe("Claude and Nix each asked you something");
+    expect(askedLine(["Claude", "Nix", "Nero"], 3, 0)).toBe("Claude, Nix and Nero each asked you something");
+    expect(askedLine(["Claude", "Nix", "Nero", "Nexa", "Nova"], 5, 0)).toBe("Claude, Nix and 3 others each asked you something");
+    // Someone asking to talk, a skill to review: an answer no agent asked for.
+    expect(askedLine([], 1, 0)).toBe("Something needs your answer");
+    expect(askedLine([], 3, 2)).toBe("3 things need your answer");
+    expect(askedLine([], 0, 1)).toBe("A fact waits for your yes or no");
+    expect(askedLine([], 0, 12)).toBe("12 facts wait for your yes or no");
+  });
+
+  test("the road's line is the step at work where one is named, then what runs alongside and how many more are on the road", () => {
+    const at = { status: "running" as const, workedMs: 31 * 60_000, checklist: { done: 2, total: 6, active: "the CLI  matrix" } };
+    expect(roadCardLine(at, "Nix", 3, 0)).toBe("at the CLI matrix · 3 helpers alongside");
+    expect(roadCardLine(at, "Nix", 1, 2)).toBe("at the CLI matrix · 1 helper alongside · 2 more on the road");
+    expect(roadCardLine({ ...at, checklist: null }, "Nix", 0, 0)).toBe("Nix is on it · 31 min so far");
+    expect(roadCardLine({ ...at, status: "queued" }, "Nix", 0, 0)).toBe("Nix starts it soon");
   });
 
   test("an agent's line is what it is doing, waiting on you first and missions before plain work", () => {
@@ -105,7 +130,11 @@ describe("a coding CLI's update, on Home", () => {
 });
 
 describe("the page", () => {
-  test("in order: the greeting, what needs you answered in place, what is moving, Quick chat, then the agents", async () => {
+  const card = (host: Element, name: string) => host.querySelector(`[data-home-card="${name}"]`);
+  const NOW = Date.now();
+  const run = (id: string, jobName: string, agentId: string, ago: number, over: Record<string, unknown> = {}) => ({ id, jobId: `cron_${id}`, jobName, agentId, startedAt: NOW - ago, finishedAt: NOW - ago + 2000, status: "success", ...over });
+
+  test("in order: the greeting, the three cards each in its place, then the agents; nothing is answered on Home", async () => {
     answer({
       ...NO_STEPS,
       "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents: [agent("nouva"), agent("nix", { headline: "engineer" })] }),
@@ -115,104 +144,107 @@ describe("the page", () => {
     });
     let html = "";
     let title = "";
+    let seen = { asked: "", answers: "", answersTag: "", facts: "", factsTo: "", elsewhere: [] as string[], names: [] as string[], opens: [] as string[], rider: "" };
     await renderPage("/", async (host) => {
       await eventually(() => host.textContent?.includes("Goal m1") === true && host.textContent.includes("Your agents"), 3_000, "Home");
       html = host.innerHTML;
       title = host.ownerDocument.title;
+      const waiting = card(host, "waiting")!;
+      seen = {
+        asked: waiting.querySelector("[data-asked]")?.textContent ?? "",
+        answers: waiting.querySelector('[data-count="answers"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        answersTag: waiting.querySelector('[data-count="answers"]')?.tagName.toLowerCase() ?? "",
+        facts: waiting.querySelector('[data-count="facts"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
+        factsTo: waiting.querySelector('[data-count="facts"]')?.getAttribute("href") ?? "",
+        elsewhere: [...waiting.querySelectorAll("[data-elsewhere]")].map((a) => `${a.getAttribute("href")}: ${a.textContent}`),
+        names: [...host.querySelectorAll("[data-home-card]")].map((one) => one.getAttribute("data-home-card") ?? ""),
+        opens: [...host.querySelectorAll("[data-home-card] > h2 > a")].map((link) => `${link.textContent}: ${link.getAttribute("href")} ${/(^| )after:absolute( |$)/.test(link.className) && /(^| )after:inset-0( |$)/.test(link.className) ? "whole" : "words"}`),
+        rider: card(host, "road")?.querySelector("[data-rider]")?.getAttribute("data-at") ?? "",
+      };
     });
     const at = (words: string) => html.indexOf(words);
-    // A tool call, answered here; a mission waiting for an answer, which opens its page.
-    expect(at("Nix asks to use")).toBeGreaterThan(-1);
-    expect(html).toMatch(/> ?Allow once</);
-    expect(html).toContain('href="/dashboard/missions/m2"');
-    // What is moving, with the checklist's real count, and no bar for a mission without one.
+    // Three cards, always these three, in this order, between the greeting and the agents.
+    expect(seen.names).toEqual(["waiting", "road", "day"]);
+    expect(at("Everything is working")).toBeGreaterThan(-1);
+    expect(at("Everything is working")).toBeLessThan(at("Waiting for you"));
+    expect(at("Waiting for you")).toBeLessThan(at("On the road"));
+    expect(at("On the road")).toBeLessThan(at("Automations today"));
+    expect(at("Automations today")).toBeLessThan(at("Your agents"));
+    // Each card opens Work, whole: its name is the link, stretched over the card.
+    expect(seen.opens).toEqual(["Waiting for you: /dashboard/work whole", "On the road: /dashboard/work whole", "Automations today: /dashboard/work whole"]);
+    // What waits: who asked, once, and two counts. The approval and the mission's question are Nix's; the harness's
+    // request and its skill draft are answers too, named with their own pages. The answers are the card's own way,
+    // Work; the facts are Memory's, so their count is a link of its own.
+    expect(seen.asked).toBe("Nix asked you something");
+    expect([seen.answers, seen.answersTag]).toEqual(["4 answers", "span"]);
+    expect([seen.facts, seen.factsTo]).toEqual(["1 memory fact", "/dashboard/memories?tab=proposals"]);
+    expect(seen.elsewhere).toEqual(["/dashboard/access: 1 person asks to talk to your agents", "/dashboard/skills: 1 new skill waits for your review"]);
+    // Home says it and answers none of it: no button of an approval, no card of a mission's question.
+    expect(html).not.toMatch(/> ?Allow once</);
+    expect(html).not.toContain("Nix asks to use");
+    // On the road: the mission at work, with its checklist's real count and the cat where the count puts it.
+    expect(html).toContain('href="/dashboard/missions/m1"');
     expect(html).toContain('aria-valuenow="2"');
     expect(html).toContain('aria-valuemax="5"');
-    expect(at("Nix asks to use")).toBeLessThan(at("Moving now"));
-    expect(at("Moving now")).toBeLessThan(at("Quick chat"));
-    expect(at("Quick chat")).toBeLessThan(at("Your agents"));
-    // The box's state at the top, in the greeting's corner, before anything that needs you.
-    expect(at("Everything is working")).toBeGreaterThan(-1);
-    expect(at("Everything is working")).toBeLessThan(at("Nix asks to use"));
-    // Quick chat asks the orchestrator first, and says it is the orchestrator.
-    expect(html.slice(at("Quick chat"), at("Your agents"))).toMatch(/Ask Nouva<\/span><span[^>]*badge[^>]*>.*?orchestrator<\/span>/);
+    expect(seen.rider).toBe("40");
+    // No card to start a chat from: the greeting's own button and the chat that floats over the page do that.
+    expect(html).not.toContain("Quick chat");
+    expect(html).not.toMatch(/aria-label="Message /);
     // Your agents: the Office's picture, and each agent a chip with its whole name, the orchestrator crowned.
     expect(html).toContain("data-office-teaser");
     expect(html).toMatch(/<span class="min-w-0 text-sm font-semibold text-base-content \[overflow-wrap:anywhere\]">Nouva<\/span><svg[^>]*aria-label="orchestrator"/);
-    // The greeting's waving or good-night cat, and nothing asleep: something waits.
+    // The greeting's waving or good-night cat, the one pointing at what waits, and nothing asleep.
     expect(html).toMatch(/01-waving|12-good-night/);
-    expect(html).not.toContain("Nothing is waiting for you");
-    // One cat beside the cards, the one pointing at the approval: none rides beside what is moving as well.
     expect(html).toContain("10-pointing");
-    expect(html).not.toMatch(/mascot\/riding\//);
-    // One count: the approval, the mission, the harness's request, its skill draft and its fact to review.
-    expect(html).toContain("A fact waits for your yes or no");
-    expect(html).toContain('href="/dashboard/memories?tab=proposals"');
-    expect(html).toContain("5 things need you");
+    expect(html).not.toContain("Nothing is waiting for you");
+    // One count, said by its kind in the greeting and whole in the tab's title.
+    expect(html).toContain("1 mission on the road · 4 answers and 1 fact wait for you");
     expect(title).toBe("(5) Nouride");
   });
 
-  test("missions moving and nothing to answer: the cat rides beside them", async () => {
+  test("the road's card says the step at work, the helpers alongside and how many more are on the road", async () => {
+    const job = (id: string, extra: Record<string, unknown> = {}) => ({ id, agentId: "nix", gatewayId: "web:mission", chatId: "m1", command: "bun test", kind: "command", cwd: "/w", status: "running", pid: 7, exitCode: null, startedAt: NOW - 60_000, endedAt: null, logBytes: 0, logUpdatedAt: null, brief: null, ask: null, report: null, turnId: null, processAlive: true, ...extra });
     answer({
+      ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
-      "/missions": ok({ missions: [mission("m1", "running", { title: "The delivery test" })] }),
-      "/access": ok({ senders: [] }),
-      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
-      "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [] }),
+      // One still to start came first: the one at work is the card's.
+      "/missions": ok({ missions: [mission("m3", "queued"), mission("m1", "running", { title: "The release", checklist: { done: 3, total: 6, active: "the upgrade run" } })] }),
+      "/jobs": ok({ jobs: [job("j1"), job("j2", { kind: "helper" }), job("j3", { status: "succeeded", endedAt: NOW }), job("j4", { processAlive: false })] }),
     });
-    let card = "";
+    let seen = { name: "", line: "", open: "" };
     await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("Moving now") === true, 3_000, "what is moving");
-      card = [...host.querySelectorAll("a")].find((link) => link.textContent?.includes("Moving now"))?.innerHTML ?? "";
+      await eventually(() => card(host, "road")?.querySelector("[data-road-line]") != null, 3_000, "the road's card");
+      const road = card(host, "road")!;
+      seen = { name: road.querySelector("[data-mission] a")?.textContent ?? "", line: road.querySelector("[data-road-line]")?.textContent ?? "", open: road.querySelector("[data-mission] a")?.getAttribute("href") ?? "" };
     });
-    expect(card).toMatch(/mascot\/riding\/(01-wheelie|04-speeding|09-night-ride|19-turbo|27-zoom)/);
-    expect(card.split("<img").length - 1).toBe(1);
-    // Called by its title: its goal is what the agent was told, and is not on the card.
-    expect(card).toContain("The delivery test");
-    expect(card).not.toContain("Goal m1");
+    // Its name opens its own page, above the card's way to Work.
+    expect(seen).toEqual({ name: "The release", line: "at the upgrade run · 2 helpers alongside · 1 more on the road", open: "/dashboard/missions/m1" });
   });
 
-  test("one mission moving: the card is the link, heading and all, as the cards beside it are", async () => {
-    // Only the mission's own line opened it: a click on the card beside the words did nothing.
+  test("the day's card is the last one that ran with how it went, now, and the next one, top to bottom", async () => {
     answer({
+      ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
-      "/missions": ok({ missions: [mission("m1", "running", { title: "The delivery test" })] }),
-      "/access": ok({ senders: [] }),
-      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
-      "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [] }),
+      "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents: [agent("nouva"), agent("nix")] }),
+      "/missions": ok({ missions: [] }),
+      "/cron/runs": ok({ timezone: "UTC", runs: [run("old", "Server report", "nouva", 3 * 3_600_000), run("bad", "Daily content ideas", "nix", 2 * 3_600_000, { status: "error", result: "sign-in ended" })] }),
     });
-    let links: { href: string | null; inside: number; heading: boolean; rounded: boolean }[] = [];
+    let seen = { way: "", beats: [] as string[], said: "" };
     await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("Moving now") === true, 3_000, "what is moving");
-      links = [...host.querySelectorAll("a")].filter((link) => link.textContent?.includes("The delivery test")).map((link) => ({ href: link.getAttribute("href"), inside: link.querySelectorAll("a").length, heading: link.textContent?.includes("Moving now") === true, rounded: link.className.includes("rounded-[22px]") }));
+      await eventually(() => card(host, "day")?.querySelector("[data-day-line]") != null, 3_000, "the day's card");
+      const day = card(host, "day")!;
+      seen = { way: day.querySelector("[data-day-line]")?.getAttribute("data-day-line") ?? "", beats: [...day.querySelectorAll("[data-beat]")].map((beat) => beat.getAttribute("data-beat") ?? ""), said: day.textContent ?? "" };
     });
-    expect(links).toEqual([{ href: "/dashboard/missions/m1", inside: 0, heading: true, rounded: true }]);
+    expect(seen.way).toBe("upright");
+    // The run before the last is Work's to show: here the last one, and now. (The harness's automations have no next run today.)
+    expect(seen.beats.slice(0, 2)).toEqual(["failed", "now"]);
+    expect(seen.said).toContain("Daily content ideas");
+    expect(seen.said).toContain("Nix · failed");
+    expect(seen.said).toContain("sign-in ended");
+    expect(seen.said).not.toContain("Server report");
   });
 
-  test("more than one moving: each has its row for a link, and the card is not one", async () => {
-    answer({
-      "/approvals": ok({ pending: [] }),
-      "/missions": ok({ missions: [mission("m1", "running", { title: "The delivery test" }), mission("m2", "queued", { title: "The night sweep" })] }),
-      "/access": ok({ senders: [] }),
-      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
-      "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [] }),
-    });
-    let rows: (string | null)[] = [];
-    let wrapped = true;
-    await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("The night sweep") === true, 3_000, "both missions");
-      const card = [...host.querySelectorAll("section")].find((section) => section.textContent?.includes("Moving now") && section.className.includes("rounded-[22px]"));
-      rows = [...(card?.querySelectorAll("li > a") ?? [])].map((link) => link.getAttribute("href"));
-      wrapped = card?.closest("a") !== null;
-    });
-    expect(rows).toEqual(["/dashboard/missions/m1", "/dashboard/missions/m2"]);
-    expect(wrapped).toBe(false);
-  });
-
-  test("nothing waiting and nothing moving: the cat rests where the cards were, and not as it did last visit", async () => {
+  test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {
     const quiet = {
       ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
@@ -221,86 +253,52 @@ describe("the page", () => {
       "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
       "/memory/proposals": ok({ proposals: [] }),
       "/knowledge": ok({ collections: [] }),
+      "/jobs": ok({ jobs: [] }),
+      "/automations": ok({ automations: [], timezone: "UTC" }),
+      "/cron/runs": ok({ runs: [], timezone: "UTC" }),
     };
     const PICTURES: Record<string, string> = { sleeping: "06-sleeping", meditating: "11-voice", coffee: "09-coffee", ready: "03-scooter-lean", coffeeBreak: "11-coffee-break" };
     expect(Object.keys(PICTURES).sort()).toEqual(QUIET.map((moment) => moment.pose).sort());
-    /** The quiet card of one visit: which moment it drew, and what the browser now remembers as shown. */
+    /** One visit: what each card said, which moment the first drew, and what the browser now remembers as shown. */
     const visit = async () => {
       answer(quiet);
-      let card = "";
+      let said = { names: [] as string[], waiting: "", road: "", day: "", title: "", html: "" };
       let kept = "";
       await renderPage("/", async (host) => {
-        await eventually(() => host.textContent?.includes("Nothing is waiting for you") === true, 3_000, "the quiet card");
-        card = [...host.querySelectorAll("section")].find((section) => section.textContent?.includes("Nothing is waiting for you"))?.innerHTML ?? "";
+        await eventually(() => host.textContent?.includes("Nothing is waiting for you") === true && host.textContent.includes("No automation runs today"), 3_000, "the quiet cards");
+        said = {
+          names: [...host.querySelectorAll("[data-home-card]")].map((one) => one.getAttribute("data-home-card") ?? ""),
+          waiting: card(host, "waiting")?.innerHTML ?? "",
+          road: card(host, "road")?.textContent ?? "",
+          day: card(host, "day")?.textContent ?? "",
+          title: host.ownerDocument.title,
+          html: host.innerHTML,
+        };
         kept = dom.localStorage.getItem("nouride.home.quiet") ?? "";
       });
-      const at = QUIET.findIndex((moment) => card.includes(PICTURES[moment.pose]!));
-      return { at, card, kept };
+      const moment = QUIET.findIndex((one) => said.waiting.includes(one.line));
+      return { said, kept, moment };
     };
     try {
-      // Asleep was shown last: this visit shows another, with the line that goes with its picture, and remembers it.
       dom.localStorage.setItem("nouride.home.quiet", "0");
       const first = await visit();
-      expect(first.at).toBeGreaterThan(0);
-      expect(first.card).toContain(QUIET[first.at]!.line);
-      // The cat after its words, at the card's far side: the greeting's cat over it stands before its words.
-      expect(first.card.indexOf("<img")).toBeGreaterThan(first.card.indexOf(QUIET[first.at]!.line));
-      expect(first.card.split("<img").length - 1).toBe(1);
-      expect(first.card).not.toContain("06-sleeping");
-      expect(first.kept).toBe(String(first.at));
-      // And the visit after that, another again.
+      // The three cards are there, each saying what it has not.
+      expect(first.said.names).toEqual(["waiting", "road", "day"]);
+      expect(first.said.road).toContain("Nothing is on the road");
+      expect(first.said.day).toContain("No automation runs today");
+      expect(first.said.html).not.toContain("data-count");
+      // Its own cat for the moment it drew, not the one shown last, and remembered for the next visit.
+      expect(first.moment).toBeGreaterThan(0);
+      expect(first.said.waiting).toContain(PICTURES[QUIET[first.moment]!.pose]!);
+      expect(first.kept).toBe(String(first.moment));
+      // No count in the greeting or the tab's title.
+      expect(first.said.html).not.toContain("wait for you");
+      expect(first.said.title).toBe("Nouride");
       const second = await visit();
-      expect(second.at).toBeGreaterThanOrEqual(0);
-      expect(second.at).not.toBe(first.at);
+      expect(second.moment).not.toBe(first.moment);
     } finally {
       dom.localStorage.removeItem("nouride.home.quiet");
-      dom.localStorage.removeItem("nouride.home.moving");
     }
-  });
-
-  test("nothing waiting and nothing moving: no card of what moves, and the tab's title without a count", async () => {
-    answer({
-      ...NO_STEPS,
-      "/approvals": ok({ pending: [] }),
-      "/missions": ok({ missions: [] }),
-      "/access": ok({ senders: [] }),
-      "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }),
-      "/memory/proposals": ok({ proposals: [] }),
-      "/knowledge": ok({ collections: [] }),
-    });
-    let html = "";
-    let title = "";
-    await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("Nothing is waiting for you") === true, 3_000, "the quiet card");
-      html = host.innerHTML;
-      title = host.ownerDocument.title;
-    });
-    expect(html).not.toContain("Moving now");
-    expect(title).toBe("Nouride");
-  });
-
-  test("Quick chat sends to the chosen agent and opens the conversation it started", async () => {
-    answer({ "/chat/send": ok({ sessionId: "ses_9", chatId: "web:usr_1", messageId: "m1", agentId: "nouva" }) });
-    let sent: unknown = null;
-    let landed = "";
-    const harness = globalThis.fetch;
-    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(typeof input === "string" ? input : input instanceof URL ? input : input.url).endsWith("/chat/send")) sent = JSON.parse(String(init?.body));
-      return harness(input, init);
-    }) as typeof fetch;
-    try {
-      await renderPage("/", async (host, app) => {
-        await eventually(() => host.querySelector('input[aria-label^="Message"]') !== null, 3_000, "Quick chat");
-        type(host.querySelector('input[aria-label^="Message"]') as HTMLInputElement, "what first?");
-        (host.querySelector('form button[aria-label="Send"]') as HTMLButtonElement).click();
-        await eventually(() => app.location().startsWith("/chat/"), 3_000, "the conversation to open");
-        landed = app.location();
-      });
-    } finally {
-      globalThis.fetch = harness;
-    }
-    expect(sent).toMatchObject({ text: "what first?" });
-    expect(landed).toBe("/chat/ses_9");
   });
 });
 
@@ -308,7 +306,7 @@ describe("what waits in Memory", () => {
   const doc = (path: string) => ({ path, title: path, savedAt: 0, agent: "nouva", from: "Gading, in a chat with Nouva" });
   const collection = (id: string, name: string, archived = false) => ({ id, name, description: "", readers: "everyone", agents: null, about: [], archived, documents: 1, sections: 1 });
 
-  test("a document an agent saved for a collection is a card on Home and a count on Memory, and opens Knowledge", async () => {
+  test("a document an agent saved for a collection is counted and named on Home's first card and a count on Memory, and opens Knowledge", async () => {
     answer({
       ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
@@ -321,17 +319,17 @@ describe("what waits in Memory", () => {
       // Archived: kept, never searched, and nothing in it is asked about.
       "/knowledge/old/pending": ok({ pending: [doc("stale.md")] }),
     });
-    let seen = { card: false, badge: "", title: "", href: "" };
+    let seen = { answers: "", badge: "", title: "", href: "" };
     await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("2 documents wait to be added to House") === true, 3_000, "the documents' card");
+      await eventually(() => host.textContent?.includes("2 documents wait to be added to House") === true, 3_000, "the documents' line");
       seen = {
-        card: true,
+        answers: host.querySelector('[data-home-card="waiting"] [data-count="answers"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
         badge: host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/memories"] .badge')?.textContent ?? "",
         title: host.ownerDocument.title,
         href: [...host.querySelectorAll("main a")].find((a) => a.textContent?.includes("documents wait"))?.getAttribute("href") ?? "",
       };
     });
-    expect(seen).toEqual({ card: true, badge: "2", title: "(2) Nouride", href: "/dashboard/memories?tab=knowledge" });
+    expect(seen).toEqual({ answers: "2 answers", badge: "2", title: "(2) Nouride", href: "/dashboard/memories?tab=knowledge" });
   });
 
   test("the Memory page opens on the tab its address names", async () => {

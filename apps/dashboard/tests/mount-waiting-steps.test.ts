@@ -17,8 +17,8 @@ const card = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("main
 const badge = (host: HTMLElement) => host.querySelector('nav[aria-label="Menu"] a[href="/dashboard/work"] .badge')?.textContent ?? null;
 /** The same count on a phone's tab bar, which is drawn beside the menu and shown below a laptop's width. */
 const tabBadge = (host: HTMLElement) => host.querySelector('nav[aria-label="Tabs"] a[href="/dashboard/work"] .badge')?.textContent ?? null;
-/** How many things Home's greeting says need you. */
-const needs = (host: HTMLElement) => Number(/(\d+) things? needs? you/.exec(host.querySelector("main")?.textContent ?? "")?.[1] ?? 0);
+/** How many answers Home's greeting says wait for you. */
+const needs = (host: HTMLElement) => Number(/(\d+) answers?( and \d+ facts?)? waits? for you/.exec(host.querySelector("main")?.textContent ?? "")?.[1] ?? 0);
 
 describe("Work's overview, among what waits", () => {
   test("lists the step: whose automation, the question, what came before it, the two answers, and the way to it", async () => {
@@ -97,23 +97,23 @@ describe("Work's overview, among what waits", () => {
   });
 });
 
-test("Home lists it among what needs you, answered there too, and counts it in its greeting", async () => {
+test("Home counts it among what waits, in its first card and its greeting, says whose agent asked, and answers it on Work", async () => {
   answer(ONLY_STEPS);
-  let sent: { path: string; body: unknown }[] = [];
-  const seen = { text: "", needs: 0 };
+  const seen = { asked: "", count: "", needs: 0, card: false, buttons: [] as string[] };
   await renderPage("/", async (host) => {
-    await eventually(() => card(host) !== null, 4_000, "the step on Home");
-    seen.text = card(host)!.textContent ?? "";
+    await eventually(() => host.querySelector('[data-home-card="waiting"] [data-asked]') !== null, 4_000, "the step on Home");
+    const waiting = host.querySelector<HTMLElement>('[data-home-card="waiting"]')!;
+    seen.asked = waiting.querySelector("[data-asked]")?.textContent ?? "";
+    seen.count = waiting.querySelector('[data-count="answers"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "";
     seen.needs = needs(host);
-    const record = recordPosts({ "/automations/runs/run_1/answer": ok({ ok: true }) });
-    ([...card(host)!.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Continue") as HTMLElement).click();
-    await eventually(() => record.posts.length === 1, 2_000, "the answer");
-    record.restore();
-    sent = record.posts;
+    seen.card = card(host) !== null;
+    seen.buttons = [...waiting.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "");
   });
-  expect(seen.text).toContain("Shop health check · Nouva");
-  expect(seen.text).toContain("Send what was found to the group?");
-  // Counted once in what needs you: one more than the same Home with no step waiting.
+  // The automation's own agent, by its name; the question and its two answers are Work's (above).
+  expect(seen.asked).toBe("Nouva asked you something");
+  expect(seen.card).toBe(false);
+  expect(seen.buttons).toEqual([]);
+  // Counted once in what waits: one more than the same Home with no step waiting.
   let without = -1;
   answer({ ...ONLY_STEPS, "/automations/waiting": ok({ waiting: [] }) });
   await renderPage("/", async (host) => {
@@ -121,5 +121,5 @@ test("Home lists it among what needs you, answered there too, and counts it in i
     without = needs(host);
   });
   expect(seen.needs).toBe(without + 1);
-  expect(sent).toEqual([{ path: "/automations/runs/run_1/answer", body: { go: true } }]);
+  expect(seen.count).toBe(`${seen.needs} answers`);
 });

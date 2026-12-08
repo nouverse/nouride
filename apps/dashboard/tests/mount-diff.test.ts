@@ -80,8 +80,8 @@ test("an approval's edit is drawn by the same DiffView", async () => {
   };
   answer({ "/approvals": ok({ pending: [request] }) });
   let removed: Element | undefined;
-  // Overview lists every pending approval (`mount-approval-queued.test.ts`).
-  await renderPage("/", async (host) => {
+  // Work's overview lists every pending approval (`mount-approval-queued.test.ts`).
+  await renderPage("/work", async (host) => {
     await eventually(() => host.textContent?.includes("SOUL.md") === true, 2_000, "the approval");
     removed = [...host.querySelectorAll(".bg-error\\/12")].find((row) => row.textContent?.includes("Ask before a push."));
   });
@@ -113,7 +113,7 @@ test("a persona change's kept lines are all drawn in its approval — none folde
   answer({ "/approvals": ok({ pending: [request] }) });
   let folds: string[] = [];
   let drawn = "";
-  await renderPage("/", async (host) => {
+  await renderPage("/work", async (host) => {
     await eventually(() => host.textContent?.includes("Free to delete") === true, 2_000, "the approval");
     folds = [...host.querySelectorAll("button")].map((button) => button.textContent ?? "").filter((text) => text.includes("unchanged line"));
     drawn = host.textContent ?? "";

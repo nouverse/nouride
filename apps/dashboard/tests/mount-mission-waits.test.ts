@@ -1,7 +1,7 @@
 /**
- * The missions that wait for the person, on Home and on Work, each said as what it waits for, and a mission at work
- * that asked a question: listed among them, and answered on its page while it works. On Work a question is answered
- * from its card (`mount-work-overview.test.ts` sends one).
+ * The missions that wait for the person: counted on Home, and on Work each said as what it waits for, and a mission at
+ * work that asked a question: listed among them, and answered on its page while it works. On Work a question is
+ * answered from its card (`mount-work-overview.test.ts` sends one).
  */
 
 import { describe, expect, test } from "bun:test";
@@ -54,12 +54,15 @@ describe("the missions that wait, as their cards say it", () => {
   };
   const NOT_WAITING = ["m_draft", "m_working", "m_paused", "m_approval", "m_theirs"];
 
-  test("Home: a card for each wait in its own words, one for a mission at work that asked, none for what does not wait", async () => {
-    answer(PAGES);
+  test("Home: each one that waits is counted once, a mission at work that asked among them, none for what does not wait, and none has a card there", async () => {
+    // Missions alone wait here: nobody asking to talk, no skill to review.
+    answer({ ...PAGES, "/access": ok({ senders: [] }), "/skills/drafts": ok({ enabled: true, pending: [], recent: [] }) });
     await renderPage("/", async (host) => {
-      await eventually(() => card(host, "m_asking") !== null, 3_000, "Home");
-      for (const [id, line] of Object.entries(LINES)) says(host, id, line);
-      for (const id of NOT_WAITING) expect(card(host, id), id).toBeNull();
+      await eventually(() => host.querySelector('[data-home-card="waiting"] [data-count="answers"]') !== null, 3_000, "Home");
+      const waiting = host.querySelector<HTMLElement>('[data-home-card="waiting"]')!;
+      expect(waiting.querySelector('[data-count="answers"]')?.textContent?.replace(/\s+/g, " ").trim()).toBe(`${Object.keys(LINES).length} answers`);
+      expect(waiting.querySelector("[data-asked]")?.textContent).toBe("Nix asked you something");
+      for (const id of [...Object.keys(LINES), ...NOT_WAITING]) expect(card(host, id), id).toBeNull();
     });
   });
 

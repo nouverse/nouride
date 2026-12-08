@@ -23,7 +23,7 @@ Menunya diurutkan menurut seberapa sering halamannya dibuka: **Home, Chats, Work
 **Settings**.
 
 ```
-Home                yang butuh kamu · yang sedang jalan · Quick chat · agent kamu · box-nya · pemakaian AI hari ini
+Home                yang menunggumu · yang sedang di jalan · automation hari ini · agent kamu · box-nya · pemakaian AI hari ini
 Chats               agent dan room kamu dalam satu daftar, plus grup tempat mereka ada di aplikasi chat
 Work
   Overview          yang menunggu kamu, dijawab di situ; misi yang sedang jalan; helper, job dan
@@ -152,28 +152,31 @@ daemon kembali. Cuma admin atau operator yang melihatnya, di situ dan di bagian 
 ## Home
 
 Home dibuka dengan sapaan dan satu baris tentang apa yang sedang terjadi: berapa agent yang bangun, berapa misi yang
-sedang jalan, berapa hal yang butuh kamu. Di pojok sapaan, box-nya bilang apakah semua berjalan baik, versinya, dan
+sedang di jalan, dan apa yang menunggumu menurut jenisnya (*2 answers and 12 facts wait for you*). Di pojok sapaan, box-nya bilang apakah semua berjalan baik, versinya, dan
 sudah berapa lama nyala, di sebelah badge update dan **Restart**; hal yang perlu dicek tampil sebagai kartu tepat di
 bawahnya. Kalau CLI coding yang dipakai salah satu agent kamu punya update, admin melihat badge kedua di sana, misalnya
 **Claude Code update out** (0.8.38), yang membuka **Models → Coding CLIs**. Lalu, berurutan:
 
-- **Yang butuh kamu.** Tool call yang ditunggu agent dijawab langsung di situ: **Allow once**, **Deny**, dan **Always
-  allow** kalau ditawarkan. Langkah automation yang menunggu persetujuanmu juga dijawab di situ: **Continue** atau
-  **Stop**. Misi yang menunggu jawaban, permintaan untuk bicara dengan agent, skill yang perlu
-  ditinjau, fakta yang ingin disimpan atau diubah oleh proses malam, atau dokumen yang disimpan agent untuk sebuah
-  koleksi tampil sebagai kartu yang membuka halamannya. Fakta dan dokumen ditampilkan ke yang boleh memutuskannya:
-  admin atau operator.
-- **Yang sedang jalan.** Tiap misi yang sedang dikerjakan, dengan seberapa jauh checklist-nya.
-- **Quick chat**, di laptop: satu baris ke sebuah agent, orchestrator lebih dulu dan diberi tanda, lalu chat-nya
-  terbuka dengan jawabannya. Di HP, tombol chat yang melayang di setiap halaman ada di tempatnya, di atas bar tab.
+- **Waiting for you.** Siapa yang bertanya (*Claude and Nix each asked you something*) dan dua hitungan: jawaban, dan
+  fakta memory yang ingin disimpan atau diubah oleh proses malam. Home gak menjawab satu pun. Kartunya membuka Work,
+  tempat tool call yang ditunggu agent, pertanyaan sebuah misi, dan langkah automation dijawab; hitungan faktanya
+  membuka Memory. Permintaan untuk bicara dengan agent, skill yang perlu ditinjau, atau dokumen yang disimpan agent
+  untuk sebuah koleksi ikut dihitung bersama jawaban dan disebut di bawahnya, masing-masing satu baris yang membuka
+  halamannya. Fakta dan dokumen ditampilkan ke yang boleh memutuskannya: admin atau operator.
+- **On the road.** Misi pertama yang sedang dikerjakan, digambar sebagai jalan: kucingnya melaju sejauh checklist-nya
+  sudah jalan, menuju bendera. Di bawahnya, langkah yang sedang dikerjakan dan berapa helper yang jalan bersamanya
+  (*at the upgrade run · 3 helpers alongside*), plus berapa misi lain yang juga di jalan. Namanya membuka misinya.
+- **Automations today.** Automation terakhir yang jalan beserta hasilnya, sekarang, dan yang berikutnya, dari atas ke
+  bawah. Namanya membuka automation-nya.
 - **Your agents.** Office versi kecil, dan di sebelahnya tiap agent sebagai chip: kucingnya, namanya, mahkota di
   orchestrator, dan titik untuk apa yang sedang ia kerjakan. Chip membuka agent-nya; gambarnya membuka Agents, tempat Office berada.
 - Lalu pemakaian AI hari ini, dilipat jadi satu baris, dan catatan setup kalau saat terakhir dinyalakan ada yang
   ditemukan.
 
-Kalau gak ada yang menunggu dan gak ada yang jalan, kucingnya bilang *Nothing is waiting for you*: lagi tidur, lagi
-ngopi, atau bersandar di skuternya, gambarnya beda tiap kali kamu buka Home. Selama ada misi yang jalan, ia naik skuter
-di sebelah daftarnya.
+Tiap kartu tetap di tempatnya apa pun isinya, dan membuka Work, yang overview-nya bilang hal yang sama lebih panjang.
+Kartu yang gak punya apa-apa untuk dibilang, bilang begitu. Kalau gak ada yang menunggu, kucingnya bilang *Nothing is
+waiting for you*: lagi tidur, lagi ngopi, atau bersandar di skuternya, gambarnya beda tiap kali kamu buka Home. Chat
+dimulai dari **New chat** di sapaan, atau dari tombol chat yang melayang di setiap halaman.
 
 ## Chat di setiap halaman
 

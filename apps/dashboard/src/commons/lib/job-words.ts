@@ -20,3 +20,8 @@ export function jobTitle(job: BackgroundJob): string {
 export const ranFor = (job: BackgroundJob, now = Date.now()): number => (job.endedAt ?? now) - job.startedAt;
 
 export const anyRunning = (jobs: readonly BackgroundJob[]): boolean => jobs.some((job) => job.status === "running");
+
+/** Running, with a process behind it: a row a stopped Nouride left saying "running" is helping nobody. */
+export function runningNow(jobs: readonly BackgroundJob[]): BackgroundJob[] {
+  return jobs.filter((job) => job.status === "running" && job.processAlive !== false);
+}

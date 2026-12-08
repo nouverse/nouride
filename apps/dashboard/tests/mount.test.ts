@@ -678,8 +678,8 @@ describe("the login page, signed out", () => {
  *
  * Home is a glance (Overview until 0.8.24). An earlier version put Approve buttons on it, next to somebody's name, on
  * a page people skim — and approving a stranger is not undoable by looking away. So Home says what waits and where,
- * and the answer is given on the page that shows the whole request. A tool call an agent is blocked on is the
- * exception it always was: answered on Home as in its chat.
+ * and the answer is given on the page that shows the whole request. A tool call an agent is blocked on is counted
+ * there with the rest and answered on Work, as in its chat.
  *
  * Asserted on rendered output rather than on the component, because the mistake this guards against
  * is a button being put back, and a unit test of the component nobody edited would not see it.
@@ -688,14 +688,13 @@ describe("pending work is announced on Home and answered elsewhere", () => {
   test("Home names both queues and links out, and carries no decision", async () => {
     const html = await renderPage("/");
 
-    expect(html).toContain("Someone asks to talk to your agents");
+    expect(html).toContain("1 person asks to talk to your agents");
     expect(html).toContain('href="/dashboard/access"');
-    expect(html).toContain("A new skill waits for your review");
+    expect(html).toContain("1 new skill waits for your review");
     expect(html).toContain('href="/dashboard/skills"');
-    // The two words that must not be on this page. `Deny` would be worse, but `Approve` is the one
-    // that was actually there.
-    expect(html).not.toContain(">Approve<");
-    expect(html).not.toContain(">Deny<");
+    // The words that must not be on this page. `Deny` would be worse, but `Approve` is the one
+    // that was actually there; a tool call's own buttons are Work's.
+    expect(html).not.toMatch(/>(Approve|Deny|Allow once)</);
   });
 
   test("the Access page is where a pairing request is answered — and the sidebar says one is waiting", async () => {
@@ -1244,8 +1243,8 @@ describe("an agent's skills", () => {
  * Answering an approval says what happened — and a 409, the request answered elsewhere or expired, is not an Allow.
  *
  * The chat said nothing when an answer failed, and the card vanished on the next poll either way, so a tap on Allow
- * a second after the timeout read as allowed. Overview (Home since 0.8.24) showed the error inside the card that same
- * poll removed.
+ * a second after the timeout read as allowed. The page that lists what waits (Work's overview now) showed the error
+ * inside the card that same poll removed.
  */
 describe("answering an approval", () => {
   const settle = async () => {
@@ -1260,9 +1259,9 @@ describe("answering an approval", () => {
   };
   const stale = { "/approvals/ap1/allow-once": { status: 409, body: { error: "not pending", id: "ap1" } } };
 
-  test("on Home, a request that was no longer open says so, in a toast that outlives the card", async () => {
+  test("on Work, a request that was no longer open says so, in a toast that outlives the card", async () => {
     answer({ "/approvals": { status: 200, body: { pending: [pending] } }, ...stale });
-    const html = await renderPage("/", async (host) => {
+    const html = await renderPage("/work", async (host) => {
       await allowOnce(host);
     });
     expect(html).toContain("already answered or has expired");
@@ -1287,7 +1286,7 @@ describe("answering an approval", () => {
 
   test("an answer that landed says which it was", async () => {
     answer({ "/approvals": { status: 200, body: { pending: [pending] } }, "/approvals/ap1/allow-once": { status: 200, body: { ok: true, id: "ap1", decision: "allow-once" } } });
-    const html = await renderPage("/", async (host) => {
+    const html = await renderPage("/work", async (host) => {
       await allowOnce(host);
     });
     expect(html).toContain("Allowed once");

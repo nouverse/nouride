@@ -11,7 +11,7 @@
 import type { BackgroundJob, KnownChat, MissionView } from "@nouride/wire";
 import type { Pose } from "@/commons/components/brand/Mascot";
 import { howLong } from "@/commons/lib/format";
-import { jobTitle, kindOf, ranFor, type JobKind } from "@/commons/lib/job-words";
+import { jobTitle, kindOf, ranFor, runningNow, type JobKind } from "@/commons/lib/job-words";
 import { missionName } from "@/commons/lib/mission-name";
 
 /** A mission's turns, and what they leave running, report on this connection: the chat id is the mission's. */
@@ -45,11 +45,6 @@ export interface HelpingContext {
   missions: readonly Pick<MissionView, "id" | "title" | "goal">[];
   chats: readonly KnownChat[];
   now?: number;
-}
-
-/** Running, with a process behind it: a row a stopped Nouride left saying "running" is helping nobody. */
-export function runningNow(jobs: readonly BackgroundJob[]): BackgroundJob[] {
-  return jobs.filter((job) => job.status === "running" && job.processAlive !== false);
 }
 
 const named = (name: string | undefined): name is string => name !== undefined && name.trim() !== "" && !/^[+\-\d\s]+$/.test(name);
