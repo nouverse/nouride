@@ -25,6 +25,7 @@ import { MAX_TOOL_RESULT_TOKENS, type ExecutorDeps, type TurnRequest } from "@/m
 import { FOREGROUND_WAIT_MS } from "@/modules/tools/builtins/wait-then-move.ts";
 import { foldDefinitions, openFolded, unfoldCall } from "@/modules/tools/fold.ts";
 import { isMcpToolName } from "@/modules/tools/mcp-tools.ts";
+import { maskedArguments } from "./kept-masked.ts";
 
 /**
  * Nouride's own shell, files and web, lent beside the ones a CLI has of its own. They were left out as what the CLI
@@ -148,9 +149,22 @@ export function lentToolsKey(dataDir: string): Uint8Array {
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 
+/**
+ * The lent tools whose call is the agent's own work, taken as it was given: a command, and a file's path and content,
+ * which its CLI's own shell and file tools write the same. Every other tool keeps or sends the words it is handed, and
+ * is handed them masked (`maskedArguments`).
+ */
+const AS_GIVEN = new Set(["exec", "session", "read", "write", "edit", "multi_edit", "glob", "grep"]);
+
 export class LentTools {
-  /** `key`: the install's (`lentToolsKey`). None, a test's: each token is random, for this object's life. */
-  constructor(private readonly key?: () => Uint8Array | undefined) {}
+  /**
+   * `key`: the install's (`lentToolsKey`). None, a test's: each token is random, for this object's life.
+   * `known`: every credential an agent's CLI could have met, by name (`kept-masked.ts`), read at each call.
+   */
+  constructor(
+    private readonly key?: () => Uint8Array | undefined,
+    private readonly known?: (agentId: string) => Record<string, string>,
+  ) {}
 
   /** A token or name for one use and one owner: the same for them at every start where the key is kept. */
   private derived(use: string, owner: string): string {
@@ -315,6 +329,7 @@ export class LentTools {
     }
     const { name } = call;
     if (!lends(name)) return { content: `${name} is not one of the tools Nouride lends`, isError: true };
+    if (!AS_GIVEN.has(name)) call = { ...call, arguments: maskedArguments(call.arguments, this.known?.(session.agentId) ?? {}) };
     const conversation = `${session.agentId}|${session.key}`;
     const result = await running.caller.run(running.req, call, MAX_TOOL_RESULT_TOKENS, undefined, { lent: true, approvalWaitMs: APPROVAL_WAIT_MS });
     // Kept only while the turn that made it still runs: one that ended meanwhile has no step left to say it on.

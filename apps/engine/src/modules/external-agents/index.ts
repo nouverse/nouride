@@ -207,7 +207,7 @@ export class ExternalAgents implements RunnerHost {
   readonly efforts: OfferedModels;
   /** Nouride's tools as the CLIs reach them, for `/mcp/agent`. */
   // Asked at each new token, not here: a field is set before the constructor's `deps` is.
-  readonly lent = new LentTools(() => this.deps.lentKey?.());
+  readonly lent = new LentTools(() => this.deps.lentKey?.(), (agentId) => this.known(agentId));
   /** What each CLI session was last told of who is here (`situation.ts`). */
   readonly told = new Map<string, Situation>();
   /** What the CLIs say between turns, by themselves, and the chat each wakes for it. */

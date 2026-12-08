@@ -42,3 +42,19 @@ export class KeptMasked {
     return held;
   }
 }
+
+/**
+ * What a CLI hands a tool of Nouride's, masked the same way before the tool has it: every text in the call, at any
+ * depth. A CLI that read a value in its own shell can write it into its plan, a note, a memory or another agent's
+ * brief, and the tool kept it as it came, in the turn's record and in its own store.
+ */
+export function maskedArguments<T>(given: T, known: Record<string, string>): T {
+  const values = egressValues(known);
+  const masked = (value: unknown): unknown => {
+    if (typeof value === "string") return value ? maskSecrets(value, values, { whole: true }) : value;
+    if (Array.isArray(value)) return value.map(masked);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, masked(inner)]));
+    return value;
+  };
+  return masked(given) as T;
+}
