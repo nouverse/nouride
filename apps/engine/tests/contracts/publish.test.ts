@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciRunsOf, dirtyPaths, halvesPassed, notices, passedJobs, plan, publish, PR_WORKFLOWS, readMerged, refusals, run, sameFiles, settledChecks, settledRun, unlistedChecks, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
+import { ciRunsOf, dirtyPaths, ghRefusal, halvesPassed, notices, passedJobs, plan, publish, PR_WORKFLOWS, readMerged, refusals, run, sameFiles, settledChecks, settledRun, unlistedChecks, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
 
 const PIN = (path: string, pin: string) => ({ path, pin, onRemote: true, mainFastForwards: true });
 const READY: PublishFacts = {
@@ -27,6 +27,7 @@ const READY: PublishFacts = {
   ciGreen: true,
   stranded: [],
   tagExists: false,
+  gh: "gh version 2.106.1 (2026-12-04)\nhttps://github.com/cli/cli/releases/tag/v2.106.1",
 };
 
 describe("publishing a release", () => {
@@ -99,6 +100,40 @@ describe("publishing a release", () => {
 
   test("a quiet release moves the mains and is tagged [quiet]", () => {
     expect(plan({ ...READY, mode: "quiet" }).slice(-3, -1)).toEqual(['git tag -a v0.8.18 -m "[quiet]" <merge>', "git push origin v0.8.18"]);
+  });
+});
+
+/**
+ * A release was published on a machine whose `gh` was older than `gh pr checks --json`. Asked for the pull request's
+ * checks it answered "unknown flag: --json", which read as checks not listed yet, and the command waited without a
+ * word. Both answers below are copied from the program: the older build's and a current one's.
+ */
+describe("the gh that is asked", () => {
+  const OLD = "gh version 2.46.0 (2024-03-20)\nhttps://github.com/cli/cli/releases/tag/v2.46.0";
+
+  test("one older than `gh pr checks --json` is refused at the start, by its version and the one needed", () => {
+    expect(ghRefusal(READY.gh)).toBeNull();
+    expect(ghRefusal(OLD)).toBe(
+      "gh here is 2.46.0, and publishing needs 2.50.0 or newer: an older one cannot read a pull request's checks (`gh pr checks --json`), and the wait for them never ends. Update gh, then run this again",
+    );
+    expect(refusals({ ...READY, gh: OLD })).toEqual([ghRefusal(OLD)!]);
+    expect(refusals(READY)).toEqual([]);
+  });
+
+  test("the line is the version that first had it: that one passes, the one before it does not, and a number is read as a number", () => {
+    const answering = (version: string) => ghRefusal(`gh version ${version} (2024-05-29)\nhttps://github.com/cli/cli/releases/tag/v${version}`);
+    expect(answering("2.50.0")).toBeNull();
+    expect(answering("2.49.2")).toStartWith("gh here is 2.49.2, and publishing needs 2.50.0 or newer");
+    // 2.106 is past 2.50, though "1" sorts before "5"; and a major past 2 is past it whatever follows.
+    expect(answering("2.106.0")).toBeNull();
+    expect(answering("3.0.0")).toBeNull();
+    expect(answering("1.99.9")).toStartWith("gh here is 1.99.9");
+  });
+
+  test("a gh that is not there, or says nothing that is a version, is refused too", () => {
+    for (const nothing of ["", "bash: gh: command not found"]) {
+      expect(ghRefusal(nothing)).toBe("gh did not say its version (`gh --version`): the release is published through GitHub's CLI, 2.50.0 or newer");
+    }
   });
 });
 

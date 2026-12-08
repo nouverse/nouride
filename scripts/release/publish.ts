@@ -8,7 +8,8 @@
  * It refuses, naming every reason at once, unless: the checkout is on the release's branch (`releases/vX.Y.Z`, or
  * `lts/<line>` for a long-term patch); the version files and the notes say this version; every tree is clean and
  * pushed; every submodule's pin is on its remote; each `main` can fast-forward to what the release pins (a long-term
- * patch leaves the mains alone); CI passed on the commit; and the tag does not exist. A stepping stone leaving the
+ * patch leaves the mains alone); CI passed on the commit; the tag does not exist; and the `gh` here is new enough to
+ * be asked for a pull request's checks (`ghRefusal`). A stepping stone leaving the
  * mirror's first page with the release on top is said and stops nothing (`mirror-page.ts`). Then, the order since 0.8.36: it opens the pull request
  * from the release branch to `main` (or takes the one open), asks for the Pro half of the suite beside the pull
  * request's own check (which is the suite on this repository's files), waits for both, merges it with a merge commit,
@@ -67,6 +68,25 @@ export interface PublishFacts {
   suiteGreen?: boolean;
   /** On a release's branch: whether the Pro half of the suite passed on the files `head` holds. */
   privateGreen?: boolean;
+  /** What `gh --version` printed here, empty where it did not answer. */
+  gh: string;
+}
+
+/**
+ * The oldest `gh` that can be asked everything here: `gh pr checks --json` came with it. An older one answers that
+ * question "unknown flag: --json", which reads as checks not listed yet, so the wait for them went on without a word.
+ */
+const OLDEST_GH = [2, 50, 0] as const;
+
+/** Why the `gh` that answered `gh --version` cannot publish a release, or null where it can. Pure. */
+export function ghRefusal(answer: string): string | null {
+  const needs = OLDEST_GH.join(".");
+  const said = /^gh version (\d+)\.(\d+)\.(\d+)/m.exec(answer);
+  if (!said) return `gh did not say its version (\`gh --version\`): the release is published through GitHub's CLI, ${needs} or newer`;
+  const has = said.slice(1).map(Number);
+  const differs = has.findIndex((part, at) => part !== OLDEST_GH[at]);
+  if (differs < 0 || has[differs]! > OLDEST_GH[differs]!) return null;
+  return `gh here is ${has.join(".")}, and publishing needs ${needs} or newer: an older one cannot read a pull request's checks (\`gh pr checks --json\`), and the wait for them never ends. Update gh, then run this again`;
 }
 
 /** A release whose pull request is merged, published from `main`: the steps before the merge are behind it. */
@@ -75,6 +95,8 @@ const fromMain = (f: Pick<PublishFacts, "mode" | "branch">) => f.mode !== "lts" 
 /** Every reason not to publish, at once: fixing one and running again to meet the next is how a release takes an hour. */
 export function refusals(f: PublishFacts): string[] {
   const out: string[] = [];
+  const gh = ghRefusal(f.gh);
+  if (gh) out.push(gh);
   const version = f.tag.replace(/^v/, "");
   const branch = f.mode === "lts" ? /^lts\/\d+\.\d+$/ : new RegExp(`^releases/${f.tag.replace(/\./g, "\\.")}$`);
   if (fromMain(f)) {
@@ -433,6 +455,7 @@ function gather(tag: string, mode: Mode): PublishFacts {
     ciGreen: green,
     stranded: listed.ok ? strandedFloors(page) : ["the mirror's page could not be read"],
     tagExists: git(["rev-parse", "--verify", "-q", `refs/tags/${tag}`]).ok || git(["ls-remote", "--exit-code", "origin", `refs/tags/${tag}`]).ok,
+    gh: run("gh", ["--version"]).out,
     ...(onMain ? { merged: mergedPull(tag, (commit) => git(["merge-base", "--is-ancestor", commit, head]).ok), suiteGreen: halves.public && halves.private } : { privateGreen: halves.private }),
   };
 }
