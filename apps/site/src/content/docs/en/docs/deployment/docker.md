@@ -198,7 +198,7 @@ sessions work), `ripgrep`, `su-exec` for the entrypoint's privilege drop, and `s
 service.
 
 And what the built-in skills run on (0.8.46): Python 3, `git`, `ffmpeg`, Node.js with `npm` and `npx`, and
-`pdftotext`. With them sixteen of the nineteen built-in skills have every program they name. The other three
+`pdftotext`. With them seventeen of the twenty built-in skills have every program they name. The other three
 each want one that is not here: **diagrams** wants Graphviz, **document-authoring** wants pandoc and tectonic,
 and **nouclip** wants yt-dlp and nouclip itself. An agent asks for those when the work needs them, as below.
 

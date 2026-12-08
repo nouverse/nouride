@@ -29,7 +29,7 @@ const MAX_DESCRIPTION = 500;
  * What an agent's list of skills carries of the skills we ship, added up: each skill's line of when to open it
  * (`when:`), or its whole description where it has none. What the list costs each request.
  */
-const LISTED_TOTAL = 5_305;
+const LISTED_TOTAL = 5_612;
 /**
  * The skills listed by their whole description. A shorter line was written for each and tried on the bench, and the
  * skill was opened in fewer runs with it (`api-calls` asked for a picture, `research` asked for a figure with
@@ -63,7 +63,8 @@ describe("the skills we ship", () => {
   });
 
   test("what an agent's list of skills carries of them stays under a ceiling", () => {
-    // 5,301 measured for nineteen skills, where their descriptions together are 8,558. A skill added raises it with its own
+    // 5,301 measured for nineteen skills, where their descriptions together are 8,558; 5,608 with `voice-over`, whose line
+    // names the three ways a voice is made so that it is opened before a key is asked for. A skill added raises it with its own
     // line, and so does a kind of work a skill gains that its line has to name to be picked for it (a browser set up for
     // a person to sign in on); a line grown into a description again fails here.
     const listed = names.map((name) => parseFrontmatter(readFileSync(join(dir as string, name, "SKILL.md"), "utf8")).fields).map((fields) => fields.when ?? fields.description ?? "");

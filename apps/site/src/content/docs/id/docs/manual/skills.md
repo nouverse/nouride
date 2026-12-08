@@ -134,6 +134,11 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   lain, dan langsung ditutup begitu kamu selesai. Login kamu tersimpan di profile akun itu, yang
   dipakai script-nya sesudahnya, dan ia gak pernah memegang password kamu. Sebelumnya ia bilang dulu
   apa yang dibutuhkan mesinnya: beberapa system package, atau Docker.
+- **voice-over**: suara yang membacakan teks, sebagai file audio: voice-over atau narasi untuk video,
+  artikel yang dibacakan, balasan berupa suara. Kalau kamu punya key layanan suara, itu yang dipakai,
+  lewat **api-calls**. Kalau gak ada, ia pakai suara online gratis (teks kamu dikirim ke perusahaan yang
+  menjalankannya), atau suara kecil yang jalan di mesin itu sendiri kalau memorinya cukup, dan ia bilang
+  suara mana yang membacakan teksnya.
 - **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
   milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
   dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat

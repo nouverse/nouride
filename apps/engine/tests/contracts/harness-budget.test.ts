@@ -81,8 +81,9 @@ const SENT_COMPACT = 17_300;
  * with `api-calls`, 493 of its own: what brings an agent to it before its first call to a service (one handed a
  * service's reference and key made the call without it, and kept nothing), before it says it cannot make a picture,
  * a video, a voice or music, or cannot reach a service that has an API, and lets one whose own tool does it pass by.
+ * 9,04x with `voice-over`, 486 of its own: the kinds of ask it answers and the three ways it picks between.
  */
-const SKILL_DESCRIPTIONS = 8_570;
+const SKILL_DESCRIPTIONS = 9_060;
 
 /** Every optional dependency present, so every conditional tool is built. Their values are never called. */
 const stub = new Proxy({}, { get: () => () => ({}) });

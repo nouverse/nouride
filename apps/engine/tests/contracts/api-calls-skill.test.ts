@@ -19,6 +19,17 @@ const source = readFileSync(join(dir, "SKILL.md"), "utf8");
 const skill = source.replace(/\s+/g, " ");
 const template = readFileSync(join(dir, "scripts/call_template.py"), "utf8");
 
+/** A script run as an agent runs one: `python3`, the key in the environment under its secret's name, nothing else. */
+function runScript(file: string, args: string[], env: Record<string, string>) {
+  return new Promise<{ code: number | null; out: string }>((resolve) => {
+    const child = spawn("python3", [file, ...args], { env: { PATH: process.env.PATH ?? "", ...env } });
+    let out = "";
+    child.stdout.on("data", (chunk) => (out += chunk));
+    child.stderr.on("data", (chunk) => (out += chunk));
+    child.on("close", (code) => resolve({ code, out }));
+  });
+}
+
 describe("what the skill tells an agent", () => {
   test("its description brings an agent here before its first call and before it says it cannot make one, and lets one with its own tool pass", () => {
     const description = parseFrontmatter(source).fields.description ?? "";
@@ -142,6 +153,15 @@ describe("what the skill tells an agent", () => {
     // of the day names the rest.
     expect(source).not.toMatch(/openai|gemini|google|elevenlabs|suno|stability|midjourney|replicate|anthropic|dall|imagen|veo\b/i);
   });
+
+  test("a voice reading a text is the voice-over skill's first, which sends here only what needs a key", () => {
+    const first = skill.indexOf("For a voice reading a text, read the `voice-over` skill first: it sends here only what needs a key.");
+    expect(first).toBeGreaterThan(-1);
+    expect(first).toBeLessThan(skill.indexOf("**The job is three things**"));
+    expect(skill).toContain("The `voice-over` skill has both calls a voice-over takes, the list of voices and the voice, filled in for one service.");
+    // The job's own name is that skill's: the one an agent makes for a call is not looked for under it.
+    expect(skill).not.toContain("`voice-over`),");
+  });
 });
 
 describe("call_template.py, filled in as an agent fills it in", () => {
@@ -214,15 +234,7 @@ describe("call_template.py, filled in as an agent fills it in", () => {
     return file;
   }
 
-  function run(file: string, args: string[], key: string | null = KEY) {
-    return new Promise<{ code: number | null; out: string }>((resolve) => {
-      const child = spawn("python3", [file, ...args], { env: { PATH: process.env.PATH ?? "", ...(key ? { EXAMPLE_API_KEY: key } : {}) } });
-      let out = "";
-      child.stdout.on("data", (chunk) => (out += chunk));
-      child.stderr.on("data", (chunk) => (out += chunk));
-      child.on("close", (code) => resolve({ code, out }));
-    });
-  }
+  const run = (file: string, args: string[], key: string | null = KEY) => runScript(file, args, key ? { EXAMPLE_API_KEY: key } : {});
 
   test("--shape shows what came back with the long text shortened, and writes nothing", async () => {
     const got = await run(filled("shape", "/base64"), ["a red bicycle", "--shape"]);

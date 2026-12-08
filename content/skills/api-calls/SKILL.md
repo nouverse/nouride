@@ -19,7 +19,7 @@ Some things no tool here does, and a service does them by API:
 
 Nearly all of them are one HTTPS request with a key. This is how to set one up once, so that the second time it is
 one command. Making a picture is the example all the way down; *Other kinds of call* below has what differs for the
-rest.
+rest. For a voice reading a text, read the `voice-over` skill first: it sends here only what needs a key.
 
 **The job is three things**, all in the turn that first makes the call and before you answer:
 
@@ -39,7 +39,7 @@ Stop at the first that fits:
 1. **A tool of your own that makes it.** Some agents have one: a coding CLI that draws pictures itself, a tool the
    person added. Use it, and nothing below is needed.
 2. **A skill made for it earlier.** Look in your SKILLS list for one named for the job or the service
-   (`image-generation`, `voice-over`), and in `<private>/apis/` for a script kept there. Read it and run its script.
+   (`image-generation`, `song-maker`), and in `<private>/apis/` for a script kept there. Read it and run its script.
 3. **Neither:** set it up, steps 1 to 4. It takes one conversation, once.
 
 ## This machine
@@ -193,4 +193,5 @@ Run it once: a second run is a second job, charged again.
 
 A voice: the reference lists the voices by name or id, and the text has a length limit, so a long text is cut at
 sentence ends and the parts are joined (`ffmpeg`, where it is installed). A file too large for the chat is said as
-that, with where it is.
+that, with where it is. The `voice-over` skill has both calls a voice-over takes, the list of voices and the voice,
+filled in for one service.

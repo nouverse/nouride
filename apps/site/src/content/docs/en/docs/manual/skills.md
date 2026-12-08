@@ -126,6 +126,11 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   unless you say otherwise, and closed as soon as you are done. Your login stays in a profile of that
   account, which its scripts use afterwards, and it never holds your password. It first says what the
   machine needs for this: a few system packages, or Docker.
+- **voice-over**: a voice reading a text, as an audio file: a voice-over or narration for a video, an
+  article read aloud, a spoken reply. With your key for a voice service it uses that, through
+  **api-calls**. Without one it uses free online voices (your text is sent to the company that runs
+  them), or a small voice that runs on the machine itself where it has the memory for it, and it tells
+  you which voice read the text.
 - **api-calls**: a service's API called by hand, for what no tool of the agent's does: a picture, a
   video, a voice or a song from a generator you have a key for, data read from or written to a platform
   you use (a store, a tracker, a channel), or something rented by API such as a remote browser. The

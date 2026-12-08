@@ -26,7 +26,8 @@ comes from: `logo: theirs, /path/logo.svg`, `music: "Chill Wave", Kevin MacLeod,
 | Brand logos | The brand's own press kit or site, never redrawn or recoloured | The brand's usage rules |
 | Fonts | Google Fonts, through `@remotion/google-fonts` | OFL or Apache, on the font's page |
 | Music | incompetech (Kevin MacLeod, CC BY 4.0), Pixabay Music, Free Music Archive per track | The track's own page; CC BY needs a credit on screen |
-| A picture, a voice-over or music made for this | A tool of your own that makes one, or the `api-calls` skill with a generator the person has a key for | The service's terms for what it makes |
+| A voice-over made for this | The `voice-over` skill: the person's voice service, free online voices or a small voice on this machine. Make it before the scenes are timed: its length in seconds is what they have to fill | Say which voice read it |
+| A picture or music made for this | A tool of your own that makes one, or the `api-calls` skill with a generator the person has a key for | The service's terms for what it makes |
 
 A file whose licence you cannot find is not used. Download the file itself, not the page, and check you got it:
 
