@@ -12,9 +12,13 @@ import { howLong } from "@/commons/lib/format";
 
 const MOVING = new Set<MissionView["status"]>(["queued", "running", "checking"]);
 
-/** The missions at work: queued, running, or being checked. */
+/**
+ * The missions on the road: the ones at work or being checked first, then the ones queued to start, each in the order
+ * they came. The first is drawn in full, and one that only waits its turn stood there over one an agent was on.
+ */
 export function onTheRoad<T extends Pick<MissionView, "status">>(missions: readonly T[]): T[] {
-  return missions.filter((mission) => MOVING.has(mission.status));
+  const moving = missions.filter((mission) => MOVING.has(mission.status));
+  return [...moving.filter((mission) => mission.status !== "queued"), ...moving.filter((mission) => mission.status === "queued")];
 }
 
 /** How far along, from 0 to 1: the steps done of the steps stated, and 0 where none are. */

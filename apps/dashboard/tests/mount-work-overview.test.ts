@@ -313,17 +313,22 @@ describe("on the road", () => {
   });
 
   test("the stops are drawn only where the mission states its steps: none without a checklist, none where its page names no steps", async () => {
-    const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "queued", seen: "working", workedMs: 0, checklist: null });
-    answer({ ...FULL, "/missions": ok({ missions: [bare, ROAD] }) });
+    const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "running", seen: "working", workedMs: 0, checklist: null });
+    const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null });
+    // One still to start came first in the list: the ones at work are drawn before it, in the order they came.
+    answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD] }) });
     let first = {} as ReturnType<typeof read>;
     let second = {} as ReturnType<typeof read>;
+    let last = {} as ReturnType<typeof read>;
     await renderPage("/work", async (host) => {
       await drawn(host);
       first = read(host, "msn_bare");
       second = read(host, "msn_road");
+      last = read(host, "msn_queued");
     });
     // No checklist: at the start of an empty road, and the words say what it is doing.
-    expect(first).toMatchObject({ line: "Nero starts it soon", rider: "0", bar: "0 of 0", stops: [], flag: true });
+    expect(first).toMatchObject({ line: "Nero is on it · less than a minute so far", rider: "0", bar: "0 of 0", stops: [], flag: true });
+    expect(last).toMatchObject({ line: "Nero starts it soon", rider: "0", stops: [] });
     // The second road is the smaller one: how far, and no stops, though its checklist names them.
     expect(second).toMatchObject({ rider: "33.3", bar: "2 of 6", stops: [] });
 

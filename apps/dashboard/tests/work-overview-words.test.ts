@@ -47,7 +47,8 @@ describe("the greeting's sentence", () => {
 describe("a mission as a road", () => {
   test("the missions on it are the ones at work: queued, running, being checked", () => {
     const all = ["queued", "running", "checking", "waiting", "done", "failed", "stopped"].map((status) => ({ status }) as { status: "running" });
-    expect(onTheRoad(all).map((one) => one.status as string)).toEqual(["queued", "running", "checking"]);
+    // The ones at work first, in the order they came, then the ones still to start: the first road is drawn in full.
+    expect(onTheRoad(all).map((one) => one.status as string)).toEqual(["running", "checking", "queued"]);
   });
 
   test("how far is the steps done of the steps stated, and the start where none are", () => {
