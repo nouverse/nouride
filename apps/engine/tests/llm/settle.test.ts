@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ChatResponse, LLMProvider, Tool } from "@nouride/shared";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
-import { beforeRound, SETTLE_RULES, wrapUpPrompt, type SettleState } from "@/modules/llm/executor/settle.ts";
+import { beforeRound, capDial, SETTLE_RULES, wrapUpPrompt, type SettleState } from "@/modules/llm/executor/settle.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { AutoApprovalGate, fakeAgent } from "../helpers.ts";
 
@@ -86,6 +86,36 @@ describe("before a turn is over", () => {
       "iteration cap",
       "empty reply after tool calls",
     ]);
+  });
+});
+
+/**
+ * The round-trip cap is a setting, and an agent that holds the `nouride` tool can change its own. It was told so on
+ * every request, in a line of the harness; it is told where the cap is met, with the wrap-up, which is when "I ran out
+ * of steps" can become a decision somebody makes. The cost is said with it: it is the one setting that multiplies a bill.
+ */
+describe("the cap's dial, said where the cap is met", () => {
+  const capped: SettleState = { iterations: 25, maxIterations: 25, stopReason: "tool_calls", finalText: "", toolCallCount: 25, aborted: false };
+  const atTheCap = (toolNames: string[]) => SETTLE_RULES[0]!({ ...capped, capDial: capDial("nouva", toolNames) })!.instruction;
+
+  test("an agent that holds the `nouride` tool is told the command, for its own id, and what raising it costs", () => {
+    const said = atTheCap(["exec", "nouride"]);
+    expect(said).toStartWith("[system] Tool call limit reached. Summarize what you found or changed so far, then ask how to proceed. Do not request more tools. That limit is a setting, not a wall:");
+    expect(said).toContain("`nouride tool-budget --agent nouva <n>` sets yours for good, and `follow` in place of the number puts you back on the daemon default.");
+    expect(said).toContain("Raising it costs real money (every round-trip resends the whole conversation)");
+    expect(said).toContain("never raise it just to avoid summarizing");
+  });
+
+  test("an agent without the tool is told nothing of a command it cannot run: the wrap-up as it was", () => {
+    expect(capDial("nouva", ["exec", "read"])).toBeUndefined();
+    expect(atTheCap(["exec", "read"])).toBe("[system] Tool call limit reached. Summarize what you found or changed so far, then ask how to proceed. Do not request more tools.");
+  });
+
+  test("it is not said with any other ending: a turn that answered, or one that went silent", () => {
+    for (const rule of SETTLE_RULES) {
+      const rescue = rule({ ...capped, iterations: 3, stopReason: "stop", finalText: "", capDial: capDial("nouva", ["nouride"]) });
+      expect(rescue?.instruction ?? "").not.toContain("tool-budget");
+    }
   });
 });
 

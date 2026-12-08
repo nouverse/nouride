@@ -7,7 +7,7 @@ import { lintConfig } from "@/modules/config/schema.ts";
 import { connect } from "@/cli/connect.ts";
 import { startHint } from "@/service/hints.ts";
 import { loadConfig } from "@/cli/load-config.ts";
-import { atOnceChecks, commandsCheck, credentialChecks, databaseCheck, diskCheck, guardedFiles, guessedWindows, healthIssues, helperChecks, memoryCheck, modeChecks, packagesCheck, packFailureCheck, passBacklogCheck, plainCopiesCheck, secretStoreChecks, skillToolsCheck, sshReuseCheck } from "@/cli/commands/doctor-checks.ts";
+import { atOnceChecks, commandsCheck, credentialChecks, databaseCheck, diskCheck, guardedFiles, guessedWindows, healthIssues, helperChecks, memoryCheck, modeChecks, packagesCheck, packFailureCheck, passBacklogCheck, plainCopiesCheck, secretStoreChecks, skillToolsCheck, smallWindows, sshReuseCheck } from "@/cli/commands/doctor-checks.ts";
 import { EDITION } from "@/commons/build.ts";
 import { installDirFor } from "@/modules/update/facts.ts";
 import { localPackageSetup, resolveSystemPackages } from "@/modules/system-packages/index.ts";
@@ -273,7 +273,7 @@ export async function doctor(args: string[] = []): Promise<void> {
     }
   }
 
-  for (const check of guessedWindows(running)) add(check.level, check.message, check.hint);
+  for (const check of [...guessedWindows(running), ...smallWindows(running)]) add(check.level, check.message, check.hint);
   // Who answers anyone, on which connections and within which numbers: nothing under `nouride access` says it.
   for (const check of openAgentChecks(openFromStatus(running))) add(check.level, check.message, check.hint);
 

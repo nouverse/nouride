@@ -1,6 +1,7 @@
 ---
 name: browser-automation
-description: Drive a real web browser with Playwright (open a site, sign in as the person once and stay signed in, click through it, fill forms, read a page its scripts build, take screenshots or a PDF) and turn a flow that works into a script. Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website rather than an API, or to check, fill, book, download or monitor something online.
+description: Drive a web browser with Playwright (sign in as the person once and stay signed in, fill forms, read a page its scripts build), script a flow, and set a browser up on a machine, also a virtual one the person sees and signs in on by hand. Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website, not an API, or to check, fill, book, download or monitor something online.
+when: Drive a real web browser with Playwright, or set one up on a machine (a virtual browser the person can see and sign in on). Read it before you say a link or a page (a post on X) cannot be opened, is blocked or needs a login, and before you answer about signing in to a site. Use when a task needs a website rather than an API, or to check, fill, book, download or monitor something online.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride
@@ -80,6 +81,20 @@ takes more.
 `NO NODE`: install `nodejs` and `npm` the way your instructions say software is installed here (on Alpine, the two
 packages beside `chromium`). Where they say nothing can be installed, that is step 8.
 
+**Asked to set a browser up on this machine**, find out what the machine has before you install anything, and tell
+the person in a line or two what you found and what you are setting up. A headless browser is the rows above (memory,
+disk, Node, and on musl the system's Chromium), and it is all that reading, clicking and screenshots need. **A browser
+the person can see and use from their own browser**, to sign in by hand, to watch, or to
+take over one step, is a virtual browser, and it needs more: a display that is not a screen (Xvfb), a window manager,
+a VNC server (x11vnc) and the page that shows it (noVNC through websockify), all system packages, or Docker, which
+brings them as one image; about 320 MB of memory with a page open (measured); and a port the person can reach. One
+command says which of these this machine has, and so which way to take, and `references/virtual-browser.md` (beside
+this file) is the whole setup:
+
+```sh
+sh BA/scripts/virtual_browser.sh check
+```
+
 **Never go without one in silence.** If the task needed a browser and you could not get one (it would not install, it
 would not start, the machine is too small), say so before anything else in your answer: what failed, in its own
 words, and what would fix it. What `web_search` snippets and `web_fetch` give is not what the page shows, and the
@@ -133,6 +148,11 @@ echo "{ \"browser\": { \"browserName\": \"chromium\", \"launchOptions\": { \"exe
 The helpers in `scripts/` and the skills that borrow this folder read the same config, so they use it too. Words that
 come out blank in a screenshot are in a script this machine has no font for: install its font package the same way
 (`font-noto-cjk`, `font-noto-arabic`).
+
+**A browser with a window that the person opens from their own browser** (a machine with no screen, a sign-in they
+do with their own hands) is set up on top of this folder: read `references/virtual-browser.md`, beside this file,
+before you build one by hand. It has the two ways to set it up, one profile per account, how the person reaches it and
+how it is closed.
 
 The tool ships its own reference for every command. **Read it before your first session**, and when
 a command you want is not below. It follows the installed version, which this file does not:
@@ -201,7 +221,8 @@ terms, changing account settings. Reading, searching and filling a form you have
 need no one.
 
 A CAPTCHA, a 2FA code or an "are you a robot" page is where you stop: send a screenshot and ask the
-person. Don't try to get around one.
+person. Don't try to get around one. A step they have to do in the page itself, they do in a virtual browser, and
+you go on after it: `references/virtual-browser.md`, its step 8.
 
 ## 6. Logins
 
@@ -217,8 +238,11 @@ coming back. Signing in again on each visit is what a site reads as a break-in: 
 email or a locked account. Sign in again only when the saved login has ended, which is the sign-in page showing after
 `state-load`.
 
-**So look for a kept login before any sign-in**, in every conversation: `ls state/` in your browser folder. A file
-named for the site is a login made earlier, perhaps in a conversation you no longer have. Load it and open the page:
+**So look for a kept login before any sign-in**, in every conversation: `ls state/ profiles/` in your browser folder.
+A file named for the site is a login made earlier, perhaps in a conversation you no longer have. A folder in
+`profiles/` is a browser the person signed in on with their own hands: read a page with it in one command, as
+`references/virtual-browser.md` says in its step 7, and never look inside it. A file in `state/` you load, then open
+the page:
 
 ```sh
 npx playwright-cli open https://shop.example
@@ -226,7 +250,15 @@ npx playwright-cli state-load state/shop.json
 npx playwright-cli goto https://shop.example/orders
 ```
 
-The first token comes one of two ways, and the person picks.
+The first token comes one of three ways, and the person picks.
+
+**With their own hands, in a virtual browser.** Where the sign-in asks for a code from their phone, goes through a
+company's single sign-on, or they would rather not hand over a password or a cookie: you open a browser on this
+machine that they see and use from their own, they sign in there once, and the login stays in a profile your scripts
+open after. You never hold the password. It is bound to `127.0.0.1` unless they say otherwise, opened with a password
+made for that one opening, and closed the moment they are done, with how to come back kept for your next
+conversation: `references/virtual-browser.md`, beside this file. It needs more of the machine than the other two
+(step 1).
 
 **From a session they already have, with no password.** The better way wherever the site asks for a code or checks for
 a new device, as the large social sites do. They are signed in on their own browser; they copy the value of the site's
@@ -385,7 +417,9 @@ the same way:
 { "browser": { "browserName": "chromium", "launchOptions": { "headless": false } } }
 ```
 
-A window takes more memory than the headless build: look at step 1 again before a long session.
+A window takes more memory than the headless build: look at step 1 again before a long session. That window is for
+the site, and nobody sees it. One the person sees and uses from their own browser is the virtual browser,
+`references/virtual-browser.md`.
 
 **A remote browser, rented.** A service runs the browser and you drive it from here through one address. Nothing is
 installed, so it also does for a machine step 1 said no to, and its browsers are not this machine's address. Some

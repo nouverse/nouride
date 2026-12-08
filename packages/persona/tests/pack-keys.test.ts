@@ -43,8 +43,10 @@ describe("a pack key nothing reads", () => {
         workspace: { roots: [], skill_roots: [] },
         jobs: { quiet_after_minutes: 5 },
         delegate: { max_background: 1 },
+        memory: { max_chars: 48_000 },
       }),
     ).toEqual([]);
+    expect(unknownPackKeys({ memory: { max_char: 48_000 } })).toEqual(["[memory] max_char"]);
   });
 
   test("an agent open to everyone: its two limits and its closing sentence are read, and a misspelling among them is named", () => {

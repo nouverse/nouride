@@ -202,7 +202,7 @@ bekerja), `ripgrep`, `su-exec` untuk penurunan hak akses di entrypoint, dan `soc
 paket.
 
 Dan yang dipakai skill bawaan (0.8.46): Python 3, `git`, `ffmpeg`, Node.js dengan `npm` dan `npx`, dan
-`pdftotext`. Dengan itu enam belas dari sembilan belas skill bawaan punya semua program yang mereka sebut. Tiga
+`pdftotext`. Dengan itu tujuh belas dari dua puluh skill bawaan punya semua program yang mereka sebut. Tiga
 sisanya masing-masing butuh yang gak ada di sini: **diagrams** butuh Graphviz, **document-authoring** butuh pandoc
 dan tectonic, dan **nouclip** butuh yt-dlp dan nouclip sendiri. Agent memintanya saat pekerjaannya butuh, seperti di
 bawah.

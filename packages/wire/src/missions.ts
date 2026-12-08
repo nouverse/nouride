@@ -46,6 +46,21 @@ export interface MissionTold {
 /** Whether a mission's tokens are known: all reported, none — a CLI that reports none — or some, a floor (0.8.7). */
 export type MissionTokens = "known" | "unknown" | "partial";
 
+/**
+ * The model a mission's work runs on: its agent's stronger model where one is set, since nobody reads along as a
+ * mission works, else the agent's own. Read from the agent as it is set up now, so it is said of a mission still open.
+ */
+export interface MissionWorksOn {
+  /** The model by the name its provider or its coding CLI takes. Absent: the coding CLI's own default, which it has not named yet. */
+  model?: string;
+  /** The coding CLI that answers the agent, by its name. Absent for an agent on a model. */
+  cli?: string;
+  /** `model` is the agent's stronger model, set for hard work: it costs more than the one its chats are on. */
+  stronger: boolean;
+  /** The stronger model its coding CLI could not switch this mission to: it works on the agent's own (`model`) instead. */
+  kept?: string;
+}
+
 /** A mission as the daemon's routes answer it: the record, what a person sees it as, and the time it has worked. */
 export interface MissionView {
   id: string;
@@ -108,6 +123,8 @@ export interface MissionView {
   shown: { turns: boolean; tokens: MissionTokens; /** What its coding CLI's turn at work has spent so far, an estimate; absent with none at work. */ running?: number };
   /** When its turn at work last did something: its newest step, or the turn's start. Absent with no turn at work. */
   activeAt?: number;
+  /** The model its work runs on, while it is open. Absent once it has ended (each turn says its own), and from a daemon before the field. */
+  worksOn?: MissionWorksOn;
   /** The scheduled job or webhook whose run this is (0.8.0): it ends at the reviewer. Absent from a daemon before it. */
   jobId?: string | null;
   /** The request body that started the run, when a webhook did. */

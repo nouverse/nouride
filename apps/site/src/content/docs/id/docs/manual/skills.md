@@ -97,8 +97,9 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
 - **network-reach**: menemukan dan menjangkau perangkat lain di jaringan kamu atau lewat Tailscale,
   dengan panduan setup untuk Windows, macOS, Android, kamera, NAS dan lainnya ketika ada yang harus
   dinyalakan di perangkatnya.
-- **share-preview**: link publik trycloudflare.com ke sesuatu yang dibangun agent, tanpa akun dan tanpa
-  membuka port.
+- **share-preview**: cara kamu membuka sesuatu yang dibangun agent di mesinnya, lewat jalan terdekat yang
+  sampai ke kamu: ssh tunnel dari komputer kamu, alamat Tailscale mesin itu kalau perangkat kamu ada di
+  tailnet yang sama, atau link publik trycloudflare.com, yang dibilang publik dulu sebelum dibuka.
 - **mockup-design**: mockup sebuah layar, halaman atau aplikasi, ditulis sebagai HTML dan digambar di
   browser sungguhan pada lebar desktop dan lebar HP, diukur dan dilihat dulu sebelum dikirim. Ia bertanya
   dulu kamu mau bentuk apa: link yang bisa dibuka, gambar, gambar di dalam HP dan laptop, atau file
@@ -126,7 +127,18 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   apa pun yang gak bisa dibatalkan, dan yang bakal dikerjakan lagi dijadikan script yang jalan sendiri,
   lalu skill tersendiri. Kalau sebuah situs menolak browser tanpa jendela (X begitu), ia menawarkan
   browser berjendela di mesin itu, di layar virtual kalau mesinnya gak punya layar, atau remote browser:
-  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker.
+  yang disewa dari sebuah penyedia dengan key milikmu, atau yang kamu jalankan sendiri di Docker. Kalau
+  kamu lebih suka login dengan tangan sendiri (kode dari HP, single sign-on kantor), ia menyiapkan
+  virtual browser di mesinnya yang kamu buka dari browser kamu sendiri: satu link dan satu password
+  yang dibuat untuk sekali buka itu, cuma bisa dijangkau dari mesin itu sendiri kecuali kamu bilang
+  lain, dan langsung ditutup begitu kamu selesai. Login kamu tersimpan di profile akun itu, yang
+  dipakai script-nya sesudahnya, dan ia gak pernah memegang password kamu. Sebelumnya ia bilang dulu
+  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker.
+- **voice-over**: suara yang membacakan teks, sebagai file audio: voice-over atau narasi untuk video,
+  artikel yang dibacakan, balasan berupa suara. Kalau kamu punya key layanan suara, itu yang dipakai,
+  lewat **api-calls**. Kalau gak ada, ia pakai suara online gratis (teks kamu dikirim ke perusahaan yang
+  menjalankannya), atau suara kecil yang jalan di mesin itu sendiri kalau memorinya cukup, dan ia bilang
+  suara mana yang membacakan teksnya.
 - **api-calls**: API sebuah layanan yang dipanggil langsung, untuk hal yang gak dikerjakan tool mana pun
   milik agent: gambar, video, suara atau lagu dari generator yang kamu punya key-nya, data yang dibaca
   dari atau ditulis ke platform yang kamu pakai (toko, tracker, channel), atau sesuatu yang disewa lewat
@@ -192,6 +204,11 @@ menyimpan sebuah prosedur: ia menuliskan apa yang kamu diktekan lewat `skill_cre
 kumpulan, menyala untuk agent itu. Ia diperiksa sama seperti draft, jadi prosedur yang menyebut alamat,
 akun, atau sesi yang sudah lewat dikembalikan untuk ditulis ulang. Tool itu ditahan approval seperti
 `write`, jadi ditanya dulu atau gak mengikuti [tingkat approval](/id/docs/manual/approvals/) kamu.
+
+Daftar skill sebuah agent ikut di setiap request, tiap skill lewat `description`-nya. Skill yang ditulis
+tangan boleh menambahkan baris `when:` di frontmatter-nya, satu baris yang bilang kapan skill itu
+dibuka: daftar lalu menampilkan baris itu, dan agent membaca description-nya bersama file-nya.
+Sebagian besar skill bawaan Nouride punya satu.
 
 **Agent membetulkan skill yang sedang dipakainya.** Agent yang menemukan sebuah skill salah atau kurang
 di tengah tugas mengusulkan perbaikannya lewat `skill_improve`. Gak ada yang berubah sampai kamu

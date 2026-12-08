@@ -1,6 +1,7 @@
 ---
 name: homelab-ops
 description: Keep a home server, NAS, Raspberry Pi, Proxmox host or this box healthy (disk full, memory, load, failed or crash-looping services, journal errors, Docker/Podman containers restarting, ZFS/RAID/SMART disk health, temperatures, expiring certificates, stale backups, pending updates and reboots). One helper gives a ranked health report, here or over ssh, and a daily check that speaks only when something is wrong. Use when asked to check, monitor or fix a server ("it is slow", "the disk is full").
+when: Keep a home server, NAS, Raspberry Pi, Proxmox host or this box healthy (disk full, memory, load, failed or crash-looping services, containers restarting, disk health, temperatures, expiring certificates, stale backups, pending updates). Use when asked to check, monitor or fix a server ("it is slow", "the disk is full").
 requires: python3
 needs_tools: exec, read
 author: Nouride

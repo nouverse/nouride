@@ -594,7 +594,7 @@ The system prompt is assembled in a deterministic order with clear section bound
     └── AGENTS.md contents (other agents, their roles, how to reach them)
 
 [4] Skills Block
-    ├── Available skills listing (name, description, location)
+    ├── Available skills listing (name, its `when:` line or its description, location)
     └── Active skill SKILL.md content (loaded on-demand when task matches)
 
 [5] Memory Block
@@ -773,6 +773,23 @@ When the last resort fires it is logged as a warning naming the model, the budge
 | Context window | `[llm] context_window` in the pack, else what the agent's gateway states for the model in its `/models` listing (G2, `llm/catalog.ts` — read from the last listing, asked hourly, never waited for), else a pattern table, else 32k **and a warning** |
 | System prompt | Half the usable window; sections dropped in `TRIM_ORDER` past that |
 | One tool result | `min(12k, budget/4)` tokens as the provider counts them, with a 2k floor, spilled to disk past that |
+
+**A window the prompt does not fit in.** Three cases, decided when a turn is planned, from the numbers its request is
+sent with. Where the system prompt, the tool schemas as sent and the room planned for a reply leave the window at
+least 4,000 tokens for the conversation, the turn gets the whole prompt. Where they do not, it gets the compact
+profile (`llm/executor/profile.ts`): the compact harness (`prompt/harness-compact.ts`, about a fifth of the whole
+one: who is speaking, what to check before answering, where its files are, how its tools are called and what asks a
+person first in the whole harness's own lines, its memory, how it speaks), each skill by its first sentence, and ten
+tools sent whole (`read`, `write`, `edit`, `multi_edit`, `glob`, `grep`, `exec`, `web_search`, `web_fetch`,
+`memory_search`) with every other the agent holds behind `use_tool`, where it costs a round trip to open the first
+time it is needed. An agent with every built-in tool starts a request at about 6,000 tokens on it, where the whole
+is about 17,000. Where even that is over what a request may use of the window, the turn is refused before any model
+is asked, and the person is told why with the numbers (`llm/window-fit.ts`). Refused only over a window somebody
+stated, in the pack, by the gateway or in the table: one that is the 32k guess refuses nothing, and is planned on the
+compact profile like any other window that small. `/status` carries what each agent's last turn measured and which
+profile it ran on, which its Model tab and `nouride doctor` say. And no summary is asked for under 4,000 tokens of
+conversation (`MIN_CONVERSATION_TOKENS`): with a prompt that fills the window the line was zero, and the conversation
+was summed up at every step for a request no smaller.
 
 **Group context (`[agents] group_context_messages`, default 20):**
 
@@ -1764,7 +1781,7 @@ In a turn that has read outside content — a fetched page, a search, an MCP ser
 ```typescript
 interface MemoryWriteParams {
   about?: "agent" | "person";
-  mode?: "append" | "replace_section" | "full_replace";   // for MEMORY.md
+  mode?: "append" | "replace_section";   // for MEMORY.md
   section?: string;                    // Heading to target; for a person, where a new fact goes
   change?: "add" | "update" | "remove"; // for a person
   current?: string;                    // the fact as it reads now, for update or remove
@@ -1775,8 +1792,9 @@ interface MemoryWriteParams {
 **Write semantics:**
 - `append` — add content to end of file
 - `replace_section` — find section by header, replace its content (between this header and next same-level header); a heading that is not there is an error, not an append
-- `full_replace` — always refused: it would let an agent erase its own identity
+- `full_replace` is not offered: it would let an agent erase its own identity. A call that still sends it is refused with what to use instead
 - Text that is not English is refused, and past 8KB the result says the whole file costs tokens on every request and is worth tidying
+- The file is held to a ceiling, 32,000 characters unless the agent's pack sets its own (`[memory] max_chars`, at least 4,000): a write that would take the file past it is refused with both numbers and writes nothing, and a write that leaves the file no larger is always taken, so a file over the line is brought back under it with `replace_section`. Past four fifths of the ceiling each write's result says how close the file is. The dashboard's Files tab shows the file's length against its ceiling; a person's own edit there is never refused
 
 **Conflict resolution:**
 - Writes to one file are serialized by a per-file lock and written atomically (temp file + rename), so a reader never sees a half-file
@@ -2009,6 +2027,13 @@ skill was on for every agent, and a split drawn per agent leaked with each new o
 **Two axes of "can this actually run".** `requires:` names host software, a **local** `PATH` lookup (a procedure that
 runs `ssh host "docker ps"` needs `ssh` here, not `docker`). `needs_tools:` names the Nouride tools it calls, checked
 against each agent's `[tools] enabled`. Both advisory, both surfaced in the Workshop, `nouride skills` and `doctor`.
+
+**The line a skill is listed by.** `when:` in the frontmatter is one line of when to open the skill. An agent's list
+of skills, which every request carries, shows it in place of the description; the description is read with the file,
+as the body is. Seventeen of the nineteen skills that ship have one, and the list carries 5,236 characters of the
+nineteen where their descriptions are 8,559, held by a ceiling in `builtin-skills-shipped.test.ts`. The other two
+(`api-calls`, `research`) were opened less often on the bench by a shorter line, and are listed by their description,
+as any skill without the line is. An improvement that rewrites a skill does not keep the line, which its new description may no longer fit.
 
 **`skill_improve`.** An agent that just found the step a skill was missing says so during the turn; it proposes and
 never writes, and the draft waits for a person.

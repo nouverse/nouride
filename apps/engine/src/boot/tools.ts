@@ -16,7 +16,7 @@ import { workspaceFileLink, type LinkFor } from "@/modules/web/links.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import { dirname, join, statFile } from "@nouride/runtime";
-import { createLogger, type GlobalConfig, type Tool, type ToolContext } from "@nouride/shared";
+import { createLogger, memoryMaxCharsFor, type GlobalConfig, type Tool, type ToolContext } from "@nouride/shared";
 import type { SecretStore, TransientSecrets } from "@nouride/secrets";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
@@ -147,6 +147,7 @@ export function buildTools(deps: {
     // A name an agent records never takes the key of someone removed whose memory is still under it.
     people: { config, configPath, audit, keyHeld: (key: string) => memory.keyHeld(key) },
     memory,
+    memoryCeiling: (agentId) => memoryMaxCharsFor(registry.get(agentId)),
     ...(notes ? { notes } : {}),
     earlierTurns: {
       between: (gatewayId, chatId, after, until) => turns.exchangesBetween(gatewayId, chatId, after, until),

@@ -276,7 +276,7 @@ function Settings({ agentId, data, cliName, models, asking, admin, onSaved }: { 
           <Field label="Lighter model, for small jobs" hint={`${usedFor("quick, simple work")} Empty: ${same}.`}>
             <Combobox options={models.map((entry) => entry.value)} describe={(value) => models.find((entry) => entry.value === value)?.name} value={smallModel} onChange={setSmallModel} disabled={!admin} placeholder={`Same as ${same}`} listOnPress={wide} />
           </Field>
-          <Field label="Stronger model, for hard jobs" hint={`${usedFor("hard work that has to be right")} Empty: ${same}.`}>
+          <Field label="Stronger model, for hard jobs" hint={`${usedFor("hard work that has to be right")} Its missions work on it too. Empty: ${same}.`}>
             <Combobox options={models.map((entry) => entry.value)} describe={(value) => models.find((entry) => entry.value === value)?.name} value={highModel} onChange={setHighModel} disabled={!admin} placeholder={`Same as ${same}`} listOnPress={wide} />
           </Field>
         </div>

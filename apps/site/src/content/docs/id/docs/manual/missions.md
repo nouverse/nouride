@@ -99,7 +99,7 @@ draft, dan menunggu "ya" dari kamu.
 
 Chat tetap sepi. Misi cuma bilang:
 
-- bahwa ia **mulai**, dengan goal-nya utuh dan cara menghentikannya;
+- bahwa ia **mulai**, dengan goal-nya utuh, model yang ia pakai (0.8.62) dan cara menghentikannya;
 - bahwa ia **butuh kamu** (approval, pertanyaan, batas yang tercapai, hasil yang perlu diterima), dengan tombol untuk
   yang bisa kamu jawab: Accept, Continue, Stop, atau satu tombol per pilihan di pertanyaannya. Pertanyaan dikirim saat
   itu juga ketika ditanyakan (0.8.39), bukan di akhir giliran tempat ia ditanyakan;
@@ -226,6 +226,20 @@ Setiap tell disimpan di misinya, lengkap dengan giliran yang membacanya, dan mun
 giliran-giliran berikutnya, dan reviewer-nya, tahu apa yang kamu bilang. Agent bisa meneruskan kata-kata kamu dari chat
 kamu ("bilangin ke misi laporan pakai PDF") kalau kamu yang memulai misinya atau kamu admin; agent gak bisa
 menyampaikan apa pun atas kemauannya sendiri.
+
+## Model yang ia pakai
+
+Misi bekerja di model agent yang lebih kuat (0.8.62): setiap giliran pekerjaannya jalan di
+[tingkat](/id/docs/reference/config/#tiga-tingkat-model) `high` agent itu, karena gak ada yang ikut membaca untuk
+menangkap langkah yang salah. Kalau model yang lebih kuat gak diatur, `high` ya model agent itu sendiri, dan misi jalan
+seperti sebelumnya. Agent di [coding CLI](/id/docs/manual/external-agents/) punya sesi misinya sendiri yang diatur ke
+**Stronger model** CLI itu, sementara chat-nya tetap di **Model**. Kalau CLI-nya gak bisa mengganti model sebuah sesi
+(ia gak menawarkan model untuk dipilih, atau menolak namanya), misi bekerja di model agent itu sendiri, dan halamannya
+bilang begitu.
+
+Model yang lebih kuat lebih mahal, jadi notifikasi mulai dan halaman misi menyebut modelnya. Pengecekan, reviewer dan
+helper yang dimulai misi tetap di tingkatnya masing-masing: reviewer di `high` karena aturannya sendiri, dan helper
+jalan di tingkat tempat ia dimulai.
 
 ## Cara ia tetap di jalur
 

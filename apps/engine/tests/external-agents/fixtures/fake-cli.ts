@@ -68,7 +68,8 @@
  * `FAKE_EFFORTS`, JSON of each model's efforts (`{"small":["low","high"]}`), adds an effort option filed under ACP's
  * `thought_level` with an id of its own, `reasoning`, whose values follow the model as Claude Code's do: a model change
  * sets the effort back to the model's first. Unset, the CLI offers no effort. An option or value it did not offer is
- * refused, as a real CLI refuses it.
+ * refused, as a real CLI refuses it. `FAKE_MODELS=none`: its sessions offer no model at all, as a CLI with the one
+ * model does, and a session cannot be set to any.
  *
  * Each session's folder, each mode, model and effort it is set to, and each session reopened or closed goes to stderr,
  * which the connection keeps. A closed session refuses a prompt, as claude-agent-acp does ("Session not found"), until
@@ -334,7 +335,7 @@ function optionsOf(sessionId: string): SessionConfigOption[] {
   const set = settings.get(sessionId)!;
   const levels = efforts[set.model] ?? [];
   return [
-    { id: "model", category: "model", type: "select", currentValue: set.model, options: [{ value: "small" }, { value: "big" }] },
+    ...(process.env.FAKE_MODELS === "none" ? [] : [{ id: "model", category: "model", type: "select" as const, currentValue: set.model, options: [{ value: "small" }, { value: "big" }] }]),
     ...(levels.length > 0 ? [{ id: "reasoning", name: "Reasoning", category: "thought_level", type: "select", currentValue: set.effort, options: levels.map((value) => ({ value })) }] : []),
   ];
 }

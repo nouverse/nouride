@@ -1,6 +1,7 @@
 ---
 name: mail-calendar
 description: "Read, search, summarise and send email (IMAP/SMTP: Gmail, iCloud, Fastmail, Yahoo, own server) and read or add calendar events (CalDAV: iCloud, Fastmail, Nextcloud; ICS feeds and files from Google or Outlook). Morning brief of unread mail and today's agenda, replies that stay in the thread, attachments, drafts, invitations. Use when asked about email (an inbox, a reply), a calendar, schedule or agenda (a meeting, what is on tomorrow), or to send or reply to someone."
+when: Read, search, summarise and send email (Gmail, iCloud, Fastmail, Yahoo, own server) and read or add calendar events (iCloud, Fastmail, Nextcloud, Google or Outlook feeds). Use when asked about email (an inbox, a reply), a calendar, schedule or agenda (a meeting, what is on tomorrow), or to send or reply to someone.
 requires: python3
 needs_tools: exec, read, write, send_file
 author: Nouride

@@ -1,6 +1,7 @@
 ---
 name: document-authoring
 description: Produce a typeset PDF with LaTeX (paper, report, thesis, letter or CV, one or two columns, a journal's own class) with a helper that compiles it and names each problem by its line, and change an existing Excel workbook safely (add a sheet, set cells, append rows) with a helper that refuses what openpyxl would silently drop and never overwrites the original. Use when asked for a PDF, a paper, a thesis chapter, a typeset document, or to edit an .xlsx/.xlsm, here or on another machine.
+when: Produce a typeset PDF with LaTeX (paper, report, thesis, letter or CV), and change an existing Excel workbook safely (add a sheet, set cells, append rows). Use when asked for a PDF, a paper, a thesis chapter, a typeset document, or to edit an .xlsx/.xlsm, here or on another machine.
 requires: tectonic, pandoc, python3
 needs_tools: exec, read, write, send_file
 author: Nouride

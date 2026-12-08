@@ -6,13 +6,14 @@
  * page.
  */
 
-import type { MissionWaitKind } from "@nouride/wire";
+import type { MissionWaitKind, MissionWorksOn } from "@nouride/wire";
 import { clip, plural } from "@nouride/shared";
 import { worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { retryRhythm } from "./decide.ts";
 import { shortId } from "./page.ts";
 import type { Mission } from "./types.ts";
+import { worksOnLine } from "./works-on.ts";
 
 /**
  * Between a notice's parts — its first line, the result or question, the branch, what to send, the page — an empty line
@@ -51,7 +52,7 @@ export function called(mission: Pick<Mission, "id" | "title">): string {
  * is whole since 0.8.11: cut to its first hundred characters, a person read half of what they had asked for. It is at
  * most `GOAL_MAX`, and a gateway splits a long message itself.
  */
-export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">): string {
+export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">, worksOn?: MissionWorksOn | null): string {
   const id = shortId(mission.id);
   const judged = [
     mission.checks.length > 0 ? `${mission.checks.length} ${plural(mission.checks.length, "check")}` : "",
@@ -59,7 +60,8 @@ export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "
     mission.accept || (mission.checks.length === 0 && mission.jobId === null) ? "you accept" : "",
   ].filter(Boolean);
   // Its name, then the goal whole, as before: a person who typed a goal reads it back, and one who read a draft knows it.
-  return `▶ ${called(mission)}${GAP}${mission.goal.trim()}${GAP}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
+  // Then the model it works on, where the daemon can say: a stronger model costs more, and this is where a person learns it.
+  return `▶ ${called(mission)}${GAP}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
 }
 
 /**

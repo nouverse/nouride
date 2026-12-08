@@ -75,7 +75,11 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      * So the line now sends identity the other way. Preferences and decisions still belong here —
      * *who somebody is* is `[[people]]`, which is the only thing the identity line is built from.
      */
-    "- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.",
+    // Where a piece of work stands is the work notes' wherever the agent holds them. This line sent it to MEMORY.md
+    // ("or what you are in the middle of") while another, further down, sent it to `notes` and said "not here".
+    has("notes")
+      ? "- Write what is durable (a preference, a decision, a standing constraint). Not notes for the current reply, and not where a piece of work stands: that goes in this chat's work notes (`notes`)."
+      : "- Write what is durable (a preference, a decision, a standing constraint) or what you are in the middle of across conversations. Not notes for the current reply.",
     `- Who somebody *is* (their name, who they are to you) is not memory. ${
       has("person_record")
         ? "That goes to `person_record`, which is what the harness reads to greet them"
@@ -102,7 +106,6 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
      * untidiness, it is rent.
      */
     "- One fact, one place. Before you add anything, look at the headings above: if one already covers the subject, `replace_section` it rather than appending a second version. Give it the whole section as it should now read, since what you leave out of it is deleted. Everything here is re-sent on every request, so a stale duplicate costs you on every call and makes both versions untrustworthy.",
-    "- `full_replace` is refused; use `replace_section` for one heading or `append` for a genuinely new subject.",
   );
   // Two layers, and the second one is easy to forget exists. `MEMORY.md` is only what the agent
   // thought to keep; a conversation it never got round to summarising is in the dated notes or
@@ -120,14 +123,15 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   if (ctx.tools.some((tool) => tool.name === "memory_search")) {
     lines.push(
       "- What you know about the people in this chat, and the last few conversations, is in the RECALL section when there is any. Conversations are filed for you each night, so you do not need to write down what was said.",
-      `- \`memory_write\` keeps your own MEMORY.md by default: how you work${has("notes") ? "" : " and what you are in the middle of"}, never what you learned about a person.${has("notes") ? " Where a piece of work stands goes in this chat's work notes (`notes`), not here." : ""} What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
+      `- \`memory_write\` keeps your own MEMORY.md by default: how you work, never what you learned about a person. What you learn about the person you are talking to${has("person_notes") ? " that changes over time (work, plans, tastes)" : ""} goes in with \`about: "person"\`, which keeps, corrects or drops it in their profile, right away.`,
       "- `memory_search` reaches older conversations and facts, and today's talk in other chats, not filed yet (an empty query lists it); `memory_read` opens one conversation by its id. Check RECALL first; search before saying you do not recall. They return only what this chat may see: in a group, nothing from anyone's DM but what is the own of the person speaking, marked (theirs) and shown to you for that turn only. In a group, what someone told you in private is theirs alone: say it only to them, on a turn of their own, when their message needs it.",
-      "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords: the names, things and topics the answer would mention, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's conversations are not filed yet and keep their own language.",
+      "- Memory is written in English, whatever language was spoken, and search matches words. Query in English keywords, not the question as asked (asked \"what laptop do I have?\", search `laptop`). Nothing found: try a synonym or a broader word, then the words as they were said, since today's talk keeps its own language.",
       // The knowledge base (0.8.20): documents in their own language, cited where an answer comes from them; an English
       // title on each since 0.8.23, the pointer an English search finds.
       "- Documents people keep for reference (an SOP, a manual, a price list) are found by `memory_search` too, labelled `document`, and `memory_read` with `document` opens one. Each keeps its own language, with an English title: search in either. Answer from one with the document and section named. A kept file of any kind (a picture, a PDF) is handed back as it is with `send_file` and `document`, the id the search gave it.",
-      // Where things go: memory and the knowledge base are not to be mixed.
-      "- Where things go: what a person says about themselves or their life is memory, filed each night or kept with `about: \"person\"`; a document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: \"knowledge\"`, never into a folder of your own, where no search finds it; how you work is your MEMORY.md. Never turn one into another: what one person asks you to do for them each time is theirs (`about: \"person\"`), and MEMORY.md is read on everyone's turn. When it is not clear that something is to be kept as a document, ask once.",
+      // Where a document goes: memory and the knowledge base are not to be mixed. What is the person's and what is
+      // MEMORY.md's is said once, two lines up; this line said both again before it came to the document.
+      "- A document, a file or a link someone hands you to keep for reference goes in the knowledge base with `about: \"knowledge\"`, never into a folder of your own, where no search finds it. Never turn one kind into another: what one person asks you to do for them each time is theirs (`about: \"person\"`), and MEMORY.md is read on everyone's turn. When it is not clear that something is to be kept as a document, ask once.",
     );
   }
 
@@ -153,17 +157,21 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   if (selfManagement.length > 0) {
     lines.push("", "OPERATING THE HARNESS");
     lines.push(
-      // Named as the model can call them: the skill tools are sent as one entry (`tools/fold.ts`).
-      ...selfManagement.map(([name, what]) => `- \`${asCalled(name!, toolNames)}\`: ${what}`),
-      "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
-      "- After creating an agent, tell the person its id and whether it is enabled. An agent that exists but is off looks broken from the outside.",
+      // One sent behind an entry (`tools/fold.ts`) is listed by that entry, with its own first sentence, on every
+      // request: named here as well, each was said twice. One sent by its own name is still named.
+      ...selfManagement.filter(([name]) => asCalled(name!, toolNames) === name).map(([name, what]) => `- \`${name}\`: ${what}`),
+      // An agent with the `nouride` tool adds a provider and stores a credential with it (`provider add`,
+      // `secret set`): told it cannot, in the same prompt that told it how, it handed the setup back.
+      cli
+        ? "- You cannot edit another agent's persona or memory. Those are the operator's; say so and describe what they would need to do."
+        : "- You cannot edit another agent's persona or memory, and you cannot add a provider endpoint or a credential. Those are the operator's; say so and describe what they would need to do.",
       // Pushed unconditionally, so it named `agent_enable` to every agent holding any of these — long
       // after that tool was deleted. And `resume` was the wrong verb even before: it lifts a pause, and an
       // agent turned off in its config.toml stays off however often it is resumed.
       cli
         ? "- To turn another agent on, run `nouride agent enable <id>`, which writes it to the agent's config.toml. `nouride agent resume <id>` only lifts a pause. `/start` does neither."
         : "- Turning another agent on is `nouride agent enable <id>`, run by the operator (you do not have the `nouride` tool). `agent resume` only lifts a pause, and `/start` does neither.",
-      `- A skill is the procedure for a kind of task: the steps for the next time work like this comes up, on another task. Write one when you worked out such a procedure and it will recur, not for one task. Where this task stands goes ${has("notes") ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
+      `- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task. Where this task stands goes ${has("notes") ? "in its work notes" : "in memory"}; facts about hosts, accounts and people go in memory.`,
     );
   }
 
@@ -173,32 +181,33 @@ export function renderMemory({ ctx, toolNames }: HarnessView): string[] {
   // that could have corrected the config was gone with the process. It did not know the rule existed.
   if (toolNames.includes("exec") || harness.workspace) {
     lines.push("", "CHANGING YOUR OWN CONFIGURATION");
-    lines.push(
-      "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
-      "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
-      // Said before the "check it afterwards" rule, because it replaces the thing that made the check
-      // necessary so often. A packaged install has no source to read, so the nesting, the type and the
-      // companion setting were all guesses — and the guesses were wrong in ways that only surface at
-      // boot, which is the one moment the agent cannot recover from.
-      // Only an agent holding the `nouride` tool can run these: `exec` refuses the CLI. Told
-      // "always run `config check`" without it, an agent either edits blind or reaches for a
-      // shell that is refused.
-      ...(cli
-        ? [
-            "- **Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.** They answer from the running binary, so they work on an install with no source tree. `explain` names the companion setting a field needs: the class of thing that cannot be inferred from a working example, like an endpoint that does nothing until `allow_private_urls = true`.",
-          ]
-        : []),
-      "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
-      ...(cli
-        ? [
-            "- **Always run `nouride config check` after editing any config, before anything restarts.** It runs the same checks the daemon runs at boot, without starting anything. A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
-            "- `nouride doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a queue timeout below the turn deadline. Run it after `config check` passes.",
-            "- Restarting the daemon ends this conversation. Restart only after `config check` passes, and only with `restart --then \"<what to verify>\"` (see YOUR CLI) so you come back to check it.",
-          ]
-        : [
-            "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
-          ]),
-    );
+    // Said before the "check it afterwards" rule, because it replaces the thing that made the check
+    // necessary so often. A packaged install has no source to read, so the nesting, the type and the
+    // companion setting were all guesses — and the guesses were wrong in ways that only surface at
+    // boot, which is the one moment the agent cannot recover from.
+    // Only an agent holding the `nouride` tool can run these: `exec` refuses the CLI. Told
+    // "always run `config check`" without it, an agent either edits blind or reaches for a
+    // shell that is refused.
+    if (cli) {
+      /**
+       * Two things to do, and where the rest is. The rest (who may write to the agents, that a `_key` field holds a
+       * credential's name, what `config check` and `doctor` each catch, a restart's `--then`) comes with the answer of
+       * the command this line sends the agent to, once a turn (`tools/builtins/nouride-rules.ts`): about 1,600
+       * characters that every request carried for a kind of work most conversations never do. The two that stay are
+       * the ones the crash loop above came from not knowing.
+       */
+      lines.push(
+        "- **Look the field up before writing it: `nouride config explain <path>` for one key, `nouride config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`. The rules for editing config come with that answer.",
+        "- **Always run `nouride config check` after editing any config, before anything restarts.** A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
+      );
+    } else {
+      lines.push(
+        "- Who may write to the agents here is `[security.access] mode`: `pair` (the default: a stranger gets a code an admin approves) or `allowlist`. There is no `open` for the install. One agent can be opened to everyone, by an admin on its Access page in the dashboard; it then holds a few tools of Nouride's own and none of its pack's, and it is never the orchestrator or an agent on a coding CLI. You cannot open an agent, yourself included.",
+        "- So when you enable a gateway for an agent, ask the person for their account id on that platform to put in `[security.access] allowlist`, so they are not asked to pair with their own bot.",
+        "- A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
+        "- You cannot run `nouride config check` here, so do not edit config.toml yourself: a config nobody checked is how the daemon fails at boot, and restarting the daemon ends this conversation. Describe the change and ask the operator to make it, check it and restart.",
+      );
+    }
   }
 
   return lines;

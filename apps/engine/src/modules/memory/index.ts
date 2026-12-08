@@ -56,6 +56,7 @@ import type { Collection } from "./knowledge/collections.ts";
 import { createKnowledge, type KeepRequest, type KeepResult, type KnowledgeDeps, type NoteRequest, type NoteResult } from "./knowledge/surface.ts";
 
 export type { Recall, RecalledFact } from "./recall.ts";
+export { recallSaysAnything } from "./recall.ts";
 
 // What runs without a `Memory` — the CLI, the config check, the tools, the MCP surface, the control routes.
 export { SHARED, vaultAt } from "./vault.ts";

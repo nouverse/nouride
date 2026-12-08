@@ -35,6 +35,7 @@ import { MissionCounts } from "./counts.ts";
 import { carryBack, carryInto, carryWait, closePlan } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
 import { isFinal, seenAs, type Mission } from "./types.ts";
+import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
 
 const log = createLogger("missions");
@@ -166,6 +167,9 @@ export class Missions implements TurnShaper {
   limitsShown(mission: Mission): LimitsShown {
     return this.counts.shown(mission);
   }
+
+  /** The model its work runs on, as its start notice and its page say it (`works-on.ts`); null where the daemon cannot say. */
+  worksOn = (mission: Mission) => this.deps.worksOn?.(mission) ?? null;
 
   /**
    * An agent's missions, for its status: at work (queued, running, checking, or waiting to try its model again by
@@ -303,7 +307,7 @@ export class Missions implements TurnShaper {
     log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
     // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
     if (!mission.jobId) {
-      const said = this.deps.tell(mission, paged(startedNotice(mission), this.deps.pageOf?.(mission)));
+      const said = this.deps.tell(mission, paged(startedNotice(mission, this.worksOn(mission)), this.deps.pageOf?.(mission)));
       // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
       if (this.startBriefs.owes(mission.id)) void said.then(() => sendBrief(this.deps, mission));
     }
@@ -386,6 +390,7 @@ export class Missions implements TurnShaper {
       ...(worktreeBranch(mission) ? { helperWorktrees: true as const } : {}),
       parked: parked.length,
       person: { gatewayId: mission.gatewayId, senderId: mission.startedBy },
+      tier: MISSION_TIER,
       ...(mission.untrusted ? { outsideContent: [OUTSIDE_EARLIER] } : {}),
       // An automation's mission carries its job: a person turned it on, so the look is taken only where a model is
       // named for it, and a person may then answer *always for this job* (0.8.0).

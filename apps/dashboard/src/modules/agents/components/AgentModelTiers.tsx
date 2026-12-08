@@ -23,7 +23,7 @@ type Tier = "small" | "high";
 /** What each tier is for, as the agent's own prompt says it — in words, never in money. */
 const FOR: Record<Tier, string> = {
   small: "The cheapest: quick, simple work: a lookup, a check, a summary.",
-  high: "The strongest and the dearest: hard work that has to be right: a subtle bug, a design, a review.",
+  high: "The strongest and the dearest: hard work that has to be right: a subtle bug, a design, a review. Its missions work on it.",
 };
 
 export function AgentModelTiers({ agent, models, loading, editable }: { agent: AgentSummary; models: string[]; loading: boolean; editable: boolean }) {

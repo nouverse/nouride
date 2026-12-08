@@ -784,3 +784,21 @@ test("a draft's name is changed in its form: only the name is sent, and no more 
   expect(most).toBe("60");
   expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { title: "The RFC, revised" } }]);
 });
+
+test("it says the model it works on under its goal, and nothing where the server says none", async () => {
+  const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
+  /** The line as the page drew it: its words, or null where it drew none. */
+  const read = async (): Promise<string | null> => {
+    const seen: { line: string | null } = { line: "unread" };
+    await renderPage("/missions/msn_1", async (host) => {
+      await eventually(() => host.querySelector("h1") !== null, 2_000, "the page");
+      seen.line = host.querySelector("[data-works-on]")?.textContent ?? null;
+    });
+    return seen.line;
+  };
+  answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, worksOn: { model: "strong-model", stronger: true } } } } });
+  expect(await read()).toBe(`Works on strong-model, ${String(shown.mission.agentId)}'s stronger model. A stronger model costs more.`);
+
+  answer({ "/missions/msn_1": { status: 200, body: shown } });
+  expect(await read()).toBeNull();
+});

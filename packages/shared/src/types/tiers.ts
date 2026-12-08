@@ -80,6 +80,26 @@ export function cliTierModel(external: CliTiers, tier: ModelTier): string | unde
 }
 
 /**
+ * The model a turn of an agent's own runs on for a tier (its answer to another agent's ask, a mission's work): its own
+ * model of that tier, on what answers its turns. `model` is what the turn's record says it ran on; `asked` what the
+ * turn names, where that is not the model the agent is on already.
+ *
+ * One a coding CLI answers takes the tier from its CLI's models (`[external]`), never from `[llm]`, whether or not it
+ * names a provider too: those models are a provider's, and asked on `small` it was handed the install's small model's
+ * name for its CLI to switch to. A tier it names no model for is the one it runs on, which its CLI is on already, so
+ * nothing is named.
+ */
+export function turnTierModel(config: { llm: AgentTiers; external?: CliTiers | undefined }, install: InstallTiers, tier: ModelTier): { model: string; asked?: string } {
+  const { llm, external } = config;
+  if (!external) {
+    const model = tierModel(llm, install, tier);
+    return { model, ...(model !== llm.model ? { asked: model } : {}) };
+  }
+  const own = cliTierModel(external, tier);
+  return { model: own ?? "", ...(own !== undefined && own !== external.model ? { asked: own } : {}) };
+}
+
+/**
  * An agent's tiers for the work Nouride starts around it (a helper, a summary, the memory pass, a review): its
  * `[llm]`'s. Where a coding CLI is its only model (it names no provider), the CLI's: that work runs through the CLI
  * (`external-agents/helper-provider.ts`), so a tier there is a model of the CLI. Every place that resolves a tier for

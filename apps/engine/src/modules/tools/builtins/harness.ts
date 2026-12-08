@@ -302,7 +302,7 @@ export function createAgentCreateTool(options: HarnessToolOptions): Tool {
       const signIn = external ? signInWords({ id, displayName }, external, cli, options.linkFor?.(ctx, { kind: "agent-cli", agentId: id })) : "";
       return ok(
         `Created agent "${id}" (${displayName})${args.enable === true ? " and enabled it" : `, disabled. Turn it on with the \`nouride\` tool: {"args": ["agent", "enable", "${id}"]}`}. ` +
-          `Its files are at agents/${id}/.${signIn}`,
+          `Its files are at agents/${id}/. Tell the person its id and whether it is on: an agent that exists but is off looks broken from the outside.${signIn}`,
         { created: id },
         pagePath({ kind: "agent", agentId: id }),
       );

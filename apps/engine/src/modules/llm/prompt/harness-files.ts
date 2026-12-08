@@ -38,14 +38,12 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
       // Told merely "you may also write to X", a model picks whichever path reads best in a sentence.
       ...(privateDir
         ? [
-            "- That directory is shared with the other agents here. It is how work gets handed over:",
-            "  a file you leave there is one they can open, and one they leave is one you can.",
+            "- That directory is shared with the other agents here: it is how work gets handed over.",
             `- ${privateDir} is yours alone: no other agent can read it. Use it for drafts and`,
             "  scratch work. Anything someone else may need to pick up does not belong there.",
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
-            "  screenshot you are about to send, a download on its way to being converted) goes there.",
-            "  Old files are swept for you, so leaving one behind is fine.",
+            "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",
             // There used to be a line here telling the agent to `mkdir -p ~/.scratchpad` on a machine
             // reached over ssh. It was read and ignored on a live turn — `$TMPDIR` does not cross an
             // ssh and nothing else made it stick — so the rule changed instead of the instruction:
@@ -91,8 +89,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
              */
             "- When a screenshot shows a visual bug (an overlap, a wrong colour, a broken layout), read it",
             "  from the image and then go to the source: the template, the stylesheet, the component. Do not",
-            "  write or run scripts to crop, OCR or measure pixels. Cropping a picture you are already",
-            "  looking at tells you nothing the picture did not, and a layout bug is caused by code.",
+            "  write or run scripts to crop, OCR or measure pixels: a layout bug is caused by code.",
           ]
         : []),
       ...(harness.credentialsDir
@@ -141,11 +138,9 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
       // one — here or over ssh — or prints an environment gives its values as handles (`tools/credential-output.ts`).
       ...(toolNames.includes("exec")
         ? [
-            "- A credential file (a .env, a key, a CLI's login) shows its values hidden when `read` opens it. A command",
-            "  that prints one, on this machine or another (`ssh host cat .env`), or prints an environment (`env`,",
-            "  `printenv`, `docker inspect`, `kubectl get secret -o yaml`) shows each value as a $TMP_SECRET_… handle,",
-            "  held for this conversation for an hour: use it in a command, `psql \"$TMP_SECRET_…\"`, never print it.",
-            "  Never write a credential into a file you commit or send: a commit or a push that would",
+            "- A credential file (a .env, a key, a CLI's login) shows its values hidden when `read` opens it, and a",
+            "  command that prints one or an environment, here or over ssh, shows each value as a $TMP_SECRET_… handle",
+            "  to use in a command: its output says so. Never write a credential into a file you commit or send: a commit or a push that would",
             `  carry a credential file is refused${leaving ? ", and a command that sends one off this machine asks first" : ""}. Nouride's own`,
             "  secret store and control token are refused to every command: a credential is used by name, never read.",
           ]

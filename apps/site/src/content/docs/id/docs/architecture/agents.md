@@ -90,6 +90,12 @@ tentang orang masuk ke [vault memori](/id/docs/architecture/memory/), bukan ke s
 bisa membangun ulang file ini.** Ia gak ada di git, dan ia menumpuk. Karena itu daemon menyimpan
 salinan bertanggal di `data/backups/agents/`.
 
+Seluruh file ini ikut di setiap request, jadi yang ditambahkan agent ke dalamnya dibatasi 32.000
+karakter (`[memory] max_chars` di `config.toml`-nya untuk angka lain). Tulisan yang melewati batas
+ditolak dan agent diminta merapikan dulu: menulis ulang satu bagian sampai file-nya gak lebih besar
+selalu diterima. Tab **Files** menunjukkan seberapa penuh file-nya. Edit kamu sendiri di sana gak
+pernah ditolak.
+
 ## Isolasi terjadi karena konstruksi
 
 Sebuah agent cuma memuat direktorinya sendiri. Apa yang diketahui satu agent tentang agent lain datang
@@ -147,6 +153,10 @@ max_background = 1
 # Misi yang boleh dikerjakannya bersamaan (tanpa nilai: [missions] per_agent milik daemon, 1). 1 sampai 4.
 [missions]
 per_agent = 3
+
+# Seberapa panjang MEMORY.md-nya boleh tumbuh dari tulisannya sendiri, dalam karakter (tanpa nilai: 32000). Minimal 4000.
+[memory]
+max_chars = 48000
 
 # Direktori yang boleh dijangkau tool file dan exec agent ini, di luar pack-nya sendiri dan workspace.
 # Kosong berarti cuma itu: aman, tapi ia gak bisa menyentuh proyek apa pun.

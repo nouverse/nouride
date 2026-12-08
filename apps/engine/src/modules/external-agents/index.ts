@@ -38,6 +38,7 @@ import type { CliModel } from "@/commons/daemon-state.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { CliConnection, signedOut, unavailableReason, type ChildrenOf, type Spawn } from "./connection.ts";
 import { OfferedModels, offeredModels, renewLists } from "./models.ts";
+import { KeptOwnModels } from "./session-model.ts";
 import { accountLaunch, launchFor, ownFolder, profileDirOf } from "./launch.ts";
 import { useSources } from "./use-sources.ts";
 import { AccountSignIns, signInFiles, signInRoot } from "./account-sign-in.ts";
@@ -233,6 +234,8 @@ export class ExternalAgents implements RunnerHost {
   readonly contexts = new CliContexts();
   /** What each conversation's running CLI turn has spent so far, estimated (`usage.ts` `PromptSpend`). */
   readonly spending = new CliSpending();
+  /** The model each conversation's turn named that its session could not be set to (`session-model.ts`). */
+  readonly keptOwn = new KeptOwnModels();
   /** Told when a conversation's running CLI turn has spent more: a mission reads its limits then. Set once missions exist. */
   onSpent?: (agentId: string, gatewayId: string, chatId: string) => void;
   private kept: Record<string, string>;
@@ -391,6 +394,15 @@ export class ExternalAgents implements RunnerHost {
   }
 
   /**
+   * The CLI as a conversation of the agent's meets it, for what says which model that conversation works on (a
+   * mission's page): its name, the model its last session opened on, and the model the conversation's turn named that
+   * its session could not be set to, so that it works on the agent's own. Null for an agent no CLI answers.
+   */
+  worksOn(agent: LoadedAgent | undefined, gatewayId: string, chatId: string): { name: string; runsOn: string | null; kept: string | null } | null {
+    return agent?.config.external ? { name: this.cliName(agent) ?? agent.config.external.cli, runsOn: this.models.runsOn(agent.config.id), kept: this.keptOwn.of(agent.config.id, cliSessionKey(gatewayId, chatId)) } : null;
+  }
+
+  /**
    * What the agent's CLI turn running in a conversation has spent so far, estimated — 0 where none runs (0.8.8): what a
    * mission's token limit reads before the CLI says what the prompt spent, at its end.
    */
@@ -526,6 +538,7 @@ export class ExternalAgents implements RunnerHost {
   /** The same by the session's key: a chat's, or a helper's own (`TurnRequest.cliSession`). */
   forgetKey(agentId: string, key: string): void {
     this.contexts.forget(agentId, key);
+    this.keptOwn.set(agentId, key, null);
     const open = this.running.get(agentId);
     const sessionId = open?.sessionOf(key);
     if (sessionId) this.ownWords.forget(ownKey(agentId, sessionId));
@@ -548,7 +561,8 @@ export class ExternalAgents implements RunnerHost {
   }
 
   lend(agentId: string, key: string, req: TurnRequest, deps: ExecutorDeps): () => void {
-    return this.lent.begin(agentId, key, req, deps);
+    // A CLI that sends every lent schema with each request is listed them folded (`CliRow.mcpEverySchema`).
+    return this.lent.begin(agentId, key, req, deps, this.running.get(agentId)?.row.mcpEverySchema === true);
   }
 
   made(agentId: string, key: string): { page?: string; liveEdit?: string } | null {

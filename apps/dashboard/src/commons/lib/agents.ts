@@ -1,4 +1,4 @@
-import type { AgentSummary } from "@nouride/wire";
+import type { AgentSummary, FileSummary } from "@nouride/wire";
 
 /**
  * The orchestrator first, the rest as the daemon listed them — on every page that lists agents, so
@@ -39,6 +39,44 @@ export function workingWords(working: boolean, helpers: number): string | undefi
   const help = helpers === 1 ? "1 helper" : `${helpers} helpers`;
   if (working) return helpers > 0 ? `Working · ${help}` : "Working";
   return helpers > 0 ? `${help} at work` : undefined;
+}
+
+/**
+ * Why an agent's messages are refused on its model, in the page's words, or null where they are not: its instructions
+ * and tools leave the model's reading no room for a conversation (`AgentSummary.windowFit`). The person who wrote to it
+ * was told in the chat; its Model tab says it where the model is chosen.
+ */
+export function windowRefusal(fit: AgentSummary["windowFit"]): string | null {
+  if (!fit?.refused) return null;
+  const count = (amount: number): string => amount.toLocaleString("en-US");
+  return `Too small for this agent: its instructions and tools take about ${count(fit.prompt + fit.tools)} of the ${count(fit.usable)} tokens it may use on ${fit.model}, before a reply. Its messages are refused until it has a model that reads more, or fewer tools.`; // plain-words-ok: tokens, the unit a model's reading is counted in
+}
+
+/**
+ * What the Model tab says of an agent that works on short instructions because its model reads too little for the
+ * whole of them, or null where it runs on the whole (`AgentSummary.windowFit.compact`). It answers; whoever chose
+ * the model reads why it may do less at a step.
+ */
+export function windowCompact(fit: AgentSummary["windowFit"]): string | null {
+  if (!fit?.compact || fit.refused) return null;
+  return `On short instructions: ${fit.model} reads too little at a time for this agent's whole instructions and tools, so it gets the essential ones and opens the rest when it needs them. A model that reads more, or fewer tools, gives it the whole.`;
+}
+
+/**
+ * An agent's own notes against their ceiling, as its Files tab says it: how full they are always, and past the length
+ * the agent itself is warned from, what happens at the line. `chars` is the text being edited where it is open.
+ */
+export function memoryRoom(ceiling: NonNullable<FileSummary["ceiling"]>, chars: number = ceiling.chars): { share: string; text: string; tone: "plain" | "near" | "over" } {
+  const count = (amount: number): string => amount.toLocaleString("en-US");
+  const share = `${Math.floor((chars / ceiling.limit) * 100)}%`;
+  const figure = `${count(chars)} of ${count(ceiling.limit)} characters`;
+  if (chars > ceiling.limit) {
+    return { share, tone: "over", text: `${figure}. Until these notes are under ${count(ceiling.limit)}, the agent can shorten them but not add to them.` };
+  }
+  if (chars > ceiling.nearAt) {
+    return { share, tone: "near", text: `${figure}. Past ${count(ceiling.limit)} the agent cannot add to these notes until it tidies them.` };
+  }
+  return { share, tone: "plain", text: figure };
 }
 
 /**

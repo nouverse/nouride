@@ -313,6 +313,11 @@ export class CliConnection {
     }
   }
 
+  /** The model Nouride last set a session to (`settle`); none where it set none, or the CLI refused the one it named. */
+  modelSet(sessionId: string): string | undefined {
+    return this.settings.get(sessionId)?.model;
+  }
+
   /** A session's options as the CLI last said them; empty before it said any. */
   optionsOf(sessionId: string): readonly SessionConfigOption[] {
     return this.options.get(sessionId) ?? [];

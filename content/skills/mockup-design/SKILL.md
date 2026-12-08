@@ -1,6 +1,7 @@
 ---
 name: mockup-design
 description: "Read before designing or mocking up a screen, a page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then delivered the way the person picks: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It has no look of its own: colours and fonts come from the person, their brand, or the request."
+when: Read before designing or mocking up a screen, a page, an app or a site for someone to look at.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride
@@ -225,8 +226,8 @@ the rounds found and fixed, in two or three lines.
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
 - **A link**: load the `share-preview` skill and follow it, serving the mockup's folder
   (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`), and send the address of the
-  first screen. Say what `share-preview` says to say: anyone with the link can open it, and it lasts while this
-  machine keeps it up.
+  first screen. Say what `share-preview` says to say for the way it went: who can open it, and that it lasts while
+  this machine keeps it up.
 - **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
   pictures beside it is sent as the folder, zipped: `cd <work> && zip -r mockup.zip mockup -x "mockup/render/*"`.
 - In a mission: `mission` done with what they picked in `files`, the round list in the report. The check pictures

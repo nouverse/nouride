@@ -1,6 +1,7 @@
 ---
 name: motion-graphics
 description: Make a motion graphic or short video from code with Remotion (animated titles, explainers, intros, lower thirds, social clips, animated charts) and render it to MP4. Checks first whether this machine can render at all, and moves the render to another device through network-reach when it cannot. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
+when: Make a motion graphic or short video from code with Remotion and render it to MP4. Use when asked for a motion graphic, an animation, an intro or outro, a video from text or data, or anything that has to move.
 requires: node, npx
 needs_tools: exec, read, write, send_file
 author: Nouride
@@ -118,8 +119,8 @@ The probe measures the clock. Nobody receives it.
 - **Where it is watched**, which decides its shape: a screen or YouTube (16:9); Reels, TikTok, Shorts or a story
   (9:16, a full phone screen); a feed post (4:5 or square).
 - **How long**, when they have a length in mind. With none, it is as long as its scenes need to be read (below).
-- **Sound**: their music or their voice as a file, music found with a licence, a voice or music made for it
-  (the `api-calls` skill), or none. Many people watch a feed
+- **Sound**: their music or their voice as a file, music found with a licence, a voice-over made for it (the
+  `voice-over` skill), music made for it (the `api-calls` skill), or none. Many people watch a feed
   with the sound off, so what the clip says is on screen either way.
 
 When their words already say it ("reels", "for TikTok", "an intro for my talk"), do not ask it again: say in one

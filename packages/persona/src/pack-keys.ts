@@ -34,6 +34,7 @@ const PACK_KEYS: Readonly<Record<string, readonly string[] | "open">> = {
   jobs: ["quiet_after_minutes"],
   delegate: ["max_background"],
   missions: ["per_agent"],
+  memory: ["max_chars"],
 };
 
 /** Each key `raw` holds that no table reads, as the file writes it: `[llm] modle`, or `[rsi]` for a whole table. */

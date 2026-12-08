@@ -597,6 +597,8 @@ describe("an external agent's Brain tab", () => {
       // This agent has a model of Nouride's too, which its own helpers run on: the two are for what others ask of it.
       expect(said).toContain("Used when another agent asks it for quick, simple work. Its own helpers run on Nouride's own model for it, below. Empty: the model above.");
       expect(said).toContain("Used when another agent asks it for hard work that has to be right.");
+      // And what else runs on the stronger one, said where it is picked: a mission, which is long work, and costs by it.
+      expect(said).toContain("Its missions work on it too. Empty: the model above.");
       const save = () => button(host, "Save")!.click();
       save();
       await eventually(() => posted.length > 0, 2_000, "the first save");

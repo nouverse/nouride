@@ -47,7 +47,7 @@ export function renderLimits({ ctx, toolNames }: HarnessView): string[] {
       : []),
     // Worded like the trim marker itself (`llm/context.ts`), so the two cannot give different advice. Since 0.7.25 the
     // marker names a file holding the whole output; the old remedy is for a marker that names none.
-    "- Older tool results are also moved out of the context when a turn runs long, so output you read twenty steps ago will not still be there. The marker names a file that holds it whole: open that with `read` (offset/limit), and never re-run a command to see its output again. A marker that names no file means it could not be kept: re-read the file or re-run a read-only command, never one that changed something. Or write down what mattered the first time.",
+    "- Older tool results are also moved out of the context when a turn runs long. The marker names a file that holds it whole: open that with `read` (offset/limit), and never re-run a command to see its output again. A marker that names no file means it could not be kept: re-read the file or re-run a read-only command, never one that changed something.",
     ...(toolNames.includes("write") && harness.workspace
       ? [
           "- Anything big you need to keep across turns belongs in a file you write yourself. The path costs nothing to hold; the contents cost you the room to think.",

@@ -170,6 +170,8 @@ export interface ToolRegistryOptions extends ToolsetDeps {
    * tool is not offered.
    */
   earlierTurns?: EarlierTurns;
+  /** How long an agent's own `MEMORY.md` may grow by `memory_write`, in characters. Absent: the default for every agent. */
+  memoryCeiling?: (agentId: string) => number;
   /**
    * This install's own CLI: where to run it, and which binary. Absent means the tool is not offered
    * rather than offered and failing to find a daemon.
@@ -238,7 +240,7 @@ export function createBuiltinTools(options: ToolRegistryOptions): Map<string, To
       known: (ctx) => ({ ...options.ownSecrets?.(), ...options.childEnv?.(ctx.agentId) }),
     }),
     createMemoryReadTool(options.memory, options.earlierTurns),
-    createMemoryWriteTool(options.memory, options.attachmentRead),
+    createMemoryWriteTool(options.memory, options.attachmentRead, options.memoryCeiling),
     createWebFetchTool({
       ...options.web,
       urlPolicy: { allowPrivate: options.security.web.allowPrivateUrls },
@@ -384,6 +386,11 @@ export interface AgentToolset {
   backgroundHelpers?: number;
   /** The machine under this agent, as its prompt says it. Absent where the daemon was not given one. */
   machine?: MachineFacts;
+  /**
+   * Set when a turn is planned on a window its whole prompt does not fit (`llm/executor/profile.ts`): its tools are
+   * sent as the compact profile sends them, the core ones whole and every other behind `use_tool` (`tools/fold.ts`).
+   */
+  compact?: boolean;
 }
 
 /**

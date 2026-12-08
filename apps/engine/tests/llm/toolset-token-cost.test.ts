@@ -92,12 +92,20 @@ describe("the tools that take a list are named by what the agent holds", () => {
 
   test("every list-shaped tool the agent has is in the line, and none it lacks", () => {
     const all = block(["read", "grep", "web_fetch"]);
-    expect(all).toContain("Three of these take a list");
-    expect(all).toContain("`web_fetch` accepts `urls`");
+    expect(all).toContain("Two of these take a list");
+    expect(all).toContain("`read` accepts `paths`");
+    // The web tools' lists are said by the web research line, wherever that line is, and not a second time here.
+    expect(all).not.toContain("`web_fetch` accepts `urls`");
+    expect(all).toContain("fetch them all in ONE `web_fetch` with `urls`");
 
     const fetchOnly = block(["web_fetch"]);
-    expect(fetchOnly).toContain("One of these takes a list");
+    expect(fetchOnly).not.toContain("take a list");
+    expect(fetchOnly).toContain("ONE `web_fetch` with `urls`");
     expect(fetchOnly).not.toContain("`read` accepts");
+    // A search with no fetch has no web research line: its list is said here.
+    const searchOnly = block(["web_search"]);
+    expect(searchOnly).toContain("One of these takes a list");
+    expect(searchOnly).toContain("`web_search` accepts `queries`");
   });
 
   test("an agent with none of them gets no line", () => {

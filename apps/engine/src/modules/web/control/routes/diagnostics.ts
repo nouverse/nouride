@@ -20,6 +20,23 @@ import { INCOMPLETE, NO_SETTINGS, notSaved } from "../plain.ts";
 import { atOnceBy, backgroundInForce, machineAtBoot, machineWords, type AtOnce } from "@/commons/machine.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
 
+/**
+ * What an agent's turns are budgeted at and where the number comes from (`doctor` says when it is a 32k guess), and
+ * its prompt and tools against that window as its last turn measured them: its page and `doctor` say a refusal.
+ */
+function windowOf(agent: LoadedAgent, deps: Pick<ControlDeps, "providers" | "pipeline">): Pick<AgentSummary, "contextWindow" | "windowFit"> {
+  const fit = deps.pipeline.windowFit(agent.config.id);
+  return {
+    contextWindow: contextWindowFor({
+      model: agent.config.llm.model,
+      packModel: agent.config.llm.model,
+      ...(agent.config.llm.contextWindow !== undefined ? { declared: agent.config.llm.contextWindow } : {}),
+      stated: deps.providers.catalog?.windowNow(agent.config.llm.provider, agent.config.llm.model) ?? null,
+    }),
+    ...(fit ? { windowFit: { model: fit.model, usable: fit.usable, prompt: fit.prompt, tools: fit.tools, reply: fit.reply, room: fit.room, refused: fit.stated && !fit.fits, ...(fit.compact ? { compact: true } : {}) } } : {}),
+  };
+}
+
 /** Days a route's cache is judged over, at least — a starting value. */
 const ROUTE_DAYS = 7;
 
@@ -184,13 +201,7 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
             },
           ]),
         ) as NonNullable<AgentSummary["tiers"]>,
-        // What its turns are budgeted at, and where the number comes from — `doctor` says when it is a 32k guess.
-        contextWindow: contextWindowFor({
-          model: agent.config.llm.model,
-          packModel: agent.config.llm.model,
-          ...(agent.config.llm.contextWindow !== undefined ? { declared: agent.config.llm.contextWindow } : {}),
-          stated: deps.providers.catalog?.windowNow(agent.config.llm.provider, agent.config.llm.model) ?? null,
-        }),
+        ...windowOf(agent, deps),
         /**
          * What the pack says, not what the turn resolves to — null means "follows the daemon".
          *

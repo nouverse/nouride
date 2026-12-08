@@ -53,6 +53,9 @@ describe("agent_create", () => {
     expect(result.isError).toBe(false);
     // Its page, which a chat in the dashboard opens and reads again.
     expect(result.page).toBe("/agents/helper");
+    // What to say of it, where it was made: the harness told every agent that holds this tool, on every request.
+    expect(result.content).toContain("Tell the person its id and whether it is on: an agent that exists but is off looks broken from the outside.");
+    expect(result.content).toContain('disabled. Turn it on with the `nouride` tool: {"args": ["agent", "enable", "helper"]}');
     expect(readFileSync(join(agentsDir, "helper", "SOUL.md"), "utf8")).toContain("Be brief.");
     // Its headline is what its peers read about it (0.7.18).
     expect(readFileSync(join(agentsDir, "helper", "IDENTITY.md"), "utf8")).toContain("- **Headline:** Helps.");

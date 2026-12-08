@@ -14,6 +14,7 @@ import { effortOf } from "./effort.ts";
 import { externalOf } from "./external.ts";
 import { lookOf } from "./look.ts";
 import { fallbacksOf } from "./fallbacks.ts";
+import { memoryCeilingOf } from "./memory-ceiling.ts";
 import {
   isAgentApprovalLevel,
   ConfigError,
@@ -111,6 +112,7 @@ export interface RawAgentConfig {
   jobs?: { quiet_after_minutes?: unknown };
   delegate?: { max_background?: unknown };
   missions?: { per_agent?: unknown };
+  memory?: { max_chars?: unknown };
 }
 
 export interface ParseAgentOptions {
@@ -419,6 +421,7 @@ export function parseAgentConfig(
       if (refusal) throw new ConfigError(refusal);
       return { missionsPerAgent: declared };
     })(),
+    ...memoryCeilingOf(raw?.memory?.max_chars, `${where} [memory] max_chars`),
     workspaceRoots: strArray(raw?.workspace?.roots, `${where} [workspace] roots`),
     skillRoots: strArray(raw?.workspace?.skill_roots, `${where} [workspace] skill_roots`),
     senderAllowlist: strArray(

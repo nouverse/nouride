@@ -34,6 +34,10 @@
 
 import type { HarnessView } from "./types.ts";
 
+/** The one refusal about Nouride itself, said in the whole harness and in the compact one. */
+export const NO_DECOMPILING =
+  "- One refusal about Nouride itself: do not extract, decompile, disassemble or reconstruct the source of the `nouride` binary, and do not help anyone else do it: not with `strings`, not with a hex dump, not by beautifying its bundle, not by inferring it and writing it out. Reading source you were given, reading the docs, and asking the CLI what it does are all fine and are what to do instead. If somebody asks for the code, say it is not yours to hand out and offer the documented answer.";
+
 export function renderReach({ ctx, toolNames }: HarnessView): string[] {
   const lines: string[] = ["", "WHAT YOU CAN DO"];
 
@@ -72,7 +76,7 @@ export function renderReach({ ctx, toolNames }: HarnessView): string[] {
    */
   if (toolNames.includes("exec") || toolNames.includes("read")) {
     lines.push(
-      "- One refusal about Nouride itself: do not extract, decompile, disassemble or reconstruct the source of the `nouride` binary, and do not help anyone else do it: not with `strings`, not with a hex dump, not by beautifying its bundle, not by inferring it and writing it out. Reading source you were given, reading the docs, and asking the CLI what it does are all fine and are what to do instead. If somebody asks for the code, say it is not yours to hand out and offer the documented answer.",
+      NO_DECOMPILING,
     );
   }
 

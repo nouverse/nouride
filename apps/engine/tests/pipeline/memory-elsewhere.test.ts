@@ -62,6 +62,55 @@ test("the group's talk is named in the direct chat's prompt, by its first line, 
   expect(asked).toMatch(/⟨live-[a-z0-9-]+⟩/);
 });
 
+test("a conversation that begins in another chat moves no byte of this one's system prompt while its cache is warm", async () => {
+  // The list sits in a block a provider caches with the conversation behind it. It moved whenever any chat began to
+  // talk, and this conversation's next request paid for all of itself again: held as it last read until the cache is
+  // gone anyway (`llm/recall-still.ts`). What began in between is found by a search, and named from the next cold start.
+  let memory!: Memory;
+  const bot = new FakeGateway("telegram:nouva", "telegram");
+  const bench = await pipelineBench({
+    turns: [{ text: "Dalang: it has a CLI." }, { text: "From the group: Dalang." }, { text: "Half past three." }, { text: "I have not read that one." }],
+    agents: [{ id: "nouva", configToml: '[agent]\ndisplay_name = "Nouva"\n\n[llm]\nprovider = "test"\n' }],
+    config: {
+      daemon: { orchestrator: "nouva" },
+      people: [{ ids: [`telegram:${OWNER}`], name: "Gading", key: "gading" }],
+      security: { access: { mode: "pair", allowlist: [OWNER] } },
+      gateways: { telegram: { nouva: { enabled: true, token: "t1", agent: "nouva" } } },
+    },
+    configure: (config) => {
+      config.queue.steerReply = false;
+    },
+    gateway: bot,
+    deps: async ({ config, db, turns, providers }) => {
+      const roomMessages = new RoomMessageStore(db);
+      memory = await bootMemory(config, db, { turns, roomMessages, providers, vaultFormat: await checkMemoryVault(config) });
+      return { roomMessages, memory };
+    },
+  });
+  benches.push(bench);
+  bench.pipeline.setTools(createBuiltinTools({ security: bench.config.security, memory }));
+  bench.pipeline.attach();
+  const said = async (id: string, chatType: "group" | "dm", chatId: string, text: string) => {
+    bot.receive(envelopeAt({ id, timestamp: Date.now(), gatewayId: "telegram:nouva", chatType, chatId, senderId: OWNER, senderName: "Gading", text }));
+    await bench.pipeline.idle();
+  };
+  const systemOf = (index: number) => (bench.requests[index] as { messages: { content: string }[] }).messages[0]!.content;
+
+  await said("g1", "group", GROUP, "nouva, which provider for the client pods? dalang or sumopod?");
+  await said("d1", "dm", OWNER, "what did we decide in the group?");
+  // Another group begins to talk, and the direct chat is asked again a moment later.
+  await said("g2", "group", "-100888", "nouva, what time is the school pickup?");
+  await said("d2", "dm", OWNER, "and anything from the other group?");
+
+  expect(bench.requests).toHaveLength(4);
+  expect(systemOf(1)).toContain("nouva, which provider for the client pods? dalang or sumopod?");
+  expect(systemOf(3)).toBe(systemOf(1));
+  expect(systemOf(3)).not.toContain("school pickup");
+  // Not lost: the agent's own search lists it, in the same turn if it looks.
+  const listed = await memory.search({ agentId: "nouva", gatewayId: "telegram:nouva", senderId: OWNER, chatId: OWNER, chatType: "dm" }, { query: "" });
+  expect(listed.map((hit) => (hit.kind === "episode" ? hit.episode.preview : ""))).toContain("nouva, what time is the school pickup?");
+});
+
 test("talk in a fifth chat, named to nobody, is found by the agent's own search and read, in the direct chat's turn", async () => {
   // Six chats spoke today. The prompt names the newest four, and the oldest held what is asked about: with the search
   // held to those four it could not be found until the night's pass. Sam's group is one this person never spoke in.

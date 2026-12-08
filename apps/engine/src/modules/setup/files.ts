@@ -19,7 +19,7 @@
  */
 
 import { join, readTextFileIfExists, resolveWithin, statFile, writeTextFileAtomic } from "@nouride/runtime";
-import { createLogger, type GlobalConfig } from "@nouride/shared";
+import { createLogger, MEMORY_NEAR_SHARE, memoryMaxCharsFor, type GlobalConfig } from "@nouride/shared";
 import type { AgentRegistry } from "@nouride/persona";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { withFileLock } from "@/commons/file-lock.ts";
@@ -27,6 +27,9 @@ import { rotateBackups } from "@/commons/backups.ts";
 import { editDaemonConfig, tomlProblem } from "@/modules/config/config-file.ts";
 
 const log = createLogger("setup.files");
+
+/** The one file here the agent writes itself, and the one held to a ceiling. */
+const MEMORY_FILE = "MEMORY.md";
 
 /**
  * What may be edited, and what each file is for.
@@ -56,6 +59,8 @@ export interface FileSummary {
   exists: boolean;
   bytes: number;
   modifiedAt: number | null;
+  /** The agent's own notes against the ceiling its writes are held to, in characters (`memory_write`). */
+  ceiling?: { chars: number; limit: number; nearAt: number };
 }
 
 export interface FileServiceDeps {
@@ -99,13 +104,15 @@ export class FileService {
   }
 
   async listForAgent(agentId: string): Promise<FileSummary[] | null> {
-    if (!this.deps.registry.get(agentId)) return null;
+    const agent = this.deps.registry.get(agentId);
+    if (!agent) return null;
 
     const out: FileSummary[] = [];
     for (const file of EDITABLE_AGENT_FILES) {
       const path = this.agentFilePath(agentId, file.name);
       if (!path) continue;
       const stat = statFile(path);
+      const ceiling = file.name === MEMORY_FILE ? await this.memoryCeiling(path, memoryMaxCharsFor(agent)) : undefined;
       out.push({
         name: file.name,
         label: file.label,
@@ -113,9 +120,15 @@ export class FileService {
         exists: stat !== null && !stat.isDirectory,
         bytes: stat?.size ?? 0,
         modifiedAt: stat?.mtimeMs ?? null,
+        ...(ceiling ? { ceiling } : {}),
       });
     }
     return out;
+  }
+
+  /** The agent's own notes against their ceiling: counted as `memory_write` counts them, in characters of the text. */
+  private async memoryCeiling(path: string, limit: number): Promise<NonNullable<FileSummary["ceiling"]>> {
+    return { chars: ((await readTextFileIfExists(path)) ?? "").length, limit, nearAt: Math.floor(limit * MEMORY_NEAR_SHARE) };
   }
 
   /** A file that does not exist reads as empty rather than as an error — the editor creates it. */

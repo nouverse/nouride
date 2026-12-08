@@ -35,12 +35,12 @@ export const BUDGET: Record<string, Budget> = {
     why: "the dashboard chat's routes together: upload, send with its page and model, live, transcripts with the asked agents' answers, files, delete, each answer held to the wire's type and to whose it is",
   },
   "apps/engine/src/modules/external-agents/index.ts": {
-    lines: 704,
-    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models, lent tools and their key, versions, installs, use, what a CLI's words are masked of",
+    lines: 710,
+    why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and one a session kept, lent tools and their key, versions, installs, use, masked words",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 512,
-    why: "one turn of a CLI from its session to its answer: its key, its mode, each prompt, what a session is told first (its sandbox, skills, credentials), steering, usage, calls, its words masked before kept",
+    lines: 517,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model (a kept one marked), each prompt, what a session is told first (sandbox, skills, credentials), steering, usage, calls, masking",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -60,11 +60,11 @@ export const BUDGET: Record<string, Budget> = {
   },
 
   "apps/engine/src/boot/missions.ts": {
-    lines: 414,
-    why: "the missions' wiring: every port of the service bound to the daemon's parts, in the one place to read what a mission reaches: learning, a coding CLI's leftovers, its report and brief sent as files",
+    lines: 417,
+    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a coding CLI's leftovers, the model it works on, report and brief sent",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 463,
+    lines: 465,
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; and the names the daemon hands out itself, no pack's mistake",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
@@ -84,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the turn record and the question it asked, its causes, the clause leaving a delegate's turns out of a conversation, the queries using it, asks and answers handed on (chat, asked agent, memory), marks",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 606,
-    why: "the missions' one service (start, dispatcher, a turn's shape and its end, ask, stop, pause, continue, going on after tries, slots, its jobs, what commands left); +4: a start's brief kept, then sent",
+    lines: 609,
+    why: "the missions' one service (start, dispatcher, a turn's shape and tier, its end, the model it works on, ask, stop, pause, continue, retries, slots, jobs, what commands left); a start's brief",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
     lines: 408,
@@ -142,10 +142,6 @@ export const TEST_BUDGET: Record<string, Budget> = {
   "apps/dashboard/tests/mount.test.ts": {
     lines: 1_495,
     why: "every dashboard page mounted, and the cases that click through one; the harness is `mount-harness.ts`, so a page's new cases go in a file of their own",
-  },
-  "apps/engine/tests/llm/prompt.test.ts": {
-    lines: 1_041,
-    why: "prompt assembly: every section and its order, and the words that carry each rule; new cases go in a file of their own",
   },
 };
 

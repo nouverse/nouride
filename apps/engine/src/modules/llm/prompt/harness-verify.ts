@@ -47,9 +47,6 @@ export function renderVerify({ toolNames }: HarnessView): string[] {
       "- Before you say a change is done (a file written or copied, a cell set, a service restarted, a message sent elsewhere), read it back or check its effect: the file's size or hash on the far side, the cell's value, the service's status. If you could not check, say so.",
     );
   }
-  if (has("web_search")) {
-    lines.push("- A question about something new, recent or changing in the world: `web_search` first, same rule (see TOOLS).");
-  }
   lines.push(
     "- Never say something exists, works, is configured or is done unless a tool showed you in this conversation. If you did not check, say so in the same sentence. A slow right answer beats a fast wrong one.",
   );

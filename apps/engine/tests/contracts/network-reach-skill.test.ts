@@ -57,6 +57,18 @@ describe("asked \"can you access my …?\" (0.8.12)", () => {
   });
 });
 
+test("the other direction, the person's device opening something on this machine, is share-preview's", () => {
+  // The skill only knew how to reach out. Asked to let a person's laptop open a dev server here, an agent that read
+  // it found a subnet router and a port forward to refuse, and nothing that said which skill has the ways in.
+  const said = source.replace(/\s+/g, " ");
+  expect(source).toContain("## The other way round");
+  expect(said).toContain("When it is the person's device that has to open something running on **this** machine");
+  expect(said).toContain("**load the `share-preview` skill**: it has the three ways and which to take");
+  expect(said).toContain("An ssh tunnel from their computer, which opens nothing to anyone else");
+  expect(said).toContain("or a public link for someone outside, said to be public before it is opened");
+  expect(said).toContain("Never a port forwarded on their router for that either.");
+});
+
 test("an iPhone: said plainly that nothing logs into it, then the ways that work (0.8.12)", () => {
   // What an agent says about an iPhone: the skill had one line. Guideline only, as asked.
   const said = source.replace(/\s+/g, " ");

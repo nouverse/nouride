@@ -91,8 +91,9 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
 - **network-reach**: finding and reaching other devices on your network or through Tailscale, with a
   setup guide for Windows, macOS, Android, cameras, a NAS and more when something has to be switched
   on at the device.
-- **share-preview**: a public trycloudflare.com link to something an agent built, with no account and
-  no port opened.
+- **share-preview**: a way for you to open something an agent built on its machine, the closest that
+  reaches you: an ssh tunnel from your computer, the machine's Tailscale address when your device is on
+  the same tailnet, or a public trycloudflare.com link, which it says is public before it opens one.
 - **mockup-design**: a mockup of a screen, a page or an app, written as HTML and drawn in a real
   browser at a desktop's and a phone's width, measured and looked at before it is sent. It asks first
   how you want it: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It
@@ -119,7 +120,17 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   on its own, and then a skill of its own. Where a site turns a browser without a window away (X does),
   it offers a browser with a window on the machine, on a virtual display where the machine has no
   screen, or a remote browser: one rented from a provider with a key of yours, or one you run yourself
-  in Docker.
+  in Docker. Where you would rather sign in with your own hands (a code from your phone, your
+  company's single sign-on), it sets up a virtual browser on its machine that you open from your own
+  browser: one link and a password made for that one opening, reachable only from the machine itself
+  unless you say otherwise, and closed as soon as you are done. Your login stays in a profile of that
+  account, which its scripts use afterwards, and it never holds your password. It first says what the
+  machine needs for this: a few system packages, or Docker.
+- **voice-over**: a voice reading a text, as an audio file: a voice-over or narration for a video, an
+  article read aloud, a spoken reply. With your key for a voice service it uses that, through
+  **api-calls**. Without one it uses free online voices (your text is sent to the company that runs
+  them), or a small voice that runs on the machine itself where it has the memory for it, and it tells
+  you which voice read the text.
 - **api-calls**: a service's API called by hand, for what no tool of the agent's does: a picture, a
   video, a voice or a song from a generator you have a key for, data read from or written to a platform
   you use (a store, a tracker, a channel), or something rented by API such as a remote browser. The
@@ -181,6 +192,11 @@ procedure: it writes what you dictate with `skill_create`, straight into the poo
 It gets the checks a draft gets, so a procedure that names an address, an account or a past session
 is sent back to be rewritten. That tool is approval-gated like `write`, so whether you are asked first
 follows your [approval level](/en/docs/manual/approvals/).
+
+An agent's list of skills goes with every request, each skill by its `description`. A skill written by
+hand may add a `when:` line to its frontmatter, one line saying when to open it: the list then shows
+that line, and the agent reads the description with the file. Most of the skills that ship with
+Nouride have one.
 
 **An agent fixes one it is using.** An agent that finds a skill wrong or incomplete mid-task proposes
 the fix with `skill_improve`. Nothing changes until you approve it: the fix arrives as a draft.

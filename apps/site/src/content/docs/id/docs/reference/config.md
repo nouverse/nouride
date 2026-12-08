@@ -327,7 +327,8 @@ Agent memilih tingkat untuk kerjaan yang dia oper: `delegate` dan `ask_agent` me
 "high"`, dan kalau gak disebut berarti `default`. Prompt-nya menyebut ketiganya, buat apa masing-masing, dan
 perbandingan biayanya (pakai kata-kata, gak pernah pakai angka uang, karena Nouride memang gak tahu harganya), plus
 model mana saja di agent itu. Helper jalan di model milik agent yang meminta untuk tingkat itu; agent yang ditanya
-lewat `ask_agent` menjawab pakai modelnya sendiri.
+lewat `ask_agent` menjawab pakai modelnya sendiri. [Misi](/id/docs/manual/missions/#model-yang-ia-pakai) gak memilih
+apa-apa: semua pekerjaannya jalan di `high` agent itu (0.8.62).
 
 Sebuah pack bisa menyebut pasangan miliknya sendiri di `[llm]`. Kalau gak, ia mewarisi milik instalasi selama ia
 jalan di `provider` instalasi (id model gak ada artinya di endpoint lain), dan selain itu semua tingkatnya ya

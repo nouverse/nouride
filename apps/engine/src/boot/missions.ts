@@ -27,6 +27,7 @@ import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { missionLeft } from "./mission-left.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { toldBy } from "@/modules/missions/types.ts";
+import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
 import { atOnceBy, type Machine } from "@/commons/machine.ts";
@@ -210,6 +211,8 @@ export function buildMissions(params: {
   freeToDelete?: (agent: LoadedAgent | undefined) => boolean;
   /** What an agent's CLI turn running in a conversation has spent so far, estimated (`ExternalAgents.spentNow`). */
   cliSpentNow?: (agentId: string, gatewayId: string, chatId: string) => number;
+  /** The coding CLI that answers an agent, as a conversation of its meets it: its name, the model it opens on, one its session kept. */
+  cliWorksOn?: (agentId: string, gatewayId: string, chatId: string) => WorksOnCli | null;
   /** What a person last wrote in a chat (`TurnStore.lastSaid`). */
   lastSaid?: (gatewayId: string, chatId: string, senderId: string) => string | null;
   /** When a turn started (`TurnStore.get`). */
@@ -338,6 +341,7 @@ export function buildMissions(params: {
       noted(mission, text, true);
     },
     queueTurn: (envelope) => late?.queueTurn(envelope) ?? false,
+    worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null }),
     stopTurn: (mission) => late?.cancelTurn(mission.agentId, mission.id),
     ...wordsIntoTurn(() => late),
     branchRefusal: async ({ agentId, workdir, branch }) => {

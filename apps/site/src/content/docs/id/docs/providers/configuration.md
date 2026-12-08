@@ -250,6 +250,16 @@ setiap turn selagi daftarnya tidak bisa dibaca, juga memakainya, selama alamat p
 dianggap punya 32k, dan riwayatnya dipangkas jauh lebih keras dari yang perlu; log menyebutkannya sekali
 per model. `context_window` di `[llm]` milik agent itu obatnya, dan mengalahkan keduanya.
 
+**Model dengan jendela kecil.** Instruksi dan tool sebuah agent ikut utuh di setiap request, sekitar
+17.000 token untuk agent yang memegang semua tool bawaan. Kalau itu menyisakan kurang dari 4.000 token
+jendela model untuk percakapan, agent itu bekerja dengan instruksi pendek: aturan yang pokok, sepuluh tool
+yang dipakainya di setiap langkah, dan satu entri (`use_tool`) untuk membuka tool lain yang dipegangnya
+saat perlu. Itu sekitar 6.000 token, jadi model 32k tetap menjawab dan percakapannya gak hilang. Ia
+mengerjakan lebih sedikit per langkah dibanding dengan instruksi utuh, dan tab Model-nya serta
+`nouride doctor` bilang ia sedang memakainya. Kalau instruksi pendek pun gak muat di jendela yang memang
+dinyatakan, giliran agent itu ditolak beserta angkanya, di chat dan di halaman yang sama: beri ia model
+yang membaca lebih banyak, atau tool yang lebih sedikit.
+
 Sebuah rute juga bisa menerima lebih sedikit dari yang tertulis di tabel: model yang sama di akun atau paket lain.
 Kalau provider menjawab bahwa permintaan melewati jendelanya, turn itu diminta sekali lagi tanpa separuh terlama dari
 yang dikirim, dan menjawab dari sisanya. Kalau setiap turn di percakapan panjang kena overflow, jendelanya kebesaran:

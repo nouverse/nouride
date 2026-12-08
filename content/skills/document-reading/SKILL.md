@@ -1,6 +1,7 @@
 ---
 name: document-reading
 description: Look inside any document (PDF, Word, Excel/CSV, PowerPoint, ODF, EPUB, scanned) with one helper script that names its real type, lists sheets/headings/slides/pages and their traps, pulls any part out to a file, and answers SQL over a big sheet without loading it. Use when asked what a document says, to summarise or quote one, to find figures in a spreadsheet, before editing one, or when `read` says a file is a binary document.
+when: Look inside any document (PDF, Word, Excel/CSV, PowerPoint, ODF, EPUB, scanned). Use when asked what a document says, to summarise or quote one, to find figures in a spreadsheet, before editing one, or when `read` says a file is a binary document.
 requires: python3, pdftotext
 needs_tools: exec, read, grep
 author: Nouride

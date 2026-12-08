@@ -2,12 +2,12 @@
  * A turn that is not a chat's: what a mission's turn changes about the one the pipeline runs (0.8.0).
  *
  * The pipeline runs every turn the same way — the queue, routing, the executor, the journal — and a mission is only a
- * conversation whose turns differ in four ways, each named here rather than tested for by gateway in `turn.ts`: it
+ * conversation whose turns differ in five ways, each named here rather than tested for by gateway in `turn.ts`: it
  * starts from a page instead of its history, a call that needs a person is parked instead of waited on, it runs as the
- * person who started it, and the mission hears how each turn went.
+ * person who started it, it works on the tier its shape names, and the mission hears how each turn went.
  */
 
-import type { MessageEnvelope } from "@nouride/shared";
+import type { MessageEnvelope, ModelTier } from "@nouride/shared";
 import type { TurnResult } from "@/modules/llm/executor/index.ts";
 import type { Unattended } from "@/modules/llm/executor/types.ts";
 
@@ -47,6 +47,11 @@ export interface TurnShape {
   parked: number;
   /** Whose approval level and People entry apply, and who may answer what it asks. */
   person: { gatewayId: string; senderId: string };
+  /**
+   * The tier its work runs on, as the agent's own turn takes one (`turnTierModel`): the model of that tier on what
+   * answers the agent, its provider or its coding CLI, and the model it is on already where it names none for the tier.
+   */
+  tier: ModelTier;
   /**
    * Outside content read before this turn, named: a mission that read a page or a message in an earlier turn starts
    * every later one as a turn that has. Each turn starts fresh, so without it the mark ended with the turn that

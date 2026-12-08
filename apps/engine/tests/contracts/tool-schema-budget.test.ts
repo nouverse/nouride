@@ -227,7 +227,12 @@ const PER_TOOL = 5_040;
 // 55,150 with a long conversation read a page at a time, and a search's lines where its words were found (measured at
 // 55,140): an agent passed over the talk it was asked for, shown by its first line. 55,170 with what `session`'s
 // `command` holds said (measured at 55,166): a coding CLI's vendor refused a turn over the array left open.
-const TOTAL = 55_170;
+// From here the number goes down, a cut at a time. 55,100 with `memory_write` no longer offering `full_replace`, a
+// mode it always refused, or naming MEMORY.md for work in progress (measured at 55,095). 55,130 with `grep`'s `path`
+// saying it takes one file too (measured at 55,118): given a file it searched nothing and said "No matches". 54,280
+// with `mission`'s description saying what the tool is and no longer when work is a mission's and who signs it off,
+// which the harness and a coding CLI's instructions say where that is decided (measured at 54,279).
+const TOTAL = 54_280;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -245,9 +250,17 @@ const TOTAL = 55_170;
  * (measured at 49,384 against 54,215). 49,630 with a kept file's line written later (measured at 49,620 against
  * 54,451). 50,150 with a question's choices as buttons (measured at 50,145 against 54,976). 50,320 with a conversation read
  * in pages and a search's matched lines (measured at 50,309 against 55,140). 50,340 with what `session`'s `command`
- * holds (measured at 50,335 against 55,166).
+ * holds (measured at 50,335 against 55,166). 50,270 with `memory_write`'s refused mode and its words on work in
+ * progress out (measured at 50,264 against 55,095). 38,370 with the nine tools an agent needs least sent as one entry
+ * too, `use_tool` (measured at 38,363 against 55,095): `schedule`, `agent_create`, `agent_configure`, `session`,
+ * `memory_analyze`, `persona`, `secret_save`, `mcp_search` and `update`, together 49 of 20,820 tool calls on a month of
+ * a live install, and about a quarter of what every request carried. 38,390 with `grep`'s `path` taking one file
+ * (measured at 38,386 against 55,118). 37,550 with `mission`'s description saying what the tool is (measured at
+ * 37,547 against 54,279). 39,070 with `session` sent by its own name again (measured at 39,068 against 54,279): a
+ * program that asks is run with it at once, where one more round trip to open it is a command left waiting at its
+ * prompt.
  */
-const SENT = 50_340;
+const SENT = 39_070;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {
@@ -264,9 +277,13 @@ describe("tool schema budget", () => {
     expect(total).toBeLessThanOrEqual(TOTAL);
   });
 
-  test(`what a provider is sent stays under ${SENT} characters: the skill tools go as one entry`, () => {
+  test(`what a provider is sent stays under ${SENT} characters: the skill tools go as one entry, and the tools needed least as another`, () => {
     const sent = foldDefinitions([...tools.values()].map((tool) => tool.definition));
     expect(sent.map((definition) => definition.name).filter((name) => name.startsWith("skill_"))).toEqual([]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["skill", "use_tool"].includes(name))).toEqual(["skill", "use_tool"]);
+    expect(sent.map((definition) => definition.name).filter((name) => ["schedule", "agent_create", "agent_configure", "memory_analyze", "persona", "mcp_search", "update"].includes(name))).toEqual([]);
+    // `session` is sent by its own name: a program that asks cannot wait for a tool to be opened first.
+    expect(sent.map((definition) => definition.name)).toContain("session");
     const total = sent.reduce((sum, definition) => sum + JSON.stringify(definition).length, 0);
     expect(total).toBeLessThanOrEqual(SENT);
   });

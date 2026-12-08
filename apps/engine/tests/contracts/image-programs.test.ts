@@ -83,7 +83,7 @@ describe("the programs the image holds for the built-in skills", () => {
   test("the Docker page's count is the skills' own, in both languages", () => {
     const skills = skillRequires();
     const whole = [...skills.values()].filter((programs) => programs.every((program) => program in IN_THE_IMAGE)).length;
-    const words: Record<number, [string, string]> = { 15: ["fifteen", "lima belas"], 16: ["sixteen", "enam belas"], 17: ["seventeen", "tujuh belas"], 18: ["eighteen", "delapan belas"], 19: ["nineteen", "sembilan belas"] };
+    const words: Record<number, [string, string]> = { 15: ["fifteen", "lima belas"], 16: ["sixteen", "enam belas"], 17: ["seventeen", "tujuh belas"], 18: ["eighteen", "delapan belas"], 19: ["nineteen", "sembilan belas"], 20: ["twenty", "dua puluh"] };
     const [enWhole, idWhole] = words[whole] ?? ["?", "?"];
     const [enAll, idAll] = words[skills.size] ?? ["?", "?"];
     const en = readFileSync(join(root, "apps/site/src/content/docs/en/docs/deployment/docker.md"), "utf8");

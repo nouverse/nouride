@@ -148,10 +148,8 @@ describe("working in parallel", () => {
     expect(rule).toStartWith("- **In parallel or in order**: parts that do not depend on each other run at once, and in the background where they are long; parts that need another's result run in order.");
   });
 
-  test("heavy commands are not stacked on a small machine, and the machine's own line is what small means", () => {
-    expect(rule).toEndWith(
-      "Heavy commands (a build, a test suite, an install) are the exception on a small machine: each takes cores and memory from everything else on it, so run no more of them at once than the machine above carries, and one after another when in doubt.",
-    );
+  test("heavy commands are not stacked, and the machine's own line is what too many means", () => {
+    expect(rule).toEndWith("Heavy commands (a build, a test suite, an install) are the exception: run no more of them at once than the machine above carries, and one after another when in doubt.");
     // After the machine and the two questions, in the same block.
     expect(all.indexOf("**This machine**")).toBeLessThan(all.indexOf("**Who does the work**"));
     expect(all.indexOf("**Who does the work**")).toBeLessThan(all.indexOf("**In parallel or in order**"));

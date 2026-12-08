@@ -26,8 +26,7 @@ function memory(toolNames: string[]): string {
 test("a skill is the procedure for a kind of task — not one task, not where it stands, not facts", () => {
   const text = memory(["skill_create", "memory_write", "notes"]);
   expect(text).toContain("`skill_create`: write down the procedure for a kind of task, so you have it next time");
-  expect(text).toContain("A skill is the procedure for a kind of task: the steps for the next time work like this comes up, on another task.");
-  expect(text).toContain("Write one when you worked out such a procedure and it will recur, not for one task.");
+  expect(text).toContain("- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task.");
   expect(text).toContain("Where this task stands goes in its work notes; facts about hosts, accounts and people go in memory.");
   expect(text).not.toContain("rather than only answering");
 });
@@ -40,10 +39,13 @@ test("the skill tools are named as the model can call them: one entry and its ac
   // Two or more of them are sent as the one `skill` tool, so a line naming `skill_create` would name a tool the model
   // was not sent.
   const folded = memory(["skill_create", "skill_toggle", "memory_write", "notes"]);
-  expect(folded).toContain("- `skill` with action `create`: write down the procedure for a kind of task, so you have it next time");
-  expect(folded).toContain("- `skill` with action `toggle`: see every skill that exists and switch one on or off for yourself");
+  // The entry lists each with its own first sentence on every request: this index named them a second time.
+  expect(folded).not.toContain("`skill` with action `create`:");
+  expect(folded).not.toContain("`skill` with action `toggle`:");
   expect(folded).not.toContain("`skill_create`");
   expect(folded).not.toContain("`skill_toggle`");
+  // What a skill is for is still said, whichever way its tool is sent.
+  expect(folded).toContain("- Write a skill when you worked out the procedure for a kind of task and it will recur, not for one task.");
   // One of them alone is sent as itself, and named so.
   expect(memory(["skill_toggle", "memory_write"])).toContain("- `skill_toggle`: see every skill that exists");
 });

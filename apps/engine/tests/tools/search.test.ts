@@ -308,3 +308,49 @@ describe("grep with several patterns", () => {
     expect(result.content).not.toContain("[alpha]");
   });
 });
+
+/**
+ * A file named by its path. `path` was a directory to search under and nothing else: given a file, the listing under
+ * it was empty and the answer was "No matches ... in 0 file(s)", which reads as a search that found nothing. A model
+ * told that a command's long output is kept in a file, and to narrow it with `grep`, was answered so for the file the
+ * marker named, and ran the command again to see its output (the prompt bench, on a model that follows the harness).
+ */
+describe("grep on a file named by its path", () => {
+  test("searches that file, with its line numbers, and no other", async () => {
+    const result = await grepTool.execute({ pattern: "TODO", path: join(root, "src", "index.ts") }, ctx());
+    expect(result.isError).toBe(false);
+    expect(result.content.split("\n").at(-1)).toBe("index.ts:2: // TODO: refactor");
+    expect(result.content).not.toContain("README.md");
+    expect(result.content).not.toContain("guide.md");
+  });
+
+  test("a relative path to a file is the same file, and a glob beside it narrows nothing away", async () => {
+    const result = await grepTool.execute({ pattern: "todo", path: "docs/guide.md", glob: "**/*.ts", context: 1 }, ctx());
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain("guide.md:2:");
+    expect(result.content).toContain("> 2 | TODO: expand");
+  });
+
+  test("a file too large to be source is still searched when it is the one asked for: a command's kept output is large", async () => {
+    // Over the limit a walk skips files at, as a kept output of several thousand lines is.
+    const kept = join(root, "kept-output.txt");
+    writeFileSync(kept, `${"line: nothing here, a row of filler to make this output long enough to matter\n".repeat(9_000)}line 9001: marker: quokka77\n`);
+    const result = await grepTool.execute({ pattern: "marker:", path: kept }, ctx());
+    expect(result.isError).toBe(false);
+    expect(result.content.split("\n").at(-1)).toBe("kept-output.txt:9001: line 9001: marker: quokka77");
+    // Met on a walk, the same file is passed over as before, and the answer says how many files it read.
+    const walked = await grepTool.execute({ pattern: "marker:" }, ctx());
+    expect(walked.content).toStartWith("No matches for `marker:` in 4 file(s)");
+  });
+
+  test("nothing found in it is said of the file, as one file read", async () => {
+    const result = await grepTool.execute({ pattern: "nowhere-in-it", path: "README.md" }, ctx());
+    expect(result).toMatchObject({ isError: false, content: `No matches for \`nowhere-in-it\` in 1 file(s) under ${join(root, "README.md")}.` });
+  });
+
+  test("a path that is not there is said as that, never as a search that found nothing", async () => {
+    const result = await grepTool.execute({ pattern: "TODO", path: "src/gone.ts" }, ctx());
+    expect(result.isError).toBe(true);
+    expect(result.content).toBe(`\`src/gone.ts\` does not exist under ${root}: nothing was searched.`);
+  });
+});

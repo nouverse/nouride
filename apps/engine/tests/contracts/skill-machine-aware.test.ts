@@ -26,6 +26,7 @@ const HEAVY: Record<string, string> = {
   nouclip: "Under 700 MB available (any 512 MB board), render on another machine",
   "motion-graphics": "under 2 GB available memory",
   "coding-agents": "On a board of 1 GB or less, do not start one here",
+  "voice-over": "Under 500 MB of memory available the local voice is not for here",
 };
 
 const LIGHT = [

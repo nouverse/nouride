@@ -1,6 +1,7 @@
 ---
 name: home-assistant
 description: Control and read a smart home through Home Assistant. Turn lights, fans, air purifiers, AC (climate), robot vacuums, covers, TVs and media on or off, set brightness, colour, temperature, fan speed or mode, run scenes and scripts, read sensors (temperature, humidity, power), history, logbook, cameras. One helper finds devices by name or room in English or Indonesian. Use whenever someone asks to switch, set or check a device at home, or mentions Home Assistant.
+when: "Control and read a smart home through Home Assistant: lights, fans, air purifiers, AC, robot vacuums, covers, TVs, scenes, sensors, cameras. Use whenever someone asks to switch, set or check a device at home, or mentions Home Assistant."
 requires: python3
 needs_tools: exec, read
 author: Nouride

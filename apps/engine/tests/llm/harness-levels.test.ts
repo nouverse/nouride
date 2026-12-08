@@ -37,6 +37,35 @@ describe("the TOOLS block's level line", () => {
     expect(text).not.toContain("recursive deletes");
   });
 
+  test("balanced says that list once: where the exec line above it named it, the level line points there", () => {
+    // An agent that runs commands is told the list by its exec line. The level line said it again, word for word.
+    const base = view("balanced");
+    const withExecLines = renderTools({ ...base, ctx: { ...base.ctx, harness: { ...base.ctx.harness, execPolicy: { grantsHeld: 0 } } } } as HarnessView).join("\n");
+    expect(withExecLines.split("changing a config.toml").length - 1).toBe(1);
+    expect(withExecLines).toContain("which a human answers every time.");
+    expect(withExecLines).toContain("- Most other calls run without asking anybody. Plan on the ones just named pausing.");
+    expect(withExecLines.indexOf("which a human answers every time.")).toBeLessThan(withExecLines.indexOf("Plan on the ones just named pausing."));
+    // Where nothing above named it (no exec lines), the level line still carries it whole.
+    expect(tools("balanced").split("changing a config.toml").length - 1).toBe(1);
+    expect(tools("balanced")).toContain("Plan on those pausing.");
+  });
+
+  test("the tools that would pause are named only where they pause: a list of names at a level where they run was read by nothing", () => {
+    const gated = (approvals: ApprovalLevel, approvalAvailable = true): string => {
+      const base = view(approvals);
+      return renderTools({ ...base, ctx: { ...base.ctx, harness: { ...base.ctx.harness, approvalAvailable } }, gated: ["exec"], free: [] } as HarnessView).join("\n");
+    };
+    expect(gated("careful")).toContain("- These pause for a human to approve, which may take a while or be denied: exec.");
+    expect(gated("careful", false)).toContain("so they WILL be refused: exec.");
+    for (const level of ["balanced", "trusted"] as const) {
+      expect(gated(level)).not.toContain("Normally gated");
+      expect(gated(level)).not.toContain("These pause for a human");
+    }
+    // With nobody to ask at `balanced`, what still stops is said to be refused, by the line that says what stops.
+    expect(gated("balanced", false)).toContain("Plan on those pausing. No approver is available in this build, so those WILL be refused.");
+    expect(gated("balanced")).not.toContain("WILL be refused");
+  });
+
   test("trusted says only what every level asks still asks — config changes and stopping this daemon do not", () => {
     const text = tools("trusted");
     expect(text).toContain(

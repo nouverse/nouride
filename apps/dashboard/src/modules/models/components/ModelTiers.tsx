@@ -129,8 +129,8 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
 
         <p className="text-xs text-base-content/65">
           An agent picks one of three models for the work it hands off (a helper, another agent's answer): small for
-          quick, simple work, high for hard work that has to be right, default when it says nothing. Unset, a tier is the
-          default model. An agent on <b>{provider || "the default provider"}</b> uses these; its Model tab can name its own.
+          quick, simple work, high for hard work that has to be right, default when it says nothing. A mission works on
+          high. Unset, a tier is the default model. An agent on <b>{provider || "the default provider"}</b> uses these; its Model tab can name its own.
         </p>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -50,8 +50,8 @@ import {
   type TurnResult,
 } from "./types.ts";
 import { prepareTurn } from "./prepare.ts";
-import { roomInTurn } from "./room-in-turn.ts";
-import { beforeRound, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
+import { roomInTurn, type RoomInTurn } from "./room-in-turn.ts";
+import { beforeRound, capDial, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
 import { longTurnHelperNote, longWorkNotesNote, nudgeRead, repeatedEditNote, roundShape, SAME_ANSWER_END_AT, SameAnswers, sameAnswerNote, singleCallChainNote, type RoundShape } from "./nudges.ts";
 import { ToolCaller, readToolControl, spilledOf } from "./tool-caller.ts";
 import { ProviderCaller } from "./provider-caller.ts";
@@ -141,7 +141,7 @@ export class TurnExecutor {
       /** Stopped at a step boundary for a shutdown — see `TurnRequest.pause`. */
       let paused = false;
       /** How summing up this turn's own steps last went: one that failed is not asked for again this turn. */
-      let stepsSummed: "done" | "failed" | "none" = "none";
+      let stepsSummed: RoomInTurn = "none";
 
       /**
        * This agent's budget, or the daemon's when it names none.
@@ -239,7 +239,7 @@ export class TurnExecutor {
           this.deps.onActivity?.("compact", `context full: ${cleared} to make room`, { phase: "pruned", pruned: room.trimmed });
         }
         // Still over with the old output out: the turn's own steps fill the window (`roomInTurn`).
-        if (stepsSummed !== "failed") stepsSummed = await roomInTurn({ deps: this.deps, req, plan, working, turnStart: window.messages.length, ceilings });
+        if (stepsSummed !== "failed") stepsSummed = await roomInTurn({ deps: this.deps, req, plan, working, turnStart: window.messages.length, ceilings, last: stepsSummed });
 
         this.deps.onActivity?.("thinking", iterations === 1 ? "thinking" : `thinking (step ${iterations})`);
         sayRequest(working);
@@ -321,7 +321,7 @@ export class TurnExecutor {
         // Each call under its own tool's name, where the model was sent several as one entry (`tools/fold.ts`): what
         // is announced, gated, run and written down is the tool, as it would be had the model named it.
         const held = req.toolset.definitions.map((definition) => definition.name);
-        const calls = response.toolCalls.map((call) => unfoldCall(call, held));
+        const calls = response.toolCalls.map((call) => unfoldCall(call, held, req.toolset.compact));
 
         for (const group of groupParallelCalls(calls, canParallelise)) {
           // Between groups is a step boundary too. The calls left never start, and the journal says so.
@@ -567,7 +567,7 @@ export class TurnExecutor {
       // What a turn does before it is allowed to be over — see `settle.ts` for each rule and why.
       for (const rule of SETTLE_RULES) {
         if (paused) break;
-        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool });
+        const rescue = rule({ iterations, maxIterations, stopReason, finalText, toolCallCount, aborted: req.signal?.aborted === true, endedByTool, capDial: capDial(agent.config.id, req.toolset.definitions.map((definition) => definition.name)) });
         if (!rescue) continue;
         sayRequest(working);
         finalText = await this.provider.wrapUp(req, prompt, working, usage, rescue.instruction, rescue.reason, { notApproved });

@@ -1,6 +1,7 @@
 ---
 name: network-reach
 description: "Reach, check or control a device that is not this machine, at home or away through Tailscale: phone (Android, iPhone), computer, CCTV, NAS, router, TV, an air purifier, an AC, a robot vacuum, lights, smart-home gear. Read it whenever someone asks whether you can access or control a device of theirs ('can you access my phone / laptop / CCTV / air purifier?') or what is on the network: it gives the way in and what they must switch on."
+when: "Reach, check or control a device that is not this machine, at home or away through Tailscale: phone, computer, CCTV, NAS, router, TV, smart-home gear. Read it whenever someone asks whether you can access or control a device of theirs ('can you access my phone / laptop / CCTV / air purifier?') or what is on the network."
 needs_tools: exec
 author: Nouride
 ---
@@ -36,6 +37,15 @@ with the way in for that kind of device, what the person has to do on it, and of
 Away from this network, **Tailscale is the way**: never open a port on their router or put a device on the internet.
 A device that can run Tailscale runs it; one that cannot is reached through one machine at home that runs it as a subnet
 router (§5).
+
+## The other way round
+
+All of this file is you reaching a device. When it is the person's device that has to open something running on
+**this** machine (a page you built, a dev server, a browser set up for them to sign in on), **load the
+`share-preview` skill**: it has the three ways and which to take. An ssh tunnel from their computer, which opens
+nothing to anyone else; this machine's tailnet address, where their device is on the tailnet too (§5 is how both get
+on one); or a public link for someone outside, said to be public before it is opened. Never a port forwarded on
+their router for that either.
 
 ## 1. Already reachable?
 
