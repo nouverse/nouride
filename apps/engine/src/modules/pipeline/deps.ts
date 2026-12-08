@@ -15,6 +15,7 @@ import type { AttachmentStore } from "@/modules/attachments/store.ts";
 import type { AccessPort } from "@/modules/access/access.store.ts";
 import type { AgentRegistry } from "@nouride/persona";
 import type { ProjectSkills } from "@nouride/persona";
+import type { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import type { GrantsPort } from "@/modules/tools/grants.store.ts";
 import type { ToolGrantsPort } from "@/modules/tools/tool-grants.store.ts";
@@ -319,6 +320,8 @@ export interface PipelineDeps {
   credentialsDir?: string;
   /** Scans `<root>/.agents/skills` for the roots an agent named. Absent means the feature is off. */
   projectSkills?: ProjectSkills;
+  /** Which conversation was told which project's own conventions (`llm/project-notes.ts`). Absent means none is said. */
+  projects?: ProjectNotes;
   /**
    * `skills/` beside the executable — the skills this build ships with.
    *

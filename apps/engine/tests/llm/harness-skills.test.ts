@@ -68,10 +68,20 @@ test("the CLI section sends a skill's switch to the tool as the model can call i
   expect(renderCli(view(["nouride", "skill_toggle"])).join("\n")).toContain("a skill goes to `skill_toggle`");
 });
 
-test("looking on the hubs, and asking for a project's skills, name the entry and its actions where the tools are folded", () => {
+test("looking on the hubs names the entry and its actions where the tools are folded", () => {
   const folded = renderSkillPolicy(view(["read", "skill_search", "skill_install", "skill_root"])).join("\n");
   expect(folded).toContain("look on the public hubs first: `skill` with action `search`, then `skill` with action `install` with the ref it gives");
-  expect(folded).toContain("ask with `skill` with action `root` (add, the project's path,");
-  const alone = renderSkillPolicy(view(["read", "skill_root"])).join("\n");
-  expect(alone).toContain("ask with `skill_root` (add, the project's path,");
+});
+
+test("nothing has an agent look for a project's skills itself: the daemon says them where it works", () => {
+  // With every tool the lines were written for, and with none of the hubs' tools, where they were the section's only lines.
+  for (const tools of [["read", "exec", "skill_search", "skill_install", "skill_root"], ["read", "exec", "skill_root"]]) {
+    const text = renderSkillPolicy(view(tools)).join("\n");
+    expect(text).not.toContain(".agents/skills");
+    expect(text).not.toContain("skill_roots");
+    expect(text).not.toContain("look for that folder");
+    expect(text).not.toContain("project");
+  }
+  // The section with nothing to say is not there at all.
+  expect(renderSkillPolicy(view(["read", "exec", "skill_root"]))).toEqual([]);
 });

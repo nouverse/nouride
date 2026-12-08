@@ -35,6 +35,7 @@ import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
 import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
+import type { CallRan } from "@/modules/llm/project-notes.ts";
 import type { ExecutorDeps, ToolControl, TurnRequest } from "./types.ts";
 
 const log = createLogger("llm.executor");
@@ -202,11 +203,14 @@ export class ToolCaller {
      */
     from?: LentCall,
   ): Promise<ToolResult> {
-    const ran = await this.attempt(req, call, maxResultTokens, cutAt, from);
+    const seen: CallRan = {};
+    const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
     const names = req.toolset.definitions.map((definition) => definition.name);
     const result = from?.lent ? ran : { ...ran, content: inFoldedWords(unfoldCall(call, names, req.toolset.compact).name, ran.content, names, req.toolset.compact) };
-    return cutAt !== undefined && result.isError && arrivedEmpty(call) ? withCutNote(result, cutAt) : result;
+    if (cutAt !== undefined && result.isError && arrivedEmpty(call)) return withCutNote(result, cutAt);
+    // A project's own conventions, under the result of the first call that works in it (`project-notes.ts`).
+    return this.deps.projects ? await this.deps.projects.noted(req, seen, result) : result;
   }
 
   private async attempt(
@@ -215,6 +219,7 @@ export class ToolCaller {
     maxResultTokens: number,
     cutAt: number | undefined,
     from?: LentCall,
+    seen: CallRan = {},
   ): Promise<ToolResult> {
     this.lastApprovalWaitMs = 0;
     this.lastToolNotApproved = false;
@@ -462,6 +467,7 @@ export class ToolCaller {
     // The intent committed right before the tool runs — after the gate and any wait for a person — so a
     // crash can tell a call cut off while it ran from one that never began (`modules/turns/close.ts`).
     req.journal?.started([call.id]);
+    Object.assign(seen, { call, ctx });
     const startedAt = Date.now();
     try {
       // Raced against the turn's stop: a tool that ignores its signal no longer holds the chat (`stopped-call.ts`).

@@ -59,9 +59,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * known before a command runs. 30,320 with TOOLS gone through line by line and the other sections' long lines after
  * it (30,317): the tools' names and the gated ones at a level where nothing pauses, what a tool's own schema or its
  * entry says, an example where one shows the shape, and the round-trip cap's dial, said at the cap. 30,300 with a
- * program that asks sent to `session` by its own name again, which is no longer behind `use_tool` (30,296).
+ * program that asks sent to `session` by its own name again, which is no longer behind `use_tool` (30,296). 29,630
+ * without the lines that had an agent look for a project's `.agents/skills/` itself before working there (29,627):
+ * a project's conventions are said with the result of the first step that works in it, and cost a request nothing.
  */
-const HARNESS = 30_300;
+const HARNESS = 29_630;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added

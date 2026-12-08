@@ -80,6 +80,8 @@ skill under `.agents/skills/` and `content/skills/document-authoring` look ident
 | `builtin` | `content/skills/` in the repo, `skills/` in an install | every agent this daemon runs | **on**, minus `skills.toml` |
 | `project` | `<root>/.agents/skills/` | agents with that root in `skill_roots` | on for named roots |
 
+A project that is no skill root still reaches an agent that works in it: the first step there carries its `AGENTS.md` and its skills by name in the step's result, once a conversation (`llm/project-notes.ts`, SPEC §7.2).
+
 Precedence when two use one name, highest first: `shared`, `builtin`, `project`. The operator's pool
 beats what ships; what ships beats what a working directory offers.
 

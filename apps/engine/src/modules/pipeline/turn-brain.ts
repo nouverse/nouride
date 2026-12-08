@@ -128,9 +128,8 @@ export function turnBrain(
     installDir: dirname(dirname(ctx.deps.config.daemon.dataDir)),
     binDir: join(dirname(ctx.deps.config.daemon.dataDir), "bin"),
     sharedTools: (agentId: string) => sharedToolsKeeper(ctx.deps.config.daemon.orchestrator ? ctx.deps.registry.get(ctx.deps.config.daemon.orchestrator) : undefined, agentId),
-    ...(ctx.deps.projectSkills
-      ? { projectSkills: (a: LoadedAgent) => ctx.deps.projectSkills!.forAgent(a) }
-      : {}),
+    ...(ctx.deps.projectSkills ? { projectSkills: (a: LoadedAgent) => ctx.deps.projectSkills!.forAgent(a) } : {}),
+    ...(ctx.deps.projects ? { projects: ctx.deps.projects } : {}),
 
     commands: with_.hooks.list().filter((hook) => !hook.hidden).map((hook) => hook.command),
     ...(ctx.deps.stoppedCallGraceMs === undefined ? {} : { stoppedCallGraceMs: ctx.deps.stoppedCallGraceMs }),
@@ -156,7 +155,8 @@ export function turnBrain(
       });
       charge(usage, usage.model, usage.purpose, usage.provider);
     },
-    onCompacted: (history) => void (turn.upkept = history),
+    // What the conversation was told of a project went with the history that was replaced: it is told again.
+    onCompacted: (history) => void ((turn.upkept = history), ctx.deps.projects?.forget(session.id)),
   });
   return { executor, summarize };
 }

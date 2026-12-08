@@ -57,6 +57,13 @@ agent has already. The change is saved as the Files tab saves the agent's `confi
 agent reloaded. An agent asks for a folder itself with its `skill_root` tool: an admin approves or denies it in the
 chat, at every approval level, `trusted` too, because a project's skills become instructions the agent follows.
 
+A project that is not one of an agent's `skill_roots` is still read where the agent works. The first time in a
+conversation it reads, edits, searches or runs a command inside a project in one of its folders, it is told that
+project's `AGENTS.md` and its `.agents/skills/` by name, each with its file, once, as the project's conventions: they
+say how work is done there, and do not override its instructions, its approvals or what you tell it. An agent on a
+coding CLI is told at the start of its next turn. `skill_roots` is for a project you made the agent's own, whose skills
+are then in its list on every turn.
+
 `[skills] off` in the daemon config is the other axis: names nobody loads, whatever their own
 `skills.toml` says. That is a removal rather than a preference, and it exists mainly for the
 built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it. The same

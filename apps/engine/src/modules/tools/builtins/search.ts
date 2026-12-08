@@ -381,7 +381,7 @@ function searchRoots(
  * Same rule as `exec`'s cwd: resolved first and compared afterwards, so `../` and absolute spellings
  * normalize before the check and cannot be walked around by spelling the path differently.
  */
-function resolveRequested(
+export function resolveRequested(
   requested: unknown,
   ctx: ToolContext,
 ): { paths: string[] } | { error: string } {

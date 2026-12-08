@@ -112,6 +112,8 @@ export class SessionLifecycle {
 
     const after = estimateMessagesTokens(result.messages);
     this.deps.sessions.save(key, result.messages, after);
+    // A project's conventions were said in a step the summary replaced: the next step there says them again.
+    this.deps.projects?.forget(session.id);
     return { status: "compacted", before, after, turns: result.summarizedTurns };
   }
 }
@@ -126,7 +128,7 @@ export class SessionLifecycle {
  * net for a compaction that failed or was skipped here.
  */
 export async function compactAfterReply(
-  deps: Pick<PipelineDeps, "config" | "sessions" | "usage" | "spill">,
+  deps: Pick<PipelineDeps, "config" | "sessions" | "usage" | "spill" | "projects">,
   turn: {
     key: SessionKey;
     sessionId: string;
@@ -165,6 +167,7 @@ export async function compactAfterReply(
     ...(deps.spill ? { keep: deps.spill.keeperFor({ agentId: turn.key.agentId, sessionId: turn.sessionId }) } : {}),
   });
   if (result.compacted) deps.sessions.save(turn.key, result.messages, estimateMessagesTokens(result.messages));
+  if (result.compacted) deps.projects?.forget(turn.sessionId);
   // Said on the turn that just ended — after its end row: a reader sees why the next one starts smaller.
   compactionEnded(turn.say, result, "the next turn will compact first");
 }

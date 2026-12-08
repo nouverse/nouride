@@ -483,7 +483,7 @@ export class ExternalTurnRunner {
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
-        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what) });
+        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) });
         reader = read;
         let reason: AcpStopReason = "end_turn";
         if (follow) {
@@ -511,7 +511,7 @@ export class ExternalTurnRunner {
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"));
-          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;

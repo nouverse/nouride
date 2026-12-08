@@ -256,9 +256,8 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     installDir: dirname(dirname(ctx.deps.config.daemon.dataDir)),
     binDir: join(dirname(ctx.deps.config.daemon.dataDir), "bin"),
     sharedTools: (agentId: string) => sharedToolsKeeper(ctx.deps.config.daemon.orchestrator ? ctx.deps.registry.get(ctx.deps.config.daemon.orchestrator) : undefined, agentId),
-    ...(ctx.deps.projectSkills
-      ? { projectSkills: (a: typeof peer) => ctx.deps.projectSkills!.forAgent(a) }
-      : {}),
+    ...(ctx.deps.projectSkills ? { projectSkills: (a: typeof peer) => ctx.deps.projectSkills!.forAgent(a) } : {}),
+    ...(ctx.deps.projects ? { projects: ctx.deps.projects } : {}),
     // Nobody can type a slash command at this turn — it is not reading the chat — so advertising them
     // would offer an escape hatch that leads nowhere.
     commands: [],

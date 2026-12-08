@@ -22,7 +22,7 @@ export class TurnControl {
       deps: Pick<
         PipelineDeps,
         | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
-        | "chatEvents" | "spill" | "notes" | "memory" | "gateways" | "workDone"
+        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone"
       >;
       turnContext: TurnContext;
       voice: Pick<Voice, "outbound">;
@@ -104,6 +104,7 @@ export class TurnControl {
         ...(deps.turns ? { turns: deps.turns } : {}),
         ...(deps.chatEvents ? { chatEvents: deps.chatEvents } : {}),
         ...(deps.spill ? { spill: deps.spill } : {}),
+        ...(deps.projects ? { projects: deps.projects } : {}),
         ...(deps.notes ? { notes: deps.notes } : {}),
         approvals: deps.approvals,
         ...(deps.memory ? { memory: deps.memory } : {}),

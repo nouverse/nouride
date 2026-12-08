@@ -27,6 +27,7 @@ import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { continuePresses } from "@/modules/pipeline/resume-ask.ts";
 import { todaysVerdict } from "@/modules/llm/budget.ts";
+import { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import { SpendAlerts } from "@/modules/llm/spend-alerts.ts";
 import { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import { McpLoginStore } from "@/modules/mcp-oauth/logins.store.ts";
@@ -394,6 +395,7 @@ export async function buildTurnMachine(
     secretKeeping: secretKeepingFor({ secrets, audit, registry }),
     credentialsDir: stores.credentialsDir,
     projectSkills: input.projectSkills,
+    projects: new ProjectNotes(input.projectSkills),
     // So `read` can open the skills this build ships with — they are advertised by path and were
     // refused by the sandbox. See `PipelineDeps.builtinSkillsDir`.
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),

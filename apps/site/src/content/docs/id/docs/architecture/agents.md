@@ -205,10 +205,21 @@ dengan nama sama yang menang. Skill di sana boleh berupa link ke folder lain di 
 misalnya milik submodule privat, dan dimuat seperti yang lain. Link yang keluar dari root dilewati:
 menyebut sebuah root berarti memercayai direktori itu, bukan ke mana pun link-nya mengarah.
 
-Agent tahu soal ini. Saat disuruh mengerjakan proyek yang punya `.agents/skills/` tapi bukan salah
-satu skill root-nya, agent membaca skill yang cocok dengan tugasnya sebagai aturan proyek itu, seperti
-membaca file `CONTRIBUTING`, lalu bertanya ke kamu apakah proyek itu mau ditambahkan ke `skill_roots`.
-Agent gak bisa menambahkannya sendiri: `config.toml`-nya adalah milikmu untuk diubah.
+Proyek yang bukan skill root tetap memberi tahu agent aturannya, di tempat agent bekerja. Pertama kali
+dalam satu percakapan sebuah langkah agent menyentuh path di dalam sebuah proyek (folder terdekat yang
+punya `.git`, di dalam salah satu root-nya), hasil langkah itu membawa `AGENTS.md` proyek itu,
+`AGENTS.md` terdekat di subfolder yang punya sendiri, dan `.agents/skills/` proyek itu per nama beserta
+file-nya masing-masing. Cuma dua itu yang dibaca: proyek yang menyimpan aturannya di `CLAUDE.md` atau
+`.claude/skills/` tinggal bikin link. Disampaikan sekali per proyek per percakapan, dan sekali lagi
+setelah percakapannya diringkas atau dimulai ulang. Agent di coding CLI diberi tahu di awal giliran
+berikutnya, karena tool-nya milik CLI itu sendiri.
+
+Catatan itu diberi label sebagai aturan proyek: isinya cara kerja di proyek itu, dan gak mengalahkan
+instruksi agent, approval-nya, atau apa yang kamu bilang. Catatan itu juga menumpang di hasil langkah,
+bukan di system prompt, jadi skill root tetap satu-satunya jalan skill sebuah repositori masuk ke
+prompt. Jadikan sebuah proyek skill root kalau proyek itu memang milik agent-nya: skill-nya lalu ada di
+daftar agent sejak langkah pertama tiap giliran. Agent gak bisa menambahkannya sendiri: `config.toml`-nya
+adalah milikmu untuk diubah.
 
 ### Skill gak dikonfigurasi di sini
 

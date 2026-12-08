@@ -409,6 +409,7 @@ export function helperExecutor(
     binDir: join(dirname(ctx.deps.config.daemon.dataDir), "bin"),
     sharedTools: (agentId: string) => sharedToolsKeeper(ctx.deps.config.daemon.orchestrator ? ctx.deps.registry.get(ctx.deps.config.daemon.orchestrator) : undefined, agentId),
     ...(ctx.deps.projectSkills ? { projectSkills: (a: LoadedAgent) => ctx.deps.projectSkills!.forAgent(a) } : {}),
+    ...(ctx.deps.projects ? { projects: ctx.deps.projects } : {}),
     commands: [],
     // The turn that started it: a helper's calls are part of what that turn cost, in the foreground and behind it.
     onUsage: (usage) =>

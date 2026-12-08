@@ -61,6 +61,13 @@ memuat folder kredensial, bukan folder yang sudah dimiliki agent itu. Perubahann
 lewat tool `skill_root`: admin menyetujui atau menolaknya di chat, di setiap level approval, `trusted` juga, karena skill
 sebuah project jadi instruksi yang diikuti agent itu.
 
+Project yang bukan salah satu `skill_roots` agent tetap dibaca di tempat agent bekerja. Pertama kali dalam satu
+percakapan agent membaca, mengedit, mencari, atau menjalankan command di dalam sebuah project di salah satu foldernya,
+agent diberi tahu `AGENTS.md` project itu dan `.agents/skills/`-nya per nama, masing-masing dengan file-nya, sekali,
+sebagai aturan project itu: isinya cara kerja di sana, dan gak mengalahkan instruksinya, approval-nya, atau apa yang
+kamu bilang. Agent di coding CLI diberi tahu di awal giliran berikutnya. `skill_roots` itu untuk project yang kamu
+jadikan milik agent, yang skill-nya lalu ada di daftarnya di tiap giliran.
+
 `[skills] off` di config daemon adalah sumbu yang lain: nama yang gak dimuat siapa pun, apa pun isi
 `skills.toml` mereka. Itu penghapusan, bukan preferensi, dan ada terutama untuk skill bawaan, yang gak
 bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya. Tombol yang sama
