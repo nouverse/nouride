@@ -64,8 +64,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a coding CLI's leftovers, the model it works on, report and brief sent",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 465,
-    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; and the names the daemon hands out itself, no pack's mistake",
+    lines: 467,
+    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; what the daemon hands out itself, `secret_save` on a coding CLI too",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
     lines: 436,

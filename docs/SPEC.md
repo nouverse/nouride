@@ -279,7 +279,9 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   turn that asked, an update, install or uninstall of the CLI it answers through runs in the background and waits for
   that turn to end, and what installs a program for every agent stays the orchestrator's, as for a model's agent. Its shell keeps the environment its process started with: a
   credential's handle is not in it, and the CLI is started again at a turn where the secrets it starts with changed
-  and nothing else of the agent is at work.
+  and nothing else of the agent is at work. So `secret_save` is held by every agent on a coding CLI, whatever its
+  `[tools] enabled` names (0.8.63, `resolveToolset`): kept, a credential sent in chat is in that shell from the next
+  turn, and an agent without the tool could only ask the person to send it again as a `/secret set` line.
 - **What it reads about itself:** a block between Nouride's markers in the CLI's instruction file — in its profile where
   it reads one there in any folder (Codex's `CODEX_HOME/AGENTS.md`, so a mission in a person's repository has it too;
   0.8.4), else in the agent's folder (Claude Code's `CLAUDE.md`) — its name and the CLI, how a message says where it came from and who sent it, which of its tools stand for the ones
@@ -945,7 +947,7 @@ A pack that names no tools gets the read-only default set: `read`, `glob`, `grep
 | `edit` · `multi_edit` | One exact-string replacement, or several applied atomically to one file | ✅ Required |
 | `plan` | Track a multi-step plan (`task_plan` until 0.7.16; a pack that still names it does not load since 0.8.0): one step active, a skipped one with its reason; kept with a task in the work notes while steps are left (§6.4) | Auto |
 | `notes` | The agent's work notes for this conversation: `write` or `remove` one task, `view` all (§6.4). Offered by the daemon to every agent with a tool, never to a helper or a peer | Auto |
-| `secret_save` | Keep a credential sent in chat under a name in the secret store, by its handle — the value never passes through the model. Comes with `exec` | ✅ Required at the agent's level; replacing a stored one always asks |
+| `secret_save` | Keep a credential sent in chat under a name in the secret store, by its handle — the value never passes through the model. Comes with `exec`; an agent on a coding CLI holds it whatever its `[tools] enabled` names (0.8.63) | ✅ Required at the agent's level; replacing a stored one always asks |
 | `web_search` | Search web | Auto |
 | `web_search` (`kind: "image"`) | Image search, returning direct image URLs. Needs Brave or SearXNG; refuses on the keyless fallback rather than substituting a web search | ❌ Not required |
 | `web_fetch` | Fetch URL content. HTML is reduced to Markdown by default, with the page's `<head>` metadata as YAML frontmatter and every URL made absolute; `format: "html"` returns the markup untouched, for selectors and embedded JSON, and `format: "text"` gives flat prose. See [§7.5](#75-reading-a-web-page-web_fetch-output) | Auto |

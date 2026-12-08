@@ -31,7 +31,9 @@ Mana yang didapat satu agent diatur `[tools] enabled` di pack-nya. Yang gak terd
 skema sama sekali, model gak tahu ia ada, dan itu disengaja: tool di dalam skema adalah janji yang
 akan dicoba dipenuhi model. Beberapa ikut daemon, bukan daftar itu: `ask_agent` kalau ada agent lain
 yang bisa ditanya, `attachment_read`, dan tool MCP milik agent. `skill_create` membawa `skill_search`
-dan `skill_install` bersamanya, dan `send_file` membawa `send_message`.
+dan `skill_install` bersamanya, `send_file` membawa `send_message`, dan `exec` membawa `secret_save`.
+Agent di coding CLI memegang `secret_save` apa pun isi daftarnya (0.8.63): shell-nya sendiri gak
+diberi kredensial yang dikirim di chat sebelum kredensial itu disimpan.
 
 Tool-tool skill dikirim ke model sebagai satu (0.8.35): sebuah tool bernama `skill` yang menyebut kegunaan
 masing-masing dalam satu baris. Model memanggilnya dengan sebuah aksi untuk membaca apa yang dibutuhkan

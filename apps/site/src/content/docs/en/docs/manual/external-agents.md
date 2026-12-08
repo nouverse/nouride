@@ -411,7 +411,9 @@ While a turn runs, and only then, the CLI is lent Nouride's tools over MCP: `ask
 `mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, the skill tools
 (`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save` and
 `attachment_read`, and the agent's own MCP servers from the library, their credentials staying in Nouride. It gets
-only those its agent's tool switches give it, and each call meets the same gate, approval level and audit as a model's.
+only those its agent's tool switches give it, and one more: `secret_save`, which an agent on a coding CLI holds
+whatever its switches say (0.8.63), since a credential sent in chat reaches its own shell only once it is kept. Each
+call meets the same gate, approval level and audit as a model's.
 A call that arrives between turns is refused. Claude Code, Codex and Antigravity are lent them (Antigravity since
 0.8.50: it takes them without saying so when it starts, and an agent on it had none before); Grok Build where it
 says, when it starts, that it takes them. A coding app that asks before it calls a tool (its mode on
@@ -455,8 +457,10 @@ What each of those does for a CLI that it could not do itself:
   handle is empty there, and it is told so. With Nouride's `exec` switched on, the handle is the credential in a command
   run with that tool, in the same turn (0.8.61). Asked to keep one, it saves it with `secret_save`, and the CLI is started
   again with it at the agent's next turn, once nothing else of the agent is at work, so no other conversation is cut
-  off. An agent that holds neither tool is told that the person keeps it: `/secret set <name> <value>` in the chat, or
-  the Secrets page. Its conversations carry on where the CLI keeps them. A turn that comes while another one still works (a
+  off. It holds `secret_save` whatever its Tools tab (or `[tools] enabled`) names (0.8.63). Before, an agent whose
+  switches named neither tool was told to ask you for a `/secret set <name> <value>` line, so a password you had
+  pasted had to be sent a second time. Its conversations carry on where the CLI keeps them. A turn that comes while
+  another one still works (a
   mission the agent started in the turn that kept the key) waits for that one, up to two minutes, so that it starts
   with the key; past that, or where a command the CLI left running keeps it going, it is told which variables its shell
   does not have yet, rather than asking the person for them again.

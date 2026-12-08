@@ -660,6 +660,16 @@ export function resolveToolset(
   else resolved.delete("attachment_read");
 
   /**
+   * `secret_save` follows the daemon too, for an agent on a coding CLI, whatever its pack names. A credential sent in
+   * chat is a handle its CLI's own shell is never handed, so keeping it is how its commands come to have it: left to the
+   * pack's list, an agent without the tool could only ask the person to send the credential again as a `/secret set`
+   * line. Its gate is the tool's own, as for any agent that holds it. Added after `holdsTools` is read: it is not a
+   * tool the pack gave, and brings none of those that follow one.
+   */
+  const secretSave = registry.get("secret_save");
+  if (agent.config.external && secretSave) resolved.set("secret_save", secretSave);
+
+  /**
    * `notes` follows the daemon too, to every agent that holds a tool at all (0.7.26). It writes only this agent's notes
    * for this conversation — no authority — and the work notes are only as good as their being there: a pack that lists
    * its tools, as every pack here does, would otherwise go without, and its long work would lose its place as before.

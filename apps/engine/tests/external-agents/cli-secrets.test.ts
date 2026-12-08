@@ -7,6 +7,10 @@
  *
  * And where the agent holds Nouride's `exec`, lent to its CLI: there the handle is the credential, as it is in a model's
  * turn, and the note says to run the command with that tool.
+ *
+ * An agent on a coding CLI holds `secret_save` whatever its pack names: asked to keep it with a `/secret set` line, a
+ * person who had pasted a password had to send it a second time. That ask is left for a daemon that built no
+ * `secret_save`, where no tool of the turn keeps one.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -18,11 +22,13 @@ import { privateWorkspace } from "@nouride/persona";
 import { spawnLongLived } from "@nouride/runtime";
 import { TransientSecrets } from "@nouride/secrets";
 import type { LoadedAgent, MessageEnvelope, Tool } from "@nouride/shared";
+import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import type { ExecutorDeps, TurnBrain, TurnRequest } from "@/modules/llm/executor/types.ts";
 import { ActiveTurns } from "@/modules/pipeline/active-turns.ts";
 import type { PipelineDeps } from "@/modules/pipeline/deps.ts";
 import { secretsNote } from "@/modules/pipeline/messages.ts";
+import { createBuiltinTools } from "@/modules/tools/registry.ts";
 import { envelope } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
@@ -65,7 +71,7 @@ describe("the note beside a credential's handle", () => {
     expect(secretsNote(taken, { exec: true })).toBe(secretsNote(taken));
   });
 
-  test("to a coding CLI that holds neither `exec` nor `secret_save`: no tool of its is named, and it asks the person to keep it", () => {
+  test("to a coding CLI's turn that holds neither `exec` nor `secret_save`, on a daemon that built none: no tool of its is named, and it asks the person to keep it", () => {
     // Told to keep it with `secret_save`, it looked for a tool it did not have before saying so.
     const note = secretsNote(taken, { ownShell: true, exec: false, keeps: false });
     expect(note).toContain(`${OWN_SHELL}, so "$TMP_SECRET_3F9A1C2B7D4E" is empty there.`);
@@ -80,60 +86,62 @@ describe("the note beside a credential's handle", () => {
   });
 });
 
+/** The daemon's own tools where it keeps secrets, as boot builds them: the real `secret_save` among them. */
+function keepingTools(held: TransientSecrets): Map<string, Tool> {
+  const keeping = { has: () => false, keep: async () => ({ ok: true as const, restartRequired: false }), changeFields: async () => ({ ok: true as const, restartRequired: false }), bind: async () => ({ ok: true as const, changed: true }) };
+  return createBuiltinTools({ security: DEFAULT_CONFIG.security, web: {} as never, sessionStatus: (() => undefined) as never, memory: {} as never, heldSecrets: held, secretKeeping: keeping });
+}
+
+/** What a coding CLI's turn is handed as its message, for a token sent to an agent whose pack names `enabled`, on a daemon with these tools. */
+async function handed(enabled: string, tools: (held: TransientSecrets) => Map<string, Tool>): Promise<string> {
+  const seen: TurnRequest[] = [];
+  const cli = {
+    runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
+      run: async (req) => {
+        seen.push(req);
+        d.onText?.("noted");
+        const turn = [req.userMessage, { role: "assistant" as const, content: "noted", timestamp: Date.now() }];
+        const compaction = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test", summaryModel: "", summarizerWindow: 0 };
+        return { text: "noted", messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 0, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction, tokenScale: 1 };
+      },
+    }),
+  };
+  const held = new TransientSecrets();
+  const bench: Bench = await pipelineBench({ agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ${enabled}\n\n[external]\ncli = "fake"\n`, deps: { externalAgents: cli, heldSecrets: held, tools: tools(held) } });
+  cleanups.push(bench.dispose);
+  bench.pipeline.attach();
+  bench.gateway.receive(envelope({ gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "u1", senderName: "Gading", text: `deploy with ${TOKEN}`, timestamp: Date.now() }));
+  await eventually(() => seen.length > 0, 5_000, "the CLI's turn");
+  const said = JSON.stringify(seen[0]!.userMessage.content);
+  expect(said).toContain(OWN_SHELL);
+  expect(said).not.toContain("In an exec command the handle is the credential");
+  expect(said).not.toContain(TOKEN);
+  return said;
+}
+
 describe("in a coding CLI's turn", () => {
-  test("its message carries the CLI's note, not the exec line", async () => {
-    const seen: TurnRequest[] = [];
-    const cli = {
-      runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
-        run: async (req) => {
-          seen.push(req);
-          d.onText?.("noted");
-          const turn = [req.userMessage, { role: "assistant" as const, content: "noted", timestamp: Date.now() }];
-          const compaction = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test", summaryModel: "", summarizerWindow: 0 };
-          return { text: "noted", messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 0, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction, tokenScale: 1 };
-        },
-      }),
-    };
-    const bench: Bench = await pipelineBench({ agentToml: '[llm]\nprovider = "test"\n\n[external]\ncli = "fake"\n', deps: { externalAgents: cli, heldSecrets: new TransientSecrets() } });
-    cleanups.push(bench.dispose);
-    bench.pipeline.attach();
-    bench.gateway.receive(envelope({ gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "u1", senderName: "Gading", text: `deploy with ${TOKEN}`, timestamp: Date.now() }));
-    await eventually(() => seen.length > 0, 5_000, "the CLI's turn");
-    const said = JSON.stringify(seen[0]!.userMessage.content);
-    expect(said).toContain(OWN_SHELL);
-    expect(said).not.toContain("In an exec command the handle is the credential");
-    // Its pack holds neither `exec` nor `secret_save`, so no tool of its turn is named: the person keeps it.
-    expect(said).toContain("No tool of yours uses or keeps one. Where the person wants it used, ask them to keep it under a name themselves");
+  test("its message carries the CLI's note, not the exec line: kept with `secret_save`, though its pack names neither it nor `exec`", async () => {
+    // A password pasted in the chat is kept by the agent: the person is not asked to send it again as a `/secret set` line.
+    const said = await handed('["read"]', keepingTools);
+    expect(said).toContain("Where the person wants it used, keep it under a name with secret_save: it is in your commands' environment from your next turn on.");
+    expect(said).not.toContain("/secret set");
+    expect(said).not.toContain("No tool of yours uses or keeps one.");
+    expect(said).not.toContain("In a command you run with Nouride's `exec` tool");
+  });
+
+  test("on a daemon that built no `secret_save`, no tool of its turn is named: the person keeps it", async () => {
+    const said = await handed('["read"]', () => new Map());
+    expect(said).toContain("No tool of yours uses or keeps one. Where the person wants it used, ask them to keep it under a name themselves, with `/secret set <name> <value>` in this chat or on the dashboard's Secrets page");
     expect(said).not.toContain("In a command you run with Nouride's `exec` tool");
     expect(said).not.toContain("with secret_save");
-    expect(said).not.toContain(TOKEN);
   });
 
   test("where its pack turns Nouride's `exec` on, its message says the handle is used with that tool", async () => {
-    const seen: TurnRequest[] = [];
-    const cli = {
-      runnerFor: (_agent: LoadedAgent, d: ExecutorDeps): TurnBrain => ({
-        run: async (req) => {
-          seen.push(req);
-          d.onText?.("noted");
-          const turn = [req.userMessage, { role: "assistant" as const, content: "noted", timestamp: Date.now() }];
-          const compaction = { threshold: 1e9, limit: 1e9, totalLimit: 1e9, source: "test", summaryModel: "", summarizerWindow: 0 };
-          return { text: "noted", messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: 0, iterations: 0, approvalsRefused: 0, toolSteps: [], stopReason: "stop", contextTokens: 0, truncated: false, compaction, tokenScale: 1 };
-        },
-      }),
-    };
     // The registry's `exec`, a stand-in: the turn's toolset holds it because the pack names it and the daemon has one.
     const exec = { definition: { name: "exec", description: "the exec tool", parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) } as unknown as Tool;
-    const bench: Bench = await pipelineBench({ agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["exec"]\n\n[external]\ncli = "fake"\n', deps: { externalAgents: cli, heldSecrets: new TransientSecrets(), tools: new Map([["exec", exec]]) } });
-    cleanups.push(bench.dispose);
-    bench.pipeline.attach();
-    bench.gateway.receive(envelope({ gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "u1", senderName: "Gading", text: `deploy with ${TOKEN}`, timestamp: Date.now() }));
-    await eventually(() => seen.length > 0, 5_000, "the CLI's turn");
-    const said = JSON.stringify(seen[0]!.userMessage.content);
-    expect(said).toContain(OWN_SHELL);
+    const said = await handed('["exec"]', () => new Map([["exec", exec]]));
     expect(said).toContain("In a command you run with Nouride's `exec` tool (the `nouride` MCP server's) the handle is the credential");
     expect(said).not.toContain("Where the person wants it used, keep it under a name with secret_save");
-    expect(said).not.toContain(TOKEN);
   });
 
   test("a message steered into a turn that holds `exec` says the same; with `secret_save` alone, to keep it first; with neither, to ask the person", () => {

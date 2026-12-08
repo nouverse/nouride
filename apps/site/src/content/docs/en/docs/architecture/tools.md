@@ -31,7 +31,9 @@ Which of them one agent gets is `[tools] enabled` in its pack. Anything not list
 schema at all, the model does not know it exists, which is deliberate: a tool in the schema is a
 promise the model will try to keep. A few follow the daemon rather than the list: `ask_agent` when
 there is another agent to ask, `attachment_read`, and the agent's MCP tools. `skill_create` brings
-`skill_search` and `skill_install` with it, and `send_file` brings `send_message`.
+`skill_search` and `skill_install` with it, `send_file` brings `send_message`, and `exec` brings
+`secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
+shell is not handed a credential sent in chat until it is kept.
 
 The skill tools are sent to the model as one (0.8.35): a tool called `skill` that names what each does
 in a line. The model calls it with an action to read what that action takes, then again with its

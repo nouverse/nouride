@@ -281,10 +281,14 @@ describe("secret_save", () => {
 describe("in a toolset", () => {
   const agentWith = (enabled: string[]) => fakeAgent({ config: { ...fakeAgent().config, tools: { enabled, approvalRequired: [], blocked: [] } } });
 
-  test("secret_save comes with exec, and only with it", () => {
-    const names = (enabled: string[]) => resolveToolset(agentWith(enabled), tools, security, { heldSecrets: held }).definitions.map((tool) => tool.name);
+  test("secret_save comes with exec, and on a model only with it; on a coding CLI, whatever the pack names", () => {
+    const names = (enabled: string[], external?: { cli: string }) =>
+      resolveToolset(fakeAgent({ config: { ...agentWith(enabled).config, ...(external ? { external } : {}) } }), tools, security, { heldSecrets: held }).definitions.map((tool) => tool.name);
     expect(names(["exec"])).toContain("secret_save");
     expect(names(["read"])).not.toContain("secret_save");
+    // A coding CLI's own shell is handed no handle, so keeping one is how its commands come to have it.
+    expect(names(["read"], { cli: "fake" })).toContain("secret_save");
+    expect(names(["read"], { cli: "fake" })).not.toContain("exec");
   });
 
   test("every tool's result is masked of what this conversation holds — not only exec's", async () => {

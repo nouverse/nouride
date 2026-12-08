@@ -430,8 +430,10 @@ Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat 
 `schedule`, `mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, tool skill
 (`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save`, dan
 `attachment_read`, juga server MCP milik agent itu dari library, dengan kredensial yang tetap di Nouride. Yang
-dipinjamkan cuma yang diizinkan saklar tool agent-nya, dan tiap panggilan lewat gate, approval level, dan audit yang
-sama seperti panggilan model. Panggilan yang datang di antara giliran ditolak. Claude Code, Codex, dan Antigravity dipinjami tool ini (Antigravity
+dipinjamkan cuma yang diizinkan saklar tool agent-nya, plus satu lagi: `secret_save`, yang dipegang agent di coding CLI
+apa pun isi saklarnya (0.8.63), karena kredensial yang dikirim di chat baru sampai ke shell-nya sendiri setelah
+disimpan. Tiap panggilan lewat gate, approval level, dan audit yang sama seperti panggilan model. Panggilan yang
+datang di antara giliran ditolak. Claude Code, Codex, dan Antigravity dipinjami tool ini (Antigravity
 sejak 0.8.50: ia menerimanya tanpa menyebutkannya saat mulai, dan sebelumnya agent di sana tidak punya satu pun);
 Grok Build kalau saat mulai dia bilang bisa menerimanya. Coding app yang bertanya dulu sebelum
 memanggil tool (mode-nya di **Ask when risky**) dijawab oleh Nouride untuk tool-tool ini (0.8.50), karena tiap
@@ -476,9 +478,11 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   kredensialnya di perintah yang dijalankan dengan tool tersebut, di giliran yang sama (0.8.61). Kalau diminta
   menyimpannya, ia memakai `secret_save`,
   dan CLI dimulai ulang dengan kredensial itu di giliran agent berikutnya, setelah tidak ada pekerjaan lain dari agent
-  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Agent yang gak memegang kedua tool itu diberi tahu
-  bahwa orangnya yang menyimpan: `/secret set <nama> <nilai>` di chat, atau halaman Secrets. Percakapannya berlanjut dari tempat CLI
-  menyimpannya. Giliran yang datang saat giliran lain masih berjalan (misi yang dimulai agent di giliran yang menyimpan
+  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Ia memegang `secret_save` apa pun yang disebut tab
+  Tools-nya (atau `[tools] enabled`) (0.8.63). Sebelumnya, agent yang saklarnya gak menyebut kedua tool itu disuruh
+  minta baris `/secret set <nama> <nilai>` ke kamu, jadi password yang sudah kamu tempel harus dikirim dua kali.
+  Percakapannya berlanjut dari tempat CLI menyimpannya. Giliran yang datang saat giliran lain masih berjalan (misi
+  yang dimulai agent di giliran yang menyimpan
   key itu) menunggu giliran tersebut selesai, paling lama dua menit, supaya ia mulai dengan key-nya; lewat dari itu, atau
   kalau ada perintah yang ditinggal berjalan oleh CLI, ia diberi tahu variabel mana yang belum ada di shell-nya, alih-alih
   meminta key itu lagi ke orangnya.
