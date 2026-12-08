@@ -69,7 +69,8 @@ export function redactLogData(data: Record<string, unknown>): Record<string, unk
  *
  * Four, each anchored on a name or a scheme rather than on how the value looks:
  *
- * - `Bearer <token>`, and `Basic <base64>` when it decodes to `user:password` — the header, not the word.
+ * - `Bearer <token>`, and `Basic <base64>` when it decodes to `user:password` — the header, not the word. A
+ *   percent-escape is part of the token (`%2B` is its `+`); a `%` that escapes nothing ends it.
  * - A URL's password: `https://user:pass@host` keeps the user and the host.
  * - `name=value` — a query string, a cookie, an assignment in a command line — when the name is a credential's.
  * - `"name": "value"` — a JSON body quoted into an error — the same.
@@ -77,7 +78,7 @@ export function redactLogData(data: Record<string, unknown>): Record<string, unk
 export function redactLogText(text: string): string {
   if (text.length < 8) return text;
   return text
-    .replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_match, scheme: string) => `${scheme} ${REDACTED}`)
+    .replace(/\b(Bearer)\s+(?:[A-Za-z0-9._~+/=-]|%[0-9A-Fa-f]{2}){8,}/gi, (_match, scheme: string) => `${scheme} ${REDACTED}`)
     .replace(/\b(Basic)\s+([A-Za-z0-9+/]{4,}={0,2})(?![A-Za-z0-9+/=])/gi, (match, scheme: string, value: string) =>
       decodesToUserinfo(value) ? `${scheme} ${REDACTED}` : match,
     )

@@ -114,6 +114,11 @@ describe("a credential inside a string", () => {
     expect(line).not.toContain(KEY);
   });
 
+  test("a bearer token with a percent-escape in it goes whole, and a percent sign that escapes nothing ends it", () => {
+    expect(redactLogText("upstream answered 401 for Authorization: Bearer abcDEF123456%2Bxyz789%2Ftail%3D")).toBe("upstream answered 401 for Authorization: Bearer [redacted]");
+    expect(redactLogText("the bearer 50%-of-the-fee rule applies")).toBe("the bearer 50%-of-the-fee rule applies");
+  });
+
   test("a Google-style key= and a presigned URL's signature are credentials too", () => {
     expect(redactLogText(`https://x.googleapis.com/v1/models?key=AIzaSyA${"b".repeat(32)}`)).toBe("https://x.googleapis.com/v1/models?key=[redacted]");
     expect(redactLogText("https://bucket.s3.amazonaws.com/a.png?X-Amz-Credential=AKIA%2F&X-Amz-Signature=deadbeefcafe")).toBe(
