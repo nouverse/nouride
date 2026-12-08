@@ -244,6 +244,22 @@ describe("the page", () => {
     expect(seen.said).not.toContain("Server report");
   });
 
+  test("a run with no agent behind it still says how it went, in words", async () => {
+    answer({
+      ...NO_STEPS,
+      "/approvals": ok({ pending: [] }),
+      "/missions": ok({ missions: [] }),
+      "/cron/runs": ok({ timezone: "UTC", runs: [run("solo", "Backup check", "nouva", 3_600_000, { agentId: undefined })] }),
+    });
+    let said: (string | null)[] = [];
+    await renderPage("/", async (host) => {
+      await eventually(() => card(host, "day")?.querySelector("[data-day-line]") != null, 3_000, "the day's card");
+      said = [...card(host, "day")!.querySelectorAll("[data-beat]")].slice(0, 2).map((beat) => beat.querySelector("[data-said]")?.textContent ?? null);
+    });
+    // The run says it, with no name and no dot before it; "Now" has nothing to say of itself.
+    expect(said).toEqual(["all fine", null]);
+  });
+
   test("with nothing to say each card keeps its place and says so: the cat rests in the first, and not as it did last visit", async () => {
     const quiet = {
       ...NO_STEPS,

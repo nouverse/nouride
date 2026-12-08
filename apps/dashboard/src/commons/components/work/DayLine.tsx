@@ -57,9 +57,10 @@ export function DayLine({ beats, nameOf, upright = false, className }: { beats: 
                   beat.name
                 )}
               </p>
-              {beat.agentId ? (
-                <p className={cn("text-xs", beat.kind === "failed" ? "text-failed" : "text-base-content/70")}>
-                  {nameOf(beat.agentId)} · {beat.said}
+              {/* How it went is said in words whoever ran it: a run of commands alone has no agent behind it. */}
+              {beat.said ? (
+                <p data-said className={cn("text-xs", beat.kind === "failed" ? "text-failed" : "text-base-content/70")}>
+                  {beat.agentId ? `${nameOf(beat.agentId)} · ${beat.said}` : beat.said}
                 </p>
               ) : null}
               {beat.reason ? (
