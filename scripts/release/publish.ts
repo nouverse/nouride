@@ -29,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { floorOf, strandedFloors, type MirrorEntry } from "./mirror-page.ts";
+import { CHECK_LINES, checksUnread, ghRefusal, PR_WORKFLOWS, settledChecks, UNREAD_ENDS, unlistedChecks } from "./pull-checks.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const REPO = "nouverse/nouride";
@@ -70,23 +71,6 @@ export interface PublishFacts {
   privateGreen?: boolean;
   /** What `gh --version` printed here, empty where it did not answer. */
   gh: string;
-}
-
-/**
- * The oldest `gh` that can be asked everything here: `gh pr checks --json` came with it. An older one answers that
- * question "unknown flag: --json", which reads as checks not listed yet, so the wait for them went on without a word.
- */
-const OLDEST_GH = [2, 50, 0] as const;
-
-/** Why the `gh` that answered `gh --version` cannot publish a release, or null where it can. Pure. */
-export function ghRefusal(answer: string): string | null {
-  const needs = OLDEST_GH.join(".");
-  const said = /^gh version (\d+)\.(\d+)\.(\d+)/m.exec(answer);
-  if (!said) return `gh did not say its version (\`gh --version\`): the release is published through GitHub's CLI, ${needs} or newer`;
-  const has = said.slice(1).map(Number);
-  const differs = has.findIndex((part, at) => part !== OLDEST_GH[at]);
-  if (differs < 0 || has[differs]! > OLDEST_GH[differs]!) return null;
-  return `gh here is ${has.join(".")}, and publishing needs ${needs} or newer: an older one cannot read a pull request's checks (\`gh pr checks --json\`), and the wait for them never ends. Update gh, then run this again`;
 }
 
 /** A release whose pull request is merged, published from `main`: the steps before the merge are behind it. */
@@ -170,46 +154,10 @@ function tagLine(f: Pick<PublishFacts, "tag" | "mode">, at: string): string {
 
 /** How publishing reaches git, `gh` and the clock: the machine's own, or a test's stand-ins. */
 export interface PublishIo {
-  run: (cmd: string, args: string[]) => { ok: boolean; out: string };
+  /** `err`: what the command said beside its answer, where it failed. */
+  run: (cmd: string, args: string[]) => { ok: boolean; out: string; err?: string };
   sleep: (ms: number) => void;
   say: (line: string) => void;
-}
-
-/**
- * The workflows whose checks are a pull request's own. A pull request just opened lists the checks of its branch's
- * `ci` runs at once, green from the push, and these a few seconds later: read before they are listed, "every check
- * has ended" was true of a pull request nothing had looked at, and 0.8.45's was merged six seconds after it was opened.
- * `publish.test.ts` holds the names to the workflow files.
- */
-export const PR_WORKFLOWS = ["pr", "cla"] as const;
-
-/** How `gh pr checks` is asked to print: a line a check, `workflow<TAB>name<TAB>state`. */
-const CHECK_LINES = ["--json", "workflow,name,bucket", "--jq", ".[] | [.workflow, .name, .bucket] | @tsv"];
-
-function checkRows(printed: string): { workflow: string; state: string }[] {
-  return printed
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .filter((cells) => cells.length >= 3)
-    .map((cells) => ({ workflow: (cells[0] ?? "").trim(), state: (cells[2] ?? "").trim() }));
-}
-
-/** The pull request's own workflows with no check listed yet. Pure. */
-export function unlistedChecks(printed: string): string[] {
-  const listed = new Set(checkRows(printed).map((row) => row.workflow));
-  return PR_WORKFLOWS.filter((workflow) => !listed.has(workflow));
-}
-
-/**
- * The checks of a pull request as `CHECK_LINES` prints them: red once one failed or was cancelled; green once a check
- * of each of the pull request's own workflows is listed and every check has ended; null while any runs or one of its
- * own is not listed yet. Pure.
- */
-export function settledChecks(printed: string): "pass" | "fail" | null {
-  const states = checkRows(printed).map((row) => row.state);
-  if (states.some((state) => state === "fail" || state === "cancel")) return "fail";
-  if (unlistedChecks(printed).length > 0 || states.some((state) => state === "pending")) return null;
-  return "pass";
 }
 
 /** The number at the end of a pull request's address, as `gh pr create` prints it. */
@@ -300,9 +248,22 @@ export function publish(f: PublishFacts, io: PublishIo): string | null {
   // Up to three hours: the whole suite runs on the pull request, behind whatever else the runners have.
   let checks: "pass" | "fail" | null = null;
   let printed = "";
-  for (let i = 0; i < 360 && checks === null; i++) {
+  for (let i = 0, unread = 0; i < 360 && checks === null; i++) {
     if (i > 0) io.sleep(30_000);
-    printed = io.run("gh", ["pr", "checks", pr, "--repo", REPO, ...CHECK_LINES]).out;
+    const read = io.run("gh", ["pr", "checks", pr, "--repo", REPO, ...CHECK_LINES]);
+    const says = checksUnread(read);
+    // Said at once, and given up after a few in a row: one connection cut is asked again, a `gh` that cannot answer is not.
+    if (says !== null) {
+      unread += 1;
+      if (unread >= UNREAD_ENDS) {
+        io.say(`✗ the checks of #${pr} could not be read ${UNREAD_ENDS} times in a row, and gh says: ${says}. Nothing is merged: once gh answers, run this again, and it takes #${pr} as it stands.`);
+        return null;
+      }
+      io.say(`! the checks of #${pr} could not be read, and gh says: ${says}. Asking again.`);
+      continue;
+    }
+    unread = 0;
+    printed = read.out;
     checks = settledChecks(printed);
   }
   if (checks !== "pass") {
@@ -400,9 +361,9 @@ export function dirtyPaths(porcelain: string, tree: string): string[] {
  * how the public list of releases, 1.09 MB with thirty releases' notes in it, became "the mirror's page could not be
  * read".
  */
-export function run(cmd: string, args: string[], cwd = ROOT): { ok: boolean; out: string } {
+export function run(cmd: string, args: string[], cwd = ROOT): { ok: boolean; out: string; err: string } {
   const result = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { ok: result.status === 0, out: (result.stdout ?? "").trimEnd() };
+  return { ok: result.status === 0, out: (result.stdout ?? "").trimEnd(), err: (result.stderr ?? "").trim() };
 }
 const git = (args: string[], cwd = ROOT) => run("git", args, cwd);
 
