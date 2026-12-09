@@ -157,6 +157,21 @@ describe("acting on one", () => {
     expect(((await started.json()) as { mission: unknown }).mission).toMatchObject({ goal: "tidy the notes", reviewOn: false, checks: ["true"] });
   });
 
+  test("a start refused because the agent's mission tool is off is said in plain words that name what to do; any other refusal keeps the page's own", async () => {
+    const { h, post } = await app();
+    h.missionOff.add("nova");
+    const off = await post("/missions", { agent: "nova", goal: "tidy the notes", checks: ["true"], noReview: true });
+    expect(off.status).toBe(400);
+    expect(await off.json()).toEqual({
+      error: "Nova's `mission` tool is off, so it cannot be given a mission. Turn it on in its Tools tab.",
+      plain: "This agent's mission tool is off, so it cannot be given a mission. Turn it on in its Tools tab.",
+    });
+    expect(h.store.recent(10)).toEqual([]);
+    const unknown = await post("/missions", { agent: "nobody", goal: "tidy the notes", checks: ["true"], noReview: true });
+    expect(unknown.status).toBe(400);
+    expect(((await unknown.json()) as { plain: string }).plain).toBe("The mission was not started. Check its goal, its checks and its folder, and try again.");
+  });
+
   test("a viewer may read but not stop it", async () => {
     const { h, post } = await app("viewer");
     const mission = await h.start();
