@@ -132,6 +132,9 @@ describe("a coding CLI's update, on Home", () => {
 describe("the page", () => {
   const card = (host: Element, name: string) => host.querySelector(`[data-home-card="${name}"]`);
   const NOW = Date.now();
+  // A zone where NOW is about noon, so runs an hour or three ago fall on its today whenever the suite runs: the
+  // harness's own zone put them on yesterday for three hours of every night.
+  const NOON = `Etc/GMT${12 - new Date(NOW).getUTCHours() >= 0 ? "-" : "+"}${Math.abs(12 - new Date(NOW).getUTCHours())}`;
   const run = (id: string, jobName: string, agentId: string, ago: number, over: Record<string, unknown> = {}) => ({ id, jobId: `cron_${id}`, jobName, agentId, startedAt: NOW - ago, finishedAt: NOW - ago + 2000, status: "success", ...over });
 
   test("in order: the greeting, the three cards each in its place, then the agents; nothing is answered on Home", async () => {
@@ -227,7 +230,8 @@ describe("the page", () => {
       "/approvals": ok({ pending: [] }),
       "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents: [agent("nouva"), agent("nix")] }),
       "/missions": ok({ missions: [] }),
-      "/cron/runs": ok({ timezone: "UTC", runs: [run("old", "Server report", "nouva", 3 * 3_600_000), run("bad", "Daily content ideas", "nix", 2 * 3_600_000, { status: "error", result: "sign-in ended" })] }),
+      "/automations": ok({ automations: [], timezone: NOON }),
+      "/cron/runs": ok({ timezone: NOON, runs: [run("old", "Server report", "nouva", 3 * 3_600_000), run("bad", "Daily content ideas", "nix", 2 * 3_600_000, { status: "error", result: "sign-in ended" })] }),
     });
     let seen = { way: "", beats: [] as string[], said: "" };
     await renderPage("/", async (host) => {
@@ -249,7 +253,8 @@ describe("the page", () => {
       ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
       "/missions": ok({ missions: [] }),
-      "/cron/runs": ok({ timezone: "UTC", runs: [run("solo", "Backup check", "nouva", 3_600_000, { agentId: undefined })] }),
+      "/automations": ok({ automations: [], timezone: NOON }),
+      "/cron/runs": ok({ timezone: NOON, runs: [run("solo", "Backup check", "nouva", 3_600_000, { agentId: undefined })] }),
     });
     let said: (string | null)[] = [];
     await renderPage("/", async (host) => {
