@@ -1,6 +1,6 @@
 /**
- * The install's model tiers and each helper's tier: `[llm.defaults] small_model` and
- * `high_model` beside `model`, and the tier — or model — that compaction, the nightly pass, the steering reply, image
+ * The install's model tiers and each helper's tier: `[llm.defaults] model`, `small_model` and
+ * `high_model`, and the tier — or model — that compaction, the nightly pass, the steering reply, image
  * reading and skill learning each run on.
  *
  * A button in the Models page's header that opens them in a dialog: it is the page's setting, not its content, and as a
@@ -33,6 +33,15 @@ const HELPERS: { key: TierHelper; label: string; setting: string; unset: string 
   { key: "imageModel", label: "Reading an image", setting: "[media] image_model", unset: "Each agent's own model, shown the picture" },
   { key: "learningModel", label: "Skill learning", setting: "[skills.learning] model", unset: "Each agent's own model" },
 ];
+
+const TIER_NAMES = { model: "Default", smallModel: "Small", highModel: "High" } as const;
+
+/** What each of the three is for, under its field. */
+const TIER_HINTS = {
+  model: "Every agent that names no model of its own runs on it, from its next message.",
+  smallModel: "The cheapest. Empty: the default model.",
+  highModel: "The strongest and the dearest. Empty: the default model.",
+} as const;
 
 const TIER_OPTIONS = [
   { value: "small", label: "Small tier (the cheapest)" },
@@ -108,7 +117,7 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
   const value = <K extends keyof ModelTiersPatch>(key: K, current: string) => draft[key] ?? current;
   const helper = (key: TierHelper) => value(key, live.helpers[key]);
   const changed = (Object.keys(draft) as (keyof ModelTiersPatch)[]).filter((key) => {
-    const current = key === "smallModel" ? live.defaults.smallModel : key === "highModel" ? live.defaults.highModel : live.helpers[key as TierHelper];
+    const current = key === "model" || key === "smallModel" || key === "highModel" ? live.defaults[key] : live.helpers[key as TierHelper];
     return (draft[key] ?? "").trim() !== current;
   });
 
@@ -134,14 +143,9 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
         </p>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <label className="block space-y-1.5 text-sm">
-            <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">Default</span>
-            <span className="block py-2 font-mono text-sm">{live.defaults.model || "—"}</span>
-            <span className="block text-xs text-base-content/65">Set with the first agent.</span>
-          </label>
-          {(["smallModel", "highModel"] as const).map((key) => (
+          {(["model", "smallModel", "highModel"] as const).map((key) => (
             <label key={key} className="block space-y-1.5 text-sm">
-              <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">{key === "smallModel" ? "Small" : "High"}</span>
+              <span className="text-base-content/85 block text-xs font-semibold uppercase tracking-wider font-mono">{TIER_NAMES[key]}</span>
               <Combobox
                 options={models}
                 loading={modelList.isLoading}
@@ -150,9 +154,7 @@ function ModelTiersDialog({ onClose }: { onClose: () => void }) {
                 disabled={!editable}
                 listOnPress={wide}
               />
-              <span className="block text-xs text-base-content/65">
-                {key === "smallModel" ? "The cheapest. Empty: the default model." : "The strongest and the dearest. Empty: the default model."}
-              </span>
+              <span className="block text-xs text-base-content/65">{TIER_HINTS[key]}</span>
             </label>
           ))}
         </div>

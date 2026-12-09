@@ -10,8 +10,17 @@ import { registerTierRoutes } from "@/modules/web/control/routes/tiers.ts";
 
 const VIEW = { defaults: { provider: "main", model: "m", smallModel: "", highModel: "" }, helpers: { summaryModel: "", passModel: "", steerReplyModel: "", imageModel: "", learningModel: "" }, passProvider: "" };
 
+/** Three agents: two on the install's default pair, one on a model of its own. */
+const AGENTS = [
+  { dir: "/packs/nouva", config: { id: "nouva", llm: { provider: "main", model: "m" } } },
+  { dir: "/packs/nox", config: { id: "nox", llm: { provider: "main", model: "m" } } },
+  { dir: "/packs/nexa", config: { id: "nexa", llm: { provider: "main", model: "nexa-own" } } },
+];
+
 function app(role: "admin" | "operator" | "viewer") {
   const calls: { what: string; args: Record<string, unknown> }[] = [];
+  const reloaded: string[] = [];
+  let view = VIEW;
   const control = new Hono<{ Variables: { principal: unknown } }>();
   control.use("*", async (c, next) => {
     c.set("principal", { kind: "user", actor: role, role, user: { username: role } });
@@ -19,15 +28,19 @@ function app(role: "admin" | "operator" | "viewer") {
   });
   registerTierRoutes(control as never, {
     files: {},
-    registry: { get: (id: string) => (id === "nox" ? { dir: "/packs/nox", config: {} } : undefined), reload: async () => {} },
+    registry: { get: (id: string) => AGENTS.find((agent) => agent.config.id === id), all: () => AGENTS, reload: async (id: string) => void reloaded.push(id) },
     settings: {
-      modelTiers: () => VIEW,
-      setModelTiers: async (args: Record<string, unknown>) => (calls.push({ what: "install", args }), { ok: true, restartRequired: false }),
+      modelTiers: () => view,
+      setModelTiers: async (args: { patch: Record<string, string> }) => {
+        calls.push({ what: "install", args });
+        if (args.patch.model) view = { ...view, defaults: { ...view.defaults, model: args.patch.model } };
+        return { ok: true, restartRequired: false };
+      },
       saveAgentTiers: async (args: Record<string, unknown>) => (calls.push({ what: "agent", args }), { ok: true, restartRequired: false }),
     },
   } as never);
   const post = (path: string, body: unknown) => control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { control, calls, post };
+  return { control, calls, reloaded, post };
 }
 
 describe("the install's tiers", () => {
@@ -45,6 +58,19 @@ describe("the install's tiers", () => {
       expect((await other.post("/llm/tiers", { smallModel: "m-small" })).status, role).toBe(403);
       expect(other.calls, role).toEqual([]);
     }
+  });
+
+  test("a new default model reloads each agent that took the old one, so it answers on the new one", async () => {
+    const admin = app("admin");
+    expect((await admin.post("/llm/tiers", { model: "m-new" })).status).toBe(200);
+    expect(admin.reloaded).toEqual(["nouva", "nox"]);
+  });
+
+  test("a save that leaves the default model as it was reloads no agent", async () => {
+    const admin = app("admin");
+    await admin.post("/llm/tiers", { smallModel: "m-small" });
+    await admin.post("/llm/tiers", { model: "m" });
+    expect(admin.reloaded).toEqual([]);
   });
 
   test("a body that is not an object is refused before the service sees it", async () => {

@@ -5,13 +5,14 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { answer, dom, errors, press, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, enabled, errors, press, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
 
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
-const dialog = () => dom.document.body.querySelector('[role="dialog"][aria-label="Model tiers"]');
+// The harness's window is happy-dom's: its elements are the page's, under the DOM's own types.
+const dialog = () => dom.document.body.querySelector('[role="dialog"][aria-label="Model tiers"]') as unknown as HTMLElement | null;
 
 describe("model tiers on the Models page", () => {
   test("a header button opens them in a dialog with every helper's setting, and the page itself holds none of it", async () => {
@@ -35,5 +36,27 @@ describe("model tiers on the Models page", () => {
     }
     expect(models).toContain("Small tier (the cheapest)");
     expect(models).toContain("High tier (the strongest)");
+  });
+
+  test("the default model is a field like the other two: changed there, it is sent as the install's model", async () => {
+    answer({});
+    let sent: { path: string; body: unknown }[] = [];
+    await renderPage("/models", async (host) => {
+      await eventually(() => [...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Model tiers"), 2_000, "the button");
+      press(host, "Model tiers");
+      await eventually(() => dialog() !== null, 2_000, "the dialog");
+      const fields = [...dialog()!.querySelectorAll<HTMLInputElement>('input[role="combobox"]')];
+      expect(fields).toHaveLength(3);
+      expect(fields[0]!.disabled).toBe(false);
+      expect(text(dialog()!.innerHTML)).toContain("Every agent that names no model of its own runs on it");
+      const record = recordPosts({ "/llm/tiers": { status: 200, body: { ok: true } } });
+      type(fields[0]!, "m-new-default");
+      await enabled(dialog()!, "Save");
+      press(dialog()!, "Save");
+      await eventually(() => record.posts.length > 0, 2_000, "the save");
+      record.restore();
+      sent = record.posts;
+    });
+    expect(sent).toEqual([{ path: "/llm/tiers", body: { model: "m-new-default" } }]);
   });
 });
