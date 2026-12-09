@@ -336,7 +336,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       gatewayId: typeof body.gatewayId === "string" ? body.gatewayId : LOCAL_GATEWAY_ID,
       chatId: typeof body.chatId === "string" ? body.chatId : DASHBOARD_MISSIONS_CHAT,
     });
-    if ("refused" in started) return c.json({ error: started.refused, plain: saysMissionOff(started.refused) ? started.refused.replaceAll("`", "") : "The mission was not started. Check its goal, its checks and its folder, and try again." }, 400);
+    if ("refused" in started) return c.json({ error: started.refused, plain: saysMissionOff(started.refused) ? "This agent's mission tool is off, so it cannot be given a mission. Turn it on in its Tools tab." : "The mission was not started. Check its goal, its checks and its folder, and try again." }, 400);
     deps.audit.record({ action: body.draft === true ? "mission_drafted" : "mission_started", actor: principal.actor, agentId: started.mission.agentId, details: { mission: started.mission.id } });
     // Its brief is in its folder before the page that opens next reads it; one that could not be written is said.
     const briefFailed = started.drafted ? await started.drafted : null;
