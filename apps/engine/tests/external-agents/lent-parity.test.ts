@@ -173,7 +173,8 @@ describe("what its instructions say Nouride's server does", () => {
     const folder = mkdtempSync(join(tmpdir(), "lent-instructions-"));
     dirs.push(folder);
     const agent = { config: { displayName: "Coder" }, persona: { identity: "# IDENTITY" } } as unknown as LoadedAgent;
-    await writeInstruction(agent, { row: { name: "Claude Code", instructionFile: "CLAUDE.md" }, launch: {} } as unknown as CliConnection, folder);
+    // An agent lent `attachment_read`: its file names it. One that is not is told of none (`prompt-names-held-tools.test.ts`).
+    await writeInstruction(agent, { row: { name: "Claude Code", instructionFile: "CLAUDE.md" }, launch: {} } as unknown as CliConnection, folder, { attachments: true });
     expect(readFileSync(join(folder, "CLAUDE.md"), "utf8")).toContain(
       "sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), skills in the household's pool, a new agent, and an MCP server to add.",
     );

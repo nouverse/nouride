@@ -49,7 +49,8 @@ async function room(options: { orchestrator: boolean; groupsRequireMention?: boo
     deps: { heldSecrets: new TransientSecrets(), ...(options.daemonsWait ? {} : { copiesWaitMs: COPIES_WAIT_IN_A_TEST_MS }) },
   });
   cleanup.push(bench.dispose);
-  bench.pipeline.setTools(new Map());
+  // Its agents hold `ask_agent`, as on any daemon with more than one: what a room's agent is told of tagging depends on it.
+  bench.pipeline.setTools(new Map([["ask_agent", { definition: { name: "ask_agent", description: "", parameters: { type: "object", properties: {} } }, execute: async () => ({ content: "" }) } as never]]));
   bench.pipeline.attach();
 
   return {

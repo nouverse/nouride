@@ -112,13 +112,14 @@ describe("an agent on a coding CLI whose pack names neither `secret_save` nor `e
 
 describe("what it does not bring", () => {
   const stub = (name: string) => ({ definition: { name, description: name, parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) }) as unknown as Tool;
-  /** What the daemon hands every agent whose pack gave it a tool. */
+  /** What the turn has to give an agent whose list names them. */
   const daemon: ToolsetDeps = { heldSecrets: held, missionTool: stub("mission"), workTool: stub("work"), personaTool: stub("persona") };
 
-  test("a pack that names no tool holds `secret_save` alone: none of the tools that follow a pack with one", () => {
+  test("a pack that names no tool holds `secret_save` alone, and one that names others holds those beside it", () => {
     expect(names(onCli([]), tools, daemon)).toEqual(["secret_save"]);
-    // The same daemon hands them to a pack that names a tool, so their absence above is the empty list's.
-    expect(names(onCli(["read"]), tools, daemon)).toEqual(["mission", "persona", "read", "secret_save", "work"]);
+    // The turn has them to give, so their absence above is the list's: named, they are held; a list without them holds none.
+    expect(names(onCli(["read", "mission", "work", "persona"]), tools, daemon)).toEqual(["mission", "persona", "read", "secret_save", "work"]);
+    expect(names(onCli(["read"]), tools, daemon)).toEqual(["read", "secret_save"]);
   });
 
   test("a daemon that built no `secret_save` hands it none: there is nothing to keep one with", () => {

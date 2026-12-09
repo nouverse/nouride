@@ -57,7 +57,7 @@ async function bench(turns: Parameters<typeof pipelineBench>[0] extends infer O 
     turns,
     gateway: new FakeGateway("web:dashboard"),
     // `schedule` is the daemon's to give, to an agent that holds a tool at all: this one holds one.
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe"]\napproval_required = []\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "schedule"]\napproval_required = []\n',
     deps: ({ db, config }) => {
       store = new CronStore({ db, config: config.cron, timezone: config.daemon.timezone });
       liveEdits = new LiveEdits({ automation: automationKind });

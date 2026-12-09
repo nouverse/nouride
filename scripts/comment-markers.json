@@ -699,7 +699,7 @@
   "apps/engine/src/modules/tools/mcp.ts": { "version": 5 },
   "apps/engine/src/modules/tools/persona-files.ts": { "version": 2 },
   "apps/engine/src/modules/tools/read-only.ts": { "version": 1 },
-  "apps/engine/src/modules/tools/registry.ts": { "version": 18 },
+  "apps/engine/src/modules/tools/registry.ts": { "version": 12 },
   "apps/engine/src/modules/tools/second-look.ts": { "version": 2 },
   "apps/engine/src/modules/tools/secret-mask.ts": { "version": 1 },
   "apps/engine/src/modules/tools/url-safety.ts": { "version": 2, "date": 1 },

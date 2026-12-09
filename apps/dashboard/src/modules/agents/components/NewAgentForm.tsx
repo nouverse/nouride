@@ -62,6 +62,14 @@ export function NewAgentForm({
   const [account, setAccount] = useState("default");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const presets = useQuery({ queryKey: ["agent-presets"], queryFn: api.agentPresets, staleTime: 5 * 60 * 1000 });
+  // Custom's switches start with what the daemon says every agent held, once: unticked by the person, they stay unticked.
+  const seeded = useRef(false);
+  const pick = (id: PresetId) => {
+    setPreset(id);
+    if (id !== "custom" || seeded.current) return;
+    seeded.current = true;
+    setPicked(new Set(presets.data?.presets.find((option) => option.id === "custom")?.tools ?? []));
+  };
 
   /**
    * The preset's headline and SOUL.md, filled in for the person to keep or change (0.8.1: nobody should
@@ -226,7 +234,7 @@ export function NewAgentForm({
                 type="button"
                 role="radio"
                 aria-checked={preset === option.id}
-                onClick={() => setPreset(option.id)}
+                onClick={() => pick(option.id)}
                 className={`rounded-xl border p-2.5 text-left transition-all ${
                   preset === option.id ? "border-primary/40 bg-primary/10" : "border-base-content/[0.08] hover:bg-base-200/60"
                 }`}
@@ -241,7 +249,7 @@ export function NewAgentForm({
         {preset === "custom" && presets.data ? (
           <Field label="Tools" hint="Pick what this agent may use.">
             <div className="rounded-xl border border-base-content/[0.08] bg-base-200/50 p-4">
-              <ToolPicker groups={presets.data.groups} selected={picked} onChange={setPicked} />
+              <ToolPicker groups={presets.data.groups} hints={presets.data.hints} selected={picked} onChange={setPicked} />
             </div>
           </Field>
         ) : null}

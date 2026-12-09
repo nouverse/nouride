@@ -33,7 +33,7 @@ function turn(answers: Record<string, ToolResult | (() => Promise<ToolResult>)>,
         return typeof answer === "function" ? await answer() : answer;
       },
     }) as unknown as Tool;
-  const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [], tools: { enabled: ["plan"], everyTool: false, approvalRequired: [], blocked: [] } }, dir: "/w/coder" } as unknown as LoadedAgent;
+  const agent = { config: { id: "coder", displayName: "Coder", external: { cli: "fake" }, workspaceRoots: [], tools: { enabled: ["plan", "schedule", "mission"], everyTool: false, approvalRequired: [], blocked: [] } }, dir: "/w/coder" } as unknown as LoadedAgent;
   const toolset = resolveToolset(agent, new Map([["plan", tool("plan")]]), DEFAULT_CONFIG.security, { scheduleTool: tool("schedule"), missionTool: tool("mission") });
   const req = { agent, toolset, history: [], userMessage: { role: "user", content: "hi" }, gateway: "web", gatewayId: "web:coder", chatId: "chat-1", chatType: "dm", senderId: "u1", sessionId: "s1" } as unknown as TurnRequest;
   const deps = { approvals: { available: true, canAsk: () => true, request: async () => ({ status: "approved", by: "u1", decision: "allow-once" }) }, approvalLevel: () => "trusted", onActivity: () => {} } as unknown as ExecutorDeps;

@@ -45,7 +45,7 @@ export function equip(ctx: TurnContext, turn: TurnState, modelOverrides: Pick<Mo
   // `schedule` in a chat's turn only: a mission's conversation is read by nobody, and its card would go nowhere.
   const scheduleTool = shape ? undefined : ctx.deps.scheduleTool;
   const workTool = ctx.deps.missionTools?.work;
-  const toolset = resolveToolset(agent, ctx.tools, ctx.deps.config.security, { ...ctx.toolsetDeps(), ...(missionTool ? { missionTool } : {}), ...(workTool ? { workTool } : {}), ...(scheduleTool ? { scheduleTool } : {}), ...(shape?.helperWorktrees ? { helperWorktrees: true } : {}) });
+  const toolset = resolveToolset(agent, ctx.tools, ctx.deps.config.security, { ...ctx.toolsetDeps(), ...(missionTool ? { missionTool, ...(shape ? { ownMission: true } : {}) } : {}), ...(workTool ? { workTool } : {}), ...(scheduleTool ? { scheduleTool } : {}), ...(shape?.helperWorktrees ? { helperWorktrees: true } : {}) });
   // A shaped turn works on its tier (a mission's on the agent's stronger model), read from the agent as it is loaded
   // now: a stronger model set while a mission runs is its next turn's. A model chosen for the conversation comes first.
   const override = modelOverrides.get(turn.session.id) ?? (shape ? turnTierModel(agent.config, ctx.deps.config.llm.defaults, shape.tier).asked : undefined);

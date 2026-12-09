@@ -395,13 +395,14 @@ describe("the file tools", () => {
 });
 
 describe("which turns hold it", () => {
-  test("every agent that holds a tool, whatever its pack lists — it confers nothing, and an admin decides", () => {
+  test("an agent whose list names it, whatever else it lists, and none whose list leaves it out: an admin decides either way", () => {
     const personaTool = createPersonaTool({ files: files() });
     const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security });
     const names = (enabled: string[]) =>
       resolveToolset(fakeAgent({ config: { ...fakeAgent().config, tools: { enabled, approvalRequired: [], blocked: [] } } }), tools, DEFAULT_CONFIG.security, { personaTool }).definitions.map((tool) => tool.name);
-    expect(names(["read"])).toContain("persona");
-    expect(names(["exec", "write"])).toContain("persona");
+    expect(names(["read", "persona"])).toContain("persona");
+    expect(names(["persona"])).toContain("persona");
+    expect(names(["exec", "write"])).not.toContain("persona");
     expect(names([])).not.toContain("persona");
   });
 });

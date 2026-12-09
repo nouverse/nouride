@@ -37,6 +37,14 @@ export function delegateNote(ms: number): string {
 }
 
 /**
+ * Whether a chat's turn may be told to hand the rest to a mission: missions run here, the turn is not a mission's own,
+ * and the agent's own list names `mission`. Told of a tool it does not hold, a model goes looking for it.
+ */
+export function offersMission(agent: { config: { tools: { enabled: readonly string[] } } }, missionsRun: boolean, missionsOwn: boolean): boolean {
+  return missionsRun && !missionsOwn && agent.config.tools.enabled.includes("mission");
+}
+
+/**
  * The note in a chat turn somebody is waiting on. The words beside a tool call reach the chat (`preamble.ts`). With
  * `mission`, the turn may hand what is left to a mission (0.8.0): a reply that grew is moved, not restarted.
  */

@@ -208,6 +208,8 @@ export function mentionConventionLines(input: {
   /** Agents whose own bot cannot read this room — not tagged, but named, so a person who asks for one hears why. */
   absent?: string[];
   maxHops: number;
+  /** False where this agent's own list leaves `ask_agent` out: a tag it writes hands nothing over, so none is taught. */
+  handsOver?: boolean;
 }): string[] {
   const absent = input.absent?.length
     ? [
@@ -216,6 +218,16 @@ export function mentionConventionLines(input: {
       ]
     : [];
   if (input.others.length === 0) return absent.length > 0 ? ["OTHER AGENTS", ...absent, ""] : [];
+  // Who is here, and that their work is not this agent's to give: told a token, a model writes it.
+  if (input.handsOver === false) {
+    return [
+      "OTHER AGENTS",
+      `- You share this chat with: ${input.others.map((id) => named(id, input.orchestrator)).join(", ")}.`,
+      "- You hand no work to them: a tag you write wakes nobody. Answer what is yours, and where something is",
+      "  another agent's, say whose it is so the person can ask it.",
+      "",
+    ];
+  }
   // The platform's own handle where there is one, the agent id where there is not.
   //
   // `@nero` works only because the text matcher compares against ids and display names, and that is

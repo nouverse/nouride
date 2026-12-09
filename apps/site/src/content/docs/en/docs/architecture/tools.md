@@ -22,18 +22,31 @@ these, gated and audited as below.
 | **Attachments** | `attachment_read`, `send_file` |
 | **Other chats** | `send_message` (post into a chat it knows (a person's one-to-one or a group), and that chat's conversation keeps it; asks first) |
 | **People** | `person_record`, `person_notes` |
-| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `plan` |
+| **Other agents** | `delegate` (a subagent), `ask_agent` (another persona), `plan`, `notes` (its work notes for the conversation) |
+| **Long work** | `mission` (hand long work to a mission), `work` (its own missions, jobs and approvals), `schedule` (propose work that runs later) |
 | **Skills** | `skill_create`, `skill_improve`, `skill_toggle`, `skill_search`, `skill_install` |
 | **MCP** | `mcp_search` (find a server in the official MCP registry, and give the person the link to add it; it cannot add one) |
-| **Itself** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status` |
+| **Itself** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status`, `persona` (propose a change to its own persona), `skill_root` (ask for a project's skills) |
 
 Which of them one agent gets is `[tools] enabled` in its pack. Anything not listed is not in the
 schema at all, the model does not know it exists, which is deliberate: a tool in the schema is a
-promise the model will try to keep. A few follow the daemon rather than the list: `ask_agent` when
-there is another agent to ask, `attachment_read`, and the agent's MCP tools. `skill_create` brings
+promise the model will try to keep. Every tool an agent can hold is a name on that list and a switch
+on its **Tools** tab; only its MCP tools follow the servers it is given instead. `skill_create` brings
 `skill_search` and `skill_install` with it, `send_file` brings `send_message`, and `exec` brings
 `secret_save`. An agent on a coding CLI holds `secret_save` whatever its list names (0.8.63): its own
 shell is not handed a credential sent in chat until it is kept.
+
+Eight tools were handed to every agent whatever its list said, until 0.8.63: `ask_agent`,
+`attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona` and `skill_root`. No list a person
+saw named them, so none could be turned off for one agent. Each is a name like any other now. The
+first start on that release writes them onto every agent's list once, so an install goes on as it
+was until a person turns one off; a list that is every tool (`"*"`) holds them already. Some still
+need more than their name: `ask_agent` needs another agent to ask and `[agents] mentions_enabled`,
+and a mission's own turn has the mission's actions, a chat's turn the way to start one. Two switches
+take more with them, and the tab says so beside each: with `ask_agent` off the agent also stops
+handing work to another by tagging it in a group, and with `mission` off no mission can be started
+for it. A tool a later release adds is on for an agent with every tool, and off, marked **New** on
+the tab until it is saved, for an agent whose list a person picked.
 
 The skill tools are sent to the model as one (0.8.35): a tool called `skill` that names what each does
 in a line. The model calls it with an action to read what that action takes, then again with its

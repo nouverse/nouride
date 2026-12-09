@@ -3,6 +3,7 @@
  * trail — and the one route that stops it.
  */
 
+import { newToolsFor } from "@/modules/setup/tools-shown.ts";
 import { identityLine } from "@/modules/router/agent-mentions.ts";
 import { tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
@@ -71,6 +72,12 @@ function atOnceNow(deps: ControlDeps): AtOnce {
     helpers: { limit: helpers.limit, auto: helpers.from === "machine" },
     missions: { limit: missions.maxRunning, auto: missions.auto === true },
   };
+}
+
+/** `newTools` for an agent's row, only where there is one: a tool this daemon offers that its list was never shown with. */
+function newTools(deps: ControlDeps, agent: LoadedAgent): { newTools?: string[] } {
+  const fresh = deps.setup ? newToolsFor(deps.state, { id: agent.config.id, enabled: agent.config.tools.enabled, everyTool: agent.config.tools.everyTool === true }, deps.setup.availableTools()) : [];
+  return fresh.length > 0 ? { newTools: fresh } : {};
 }
 
 export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -226,6 +233,8 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
         tools: agent.config.tools.enabled,
         // The star itself: `tools` cannot say whether a full list is this release's or every release's.
         everyTool: agent.config.tools.everyTool === true,
+        // What a later build added that this agent's picked list was never shown with: marked new on its Tools tab.
+        ...newTools(deps, agent),
         // What the pack says, not the resolved level: this is the agent's own posture, and the
         // dashboard's job here is to show and change that rather than to compute what one person sees.
         approvals: agent.config.approvals ?? "per-person",

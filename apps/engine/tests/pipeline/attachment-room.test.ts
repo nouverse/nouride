@@ -40,7 +40,7 @@ async function room(options: { turns: { text?: string }[] }) {
     // Enumerated, deliberately — every real pack here does, and that is what made `ask_agent`
     // reachable from the prompt and absent from the schema.
     agents: ["nouva", "nox"],
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "glob"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "glob", "attachment_read"]\n',
     config: { agents: { mentions_enabled: true, mention_max_hops: 2, groups_require_mention: true } },
     gateways: [local],
     deps: ({ db }) => ({ attachmentIndex: (attachmentIndex = new ChatAttachmentIndex(db)) }),
@@ -163,27 +163,22 @@ describe("the call that opens one", () => {
       watch: async () => ({ media: [], lines: [] }),
     });
 
-  test("is in the schema of a pack that enumerates its tools and never listed it", () => {
+  test("is in the schema of a pack that names it, and not of one whose list leaves it out", () => {
     /**
-     * The `ask_agent` lesson, and the reason this tool follows the daemon rather than the pack.
+     * It followed the daemon once, for the `ask_agent` lesson: every real pack writes out `[tools] enabled`, so a tool
+     * that arrives only through the defaults reaches none of them, the prompt tells the agent it can open the photo,
+     * and the schema does not carry the call. A start now writes it onto every such list once, and from then on the
+     * list decides, as for any tool: it can be turned off for one agent.
      *
-     * Every real pack here writes out `[tools] enabled`, so a tool that arrives only through
-     * `DEFAULT_TOOLS` reaches none of them — and the failure is not an error. The prompt tells the
-     * agent it can open the photo, the schema does not carry the call, and the model spends its
-     * reasoning looking for something that is not there before settling for a worse answer.
-     *
-     * It withholds nothing to add it: a file that comes *with* a message is fetched, stored and
-     * described to the agent with no tool entry consulted anywhere. This changes when a file is
-     * read, not whether.
+     * Turned off, nothing else is withheld: a file that comes *with* a message is still fetched, stored and described
+     * to the agent. The tool changes when a file is read, not whether.
      */
-    const agent = fakeAgent({
-      config: { tools: { enabled: ["read", "glob"], approvalRequired: [], blocked: [] } } as never,
-    });
     const registry = new Map<string, Tool>([["attachment_read", reader()]]);
+    const names = (enabled: string[]) =>
+      resolveToolset(fakeAgent({ config: { tools: { enabled, approvalRequired: [], blocked: [] } } as never }), registry, security).definitions.map((definition) => definition.name);
 
-    const toolset = resolveToolset(agent, registry, security);
-
-    expect(toolset.definitions.map((definition) => definition.name)).toContain("attachment_read");
+    expect(names(["read", "glob", "attachment_read"])).toContain("attachment_read");
+    expect(names(["read", "glob"])).not.toContain("attachment_read");
   });
 
   test("is withdrawn when the daemon cannot serve it", () => {
@@ -200,7 +195,7 @@ describe("the call that opens one", () => {
 
   test("runs without an approval, like the description it replaces", () => {
     const agent = fakeAgent({
-      config: { tools: { enabled: [], approvalRequired: [], blocked: [] } } as never,
+      config: { tools: { enabled: ["attachment_read"], approvalRequired: [], blocked: [] } } as never,
     });
     const registry = new Map<string, Tool>([["attachment_read", reader()]]);
 

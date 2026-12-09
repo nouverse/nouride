@@ -9,6 +9,7 @@ import { openQuestion } from "./asking.ts";
 import { carryWait } from "./carry.ts";
 import { limitsNear } from "./decide.ts";
 import { outsideReason } from "./notices.ts";
+import { missionOffRefusal } from "./start.ts";
 import { workedMs } from "./page.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -256,6 +257,9 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
     return { mission: deps.store.get(mission.id) ?? mission };
   }
   if (mission.startedAt === null) {
+    // Drafted while its agent held `mission`, started after it was turned off: said, with where to turn it on.
+    const off = deps.agents.missionOff?.(mission.agentId);
+    if (off) return { refused: missionOffRefusal(off), why: "not-started" };
     // A proposal: the person's yes starts it — and, said in its own chat, it runs as them: their approval level and
     // People entry, and a question in a group theirs to answer. It ran as the daemon, whose turn proposed it.
     if (as && as.gatewayId === mission.gatewayId) mission.startedBy = as.senderId;

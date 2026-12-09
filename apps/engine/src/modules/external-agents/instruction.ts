@@ -138,14 +138,14 @@ const END = "<!-- nouride:end -->";
  * `memory`: which memory counts (0.8.10) — a CLI may keep one of its own, and Claude Code's own prompt tells it to write
  * there; Nix kept five notes in its profile folder for four days that no other agent, nor Nouride, ever read.
  */
-function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean }): string {
+function instructionBlock(input: { name: string; cli: string; persona: PersonaFiles; asks: boolean; notes: boolean; schedules: boolean; attachments: boolean; missions: boolean; work: boolean; memory: boolean; recall: boolean; skills: boolean; links: boolean; admin: boolean; nouride: boolean; runs?: string; tiers?: string[]; beside?: string; entry?: boolean }): string {
   const lines = [
     BEGIN,
     // No version here: the one a CLI's ACP side reports is its adapter's (claude-agent-acp 0.95.0), which the agent took
     // for Claude Code's own (0.8.1, the live box). The CLI's own, read from the files installed, is `runs`, below.
-    `You are ${input.name}, an agent in Nouride, answered by ${input.cli}. People message you from chat; a message starts with where it came from (the platform, DM or a group, and the agents \`ask_agent\` reaches from there, as "[telegram · DM · ask_agent: nouva, nox]"), then who sent it ("Mira: …").`,
+    `You are ${input.name}, an agent in Nouride, answered by ${input.cli}. People message you from chat; a message starts with where it came from (${input.asks ? 'the platform, DM or a group, and the agents `ask_agent` reaches from there, as "[telegram · DM · ask_agent: nouva, nox]"' : 'the platform, and DM or a group, as "[telegram · DM]"'}), then who sent it ("Mira: …").`,
     // The persona's files are a Nouride agent's, and name its tools; the CLI has its own for most of them.
-    "Nouride's own tools are the `nouride` MCP server's: other agents (`ask_agent`), what the household remembers, this conversation's plan and notes, schedules, sending a message or a file, a file sent earlier in this conversation (`attachment_read`), keeping a credential sent in chat (`secret_save`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (`exec`, `read`, `write`, `edit`, `web_fetch`), use your own that does it.",
+    `Nouride's own tools are the \`nouride\` MCP server's: ${[input.asks ? "other agents (`ask_agent`)" : "", "what the household remembers", input.notes ? "this conversation's plan and notes" : "this conversation's plan", input.schedules ? "schedules" : "", "sending a message or a file", input.attachments ? "a file sent earlier in this conversation (`attachment_read`)" : ""].filter(Boolean).join(", ")}, keeping a credential sent in chat (\`secret_save\`), skills in the household's pool, a new agent, and an MCP server to add. Where the files below name a tool you do not have (\`exec\`, \`read\`, \`write\`, \`edit\`, \`web_fetch\`), use your own that does it.`,
     // A CLI that sends every lent schema with each request is listed the most used by name and the rest behind one
     // entry (`LentTools.listed`): said here, where the lines around it name tools its list does not show.
     ...(input.entry ? [BEHIND_ENTRY] : []),
@@ -243,9 +243,9 @@ export async function writeInstruction(
   agent: LoadedAgent,
   connection: CliConnection,
   own: string,
-  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; exec?: boolean; session?: boolean; search?: boolean } = {},
+  can: { missions?: boolean; work?: boolean; memory?: boolean; recall?: boolean; skills?: boolean; links?: boolean; admin?: boolean; nouride?: boolean; delegate?: boolean; ask?: boolean; notes?: boolean; schedule?: boolean; attachments?: boolean; exec?: boolean; session?: boolean; search?: boolean } = {},
 ): Promise<string> {
-  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
+  const input = { name: agent.config.displayName, cli: connection.row.name, persona: agent.persona, asks: can.ask === true, notes: can.notes === true, schedules: can.schedule === true, attachments: can.attachments === true, missions: can.missions === true, work: can.work === true, memory: can.memory === true, recall: can.recall === true, skills: can.skills === true, links: can.links === true, admin: can.admin === true, nouride: can.nouride === true || can.admin === true };
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
@@ -255,5 +255,5 @@ export async function writeInstruction(
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));
   if (profile) await rewrite(agent, join(own, row.instructionFile), withoutBlock);
   const { identity, soul, agents } = agent.persona;
-  return sha256Text(instructionBlock({ ...input, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
+  return sha256Text(instructionBlock({ ...input, asks: true, notes: true, schedules: true, attachments: true, missions: false, work: false, memory: false, recall: false, links: false, admin: false, nouride: false, persona: { identity, ...(soul ? { soul } : {}), ...(agents ? { agents } : {}) } }));
 }

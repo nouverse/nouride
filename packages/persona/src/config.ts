@@ -59,6 +59,7 @@ export const BUILTIN_TOOLS: readonly string[] = [
   "skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install",
   "mcp_search",
   "agent_create", "agent_configure",
+  "ask_agent", "mission", "work", "schedule", "persona", "skill_root",
 ];
 
 /**
@@ -153,7 +154,7 @@ const DEFAULT_TOOLS = [
   // an optional nicety in a multi-agent install — it is the only way one agent reaches another in a
   // one-to-one chat, and a pack that does not name it would write @mentions into a DM that go nowhere.
   // Withdrawn per turn when the daemon has no other agent to ask; see `resolveToolset`.
-  "ask_agent",
+  "ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root",
   "web_fetch",
   // Added once search stopped needing a credential.
   //

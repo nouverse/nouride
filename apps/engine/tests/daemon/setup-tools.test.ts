@@ -15,7 +15,7 @@
 import { TransientSecrets } from "@nouride/secrets";
 import { describe, expect, test } from "bun:test";
 import { FALLBACK_TOOLS } from "@/modules/setup/service.ts";
-import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { createBuiltinTools, TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 
 /**
@@ -59,30 +59,18 @@ function everyBuiltin(): string[] {
 
 describe("the tools the first agent is created with", () => {
   test("the fallback list covers every tool the registry can produce", () => {
-    /**
-     * The assertion that would have caught `skill_improve`.
-     *
-     * `ask_agent` is the one exception and it is deliberate: it follows the daemon rather than the
-     * pack. `resolveToolset` adds it per turn when there is a peer to ask and withdraws it when
-     * there is not, whatever `[tools] enabled` says — so writing it into a config file would be a
-     * line with no effect, in a file people hand-edit.
-     *
-     * `attachment_read` is resolved the same way but stays *in* this list: the assertion below is
-     * what would notice it disappearing from the registry, and `NOT_WRITTEN` is what keeps it out of
-     * the file.
-     */
-    const missing = everyBuiltin().filter(
-      (name) => name !== "ask_agent" && !FALLBACK_TOOLS.includes(name),
-    );
+    // The assertion that would have caught `skill_improve`. No exception: `ask_agent` and `attachment_read` are names
+    // on an agent's list like every other tool.
+    const missing = everyBuiltin().filter((name) => !FALLBACK_TOOLS.includes(name));
 
     expect(missing).toEqual([]);
   });
 
-  test("the fallback names nothing the registry cannot build", () => {
+  test("the fallback names nothing the daemon cannot give: the registry's tools, and the ones a turn is given", () => {
     // The other direction, which matters because a name that resolves to nothing is logged as
     // "agent enables tools that do not exist" on every boot — noise that teaches operators to
     // ignore the warning that would otherwise be worth reading.
-    const real = new Set(everyBuiltin());
+    const real = new Set([...everyBuiltin(), ...TURN_GIVEN_TOOLS]);
     expect(FALLBACK_TOOLS.filter((name) => !real.has(name))).toEqual([]);
   });
 

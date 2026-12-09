@@ -33,7 +33,7 @@ import { causeOf, endEarly } from "./turn-endings.ts";
 import { compactAfterReply } from "./session-lifecycle.ts";
 import { hasWords, writtenBesideCalls } from "@/commons/silence.ts";
 import { Preamble } from "./preamble.ts";
-import { nudgeBaseMs, replyNote, watchTurn } from "./budget-nudges.ts";
+import { nudgeBaseMs, replyNote, watchTurn, offersMission } from "./budget-nudges.ts";
 import { outcomeOf, type TurnShape } from "./turn-shape.ts";
 import { closedSentence, tellsClosedNow } from "./open-door.ts";
 import { beginTurn, close, tell, type TurnState } from "./turn-state.ts";
@@ -220,7 +220,7 @@ export class TurnRunner {
     // A person is waiting on the same turns the opening line is for: past `[agents] nudge_after_minutes`, and at each
     // doubling, the turn is asked for a one-line status, and to stop if stuck (`budget-nudges.ts`).
     // Where the agent can hand the rest to a mission, the note says so (0.8.0).
-    const canHandOver = !shape && this.ctx.deps.missionTools !== undefined && agent.config.tools.enabled.length > 0;
+    const canHandOver = offersMission(agent, this.ctx.deps.missionTools !== undefined, Boolean(shape));
     turn.nudges = turn.preamble && waited ? watchTurn(nudgeBaseMs(this.ctx.deps.config.agents.nudgeAfterMinutes), (ms) => replyNote(ms, canHandOver)) : undefined;
   }
 

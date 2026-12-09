@@ -47,7 +47,7 @@ class ParkingGate implements ApprovalGate {
   }
 }
 
-const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "plan"]\napproval_required = ["write"]\n';
+const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "plan", "mission"]\napproval_required = ["write"]\n';
 /** The page this request carries: the user message a mission's turn is given, past the daemon's own framing. */
 const lastUser = (body: { messages: { role: string; content: unknown }[] }) =>
   String(body.messages.filter((m) => m.role === "user" && String(m.content).includes("MISSION")).at(-1)?.content ?? "");
@@ -187,7 +187,7 @@ describe("a mission's turn", () => {
   });
 
   test("in a worktree of its own, offers `delegate` its `isolated`; in its folder, not (0.8.1)", async () => {
-    const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "delegate"]\n';
+    const pack = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "delegate", "mission"]\n';
     const delegate = createDelegateTool({ run: async () => ({}) as never, isolate: async () => ({ refused: "unused" }) });
     const offered = async (prepare?: MissionsDeps["prepare"]) => {
       const d = await missionDaemon([{ text: "Looked around." }], pack, [delegate], undefined, prepare);
@@ -228,7 +228,7 @@ describe("a mission's turn", () => {
       { id: "l1", name: "look", args: {} },
       { id: "r1", name: "read", args: { path: "/nowhere/outside.txt" } },
     ];
-    const d = await missionDaemon([{ toolCalls: calls }, { refuse: 401 }], '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "read", "plan"]\n', [looked]);
+    const d = await missionDaemon([{ toolCalls: calls }, { refuse: 401 }], '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["look", "read", "plan", "mission"]\n', [looked]);
     const ended: { failed: boolean; worked: number }[] = [];
     const missions = d.missions();
     const turnEnded = missions.turnEnded.bind(missions);
@@ -247,7 +247,7 @@ describe("a mission's turn", () => {
     const reads = Array.from({ length: 6 }, (_, i) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] }));
     const d = await missionDaemon(
       [{ toolCalls: [{ id: "w1", name: "write", args: { path: "out.txt", content: "hello" } }] }, ...reads],
-      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan"]\napproval_required = ["write"]\n',
+      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan", "mission"]\napproval_required = ["write"]\n',
     );
     const started = d.missions().start({ agentId: "nouva", goal: "write hello into out.txt", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });
     if ("refused" in started) throw new Error(started.refused);
@@ -259,7 +259,7 @@ describe("a mission's turn", () => {
   });
 
   test("the turn after one that parked a call starts with the same few rounds", async () => {
-    const PACK_READS = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan"]\napproval_required = ["write"]\n';
+    const PACK_READS = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["write", "read", "plan", "mission"]\napproval_required = ["write"]\n';
     const read = (i: number) => ({ toolCalls: [{ id: `r${i}`, name: "read", args: { path: `poll-${i}.txt` } }] });
     const d = await missionDaemon(
       [
@@ -306,7 +306,7 @@ describe("a mission's turn", () => {
         { toolCalls: [{ id: "q1", name: "probe", args: {} }] },
         { toolCalls: [{ id: "f1", name: "mission", args: { action: "fail", reason: "stop here", report: "Read the page." } }] },
       ],
-      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "peek", "probe"]\n',
+      '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "peek", "probe", "mission"]\n',
       [peek, probe],
     );
     const started = d.missions().start({ agentId: "nouva", goal: "read the page and act on it", startedBy: "u1", gatewayId: "telegram:main", chatId: "chat-1" });

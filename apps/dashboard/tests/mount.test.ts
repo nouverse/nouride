@@ -878,10 +878,10 @@ describe("agents: orchestrator first, presets, and tools", () => {
     expect(errors.filter((line) => /Error|error boundary|Cannot read/.test(line))).toEqual([]);
     expect(html).toContain("Make orchestrator");
     expect(html).toContain("Save tools");
-    // Its own tool is on, every other this daemon offers is off, and `ask_agent` — which follows the daemon — has no switch.
-    expect(Object.entries(switches).filter(([, on]) => on)).toEqual([["read", true]]);
+    // What its list names is on (`ask_agent` has a switch like any tool), and every other this daemon offers is off.
+    expect(Object.entries(switches).filter(([, on]) => on)).toEqual([["read", true], ["ask_agent", true]]);
     expect(switches.exec).toBe(false);
-    expect(Object.keys(switches)).not.toContain("ask_agent");
+    expect(["attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"].map((name) => switches[name])).toEqual(Array(7).fill(false));
   });
 
   test("the orchestrator's page says so instead", async () => {

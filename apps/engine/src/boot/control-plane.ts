@@ -18,6 +18,7 @@ import { packSecrets } from "@/boot/pack-secrets.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
 import { tryCommand } from "@/modules/cron/try-step.ts";
+import { TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
 import { heldBack } from "@/modules/transfer/held.ts";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
 import { WhatsAppGateway } from "@nouride/gateways";
@@ -160,7 +161,7 @@ export async function startControlPlane(deps: {
   /** When each agent was first seen (0.8.1): `/status` carries it, for Nouride Office's order. */
   agentsSeen?: Pick<AgentsSeen, "since">;
   /** The daemon's own state rows (0.8.18): what the last boot advised, which the Overview lists. */
-  state?: Pick<StateRows, "get">;
+  state?: StateRows;
   turns: TurnsPort;
   /** What turns do, as one stream — `GET /events`, followed or paged. */
   events: EventsPort;
@@ -297,7 +298,8 @@ export async function startControlPlane(deps: {
         userCount: () => users.count(),
         // The live map, so the first agent created from the dashboard is offered every tool this
         // build actually has — including one added after this line was written.
-        builtinToolNames: () => [...builtinTools.keys()],
+        builtinToolNames: () => [...builtinTools.keys(), ...TURN_GIVEN_TOOLS],
+        ...(deps.state ? { state: deps.state } : {}),
         ...(deps.gateway ? { bundledGateway: () => deps.gateway?.current() ?? null } : {}),
       })
     : undefined;

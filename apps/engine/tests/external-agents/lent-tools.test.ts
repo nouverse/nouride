@@ -215,6 +215,8 @@ describe("Nouride's tools, lent to an external agent's CLI", () => {
     const hello = await fetch(url(), { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26" } }) });
     const said = ((await hello.json()) as { result: { instructions: string } }).result.instructions;
     expect(said).toContain("and Nouride's own shell, files and web where they are on for it (`exec` hands a command the credential kept for it, which the CLI's own shell is not handed).");
+    // It names what there is to lend, not what this agent holds: its own list decides that, and the tools it is listed say it.
+    expect(said).toStartWith("Nouride's tools for this agent, as its own list gives them: other agents,");
     expect(said).toEndWith("Each call is the agent's, gated and audited as Nouride's own.");
   });
 

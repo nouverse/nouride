@@ -939,7 +939,8 @@ The prompt names what is already installed, and `nouride doctor` lists it, warni
 
 The Approval column is each tool's own default.
 What actually asks is decided by the pack's `[tools] approval_required`, the approval level, and for `exec` by `[security.exec]` (§7.3, §17.4).
-A pack that names no tools gets the read-only default set: `read`, `glob`, `grep`, `plan`, `delegate`, `ask_agent`, `web_fetch`, `web_search`, the four `memory_*` tools, `person_record`, `person_notes`, `send_file`, `send_message`, `session_status` and `nouride`.
+Every tool an agent can hold is a name in `[tools] enabled` and a switch on its Tools tab. Eight were handed to every agent whatever its list said until 0.8.63 (`ask_agent`, `attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona`, `skill_root`); the first start on that release writes them onto each spelled-out list once (`boot/tools-by-name.ts`), and from then on the list decides. With `ask_agent` off an agent also hands nothing over by a tag in a room, and with `mission` off no mission starts for it. A tool a later release adds is on for an agent with `"*"`, and off, marked new on the tab, for a picked list.
+A pack that names no tools gets the read-only default set: `read`, `glob`, `grep`, `plan`, `delegate`, the eight above, `web_fetch`, `web_search`, the four `memory_*` tools, `person_record`, `person_notes`, `send_file`, `send_message`, `session_status` and `nouride`.
 
 | Tool | Description | Approval |
 |---|---|---|

@@ -20,6 +20,7 @@ import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
+import { missionOffFor } from "@/modules/missions/start.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
@@ -306,6 +307,7 @@ export function buildMissions(params: {
       exists: (agentId) => params.registry.get(agentId)?.config.enabled === true,
       asleep: (agentId) => params.registry.isPaused(agentId),
       privateDir: (agentId) => privateWorkspace(params.config().daemon.workspaceDir, agentId),
+      missionOff: (agentId) => missionOffFor(params.registry.get(agentId)),
     },
     notes: params.notes,
     // With whether each serves until it is stopped: a mission does not wait for the end of one that never ends.

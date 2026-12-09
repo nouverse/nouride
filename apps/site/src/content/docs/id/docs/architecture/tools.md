@@ -22,18 +22,34 @@ yang dipinjamkan selama satu giliran jalan adalah tool di sini, ditahan dan diau
 | **Lampiran** | `attachment_read`, `send_file` |
 | **Chat lain** | `send_message` (kirim ke chat yang ia kenal: chat pribadi seseorang atau grup. Percakapan di chat itu ikut menyimpannya; bertanya dulu) |
 | **Orang** | `person_record`, `person_notes` |
-| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `plan` |
+| **Agent lain** | `delegate` (subagent), `ask_agent` (persona lain), `plan`, `notes` (catatan kerjanya untuk percakapan itu) |
+| **Kerja panjang** | `mission` (serahkan kerja panjang ke sebuah mission), `work` (mission, job, dan approval miliknya sendiri), `schedule` (usulkan kerja yang jalan nanti) |
 | **Skill** | `skill_create`, `skill_improve`, `skill_toggle`, `skill_search`, `skill_install` |
 | **MCP** | `mcp_search` (cari server di registry MCP resmi, lalu beri orangnya link untuk menambahkannya; ia sendiri gak bisa menambahkan) |
-| **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status` |
+| **Dirinya sendiri** | `agent_create`, `agent_configure`, `nouride`, `update`, `session_status`, `persona` (usulkan perubahan pada persona-nya sendiri), `skill_root` (minta skill sebuah project) |
 
 Mana yang didapat satu agent diatur `[tools] enabled` di pack-nya. Yang gak terdaftar gak ada di
 skema sama sekali, model gak tahu ia ada, dan itu disengaja: tool di dalam skema adalah janji yang
-akan dicoba dipenuhi model. Beberapa ikut daemon, bukan daftar itu: `ask_agent` kalau ada agent lain
-yang bisa ditanya, `attachment_read`, dan tool MCP milik agent. `skill_create` membawa `skill_search`
-dan `skill_install` bersamanya, `send_file` membawa `send_message`, dan `exec` membawa `secret_save`.
-Agent di coding CLI memegang `secret_save` apa pun isi daftarnya (0.8.63): shell-nya sendiri gak
-diberi kredensial yang dikirim di chat sebelum kredensial itu disimpan.
+akan dicoba dipenuhi model. Setiap tool yang bisa dipegang agent adalah satu nama di daftar itu dan
+satu switch di tab **Tools**-nya; cuma tool MCP-nya yang ikut server yang diberikan kepadanya.
+`skill_create` membawa `skill_search` dan `skill_install` bersamanya, `send_file` membawa
+`send_message`, dan `exec` membawa `secret_save`. Agent di coding CLI memegang `secret_save` apa pun
+isi daftarnya (0.8.63): shell-nya sendiri gak diberi kredensial yang dikirim di chat sebelum
+kredensial itu disimpan.
+
+Sampai 0.8.63, delapan tool diberikan ke setiap agent apa pun isi daftarnya: `ask_agent`,
+`attachment_read`, `notes`, `mission`, `work`, `schedule`, `persona`, dan `skill_root`. Gak ada daftar
+yang dilihat orang menyebutnya, jadi gak ada yang bisa dimatikan untuk satu agent. Sekarang
+masing-masing adalah nama seperti tool lain. Start pertama di rilis itu menuliskannya sekali ke
+daftar tiap agent, jadi install kamu jalan seperti sebelumnya sampai seseorang mematikan salah
+satunya; daftar yang berisi semua tool (`"*"`) sudah memegangnya. Beberapa tetap butuh lebih dari
+namanya: `ask_agent` butuh agent lain untuk ditanya dan `[agents] mentions_enabled`, dan giliran
+milik sebuah mission memegang aksi mission itu, sedangkan giliran di chat memegang cara memulainya.
+Dua switch membawa hal lain bersamanya, dan tab-nya bilang begitu di sebelahnya: kalau `ask_agent`
+mati, agent itu juga berhenti menyerahkan kerja ke agent lain lewat tag di grup, dan kalau `mission`
+mati, gak ada mission yang bisa dimulai untuknya. Tool yang ditambahkan rilis berikutnya menyala untuk
+agent dengan semua tool, dan mati, ditandai **New** di tab-nya sampai disimpan, untuk agent yang
+daftarnya dipilih orang.
 
 Tool-tool skill dikirim ke model sebagai satu (0.8.35): sebuah tool bernama `skill` yang menyebut kegunaan
 masing-masing dalam satu baris. Model memanggilnya dengan sebuah aksi untuk membaca apa yang dibutuhkan

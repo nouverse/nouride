@@ -139,11 +139,21 @@ function limitsRefusal(limits: StartRequest["limits"], yes: boolean): string | n
   return null;
 }
 
+/** The agent's name where its own list leaves `mission` out, so it can be given none; null where it holds it, or is not there. */
+export function missionOffFor(agent: { config: { id: string; displayName?: string; tools: { enabled: readonly string[] } } } | undefined): string | null {
+  return agent && !agent.config.tools.enabled.includes("mission") ? (agent.config.displayName ?? agent.config.id) : null;
+}
+
+/** What a person is told where an agent's `mission` tool is off: who, why nothing starts, and where it is turned on. */
+export const missionOffRefusal = (name: string): string => `${name}'s \`mission\` tool is off, so it cannot be given a mission. Turn it on in its Tools tab.`;
+
 /** Why this request cannot be a mission, in words the caller passes on — or null. */
 export function startRefusal(
   request: StartRequest,
   deps: {
     exists: (agentId: string) => boolean;
+    /** The agent's name where its `mission` tool is off — `MissionsDeps.agents.missionOff`. */
+    missionOff?: (agentId: string) => string | null;
     store: Pick<MissionsPort, "get" | "startedByAgentSince">;
     now: number;
     /** Why a check would not run unattended, as the gate says — `MissionsDeps.checkRefusal`. */
@@ -153,6 +163,9 @@ export function startRefusal(
   },
 ): string | null {
   if (!deps.exists(request.agentId)) return `There is no agent called ${request.agentId}.`;
+  // An agent whose own list leaves `mission` out is given none, whoever asks: a person's start for it is refused here too.
+  const off = deps.missionOff?.(request.agentId);
+  if (off) return missionOffRefusal(off);
   const goal = request.goal.trim();
   if (!goal) return "A mission needs a goal: what should be true when it is done.";
   // The detail has one place, the brief, which the daemon keeps in the mission's folder and sends the person: told to

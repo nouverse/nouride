@@ -35,7 +35,7 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
   let requests = 0;
   bench = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "mission"]\n',
     gateways: [new FakeGateway(), new MissionGateway()],
     ...(before
       ? {
