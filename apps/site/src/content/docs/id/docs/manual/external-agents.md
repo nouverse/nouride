@@ -538,7 +538,7 @@ Satu hal yang dikerjakan CLI dengan tool-nya sendiri ikut dihitung oleh gate Nou
 atau web search yang ia jalankan, dengan tool web miliknya sendiri adalah konten dari luar untuk giliran itu, sama
 seperti halaman yang dibaca dengan `web_fetch` Nouride. Nouride gak membaca halamannya. Yang ia lihat adalah langkah
 yang dilaporkan CLI: langkah yang disebut CLI sebagai fetch, `WebFetch` dan `WebSearch` milik Claude Code lewat
-namanya, atau web search milik Codex sendiri. Dari langkah itu sampai giliran selesai, perintah yang dijalankan dengan `exec` Nouride dan memakai kredensial
+namanya, web search milik Codex sendiri, atau `search_web` milik Antigravity. Dari langkah itu sampai giliran selesai, perintah yang dijalankan dengan `exec` Nouride dan memakai kredensial
 yang dikirim di chat akan bertanya dulu ([secret guard](/id/docs/manual/approvals/#secret-guard)), dan `memory_write`,
 atau perubahan pada record atau catatan seseorang, menunggu jawaban orang. Sebelumnya, perintah seperti itu cuma
 ditahan oleh approval level. Yang gak dihitung: halaman yang diambil CLI lewat shell-nya sendiri (`curl`), sama

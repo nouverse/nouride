@@ -195,6 +195,20 @@ describe("which of a CLI's steps are a read of the web", () => {
     expect(t.asked.map((ask) => ask.reason)).toEqual([asksAfter("web_search")]);
   });
 
+  test("Antigravity's own web search comes by its tool's name, of the kind a search of files is: its row says the name", async () => {
+    // As it came in a real turn: the name `search_web`, the protocol's kind `search`, the query and "on Web" as its title.
+    const antigravity = BUILT_IN_CLIS.find((row) => row.id === "antigravity")!;
+    const after = async (name: string, title: string): Promise<string[]> => {
+      const t = turn(new LentTools(), antigravity.fetches ?? []);
+      t.read.read({ sessionUpdate: "tool_call", toolCallId: "t1", name, title, kind: "search", status: "in_progress" } as SessionUpdate);
+      await t.exec();
+      return t.asked.map((ask) => ask.reason);
+    };
+    expect(await after("search_web", "\"deploy token rotation\" on Web")).toEqual([asksAfter("search_web")]);
+    // A search of the same kind by another name is one of files, and reads no page.
+    expect(await after("find_by_name", "Find deploy.sh")).toEqual([]);
+  });
+
   test("what reads no page is none: a file read, a search of files, a command, a thought", async () => {
     for (const kind of ["read", "search", "execute", "edit", "think", "other"]) expect([kind, await askedAfter(call(kind, { name: "Tool" }))]).toEqual([kind, []]);
   });
