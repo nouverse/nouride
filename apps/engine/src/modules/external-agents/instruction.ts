@@ -63,10 +63,13 @@ const CLI_PROJECTS =
  * `mine`: the agent holds the `nouride` tool, so the update is its own to start. It stops the agent's own CLI, so it
  * waits for the turn that asked to end, which is said, or the agent goes on working for the ten minutes the wait is given.
  */
-export function whatRuns(named: string, cliId: string, mine = false): string {
+export function whatRuns(named: string, cliId: string, mine = false, asks = true): string {
+  // Where the agent may ask no other agent, the orchestrator is the person's to ask: it is not sent to a tool it lacks.
   const how = mine
     ? "which is yours to start on a person's word, with the `nouride` tool: it stops this CLI too, so it waits for your turn to end, and you are told how it went."
-    : "which the orchestrator runs on a person's word: ask it with `ask_agent`, or tell the person to.";
+    : asks
+      ? "which the orchestrator runs on a person's word: ask it with `ask_agent`, or tell the person to."
+      : "which the orchestrator runs on a person's word: tell the person to ask it.";
   const newer = mine ? "`nouride agents scan`'s" : "the orchestrator's `nouride agents scan`";
   return (
     `What runs you: ${named}, read from the files installed. It is updated for every agent on it at once with \`nouride agents update ${cliId}\`, ` +
@@ -249,7 +252,7 @@ export async function writeInstruction(
   const named = partsNamed(await connection.parts);
   const tiers = tiersOfCli(agent, connection.row.name, { delegates: can.delegate === true, asks: can.ask === true });
   const beside = besideItsOwn({ exec: can.exec === true, session: can.session === true, search: can.search === true });
-  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}) });
+  const block = instructionBlock({ ...input, ...(named ? { runs: whatRuns(named, connection.row.id, input.nouride, input.asks) } : {}), ...(tiers ? { tiers } : {}), ...(beside ? { beside } : {}), ...(connection.row.mcpEverySchema ? { entry: true } : {}) });
   const { row, launch } = connection;
   const profile = row.profileInstructionFile && launch.profileDir ? join(launch.profileDir, row.profileInstructionFile) : null;
   await rewrite(agent, profile ?? join(own, row.instructionFile), (current) => withBlock(current, block));

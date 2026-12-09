@@ -27,7 +27,7 @@ const parts = (own: string, connector: string): CliPart[] => [
 ];
 const connection = (read?: CliPart[]) => ({ row: { id: "claude-code", name: "Claude Code", instructionFile: "CLAUDE.md" }, launch: {}, ...(read ? { parts: Promise.resolve(read) } : { parts: Promise.resolve([]) }) }) as unknown as CliConnection;
 
-async function written(read?: CliPart[], can: { admin?: boolean; nouride?: boolean } = {}): Promise<{ text: string; fingerprint: string }> {
+async function written(read?: CliPart[], can: { admin?: boolean; nouride?: boolean; ask?: boolean } = { ask: true }): Promise<{ text: string; fingerprint: string }> {
   const folder = mkdtempSync(join(tmpdir(), "what-runs-"));
   dirs.push(folder);
   const fingerprint = await writeInstruction(fakeAgent(), connection(read), folder, can);
@@ -43,6 +43,16 @@ describe("what an agent is told runs it", () => {
   test("the words: the CLI's own version in its connector, who updates it and with what, and what does not", () => {
     expect(partsNamed(parts("2.1.323", "0.107.0"))).toBe("Claude Code 2.1.323, in claude-agent-acp 0.107.0");
     expect(whatRuns("Claude Code 2.1.323, in claude-agent-acp 0.107.0", "claude-code")).toBe(LINE);
+  });
+
+  test("an agent that may ask no other agent is not sent to `ask_agent` for it: the orchestrator is the person's to ask", async () => {
+    const line = whatRuns("Claude Code 2.1.323, in claude-agent-acp 0.107.0", "claude-code", false, false);
+    expect(line).toContain("which the orchestrator runs on a person's word: tell the person to ask it. Its own updater,");
+    expect(line).not.toContain("ask_agent");
+    // In the file of an agent lent no `ask_agent`, none of Nouride's own lines names the tool.
+    const { text } = await written(parts("2.1.323", "0.107.0"), {});
+    expect(text.slice(0, text.indexOf("# IDENTITY"))).not.toContain("ask_agent");
+    expect(text).toContain(line);
   });
 
   test("in Nouride's block of the CLI's instruction file, once, before the agent's own files", async () => {
