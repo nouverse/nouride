@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Tool } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { missionOffFor, missionOffRefusal, startRefusal } from "@/modules/missions/start.ts";
+import { missionOffFor, missionOffRefusal, saysMissionOff, startRefusal } from "@/modules/missions/start.ts";
 import { resolveToolset } from "@/modules/tools/registry.ts";
 import { fakeAgent } from "../helpers.ts";
 import { missionsHarness } from "./harness.ts";
@@ -23,6 +23,9 @@ describe("whether an agent's `mission` tool is off", () => {
     // An agent that is not there is another refusal's to say.
     expect(missionOffFor(undefined)).toBeNull();
     expect(missionOffRefusal("Nova")).toBe(SAID);
+    // A page says these words as they stand, in place of its own for a start that failed: they name what to do.
+    expect(saysMissionOff(SAID)).toBe(true);
+    expect(saysMissionOff("There is no agent called nova.")).toBe(false);
   });
 });
 

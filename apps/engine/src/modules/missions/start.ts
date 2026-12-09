@@ -144,8 +144,11 @@ export function missionOffFor(agent: { config: { id: string; displayName?: strin
   return agent && !agent.config.tools.enabled.includes("mission") ? (agent.config.displayName ?? agent.config.id) : null;
 }
 
+const TURN_IT_ON = "so it cannot be given a mission. Turn it on in its Tools tab.";
 /** What a person is told where an agent's `mission` tool is off: who, why nothing starts, and where it is turned on. */
-export const missionOffRefusal = (name: string): string => `${name}'s \`mission\` tool is off, so it cannot be given a mission. Turn it on in its Tools tab.`;
+export const missionOffRefusal = (name: string): string => `${name}'s \`mission\` tool is off, ${TURN_IT_ON}`;
+/** Whether a refusal is that one. Its words are a person's to act on as they stand, so a page says them in place of its own. */
+export const saysMissionOff = (refusal: string): boolean => refusal.endsWith(TURN_IT_ON);
 
 /** Why this request cannot be a mission, in words the caller passes on — or null. */
 export function startRefusal(
