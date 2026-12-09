@@ -889,6 +889,7 @@
   },
   "/sessions/ses_1/live": {
     "jobs": [],
+    "elsewhere": 1,
     "turn": {
       "id": "turn_2",
       "agentId": "nouva",
@@ -1372,6 +1373,13 @@
           "plan",
           "delegate",
           "ask_agent",
+          "attachment_read",
+          "notes",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root",
           "web_fetch",
           "web_search",
           "memory_read",
@@ -1478,6 +1486,7 @@
           "glob",
           "grep",
           "plan",
+          "notes",
           "delegate",
           "write",
           "edit",
@@ -1494,6 +1503,7 @@
           "send_message",
           "ask_choice",
           "session_status",
+          "attachment_read",
           "exec",
           "session",
           "secret_save",
@@ -1506,7 +1516,13 @@
           "skill_install",
           "mcp_search",
           "agent_create",
-          "agent_configure"
+          "agent_configure",
+          "ask_agent",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root"
         ]
       },
       {
@@ -1520,26 +1536,7 @@
           "glob",
           "grep",
           "plan",
-          "web_fetch",
-          "web_search",
-          "memory_read",
-          "memory_write",
-          "memory_search",
-          "memory_analyze",
-          "person_record",
-          "person_notes",
-          "send_file",
-          "session_status"
-        ]
-      },
-      {
-        "id": "assistant",
-        "label": "Assistant",
-        "summary": "Everyday help: remembers what matters, sets reminders, looks things up.",
-        "headline": "Everyday help: reminders, plans, remembering things, looking things up",
-        "soul": "You are a warm, practical personal assistant. You make everyday life a little easier.\n\n- Be friendly and brief.\n- Remember what people tell you (preferences, plans, dates) and use it later.\n- Offer a reminder when a date or a promise comes up.\n- Answer in the language you are spoken to in.",
-        "tools": [
-          "plan",
+          "notes",
           "web_fetch",
           "web_search",
           "memory_read",
@@ -1550,7 +1547,42 @@
           "person_notes",
           "send_file",
           "session_status",
-          "nouride"
+          "attachment_read",
+          "ask_agent",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root"
+        ]
+      },
+      {
+        "id": "assistant",
+        "label": "Assistant",
+        "summary": "Everyday help: remembers what matters, sets reminders, looks things up.",
+        "headline": "Everyday help: reminders, plans, remembering things, looking things up",
+        "soul": "You are a warm, practical personal assistant. You make everyday life a little easier.\n\n- Be friendly and brief.\n- Remember what people tell you (preferences, plans, dates) and use it later.\n- Offer a reminder when a date or a promise comes up.\n- Answer in the language you are spoken to in.",
+        "tools": [
+          "plan",
+          "notes",
+          "web_fetch",
+          "web_search",
+          "memory_read",
+          "memory_write",
+          "memory_search",
+          "memory_analyze",
+          "person_record",
+          "person_notes",
+          "send_file",
+          "session_status",
+          "attachment_read",
+          "nouride",
+          "ask_agent",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root"
         ]
       },
       {
@@ -1564,6 +1596,7 @@
           "glob",
           "grep",
           "plan",
+          "notes",
           "delegate",
           "write",
           "edit",
@@ -1575,8 +1608,15 @@
           "memory_search",
           "send_file",
           "session_status",
+          "attachment_read",
           "exec",
-          "session"
+          "session",
+          "ask_agent",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root"
         ]
       },
       {
@@ -1585,7 +1625,16 @@
         "summary": "Pick the tools yourself.",
         "headline": "Assistant",
         "soul": "You are a helpful, precise assistant.\n\n- Be clear and brief.\n- Say when you do not know, rather than guess.\n- Answer in the language you are spoken to in.",
-        "tools": []
+        "tools": [
+          "notes",
+          "attachment_read",
+          "ask_agent",
+          "mission",
+          "work",
+          "schedule",
+          "persona",
+          "skill_root"
+        ]
       }
     ],
     "groups": [
@@ -1598,7 +1647,8 @@
           "write",
           "edit",
           "multi_edit",
-          "send_file"
+          "send_file",
+          "attachment_read"
         ]
       },
       {
@@ -1631,9 +1681,19 @@
         "label": "Planning and other agents",
         "tools": [
           "plan",
+          "notes",
           "delegate",
+          "ask_agent",
           "agent_create",
           "agent_configure"
+        ]
+      },
+      {
+        "label": "Missions and automations",
+        "tools": [
+          "mission",
+          "work",
+          "schedule"
         ]
       },
       {
@@ -1656,13 +1716,29 @@
         ]
       },
       {
+        "label": "Its own persona and skills",
+        "tools": [
+          "persona",
+          "skill_root"
+        ]
+      },
+      {
         "label": "Other",
         "tools": [
           "send_message",
           "ask_choice"
         ]
       }
-    ]
+    ],
+    "hints": {
+      "ask_agent": "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
+      "mission": "Off, no mission can be started for this agent.",
+      "secret_save": "Comes with exec. An agent on a coding CLI always holds it.",
+      "skill_search": "Comes with skill_create.",
+      "skill_install": "Comes with skill_create.",
+      "send_message": "Comes with send_file.",
+      "ask_choice": "Comes with send_file."
+    }
   },
   "/web-search": {
     "mode": "free",

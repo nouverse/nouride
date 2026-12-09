@@ -18,6 +18,7 @@ import { createLogger, sessionIdFor, type SessionKey } from "@nouride/shared";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
+import type { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
@@ -80,6 +81,8 @@ export type EndEffect =
    * since never reaching it.
    */
   | "forgetCliSession"
+  /** Which projects' conventions it was told (`llm/project-notes.ts`): the next conversation here has the same id and none of them in it. */
+  | "forgetProjects"
   /** All this agent's pending approvals, wherever they were asked — `/reset`'s, per §9.4 SPEC. */
   | "expireAgentApprovals"
   /**
@@ -93,10 +96,10 @@ export type EndEffect =
  * decision about a person, and re-asking for it after every reset is the friction it exists to remove.
  */
 const ENDS: Readonly<Record<EndMode, readonly EndEffect[]>> = {
-  new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetCliSession"],
-  reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "clearNotes", "dropModelOverride", "expireAgentApprovals", "forgetCliSession"],
-  rollover: ["clearContext", "resetHops", "forgetSpill", "dropModelOverride", "forgetCliSession"],
-  delete: ["stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
+  new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "forgetCliSession"],
+  reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireAgentApprovals", "forgetCliSession"],
+  rollover: ["clearContext", "resetHops", "forgetSpill", "forgetProjects", "dropModelOverride", "forgetCliSession"],
+  delete: ["stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
 };
 
 /** What ending one reaches — the stores, and the pipeline's own in-memory state. */
@@ -105,6 +108,7 @@ export interface ConversationEndDeps {
   turns?: Pick<TurnsPort, "deleteForSession">;
   chatEvents?: Pick<ChatEventsPort, "deleteForChat">;
   spill?: Pick<ToolOutputSpill, "forget">;
+  projects?: Pick<ProjectNotes, "forget">;
   notes?: Pick<NotesPort, "clear">;
   approvals: Pick<ApprovalGate, "expireAll">;
   memory?: { cut(gatewayId: string, chatId: string): Promise<number>; forgetTalk(gatewayId: string, chatId: string): number };
@@ -183,6 +187,9 @@ export async function endConversation(deps: ConversationEndDeps, conversation: E
         break;
       case "forgetSpill":
         deps.spill?.forget({ agentId, sessionId });
+        break;
+      case "forgetProjects":
+        deps.projects?.forget(sessionId);
         break;
       case "clearNotes":
         try {

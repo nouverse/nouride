@@ -40,7 +40,7 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { NavHighlight } from "@/commons/components/layout/NavHighlight";
-import { useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { useNeedsYou, workWaiting } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
 
 export interface NavItem {
@@ -75,8 +75,7 @@ function NeedsBadge({ n, label }: { n: number; label: string }) {
 }
 
 function WorkBadge() {
-  const { approvals, missions, steps } = useNeedsYou();
-  const waiting = approvals + missions + steps;
+  const waiting = workWaiting(useNeedsYou());
   return <NeedsBadge n={waiting} label={`${waiting} waiting for your answer`} />;
 }
 

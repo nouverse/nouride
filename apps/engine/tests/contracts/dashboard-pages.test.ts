@@ -37,7 +37,7 @@ const routes = new Set(
 describe("the pages an agent is told", () => {
   test("the menu is read: its files still write their items the way this reads them", () => {
     expect(menu.size).toBeGreaterThan(20);
-    expect(menu.get("/work")).toBe("Waiting for you");
+    expect(menu.get("/work")).toBe("Overview");
     expect(menu.get("/skills")).toBe("Skills");
     expect(menu.get("/update")).toBe("Update");
     expect(routes.has("/memories/graph")).toBe(true);

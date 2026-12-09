@@ -111,6 +111,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
   const settled = new Map<string, ApprovalStatus[]>();
   const jobs = new Map<string, { id: string; gatewayId: string; chatId: string; service?: boolean; command?: string }[]>();
   const asleep = new Set<string>();
+  /** The agents whose own list leaves `mission` out, by id: a test adds one to turn the tool off for it. */
+  const missionOff = new Set<string>();
   const agents = new Set(options.agents ?? ["nova", "nox"]);
   let checks: (mission: Mission) => Promise<CheckResult> = async () => ({ passed: true, failed: null });
   let review: ((mission: Mission, earlier?: string) => Promise<Review>) | undefined;
@@ -121,7 +123,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     ...(options.jobAllowed ? { jobAllowed: options.jobAllowed } : {}),
     store,
     settings: () => settings,
-    agents: { exists: (id) => agents.has(id), asleep: (id) => asleep.has(id), privateDir: (id) => `/work/private/${id}` },
+    agents: { exists: (id) => agents.has(id), asleep: (id) => asleep.has(id), privateDir: (id) => `/work/private/${id}`, missionOff: (id) => (missionOff.has(id) ? `${id[0]!.toUpperCase()}${id.slice(1)}` : null) },
     notes,
     jobs: { running: (agentId) => jobs.get(agentId) ?? [], kill: (id) => (killed.push(id), true) },
     parked: (mission) => parked.get(mission.id) ?? [],
@@ -214,6 +216,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     settled,
     jobs,
     asleep,
+    missionOff,
     settings,
     setChecks: (fn: (mission: Mission) => Promise<CheckResult>) => void (checks = fn),
     setReview: (fn: (mission: Mission, earlier?: string) => Promise<Review>) => void (review = fn),

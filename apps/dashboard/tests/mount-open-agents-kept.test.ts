@@ -304,7 +304,7 @@ describe("a request on an open agent's connection", () => {
       said = text(host);
     });
     // Sam's alone; Nina asked Nora before she was opened, and Nora answers her now with no code.
-    expect(said).toContain("Someone asks to talk to your agents");
+    expect(said).toContain("1 person asks to talk to your agents");
     expect(said).not.toContain("2 people ask to talk to your agents");
   });
 });

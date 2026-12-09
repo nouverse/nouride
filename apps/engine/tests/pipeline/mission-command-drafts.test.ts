@@ -31,4 +31,17 @@ describe("/mission <goal> in a chat", () => {
     expect(JSON.stringify(user.content)).toContain(JSON.stringify(draftAsked("tidy the old logs")).slice(1, -1));
     expect(bench.gateway.sent.map((message) => message.text)).toContain("Which folder are the logs in?");
   });
+
+  test("for an agent whose list leaves `mission` out, it is answered at once with why and where to turn it on, and no turn is begun", async () => {
+    const missionCommands = { start: () => ({ refused: "not here" }), forChat: () => [], load: () => ({ running: 0, atOnce: 2 }), running: () => [] };
+    const bench = await pipelineBench({ turns: [{ text: "never asked" }], agentToml: '[agent]\ndisplay_name = "Nouva"\n\n[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "plan"]\n', deps: { missionCommands } as never });
+    benches.push(bench);
+    bench.pipeline.attach();
+    bench.gateway.receive(envelope({ id: "m1", text: "/mission tidy the old logs", timestamp: Date.now() }));
+    await eventually(() => bench.gateway.sent.length >= 1, 4_000, "the refusal");
+    await bench.pipeline.idle();
+
+    expect(bench.gateway.sent.map((message) => message.text)).toEqual(["Nouva's `mission` tool is off, so it cannot be given a mission. Turn it on in its Tools tab."]);
+    expect(bench.requests).toHaveLength(0);
+  });
 });

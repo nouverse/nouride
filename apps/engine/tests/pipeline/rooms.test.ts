@@ -192,7 +192,8 @@ async function daemon(options: {
   });
   cleanup.push(bench.dispose);
   const { pipeline, turns, registry, requests } = bench;
-  pipeline.setTools(new Map());
+  // Its agents hold `ask_agent`, as on any daemon with more than one: what a room's agent is told of tagging depends on it.
+  pipeline.setTools(new Map([["ask_agent", { definition: { name: "ask_agent", description: "", parameters: { type: "object", properties: {} } }, execute: async () => ({ content: "" }) } as never]]));
   pipeline.attach();
 
   return {

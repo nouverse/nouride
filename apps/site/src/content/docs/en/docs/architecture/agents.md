@@ -199,10 +199,20 @@ wins. A skill there may be a link to a folder elsewhere in the same root, a priv
 example, and it loads like the others. A link out of the root is skipped: naming the root trusts that
 directory, not wherever its links lead.
 
-An agent is told this much about itself. Set to work on a project that has `.agents/skills/` and is
-not one of its skill roots, it reads the skills that fit the task as the project's conventions, the
-way it would read a `CONTRIBUTING` file, and asks you whether to add the project to `skill_roots`. It
-cannot add it itself: its `config.toml` is yours to change.
+A project that is not a skill root still tells the agent its rules, where the agent works in it. The
+first time in a conversation a step of the agent touches a path inside a project (the nearest folder
+with a `.git`, inside one of its roots), the result of that step carries the project's `AGENTS.md`,
+the nearest `AGENTS.md` in a subfolder that has its own, and the project's `.agents/skills/` by name
+with the file each is in. Only those two are read: a project that keeps its rules in `CLAUDE.md` or
+`.claude/skills/` links them. It is said once per project per conversation, and again after the
+conversation was summarised or begun again. An agent on a coding CLI is told at the start of its next
+turn, since its tools are its own.
+
+It is labelled as the project's conventions: it says how work is done there, and does not override the
+agent's instructions, its approvals or what you tell it. And it rides on the step's result, not on the
+system prompt, so a skill root is still the only way a repository's skills reach the prompt. Make a
+project a skill root when it is the agent's own: its skills are then in the agent's list from the
+first step of every turn. The agent cannot add one itself: its `config.toml` is yours to change.
 
 ### Skills are not configured here
 

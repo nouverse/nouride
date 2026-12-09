@@ -104,6 +104,8 @@ export interface RunnerHost {
   made?(agentId: string, key: string): { page?: string; liveEdit?: string } | null;
   /** Whether this tool of Nouride's is lent to the conversation's turn now. */
   lends?(agentId: string, key: string, tool: string): boolean;
+  /** The lent calls' own, told what the CLI read of the web with a tool of its own: outside content to them (`LentTools.readOutside`). */
+  readonly lent?: { readOutside(agentId: string, key: string, what: string): void };
   /** Nouride's MCP server as this conversation's session is given it, or none. */
   mcpServers?(agentId: string, key: string, connection: CliConnection): McpServer[];
   /** This host refuses the CLI's own sandbox, as the scan read it (`ScannedCli.sandboxRefused`). */
@@ -481,7 +483,7 @@ export class ExternalTurnRunner {
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
-        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), made: () => this.host.made?.(agentId, key) ?? null });
+        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) });
         reader = read;
         let reason: AcpStopReason = "end_turn";
         if (follow) {
@@ -509,7 +511,7 @@ export class ExternalTurnRunner {
           if (clock && message === req.userMessage) turnMessages[0] = withReminders(req.userMessage, [clock, ...(req.reminders ?? [])]);
           // A session that began new in a conversation with turns is told the newest of them first (`earlier-talk.ts`).
           const earlier = newSessionOpens(cli, sessionId, req.history, lent(req, "memory_search"));
-          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
+          const blocks = await promptOf(message, first ? opening : undefined, (earlier?.text ?? "") + (first ? untold(situation, this.host.told?.get(sessionId)) + ((await this.deps.projects?.opening(req, sessionId)) ?? "") : ""), promptTakes(cli.info), this.deps.maxImageBytes, clock);
           const before = chat ? (this.host.commandsOf?.(cli) ?? 0) : 0;
           // A message for the turn while the prompt runs goes into it (0.8.10, `steering.ts`) — where the CLI takes one.
           const open = sessionId;
@@ -631,7 +633,7 @@ export class ExternalTurnRunner {
     // Before the session: a CLI reads its instruction file when one opens. In the agent's own folder or the CLI's
     // profile, never a mission's — that may be a person's repository, whose files are theirs. A file it cannot write
     // leaves the CLI as it was, and the turn goes on — said, not fatal.
-    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search") }).catch((err: unknown) => {
+    const instructions = await writeInstruction(this.agent, cli, own, { missions: lent(req, "mission"), work: lent(req, "work"), memory: lent(req, "memory_write"), recall: lent(req, "memory_search"), skills: this.host.skillsReach?.(this.agent).reach === true, links: lent(req, "work") || lent(req, "mission") || lent(req, "schedule"), admin: this.host.asksAdmin?.(agentId) === true && lent(req, "nouride"), nouride: lent(req, "nouride"), delegate: lent(req, "delegate"), ask: lent(req, "ask_agent"), notes: lent(req, "notes"), schedule: lent(req, "schedule"), attachments: lent(req, "attachment_read"), exec: lent(req, "exec"), session: lent(req, "session"), search: lent(req, "web_search") }).catch((err: unknown) => {
       this.deps.onActivity?.("note", `could not write ${cli.row.instructionFile}: ${String(err)}`);
       return null;
     });

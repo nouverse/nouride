@@ -229,6 +229,8 @@ export interface AgentSummary {
   tools: string[];
   /** The pack says every tool (`*`): `tools` spells this release's out, and a later one's come on too. Absent before. */
   everyTool?: boolean;
+  /** Tools this daemon offers that the agent's picked list was never shown with: marked new on its Tools tab until it saves. */
+  newTools?: string[];
   /** What the pack says. `per-person` means each person's own setting decides. */
   approvals: "per-person" | "careful" | "balanced" | "trusted";
   /** Whether its connections take new senders; `follow` defers to the daemon. Absent from an older daemon. */

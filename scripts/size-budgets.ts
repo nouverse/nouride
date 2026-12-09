@@ -39,8 +39,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the service the agents' CLIs run under: connections, sessions (a chat's, a helper's by key), sign-ins, models and one a session kept, lent tools and their key, versions, installs, use, masked words",
   },
   "apps/engine/src/modules/external-agents/runner.ts": {
-    lines: 517,
-    why: "one turn of a CLI from its session to its answer: its key, mode and model (a kept one marked), each prompt, what a session is told first (sandbox, skills, credentials), steering, usage, calls, masking",
+    lines: 518,
+    why: "one turn of a CLI from its session to its answer: its key, mode and model (a kept one marked), each prompt, what a session is told first, steering, usage, calls, masking, its own web reads told on",
   },
   "apps/engine/src/modules/cron/cron.store.ts": {
     lines: 498,
@@ -60,12 +60,12 @@ export const BUDGET: Record<string, Budget> = {
   },
 
   "apps/engine/src/boot/missions.ts": {
-    lines: 417,
-    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a coding CLI's leftovers, the model it works on, report and brief sent",
+    lines: 419,
+    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model, report and brief sent, its agent's tool off",
   },
   "apps/engine/src/modules/tools/registry.ts": {
-    lines: 465,
-    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; and the names the daemon hands out itself, no pack's mistake",
+    lines: 467,
+    why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked, what its prompt is told; what the daemon hands out itself, `secret_save` on a coding CLI too",
   },
   "apps/engine/src/modules/tools/builtins/exec.ts": {
     lines: 436,
@@ -140,7 +140,7 @@ export const TEST_BUDGET: Record<string, Budget> = {
     why: "reflection end to end, written before `modules/reflection` was split, on its `enginePointedAt` harness; new cases go to tests/reflection/. Grew by its fixture's lines for new dials and an import",
   },
   "apps/dashboard/tests/mount.test.ts": {
-    lines: 1_495,
+    lines: 1_483,
     why: "every dashboard page mounted, and the cases that click through one; the harness is `mount-harness.ts`, so a page's new cases go in a file of their own",
   },
 };

@@ -39,20 +39,29 @@ const registry = (): Map<string, Tool> =>
     ],
   ]);
 
-/** A pack that writes its tool list out in full — which is what every real pack here does. */
+/** A pack that writes its tool list out in full, which is what every real pack here does: `ask_agent` on it, as a start brought every list forward. */
 const enumeratingPack = () =>
   fakeAgent({
-    config: { tools: { enabled: ["read", "delegate"], approvalRequired: [], blocked: [] } } as never,
+    config: { tools: { enabled: ["read", "delegate", "ask_agent"], approvalRequired: [], blocked: [] } } as never,
   });
 
-describe("ask_agent follows the daemon, not the pack", () => {
-  test("a pack that enumerates its tools still gets it when there is somebody to ask", () => {
+describe("ask_agent is held where the list names it and there is somebody to ask", () => {
+  test("a pack that names it holds it when there is somebody to ask", () => {
     const toolset = resolveToolset(enumeratingPack(), registry(), security, {
       peerAgents: () => ["nox"],
     });
 
     expect(toolset.definitions.map((d) => d.name)).toContain("ask_agent");
     expect(toolset.get("ask_agent")).toBeDefined();
+  });
+
+  test("a pack whose list leaves it out holds none, with somebody to ask: it is turned off for that agent", () => {
+    // What an agent made to reach one project only needs: the daemon's switch is the whole install's, this is one agent's.
+    const without = fakeAgent({ config: { tools: { enabled: ["read", "delegate"], approvalRequired: [], blocked: [] } } as never });
+    const toolset = resolveToolset(without, registry(), security, { peerAgents: () => ["nox"] });
+
+    expect(toolset.definitions.map((d) => d.name)).not.toContain("ask_agent");
+    expect(toolset.get("ask_agent")).toBeUndefined();
   });
 
   test("withdrawn when the daemon has nobody else on it", () => {

@@ -23,11 +23,11 @@ Menunya diurutkan menurut seberapa sering halamannya dibuka: **Home, Chats, Work
 **Settings**.
 
 ```
-Home                yang butuh kamu · yang sedang jalan · Quick chat · agent kamu · box-nya · pemakaian AI hari ini
+Home                yang menunggumu · yang sedang di jalan · automation hari ini · agent kamu · box-nya · pemakaian AI hari ini
 Chats               agent dan room kamu dalam satu daftar, plus grup tempat mereka ada di aplikasi chat
 Work
-  Waiting for you   tool call yang ditunggu agent, misi yang menunggu jawabanmu, dan langkah automation
-                    yang menunggu persetujuanmu
+  Overview          yang menunggu kamu, dijawab di situ; misi yang sedang jalan; helper, job dan
+                    service yang jalan; automation hari ini dalam satu garis
   Automations       semua yang jalan sendiri, sesuai jadwal, saat webhook dipanggil, atau manual:
                     buat, ubah langkahnya, jalankan sekarang, lihat hasil tiap run
   Missions          kerjaan panjang yang diselesaikan agent sendiri: yang butuh kamu, yang jalan, yang selesai; Limits
@@ -84,8 +84,19 @@ Settings
 ```
 
 Work, Agents, Memory, dan System masing-masing berisi beberapa halaman, tampil sebagai tab di bagian atas tiap halamannya.
-Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Waiting for
-you**, dan angka di sebelah Work di menu adalah jumlah yang menunggu di sana.
+Setiap tab tetap punya alamat sendiri, jadi link ke salah satunya tetap membukanya. Work terbuka di **Overview**,
+dan angka di sebelah Work di menu, yang juga ada di tab itu, adalah jumlah yang menunggu di sana.
+
+**Overview** dibaca dari atas ke bawah. Sapaannya bilang dalam satu kalimat berapa hal yang menunggu kamu dan apa
+yang sedang jalan, dengan tombol yang membuka chat dengan orchestrator untuk menitipkan tugas. Di bawahnya ada satu
+kartu untuk tiap hal yang menunggu, dijawab langsung di kartunya: tool call dengan **Allow once** dan **Deny**,
+langkah automation dengan **Continue** dan **Stop**, pertanyaan misi dengan **Answer**. **On the road** menggambar
+tiap misi yang sedang dikerjakan sebagai jalan: siapa yang mengerjakan, sudah berapa lama, sedang di langkah mana,
+dan sudah sejauh apa checklist-nya, dengan nama langkah-langkahnya di bawah misi yang pertama. **Helping out** berisi
+satu kartu untuk tiap helper, job di background, agent yang ditanya, dan service yang jalan, lengkap dengan punya
+siapa dan untuk apa. **Automations today** adalah satu garis hari ini: yang sudah jalan dan hasilnya (yang gagal
+dengan baris pertama alasannya), sekarang, dan yang jalan berikutnya, dalam timezone yang dipakai automation-mu.
+Kalau gak ada yang menunggu dan gak ada yang jalan, halamannya bilang begitu.
 
 **Settings** adalah halaman berisi kartu dalam empat kelompok, tiap kartu dengan satu baris tentang gunanya halaman
 itu, plus kotak pencarian yang menemukan halaman dari namanya atau baris itu. **Restart**, **Documentation**, dan
@@ -141,28 +152,31 @@ daemon kembali. Cuma admin atau operator yang melihatnya, di situ dan di bagian 
 ## Home
 
 Home dibuka dengan sapaan dan satu baris tentang apa yang sedang terjadi: berapa agent yang bangun, berapa misi yang
-sedang jalan, berapa hal yang butuh kamu. Di pojok sapaan, box-nya bilang apakah semua berjalan baik, versinya, dan
+sedang di jalan, dan apa yang menunggumu menurut jenisnya (*2 answers and 12 facts wait for you*). Di pojok sapaan, box-nya bilang apakah semua berjalan baik, versinya, dan
 sudah berapa lama nyala, di sebelah badge update dan **Restart**; hal yang perlu dicek tampil sebagai kartu tepat di
 bawahnya. Kalau CLI coding yang dipakai salah satu agent kamu punya update, admin melihat badge kedua di sana, misalnya
 **Claude Code update out** (0.8.38), yang membuka **Models → Coding CLIs**. Lalu, berurutan:
 
-- **Yang butuh kamu.** Tool call yang ditunggu agent dijawab langsung di situ: **Allow once**, **Deny**, dan **Always
-  allow** kalau ditawarkan. Langkah automation yang menunggu persetujuanmu juga dijawab di situ: **Continue** atau
-  **Stop**. Misi yang menunggu jawaban, permintaan untuk bicara dengan agent, skill yang perlu
-  ditinjau, fakta yang ingin disimpan atau diubah oleh proses malam, atau dokumen yang disimpan agent untuk sebuah
-  koleksi tampil sebagai kartu yang membuka halamannya. Fakta dan dokumen ditampilkan ke yang boleh memutuskannya:
-  admin atau operator.
-- **Yang sedang jalan.** Tiap misi yang sedang dikerjakan, dengan seberapa jauh checklist-nya.
-- **Quick chat**, di laptop: satu baris ke sebuah agent, orchestrator lebih dulu dan diberi tanda, lalu chat-nya
-  terbuka dengan jawabannya. Di HP, tombol chat yang melayang di setiap halaman ada di tempatnya, di atas bar tab.
+- **Waiting for you.** Siapa yang bertanya (*Claude and Nix each asked you something*) dan dua hitungan: jawaban, dan
+  fakta memory yang ingin disimpan atau diubah oleh proses malam. Home gak menjawab satu pun. Kartunya membuka Work,
+  tempat tool call yang ditunggu agent, pertanyaan sebuah misi, dan langkah automation dijawab; hitungan faktanya
+  membuka Memory. Permintaan untuk bicara dengan agent, skill yang perlu ditinjau, atau dokumen yang disimpan agent
+  untuk sebuah koleksi ikut dihitung bersama jawaban dan disebut di bawahnya, masing-masing satu baris yang membuka
+  halamannya. Fakta dan dokumen ditampilkan ke yang boleh memutuskannya: admin atau operator.
+- **On the road.** Misi pertama yang sedang dikerjakan, digambar sebagai jalan: kucingnya melaju sejauh checklist-nya
+  sudah jalan, menuju bendera. Di bawahnya, langkah yang sedang dikerjakan dan berapa helper yang jalan bersamanya
+  (*at the upgrade run · 3 helpers alongside*), plus berapa misi lain yang juga di jalan. Namanya membuka misinya.
+- **Automations today.** Automation terakhir yang jalan beserta hasilnya, sekarang, dan yang berikutnya, dari atas ke
+  bawah. Namanya membuka automation-nya.
 - **Your agents.** Office versi kecil, dan di sebelahnya tiap agent sebagai chip: kucingnya, namanya, mahkota di
   orchestrator, dan titik untuk apa yang sedang ia kerjakan. Chip membuka agent-nya; gambarnya membuka Agents, tempat Office berada.
 - Lalu pemakaian AI hari ini, dilipat jadi satu baris, dan catatan setup kalau saat terakhir dinyalakan ada yang
   ditemukan.
 
-Kalau gak ada yang menunggu dan gak ada yang jalan, kucingnya bilang *Nothing is waiting for you*: lagi tidur, lagi
-ngopi, atau bersandar di skuternya, gambarnya beda tiap kali kamu buka Home. Selama ada misi yang jalan, ia naik skuter
-di sebelah daftarnya.
+Tiap kartu tetap di tempatnya apa pun isinya, dan membuka Work, yang overview-nya bilang hal yang sama lebih panjang.
+Kartu yang gak punya apa-apa untuk dibilang, bilang begitu. Kalau gak ada yang menunggu, kucingnya bilang *Nothing is
+waiting for you*: lagi tidur, lagi ngopi, atau bersandar di skuternya, gambarnya beda tiap kali kamu buka Home. Chat
+dimulai dari **New chat** di sapaan, atau dari tombol chat yang melayang di setiap halaman.
 
 ## Chat di setiap halaman
 
@@ -389,12 +403,12 @@ terulang.
 
 | | Di mana | Artinya |
 |---|---|---|
-| **Approvals** | Home, Work → *Waiting for you*, dan di bawah percakapan di Chats, hanya kalau gak kosong | Agent berhenti di tengah giliran, ingin menjalankan sesuatu |
+| **Approvals** | Home, Work → *Overview*, dan di bawah percakapan di Chats, hanya kalau gak kosong | Agent berhenti di tengah giliran, ingin menjalankan sesuatu |
 | **Permintaan pairing** | **Settings → Access** → *Pending*, dengan angka di sebelah Settings di menu | Seseorang meminta izin masuk sama sekali |
 | **Skill drafts** | Skills Workshop → *Pending*, dengan angka di sebelah Skills di menu | Agent *mengusulkan* sebuah skill, atau kamu mengambilnya dari hub |
 | **Memory proposals** | Home, dan Knowledge & Memory → *Proposals*, dengan angka di sebelah Memory di menu | Proses malam ingin mengubah sesuatu yang sebaiknya diputuskan orang |
 | **Dokumen untuk ditambahkan** | Home, dan kartu koleksinya di Knowledge & Memory → *Knowledge*, dengan angka di sebelah Memory | Agent menyimpan dokumen untuk sebuah koleksi, dan dokumen itu menunggu kamu tambahkan atau tolak |
-| **Langkah yang menunggu persetujuanmu** | Home, Work → *Waiting for you*, dan halaman automation itu sendiri, dengan **Continue** dan **Stop** | Sebuah run automation sampai di langkah yang bertanya ke orang sebelum lanjut |
+| **Langkah yang menunggu persetujuanmu** | Home, Work → *Overview*, dan halaman automation itu sendiri, dengan **Continue** dan **Stop** | Sebuah run automation sampai di langkah yang bertanya ke orang sebelum lanjut |
 
 Approval adalah giliran yang berhenti di tengah jalan dengan timer. Draft atau proposal adalah usulan
 tentang pekerjaan yang sudah selesai: gak menghalangi apa pun dan menunggu kamu. Menyatukan mereka
@@ -483,7 +497,7 @@ sebuah giliran, admin bisa menekannya untuk membuka berkas itu di Files.
 
 ### Apa yang Home katakan tentang yang lain
 
-Approval dijawab langsung di Home, paling depan di antara yang butuh kamu, dan di *Waiting for you* milik Work, karena
+Approval dijawab langsung di Home, paling depan di antara yang butuh kamu, dan di *Overview* milik Work, karena
 agent-nya memang terhenti dan jawabannya adalah alasan kenapa ia ditampilkan. Antrean yang gak bisa ditemukan siapa
 pun adalah giliran yang akhirnya kedaluwarsa.
 
@@ -734,14 +748,14 @@ lebih awal tinggal satu tekan lagi. Tekan barisnya lagi untuk melipatnya. Begitu
 bisa dibaca di bawah jawabannya. Ini cara tercepat melihat *mengapa* sebuah jawaban berbentuk seperti itu.
 
 Gilirannya tinggal di Nouride, bukan di browser, jadi reload atau tab kedua tetap melihat giliran yang masih jalan.
-Approval menunggu di bawah percakapan, background job tampil selama jalan, dan mengetik `/` menampilkan perintah slash.
+Approval menunggu di bawah percakapan, yang sedang dijalankan percakapan itu tampil selama jalan (perintah di background,
+server, helper, mission, masing-masing dengan halamannya sendiri dan Stop-nya), dan mengetik `/` menampilkan perintah slash.
 `/stop` dan `/approve` langsung bertindak, gak menunggu di belakang giliran yang mau dihentikan atau dijawabnya. Di chat
 satu lawan satu, **Send** tetap ada di sebelah **Stop** selagi agent bekerja: yang kamu kirim saat itu dibaca giliran
 yang sedang jalan di langkah berikutnya.
 
 Di atas kotak ketik, plan agent untuk percakapan itu tampil selagi ia bekerja: berapa langkah yang sudah
-selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Mission yang dimulai
-dari percakapan itu tampil di sebelahnya, masing-masing dengan progresnya atau apa yang ia butuhkan dari
-kamu, dan membuka halamannya sendiri. Plan-nya dipegang agent; baris itu hanya membacanya, dan hilang
-begitu plan-nya selesai.
+selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Plan-nya dipegang agent;
+baris itu hanya membacanya, dan hilang begitu plan-nya selesai. Mission yang dimulai dari percakapan itu
+jadi baris di daftar yang sedang jalan, di atas plan, masing-masing bilang apakah ia bekerja atau butuh kamu.
 [Mengobrol dengan agent →](/id/docs/manual/chatting/)

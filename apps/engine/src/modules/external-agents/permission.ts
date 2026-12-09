@@ -149,7 +149,7 @@ export function chosen(outcome: ApprovalOutcome, options: readonly PermissionOpt
 const FILE_VERBS: Readonly<Record<string, string>> = { read: "read", edit: "edit", delete: "delete", move: "move" };
 
 /** Where a CLI's call names its file: Claude Code's `file_path`, Antigravity's `Path` and `AbsolutePath`, others' `path`. */
-const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as const;
+export const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as const;
 
 /**
  * Why the question is asked, in the prompt's "Why I am asking" line. A CLI's title is often its command itself, which

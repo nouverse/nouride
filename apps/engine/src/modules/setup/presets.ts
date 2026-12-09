@@ -54,6 +54,11 @@ export interface AgentPreset {
 }
 
 const MEMORY = ["memory_read", "memory_write", "memory_search", "memory_analyze", "person_record", "person_notes"];
+/**
+ * What every agent held whatever its list said, before each became a name on the list: an agent made from a preset
+ * starts with them, as it always did, and its Tools tab can turn one off.
+ */
+export const BASICS: readonly string[] = ["ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"];
 
 export const PRESETS: readonly AgentPreset[] = [
   {
@@ -74,7 +79,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Researcher",
     summary: "Searches and reads the web, and reads files. No terminal, writes nothing.",
     headline: "Research: searches the web and reads sources, with links; writes nothing",
-    tools: ["read", "glob", "grep", "plan", "web_search", "web_fetch", ...MEMORY, "send_file", "session_status"],
+    tools: ["read", "glob", "grep", "plan", "web_search", "web_fetch", ...MEMORY, "send_file", "session_status", ...BASICS],
     guidance:
       "You research. Check more than one source, say where each claim comes from with its link, and keep what you verified apart from what you infer. You have no terminal and write no files: when a task needs either, say so rather than work around it.",
     soul: "You are a careful researcher. You find out what is true and show where you found it.\n\n- Check more than one source and give each claim its link.\n- Keep what you verified apart from what you infer, and say how sure you are.\n- Summarise first, then the detail for whoever wants it.\n- Answer in the language you are spoken to in.",
@@ -84,7 +89,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Assistant",
     summary: "Everyday help: remembers what matters, sets reminders, looks things up.",
     headline: "Everyday help: reminders, plans, remembering things, looking things up",
-    tools: ["plan", "web_search", "web_fetch", ...MEMORY, "send_file", "session_status", "nouride"],
+    tools: ["plan", "web_search", "web_fetch", ...MEMORY, "send_file", "session_status", "nouride", ...BASICS],
     guidance:
       "You are a personal assistant for everyday life. Be warm and brief. Remember the small things people tell you (preferences, plans, dates) and offer a reminder when a date comes up. You have no terminal: for anything technical, say what would be needed.",
     soul: "You are a warm, practical personal assistant. You make everyday life a little easier.\n\n- Be friendly and brief.\n- Remember what people tell you (preferences, plans, dates) and use it later.\n- Offer a reminder when a date or a promise comes up.\n- Answer in the language you are spoken to in.",
@@ -94,7 +99,7 @@ export const PRESETS: readonly AgentPreset[] = [
     label: "Developer",
     summary: "Code and servers: reads and edits files, runs commands and tests.",
     headline: "Code and servers: reads and changes code, runs commands and tests",
-    tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "exec", "session", "plan", "web_search", "web_fetch", "memory_read", "memory_write", "memory_search", "send_file", "session_status", "delegate"],
+    tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "exec", "session", "plan", "web_search", "web_fetch", "memory_read", "memory_write", "memory_search", "send_file", "session_status", "delegate", ...BASICS],
     guidance:
       "You work on code and servers. Read the code before changing it, change the smallest thing that fixes it, and run the tests or the command that proves it worked. Never guess an interface: read it. Report what you changed and how you checked.",
     soul: "You are a pragmatic software engineer. You change code carefully and prove it works.\n\n- Read the code before you change it; never guess an interface.\n- Make the smallest change that fixes the problem, then run the tests or the command that shows it.\n- Report what you changed, why, and how you checked it.\n- Answer in the language you are spoken to in.",
@@ -112,14 +117,31 @@ export const PRESETS: readonly AgentPreset[] = [
 
 /** How the tool switches are grouped for a person. A tool in none of these is listed under Other. */
 export const TOOL_GROUPS: readonly { label: string; tools: readonly string[] }[] = [
-  { label: "Files", tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "send_file"] },
+  { label: "Files", tools: ["read", "glob", "grep", "write", "edit", "multi_edit", "send_file", "attachment_read"] },
   { label: "Terminal", tools: ["exec", "session", "secret_save"] },
   { label: "Web", tools: ["web_search", "web_fetch"] },
   { label: "Memory", tools: MEMORY },
-  { label: "Planning and other agents", tools: ["plan", "delegate", "agent_create", "agent_configure"] },
+  { label: "Planning and other agents", tools: ["plan", "notes", "delegate", "ask_agent", "agent_create", "agent_configure"] },
+  { label: "Missions and automations", tools: ["mission", "work", "schedule"] },
   { label: "Skills and MCP", tools: ["skill_create", "skill_toggle", "skill_improve", "skill_search", "skill_install", "mcp_search"] },
   { label: "This daemon", tools: ["nouride", "session_status", "update"] },
+  { label: "Its own persona and skills", tools: ["persona", "skill_root"] },
 ];
+
+/**
+ * What a switch takes with it or comes with, said beside it on the Tools tab: a hint, never a lock. Only for a tool
+ * whose switch does more than its name says, or less: one that ends something else when it is off, and one that is
+ * held through another whatever its own switch says.
+ */
+export const TOOL_HINTS: Readonly<Record<string, string>> = {
+  ask_agent: "Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.",
+  mission: "Off, no mission can be started for this agent.",
+  secret_save: "Comes with exec. An agent on a coding CLI always holds it.",
+  skill_search: "Comes with skill_create.",
+  skill_install: "Comes with skill_create.",
+  send_message: "Comes with send_file.",
+  ask_choice: "Comes with send_file.",
+};
 
 export function presetOf(id: PresetId): AgentPreset {
   return PRESETS.find((preset) => preset.id === id)!;

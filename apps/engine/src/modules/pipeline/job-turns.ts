@@ -285,9 +285,8 @@ export class JobTurns {
       installDir: dirname(dirname(this.ctx.deps.config.daemon.dataDir)),
       binDir: join(dirname(this.ctx.deps.config.daemon.dataDir), "bin"),
       sharedTools: (agentId: string) => sharedToolsKeeper(this.ctx.deps.config.daemon.orchestrator ? this.ctx.deps.registry.get(this.ctx.deps.config.daemon.orchestrator) : undefined, agentId),
-      ...(this.ctx.deps.projectSkills
-        ? { projectSkills: (a: LoadedAgent) => this.ctx.deps.projectSkills!.forAgent(a) }
-        : {}),
+      ...(this.ctx.deps.projectSkills ? { projectSkills: (a: LoadedAgent) => this.ctx.deps.projectSkills!.forAgent(a) } : {}),
+      ...(this.ctx.deps.projects ? { projects: this.ctx.deps.projects } : {}),
 
       // No slash commands: they are answered by the hook registry on the inbound path, and telling
       // an unattended agent about commands it cannot invoke is prompt budget spent on a dead end.

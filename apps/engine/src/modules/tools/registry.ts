@@ -456,6 +456,8 @@ export interface ToolsetDeps {
    * per turn by what runs it. Absent: no `mission` — a helper's turn, a peer's, a scheduled one.
    */
   missionTool?: Tool;
+  /** This is a mission's own turn: it holds the mission's actions whatever the list says now, so work that started can end. */
+  ownMission?: boolean;
   /** `work` (0.8.7): the agent's own missions, jobs and approvals, read and acted on through the daemon. */
   workTool?: Tool;
   /** `schedule`, in a chat's turn (0.8.0): work that runs later, proposed for a person to turn on. Absent elsewhere. */
@@ -545,11 +547,14 @@ function withImplied(enabled: readonly string[], registry: ReadonlyMap<string, T
 }
 
 /**
- * The tools `resolveToolset` gives an agent itself, by the turn, and that the registry therefore does not hold. A pack
- * may name one, as it names any tool it reads of in its prompt: named, each was reported as a tool that does not exist,
- * on every turn, though the agent had it.
+ * The tools a turn is given by the daemon's own parts, which the registry therefore does not hold. Each is a name in
+ * `[tools] enabled` like any other tool, held where the agent's list names it and this turn has it to give. They
+ * followed the daemon once, handed to every agent whatever its list said, so no list a person saw named them and none
+ * could be turned off for one agent. A start brings older lists forward once (`boot/tools-by-name.ts`).
  */
-const DAEMON_HANDED: ReadonlySet<string> = new Set(["ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"]);
+export const TURN_GIVEN_TOOLS: readonly string[] = ["mission", "work", "schedule", "persona", "skill_root"];
+/** With the three the registry builds only where the daemon has their parts: on every list brought forward, so never a mistake. */
+const NEVER_UNKNOWN: ReadonlySet<string> = new Set([...TURN_GIVEN_TOOLS, "ask_agent", "attachment_read", "notes"]);
 
 export function resolveToolset(
   agent: LoadedAgent,
@@ -567,8 +572,8 @@ export function resolveToolset(
   for (const name of withImplied(enabled, registry)) {
     const tool = registry.get(name);
     if (!tool) {
-      // One the daemon hands the agent itself, below: a pack that names it names a tool that is there.
-      if (DAEMON_HANDED.has(name)) continue;
+      // One this turn is given below, or this daemon did not build: a pack that names it made no mistake.
+      if (NEVER_UNKNOWN.has(name)) continue;
       // `"*"` names every built-in, and a build may lack one (`update`, where it cannot update itself):
       // nothing the operator wrote is wrong.
       if (!agent.config.tools.everyTool || !BUILTIN_TOOLS.includes(name)) unknown.push(name);
@@ -602,25 +607,13 @@ export function resolveToolset(
   }
 
   /**
-   * `ask_agent` follows the daemon, not the pack — the same rule MCP tools follow below.
-   *
-   * Whether it is offered is `peerAgents`: another agent to reach, and `mentions_enabled` still on.
-   * Both of those are the *operator's* switches, and this is the same capability an @mention already
-   * is — in a room an agent hands work over with a tag, gated by nothing in `[tools] enabled`, and
-   * refusing the DM half of it on a tool list would make the feature work in one chat shape and
-   * silently not the other. It confers no new authority either: the peer runs under its own id, its
-   * own grants and its own approval gate.
-   *
-   * Written this way round after a live deploy. It was in `DEFAULT_TOOLS` and nowhere else, which
-   * reaches only a pack that says nothing about tools — and every real pack here enumerates. So the
-   * prompt told Nouva to call a tool her schema did not carry, and the model spent its reasoning
-   * looking for it before settling for `delegate`, which runs a helper as *herself*. The other agent
-   * was never involved, and the answer came back as though it had been.
+   * `ask_agent` is held where the list names it, there is another agent to reach, and `mentions_enabled` is on
+   * (`peerAgents`). It confers no authority: the peer runs under its own id, its own grants and its own gate. Off
+   * for an agent, it also ends that agent handing work over by a tag in a room (`pipeline/inbound.ts`).
    */
-  // Whether the pack gave this agent any tool at all — asked before the daemon adds its own below.
-  const holdsTools = resolved.size > 0;
+  const named = (name: string) => enabled.includes(name);
   const peers = deps?.peerAgents?.(agent.config.id) ?? [];
-  const askAgent = registry.get("ask_agent");
+  const askAgent = resolved.get("ask_agent");
   /**
    * How many turns this agent may have working in the background — helpers and asks together — as this toolset is
    * resolved: 0 for a helper's turn, a peer's, a scheduled one, and where `[delegate] max_background` is 0.
@@ -643,63 +636,26 @@ export function resolveToolset(
   if (delegate && !deps?.helperWorktrees) resolved.set("delegate", withoutParameter(resolved.get("delegate")!, "isolated"));
 
   /**
-   * `attachment_read` follows the daemon too, and for a reason of its own.
-   *
-   * It confers no authority the agent does not already have. A file that comes *with* a message is
-   * fetched, stored and described to the agent unconditionally — no tool entry anywhere is consulted
-   * for that, and an agent with an empty `[tools] enabled` still gets the description. This tool only
-   * changes *when* a file is read: on request, for the files in the same conversation, instead of
-   * automatically for the one that happened to arrive addressed.
-   *
-   * So gating it on the pack would withhold nothing while breaking the feature everywhere it is
-   * needed. Every real pack here enumerates its tools, which is the exact trap `ask_agent` fell into:
-   * the prompt tells the agent it can open the photo, and its schema does not carry the call.
+   * `secret_save` follows the daemon too, for an agent on a coding CLI, whatever its pack names. A credential sent in
+   * chat is a handle its CLI's own shell is never handed, so keeping it is how its commands come to have it: left to the
+   * pack's list, an agent without the tool could only ask the person to send the credential again as a `/secret set`
+   * line. Its gate is the tool's own, as for any agent that holds it.
    */
-  const attachmentRead = registry.get("attachment_read");
-  if (attachmentRead) resolved.set("attachment_read", attachmentRead);
-  else resolved.delete("attachment_read");
+  const secretSave = registry.get("secret_save");
+  if (agent.config.external && secretSave) resolved.set("secret_save", secretSave);
 
-  /**
-   * `notes` follows the daemon too, to every agent that holds a tool at all (0.7.26). It writes only this agent's notes
-   * for this conversation — no authority — and the work notes are only as good as their being there: a pack that lists
-   * its tools, as every pack here does, would otherwise go without, and its long work would lose its place as before.
-   */
-  const notes = registry.get("notes");
-  if (notes && holdsTools) resolved.set("notes", notes);
-  else resolved.delete("notes");
-
-  /**
-   * `mission` follows the daemon too (0.8.0), to every agent that holds a tool at all: long work is something any agent
-   * may be given, and a pack listing its tools would otherwise never learn it can hand work to a mission. It confers no
-   * authority — a mission's turns run through the same gate, as the person who started it.
-   */
-  if (deps?.missionTool && holdsTools) resolved.set("mission", deps.missionTool);
-  else resolved.delete("mission");
-
-  // `work` the same way (0.8.7): it reaches only the agent's own items, through the daemon — no authority it lacked.
-  if (deps?.workTool && holdsTools) resolved.set("work", deps.workTool);
-  else resolved.delete("work");
-
-  // `schedule` the same way (0.8.0): it only proposes — what it writes runs once a person has turned it on.
-  if (deps?.scheduleTool && holdsTools) resolved.set("schedule", deps.scheduleTool);
-  else resolved.delete("schedule");
-
-  /**
-   * `persona` the same way (0.8.8), in every turn — a mission's, an ask's, a job's: it confers nothing. It proposes a
-   * change to the agent's own persona, which an admin answers at every approval level; and with the file tools refusing
-   * those files, it is the agent's one way to say what should change in them.
-   */
-  if (deps?.personaTool && holdsTools) resolved.set("persona", deps.personaTool);
-  else resolved.delete("persona");
-
-  // `skill_root` the same way (0.8.24): a project's skills become instructions in the agent's prompt, so asking for them
-  // is asking an admin, at every level, as a persona change is; it is the agent's one way to say which it should have.
-  if (deps?.skillRootTool && holdsTools) resolved.set("skill_root", deps.skillRootTool);
-  else resolved.delete("skill_root");
+  // What this turn has to give (a mission's own turn has its actions, a scheduled one no `schedule`), where the list
+  // names it. None confers authority: a mission's turns run through the same gate as the person who started it, `work`
+  // reaches the agent's own items, `schedule` proposes, and `persona` and `skill_root` ask an admin at every level.
+  const given = { mission: deps?.missionTool, work: deps?.workTool, schedule: deps?.scheduleTool, persona: deps?.personaTool, skill_root: deps?.skillRootTool };
+  for (const [name, tool] of Object.entries(given)) {
+    if (tool && (named(name) || (name === "mission" && deps?.ownMission))) resolved.set(name, tool);
+    else resolved.delete(name);
+  }
 
   if (unknown.length > 0) {
-    // The tools the daemon hands out itself (`DAEMON_HANDED`) are never in this list: reporting one a pack names as a
-    // mistake in its config would send the operator looking for a typo that is not there.
+    // None of `NEVER_UNKNOWN` is in this list: reporting one a pack names as a mistake in its config would send the
+    // operator looking for a typo that is not there.
     log.warn("agent enables tools that do not exist", { agent_id: agent.config.id, unknown });
   }
 

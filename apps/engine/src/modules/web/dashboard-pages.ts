@@ -14,7 +14,7 @@
 export const DASHBOARD_PAGES: readonly (readonly [name: string, path: string])[] = [
   ["Home", "/"],
   ["Chats", "/chat"],
-  ["Waiting for you", "/work"],
+  ["Overview", "/work"],
   ["Automations", "/automations"],
   ["Missions", "/missions"],
   ["Helpers", "/jobs"],

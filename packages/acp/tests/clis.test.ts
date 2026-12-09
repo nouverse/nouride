@@ -45,6 +45,16 @@ describe("the built-in coding CLIs", () => {
     expect(BUILT_IN_CLIS.filter((row) => row.mcpHttp).map((row) => row.id)).toEqual(["antigravity"]);
   });
 
+  test("one that names its own web tools names each tool once, by its bare name; the others are read by the protocol's kind alone", () => {
+    // A name here marks a turn as having read outside content: one nobody saw the CLI use is not written down.
+    expect(Object.fromEntries(BUILT_IN_CLIS.filter((row) => row.fetches).map((row) => [row.id, row.fetches]))).toEqual({ antigravity: ["search_web"], "claude-code": ["WebFetch", "WebSearch"], codex: ["search"] });
+    for (const row of BUILT_IN_CLIS) {
+      const names = (row.fetches ?? []).map((name) => name.toLowerCase());
+      expect([row.id, new Set(names).size]).toEqual([row.id, names.length]);
+      for (const name of row.fetches ?? []) expect(name).toMatch(/^[A-Za-z][\w.-]*$/);
+    }
+  });
+
   test("one the orchestrator may be on, a CLI with a mode that asks, names its maker's terms: a page of the maker's own, over HTTPS", () => {
     // Linked where the dashboard says one person's subscription answers everyone who reaches the orchestrator.
     const asks = BUILT_IN_CLIS.filter((row) => row.modes?.risky);

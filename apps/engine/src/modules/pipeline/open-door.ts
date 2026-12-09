@@ -6,7 +6,7 @@
  * each rule is a way round the agent's fixed tools if it is missing.
  */
 
-import { createLogger, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isOpenAgent, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { startOfLocalDay } from "@/commons/clock.ts";
 import type { HookResult } from "@/modules/hooks/registry.ts";
 import type { Admission } from "./admission.ts";
@@ -124,4 +124,14 @@ export async function turnedAway(
   if (may.answer) return false;
   if (may.say) await say(may.say);
   return true;
+}
+
+/**
+ * Whether what an agent writes in a room is nobody's work to do. One open to everyone asks and tags nobody: what a
+ * stranger has it say must not be another agent's work. And one whose list does not hold `ask_agent`: a tag in a room
+ * is the same hand-over the tool is, so the tool turned off for an agent turns both off. Left on, such an agent would
+ * still reach every other one by writing its name.
+ */
+export function tagsNobody(agent: LoadedAgent | undefined): boolean {
+  return agent !== undefined && (isOpenAgent(agent) || !agent.config.tools.enabled.includes("ask_agent"));
 }

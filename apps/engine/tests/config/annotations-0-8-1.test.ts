@@ -44,10 +44,11 @@ describe("what the config's own docs say since 0.8.1", () => {
 
   test("an [[external_clis]] row names every key it reads, and whose user it runs as", () => {
     const row = said("external_clis");
-    for (const key of ["id", "name", "command", "args", "install", "version_args", "profile_env", "modes", "instruction_file", "login", "login_note", "status", "signed_out"]) {
+    for (const key of ["id", "name", "command", "args", "install", "version_args", "profile_env", "modes", "instruction_file", "skills_dir", "login", "login_note", "status", "signed_out"]) {
       expect({ key, named: row.includes(`\`${key}\``) }).toEqual({ key, named: true });
     }
     expect(row).toContain("one a built-in row has (`claude-code`, `codex`) is refused");
+    expect(row).toContain("the agent's skills are copied there, and a path that leaves the folder is refused (absent: its skills do not reach it)");
     expect(row).toContain("as the agent's own user where the helper `install.sh` sets up is installed, as the daemon's user elsewhere");
   });
 });

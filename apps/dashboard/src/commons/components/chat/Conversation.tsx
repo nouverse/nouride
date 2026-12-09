@@ -460,8 +460,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 ))}
                 {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
                 {conversation.pending && <UserBubble text={conversation.pending} motion={ENTER} />}
-                {/* Still running after the turn that started it ended. */}
-                <JobStrip jobs={conversation.jobs} onStop={conversation.stopWaiting} />
+                {/* Still running after the turn that started it ended, and what the agent runs from other chats, counted. */}
+                <JobStrip jobs={conversation.jobs} elsewhere={conversation.elsewhere} onStop={conversation.stopWaiting} />
 
                 <ApprovalStrip
                   requests={pendingApprovals}
@@ -475,7 +475,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
           {/* On the Chats page: the floating chat is a few messages tall, and its end a flick away. */}
           {!narrow && scroll.away ? <ToNewest onPress={() => scroll.toEnd("smooth")} count={below} /> : null}
 
-          {!room && <PlanStrip plan={workNotes.data?.plan} chat={conversation.session} busy={busy} />}
+          {!room && <PlanStrip plan={workNotes.data?.plan} />}
 
           {gone || elsewhere ? (
             <NothingWritten gone={gone ? selectedAgent : undefined} platform={elsewhere} />

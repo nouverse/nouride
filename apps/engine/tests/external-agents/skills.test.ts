@@ -12,6 +12,7 @@ import { BUILT_IN_CLIS, type CliRow } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import { runAgentCommandsThrough, runCommand } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
+import { cliRows, parseExternalClis } from "@/modules/config/global/external-clis.ts";
 import { ExternalAgents } from "@/modules/external-agents/index.ts";
 import { neverForCli, syncSkills, toolsOfCli } from "@/modules/external-agents/skills.ts";
 import { eventually } from "../wait.ts";
@@ -297,5 +298,57 @@ describe("each built-in coding CLI is given its agent's skills where it reads it
     const mine = { id: "mine", name: "Mine", command: "mine", args: [], install: "x", versionArgs: ["--version"], instructionFile: "AGENTS.md" } as CliRow;
     const service = new ExternalAgents({ rows: () => [mine], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
     expect(service.skillsReach({ config: { id: "nox", external: { cli: "mine" } }, skills: [] } as unknown as LoadedAgent)).toEqual({ reach: false });
+  });
+});
+
+describe("a coding CLI a person adds is given its agent's skills where its row says it reads its own", () => {
+  // Its row could name no folder, so an agent on it was offered every skill on its Skills tab and held none.
+  function host() {
+    const { skill } = setup();
+    const dir = mkdtempSync(join(tmpdir(), "external-skills-own-"));
+    dirs.push(dir);
+    // The rows as a start reads them from the daemon's config, beside the built-in ones.
+    const rows = cliRows(
+      parseExternalClis([
+        { id: "profiled", command: "profiled", args: ["acp"], profile_env: "PROFILED_HOME", skills_dir: "skills" },
+        { id: "homely", command: "homely", args: ["acp"], skills_dir: ".config/homely/skills" },
+      ]),
+    );
+    const service = new ExternalAgents({ rows: () => rows, workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
+    const folder = (id: string) => {
+      mkdirSync(privateWorkspace(dir, id), { recursive: true });
+      return privateWorkspace(dir, id);
+    };
+    const agent = (id: string, cli: string) => ({ config: { id, external: { cli }, tools: { enabled: [] } }, skills: [skill("deploy")] }) as unknown as LoadedAgent;
+    return { service, folder, agent, row: (id: string) => service.row(id)! };
+  }
+
+  test("in its profile folder, where its row names the variable that points it at one", async () => {
+    const { service, folder, agent, row } = host();
+    const nox = agent("nox", "profiled");
+    const home = folder("nox");
+    const profile = join(home, ".cli", "profiled", "default");
+    mkdirSync(profile, { recursive: true });
+    expect(await service.syncSkills(nox, row("profiled"))).toEqual([]);
+    expect(readFileSync(join(profile, "skills", "deploy", "SKILL.md"), "utf8")).toContain("Do deploy.");
+    expect(readFileSync(join(profile, "skills", "deploy", "references", "more.md"), "utf8")).toBe("More on deploy.\n");
+    // In the profile, not beside it in the agent's folder.
+    expect(existsSync(join(home, "skills"))).toBe(false);
+    expect(service.skillsReach(nox)).toEqual({ reach: true });
+  });
+
+  test("under its HOME where its row names no profile folder and that HOME is the agent's own, and nowhere where every agent shares it", async () => {
+    const { service, folder, agent, row } = host();
+    const nova = agent("nova", "homely");
+    const home = folder("nova");
+    // Agents that share the daemon's user share its HOME: one agent's skills are not written there.
+    expect(await service.syncSkills(nova, row("homely"))).toEqual([]);
+    expect(existsSync(join(home, ".config"))).toBe(false);
+    expect(service.skillsReach(nova)).toEqual({ reach: false, account: true });
+    // Each agent its own user: its HOME is its own folder.
+    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path] });
+    expect(await service.syncSkills(nova, row("homely"))).toEqual([]);
+    expect(readFileSync(join(home, ".config", "homely", "skills", "deploy", "SKILL.md"), "utf8")).toContain("Do deploy.");
+    expect(service.skillsReach(nova)).toEqual({ reach: true });
   });
 });

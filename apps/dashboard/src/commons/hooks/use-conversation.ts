@@ -24,7 +24,7 @@ import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
 import { notesKey } from "@/commons/hooks/use-notes";
 import { api, ApiError } from "@/commons/lib/api";
-import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningJob } from "@nouride/wire";
+import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
 
 /**
  * How often to ask while something is happening.
@@ -54,6 +54,8 @@ const START_GRACE_MS = 30_000;
 
 /** No turns, the same list every time: a new one each draw would be read as a change. */
 const NO_TURNS: ChatTurn[] = [];
+/** Nothing running here or elsewhere: what a conversation holds before its first live read. */
+const NOTHING_RUNNING: RunningHere = { jobs: [] };
 
 /**
  * What was just sent, so the route change that follows it does not lose the message.
@@ -104,13 +106,16 @@ export interface Conversation {
    */
   reveals: (turnId: string, on: boolean) => void;
   /**
-   * Background work still running in this conversation.
+   * What this conversation has running or waiting: background work, what a turn waits on, and its missions.
    *
    * Not part of any turn: `exec background: true` returns immediately, so the turn that started a
    * ten-minute build is long over while the build runs. This is what fills that silence — and it is
-   * why a job finishing does not arrive as a surprise.
+   * why a job finishing does not arrive as a surprise. Read again at every live poll, so one that starts or ends is
+   * here or gone by the next.
    */
   jobs: RunningJob[];
+  /** How many more things its agents have running from other conversations: a number, never what they are. */
+  elsewhere: number;
   /** A message sent whose turn has not appeared yet. */
   pending: string | null;
   /**
@@ -129,7 +134,7 @@ export interface Conversation {
   send: (text: string, attachments?: { path: string; mimeType: string; filename: string }[], page?: OpenPage) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
-  /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. */
+  /** One row of the waiting strip: an ask or a helper the turn waits on, a job, or a mission. */
   stopWaiting: (job: RunningJob) => void;
   clearError: () => void;
 }
@@ -162,7 +167,7 @@ export function useConversation(input: {
   const [liveTurns, setLiveTurns] = useState<LiveTurn[]>([]);
   /** Which turns were running at the last poll, so one leaving the list can settle the transcript. */
   const seenRunning = useRef(new Set<string>());
-  const [jobs, setJobs] = useState<RunningJob[]>([]);
+  const [running, setRunning] = useState(NOTHING_RUNNING);
   const [pending, setPending] = useState<string | null>(null);
   const [startedHere, setStartedHere] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
@@ -243,7 +248,7 @@ export function useConversation(input: {
     resetRoom();
     setLiveTurns([]);
     seenRunning.current = new Set();
-    setJobs([]);
+    setRunning(NOTHING_RUNNING);
     setStartError(null);
 
     /**
@@ -275,12 +280,12 @@ export function useConversation(input: {
         nudged = false;
         let wait = IDLE_MS;
         try {
-          const { turns, jobs: running } = await api.roomLive(roomChatId);
+          const { turns, ...here } = await api.roomLive(roomChatId);
           if (stopped) {
             inFlight = false;
             return;
           }
-          setJobs(running ?? []);
+          setRunning({ ...here, jobs: here.jobs ?? [] });
           // Replaced whole rather than extended: every poll carries each turn's steps in full, so
           // merging would double them. A room's turns come with no cursor, since nothing is asked "since": none is kept.
           const atWork = turns.map((turn) => ({ ...turn, cursor: 0 }));
@@ -398,7 +403,7 @@ export function useConversation(input: {
       nudged = false;
       let wait = IDLE_MS;
       try {
-        const { turn, jobs: running } = await api.live(
+        const { turn, ...here } = await api.live(
           sessionId,
           cursor.current.seq,
           cursor.current.turnId || undefined,
@@ -407,7 +412,7 @@ export function useConversation(input: {
           inFlight = false;
           return;
         }
-        setJobs(running ?? []);
+        setRunning({ ...here, jobs: here.jobs ?? [] });
 
         if (!turn) {
           setLive(null);
@@ -465,8 +470,6 @@ export function useConversation(input: {
           void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
           // And where a command changes what the conversation is answered with, or ends it: the picker reads it again.
           void queryClient.invalidateQueries({ queryKey: ["chat-choices", sessionId] });
-          // And where it starts a mission, which the strip above the composer lists while it works.
-          void queryClient.invalidateQueries({ queryKey: ["missions", "chat"] });
         }
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin.
@@ -617,7 +620,7 @@ export function useConversation(input: {
   );
 
   const stopWaitingMutation = useMutation({
-    mutationFn: (job: RunningJob) => (job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
+    mutationFn: (job: RunningJob): Promise<unknown> => (job.kind === "mission" ? api.actOnMission(job.id, "stop") : job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
     // Looked at again at once: the row goes, or says it ended, without waiting for the next poll.
     onSettled: () => wake.current(),
   });
@@ -634,7 +637,8 @@ export function useConversation(input: {
     messages: transcript.data?.messages ?? [],
     liveTurns: roomChatId ? room.live : liveShown ? [liveShown] : [],
     reveals: roomChatId ? room.say : reveals,
-    jobs,
+    jobs: running.jobs,
+    elsewhere: running.elsewhere ?? 0,
     pending,
     startedHere,
     /**

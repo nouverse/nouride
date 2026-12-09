@@ -728,7 +728,10 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
     // Another agent, with a folder of its own in `shared/`, a file there and a process running before any of this.
     let theirs = world.sh_as(
         "psi",
-        &format!("mkdir {s}/psi-dir && echo theirs > {s}/psi.txt && (setsid sleep 601 >/dev/null 2>&1 &)"),
+        &format!(
+            "mkdir {s}/psi-dir && echo theirs > {s}/psi.txt && mkdir -m 0777 /tmp/psi-open-dir && \
+             (setsid sleep 601 >/dev/null 2>&1 &)"
+        ),
     );
     assert!(theirs.status.success(), "{}", text(&theirs.stderr));
     let psi = id("-u", "nr-psi");
@@ -742,6 +745,7 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
             "echo mine > {s}/omega.txt && mkdir {s}/omega-dir && echo deep > {s}/omega-dir/deep.txt && \
              echo guest > {s}/psi-dir/from-omega.txt && ln {s}/psi.txt {s}/omega-dir/psi-hard && \
              ln -s /etc/passwd {s}/omega-link && echo kept > {p}/notes.md && echo scratch > /tmp/omega-left.txt && \
+             echo inside > /tmp/psi-open-dir/from-omega.txt && \
              (setsid sleep 600 >/dev/null 2>&1 &) && \
              (setsid sh -c 'while :; do sleep 0.02 & done' >/dev/null 2>&1 &)"
         ),
@@ -794,9 +798,25 @@ fn remove_takes_a_user_this_helper_made_with_its_processes_and_no_other() {
     assert_eq!(absent.status.code(), Some(0), "{}", text(&absent.stderr));
     assert_eq!(text(&absent.stdout), "absent\n");
 
+    // The other agent's entries, by their groups before: none is the removed user's own, nor the service's.
+    let theirs_before: Vec<(&str, u32)> = ["psi.txt", "psi-dir"]
+        .into_iter()
+        .map(|name| (name, fs::metadata(shared.join(name)).unwrap().gid()))
+        .collect();
+    for (name, gid) in &theirs_before {
+        assert!(*gid != omega_gid && *gid != world.service_gid, "{name}");
+    }
+
     let removed = remove(world.service_uid, "omega");
     assert_eq!(removed.status.code(), Some(0), "{}", text(&removed.stderr));
     assert_eq!(text(&removed.stdout), "removed left=0\n");
+    // Only the removed user's own group is handed over: an entry of another group keeps it.
+    for (name, gid) in &theirs_before {
+        assert_eq!(fs::metadata(shared.join(name)).unwrap().gid(), *gid, "{name}");
+    }
+    // In a temporary folder of the machine's only the user's own entries and folders are gone into: what it left
+    // inside another user's folder there is not looked for, and stays under its number.
+    assert_eq!(fs::metadata("/tmp/psi-open-dir/from-omega.txt").unwrap().uid(), omega);
     assert!(
         !Command::new("id").arg("nr-omega").output().unwrap().status.success(),
         "the user is gone"
@@ -1212,4 +1232,31 @@ fn a_daemon_that_is_root_runs_the_command_in_the_session_it_was_started_in() {
         .output()
         .unwrap();
     assert_eq!(text(&out.stdout), "nr-delta\n", "{}", text(&out.stderr));
+}
+
+#[test]
+fn remove_local_names_an_agent_or_is_refused_before_anything_is_looked_up() {
+    let world = world_or_skip!();
+    let at = |name: &str| world.root.join(name).to_str().unwrap().to_string();
+    let remove = |agent: &str| {
+        Command::new(BIN)
+            .args(["remove", "--local"])
+            .args(["--workspace", &at("workspace"), "--reads", &at("agents")])
+            .args(["--credentials", &at("credentials"), "--service-user", "root"])
+            .args(["--agent", agent])
+            .env_clear()
+            .env("PATH", "/usr/local/bin:/usr/bin:/bin")
+            .output()
+            .unwrap()
+    };
+    // An agent that never ran a command: an id that is one, with no user, which is said and is no failure.
+    let absent = remove("never-ran-local");
+    assert_eq!(absent.status.code(), Some(0), "{}", text(&absent.stderr));
+    assert_eq!(text(&absent.stdout), "absent\n");
+    // An id that is no agent's is looked up nowhere: `root` would be the user `nr-root`, who is absent too.
+    for id in ["root", "shared", "../omega", "Omega", ""] {
+        let refused = remove(id);
+        assert_ne!(refused.status.code(), Some(0), "{id}");
+        assert_eq!(text(&refused.stdout), "", "{id}");
+    }
 }

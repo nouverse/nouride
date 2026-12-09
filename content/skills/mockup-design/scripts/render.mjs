@@ -14,9 +14,11 @@
 // NAME-phone.png, NAME-laptop.png, NAME-devices.png (frame.mjs beside this file says what they are, and --bg).
 //
 // Writes into --out (default: a folder named render, beside the first screen), for a screen named home:
-//   home-desktop.png, home-mobile.png          the whole page at each width: what the person is sent
-//   home-desktop-1.png, -2.png ...             the same page one window at a time: what you read, since a whole
-//   home-mobile-1.png, -2.png ...              page in one picture is too small to judge. -1 is what a frame holds
+//   home-desktop.png, home-mobile.png          the whole page at each width: what the person is sent. A bar fixed to
+//                                              the window is in it once, at the page's own top or foot
+//   home-desktop-1.png, -2.png ...             the same page one window at a time, each scrolled to as a person does,
+//   home-mobile-1.png, -2.png ...              a fixed bar where they see it: what you read, since a whole page in
+//                                              one picture is too small to judge. -1 is what a frame holds
 //   home-desktop-check.png                     the page with each finding outlined in red and numbered as in the list
 //   check.json                                 the findings, for a program
 // and prints, per screen and width, each finding. Exit 0 when nothing was found, 4 when something was (the files are
@@ -111,8 +113,11 @@ try {
 }
 
 // ------------------------------------------------------------------ measuring, inside the page
-/** The facts judge.mjs decides from, in the page's own coordinates. Runs in the browser: it can use nothing outside itself. */
-function collect() {
+/**
+ * The facts judge.mjs decides from, in the page's own coordinates. Runs in the browser: it can use nothing outside
+ * itself. It leaves what is fixed to the window's foot standing at the foot of the page (`release` puts it back).
+ */
+function collect(tallest) {
   const parse = (c) => { const m = String(c).match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
   const sx = window.scrollX, sy = window.scrollY;
   const rel = (r) => ({ x: r.left + sx, y: r.top + sy, w: r.width, h: r.height });
@@ -174,6 +179,29 @@ function collect() {
   const named = (el) => { const said = words(el, 30); return `${tagged(el)}${said ? ` "${said}"` : ""}`; };
   // The word of an element that is likeliest to stand once in the file: its id, else its first class.
   const handle = (el) => el.id || (typeof el.className === "string" && el.className.trim() ? el.className.trim().split(/\s+/)[0] : "");
+
+  // What is fixed to the window. The whole page is drawn unscrolled, where a bar fixed to the window's foot stands at
+  // the foot of the first window: across the middle of the picture, over the content, and in no window after it. So
+  // before anything is measured, what stands nearer the window's foot than its top is moved to the foot of what is
+  // drawn, where a page ends for a person. What is fixed inside it moves with it.
+  const fixed = [];
+  const down = Math.min(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight), tallest) - window.innerHeight;
+  for (const el of document.body.querySelectorAll("*")) {
+    const s = style(el);
+    if (s.position !== "fixed" || !shown(el) || el.parentElement?.closest("[data-mockup-fixed]")) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    el.setAttribute("data-mockup-fixed", "");
+    const box = rel(r);
+    const held = window.innerHeight - r.bottom < r.top && down > 0;
+    // Only what is painted covers the page: a layer with nothing behind its children hides nothing itself.
+    const painted = (parse(s.backgroundColor)?.a ?? 0) > 0.1 || s.backgroundImage !== "none" || (s.backdropFilter ?? "none") !== "none";
+    if (painted) fixed.push({ what: named(el), handle: handle(el), said: words(el, 40), box, drawn: held ? { ...box, y: box.y + down } : box });
+    if (!held) continue;
+    const [x = "0px", y = "0px", z] = s.translate === "none" ? [] : s.translate.split(" ");
+    el.setAttribute("data-mockup-held", el.style.translate);
+    el.style.setProperty("translate", `${x} calc(${y} + ${down}px)${z ? ` ${z}` : ""}`, "important");
+  }
 
   const texts = [];
   const range = document.createRange();
@@ -247,8 +275,23 @@ function collect() {
       scrollHeight: Math.max(document.documentElement.scrollHeight, document.body.scrollHeight),
       hasViewportMeta: /width\s*=\s*device-width/i.test(document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? ""),
     },
-    texts, controls, fields, pictures: drawn ? [...pictures, ...Array.from({ length: drawn }, () => ({ src: "(drawn)", loaded: true, box: { x: 0, y: 0, w: 0, h: 0 } }))] : pictures, wide,
+    texts, controls, fields, pictures: drawn ? [...pictures, ...Array.from({ length: drawn }, () => ({ src: "(drawn)", loaded: true, box: { x: 0, y: 0, w: 0, h: 0 } }))] : pictures, wide, fixed,
   };
+}
+
+/** What `collect` moved to the foot of the page stands on the window again, and the check's outlines go. Runs in the browser. */
+function release() {
+  document.getElementById("__mockup_check")?.remove();
+  for (const el of document.querySelectorAll("[data-mockup-held]")) {
+    el.style.translate = el.getAttribute("data-mockup-held");
+    el.removeAttribute("data-mockup-held");
+  }
+}
+
+/** Scrolls the window to `y`, as far as the page goes, and says where it stopped once that is drawn. Runs in the browser. */
+function scrollTo(y) {
+  window.scrollTo({ top: y, left: 0, behavior: "instant" });
+  return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY))));
 }
 
 /** Fonts the page names that this machine does not have: the page was drawn in the next one of its list. */
@@ -297,7 +340,7 @@ for (const screen of screens) {
       await browser.close();
       process.exit(2);
     }
-    const facts = await page.evaluate(collect);
+    const facts = await page.evaluate(collect, TALLEST);
     for (const font of await page.evaluate(missingFonts)) fontsMissing.add(font);
     const source = isAddress(screen.from) ? "" : readFileSync(screen.from, "utf8");
     const findings = judge({ viewport: { name: pass.width, ...viewport }, ...facts }).map((finding) => ({ ...finding, what: finding.what + whereInFile(source, basename(screen.from), finding) }));
@@ -306,20 +349,6 @@ for (const screen of screens) {
     const drawnTall = Math.min(tall, TALLEST);
     const whole = { x: 0, y: 0, width: viewport.width, height: drawnTall };
     await page.screenshot({ path: join(out, `${label}.png`), fullPage: true, clip: whole });
-    // One window at a time, each a whole window: the last one ends where the page ends and repeats a little of the one
-    // before it, where a strip a few pixels high would be read as nothing. A page's last fifth of a window is in the
-    // window before it already.
-    let windows = Math.max(1, Math.ceil((drawnTall - 8) / viewport.height));
-    if (windows > 1 && drawnTall - (windows - 1) * viewport.height < viewport.height / 5) windows -= 1;
-    windows = Math.min(MOST_WINDOWS, windows);
-    const read = [];
-    for (let n = 0; n < windows; n++) {
-      const last = n === windows - 1 && windows > 1 && windows < MOST_WINDOWS;
-      const y = last ? Math.max(0, drawnTall - viewport.height) : n * viewport.height;
-      const file = join(out, `${label}-${n + 1}.png`);
-      await page.screenshot({ path: file, fullPage: true, clip: { x: 0, y, width: viewport.width, height: Math.min(viewport.height, Math.max(1, drawnTall - y)) } });
-      read.push(file);
-    }
     let check = null;
     if (findings.length) {
       await page.evaluate((boxes) => {
@@ -340,6 +369,26 @@ for (const screen of screens) {
       check = join(out, `${label}-check.png`);
       await page.screenshot({ path: check, fullPage: true, clip: { ...whole, width: Math.max(viewport.width, Math.min(facts.page.scrollWidth, viewport.width * 2)) } });
     }
+    await page.evaluate(release);
+    // One window at a time, each a whole window, scrolled to and not cut out of the whole page: a bar fixed to the
+    // window is in each one where a person holding the device sees it. The last one ends where the page ends and
+    // repeats a little of the one before it, where a strip a few pixels high would be read as nothing. A page's last
+    // fifth of a window is in the window before it already.
+    let windows = Math.max(1, Math.ceil((drawnTall - 8) / viewport.height));
+    if (windows > 1 && drawnTall - (windows - 1) * viewport.height < viewport.height / 5) windows -= 1;
+    windows = Math.min(MOST_WINDOWS, windows);
+    const read = [];
+    for (let n = 0, before = -1; n < windows; n++) {
+      const last = n === windows - 1 && windows > 1 && windows < MOST_WINDOWS;
+      const at = await page.evaluate(scrollTo, last ? Math.max(0, drawnTall - viewport.height) : n * viewport.height);
+      // A page that does not scroll that far (its body is held still) has no further window to show.
+      if (at === before) break;
+      before = at;
+      const file = join(out, `${label}-${n + 1}.png`);
+      await page.screenshot({ path: file });
+      read.push(file);
+    }
+    windows = read.length;
     await context.close();
     results.push({ screen: screen.name, width: pass.width, dark: pass.dark, label, title: facts.page.title, tall, windows, read, check, findings, texts: facts.texts.length });
   }

@@ -13,6 +13,7 @@ import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
 import { steerReach } from "./steering.ts";
+import { runningIn, type RunningIn } from "./running-here.ts";
 import type { WaitedWork } from "./waited.ts";
 
 export class TurnControl {
@@ -21,7 +22,7 @@ export class TurnControl {
       deps: Pick<
         PipelineDeps,
         | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
-        | "chatEvents" | "spill" | "notes" | "memory" | "gateways" | "workDone"
+        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone"
       >;
       turnContext: TurnContext;
       voice: Pick<Voice, "outbound">;
@@ -103,6 +104,7 @@ export class TurnControl {
         ...(deps.turns ? { turns: deps.turns } : {}),
         ...(deps.chatEvents ? { chatEvents: deps.chatEvents } : {}),
         ...(deps.spill ? { spill: deps.spill } : {}),
+        ...(deps.projects ? { projects: deps.projects } : {}),
         ...(deps.notes ? { notes: deps.notes } : {}),
         approvals: deps.approvals,
         ...(deps.memory ? { memory: deps.memory } : {}),
@@ -127,5 +129,11 @@ export class TurnControl {
   /** What this agent is doing now — `agent-status.ts`. */
   agentStatus(agentId: string): AgentStatus {
     return statusOf(this.o.deps, this.o.turnContext.running(), agentId);
+  }
+
+  /** What one conversation has running or waiting, and what this agent runs from other chats, as `/status` lists it (`running-here.ts`). */
+  runningHere(agentId: string, gatewayId: string, chatId: string): RunningIn {
+    const { jobs, missionCommands: missions, approvals } = this.o.deps;
+    return runningIn({ waitedIn: (gateway, chat) => this.waitedIn(gateway, chat), jobs, missions, approvals }, { gatewayId, chatId, agents: [agentId] });
   }
 }

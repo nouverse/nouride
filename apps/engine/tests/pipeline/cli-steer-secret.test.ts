@@ -1,8 +1,9 @@
 /**
  * A credential sent to a coding CLI's turn while its prompt runs, through the pipeline with a real CLI process: the
  * note beside its handle says how this turn can use it. Where the turn holds Nouride's `exec`, lent to the CLI, the
- * handle is the credential in a command run with that tool; where it holds `secret_save` alone, the handle is kept
- * first; where it holds neither, the person keeps it.
+ * handle is the credential in a command run with that tool; without it the handle is kept first, with `secret_save`,
+ * which an agent on a coding CLI holds whatever its pack names; and where the daemon built no `secret_save`, the person
+ * keeps it.
  *
  * The turn's own question is composed with its toolset in hand. A message steered into it is composed later, from the
  * running turn's state, which has to carry whether the turn holds `exec`: left out, the steered key was said to need
@@ -35,8 +36,8 @@ afterEach(async () => {
   for (const bench of benches.splice(0)) bench.dispose();
 });
 
-/** What the CLI was handed mid-prompt, as it said it back, for an agent whose pack holds these tools. */
-async function steered(tools: string): Promise<string> {
+/** What the CLI was handed mid-prompt, as it said it back, for an agent whose pack names these tools, on a daemon that built `built`. */
+async function steered(tools: string, built: readonly string[] = ["exec", "read", "secret_save"]): Promise<string> {
   // The CLI's prompt says "Working." and waits for a steer, which it answers as "Steered: <what it was handed>".
   const row: CliRow = { id: "fake", name: "Fake CLI", command: process.execPath, args: [FAKE], install: "it is a test", versionArgs: ["--version"], profileEnv: "FAKE_HOME", env: { FAKE_MODE: "steer", FAKE_STEER: "injected", FAKE_STEER_WAIT_MS: "8000" }, modes: { folder: "yolo", risky: "default", all: "default" }, instructionFile: "AGENTS.md" };
   const stub = (name: string) => ({ definition: { name, description: `the ${name} tool`, parameters: { type: "object", properties: {} } }, requiresApproval: false, execute: async () => ({ content: "", isError: false }) }) as unknown as Tool;
@@ -48,7 +49,7 @@ async function steered(tools: string): Promise<string> {
       const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => made.config.daemon.workspaceDir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} } });
       services.push(service);
       mkdirSync(privateWorkspace(made.config.daemon.workspaceDir, "nouva"), { recursive: true });
-      return { externalAgents: service, heldSecrets: new TransientSecrets(), tools: new Map([["exec", stub("exec")], ["read", stub("read")], ["secret_save", stub("secret_save")]]) };
+      return { externalAgents: service, heldSecrets: new TransientSecrets(), tools: new Map(built.map((name) => [name, stub(name)])) };
     },
   });
   benches.push(bench);
@@ -79,9 +80,19 @@ describe("a credential steered into a coding CLI's running prompt", () => {
     expect(answer).not.toContain(WITH_EXEC);
   }, 30_000);
 
-  test("a turn that holds neither is told no tool of its does, and to ask the person to keep it", async () => {
+  test("a turn whose pack names neither tool is told to keep it first all the same, and not to ask the person for a `/secret set` line", async () => {
+    // Its agent is on a coding CLI, so its toolset holds `secret_save` whatever its pack names.
     const answer = await steered('["read"]');
+    expect(answer).toContain(KEEP_FIRST);
+    expect(answer).not.toContain(ASK_THE_PERSON);
+    expect(answer).not.toContain("/secret set");
+    expect(answer).not.toContain(WITH_EXEC);
+  }, 30_000);
+
+  test("on a daemon that built no `secret_save`, a turn without `exec` is told no tool of its does, and to ask the person to keep it", async () => {
+    const answer = await steered('["read"]', ["exec", "read"]);
     expect(answer).toContain(ASK_THE_PERSON);
+    expect(answer).toContain("`/secret set <name> <value>` in this chat or on the dashboard's Secrets page");
     expect(answer).not.toContain(KEEP_FIRST);
     expect(answer).not.toContain(WITH_EXEC);
   }, 30_000);

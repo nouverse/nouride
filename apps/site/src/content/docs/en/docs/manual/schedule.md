@@ -206,7 +206,7 @@ fill your Backlog. A draft that waits does not hold the automation's other steps
 ### A step that waits for you
 
 The automation's chat gets a card with the question, what the step before said, and two buttons, **Continue** and
-**Stop**. The same question is on the dashboard, under **Waiting for you** and on the automation's own page. Continue
+**Stop**. The same question is on the dashboard, on Work's **Overview** and on the automation's own page. Continue
 hands what the step before said to the next step. Stop, or no answer in the time the step allows (a day unless you
 set another, from five minutes to seven days), ends the run there: nothing after it runs, and it is not reported as
 a failure. In a one-to-one chat the person in it answers; in a group, whoever turned the automation on, or an admin.
@@ -439,7 +439,7 @@ One setting for the whole install, on the Automations page: two times of the day
 which what automations would say to a chat is kept. The automations still run, so what changed in the night is known
 in the morning. When the hours end, each chat gets one message: every automation that had something to say, by its
 name, with what it said and when, the ones that failed first. A question a step waits on is asked then too, and its
-time to answer counts from then; it is under **Waiting for you** on the dashboard meanwhile. While something is kept,
+time to answer counts from then; it is on Work's **Overview** on the dashboard meanwhile. While something is kept,
 the Automations page says how many messages of your automations are, beside the hours.
 
 Three things are said whatever the hour: an automation with **Tell me at once, even in quiet hours** turned on, for

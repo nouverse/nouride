@@ -20,6 +20,7 @@ import { isEdit } from "./edit-rules.ts";
 import { arriveEdit, type EditLedger } from "./edits.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { RoomMemory } from "./room-memory.ts";
+import { isSideQuestion } from "./side-question.ts";
 import { steerOnArrival } from "./steer-accept.ts";
 import { keepPersonMessage } from "./archive-said.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -106,8 +107,12 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
    * Every message, including a DM and including an agent's own, because "which files are in
    * this conversation" is not a question about who was addressed. The ref is derived from the
    * message and its conversation, so the copy each connection in a room receives collapses onto one row.
+   *
+   * Not a side question's: what is sent with `/btw` is no more the conversation's than the question is, on whichever
+   * connection a copy of it arrives. The files of a burst it was folded into are taken back out by the side question
+   * itself (`side-files.ts`).
    */
-  if (envelope.attachments?.length && !isSystemEvent(envelope)) {
+  if (envelope.attachments?.length && !isSystemEvent(envelope) && !isSideQuestion(envelope.text)) {
     const refs = messageAttachmentRefs(envelope, envelope.id, envelope.attachments.length);
     envelope.attachments.forEach((attachment, index) => {
       parts.deps.attachmentIndex?.register({

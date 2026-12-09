@@ -3,12 +3,13 @@
 A server has no screen, and some things on a website are the person's to do: type their password, read a code off
 their phone, pass a CAPTCHA, tick "stay signed in". A virtual browser is a real Chromium with a window, on a display
 that exists only in memory, shown as a web page. The person opens that page from their own browser, sees what the
-browser shows, and their mouse and keyboard work in it. It is for three things:
+browser shows, and their mouse and keyboard work in it. It is for four things:
 
 - **They sign in with their own hands**, once, and the login stays in a profile your scripts use from then on. You
   never hold the password or the code.
 - **They watch you work a page** while you drive it.
 - **They take over one step** you must not do (the skill's step 5: a CAPTCHA, a code), and you go on after it.
+- **They show you a flow once**, and you keep it as a script (step 10).
 
 On a machine the person sits at, none of this is needed: `--headed` (the skill's step 9) puts the window on their own
 screen. This is for a machine with no screen, or one they are away from.
@@ -272,3 +273,78 @@ Where `check` finds neither way and nothing can be installed (the cases of the s
   `Dockerfile` beside it) there, and every command above is the same one through ssh;
 - **no window at all**: the session cookie from the browser they are already signed in on, the skill's step 6 ("From
   a session they already have"), which needs nothing installed here.
+
+## 10. The person shows you a flow, and you keep it as a script
+
+A flow you would have to find by trying (which menu, which field, in what order) the person can do once in front of
+you. Playwright's own recorder runs on the virtual display, they do the flow in its browser, and what they clicked
+and typed is written down with the locators a script needs. Offer it when they say "let me show you", or when
+describing the flow in words is going badly.
+
+**Before they start, ask what the result should be**, in a sentence ("the lamp is reordered and I have its
+reference"). A recording is their clicks, not why.
+
+**Record.** The display with no browser of its own (step 8, `service: true`), then the recorder on it, as a job in
+the background. It ends by itself after ten minutes:
+
+```sh
+sh VB open --no-browser --profile <private>/browser/profiles/<account>
+cd <private>/browser && mkdir -p runs && sh VB run timeout 600 npx playwright-core codegen --user-data-dir profiles/<account> -o runs/recording.js --target javascript https://shop.example/
+```
+
+With the image it is the line of step 5 with `--no-browser` in place of `--url …` and the runs folder mounted too
+(`mkdir -p <private>/browser/runs` first, then `-v <private>/browser/runs:/work/runs`), then:
+
+```sh
+docker exec -d virtual-browser virtual-browser run timeout 600 npx playwright-core codegen --user-data-dir /profile -o /work/runs/recording.js --target javascript https://shop.example/
+```
+
+Send the link and the password as step 5 says, and what they will see: the site in a browser window, and beside it a
+second window, the recorder's, where the steps appear as they go. They do the flow once, at their own pace, and tell
+you when they are done. It is the account's own profile (step 4), and while they record, the browser is theirs.
+
+**The moment they say they are done, close it** (step 6: close, and prove the port is gone), **then take what they
+typed out of the recording before you read it.** The recorder writes every typed value into its file as it stands, a
+password among them. **Never open, print or copy `recording.js`.** One command reads it in your place: it prints the
+steps with a number where each typed value was, names the fields they were typed into, keeps those steps as
+`recording.steps.txt`, and deletes the recording.
+
+```sh
+node BA/scripts/recorded_steps.mjs <private>/browser/runs/recording.js
+```
+
+With the image, where this machine may have no Node of its own:
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint node -v <private>/browser/runs:/work/runs \
+  -v BA/scripts/recorded_steps.mjs:/work/recorded_steps.mjs:ro nouride-virtual-browser /work/recorded_steps.mjs /work/runs/recording.js
+```
+
+**Then ask, once, what the steps cannot say:**
+
+- **Each typed value (`TYPED_1`, `TYPED_2`): a secret, something that changes, or always the same?** A secret (a
+  password, a card number) reaches the secret store the way the skill's step 6 says under "With their password",
+  and no other way: a handle you keep under a name (`secret_save`), or their own `/secret set shop_pass <password>`
+  line in the chat, which never reaches you. Tell them the line, with the name you picked. Never ask them to spell a
+  secret out in a sentence, and one that reached you as plain words is neither kept nor used: ask for that line.
+  What changes from one run to the next (a date, an item's name) becomes a parameter of the script. What is always
+  the same and no secret (a username) they tell you, and it is written into the script.
+- **Which step counts** (the skill's step 5: it pays, orders, sends, deletes). The script stops before that step
+  and says so, unless the person said, for this script, that it goes through.
+- **What a run should say when the page is not as it was.** A step that fails is reported with what the script kept
+  in `runs/`, never worked around.
+
+**Write the script** from the template (the skill's step 7): the recorded locators as they are, a wait on what the
+page shows after a step in place of the recorder's bare order, the sign-in done only where the sign-in page shows,
+and one line of output that says the result the person named. A locator that held a typed value (`<TYPED_3>` in the
+steps) is built from the parameter. **A secret is read from the environment and from nowhere else**
+(`process.env.SHOP_PASS`): never written into the script, not as a default beside the environment either, and a
+run without it ends on a line that names what is missing. In the image the name alone goes on the docker line
+(`-e SHOP_PASS`), which passes it without printing it. **Run it once and send them the line it printed**; on the
+display, as step 8 says, where they want to watch it run.
+
+**Keep it only on their yes**, as a skill of the site's own (`skill_create`; your own memory where you have no tool
+that writes a skill): what it does in a sentence, its steps in words, what you asked and what they answered, where
+it stops to ask, the command with its `cd`, and what it needs (the profile, each secret by its name). On a no,
+delete the script and `recording.steps.txt`. **Before it goes on a schedule, run it on a second example** of what
+changes (another item, another date), with the person reading the result: one example does not show what varies.

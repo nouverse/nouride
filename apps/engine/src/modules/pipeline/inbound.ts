@@ -30,7 +30,7 @@ import {
 } from "@/modules/router/agent-mentions.ts";
 import { HookRegistry, parseCommand } from "@/modules/hooks/registry.ts";
 import { withQuotedContext } from "./messages.ts";
-import { heldToOpenAgent, strangerAsleep, strangerCommand, turnedAway } from "./open-door.ts";
+import { heldToOpenAgent, strangerAsleep, strangerCommand, tagsNobody, turnedAway } from "./open-door.ts";
 import { requireMentionHere } from "./room-mention.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { Admission } from "./admission.ts";
@@ -208,12 +208,12 @@ export class InboundRouter {
     // its asker is already at work on what it says.
     const wrote = this.ctx.voice.wroteInbound(envelope);
     if (wrote?.said) return void log.debug("an agent's words that were only said: routed to nobody", { chat_id: envelope.chatId, from: wrote.agentId });
-    // An agent open to everyone asks and tags nobody: what a stranger has it say must not be another agent's work to do.
-    // Here for both roads a tag travels by: a platform's own copy to the other bots, and the daemon's hand-over.
+    // An agent open to everyone, or with `ask_agent` off, asks and tags nobody (`tagsNobody`): its words are no other
+    // agent's work. Here for both roads a tag travels by: a platform's own copy to the other bots, and the hand-over.
     // The hand-over names its author itself: where ids are each connection's own (`idsPerConnection`) it travels under an
     // id of the daemon's, which no record of what was sent holds, and asked that record alone the tag went through.
     const author = wrote?.agentId ?? envelope.fromAgent;
-    if (author && isOpenAgent(this.ctx.deps.registry.get(author))) return void log.debug("an open agent's words: routed to nobody", { chat_id: envelope.chatId, from: author });
+    if (author && tagsNobody(this.ctx.deps.registry.get(author))) return void log.debug("words of an agent that tags nobody: routed to nobody", { chat_id: envelope.chatId, from: author });
     const enriched: MessageEnvelope = wrote ? { ...envelope, fromAgent: wrote.agentId } : envelope;
 
     // How deep the agent-to-agent chain is here. The platform carries no field for it, so it cannot

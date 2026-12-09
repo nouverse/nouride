@@ -13,6 +13,7 @@ import type { Hook } from "../types.ts";
 import { clearedSize, failed, formatDuration, formatTokens, memoryNote, sessionKey } from "../format.ts";
 import { named } from "../cli-model.ts";
 import { cliStatusLines } from "../cli-status.ts";
+import { runningSaid } from "./running.ts";
 
 export const sessionHooks: Hook[] = [
     {
@@ -183,7 +184,7 @@ export const sessionHooks: Hook[] = [
 
     {
       command: "/status",
-      description: "What this agent is doing, its model and what this chat has used",
+      description: "What this agent is doing and has running from this chat, its model and what this chat has used",
       worksWhilePaused: true,
       handler: async (ctx) => {
         const key = sessionKey(ctx);
@@ -197,6 +198,8 @@ export const sessionHooks: Hook[] = [
           `**${ctx.agent.config.displayName}** ${ctx.agent.config.emoji ?? ""}`.trim(),
           // What it is doing, not only whether its pack loaded — "running" read the same mid-answer and idle (0.7.18).
           `State: ${ctx.deps.agentStatus ? describeStatus(ctx.deps.agentStatus(ctx.agent.config.id)) : ctx.deps.registry.status(ctx.agent.config.id)}`,
+          // Which work the counts above are, for this conversation's own: each by its line, the rest as a number.
+          ...(ctx.deps.runningHere ? runningSaid(ctx.deps.runningHere(ctx.agent.config.id, ctx.gatewayId, ctx.chatId), (id) => ctx.deps.registry.get(id)?.config.displayName || id, Date.now()) : []),
         ];
 
         // The chat's own pick, said with what the CLI calls it, as `/model` says it.

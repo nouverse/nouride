@@ -10,6 +10,7 @@
 import { blockText, helpersUpdate, type CliRow, type PlanEntry, type RequestPermissionParams, type SessionUpdate, type ToolCall, type ToolKind } from "@nouride/acp";
 import { clip, contained, createLogger } from "@nouride/shared";
 import type { ToolStep } from "@/modules/llm/executor/types.ts";
+import { lentToolOf, PATH_KEYS } from "./permission.ts";
 import { PromptSpend } from "./usage.ts";
 
 const log = createLogger("external-agents");
@@ -54,8 +55,12 @@ interface OpenCall {
   announced: boolean;
   /** Whether it is the agent's own: not a call of a helper the CLI started itself (`CliRow.helper`). */
   own: boolean;
+  /** Whether it is the agent's own read of the web (`readsWeb`): outside content for the turn, and for its step. */
+  outside: boolean;
   /** What the CLI has said of the call so far, for a permission request that names it by its id alone (`filled`). */
   seen: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">;
+  /** Whether where it works was told (`says.worksAt`): once a call. */
+  placed: boolean;
 }
 
 /** The fields of `update` the CLI set, over what was seen of the call before. */
@@ -100,9 +105,12 @@ export class UpdateReader {
     /**
      * How this CLI's connector marks a helper's call and says the CLI's own turn ended (`CliRow`); neither where it
      * says none. `made`: what a tool of Nouride's the CLI called made that a page follows, handed over once
-     * (`LentTools.takeMade`), for the step that ends next.
+     * (`LentTools.takeMade`), for the step that ends next. `fetches`: its own tools that read the web, by name
+     * (`CliRow.fetches`). `outside`: told when a call of the agent's own reads the web, by the name a person is then
+     * asked with (`LentTools.readOutside`). `worksAt`: told where a call of the agent's own works, a file or a folder,
+     * once its CLI says: a project there has conventions its next turn is told (`ProjectNotes.stepped`).
      */
-    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; made?: () => { page?: string; liveEdit?: string } | null } = {},
+    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => void } = {},
     private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
   ) {}
 
@@ -246,6 +254,7 @@ export class UpdateReader {
       case "tool_call_update": {
         const call = this.open.get(update.toolCallId);
         if (call) call.seen = seenWith(call.seen, update);
+        if (call) this.place(call, update);
         if (!call) this.started(update);
         // Claude Code's first report of a call comes while its input still streams, titled "Terminal"; the command
         // comes in an update. Announced at the title that says what it is, or once it runs — every command read
@@ -299,7 +308,8 @@ export class UpdateReader {
       if (!call.own) continue;
       if (!call.announced) this.announced(id, call);
       this.sink.activity("tool_done", `${call.name} did not finish`, { callId: id, name: call.name, error: true, outcome: "failed" });
-      this.done.push({ name: call.name, ok: false });
+      // Its CLI never said how its read of the web ended: outside content still, for all that is known of it.
+      this.done.push({ name: call.name, ok: false, ...(call.outside ? { outside: true as const } : {}) });
     }
     this.open.clear();
   }
@@ -307,10 +317,30 @@ export class UpdateReader {
   private started(call: ToolCall): void {
     const name = nameOf(call);
     const title = call.title?.trim() || name;
-    const open: OpenCall = { name, title, like: call.kind ? LIKE[call.kind] : undefined, startedAt: this.now(), announced: false, own: !helpersUpdate(this.says.helper, call), seen: seenWith({}, call) };
+    const own = !helpersUpdate(this.says.helper, call);
+    const outside = own && readsWeb(call, name, this.says.fetches);
+    const open: OpenCall = { name, title, like: call.kind ? LIKE[call.kind] : undefined, startedAt: this.now(), announced: false, own, outside, seen: seenWith({}, call), placed: false };
     this.open.set(call.toolCallId, open);
+    this.place(open, call);
     this.calls += 1;
+    // Told as the call begins, not as it ends: the page is being read from here, a CLI may never say that a call ended
+    // well, and what the turn calls of Nouride's next must already meet it. By the tool's own name, else by Nouride's
+    // word for a call the CLI names by its kind alone: a person reads it in the question.
+    if (outside) this.says.outside?.(name === "fetch" ? "web_fetch" : name === "search" ? "web_search" : name);
     if (!(call.status === "pending" && streaming(call.rawInput))) this.announced(call.toolCallId, open);
+  }
+
+  /**
+   * Where a call of the agent's own works, told once: as soon as its CLI says, at its start or in a later report, since
+   * Claude Code's first report of a call comes before its input. Not a helper's call, and not a tool of Nouride's it
+   * was lent, whose result is Nouride's to write.
+   */
+  private place(open: OpenCall, said: ToolCall): void {
+    if (open.placed || !open.own || !this.says.worksAt || lentToolOf(open.seen) !== null) return;
+    const where = whereOf(said.locations, open.seen.rawInput);
+    if (where === null) return;
+    open.placed = true;
+    this.says.worksAt(where);
   }
 
   /** Its `tool` step, after the reply's words before it — said to the chat first, so they stand above the bubble. */
@@ -353,7 +383,9 @@ export class UpdateReader {
       ...(made?.page ? { page: made.page } : {}),
       ...(made?.liveEdit ? { liveEdit: made.liveEdit } : {}),
     });
-    this.done.push({ name: open.name, ok: !failed });
+    // Its own read of the web that did not fail is outside content on the step too, as a model's fetch is: what a
+    // mission keeps as its mark for its later turns (`ToolStep.outside`).
+    this.done.push({ name: open.name, ok: !failed, ...(open.outside && !failed ? { outside: true as const } : {}) });
     // What it wrote while its own step ran is a message, not the start of what it says of the result.
     if (open.own) this.offerRest();
     // The agent's last own call has ended: what waited for it goes in now, whatever a helper still runs.
@@ -383,6 +415,29 @@ export class UpdateReader {
     this.thought = "";
     if (text) this.sink.activity("reasoning", text);
   }
+}
+
+/**
+ * Whether a call is the CLI's own read of the web, a page or a search's results: one the protocol calls a `fetch`, or
+ * one by a name its row says is such a tool (`CliRow.fetches`). Not by the protocol's `search`, which a search of
+ * files is too. And not a tool of Nouride's the CLI was lent, whatever kind its CLI gives the call: that one's result
+ * went through Nouride's own gate and says for itself what it carried (`ToolResult.untrusted`).
+ */
+function readsWeb(call: ToolCall, name: string, fetches: readonly string[] = []): boolean {
+  if (lentToolOf(call) !== null) return false;
+  return call.kind === "fetch" || fetches.some((tool) => tool.toLowerCase() === name.toLowerCase());
+}
+
+/**
+ * Where a call works, as its CLI says it: the first place the protocol gives for it, else the file its input names
+ * (`PATH_KEYS`), else the folder a command is run in. Null where it says none.
+ */
+function whereOf(locations: ToolCall["locations"], input: unknown): string | null {
+  const located = locations?.[0]?.path;
+  if (typeof located === "string" && located.trim()) return located;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return null;
+  const named = [...PATH_KEYS, "cwd"].map((key) => (input as Record<string, unknown>)[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+  return named ?? null;
 }
 
 /** An input still streaming: none yet, or an empty object — what Claude Code's adapter sends at a call's first report. */

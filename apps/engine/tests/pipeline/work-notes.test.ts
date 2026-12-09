@@ -31,7 +31,7 @@ async function bench(turns: Parameters<typeof scriptedOpenAI>[0]) {
   let notes!: NotesStore;
   const made = await pipelineBench({
     turns,
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "probe"]\n',
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["plan", "probe", "notes"]\n',
     deps: ({ dataDir }) => {
       notes = new NotesStore(join(dataDir, "notes"));
       return { notes };

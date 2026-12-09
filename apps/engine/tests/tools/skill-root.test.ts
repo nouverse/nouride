@@ -174,13 +174,14 @@ describe("an agent's request for a project's skills", () => {
 });
 
 describe("who has it", () => {
-  test("every agent that holds a tool, none that holds none; a coding CLI is lent it", () => {
+  test("an agent whose list names it, none whose list leaves it out; a coding CLI is lent it", () => {
     const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security });
     const names = (enabled: string[]) =>
       resolveToolset(fakeAgent({ config: { ...fakeAgent().config, tools: { enabled, approvalRequired: [], blocked: [] } } }), tools, DEFAULT_CONFIG.security, { skillRootTool: tool }).definitions.map(
         (definition) => definition.name,
       );
-    expect(names(["read"])).toContain("skill_root");
+    expect(names(["read", "skill_root"])).toContain("skill_root");
+    expect(names(["read"])).not.toContain("skill_root");
     expect(names([])).not.toContain("skill_root");
     expect(lends("skill_root")).toBe(true);
   });

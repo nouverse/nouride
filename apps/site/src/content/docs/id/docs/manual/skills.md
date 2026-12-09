@@ -61,6 +61,13 @@ memuat folder kredensial, bukan folder yang sudah dimiliki agent itu. Perubahann
 lewat tool `skill_root`: admin menyetujui atau menolaknya di chat, di setiap level approval, `trusted` juga, karena skill
 sebuah project jadi instruksi yang diikuti agent itu.
 
+Project yang bukan salah satu `skill_roots` agent tetap dibaca di tempat agent bekerja. Pertama kali dalam satu
+percakapan agent membaca, mengedit, mencari, atau menjalankan command di dalam sebuah project di salah satu foldernya,
+agent diberi tahu `AGENTS.md` project itu dan `.agents/skills/`-nya per nama, masing-masing dengan file-nya, sekali,
+sebagai aturan project itu: isinya cara kerja di sana, dan gak mengalahkan instruksinya, approval-nya, atau apa yang
+kamu bilang. Agent di coding CLI diberi tahu di awal giliran berikutnya. `skill_roots` itu untuk project yang kamu
+jadikan milik agent, yang skill-nya lalu ada di daftarnya di tiap giliran.
+
 `[skills] off` di config daemon adalah sumbu yang lain: nama yang gak dimuat siapa pun, apa pun isi
 `skills.toml` mereka. Itu penghapusan, bukan preferensi, dan ada terutama untuk skill bawaan, yang gak
 bisa dihapus. **Switch off for every agent** di sebuah baris Workshop yang menulisnya. Tombol yang sama
@@ -133,7 +140,11 @@ bawaan atau di kumpulan sampai ke semua agent dalam semenit, tanpa restart (seja
   yang dibuat untuk sekali buka itu, cuma bisa dijangkau dari mesin itu sendiri kecuali kamu bilang
   lain, dan langsung ditutup begitu kamu selesai. Login kamu tersimpan di profile akun itu, yang
   dipakai script-nya sesudahnya, dan ia gak pernah memegang password kamu. Sebelumnya ia bilang dulu
-  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker.
+  apa yang dibutuhkan mesinnya: beberapa system package, atau Docker. Di browser yang sama kamu juga
+  bisa mencontohkan sebuah alur daripada menjelaskannya: kamu lakukan sekali sementara ia merekam apa
+  yang kamu klik dan ketik. Semua yang kamu ketik ia buang dari rekaman itu sebelum membacanya, lalu ia
+  bertanya mana yang rahasia (tiap rahasia kamu kirim sebagai credential) dan mana yang berubah tiap
+  kali jalan, dan alurnya baru disimpan sebagai script kalau kamu bilang ya.
 - **voice-over**: suara yang membacakan teks, sebagai file audio: voice-over atau narasi untuk video,
   artikel yang dibacakan, balasan berupa suara. Kalau kamu punya key layanan suara, itu yang dipakai,
   lewat **api-calls**. Kalau gak ada, ia pakai suara online gratis (teks kamu dikirim ke perusahaan yang
@@ -161,11 +172,12 @@ agent yang mencobanya ditolak.
 Skill milik [agent eksternal](/id/docs/manual/external-agents/), yang dinyalakan untuknya, disalin ke folder skill
 milik CLI-nya, untuk Claude Code, Codex, Grok Build dan Antigravity (untuk Antigravity, kalau folder home-nya memang
 milik agent itu sendiri: [persona, login, dan skill-nya](/id/docs/manual/external-agents/#persona-login-dan-skill-nya));
-skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri gak
-dapat skill. Sejak 0.8.9 skill project dari `skill_roots`-nya ikut
-disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository sampai ke CLI di pesan berikutnya, di
-folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang sesuatu gak bisa dibuka, dijangkau atau
-dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
+skill yang butuh tool Nouride yang gak bisa dipanggil CLI itu gak ikut disalin. CLI yang kamu tambahkan sendiri dapat
+skill kalau barisnya menyebut folder tempat ia membaca skill-nya sendiri
+([`skills_dir`](/id/docs/reference/config/#external_clis)), dan gak dapat kalau gak menyebutnya. Sejak 0.8.9 skill
+project dari `skill_roots`-nya ikut disalin, ulang sebelum tiap giliran, jadi skill yang ditambahkan ke repository
+sampai ke CLI di pesan berikutnya, di folder mana pun ia bekerja. Agent itu diberi tahu gunanya: sebelum bilang
+sesuatu gak bisa dibuka, dijangkau atau dikerjakan, ia membaca skill yang mencakupnya dan mencoba cara itu dulu.
 
 ## Dari mana skill datang
 

@@ -10,7 +10,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ciRunsOf, dirtyPaths, halvesPassed, notices, passedJobs, plan, publish, PR_WORKFLOWS, readMerged, refusals, run, sameFiles, settledChecks, settledRun, unlistedChecks, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
+import { ciRunsOf, dirtyPaths, halvesPassed, notices, passedJobs, plan, publish, readMerged, refusals, run, sameFiles, settledRun, type PublishFacts, type PublishIo, ciOnHead, suiteRuns } from "../../../../scripts/release/publish.ts";
+import { checksUnread, ghRefusal, PR_WORKFLOWS, settledChecks, unlistedChecks } from "../../../../scripts/release/pull-checks.ts";
 
 const PIN = (path: string, pin: string) => ({ path, pin, onRemote: true, mainFastForwards: true });
 const READY: PublishFacts = {
@@ -27,6 +28,7 @@ const READY: PublishFacts = {
   ciGreen: true,
   stranded: [],
   tagExists: false,
+  gh: "gh version 2.106.1 (2026-12-04)\nhttps://github.com/cli/cli/releases/tag/v2.106.1",
 };
 
 describe("publishing a release", () => {
@@ -102,6 +104,40 @@ describe("publishing a release", () => {
   });
 });
 
+/**
+ * A release was published on a machine whose `gh` was older than `gh pr checks --json`. Asked for the pull request's
+ * checks it answered "unknown flag: --json", which read as checks not listed yet, and the command waited without a
+ * word. Both answers below are copied from the program: the older build's and a current one's.
+ */
+describe("the gh that is asked", () => {
+  const OLD = "gh version 2.46.0 (2024-03-20)\nhttps://github.com/cli/cli/releases/tag/v2.46.0";
+
+  test("one older than `gh pr checks --json` is refused at the start, by its version and the one needed", () => {
+    expect(ghRefusal(READY.gh)).toBeNull();
+    expect(ghRefusal(OLD)).toBe(
+      "gh here is 2.46.0, and publishing needs 2.50.0 or newer: an older one cannot read a pull request's checks (`gh pr checks --json`), and the wait for them never ends. Update gh, then run this again",
+    );
+    expect(refusals({ ...READY, gh: OLD })).toEqual([ghRefusal(OLD)!]);
+    expect(refusals(READY)).toEqual([]);
+  });
+
+  test("the line is the version that first had it: that one passes, the one before it does not, and a number is read as a number", () => {
+    const answering = (version: string) => ghRefusal(`gh version ${version} (2024-05-29)\nhttps://github.com/cli/cli/releases/tag/v${version}`);
+    expect(answering("2.50.0")).toBeNull();
+    expect(answering("2.49.2")).toStartWith("gh here is 2.49.2, and publishing needs 2.50.0 or newer");
+    // 2.106 is past 2.50, though "1" sorts before "5"; and a major past 2 is past it whatever follows.
+    expect(answering("2.106.0")).toBeNull();
+    expect(answering("3.0.0")).toBeNull();
+    expect(answering("1.99.9")).toStartWith("gh here is 1.99.9");
+  });
+
+  test("a gh that is not there, or says nothing that is a version, is refused too", () => {
+    for (const nothing of ["", "bash: gh: command not found"]) {
+      expect(ghRefusal(nothing)).toBe("gh did not say its version (`gh --version`): the release is published through GitHub's CLI, 2.50.0 or newer");
+    }
+  });
+});
+
 describe("what is uncommitted", () => {
   test("a path is read whole, the first line's leading space a column, not something to trim", () => {
     expect(dirtyPaths(" M .github/workflows/release.yml\nA  scripts/release/publish.ts\n?? notes.md", ".")).toEqual([
@@ -147,7 +183,7 @@ const MERGE = "d".repeat(40);
  * `gh` and `git` as a script: each call is answered by the first rule whose words it starts with (a rule's answer may
  * be a list, one a call, the last kept), and every call is recorded. A call no rule names succeeds and prints nothing.
  */
-function stood(rules: [string, { ok?: boolean; out?: string } | { ok?: boolean; out?: string }[]][]) {
+function stood(rules: Rules) {
   const calls: string[] = [];
   const said: string[] = [];
   const left = new Map(rules.map(([words, answer]) => [words, Array.isArray(answer) ? [...answer] : [answer]]));
@@ -158,7 +194,7 @@ function stood(rules: [string, { ok?: boolean; out?: string } | { ok?: boolean; 
       const words = rules.find(([start]) => line.startsWith(start))?.[0];
       const answers = words ? left.get(words)! : [];
       const answer = (answers.length > 1 ? answers.shift() : answers[0]) ?? {};
-      return { ok: answer.ok ?? true, out: answer.out ?? "" };
+      return { ok: answer.ok ?? true, out: answer.out ?? "", ...(answer.err ? { err: answer.err } : {}) };
     },
     sleep: () => {},
     say: (line) => void said.push(line),
@@ -173,7 +209,8 @@ const BRANCH_CI = "ci\tchanges\tpass\nci\tchecks\tpass\nci\tverify\tskipping";
 const GREEN = `${BRANCH_CI}\npr\tchecks\tpass\ncla\tcla\tpass`;
 /** `main` before the merge, and the merge commit's two parents: that commit, then the release branch's. */
 const BASE = "9".repeat(40);
-type Rules = [string, { ok?: boolean; out?: string } | { ok?: boolean; out?: string }[]][];
+type Answer = { ok?: boolean; out?: string; err?: string };
+type Rules = [string, Answer | Answer[]][];
 /** The checkout after the merge: the merge commit holds the files the branch held, `main` having had nothing more. */
 const SAME_FILES: Rules = [
   [`git rev-list --parents -n 1 ${MERGE}`, { out: `${MERGE} ${BASE} ${READY.head}` }],
@@ -271,6 +308,47 @@ describe("publishing through the release's pull request, gh stood in for", () =>
       "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
     ]);
     expect(gh.said.at(-1)).toContain("nothing is merged");
+  });
+
+  /**
+   * What an older `gh` answers `gh pr checks --json`, copied from the program (the official 2.46.0 build): nothing
+   * printed, a failed exit, these words. Read as checks not listed yet, it was asked again every half minute for up to
+   * three hours while every check was green.
+   */
+  const UNKNOWN_FLAG = "unknown flag: --json\n\nUsage:  gh pr checks [<number> | <url> | <branch>] [flags]\n\nFlags:\n      --fail-fast          Exit watch mode on first check failure";
+
+  test("a read of the checks that keeps failing ends the run with gh's own words: nothing is merged, deleted or tagged", () => {
+    const gh = stood([["gh pr checks", { ok: false, out: "", err: UNKNOWN_FLAG }], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr checks")]);
+    expect(publish(READY, gh.io)).toBeNull();
+    expect(gh.calls.filter((line) => line.startsWith("gh pr checks")).length).toBe(3);
+    expect(gh.acts()).toEqual([
+      "gh pr create --repo nouverse/nouride --base main --head releases/v0.8.18 --title v0.8.18 --body-file docs/releases/v0.8.18.md",
+      "gh workflow run ci.yml --repo nouverse/nouride --ref releases/v0.8.18 -f half=private",
+    ]);
+    // Said at the first failure, so nobody watches a wait that says nothing, and again where it ends.
+    expect(gh.said).toContain("! the checks of #41 could not be read, and gh says: unknown flag: --json. Asking again.");
+    expect(gh.said.at(-1)).toBe("✗ the checks of #41 could not be read 3 times in a row, and gh says: unknown flag: --json. Nothing is merged: once gh answers, run this again, and it takes #41 as it stands.");
+  });
+
+  test("one read that fails is said and asked again: a connection cut once does not end three hours of waiting", () => {
+    const cut = { ok: false, out: "", err: 'Post "https://api.github.com/graphql": net/http: TLS handshake timeout' };
+    const gh = stood([["gh pr checks", [cut, { out: BRANCH_CI }, cut, cut, { out: GREEN }]], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr checks")]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    // Each one is said. Two in a row after a good read are counted from that read, so they are not the end.
+    expect(gh.said.filter((line) => line.startsWith("! the checks of #41 could not be read")).length).toBe(3);
+    expect(gh.said.some((line) => line.startsWith("✗"))).toBe(false);
+  });
+
+  test("a pull request with no check yet is waited for without a word, and rows printed beside a failed exit are read", () => {
+    expect(checksUnread({ ok: true, out: GREEN })).toBeNull();
+    // gh's own words for a pull request nothing has run on yet, from its source.
+    expect(checksUnread({ ok: false, out: "", err: "no checks reported on the 'releases/v0.8.18' branch" })).toBeNull();
+    expect(checksUnread({ ok: false, out: BRANCH_CI })).toBeNull();
+    expect(checksUnread({ ok: false, out: "", err: UNKNOWN_FLAG })).toBe("unknown flag: --json");
+    expect(checksUnread({ ok: false, out: "" })).toBe("nothing");
+    const gh = stood([["gh pr checks", [{ ok: false, out: "", err: "no checks reported on the 'releases/v0.8.18' branch" }, { out: GREEN }]], ...ON_ITS_WAY.filter(([words]) => words !== "gh pr checks")]);
+    expect(publish(READY, gh.io)).toBe(MERGE);
+    expect(gh.said.filter((line) => line.includes("could not be read"))).toEqual([]);
   });
 
   test("the suite red on a merge commit of other files: merged, and never tagged", () => {

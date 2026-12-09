@@ -200,6 +200,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             ...(others.mentions ? { mentions: others.mentions } : {}),
             ...(others.absent?.length ? { absent: others.absent } : {}),
             maxHops: others.maxHops,
+            handsOver: toolNames.includes("ask_agent"),
           })),
     );
   }

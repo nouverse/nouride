@@ -2,7 +2,7 @@
  * What is waiting on the person, counted once (0.8.24): the approvals an agent is blocked on, the missions that wait
  * for an answer, the steps of automations that wait for one, the people asking to talk to the agents, the skills an agent wrote that wait for a review, and, for
  * whoever may decide them, the facts the nightly pass proposes and the documents an agent saved for a collection.
- * Home says the total in its greeting and carries a card for each, the browser tab carries it in its title, and each
+ * Home says it by kind in its greeting and its first card, the browser tab carries the total in its title, and each
  * part is a badge where it is answered: approvals, missions and waiting steps on Work, a request on Access, a skill on Skills, facts
  * and documents on Memory. One source, so they never disagree.
  *
@@ -86,8 +86,7 @@ export function useNeedsYou(): NeedsYou {
   return { ...counts, documents: waitingDocuments, total };
 }
 
-/** "1 thing needs you", "3 things need you", or null when nothing does. */
-export function needsYouWords(total: number): string | null {
-  if (total === 0) return null;
-  return total === 1 ? "1 thing needs you" : `${total} things need you`;
+/** What waits on Work: the count its menu item, its first tab and that tab's greeting all say, so they never disagree. */
+export function workWaiting(needs: Pick<NeedsYou, "approvals" | "missions" | "steps">): number {
+  return needs.approvals + needs.missions + needs.steps;
 }

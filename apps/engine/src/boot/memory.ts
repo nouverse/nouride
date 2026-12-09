@@ -29,7 +29,7 @@ import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import { keyEveryone, movePeopleToFiles, type PeopleWriteDeps } from "@/modules/config/settings/people.ts";
 import { vaultBackupDir } from "@/modules/memory/backup.ts";
 import { checkVaultFormat, markVault, VAULT_FORMAT, type FoundFormat } from "@/modules/memory/format.ts";
-import { createMemory, knowledgeDirOf, KnowledgeStore, type KnowledgeDeps, type Memory } from "@/modules/memory/index.ts";
+import { createMemory, docPyIn, knowledgeDirOf, KnowledgeStore, type KnowledgeDeps, type Memory } from "@/modules/memory/index.ts";
 import { MemoryAnalyticsStore } from "@/modules/memory/memory-analytics.store.ts";
 import { MemoryIndexStore } from "@/modules/memory/memory-index.store.ts";
 import { MemoryMessagesStore } from "@/modules/memory/memory-messages.store.ts";
@@ -112,7 +112,7 @@ export async function bootMemory(
       store: new KnowledgeStore(db),
       admins: () => [],
       ...with_.knowledge,
-      ...(with_.builtinSkillsDir ? { office: { script: join(with_.builtinSkillsDir, "document-reading", "scripts", "doc.py"), cacheDir: join(config.daemon.dataDir, "knowledge") } } : {}),
+      ...(with_.builtinSkillsDir ? { office: { script: docPyIn(with_.builtinSkillsDir), cacheDir: join(config.daemon.dataDir, "knowledge") } } : {}),
     },
   });
   // A new vault, or one whose marker could not be read, says from now on what its files already showed.

@@ -28,6 +28,8 @@ import { upsertTomlTable } from "@/modules/config/edit.ts";
 import { probeProvider, type ProbeResult, type ProviderKind } from "@/modules/setup/probe.ts";
 import { STARTER_AGENTS, STARTER_MEMORY, STARTER_README } from "@/modules/setup/starter-pack.ts";
 import { namingOrchestrator, setAgentAccess, setAgentTools, setOrchestrator } from "./agent-access.ts";
+import { rememberShown } from "./tools-shown.ts";
+import type { StateRows } from "@/commons/daemon-state.store.ts";
 import { closeAgent, openAgent, type Opened } from "./open-agent.ts";
 import { externalAgentLlm, setAnsweredBy, setExternal, type ExternalSettings } from "./external-agent.ts";
 import { setEffort } from "./agent-effort.ts";
@@ -48,6 +50,15 @@ const VALID_AGENT_ID = /^[a-z][a-z0-9-]{1,31}$/;
 const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system", "nouride", "default"]);
 
 /**
+ * What "no terminal" has to mean, or it means nothing.
+ *
+ * `session` is `exec` for a program that asks something back — a pty where one can be had. Leaving
+ * it behind while withholding `exec` would hand over the same capability through the door with the
+ * longer doc comment.
+ */
+const SHELL_TOOLS = new Set(["exec", "session"]);
+
+/**
  * The first agent gets everything this daemon actually built.
  *
  * It used to be a hand-written list, and a hand-written list of tools goes stale the same way the
@@ -61,25 +72,11 @@ const RESERVED_AGENT_IDS = new Set(["shared", "skills", "all", "none", "system",
  * before any registry exists — and a test asserts it still covers everything the registry can
  * produce, so a new tool cannot slip past both paths in silence.
  *
- * `ask_agent`, `attachment_read` and `notes` are excluded from what gets *written*, and that is not an
- * omission. All three follow the daemon rather than the pack — `resolveToolset` adds them per turn when
- * the daemon can serve them and withdraws them when it cannot, whatever the config says. A line in
- * `config.toml` that has no effect is a lie in a file people hand-edit.
- */
-const NOT_WRITTEN = new Set(["ask_agent", "attachment_read", "notes"]);
-
-/**
- * What "no terminal" has to mean, or it means nothing.
+ * The tools a turn is given by the daemon's own parts are names here too (`TURN_GIVEN_TOOLS`): every tool an agent can
+ * hold is one a list can name and the Tools tab can switch.
  *
- * `session` is `exec` for a program that asks something back — a pty where one can be had. Leaving
- * it behind while withholding `exec` would hand over the same capability through the door with the
- * longer doc comment.
- */
-const SHELL_TOOLS = new Set(["exec", "session"]);
-
-/**
- * Every built-in, for the path that has no registry to ask — what `["*"]` means too (`BUILTIN_TOOLS`).
- * Kept honest by `setup-tools.test.ts`.
+ * `FALLBACK_TOOLS` is every built-in, for the path that has no registry to ask: what `["*"]` means too
+ * (`BUILTIN_TOOLS`). Kept honest by `setup-tools.test.ts`.
  */
 export const FALLBACK_TOOLS = BUILTIN_TOOLS;
 
@@ -120,6 +117,8 @@ export interface SetupDeps {
    * path, which runs before a registry exists — see `FALLBACK_TOOLS`.
    */
   builtinToolNames?: () => string[];
+  /** The daemon's own state rows: which tools each agent's list was last shown with (`tools-shown.ts`). */
+  state?: StateRows;
   /**
    * The gateway this process hosts, when the build carries it and it is switched on — what lets setup connect to it
    * without anybody typing a key (`useBundledGateway`). Asked at each use: the wizard turns it on after boot.
@@ -137,15 +136,18 @@ export class SetupService {
 
   /**
    * Every tool an agent's `[tools] enabled` can name on this daemon — what a preset picks from and
-   * what the dashboard's tool switches list. Without the two that follow the daemon (`NOT_WRITTEN`).
+   * what the dashboard's tool switches list.
    */
   availableTools(): string[] {
-    return (this.deps.builtinToolNames?.() ?? FALLBACK_TOOLS).filter((name) => !NOT_WRITTEN.has(name));
+    return [...(this.deps.builtinToolNames?.() ?? FALLBACK_TOOLS)];
   }
 
-  /** Switch an existing agent's tools (`agent-access.ts`). */
+  /** Switch an existing agent's tools (`agent-access.ts`). Saved, every tool on the tab has been seen: none is new. */
   async setAgentTools(input: { agentId: string; tools: readonly string[]; actor: string }): Promise<{ ok: true } | { ok: false; error: string }> {
-    return await setAgentTools(this.deps, { ...input, available: this.availableTools() });
+    const available = this.availableTools();
+    const saved = await setAgentTools(this.deps, { ...input, available });
+    if (saved.ok) rememberShown(this.deps.state, [input.agentId], available);
+    return saved;
   }
 
   /** Whether an agent's connections take new senders (`agent-access.ts`). */
@@ -633,6 +635,7 @@ export class SetupService {
       details: { display_name: displayName, model, provider: profile, tools },
     });
 
+    rememberShown(this.deps.state, [id], this.availableTools());
     return { ok: true, id, provider: profile };
   }
 }

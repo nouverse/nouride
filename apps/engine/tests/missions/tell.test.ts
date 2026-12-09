@@ -201,7 +201,7 @@ describe("the ways in", () => {
           gatewayId: "telegram:nova",
           chatId: "8142",
           senderId: sender,
-          agent: { config: { id: "nova" } },
+          agent: { config: { id: "nova", tools: { enabled: ["mission"] } } },
           envelope: { chatType, senderName: sender === "8142" ? "Gading" : "Rina" },
         } as unknown as HookContext)
       ).reply;

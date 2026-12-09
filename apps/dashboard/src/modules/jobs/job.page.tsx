@@ -20,7 +20,8 @@ import { ago } from "@/commons/lib/format";
 import { formatDuration } from "@/commons/lib/steps";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { KindBadge, StatusBadge } from "./components/JobRow";
-import { jobTitle, kindOf, ownTurnOf, ranFor } from "./lib/job";
+import { jobTitle, kindOf, ranFor } from "@/commons/lib/job-words";
+import { ownTurnOf } from "./lib/job";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 
 const RUNNING_MS = 3_000;

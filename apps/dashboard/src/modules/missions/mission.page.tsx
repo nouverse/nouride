@@ -36,7 +36,7 @@ import { NowLine } from "./components/NowLine";
 import { AnswerBox } from "./components/Questions";
 import { SeenBadge } from "./components/SeenBadge";
 import { WhenLine } from "./components/WhenLine";
-import { useMissionAct } from "./hooks/use-mission-act";
+import { useMissionAct } from "@/commons/hooks/use-mission-act";
 import { useMissionDelete } from "./hooks/use-mission-delete";
 import { Goal } from "./components/Goal";
 import { DraftForm } from "./components/DraftForm";

@@ -36,7 +36,7 @@ export function askCard(job: Pick<Job, "name">, ask: string, shown: string, unti
   const lines = [`⏸ **${job.name}** waits for you: ${ask.trim()}`];
   const said = shown.trim();
   if (said) lines.push("", said.length > SHOWN ? `${said.slice(0, SHOWN)}…` : said);
-  lines.push("", buttons ? `With no answer by ${until}, it stops there.` : `Answer it on the dashboard, under Waiting for you. With no answer by ${until}, it stops there.`);
+  lines.push("", buttons ? `With no answer by ${until}, it stops there.` : `Answer it on the dashboard, on the Work page. With no answer by ${until}, it stops there.`);
   return lines.join("\n");
 }
 

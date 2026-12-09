@@ -16,11 +16,11 @@ import { api } from "@/commons/lib/api";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { ToolPicker } from "./ToolPicker";
 
-export function AgentTools({ agentId, tools, every = false, admin, open = false }: { agentId: string; tools: readonly string[]; every?: boolean; admin: boolean; open?: boolean }) {
+export function AgentTools({ agentId, tools, fresh = [], every = false, admin, open = false }: { agentId: string; tools: readonly string[]; /** Tools a later update added that this agent's list was never shown with. */ fresh?: readonly string[]; every?: boolean; admin: boolean; open?: boolean }) {
   const queryClient = useQueryClient();
   const presets = useQuery({ queryKey: ["agent-presets"], queryFn: api.agentPresets, staleTime: 5 * 60 * 1000 });
   const listed = new Set((presets.data?.groups ?? []).flatMap((group) => group.tools));
-  // Only what a switch can show: `ask_agent` and `attachment_read` follow the daemon, not this list.
+  // Only what a switch can show: a name this daemon does not offer (a tool of a build it is not) has none.
   const current = tools.filter((tool) => listed.has(tool));
   const [picked, setPicked] = useState<Set<string>>(new Set());
   // Every tool is the star (`*`): today's tools and those a later update adds. Ticked, the boxes below are all on and
@@ -62,7 +62,7 @@ export function AgentTools({ agentId, tools, every = false, admin, open = false 
               <span className="text-base-content/70">, including the ones a later update adds. Untick it to pick them one by one.</span>
             </span>
           </label>
-          <ToolPicker groups={presets.data.groups} selected={everyPicked ? listed : picked} disabled={!admin || open || everyPicked || save.isPending} onChange={setPicked} />
+          <ToolPicker groups={presets.data.groups} hints={presets.data.hints} fresh={fresh} selected={everyPicked ? listed : picked} disabled={!admin || open || everyPicked || save.isPending} onChange={setPicked} />
         </>
       ) : null}
       <ErrorNote error={save.error} />

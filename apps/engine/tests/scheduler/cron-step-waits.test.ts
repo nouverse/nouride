@@ -661,7 +661,7 @@ describe("the question in the chat", () => {
 
   test("the card shows what the step before said, cut to a glance, and says where to answer where there are no buttons", () => {
     expect(askCard({ name: "weekly" }, "Send?", "The draft.", "tomorrow", true)).toBe("⏸ **weekly** waits for you: Send?\n\nThe draft.\n\nWith no answer by tomorrow, it stops there.");
-    expect(askCard({ name: "weekly" }, "Send?", "", "tomorrow", false)).toBe("⏸ **weekly** waits for you: Send?\n\nAnswer it on the dashboard, under Waiting for you. With no answer by tomorrow, it stops there.");
+    expect(askCard({ name: "weekly" }, "Send?", "", "tomorrow", false)).toBe("⏸ **weekly** waits for you: Send?\n\nAnswer it on the dashboard, on the Work page. With no answer by tomorrow, it stops there.");
     const long = askCard({ name: "weekly" }, "Send?", "x".repeat(5000), "tomorrow", true);
     expect(long.length).toBeLessThan(1400);
     expect(long).toContain("…");

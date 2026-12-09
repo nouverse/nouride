@@ -172,8 +172,9 @@ export function handleTools(definitions: readonly { name: string }[]): HandleToo
  * credential as it is in a model's turn. Told only to keep it, an agent asked to use a key once kept it for good, for
  * every command, and could not use it until its next turn.
  *
- * `keeps`: it holds `secret_save`. Without either tool nothing of its turn uses or keeps a handle, and it was told to
- * keep it with a tool it did not have: it is told what the person does instead.
+ * `keeps`: it holds `secret_save`, as every agent on a coding CLI does where the daemon built the tool
+ * (`resolveToolset`). Where it built none, and the turn has no `exec` either, nothing of the turn uses or keeps a
+ * handle, and told to keep it the agent looked for a tool it did not have: it is told what the person does instead.
  */
 export function secretsNote(taken: readonly TakenSecret[] | undefined, options: { ownShell?: boolean } & Partial<HandleTools> = {}): string {
   if (!taken?.length) return "";

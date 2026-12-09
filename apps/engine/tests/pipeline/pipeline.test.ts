@@ -5570,7 +5570,7 @@ describe("an agent asked by another", () => {
         { text: "the write was refused" },
         { text: "done" },
       ],
-      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read"]\n',
+      agentConfigToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "ask_agent"]\n',
       secondAgent: "nox",
       secondAgentConfigToml: peerToml,
       autoApproveStore: auto,

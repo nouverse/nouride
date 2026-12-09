@@ -2,7 +2,8 @@
  * What the conversation waits on, above the composer (`JobStrip`): the agents and helpers a turn asked, from the first
  * second, beside the background jobs. Through the whole app, on a conversation whose live read hands the rows: each
  * row's face or icon, who, how it stands and what it was asked; the strip's line; and each Stop, to the route its row
- * names, absent on one that has ended.
+ * names once the person has said yes, absent on one that has ended. A server, a mission and what runs from other chats
+ * are `mount-running-strip.test.ts`.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -13,7 +14,8 @@ import { eventually } from "./wait.ts";
 
 useMountHarness();
 
-const LIVE = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown>; jobs: RunningJob[] };
+/** The conversation's turn at work, with nothing of its agent's running elsewhere: this file is about its own rows. */
+const LIVE = { turn: (WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> }).turn };
 const STATUS = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
 const nouva = STATUS.agents[0]!;
 const status = { ...STATUS, agents: [nouva, { ...nouva, id: "nox", displayName: "Nox" }, { ...nouva, id: "nera", displayName: "Nera" }] };
@@ -29,6 +31,9 @@ const ROWS: RunningJob[] = [
 
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
 const stopOf = (row: HTMLElement) => row.querySelector<HTMLButtonElement>("button[aria-label^='Stop']");
+/** The strip's own question, and a yes to it. */
+const question = (host: HTMLElement) => host.querySelector<HTMLDialogElement>("[data-waiting-strip] dialog");
+const yes = (host: HTMLElement) => [...question(host)!.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Stop it")!.click();
 
 describe("what the conversation waits on", () => {
   test("each row: who, how it stands, what it was asked; a face for an agent asked; Stop only on one still at work", async () => {
@@ -59,7 +64,7 @@ describe("what the conversation waits on", () => {
     expect(byId.job_1!.text).toStartWith("bun run build");
   });
 
-  test("Stop sends the row's own stop: a waited one to its wait, a job to its job", async () => {
+  test("Stop, once the person says yes, sends the row's own stop: a waited one to its wait, a job to its job", async () => {
     answer({ "/status": { status: 200, body: status }, "/sessions/ses_1/live": { status: 200, body: { ...LIVE, jobs: ROWS } } });
     const record = recordPosts({ "/waits/wait_1/stop": { status: 200, body: { ok: true, id: "wait_1" } }, "/jobs/job_1/kill": { status: 200, body: { ok: true, id: "job_1" } } });
     let disabled = false;
@@ -68,9 +73,13 @@ describe("what the conversation waits on", () => {
         await eventually(() => rows(host).length === ROWS.length, 3_000, "the strip's rows");
         const nox = rows(host).find((row) => row.dataset.waiting === "wait_1")!;
         stopOf(nox)!.click();
+        await eventually(() => (question(host)?.textContent ?? "").includes("Stop Nox?"), 2_000, "the question about Nox");
+        yes(host);
         await eventually(() => record.posts.some((post) => post.path === "/waits/wait_1/stop"), 2_000, "the wait's stop");
         disabled = stopOf(nox)!.disabled;
         stopOf(rows(host).find((row) => row.dataset.waiting === "job_1")!)!.click();
+        await eventually(() => (question(host)?.textContent ?? "").includes("Stop this command?"), 2_000, "the question about the command");
+        yes(host);
         await eventually(() => record.posts.some((post) => post.path === "/jobs/job_1/kill"), 2_000, "the job's stop");
       });
     } finally {

@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { QUIET, movingPoses, nextMoment } from "@/modules/home/moments";
+import { QUIET, nextMoment } from "@/modules/home/moments";
 
 const rolls = Array.from({ length: 200 }, (_, at) => at / 200);
 
@@ -43,12 +43,5 @@ describe("the moments", () => {
     expect(new Set(QUIET.map((moment) => moment.pose)).size).toBe(QUIET.length);
     expect(new Set(QUIET.map((moment) => moment.line)).size).toBe(QUIET.length);
     expect(QUIET[0]).toEqual({ pose: "sleeping", line: "Your agents nap until something comes in." });
-  });
-
-  test("while missions move the cat rides, with its light on only late in the evening", () => {
-    expect(movingPoses(true)).toContain("nightRide");
-    expect(movingPoses(false)).not.toContain("nightRide");
-    expect(movingPoses(false).length).toBeGreaterThanOrEqual(3);
-    expect(new Set(movingPoses(false)).size).toBe(movingPoses(false).length);
   });
 });

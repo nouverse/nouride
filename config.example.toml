@@ -155,10 +155,11 @@ group_context_messages = 20     # recent group messages replayed when an agent I
                                 # Per connection: `group_context_messages` on a [gateways.*] entry.
 
 # ── Coding CLIs for external agents ──────────────────────────────────────────
-# An agent whose pack has [external] cli = "…" is answered by a coding CLI over ACP. Two are built in: claude-code
-# and codex; an entry with either id is refused. Add another here, by the id a pack names. It runs from the agent's
-# folder — as the agent's own user where install.sh set up the helper (Linux with systemd), as the daemon's user in a
-# container, on macOS and without it. Read at the next start.
+# An agent whose pack has [external] cli = "…" is answered by a coding CLI over ACP. Four are built in: claude-code,
+# codex, antigravity and grok. An entry with the id of the first two is refused; one with the id of the other two is
+# kept in the built-in one's place, said at the start. Add another here, by the id a pack names. It runs from the
+# agent's folder: as the agent's own user where install.sh set up the helper (Linux with systemd), as the daemon's
+# user in a container, on macOS and without it. Read at the next start.
 # A secret it needs is bound to its command in [security.exec_secrets] — there is no `env` here.
 #
 # [[external_clis]]
@@ -168,6 +169,10 @@ group_context_messages = 20     # recent group messages replayed when an agent I
 # args = ["acp"]                    # what starts its ACP mode
 # install = "npm i -g opencode-ai"  # said when it is not installed
 # profile_env = "OPENCODE_HOME"     # points it at a sign-in folder, one per [external] profile; absent: its HOME
+# skills_dir = "skills"             # where it reads its own skills: a folder inside that sign-in folder, or with no
+#                                   # profile_env inside its HOME, where that HOME is the agent's own folder. The
+#                                   # agent's skills are copied there. Up to four names joined by "/", never a path
+#                                   # out of the folder; absent: the agent's skills do not reach it
 # modes = { folder = "build", all = "plan" }  # each preset as its own mode id; one it lacks keeps its default
 # login = ["auth", "login"]         # run in a terminal to sign in
 # login_note = "Signs in with …"    # said beside the sign-in

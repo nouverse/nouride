@@ -1,10 +1,9 @@
 /**
  * A card for something that waits for the person and is decided on its own page (0.8.24): a mission's question, a
- * request to talk to the agents, a skill to review. It says what it is and opens where the answer is given; Home and
- * Work's first tab draw the same card.
+ * step of an automation. It says what it is and opens where the answer is given; Work's first tab draws it.
  *
  * Its title wraps anywhere and stops at two lines: a long word in it, a path, ran past the card's edge and under the
- * Quick chat card beside it on Home. It is set in the page's own type at reading weight: in the display face, large and
+ * card beside it. It is set in the page's own type at reading weight: in the display face, large and
  * heavy, two or three cards of it were a screen of bold on a phone. The whole of it stays in the `title` and on its page.
  * Its line says what is waited for, a mission's question among them, so it wraps and stops at two.
  */

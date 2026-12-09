@@ -34,7 +34,7 @@ async function answer(deps: AgentMcpDeps, session: Session, message: Message): P
         capabilities: { tools: {} },
         serverInfo: { name: "nouride", version: deps.version },
         instructions:
-          "Nouride's tools for this agent: other agents, what the household remembers, this conversation's plan and notes, schedules, the agent's own MCP servers, " +
+          "Nouride's tools for this agent, as its own list gives them: other agents, what the household remembers, this conversation's plan and notes, schedules, the agent's own MCP servers, " +
           "and Nouride's own shell, files and web where they are on for it (`exec` hands a command the credential kept for it, which the CLI's own shell is not handed). " +
           "Each call is the agent's, gated and audited as Nouride's own.",
       });

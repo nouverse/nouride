@@ -95,6 +95,10 @@ export const antigravity: CliRow = {
   // Its user skills, under its HOME and read in any folder (seen on Linux, 1.5.23: its `/skills` lists one put there,
   // with no call to a model). It has no profile folder, so they reach it only where its HOME is the agent's own.
   skillsDir: ".gemini/config/skills",
+  // Its own web search comes as a call named `search_web`, of the protocol's kind `search`, which a search of files
+  // is too, titled with the query and "on Web" (seen in the dev sandbox, 1.5.23): the name is what says it read the
+  // web. No turn was seen to call its tool for one page, so that one is marked only where it comes as a `fetch`.
+  fetches: ["search_web"],
   // Its handshake names no MCP transport, and it takes one over HTTP all the same (seen on a Mac, 1.5.17): given
   // none, an agent on it had none of Nouride's tools, and said so when asked for an automation.
   mcpHttp: true,

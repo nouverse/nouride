@@ -1,59 +1,58 @@
 /**
- * Home (0.8.24, where Overview was): an inbox before a dashboard. In the design rules' order: what needs the person,
- * answered here where it can be; what is moving; a quick line to an agent; and the agents, the Office's picture with
- * each one as a chip. The box's state sits in the greeting's corner, its warnings under it; today's use at the foot. When nothing waits and nothing moves, the cat rests where the cards would be, and while missions move it rides beside them: a different picture each visit (`moments.ts`).
+ * Home: the greeting, three cards, and the agents. The greeting says in a line what is going on, with the box's state
+ * in its corner and its warnings under it. The cards say what Work's overview says, each in a third of the page: what
+ * waits for the person (who asked, and how many answers and memory facts), the first mission on the road, and the
+ * day's automations as the last one, now and the next. Each keeps its place whatever it holds and opens where its
+ * subject is answered or listed whole: Home answers nothing itself. Then the Office's picture with each agent as a
+ * chip, and today's use at the foot.
  */
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { api } from "@/commons/lib/api";
 import type { HealthPayload } from "@nouride/wire";
 import { orchestratorFirst } from "@/commons/lib/agents";
-import { looksOf } from "@/commons/cat/look";
-import { canWrite, useMe } from "@/commons/lib/session";
+import { useMe } from "@/commons/lib/session";
+import { useNow } from "@/commons/hooks/use-now";
 import { useWaitingSteps } from "@/commons/hooks/use-waiting-steps";
-import { MOVING_MISSIONS, missionsWaiting, needsYouWords, useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { MOVING_MISSIONS, missionsWaiting, useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { dayBeats } from "@/commons/lib/automation-day";
+import { anyRunning, runningNow } from "@/commons/lib/job-words";
+import { onTheRoad } from "@/commons/lib/mission-road";
 import { EmptyState } from "@/commons/components/ui/ui";
-import { Mascot } from "@/commons/components/brand/Mascot";
-import { Hero, greetingAt } from "./components/Hero";
+import { Hero } from "./components/Hero";
 import { HomeLoading } from "./components/HomeLoading";
-import { NeedsYouCards } from "./components/NeedsYou";
-import { MovingNow, moving } from "./components/MovingNow";
-import { QuickChat } from "./components/QuickChat";
+import { WaitingForYou } from "./components/WaitingForYou";
+import { RoadCard } from "./components/RoadCard";
+import { DayCard } from "./components/DayCard";
 import { OfficeTeaser } from "./components/OfficeTeaser";
 import { BoxLine, BoxWarnings } from "./components/BoxStatus";
 import { UsageCard } from "./components/UsageCard";
 import { SetupNotes } from "./components/SetupNotes";
-import { QUIET, movingPoses, pickMoment } from "./moments";
+import { summaryLine, waitsElsewhere } from "./lib/home-words";
+import { QUIET, pickMoment } from "./moments";
 
-/** "2 agents awake · 1 mission moving · 1 thing needs you": what is going on, in one line. */
-export function summaryLine(awake: number, movingNow: number, needs: number): string {
-  const parts = [
-    awake > 0 ? `${awake} ${awake === 1 ? "agent" : "agents"} awake` : null,
-    movingNow > 0 ? `${movingNow} ${movingNow === 1 ? "mission" : "missions"} moving` : null,
-    needsYouWords(needs),
-  ];
-  return parts.filter(Boolean).join(" · ");
-}
+const RUNNING_MS = 5_000;
+const SETTLED_MS = 30_000;
 
 export default function HomePage() {
   const health = useQuery<HealthPayload>({ queryKey: ["health"], queryFn: api.health, refetchInterval: 10_000 });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status, refetchInterval: 10_000 });
   const approvals = useQuery({ queryKey: ["approvals"], queryFn: api.approvals, refetchInterval: 5_000, retry: false });
   const missions = useQuery({ queryKey: MOVING_MISSIONS, queryFn: () => api.missions(), refetchInterval: 15_000, retry: false });
+  // Work's overview's own keys and reads: what is answered or stopped there is gone from here too.
+  const jobs = useQuery({ queryKey: ["jobs", "list", ""], queryFn: () => api.jobs(), refetchInterval: (query) => (anyRunning(query.state.data?.jobs ?? []) ? RUNNING_MS : SETTLED_MS), retry: false });
+  const automations = useQuery({ queryKey: ["automations", "list", "mine"], queryFn: () => api.automations(), refetchInterval: SETTLED_MS, retry: false });
+  const runs = useQuery({ queryKey: ["cron", "recent-runs"], queryFn: () => api.cronRuns(200), refetchInterval: SETTLED_MS, retry: false });
   const needs = useNeedsYou();
   const waitingSteps = useWaitingSteps();
   const me = useMe();
-  // This visit's two pictures, picked once: the page polls, and neither changes under the person's eyes.
+  const now = useNow(SETTLED_MS);
+  // This visit's quiet cat, picked once: the page polls, and it does not change under the person's eyes.
   const [resting] = useState(() => QUIET[pickMoment("quiet", QUIET.length)] ?? QUIET[0]!);
-  const [riding] = useState(() => {
-    const poses = movingPoses(greetingAt(new Date().getHours()).night);
-    return poses[pickMoment("moving", poses.length)] ?? poses[0]!;
-  });
 
   const agents = orchestratorFirst(status.data?.agents ?? [], status.data?.orchestrator);
-  const looks = useMemo(() => looksOf(agents), [agents]);
-  const names = useMemo(() => new Map(agents.map((agent) => [agent.id, agent.displayName || agent.id])), [agents]);
+  const nameOf = (id: string) => agents.find((agent) => agent.id === id)?.displayName || id;
 
   if (health.isPending) return <HomeLoading />;
 
@@ -64,34 +63,26 @@ export default function HomePage() {
   }
 
   const all = missions.data?.missions ?? [];
-  const waiting = missionsWaiting(all);
-  const movingNow = moving(all);
+  const roads = onTheRoad(all);
   const awake = agents.filter((agent) => agent.enabled && agent.state === "running" && agent.activity?.activity !== "asleep").length;
   const name = me.data?.user?.displayName?.trim() || "";
-  const quiet = needs.total === 0 && movingNow.length === 0;
-  const pendingApprovals = approvals.data?.pending ?? [];
+  // What waits, by its kind: the facts Memory proposes, and everything else, which is answered on Work and its pages.
+  const answers = needs.total - needs.facts;
+  const askers = [...(approvals.data?.pending ?? []), ...missionsWaiting(all), ...(waitingSteps.data?.waiting ?? [])].map((one) => nameOf(one.agentId));
+  const timezone = automations.data?.timezone ?? runs.data?.timezone ?? "UTC";
+  // The last one that ran, now, and the next one: the whole day is Work's.
+  const beats = dayBeats({ runs: runs.data?.runs ?? [], automations: automations.data?.automations ?? [], timezone, now, ran: 1, next: 1 });
 
   return (
     <div className="space-y-6">
-      <Hero name={name} line={summaryLine(awake, movingNow.length, needs.total)} aside={<BoxLine health={health.data} agents={status.data?.agents ?? []} />} />
+      <Hero name={name} line={summaryLine(awake, roads.length, answers, needs.facts)} aside={<BoxLine health={health.data} agents={status.data?.agents ?? []} />} />
       <BoxWarnings health={health.data} />
 
       {/* A grid's column is as wide as its widest word unless its cards may be narrower: a path in one card pushed the next. */}
-      <div className="grid grid-cols-1 items-start gap-4 *:min-w-0 lg:grid-cols-3">
-        <NeedsYouCards approvals={pendingApprovals} steps={waitingSteps.data?.waiting ?? []} canAnswer={canWrite(me.data ?? null)} missions={waiting} requests={needs.requests} skills={needs.skills} facts={needs.facts} documents={needs.documents} names={names} />
-        {/* One cat beside the cards: where an approval waits it is the one pointing at it. */}
-        {movingNow.length > 0 && <MovingNow missions={movingNow} looks={looks} names={names} {...(pendingApprovals.length === 0 ? { pose: riding } : {})} />}
-        {quiet && (
-          <section className="flex items-center justify-between gap-4 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5 lg:col-span-2">
-            <div className="space-y-1">
-              <p className="font-display text-lg font-medium text-base-content">Nothing is waiting for you</p>
-              <p className="text-sm text-base-content/65">{resting.line}</p>
-            </div>
-            {/* After the words, at the card's far side: the greeting's cat over it stands before its words. */}
-            <Mascot pose={resting.pose} decorative className="w-24 sm:w-28" />
-          </section>
-        )}
-        <QuickChat agents={agents} orchestrator={status.data?.orchestrator ?? null} />
+      <div className="grid grid-cols-1 gap-4 *:min-w-0 lg:grid-cols-3">
+        <WaitingForYou askers={askers} answers={answers} facts={needs.facts} elsewhere={waitsElsewhere(needs)} resting={resting} />
+        <RoadCard missions={roads} helpers={runningNow(jobs.data?.jobs ?? []).length} nameOf={nameOf} />
+        <DayCard beats={beats} nameOf={nameOf} />
       </div>
 
       <OfficeTeaser agents={status.data?.agents ?? []} orchestrator={status.data?.orchestrator ?? null} />

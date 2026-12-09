@@ -8,7 +8,8 @@
  * It refuses, naming every reason at once, unless: the checkout is on the release's branch (`releases/vX.Y.Z`, or
  * `lts/<line>` for a long-term patch); the version files and the notes say this version; every tree is clean and
  * pushed; every submodule's pin is on its remote; each `main` can fast-forward to what the release pins (a long-term
- * patch leaves the mains alone); CI passed on the commit; and the tag does not exist. A stepping stone leaving the
+ * patch leaves the mains alone); CI passed on the commit; the tag does not exist; and the `gh` here is new enough to
+ * be asked for a pull request's checks (`ghRefusal`). A stepping stone leaving the
  * mirror's first page with the release on top is said and stops nothing (`mirror-page.ts`). Then, the order since 0.8.36: it opens the pull request
  * from the release branch to `main` (or takes the one open), asks for the Pro half of the suite beside the pull
  * request's own check (which is the suite on this repository's files), waits for both, merges it with a merge commit,
@@ -28,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { floorOf, strandedFloors, type MirrorEntry } from "./mirror-page.ts";
+import { CHECK_LINES, checksUnread, ghRefusal, PR_WORKFLOWS, settledChecks, UNREAD_ENDS, unlistedChecks } from "./pull-checks.ts";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const REPO = "nouverse/nouride";
@@ -67,6 +69,8 @@ export interface PublishFacts {
   suiteGreen?: boolean;
   /** On a release's branch: whether the Pro half of the suite passed on the files `head` holds. */
   privateGreen?: boolean;
+  /** What `gh --version` printed here, empty where it did not answer. */
+  gh: string;
 }
 
 /** A release whose pull request is merged, published from `main`: the steps before the merge are behind it. */
@@ -75,6 +79,8 @@ const fromMain = (f: Pick<PublishFacts, "mode" | "branch">) => f.mode !== "lts" 
 /** Every reason not to publish, at once: fixing one and running again to meet the next is how a release takes an hour. */
 export function refusals(f: PublishFacts): string[] {
   const out: string[] = [];
+  const gh = ghRefusal(f.gh);
+  if (gh) out.push(gh);
   const version = f.tag.replace(/^v/, "");
   const branch = f.mode === "lts" ? /^lts\/\d+\.\d+$/ : new RegExp(`^releases/${f.tag.replace(/\./g, "\\.")}$`);
   if (fromMain(f)) {
@@ -148,46 +154,10 @@ function tagLine(f: Pick<PublishFacts, "tag" | "mode">, at: string): string {
 
 /** How publishing reaches git, `gh` and the clock: the machine's own, or a test's stand-ins. */
 export interface PublishIo {
-  run: (cmd: string, args: string[]) => { ok: boolean; out: string };
+  /** `err`: what the command said beside its answer, where it failed. */
+  run: (cmd: string, args: string[]) => { ok: boolean; out: string; err?: string };
   sleep: (ms: number) => void;
   say: (line: string) => void;
-}
-
-/**
- * The workflows whose checks are a pull request's own. A pull request just opened lists the checks of its branch's
- * `ci` runs at once, green from the push, and these a few seconds later: read before they are listed, "every check
- * has ended" was true of a pull request nothing had looked at, and 0.8.45's was merged six seconds after it was opened.
- * `publish.test.ts` holds the names to the workflow files.
- */
-export const PR_WORKFLOWS = ["pr", "cla"] as const;
-
-/** How `gh pr checks` is asked to print: a line a check, `workflow<TAB>name<TAB>state`. */
-const CHECK_LINES = ["--json", "workflow,name,bucket", "--jq", ".[] | [.workflow, .name, .bucket] | @tsv"];
-
-function checkRows(printed: string): { workflow: string; state: string }[] {
-  return printed
-    .split("\n")
-    .map((line) => line.split("\t"))
-    .filter((cells) => cells.length >= 3)
-    .map((cells) => ({ workflow: (cells[0] ?? "").trim(), state: (cells[2] ?? "").trim() }));
-}
-
-/** The pull request's own workflows with no check listed yet. Pure. */
-export function unlistedChecks(printed: string): string[] {
-  const listed = new Set(checkRows(printed).map((row) => row.workflow));
-  return PR_WORKFLOWS.filter((workflow) => !listed.has(workflow));
-}
-
-/**
- * The checks of a pull request as `CHECK_LINES` prints them: red once one failed or was cancelled; green once a check
- * of each of the pull request's own workflows is listed and every check has ended; null while any runs or one of its
- * own is not listed yet. Pure.
- */
-export function settledChecks(printed: string): "pass" | "fail" | null {
-  const states = checkRows(printed).map((row) => row.state);
-  if (states.some((state) => state === "fail" || state === "cancel")) return "fail";
-  if (unlistedChecks(printed).length > 0 || states.some((state) => state === "pending")) return null;
-  return "pass";
 }
 
 /** The number at the end of a pull request's address, as `gh pr create` prints it. */
@@ -278,9 +248,22 @@ export function publish(f: PublishFacts, io: PublishIo): string | null {
   // Up to three hours: the whole suite runs on the pull request, behind whatever else the runners have.
   let checks: "pass" | "fail" | null = null;
   let printed = "";
-  for (let i = 0; i < 360 && checks === null; i++) {
+  for (let i = 0, unread = 0; i < 360 && checks === null; i++) {
     if (i > 0) io.sleep(30_000);
-    printed = io.run("gh", ["pr", "checks", pr, "--repo", REPO, ...CHECK_LINES]).out;
+    const read = io.run("gh", ["pr", "checks", pr, "--repo", REPO, ...CHECK_LINES]);
+    const says = checksUnread(read);
+    // Said at once, and given up after a few in a row: one connection cut is asked again, a `gh` that cannot answer is not.
+    if (says !== null) {
+      unread += 1;
+      if (unread >= UNREAD_ENDS) {
+        io.say(`✗ the checks of #${pr} could not be read ${UNREAD_ENDS} times in a row, and gh says: ${says}. Nothing is merged: once gh answers, run this again, and it takes #${pr} as it stands.`);
+        return null;
+      }
+      io.say(`! the checks of #${pr} could not be read, and gh says: ${says}. Asking again.`);
+      continue;
+    }
+    unread = 0;
+    printed = read.out;
     checks = settledChecks(printed);
   }
   if (checks !== "pass") {
@@ -378,9 +361,9 @@ export function dirtyPaths(porcelain: string, tree: string): string[] {
  * how the public list of releases, 1.09 MB with thirty releases' notes in it, became "the mirror's page could not be
  * read".
  */
-export function run(cmd: string, args: string[], cwd = ROOT): { ok: boolean; out: string } {
+export function run(cmd: string, args: string[], cwd = ROOT): { ok: boolean; out: string; err: string } {
   const result = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  return { ok: result.status === 0, out: (result.stdout ?? "").trimEnd() };
+  return { ok: result.status === 0, out: (result.stdout ?? "").trimEnd(), err: (result.stderr ?? "").trim() };
 }
 const git = (args: string[], cwd = ROOT) => run("git", args, cwd);
 
@@ -433,6 +416,7 @@ function gather(tag: string, mode: Mode): PublishFacts {
     ciGreen: green,
     stranded: listed.ok ? strandedFloors(page) : ["the mirror's page could not be read"],
     tagExists: git(["rev-parse", "--verify", "-q", `refs/tags/${tag}`]).ok || git(["ls-remote", "--exit-code", "origin", `refs/tags/${tag}`]).ok,
+    gh: run("gh", ["--version"]).out,
     ...(onMain ? { merged: mergedPull(tag, (commit) => git(["merge-base", "--is-ancestor", commit, head]).ok), suiteGreen: halves.public && halves.private } : { privateGreen: halves.private }),
   };
 }

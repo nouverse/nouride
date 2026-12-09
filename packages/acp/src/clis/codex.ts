@@ -57,6 +57,9 @@ export const codex: CliRow = {
   profileInstructionFile: "AGENTS.md",
   // CODEX_HOME/skills: its user skills (its own binary reads them there, 0.164); its `.system` folder is its own.
   skillsDir: "skills",
+  // Its own web search, the one tool it reads the web with, comes as a call with no tool's name, of the protocol's kind
+  // `search`, titled "Web search": the kind is then all the call is named by. It searches files with commands.
+  fetches: ["search"],
   // A link and a one-time code; device-code sign-in has to be switched on in the ChatGPT account's security settings.
   login: ["cli", "login", "--device-auth"],
   loginNote: "Signs in with ChatGPT. Turn on device-code sign-in in your ChatGPT security settings first.",

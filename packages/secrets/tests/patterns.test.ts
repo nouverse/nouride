@@ -156,6 +156,21 @@ describe("redact", () => {
     expect(redact('api_key = "Zq9xW2vB7nM4"').text).toBe('api_key = "[redacted:assigned-secret]"');
   });
 
+  test("a token with a percent-escape in it is masked whole, not up to the `%`", () => {
+    // A client that escapes `+`, `/` and `=` sends `%2B`, `%2F` and `%3D`: one token, whose tail used to stay in the row.
+    const escaped = `${sample("", 14)}%2B${sample("", 9)}%2F${sample("", 7)}%3D`;
+    expect(redact(`curl -H "Authorization: Bearer ${escaped}" https://api.example.com/user`).text).toBe(
+      'curl -H "Authorization: Bearer [redacted:bearer-token]" https://api.example.com/user',
+    );
+    expect(redact(`X-Api-Key: ${escaped}`).text).toBe("X-Api-Key: [redacted:bearer-token]");
+    expect(findSecrets(`Authorization: Bearer ${escaped}`, "ingress").map((match) => match.value)).toEqual([escaped]);
+  });
+
+  test("a percent sign that escapes nothing ends a token, as a sentence's does", () => {
+    expect(redact("Bearer plan-is-now-at-50%-off-for-teams").text).toBe("Bearer [redacted:bearer-token]%-off-for-teams");
+    expect(findSecrets("Basic plan-is-now-at-50%-off-for-teams", "ingress")).toEqual([]);
+  });
+
   test("text with nothing in it comes back as it was", () => {
     const text = "Run `kubectl rollout restart deployment/api` and wait for the pods.";
     expect(redact(text)).toEqual({ text, hits: [] });

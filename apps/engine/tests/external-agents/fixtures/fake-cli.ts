@@ -47,7 +47,8 @@
  *   `CALL:<tool> ARGS:{json}` on one line calls that one tool with those arguments instead, and replies
  *   "called=<tool> <what it answered>/<whether it was an error>": a CLI that hands work off with `delegate` on a tier.
  *   `FAKE_MCP_LISTS=open`: it lists the tools once, as its session opens, and says that list at every prompt, as a real
- *   CLI holds the tools it listed then;
+ *   CLI holds the tools it listed then. `FAKE_MCP_FIRST`, JSON: the updates it sends before any of that, what it did
+ *   with a tool of its own first (a page it fetched itself);
  *
  * `FAKE_LIMITED`, a list of tokens: started with one of them in `FAKE_TOKEN`, as a shared account's token reaches a real
  * CLI, every prompt is refused as an account at its limit is: the limit said as a message, then a refusal whose data is
@@ -180,6 +181,7 @@ const server = new AcpServer({
         throw new Error("the model is overloaded, try again later");
       }
       if (mode === "mcp") {
+        for (const update of JSON.parse(process.env.FAKE_MCP_FIRST ?? "[]") as never[]) channel.update(update);
         if (!(await mayCallNouride(channel))) {
           channel.update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "refused before the call" } });
           return "end_turn";

@@ -276,6 +276,12 @@
 @utility bar-moving {
   background: linear-gradient(90deg, var(--fill-success), color-mix(in oklab, var(--fill-success) 60%, var(--fill-secondary)));
 }
+/* The day's line (`DayLine`): where the day is now, the main fill with a soft ring of itself. By day `primary` is
+   the hue deepened for text, and a dot of it read as a failure. */
+@utility beat-now {
+  background: var(--fill-primary);
+  box-shadow: 0 0 0 4px color-mix(in oklab, var(--fill-primary) 25%, transparent);
+}
 /* Home's greeting: the card's white or violet grey, lit lavender at its left and peach at its right. */
 @utility hero-soft {
   background: linear-gradient(

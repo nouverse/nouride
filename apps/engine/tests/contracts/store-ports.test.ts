@@ -76,6 +76,7 @@ describe("a store can be replaced by a plain object", () => {
       recent: () => [file()],
       since: () => [],
       sweep: () => 0,
+      forget: () => 0,
       deleteForChat: () => 0,
     };
 

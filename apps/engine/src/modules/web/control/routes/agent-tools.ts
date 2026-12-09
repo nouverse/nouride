@@ -10,7 +10,7 @@
 
 import type { AgentPresets } from "@nouride/wire";
 import { AGENT_ACCESS, isAgentAccess, LOOK_PARTS, type AgentLook } from "@nouride/shared";
-import { PRESETS, TOOL_GROUPS, toolsFor } from "@/modules/setup/presets.ts";
+import { BASICS, PRESETS, TOOL_GROUPS, toolsFor, TOOL_HINTS } from "@/modules/setup/presets.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -39,8 +39,9 @@ export function registerAgentToolRoutes(control: ControlApp, deps: ControlDeps):
       { label: "Other", tools: available.filter((name) => !grouped.has(name)) },
     ].filter((group) => group.tools.length > 0);
     return c.json({
-      presets: PRESETS.map((preset) => ({ id: preset.id, label: preset.label, summary: preset.summary, headline: preset.headline, soul: preset.soul, tools: toolsFor(preset.id, available) })),
+      presets: PRESETS.map((preset) => ({ id: preset.id, label: preset.label, summary: preset.summary, headline: preset.headline, soul: preset.soul, tools: preset.id === "custom" ? available.filter((name) => BASICS.includes(name)) : toolsFor(preset.id, available) })),
       groups,
+      hints: Object.fromEntries(Object.entries(TOOL_HINTS).filter(([name]) => available.includes(name))),
     } satisfies AgentPresets);
   });
 

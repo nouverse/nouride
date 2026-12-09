@@ -20,19 +20,20 @@ const me = WIRE["/auth/me"] as { user: Record<string, unknown> };
 const asViewer = { "/auth/me": ok({ ...me, role: "viewer", user: { ...me.user, role: "viewer" } }) };
 
 describe("the tabs and the old addresses", () => {
-  test("Work's tabs are Waiting for you, Automations, Missions, Helpers, and the menu marks Work on the list and on one automation", async () => {
+  test("Work's tabs are Overview, Automations, Missions, Helpers, and the menu marks Work on the list and on one automation", async () => {
     const seen = { tabs: [] as string[], current: [] as string[], one: [] as string[] };
     const current = (host: HTMLElement) => [...host.querySelectorAll('nav[aria-label="Menu"] a[aria-current="page"]')].map((a) => a.querySelector("span")?.textContent?.trim() ?? "");
     await renderPage("/automations", async (host) => {
       await listed(host);
-      seen.tabs = [...host.querySelectorAll("main a")].filter((a) => /\/dashboard\/(work|automations|missions|jobs|schedule|webhooks)$/.test(a.getAttribute("href") ?? "")).map((a) => a.textContent?.trim() ?? "");
+      // A tab's name, without the count of what waits that the first one carries after it.
+      seen.tabs = [...host.querySelectorAll("main a")].filter((a) => /\/dashboard\/(work|automations|missions|jobs|schedule|webhooks)$/.test(a.getAttribute("href") ?? "")).map((a) => a.querySelector("span")?.textContent?.trim() ?? "");
       seen.current = current(host);
     });
     await renderPage("/automations/cron_1", async (host) => {
       await eventually(() => host.querySelector('main [aria-label="Who and where"]') !== null, 3_000, "the automation");
       seen.one = current(host);
     });
-    expect(seen.tabs).toEqual(["Waiting for you", "Automations", "Missions", "Helpers"]);
+    expect(seen.tabs).toEqual(["Overview", "Automations", "Missions", "Helpers"]);
     expect(seen.current).toEqual(["Work"]);
     expect(seen.one).toEqual(["Work"]);
   });

@@ -139,7 +139,7 @@ describe("a turn of an external agent", () => {
   test("its work lands as a model's would — steps, reply, plan — and Nouride keeps the transcript", async () => {
     const { runner, req, steps, deltas, plans, asks } = setup();
     // Where it came from, as a model's prompt says it: the platform, a DM, the agents `ask_agent` reaches (0.8.1).
-    const asked = req("push the fix", { chatType: "dm", otherAgents: { names: ["nouva", "nox"], about: {}, mentions: {}, maxHops: 3, channel: "bus" } } as Partial<TurnRequest>);
+    const asked = req("push the fix", { chatType: "dm", otherAgents: { names: ["nouva", "nox"], about: {}, mentions: {}, maxHops: 3, channel: "bus" }, toolset: { definitions: [], get: (name: string) => (name === "ask_agent" ? {} : undefined) } } as unknown as Partial<TurnRequest>);
     const result = await runner.run(asked);
     // Opened with what was said before the session began (`earlier-talk.ts`), then who is here (`situation.ts`): each
     // has a test of its own.

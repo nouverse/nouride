@@ -15,7 +15,7 @@ jalan. Semuanya dijawab saat itu juga, bahkan ketika sebuah giliran sedang jalan
 | | |
 |---|---|
 | `/help` | Daftar perintah yang tersedia |
-| `/status` | Model, uptime, dan ukuran konteks |
+| `/status` | Agent sedang ngapain dan apa saja yang jalan dari chat ini, satu baris tiap hal, lalu model, uptime, dan ukuran konteks ([di bawah](#yang-sedang-dijalankan-agent-dilihat-dari-chat-nya)) |
 | `/new` | Mulai percakapan baru |
 | `/compact` | Ringkas percakapan sejauh ini, giliran terbaru tetap utuh |
 | `/reset` | Reset keras: bersihkan percakapan, kedaluwarsakan approval, muat ulang config |
@@ -79,12 +79,21 @@ agent. Hanya admin yang bisa, yaitu orang yang di **People** terhubung ke akun d
 `/daemon-restart`.
 
 `/btw port-nya tadi berapa?` mengajukan pertanyaan sampingan, saat agent sedang bekerja atau tidak. Agent menjawab
-sebagai dirinya sendiri, dalam bahasa Anda, dari percakapan sejauh ini dan pekerjaan yang sedang berjalan, di modelnya
+sebagai dirinya sendiri, dalam bahasamu, dari percakapan sejauh ini dan pekerjaan yang sedang berjalan, di modelnya
 sendiri dengan berpikir singkat, dalam satu menit. Dari sana ia tidak melakukan apa pun: tanpa alat, tidak ada yang
 dijalankan atau diubah. Minta ia mengerjakan sesuatu, dan ia bilang dengan kata-katanya sendiri bahwa itu lebih baik
 disampaikan di chat utama, tempat ia bisa mengerjakannya. Jawabannya diawali `btw:` dan tidak masuk ke percakapan:
 pekerjaan berjalan seperti semula, dan pesan berikutnya dijawab seolah pertanyaan itu tidak pernah ada. Dashboard
 menampilkannya di samping giliran. Satu per chat dalam satu waktu.
+
+Kirim gambar atau file dengan `/btw ...` sebagai caption-nya, dan pertanyaannya juga tentang file itu. Di sana agent
+gak punya tool, jadi Nouride yang membacakan file-nya dulu, dalam satu menit yang sama. Gambar ditunjukkan ke agent di
+samping pertanyaan, atau dideskripsikan untuknya kalau instalasi ini membaca gambar dengan model terpisah. File teks (log, Markdown, CSV, kode), PDF, dan file Word, Excel atau PowerPoint diberikan sebagai
+teksnya, sampai 20.000 karakter: yang lebih panjang dipotong di situ, dan agent diberi tahu berapa banyak yang ia baca,
+supaya gak menjawab untuk sisanya. Video, file suara, arsip, file yang lebih besar dari batas ukuran, dan dokumen yang
+pembacanya butuh program yang belum ada di mesin ini gak dibaca: agent diberi tahu yang mana dan kenapa, lalu bilang
+lebih baik dikirim di chat utama. Paling banyak empat gambar yang ditunjukkan. Seperti pertanyaannya, file itu gak
+disimpan: gak masuk ke daftar file percakapan, dan pesan berikutnya dijawab seolah file itu gak pernah dikirim.
 
 ## Sesi, dan apa yang sebenarnya dibersihkan `/new`
 
@@ -533,6 +542,41 @@ siap, lengkap dengan keterangan itu soal apa.
 Gak ada yang perlu dikonfigurasi. Prompt memberi tahu setiap agent mana dari dua ini yang berlaku di
 chat tempatnya berada, dan `mentions_enabled = false` mematikan keduanya. Sakelar itu dan batas hop-nya
 ada di **Agents → Settings**.
+
+## Yang sedang dijalankan agent, dilihat dari chat-nya
+
+Dulu chat cuma bilang "Working": perintah yang ditinggal jalan di background, server yang dinyalakan agent,
+dan mission tampilnya di halaman lain, dan dari chat kamu tahu cuma dari kata-kata agent-nya sendiri. Sejak
+0.8.63 strip yang sama di atas kotak ketik mendaftar semua yang sedang jalan atau menunggu dari percakapan
+itu:
+
+- perintah di background, dengan barisnya sendiri;
+- server (dev server, tunnel), yang bilang ia melayani sampai dihentikan;
+- helper dengan goal-nya, dan agent yang ditanya dengan namanya dan apa yang ditanyakan;
+- mission dengan namanya: working, needs you, atau draft yang belum dimulai.
+
+Tiap baris bilang sejak kapan dan keadaannya, dan kalau ditekan membuka halamannya sendiri: halaman job-nya,
+atau halaman mission-nya. Yang masih ditunggu sebuah giliran belum punya halaman. Stop bertanya sekali, lalu
+menghentikannya. Tombolnya gak digambar kalau kamu gak boleh menghentikannya: akun yang cuma bisa membaca gak
+menghentikan apa-apa, dan mission dihentikan oleh yang boleh mengubahnya. Baris strip-nya menghitung tiap
+jenis dan bisa melipat daftarnya. Ia mengikuti apa yang mulai dan selesai dengan sendirinya, tanpa reload.
+
+Chat cuma menampilkan pekerjaannya sendiri. Yang dijalankan agent yang sama dari percakapan lain dihitung
+di satu baris paling bawah, "2 more from other chats", yang membuka Work. Di situ gak pernah disebut apa
+isinya: sebuah perintah atau goal bisa memuat apa yang dikatakan chat lain itu.
+
+Di Telegram, Discord, dan WhatsApp, `/status` menyebut daftar yang sama di bawah baris state-nya:
+
+```
+State: working (3 jobs, 2 missions)
+Running from this chat (3):
+- A command · 4m: `bun run build`
+- A server · 2h 10m · serves until stopped: `bun run dev`
+- A mission · 35m · working: Tidy the old logs
+And 2 more from other chats.
+```
+
+`/helpers` dan `/backgrounds` menyebut lebih banyak tentang masing-masing, beserta job-nya.
 
 ## File
 

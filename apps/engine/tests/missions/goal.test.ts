@@ -27,7 +27,7 @@ describe("/mission <goal>, and /goal as its other name", () => {
           gatewayId: "telegram:nova",
           chatId: "8142",
           senderId: "8142",
-          agent: { config: { id: "nova" } },
+          agent: { config: { id: "nova", tools: { enabled: ["mission"] } } },
           envelope: { chatType: "dm", senderName: "Gading" },
         } as unknown as HookContext);
       const asked = await typed(`${name} write the quarterly report`);

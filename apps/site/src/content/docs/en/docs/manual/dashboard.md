@@ -22,11 +22,11 @@ The menu is in the order its pages are opened: **Home, Chats, Work and Agents** 
 and **Memory** now and then, **System** for an admin, and everything you set up once behind **Settings**.
 
 ```
-Home                what needs you · what is moving · Quick chat · your agents · the box · today's AI use
+Home                what waits for you · what is on the road · the day's automations · your agents · the box · today's AI use
 Chats               your agents and rooms in one list, and the groups they are in on chat apps
 Work
-  Waiting for you   tool calls an agent waits on, missions waiting for your answer, and steps of an
-                    automation waiting for your yes
+  Overview          what waits for you, answered there; the missions on the road; the helpers, jobs and
+                    services running; the day's automations on one line
   Automations       everything that runs on its own, on a schedule, when a webhook is called or by hand:
                     make one, change its steps, run it now, see how each run went
   Missions          long work agents finish alone: what needs you, what runs, what ended; Limits
@@ -83,8 +83,18 @@ Settings
 ```
 
 Work, Agents, Memory and System each hold several pages, shown as tabs across the top of each of them. Every tab keeps its own
-address, so a link to one still opens it. Work opens on **Waiting for you**, and the count beside Work in the menu is
-what waits there.
+address, so a link to one still opens it. Work opens on **Overview**, and the count beside Work in the menu, which
+that tab carries too, is what waits there.
+
+**Overview** reads top to bottom. A greeting says in one sentence how many things wait for you and what is moving
+meanwhile, with a button that opens a chat with the orchestrator to hand it a task. Under it is a card for each thing
+that waits, answered on the card: a tool call with **Allow once** and **Deny**, a step of an automation with
+**Continue** and **Stop**, a mission's question with **Answer**. **On the road** draws each mission at work as a road:
+who is on it, how long so far, the step it is at, and how far along its checklist it is, with the checklist's steps
+named under the first one. **Helping out** has a card for each helper, background job, asked agent and service
+running, with whose it is and what it is for. **Automations today** is one line of the day: what ran and how it went
+(a failure with its first line), now, and what runs next, in the timezone your automations use. With nothing waiting
+and nothing moving, the page says so.
 
 **Settings** is a page of cards in four groups, each card with a line on what its page is for, and a search box that
 finds one by its name or that line. **Restart**, **Documentation** and **Community** (Nouride's Discord server) sit at its foot. In the sidebar, Settings' own
@@ -137,26 +147,31 @@ admin or an operator sees it, there and at the foot of Settings.
 
 ## Home
 
-Home opens with a greeting and one line on what is going on: how many agents are awake, how many missions are moving,
-how many things need you. In the greeting's corner the box says whether everything is working, its version and how
+Home opens with a greeting and one line on what is going on: how many agents are awake, how many missions are on the
+road, and what waits for you by its kind (*2 answers and 12 facts wait for you*). In the greeting's corner the box says whether everything is working, its version and how
 long it has been up, beside the update badge and **Restart**; anything to look at is a card right under it. When a
 coding CLI one of your agents works in has an update out, an admin sees a second badge there, such as **Claude Code
 update out** (0.8.38), which opens **Models → Coding CLIs**. Then, in this order:
 
-- **What needs you.** A tool call an agent waits on is answered right there: **Allow once**, **Deny**, and **Always
-  allow** where it is offered. A step of an automation that waits for your yes is answered there too: **Continue**
-  or **Stop**. A mission waiting for an answer, a request to talk to the agents, a skill to review, a
-  fact the nightly pass wants to keep or change, or a document an agent saved for a collection is a card that opens
-  its page. Facts and documents are shown to whoever may decide them: an admin or an operator.
-- **What is moving.** Each mission at work, with how far along its checklist is.
-- **Quick chat**, on a laptop: a line to an agent, the orchestrator first and marked as such, and the chat opens with
-  the answer. On a phone the chat button that floats over every page stands in its place, above the tab bar.
+- **Waiting for you.** Who asked (*Claude and Nix each asked you something*) and two counts: the answers, and the
+  memory facts the nightly pass wants to keep or change. Home answers none of them. The card opens Work, where a tool
+  call an agent waits on, a mission's question and a step of an automation are answered; the facts' count opens
+  Memory. A request to talk to the agents, a skill to review or a document an agent saved for a collection is counted
+  with the answers and named under them, each a line that opens its page. Facts and documents are shown to whoever
+  may decide them: an admin or an operator.
+- **On the road.** The first mission at work, drawn as a road: the cat rides as far as its checklist has come, toward
+  the flag. Under it, the step it is at and how many helpers run alongside (*at the upgrade run · 3 helpers
+  alongside*), and how many more missions are on the road. Its name opens the mission.
+- **Automations today.** The last one that ran with how it went, now, and the next one, top to bottom. A name opens
+  its automation.
 - **Your agents.** The Office, small, and beside it each agent as a chip: its cat, its name, a crown on the
   orchestrator and a dot for what it is doing. A chip opens the agent; the picture opens Agents, where the Office is.
 - Then today's AI use, folded to one line, and setup notes when the last start found something.
 
-When nothing waits and nothing moves, the cat says *Nothing is waiting for you*: asleep, with a coffee, or leaning on
-its scooter, a different picture each time you open Home. While a mission is moving, it rides beside the list.
+Each of the three cards keeps its place whatever it holds, and opens Work, whose overview says the same at length.
+A card with nothing to say says so. When nothing waits, the cat says *Nothing is waiting for you*: asleep, with a
+coffee, or leaning on its scooter, a different picture each time you open Home. A chat starts from **New chat** in the
+greeting, or from the chat button that floats over every page.
 
 ## A chat on every page
 
@@ -374,12 +389,12 @@ operator an hour, and the wording is chosen so it cannot happen again.
 
 | | Where | What it means |
 |---|---|---|
-| **Approvals** | Home, Work → *Waiting for you*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
+| **Approvals** | Home, Work → *Overview*, and under the conversation in Chats, only when non-empty | An agent has stopped mid-turn wanting to run something |
 | **Pairing requests** | **Settings → Access** → *Pending*, with a count beside Settings in the menu | A person is asking to be let in at all |
 | **Skill drafts** | Skills Workshop → *Pending*, with a count beside Skills in the menu | An agent has *proposed* a skill, or you fetched one from a hub |
 | **Memory proposals** | Home, and Knowledge & Memory → *Proposals*, with a count beside Memory in the menu | The nightly pass wants a change a person should decide on |
 | **Documents to add** | Home, and the collection's card under Knowledge & Memory → *Knowledge*, with a count beside Memory | An agent saved a document for a collection, and it waits for you to add or decline it |
-| **A step waiting for your yes** | Home, Work → *Waiting for you*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
+| **A step waiting for your yes** | Home, Work → *Overview*, and the automation's own page, with **Continue** and **Stop** | A run of an automation has reached a step that asks a person before it goes on |
 
 An approval is a turn stopped mid-flight with a timer on it. A draft or a proposal is a suggestion
 about work that already finished: it blocks nothing and waits for you. Putting them in one queue
@@ -464,7 +479,7 @@ admin can press it to open that file in Files.
 
 ### What Home says about the others
 
-Approvals are answered on Home, first among what needs you, and on Work's *Waiting for you*, because the agent is
+Approvals are answered on Home, first among what needs you, and on Work's *Overview*, because the agent is
 blocked and the answer is the whole point of showing it. A queue nobody can find is a turn that times out.
 
 Pairing requests and skill drafts are only *announced* there, one card each, saying how many are
@@ -708,12 +723,13 @@ more press away. Press the line again to fold them. Once the turn is done the st
 is the fastest way to see *why* an answer took the shape it did.
 
 The turn lives on Nouride, not in the browser, so a reload or a second tab picks up a turn still running. Approvals wait
-under the conversation, background jobs show while they run, and typing `/` lists the slash commands. `/stop` and
+under the conversation, what the conversation has running shows while it runs (a command in the background, a server,
+a helper, a mission, each with its own page and its Stop), and typing `/` lists the slash commands. `/stop` and
 `/approve` act at once rather than waiting behind the turn they are meant to stop or answer. In a one-to-one chat,
 **Send** stays next to **Stop** while the agent works: what you send then is read by the running turn at its next step.
 
 Above the box you type in, the agent's plan for the conversation shows while it works: how many steps
-are done and the one in hand, with the whole list a press away. Missions started from the conversation
-sit beside it, each with its progress or what it needs from you, and open their own page. The agent
-keeps the plan; the line only reads it, and goes once the plan is finished.
+are done and the one in hand, with the whole list a press away. The agent keeps the plan; the line only
+reads it, and goes once the plan is finished. Missions started from the conversation are rows of what it
+has running, over the plan, each saying whether it works or needs you.
 [Talking to an agent →](/en/docs/manual/chatting/)

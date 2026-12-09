@@ -20,4 +20,4 @@ export interface ModelTiersView {
   editable: boolean;
 }
 
-export type ModelTiersPatch = Partial<{ smallModel: string; highModel: string } & Record<TierHelper, string>>;
+export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<TierHelper, string>>;

@@ -364,4 +364,49 @@ mod tests {
         };
         assert_eq!(remove_user("zz-no-such-agent-0841", &at), Ok(Removed::Absent));
     }
+
+    #[test]
+    fn a_process_of_the_user_outside_the_daemons_cgroup_keeps_the_user() {
+        use std::os::unix::process::CommandExt;
+        // As root alone, where these tests have a machine of their own: it makes a user and runs a process as it.
+        if unsafe { libc::geteuid() } != 0 {
+            return;
+        }
+        if lookup_group(AGENTS_GROUP).is_none() {
+            run("groupadd", &["--system", AGENTS_GROUP]).unwrap();
+        }
+        let agent = "zz-outside-cgroup";
+        let name = user_of(agent);
+        let user = ensure_user(agent, Path::new("/nonexistent/nouride-run-test/home")).unwrap();
+        let mut running = Command::new("sleep")
+            .arg("600")
+            .uid(user.uid)
+            .gid(user.gid)
+            .spawn()
+            .unwrap();
+        // The daemon's cgroup is one this process is not in, so what runs as the user here is somebody else's.
+        let at = Removal {
+            workspace: Path::new("/nonexistent/nouride-run-test/workspace"),
+            reads: &[],
+            service_uid: 990,
+            service_gid: 990,
+            daemon_cgroup: Some("/nouride-run-test/another-cgroup".into()),
+        };
+        let refused = remove_user(agent, &at);
+        let still_runs = running.try_wait().unwrap().is_none();
+        let still_there = lookup_user(&name).is_some();
+        let _ = running.kill();
+        let _ = running.wait();
+        let _ = run("userdel", &[&name]);
+        assert_eq!(
+            refused,
+            Err(format!(
+                "process {} runs as uid {} outside Nouride, so {name} is left as it is",
+                running.id(),
+                user.uid
+            ))
+        );
+        assert!(still_runs, "its process was left running");
+        assert!(still_there, "the user was left");
+    }
 }

@@ -13,7 +13,7 @@
  * is the history, with the steps and the timings that used to be lost. Nothing here waits for a model.
  */
 
-import type { AskAnswer, ChatTurn, LiveTurn, RunningJob, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import type { AskAnswer, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
@@ -480,8 +480,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
         // that has to agree with the one the daemon will record.
         steps: withDurations(view.steps, view.startedAt),
       })),
-      jobs: roomJobs(deps, deps.local.id, chatId, deps.rooms.membersOf(deps.local.id, chatId)),
-    } satisfies { turns: ChatTurn[]; jobs: RunningJob[] });
+      ...roomJobs(deps, c.get("principal"), deps.local.id, chatId, deps.rooms.membersOf(deps.local.id, chatId)),
+    } satisfies { turns: ChatTurn[] } & RunningHere);
   });
 
   /**
@@ -496,7 +496,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     if (!deps.turns) return c.json({ error: "turn records are not available" }, 501);
     const id = c.req.param("id");
     const named = conversationNamed(deps, id);
-    if (named && !mayOpen(deps, readerIn(c), named)) return c.json({ turn: null, jobs: [] } satisfies { turn: LiveTurn | null; jobs?: RunningJob[] });
+    if (named && !mayOpen(deps, readerIn(c), named)) return c.json({ turn: null, jobs: [] } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
     const sessionId = deps.sessions?.find(id)?.id ?? id;
     /**
      * The cursor, and the turn it belongs to.
@@ -509,7 +509,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     const asked = Number.parseInt(c.req.query("after") ?? "0", 10) || 0;
 
     const turn = deps.turns.latestForSession(sessionId);
-    if (!turn) return c.json({ turn: null, jobs: runningJobs(deps, sessionId) } satisfies { turn: LiveTurn | null; jobs?: RunningJob[] });
+    if (!turn) return c.json({ turn: null, ...runningJobs(deps, c.get("principal"), sessionId) } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
     const after = resolveCursor({ requested, latest: turn.id, asked });
 
     /**
@@ -533,7 +533,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
        * nowhere. Reporting the jobs here is what makes that legible in between: the chat can say what
        * is still running, in the conversation that started it.
        */
-      jobs: runningJobs(deps, sessionId, turn),
+      ...runningJobs(deps, c.get("principal"), sessionId, turn),
       turn: {
         ...toTurnPayload({ ...turn, steps: [] }),
         ...askedBy(deps, turn),
@@ -542,7 +542,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
         /** The client's next `after`. Sent rather than inferred, so an empty batch is unambiguous. */
         cursor: window.length > 0 ? window[window.length - 1]!.seq : after,
       },
-    } satisfies { turn: LiveTurn | null; jobs?: RunningJob[] });
+    } satisfies { turn: LiveTurn | null } & Partial<RunningHere>);
   });
 
   /**

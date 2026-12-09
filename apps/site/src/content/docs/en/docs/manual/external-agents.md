@@ -395,7 +395,9 @@ call is left out.
 Antigravity reads its skills from its home folder, so they reach it where that is the agent's own folder: on an
 install where each agent runs as its own user, and anywhere once Antigravity is signed in as an account on the Models
 page. Signed in from the agent's own tab where the agents share one user (Docker, a Mac), its home is one every agent
-shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets none. Where skills do not
+shares, on a Mac your own, and Nouride puts no agent's skills there. A CLI you add gets them where its row names the
+folder it reads its own skills from (`skills_dir`, [below](#a-cli-of-your-own)), by the same rule: in its profile
+folder, or in its home folder where that is the agent's own. A row that names no folder gets none. Where skills do not
 reach an agent, its Skills tab says so.
 
 The CLI lists its skills as a conversation starts and keeps that list, so a change reaches a conversation as it starts:
@@ -409,7 +411,9 @@ While a turn runs, and only then, the CLI is lent Nouride's tools over MCP: `ask
 `mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, the skill tools
 (`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save` and
 `attachment_read`, and the agent's own MCP servers from the library, their credentials staying in Nouride. It gets
-only those its agent's tool switches give it, and each call meets the same gate, approval level and audit as a model's.
+only those its agent's tool switches give it, and one more: `secret_save`, which an agent on a coding CLI holds
+whatever its switches say (0.8.63), since a credential sent in chat reaches its own shell only once it is kept. Each
+call meets the same gate, approval level and audit as a model's.
 A call that arrives between turns is refused. Claude Code, Codex and Antigravity are lent them (Antigravity since
 0.8.50: it takes them without saying so when it starts, and an agent on it had none before); Grok Build where it
 says, when it starts, that it takes them. A coding app that asks before it calls a tool (its mode on
@@ -453,8 +457,10 @@ What each of those does for a CLI that it could not do itself:
   handle is empty there, and it is told so. With Nouride's `exec` switched on, the handle is the credential in a command
   run with that tool, in the same turn (0.8.61). Asked to keep one, it saves it with `secret_save`, and the CLI is started
   again with it at the agent's next turn, once nothing else of the agent is at work, so no other conversation is cut
-  off. An agent that holds neither tool is told that the person keeps it: `/secret set <name> <value>` in the chat, or
-  the Secrets page. Its conversations carry on where the CLI keeps them. A turn that comes while another one still works (a
+  off. It holds `secret_save` whatever its Tools tab (or `[tools] enabled`) names (0.8.63). Before, an agent whose
+  switches named neither tool was told to ask you for a `/secret set <name> <value>` line, so a password you had
+  pasted had to be sent a second time. Its conversations carry on where the CLI keeps them. A turn that comes while
+  another one still works (a
   mission the agent started in the turn that kept the key) waits for that one, up to two minutes, so that it starts
   with the key; past that, or where a command the CLI left running keeps it going, it is told which variables its shell
   does not have yet, rather than asking the person for them again.
@@ -503,6 +509,15 @@ a command run with Nouride's `exec`, and never one the CLI runs in its own shell
 you as a Nouride approval, in your chat or on the dashboard, and in a mission it is parked like any other. No approval
 level answers it for you. **Always** is offered only where the CLI offers an always of its own, and the CLI keeps that
 rule, not Nouride.
+
+One thing the CLI does with its own tools counts for Nouride's gate (0.8.63): a page it fetched, or a web search it
+ran, with its own web tool is outside content for that turn, as a page read with Nouride's `web_fetch` is. Nouride
+does not read the page. It sees the step the CLI reports: one the CLI calls a fetch, Claude Code's `WebFetch` and
+`WebSearch` by name, Codex's own web search, or Antigravity's `search_web`. From that step to the end of the turn, a command run with Nouride's `exec` that uses a credential
+sent in chat asks first (the [secret guard](/en/docs/manual/approvals/#the-secret-guard)), and a `memory_write`, or a
+change to a person's record or notes, waits for a person. Before, the approval level alone held such a command. Not
+counted: a page the CLI got with its own shell (`curl`), as for an agent on a model, and a fetch by a helper the CLI
+started itself where the CLI says whose step it is (Claude Code does).
 
 `/model <name>` in a chat puts the CLI on that model for that chat; the agent's own, for every chat, is set on the Brain
 tab. A name is checked against the models the CLI offers (0.8.38), and the reply says what it stands for: `fable` is
@@ -657,13 +672,17 @@ install = "npm i -g opencode-ai"
 login = ["auth", "login"]
 status = ["auth", "status"]       # exits 0 when signed in; absent: a session it opens says
 profile_env = "OPENCODE_HOME"   # absent: its profile is its HOME
+skills_dir = "skills"           # where it reads its own skills, inside its profile folder; absent: it gets none
 modes = { folder = "build", all = "plan" }
 ```
 
 A secret it needs is bound to its command in `[security.exec_secrets]`; there is no `env` in the row. An `id` a
 built-in CLI has (`claude-code`, `codex`) is refused at load. One of the two built in since (`antigravity`, `grok`)
 is yours: your row is kept in its place, and the start says so once, as `nouride config check` does. A CLI you add runs as the agent's own user only where
-each agent has one, gets no skills, and, with a `login`, is signed in on the account like the others.
+each agent has one and, with a `login`, is signed in on the account like the others. It is given the agent's skills
+where its row names `skills_dir`, the folder that CLI reads its own skills from: a path inside its profile folder, or
+with no `profile_env` inside its home folder, where that is the agent's own. A path that leaves the folder is refused
+at load.
 [Every key →](/en/docs/reference/config/#external_clis)
 
 ## Nouride in your editor

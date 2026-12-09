@@ -415,6 +415,8 @@ export interface ExternalCliConfig {
   profileEnv?: string;
   modes?: Partial<Record<ExternalPermissions, string>>;
   instructionFile: string;
+  /** Where it reads its own skills (`skills_dir`): a path inside its profile folder, or its HOME where it has none. */
+  skillsDir?: string;
   login?: string[];
   loginNote?: string;
   signedOut?: string[];

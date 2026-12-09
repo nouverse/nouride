@@ -275,27 +275,51 @@ export interface TurnAttachment {
 }
 
 /**
- * What this conversation waits on: work still running in the background of it, and the agents and helpers a turn
- * asked and waits on, before their work moves there (`waited`).
+ * What this conversation has running or waiting: work still running in the background of it, the agents and helpers a
+ * turn asked and waits on, before their work moves there (`waited`), and the missions that report to it.
  */
 export interface RunningJob {
   id: string;
-  /** `helper: <goal>` for a helper `delegate` started (0.7.15); `ask <agent>: <task>` for an ask that moved there (0.7.19). */
+  /**
+   * `helper: <goal>` for a helper `delegate` started (0.7.15); `ask <agent>: <task>` for an ask that moved there
+   * (0.7.19); a mission's name, as its page says it.
+   */
   command: string;
+  /** A mission's: when it started, or when it was drafted where it has not. */
   startedAt: number;
-  /** Absent from a daemon before 0.7.15; `ask` from 0.7.19. */
-  kind?: "command" | "helper" | "ask";
-  /** The agent asked; for a helper, the agent whose helper it is. Absent on a command, and from an older daemon. */
+  /** Absent from a daemon before 0.7.15; `ask` from 0.7.19. A reader that does not know `mission` draws it as a command. */
+  kind?: "command" | "helper" | "ask" | "mission";
+  /** The agent asked; for a helper, the agent whose helper it is; a mission's own. Absent on a command, and from an older daemon. */
   agentId?: string;
   /** What it was asked, or the helper's goal, without the `command` form's prefix. */
   task?: string;
   /**
-   * `needs you` while an approval of its waits in this chat. `done` and `failed` only on one waited on that has ended
-   * while the turn still waits on another it asked. Absent from an older daemon: working.
+   * `needs you` while an approval of its waits in this chat, and for a mission that waits for a person. `done` and
+   * `failed` only on one waited on that has ended while the turn still waits on another it asked. Absent from an older
+   * daemon: working.
    */
   state?: WaitState;
-  /** Waited on by the turn that asked, not a job yet: stopped by `POST /waits/:id/stop`, a job by `/jobs/:id/kill`. */
+  /**
+   * Waited on by the turn that asked, not a job yet: stopped by `POST /waits/:id/stop`, a job by `/jobs/:id/kill`, a
+   * mission by `/missions/:id/stop`.
+   */
   waited?: true;
+  /** A command started as a server: it serves until someone stops it. */
+  service?: true;
+  /** A mission nobody has started yet: it waits in the backlog for a person's start, and has no state besides. */
+  draft?: true;
+  /** The reader may not stop it: its stop would be refused. Absent where they may, and from a daemon before the field. */
+  stoppable?: false;
+}
+
+/**
+ * What a conversation has running, as its live read answers it: its own rows, and how many more things its agents
+ * have running from other conversations. A number only: another chat's work is not named here.
+ */
+export interface RunningHere {
+  jobs: RunningJob[];
+  /** Absent with none, and from a daemon before the field. */
+  elsewhere?: number;
 }
 
 export type WaitState = "working" | "needs you" | "done" | "failed";

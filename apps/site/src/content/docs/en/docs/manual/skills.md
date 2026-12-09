@@ -57,6 +57,13 @@ agent has already. The change is saved as the Files tab saves the agent's `confi
 agent reloaded. An agent asks for a folder itself with its `skill_root` tool: an admin approves or denies it in the
 chat, at every approval level, `trusted` too, because a project's skills become instructions the agent follows.
 
+A project that is not one of an agent's `skill_roots` is still read where the agent works. The first time in a
+conversation it reads, edits, searches or runs a command inside a project in one of its folders, it is told that
+project's `AGENTS.md` and its `.agents/skills/` by name, each with its file, once, as the project's conventions: they
+say how work is done there, and do not override its instructions, its approvals or what you tell it. An agent on a
+coding CLI is told at the start of its next turn. `skill_roots` is for a project you made the agent's own, whose skills
+are then in its list on every turn.
+
 `[skills] off` in the daemon config is the other axis: names nobody loads, whatever their own
 `skills.toml` says. That is a removal rather than a preference, and it exists mainly for the
 built-ins, which cannot be deleted. **Switch off for every agent** on a Workshop row writes it. The same
@@ -125,7 +132,11 @@ pool reaches every agent within a minute, without a restart (from 0.8.13).
   browser: one link and a password made for that one opening, reachable only from the machine itself
   unless you say otherwise, and closed as soon as you are done. Your login stays in a profile of that
   account, which its scripts use afterwards, and it never holds your password. It first says what the
-  machine needs for this: a few system packages, or Docker.
+  machine needs for this: a few system packages, or Docker. In that same browser you can show it a flow
+  instead of describing it: you do it once while it records what you click and type. It takes
+  everything you typed out of the recording before it reads it, asks which of those are secrets (you
+  send each one as a credential) and which change from one run to the next, and keeps the flow as a
+  script only when you say yes.
 - **voice-over**: a voice reading a text, as an audio file: a voice-over or narration for a video, an
   article read aloud, a spoken reply. With your key for a voice service it uses that, through
   **api-calls**. Without one it uses free online voices (your text is sent to the company that runs
@@ -151,10 +162,11 @@ the shipped file is wasted work: the next upgrade replaces it, and an agent that
 An [external agent](/en/docs/manual/external-agents/)'s skills, the ones switched on for it, are copied into its
 CLI's own skills folder, for Claude Code, Codex, Grok Build and Antigravity (for Antigravity, where its home folder is
 the agent's own: [its persona, its sign-ins, its skills](/en/docs/manual/external-agents/#its-persona-its-sign-ins-its-skills));
-one that needs a Nouride tool the CLI cannot call is left out. A CLI you add gets none. Since 0.8.9 that includes the
-project skills from its `skill_roots`, copied again before each turn, so a skill added to the repository reaches the
-CLI at its next message wherever it works. The agent is told what they are for: before it says something cannot be
-opened, reached or done, it reads the skill that covers it and tries that way first.
+one that needs a Nouride tool the CLI cannot call is left out. A CLI you add gets them where its row names the folder
+it reads its own skills from ([`skills_dir`](/en/docs/reference/config/#external_clis)), and none without it. Since
+0.8.9 that includes the project skills from its `skill_roots`, copied again before each turn, so a skill added to the
+repository reaches the CLI at its next message wherever it works. The agent is told what they are for: before it says
+something cannot be opened, reached or done, it reads the skill that covers it and tries that way first.
 
 ## Where skills come from
 

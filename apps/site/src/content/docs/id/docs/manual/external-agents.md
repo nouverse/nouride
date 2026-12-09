@@ -414,8 +414,10 @@ Antigravity membaca skill dari folder home-nya, jadi skill sampai ke dia kalau h
 instalasi yang tiap agent-nya jalan sebagai user sendiri, dan di mana pun begitu Antigravity login sebagai akun di
 halaman Models. Kalau login dari tab agent-nya sendiri di instalasi yang agent-nya berbagi satu user (Docker, Mac),
 home-nya dipakai bersama semua agent, di Mac itu home kamu sendiri, dan Nouride gak menaruh skill agent mana pun di
-sana. CLI yang kamu tambahkan sendiri gak dapat skill. Kalau skill gak sampai ke sebuah agent, tab Skills-nya bilang
-begitu.
+sana. CLI yang kamu tambahkan sendiri dapat skill kalau barisnya menyebut folder tempat ia membaca skill-nya sendiri
+(`skills_dir`, [di bawah](#cli-tambahan)), dengan aturan yang sama: di folder profilnya, atau di folder home-nya kalau
+home itu folder agent-nya sendiri. Baris yang gak menyebut folder gak dapat skill. Kalau skill gak sampai ke sebuah
+agent, tab Skills-nya bilang begitu.
 
 CLI membaca daftar skill-nya saat sebuah percakapan dimulai dan memakai daftar itu terus, jadi perubahan baru berlaku di
 percakapan yang baru mulai: di chat yang sedang jalan, kirim `/new` atau `/reset`. Keduanya juga memulai ulang sisi CLI
@@ -428,8 +430,10 @@ Selama satu giliran jalan, dan hanya saat itu, CLI dipinjami tool Nouride lewat 
 `schedule`, `mission`, `work`, `send_message`, `send_file`, `agent_configure`, `persona`, `skill_root`, `agent_create`, tool skill
 (`skill_create`, `skill_toggle`, `skill_improve`, `skill_search`, `skill_install`), `mcp_search`, `secret_save`, dan
 `attachment_read`, juga server MCP milik agent itu dari library, dengan kredensial yang tetap di Nouride. Yang
-dipinjamkan cuma yang diizinkan saklar tool agent-nya, dan tiap panggilan lewat gate, approval level, dan audit yang
-sama seperti panggilan model. Panggilan yang datang di antara giliran ditolak. Claude Code, Codex, dan Antigravity dipinjami tool ini (Antigravity
+dipinjamkan cuma yang diizinkan saklar tool agent-nya, plus satu lagi: `secret_save`, yang dipegang agent di coding CLI
+apa pun isi saklarnya (0.8.63), karena kredensial yang dikirim di chat baru sampai ke shell-nya sendiri setelah
+disimpan. Tiap panggilan lewat gate, approval level, dan audit yang sama seperti panggilan model. Panggilan yang
+datang di antara giliran ditolak. Claude Code, Codex, dan Antigravity dipinjami tool ini (Antigravity
 sejak 0.8.50: ia menerimanya tanpa menyebutkannya saat mulai, dan sebelumnya agent di sana tidak punya satu pun);
 Grok Build kalau saat mulai dia bilang bisa menerimanya. Coding app yang bertanya dulu sebelum
 memanggil tool (mode-nya di **Ask when risky**) dijawab oleh Nouride untuk tool-tool ini (0.8.50), karena tiap
@@ -474,9 +478,11 @@ Yang bisa dilakukan CLI lewat tool itu, yang tidak bisa ia lakukan sendiri:
   kredensialnya di perintah yang dijalankan dengan tool tersebut, di giliran yang sama (0.8.61). Kalau diminta
   menyimpannya, ia memakai `secret_save`,
   dan CLI dimulai ulang dengan kredensial itu di giliran agent berikutnya, setelah tidak ada pekerjaan lain dari agent
-  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Agent yang gak memegang kedua tool itu diberi tahu
-  bahwa orangnya yang menyimpan: `/secret set <nama> <nilai>` di chat, atau halaman Secrets. Percakapannya berlanjut dari tempat CLI
-  menyimpannya. Giliran yang datang saat giliran lain masih berjalan (misi yang dimulai agent di giliran yang menyimpan
+  itu yang berjalan, jadi tidak ada percakapan lain yang terpotong. Ia memegang `secret_save` apa pun yang disebut tab
+  Tools-nya (atau `[tools] enabled`) (0.8.63). Sebelumnya, agent yang saklarnya gak menyebut kedua tool itu disuruh
+  minta baris `/secret set <nama> <nilai>` ke kamu, jadi password yang sudah kamu tempel harus dikirim dua kali.
+  Percakapannya berlanjut dari tempat CLI menyimpannya. Giliran yang datang saat giliran lain masih berjalan (misi
+  yang dimulai agent di giliran yang menyimpan
   key itu) menunggu giliran tersebut selesai, paling lama dua menit, supaya ia mulai dengan key-nya; lewat dari itu, atau
   kalau ada perintah yang ditinggal berjalan oleh CLI, ia diberi tahu variabel mana yang belum ada di shell-nya, alih-alih
   meminta key itu lagi ke orangnya.
@@ -527,6 +533,17 @@ sendiri. Yang ditanyakan CLI di bawah preset-nya
 datang ke kamu sebagai approval Nouride, di chat atau di dashboard, dan di dalam misi di-park seperti approval lain.
 Approval level gak pernah menjawabnya atas nama kamu. **Always** cuma ditawarkan kalau CLI-nya punya pilihan always
 sendiri, dan aturan itu disimpan oleh CLI, bukan oleh Nouride.
+
+Satu hal yang dikerjakan CLI dengan tool-nya sendiri ikut dihitung oleh gate Nouride (0.8.63): halaman yang ia fetch,
+atau web search yang ia jalankan, dengan tool web miliknya sendiri adalah konten dari luar untuk giliran itu, sama
+seperti halaman yang dibaca dengan `web_fetch` Nouride. Nouride gak membaca halamannya. Yang ia lihat adalah langkah
+yang dilaporkan CLI: langkah yang disebut CLI sebagai fetch, `WebFetch` dan `WebSearch` milik Claude Code lewat
+namanya, web search milik Codex sendiri, atau `search_web` milik Antigravity. Dari langkah itu sampai giliran selesai, perintah yang dijalankan dengan `exec` Nouride dan memakai kredensial
+yang dikirim di chat akan bertanya dulu ([secret guard](/id/docs/manual/approvals/#secret-guard)), dan `memory_write`,
+atau perubahan pada record atau catatan seseorang, menunggu jawaban orang. Sebelumnya, perintah seperti itu cuma
+ditahan oleh approval level. Yang gak dihitung: halaman yang diambil CLI lewat shell-nya sendiri (`curl`), sama
+seperti agent di model, dan fetch oleh helper yang dimulai CLI sendiri kalau CLI-nya bilang langkah itu milik siapa
+(Claude Code begitu).
 
 `/model <nama>` di chat memindahkan CLI ke model itu untuk chat tersebut; model milik agent, untuk semua chat, diatur di
 tab Brain. Nama itu dicek ke daftar model yang ditawarkan CLI (0.8.38), dan balasannya menyebut nama itu maksudnya apa:
@@ -689,6 +706,7 @@ install = "npm i -g opencode-ai"
 login = ["auth", "login"]
 status = ["auth", "status"]       # keluar 0 kalau sudah login; tanpa ini: dilihat dari sesi yang dibuka
 profile_env = "OPENCODE_HOME"   # kalau gak diisi: profilnya adalah HOME-nya
+skills_dir = "skills"           # tempat ia membaca skill-nya, di dalam folder profilnya; kalau gak diisi: gak dapat skill
 modes = { folder = "build", all = "plan" }
 ```
 
@@ -696,7 +714,10 @@ Secret yang dia butuhkan diikat ke perintahnya di `[security.exec_secrets]`; bar
 dengan CLI bawaan (`claude-code`, `codex`) ditolak saat dimuat. `id` milik dua CLI yang baru dibawakan belakangan
 (`antigravity`, `grok`) jadi milikmu: baris kamu dipakai menggantikannya, dan start menyebutnya sekali, sama
 seperti `nouride config check`. CLI tambahan jalan sebagai user agent itu sendiri hanya
-kalau tiap agent punya user sendiri, gak dapat skill, dan, kalau punya `login`, di-login-kan di akun seperti yang lain.
+kalau tiap agent punya user sendiri dan, kalau punya `login`, di-login-kan di akun seperti yang lain. Skill agent-nya
+sampai ke CLI itu kalau barisnya mengisi `skills_dir`, folder tempat CLI itu membaca skill-nya sendiri: path di dalam
+folder profilnya, atau kalau gak ada `profile_env` di dalam folder home-nya, asal home itu folder agent-nya sendiri.
+Path yang keluar dari folder itu ditolak saat dimuat.
 [Semua key →](/id/docs/reference/config/#external_clis)
 
 ## Nouride di editor kamu

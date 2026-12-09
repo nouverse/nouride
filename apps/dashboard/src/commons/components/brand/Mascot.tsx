@@ -11,14 +11,10 @@
  * bundle, for the screen shown while the daemon does not answer, when nothing more can be fetched from it.
  */
 
-import wheelie from "@brand/mascot/riding/01-wheelie.webp";
 import speeding from "@brand/mascot/riding/04-speeding.webp";
 import delivery from "@brand/mascot/riding/08-delivery.webp";
-import nightRide from "@brand/mascot/riding/09-night-ride.webp";
 import coffeeBreak from "@brand/mascot/riding/11-coffee-break.webp";
 import stuck from "@brand/mascot/riding/12-pushing.webp";
-import turbo from "@brand/mascot/riding/19-turbo.webp";
-import zoom from "@brand/mascot/riding/27-zoom.webp";
 import waving from "@brand/mascot/standing/01-waving.webp";
 import thumbsUp from "@brand/mascot/standing/02-thumbs-up.webp";
 import ready from "@brand/mascot/standing/03-scooter-lean.webp";
@@ -78,7 +74,8 @@ const POSES = {
   approved: [approved, "The Nouride cat, with an approval stamp"],
   searching: [searching, "The Nouride cat, searching with a magnifying glass"],
   inspecting: [inspecting, "The Nouride cat, looking closely through a magnifying glass"],
-  // A page's own subject.
+  // A page's own subject. Two of them also say what a card of Work's overview is: the paper plane something asked of
+  // another agent, the headphones at a laptop a server kept up.
   knowledge: [knowledge, "The Nouride cat, reading a book"],
   security: [security, "The Nouride cat, holding a shield"],
   update: [update, "The Nouride cat, with a wrench, updating"],
@@ -88,15 +85,12 @@ const POSES = {
   box: [box, "The Nouride cat, carrying a box"],
   delivery: [delivery, "The Nouride cat, delivering a box on its scooter"],
   coding: [coding, "The Nouride cat, at a laptop with headphones on"],
-  // An agent at work on something long.
+  // An agent at work on something long, a helper handed a piece of it among them.
   working: [working, "The Nouride cat, typing on a laptop"],
-  // On its way: the dashboard loading, and Home while missions move (`modules/home/moments.ts`).
+  // On its way: the dashboard loading, and the rider on a mission's road (`MissionRoad`).
   speeding: [speeding, "The Nouride cat, riding fast on its scooter"],
-  wheelie: [wheelie, "The Nouride cat, doing a wheelie on its scooter"],
-  turbo: [turbo, "The Nouride cat, riding at full speed"],
-  zoom: [zoom, "The Nouride cat, riding past"],
-  nightRide: [nightRide, "The Nouride cat, riding at night with its light on"],
-  // A quiet Home, between one thing and the next (`modules/home/moments.ts`).
+  // A quiet Home, between one thing and the next (`modules/home/moments.ts`). The coffee is also a command an agent
+  // left running and waits on.
   meditating: [meditating, "The Nouride cat, sitting cross-legged with headphones on"],
   coffee: [coffee, "The Nouride cat, holding a coffee"],
   coffeeBreak: [coffeeBreak, "The Nouride cat, having a coffee on its scooter"],

@@ -678,8 +678,8 @@ describe("the login page, signed out", () => {
  *
  * Home is a glance (Overview until 0.8.24). An earlier version put Approve buttons on it, next to somebody's name, on
  * a page people skim — and approving a stranger is not undoable by looking away. So Home says what waits and where,
- * and the answer is given on the page that shows the whole request. A tool call an agent is blocked on is the
- * exception it always was: answered on Home as in its chat.
+ * and the answer is given on the page that shows the whole request. A tool call an agent is blocked on is counted
+ * there with the rest and answered on Work, as in its chat.
  *
  * Asserted on rendered output rather than on the component, because the mistake this guards against
  * is a button being put back, and a unit test of the component nobody edited would not see it.
@@ -688,14 +688,13 @@ describe("pending work is announced on Home and answered elsewhere", () => {
   test("Home names both queues and links out, and carries no decision", async () => {
     const html = await renderPage("/");
 
-    expect(html).toContain("Someone asks to talk to your agents");
+    expect(html).toContain("1 person asks to talk to your agents");
     expect(html).toContain('href="/dashboard/access"');
-    expect(html).toContain("A new skill waits for your review");
+    expect(html).toContain("1 new skill waits for your review");
     expect(html).toContain('href="/dashboard/skills"');
-    // The two words that must not be on this page. `Deny` would be worse, but `Approve` is the one
-    // that was actually there.
-    expect(html).not.toContain(">Approve<");
-    expect(html).not.toContain(">Deny<");
+    // The words that must not be on this page. `Deny` would be worse, but `Approve` is the one
+    // that was actually there; a tool call's own buttons are Work's.
+    expect(html).not.toMatch(/>(Approve|Deny|Allow once)</);
   });
 
   test("the Access page is where a pairing request is answered — and the sidebar says one is waiting", async () => {
@@ -879,10 +878,10 @@ describe("agents: orchestrator first, presets, and tools", () => {
     expect(errors.filter((line) => /Error|error boundary|Cannot read/.test(line))).toEqual([]);
     expect(html).toContain("Make orchestrator");
     expect(html).toContain("Save tools");
-    // Its own tool is on, every other this daemon offers is off, and `ask_agent` — which follows the daemon — has no switch.
-    expect(Object.entries(switches).filter(([, on]) => on)).toEqual([["read", true]]);
+    // What its list names is on (`ask_agent` has a switch like any tool), and every other this daemon offers is off.
+    expect(Object.entries(switches).filter(([, on]) => on)).toEqual([["read", true], ["ask_agent", true]]);
     expect(switches.exec).toBe(false);
-    expect(Object.keys(switches)).not.toContain("ask_agent");
+    expect(["attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"].map((name) => switches[name])).toEqual(Array(7).fill(false));
   });
 
   test("the orchestrator's page says so instead", async () => {
@@ -1244,8 +1243,8 @@ describe("an agent's skills", () => {
  * Answering an approval says what happened — and a 409, the request answered elsewhere or expired, is not an Allow.
  *
  * The chat said nothing when an answer failed, and the card vanished on the next poll either way, so a tap on Allow
- * a second after the timeout read as allowed. Overview (Home since 0.8.24) showed the error inside the card that same
- * poll removed.
+ * a second after the timeout read as allowed. The page that lists what waits (Work's overview now) showed the error
+ * inside the card that same poll removed.
  */
 describe("answering an approval", () => {
   const settle = async () => {
@@ -1260,9 +1259,9 @@ describe("answering an approval", () => {
   };
   const stale = { "/approvals/ap1/allow-once": { status: 409, body: { error: "not pending", id: "ap1" } } };
 
-  test("on Home, a request that was no longer open says so, in a toast that outlives the card", async () => {
+  test("on Work, a request that was no longer open says so, in a toast that outlives the card", async () => {
     answer({ "/approvals": { status: 200, body: { pending: [pending] } }, ...stale });
-    const html = await renderPage("/", async (host) => {
+    const html = await renderPage("/work", async (host) => {
       await allowOnce(host);
     });
     expect(html).toContain("already answered or has expired");
@@ -1287,7 +1286,7 @@ describe("answering an approval", () => {
 
   test("an answer that landed says which it was", async () => {
     answer({ "/approvals": { status: 200, body: { pending: [pending] } }, "/approvals/ap1/allow-once": { status: 200, body: { ok: true, id: "ap1", decision: "allow-once" } } });
-    const html = await renderPage("/", async (host) => {
+    const html = await renderPage("/work", async (host) => {
       await allowOnce(host);
     });
     expect(html).toContain("Allowed once");
@@ -1590,25 +1589,14 @@ describe("the chat's work notes", () => {
     for (const path of ["/chat", "/chat/room/room_1"]) expect(await renderPage(path)).not.toContain('aria-label="Work notes');
   });
 
-  test("the plan sits above the composer, a press from its steps, with the missions working from this chat (0.8.0)", async () => {
-    const mission = (WIRE["/missions"] as { missions: Record<string, unknown>[] }).missions[0]!;
-    const here = { gatewayId: "web:dashboard", chatId: "web-1" };
-    overrides["/missions"] = {
-      status: 200,
-      body: {
-        missions: [
-          { ...mission, id: "msn_here", ...here, status: "running", checklist: { done: 1, total: 3, active: "Read the build logs" } },
-          { ...mission, id: "msn_asks", ...here, status: "waiting", waitKind: "input", reason: "Which disk?", checklist: null },
-          { ...mission, id: "msn_over", ...here, status: "done", checklist: null },
-          { ...mission, id: "msn_else", gatewayId: "web:dashboard", chatId: "web-2", status: "running", checklist: null },
-        ],
-      },
-    };
+  test("the plan sits above the composer, a press from its steps; a mission of this chat is a row of what runs, and no line of the plan's", async () => {
+    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> };
+    overrides["/sessions/ses_1/live"] = { status: 200, body: { turn: live.turn, jobs: [{ id: "msn_here", kind: "mission", command: "Read the build logs", agentId: "nouva", state: "working", startedAt: Date.now() }] } };
     let strip = "";
     let steps = "";
     let links: string[] = [];
     await renderPage("/chat/ses_1", async (host) => {
-      await eventually(() => host.textContent?.includes("Read the build logs") === true, 2_000, "the strip");
+      await eventually(() => host.textContent?.includes("Read the build logs") === true, 2_000, "the mission's row");
       strip = host.textContent ?? "";
       links = [...host.querySelectorAll("a")].map((link) => link.getAttribute("href") ?? "").filter((href) => href.includes("/missions/msn_"));
       const plan = [...host.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Plan"));
@@ -1617,11 +1605,10 @@ describe("the chat's work notes", () => {
       steps = plan!.parentElement?.textContent ?? "";
     });
     expect(strip).toContain("2 of 4");
-    expect(strip).toContain("1 of 3");
-    expect([strip.includes("needs youWhich disk?"), strip.includes("needs you: ")]).toEqual([true, false]);
-    // Ended, or started from another chat: not here.
-    expect(links.map((href) => href.split("/").at(-1))).toEqual(["msn_here", "msn_asks"]);
+    // Listed once, where everything this chat has running is: the plan's strip drew it a second time.
+    expect(links).toEqual(["/dashboard/missions/msn_here"]);
     expect(steps).toContain("2 of 4 done");
+    expect(steps).not.toContain("Read the build logs");
   });
 
   test("a plan rewritten mid-turn is read again then, not when the turn ends", async () => {

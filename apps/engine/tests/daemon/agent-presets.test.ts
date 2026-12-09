@@ -14,7 +14,8 @@ import { parseToml, readTextFile } from "@nouride/runtime";
 import { AgentRegistry } from "@nouride/persona";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
-import { PRESETS, presetOf, toolsFor } from "@/modules/setup/presets.ts";
+import { PRESETS, presetOf, TOOL_GROUPS, TOOL_HINTS, toolsFor } from "@/modules/setup/presets.ts";
+import { createBuiltinTools, TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
 import { FALLBACK_TOOLS, SetupService } from "@/modules/setup/service.ts";
 
 let root: string;
@@ -68,6 +69,37 @@ describe("presets", () => {
   test("a preset names only tools the daemon has, in the daemon's order", () => {
     expect(toolsFor("researcher", ["web_fetch", "read"])).toEqual(["web_fetch", "read"]);
     expect(toolsFor("custom", ["read", "grep"], ["grep", "nonexistent"])).toEqual(["grep"]);
+  });
+});
+
+describe("the Tools tab's switches", () => {
+  const EIGHT = ["ask_agent", "attachment_read", "notes", "mission", "work", "schedule", "persona", "skill_root"];
+
+  test("every tool an agent can hold has one: the registry's, the ones a turn is given, and the ones another brings", async () => {
+    const { setup } = await service();
+    // What this daemon offers with no registry to ask is every built-in by name; a registry adds nothing a list cannot name.
+    const offered = new Set(setup.availableTools());
+    const holdable = [...createBuiltinTools({ security: DEFAULT_CONFIG.security }).keys(), ...TURN_GIVEN_TOOLS, ...EIGHT, "secret_save", "skill_search", "skill_install", "send_message", "ask_choice"];
+    expect(holdable.filter((name) => !offered.has(name))).toEqual([]);
+    // And each of the eight sits in a group a person can read, not under Other.
+    const grouped = new Set(TOOL_GROUPS.flatMap((group) => group.tools));
+    expect(EIGHT.filter((name) => !grouped.has(name))).toEqual([]);
+  });
+
+  test("a preset with a list of its own starts with the eight, as every agent held them; Custom is the person's picks", () => {
+    for (const id of ["researcher", "assistant", "developer"] as const) expect(EIGHT.filter((name) => !toolsFor(id, FALLBACK_TOOLS).includes(name)), id).toEqual([]);
+    expect(toolsFor("custom", FALLBACK_TOOLS, ["read"])).toEqual(["read"]);
+  });
+
+  test("a switch that takes more with it, or comes with another, says so beside it", () => {
+    expect(TOOL_HINTS.ask_agent).toBe("Off, this agent also stops handing work to another agent by tagging it in a group. On, it needs another agent, and agents allowed to reach each other.");
+    expect(TOOL_HINTS.mission).toBe("Off, no mission can be started for this agent.");
+    expect(TOOL_HINTS.secret_save).toBe("Comes with exec. An agent on a coding CLI always holds it.");
+    // Each tool another brings names the one that brings it.
+    const brought: Record<string, string> = { secret_save: "exec", skill_search: "skill_create", skill_install: "skill_create", send_message: "send_file", ask_choice: "send_file" };
+    for (const [tool, by] of Object.entries(brought)) expect(TOOL_HINTS[tool], tool).toStartWith(`Comes with ${by}.`);
+    // A hint is for a tool there is: none names one no list can hold.
+    expect(Object.keys(TOOL_HINTS).filter((name) => !FALLBACK_TOOLS.includes(name))).toEqual([]);
   });
 });
 

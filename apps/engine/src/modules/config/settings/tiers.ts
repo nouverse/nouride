@@ -1,5 +1,5 @@
 /**
- * The model tiers (0.8.0) as the dashboard sets them: the install's `small_model` and `high_model`, each
+ * The model tiers (0.8.0) as the dashboard sets them: the install's `model`, `small_model` and `high_model`, each
  * helper key's tier — the install's settings — and one agent's own pair, in its pack.
  *
  * A helper key holds a model id, a tier's name, or nothing: nothing is the agent's own model, as every helper had before
@@ -37,7 +37,7 @@ export interface ModelTiersView {
   passProvider: string;
 }
 
-export type ModelTiersPatch = Partial<{ smallModel: string; highModel: string } & Record<Helper, string>>;
+export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<Helper, string>>;
 
 /** A field of the tiers' form, or of an agent's pair: what a refusal names (0.8.23). */
 export type TierField = keyof Required<ModelTiersPatch>;
@@ -71,6 +71,7 @@ export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTi
 
   const saved = await editConfigFile(deps, (source) => {
     let text = source;
+    if (patch.model) text = upsertTomlTable(text, "llm.defaults", { model: patch.model });
     for (const [field, key] of [["smallModel", "small_model"], ["highModel", "high_model"]] as const) {
       const value = patch[field];
       if (value !== undefined) text = value ? upsertTomlTable(text, "llm.defaults", { [key]: value }) : removeTomlKey(text, "llm.defaults", key);
@@ -95,9 +96,12 @@ export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTi
 /** Why a patch cannot be saved, and the field it is about where it is one the form has. */
 function refusal(patch: ModelTiersPatch, passProvider: string): { error: string; field?: TierField } | null {
   for (const [field, value] of Object.entries(patch)) {
-    if (field !== "smallModel" && field !== "highModel" && !(field in HELPERS)) return { error: `unknown setting "${field}"` };
+    if (field !== "model" && field !== "smallModel" && field !== "highModel" && !(field in HELPERS)) return { error: `unknown setting "${field}"` };
     if (typeof value !== "string") return { field: field as TierField, error: `${field} must be text: a model, ${MODEL_TIERS.join(", ")}, or empty` };
   }
+  // Every agent that names no model of its own runs on it: empty, none of them would load.
+  if (patch.model === "") return { field: "model", error: "the default model cannot be empty: every agent that names no model of its own runs on it" };
+  if (patch.model !== undefined && isModelTier(patch.model)) return { field: "model", error: "model names a model, not a tier" };
   for (const field of ["smallModel", "highModel"] as const) {
     if (patch[field] !== undefined && isModelTier(patch[field])) return { field, error: `${field === "smallModel" ? "small_model" : "high_model"} names a model, not a tier` };
   }

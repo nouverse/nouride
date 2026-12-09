@@ -1,7 +1,7 @@
 /**
  * The cat's second picture on Home, the one beside what is going on: a different one each visit, so the page a person
  * opens many times a day is not the same picture every time. The greeting's cat stays as it is; this is the one in the
- * quiet card, and the one beside what is moving.
+ * first card while nothing waits.
  *
  * A moment is picked when Home is opened and held while it is: the page polls every few seconds, and a cat that
  * changed with each answer would be a slideshow. The one shown last is remembered in this browser so the next visit
@@ -18,11 +18,6 @@ export const QUIET: readonly { pose: Pose; line: string }[] = [
   { pose: "ready", line: "Parked and ready. The next message starts the ride." },
   { pose: "coffeeBreak", line: "Between rides. Your agents start again when something comes in." },
 ];
-
-/** While missions move: the cat on its way, with its light on late in the evening. */
-export function movingPoses(night: boolean): readonly Pose[] {
-  return night ? ["nightRide", "speeding", "zoom"] : ["speeding", "wheelie", "turbo", "zoom"];
-}
 
 /**
  * Which of `count` moments to show, given the one shown last (`null` when none is remembered) and a roll in [0, 1):

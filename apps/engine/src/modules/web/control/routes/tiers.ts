@@ -1,19 +1,23 @@
 /**
- * The model tiers (0.8.0) — the dashboard's way to `[llm.defaults] small_model`/`high_model`, each helper key's tier,
+ * The model tiers (0.8.0) — the dashboard's way to `[llm.defaults] model`/`small_model`/`high_model`, each helper key's tier,
  * and one agent's own pair. The shape of the budgets beside them: admin for the install's, operator for an agent's,
  * `null` on an agent meaning "inherit the install's". What each answers is `settings/tiers.ts`.
  */
 
 import type { ModelTiersView } from "@nouride/wire";
 import { join } from "@nouride/runtime";
+import { createLogger } from "@nouride/shared";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { TierField } from "@/modules/config/settings/tiers.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NO_SETTINGS, notSaved } from "../plain.ts";
 
+const log = createLogger("control.tiers");
+
 /** Each model a tiers' save can be refused for, as the Models page and an agent's Model tab name it. */
 const TIER_FIELDS: Record<TierField, string> = {
+  model: "the default model",
   smallModel: "the small model",
   highModel: "the high model",
   summaryModel: "the model for compacting a long conversation",
@@ -22,6 +26,17 @@ const TIER_FIELDS: Record<TierField, string> = {
   imageModel: "the model for reading an image",
   learningModel: "the model for skill learning",
 };
+
+/**
+ * A pack that names no model took the install's when it loaded, so a new default model reaches it by a reload: each
+ * agent on the old default's provider and model is reloaded. One that wrote the same pair itself reloads to what it was.
+ */
+async function reloadFollowers(registry: ControlDeps["registry"], was: { provider: string; model: string }): Promise<void> {
+  for (const agent of registry.all()) {
+    if (agent.config.llm.provider !== was.provider || agent.config.llm.model !== was.model) continue;
+    await registry.reload(agent.config.id).catch((err: unknown) => log.warn("an agent on the default model did not reload onto the new one", { agent_id: agent.config.id, error: String(err) }));
+  }
+}
 
 export function registerTierRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/llm/tiers", (c) => {
@@ -37,8 +52,10 @@ export function registerTierRoutes(control: ControlApp, deps: ControlDeps): void
 
     const body = await jsonBody(c);
     if (!body) return c.json({ error: "send the settings to change, as an object" }, 400);
+    const was = deps.settings.modelTiers().defaults;
     const result = await deps.settings.setModelTiers({ patch: body as Record<string, string>, actor: principal.actor });
     if (!result.ok) return c.json({ error: result.error, plain: notSaved(result.field && TIER_FIELDS[result.field]) }, 400);
+    if (deps.settings.modelTiers().defaults.model !== was.model) await reloadFollowers(deps.registry, was);
     return c.json({ ok: true, ...deps.settings.modelTiers() } satisfies { ok: true } & Omit<ModelTiersView, "editable">);
   });
 

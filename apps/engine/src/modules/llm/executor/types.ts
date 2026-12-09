@@ -28,6 +28,7 @@ import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { AgentToolset } from "@/modules/tools/registry.ts";
 import type { ImageFit } from "@/modules/llm/images.ts";
 import type { ToolOutputSpill } from "@/modules/llm/spill.ts";
+import type { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import type { TokenScales } from "@/modules/llm/context-scale.ts";
 import type { WindowFits } from "@/modules/llm/window-fit.ts";
 import type { ActivityKind } from "@/commons/activity.ts";
@@ -645,6 +646,12 @@ export interface ExecutorDeps {
    * skill that needs a reload is a skill nobody bothers to write.
    */
   projectSkills?: (agent: LoadedAgent) => Promise<Skill[]>;
+  /**
+   * Which conversation was told which project's own conventions, said with the result of the first step that works
+   * in the project (`project-notes.ts`). One for the daemon: a coding CLI's lent calls and its own steps are told by
+   * the same one. Absent, no result carries a note.
+   */
+  projects?: ProjectNotes;
   /**
    * Where a tool result too big for the context goes.
    *

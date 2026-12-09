@@ -1,16 +1,21 @@
 /**
- * What a conversation waits on, as the chat's strip draws it: the agents and helpers its turns asked and wait on
- * (`pipeline/waited.ts`), then the background jobs started there. The live reads of a conversation and of a room hand
- * these (`routes/chat.ts`).
+ * What a conversation has running or waiting, as the chat's strip draws it: the agents and helpers its turns asked and
+ * wait on, the background work started there, the missions that report to it, and a count of what its agents have
+ * running elsewhere. The live reads of a conversation and of a room hand these (`routes/chat.ts`).
+ *
+ * What is listed is the pipeline's reading (`pipeline/running-here.ts`), the one `/status` says in a chat. This adds
+ * what only a route knows: who asks, and so which rows they may not stop.
  */
 
-import type { RunningJob, WaitState } from "@nouride/wire";
-import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
+import type { RunningHere, RunningJob } from "@nouride/wire";
+import { runningIn } from "@/modules/pipeline/running-here.ts";
+import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlDeps } from "./types.ts";
+import { thingOfMission, thingsFor } from "./whose.ts";
 
-/** What one conversation waits on: the asks and helpers its turns wait for, then its background jobs, the oldest first. */
+/** What one conversation has running: what its turns wait for, its background jobs, then its missions, the oldest first. */
 export function runningJobs(
-  deps: ControlDeps, sessionId: string,
+  deps: ControlDeps, principal: Principal, sessionId: string,
   /**
    * Who and where, from the turn, for a conversation whose session is not stored yet.
    *
@@ -19,10 +24,10 @@ export function runningJobs(
    * out of nowhere" exactly when the agent stopped, and only in new conversations.
    */
   fallback?: { agentId: string; gatewayId: string; chatId: string },
-): RunningJob[] {
+): RunningHere {
   const session = deps.sessions?.find(sessionId) ?? fallback;
-  if (!session) return [];
-  return waitedOn(deps, session.gatewayId, session.chatId, [session.agentId]);
+  if (!session) return { jobs: [] };
+  return runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]);
 }
 
 /**
@@ -33,44 +38,26 @@ export function runningJobs(
  * dashboard room that happens to contain it — the same scoping the per-session version does, said
  * once per member.
  */
-export function roomJobs(deps: ControlDeps, gatewayId: string, chatId: string, members: string[]): RunningJob[] {
-  return waitedOn(deps, gatewayId, chatId, members);
+export function roomJobs(deps: ControlDeps, principal: Principal, gatewayId: string, chatId: string, members: string[]): RunningHere {
+  return runningFor(deps, principal, gatewayId, chatId, members);
 }
 
 /**
- * The strip's rows for one chat: what its turns wait on (`waited.ts`), then the jobs of `agents` started there. Scoped
- * to the chat, not the agent: a build started from Discord is not this chat's business, and showing it here would make
- * every window claim every job. An asked agent, or a helper's agent, with an approval waiting in this chat needs you.
+ * The strip's rows for one chat, each marked where its Stop would be refused, so the page draws no button that does
+ * nothing. The routes decide, and this asks as they do: an account that only reads stops nothing (`guard.ts`), and a
+ * mission is stopped by whoever may change it (`routes/missions.ts`). A job and a wait are stopped by whoever may open
+ * their chat, which the reader of this answer does.
  */
-function waitedOn(deps: ControlDeps, gatewayId: string, chatId: string, agents: string[]): RunningJob[] {
-  const asking = new Set((deps.approvals?.pending() ?? []).filter((request) => request.chatId === chatId).map((request) => request.agentId));
-  const state = (agentId: string, ended?: "done" | "failed"): WaitState => ended ?? (asking.has(agentId) ? "needs you" : "working");
-  const waited = (deps.pipeline?.waitedIn(gatewayId, chatId) ?? []).map((work): RunningJob => ({
-    id: work.id,
-    command: work.kind === "ask" ? `ask ${work.agentId}: ${work.task}` : `helper: ${work.task}`,
-    startedAt: work.startedAt,
-    kind: work.kind,
-    agentId: work.agentId,
-    task: work.task,
-    state: state(work.agentId, work.state === "working" ? undefined : work.state),
-    waited: true,
-  }));
-  const jobs = agents.flatMap((agentId) =>
-    (deps.jobs?.running(agentId) ?? [])
-      .filter((job) => job.gatewayId === gatewayId && job.chatId === chatId)
-      // `kind`, so the strip can say a helper is one — its `command` is its goal.
-      .map((job): RunningJob => {
-        const worker = job.ask?.agent ?? (job.kind === "helper" ? job.agentId : undefined);
-        const task = job.ask?.task ?? (job.brief ? goalLine(job.brief) : undefined);
-        return {
-          id: job.id,
-          command: job.command,
-          startedAt: job.startedAt,
-          kind: job.kind,
-          ...(worker ? { agentId: worker, state: state(worker) } : {}),
-          ...(task ? { task } : {}),
-        };
-      }),
+function runningFor(deps: ControlDeps, principal: Principal, gatewayId: string, chatId: string, agents: string[]): RunningHere {
+  const { rows, elsewhere } = runningIn(
+    { waitedIn: (gateway, chat) => deps.pipeline?.waitedIn(gateway, chat) ?? [], jobs: deps.jobs, missions: deps.missions, approvals: deps.approvals },
+    { gatewayId, chatId, agents },
   );
-  return [...waited, ...jobs];
+  const writes = atLeast(principal, "operator");
+  const changes = (missionId: string): boolean => {
+    const mission = deps.missions?.get(missionId);
+    return mission ? thingsFor(deps, principal).changes(thingOfMission(mission)) : false;
+  };
+  const stops = (row: RunningJob): boolean => writes && (row.kind !== "mission" || changes(row.id));
+  return { jobs: rows.map((row) => (stops(row) ? row : { ...row, stoppable: false as const })), ...(elsewhere > 0 ? { elsewhere } : {}) };
 }

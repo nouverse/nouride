@@ -110,6 +110,12 @@ export function plausibleSecret(value: string): boolean {
   return kindsOf(value) >= 2;
 }
 
+/**
+ * One character of a token in a header: base64 and its URL form, or a percent-escape, since a client that sends `+` as
+ * `%2B` is still sending one token. A `%` that escapes nothing is a sentence's, and ends the token.
+ */
+const HEADER_CHAR = "(?:[A-Za-z0-9._~+/=-]|%[0-9A-Fa-f]{2})";
+
 /** What a key assigned a secret is called: `DB_PASSWORD`, `api_key`, `authToken`, `kata sandi`. */
 const SECRET_KEY = "(?:passwo?rd|passwd|passphrase|sandi|secret|token|api[_-]?key|apikey|access[_-]?key|credentials?|private[_-]?key|auth[_-]?key)";
 
@@ -318,20 +324,20 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     tier: "context",
     redactAs: "bearer-token",
     // The header, not the word: `Authorization: Bearer …`.
-    pattern: /\b(?:Bearer|Basic)\s+(?<value>[A-Za-z0-9._~+/=-]{16,})/gi,
+    pattern: new RegExp(`\\b(?:Bearer|Basic)\\s+(?<value>${HEADER_CHAR}{16,})`, "gi"),
     accept: plausibleSecret,
-    examples: [within("Authorization: Bearer ", sample("", 32)), within("-H 'Authorization: Basic ", `${sample("", 30)}==`, "'")],
-    nearMisses: ["the bearer of bad news", "basic internationalization support"],
+    examples: [within("Authorization: Bearer ", sample("", 32)), within("-H 'Authorization: Basic ", `${sample("", 30)}==`, "'"), within("Authorization: Bearer ", `${sample("", 14)}%2B${sample("", 12)}%3D`)],
+    nearMisses: ["the bearer of bad news", "basic internationalization support", "Basic plan-is-now-at-50%-off-for-teams"],
   },
   {
     id: "auth-header",
     label: "an API key in a header",
     tier: "context",
     redactAs: "bearer-token",
-    pattern: /\b(?:Authorization|X-[A-Za-z-]*(?:Key|Token|Secret|Auth)[A-Za-z-]*)\s*:\s*(?:[A-Za-z]+\s+)?(?<value>[A-Za-z0-9._~+/=-]{12,})/gi,
+    pattern: new RegExp(`\\b(?:Authorization|X-[A-Za-z-]*(?:Key|Token|Secret|Auth)[A-Za-z-]*)\\s*:\\s*(?:[A-Za-z]+\\s+)?(?<value>${HEADER_CHAR}{12,})`, "gi"),
     accept: plausibleSecret,
-    examples: [within("curl -H 'X-Api-Key: ", sample("", 32), "'"), within("Authorization: Token ", sample("", 40))],
-    nearMisses: ["Authorization: required for every request", "X-Api-Key: <your key here>"],
+    examples: [within("curl -H 'X-Api-Key: ", sample("", 32), "'"), within("Authorization: Token ", sample("", 40)), within("X-Api-Key: ", `${sample("", 10)}%2F${sample("", 10)}`)],
+    nearMisses: ["Authorization: required for every request", "X-Api-Key: <your key here>", "X-Auth-Note: uptime-was-99%-in-november"],
   },
   {
     id: "assigned-secret",
@@ -379,8 +385,8 @@ export const SECRET_PATTERNS: readonly SecretPattern[] = [
     label: "a bearer token",
     tier: "eager",
     redactAs: "bearer-token",
-    pattern: /\b(?:Bearer|Basic)\s+(?<value>[A-Za-z0-9._~+/=-]{16,})/gi,
-    examples: [within("Authorization: Bearer ", "abcdefghijklmnopqrstuvwx")],
+    pattern: new RegExp(`\\b(?:Bearer|Basic)\\s+(?<value>${HEADER_CHAR}{16,})`, "gi"),
+    examples: [within("Authorization: Bearer ", "abcdefghijklmnopqrstuvwx"), within("Authorization: Bearer ", "/var/lib/app%20data/session")],
   },
   {
     id: "assigned-secret-eager",

@@ -77,6 +77,20 @@ describe("the install's tiers and each helper's", () => {
     expect(file().memory ?? {}).toEqual({});
   });
 
+  test("the default model is written over the one the first agent set, and the running config follows it", async () => {
+    expect(await settings.setModelTiers({ patch: { model: "m-other" }, actor: "t" })).toEqual({ ok: true, restartRequired: false });
+    expect(file().llm?.defaults).toEqual({ provider: "main", model: "m-other" });
+    expect(config.llm.defaults.model).toBe("m-other");
+  });
+
+  test("the default model is never emptied or named as a tier: every agent that names none runs on it", async () => {
+    const before = readFileSync(configPath, "utf8");
+    expect(await settings.setModelTiers({ patch: { model: " " }, actor: "t" })).toMatchObject({ ok: false, field: "model", error: expect.stringContaining("cannot be empty") });
+    expect(await settings.setModelTiers({ patch: { model: "high" }, actor: "t" })).toEqual({ ok: false, field: "model", error: "model names a model, not a tier" });
+    expect(readFileSync(configPath, "utf8")).toBe(before);
+    expect(config.llm.defaults.model).toBe("m-default");
+  });
+
   test("empty takes the key out: the tier follows `model` again", async () => {
     await settings.setModelTiers({ patch: { smallModel: "m-small" }, actor: "t" });
     await settings.setModelTiers({ patch: { smallModel: "" }, actor: "t" });

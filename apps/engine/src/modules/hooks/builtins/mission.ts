@@ -11,6 +11,7 @@ import { clip } from "@nouride/shared";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
+import { missionOffFor, missionOffRefusal } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import type { Hook, HookContext } from "../types.ts";
 import { uses } from "../format.ts";
@@ -156,6 +157,9 @@ const missionHook: Hook = {
     const [first, second, ...rest] = ctx.args;
     if (!first) return { handled: true, reply: list(missions, ctx) };
     const verb = VERBS.find((one) => one === first.toLowerCase());
+    // An agent whose list leaves `mission` out drafts none: said here, before a turn that could only say it cannot.
+    const off = verb ? null : missionOffFor(ctx.agent);
+    if (off) return { handled: true, reply: missionOffRefusal(off) };
     if (!verb) return { handled: false, prompt: draftAsked(ctx.args.join(" ")) };
     if (!second) return { handled: true, reply: `Which mission?\n\n${USAGE}` };
     const mission = missions.find(second);
