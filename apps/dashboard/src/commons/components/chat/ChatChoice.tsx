@@ -142,7 +142,7 @@ export function ChatChoice({
         onClick={() => setOpen((was) => !was)}
       >
         <Sparkles size={17} aria-hidden="true" />
-        {iconOnly ? null : <span className="max-w-44 truncate font-mono text-xs font-medium max-lg:hidden">{label}</span>}
+        {iconOnly ? null : <span className="max-w-44 truncate font-mono text-xs font-medium max-lg:hidden @max-2xl/head:hidden">{label}</span>}
       </button>
 
       <PopoverSheet open={open} onClose={() => { setOpen(false); setTyped(null); }} anchor={anchor} label="Model and effort for this conversation" title="Model and effort" width={360}>

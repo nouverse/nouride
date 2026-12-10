@@ -45,6 +45,22 @@ describe("a reply whose step wrote a page", () => {
     expect(seen.other).toContain("Open in");
   });
 
+  test("held to the reply's width, to be shrunk: a long title is cut, not the card's Open", async () => {
+    // happy-dom lays nothing out, so what is read is what lets the card shrink: the walk's card ran past the chat beside
+    // a page and past a phone's screen, its Open out of reach, while the reply's column drew it as wide as its title.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok({ ...ABOUT, title: "Roti Walk — Roti Segar Setiap Pagi, dari oven ke meja kamu" }), "/artifacts/check": ok(CHECKED) });
+    const seen = { made: [] as string[], card: [] as string[], title: [] as string[] };
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => card()?.textContent?.includes("Roti Walk") === true, 3_000, "the card");
+      seen.made = (dom.document.querySelector("[data-made-pages]")!.className as string).split(" ");
+      seen.card = card()!.className.split(" ");
+      seen.title = ([...card()!.querySelectorAll("span")].find((one) => one.children.length === 0 && one.textContent?.startsWith("Roti Walk")) as HTMLElement).className.split(" ");
+    });
+    expect(seen.made).toEqual(expect.arrayContaining(["w-full", "min-w-0"]));
+    expect(seen.card).toEqual(expect.arrayContaining(["w-full", "min-w-0", "max-w-md"]));
+    expect(seen.title).toContain("truncate");
+  });
+
   test("a page changed in place says so", async () => {
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("edit"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
     let said = "";
@@ -75,6 +91,22 @@ describe("Open, beside the chat", () => {
     expect(seen.bar).toEqual(["Desktop", "Phone", "Edit words", "Share", "Full screen", "Close"]);
     expect(seen.frame).toBe("view");
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
+  });
+
+  test("the chat's header beside it is sized by its own width: its buttons' words go, the agent's name stays", async () => {
+    // Beside a page on a laptop the chat is a phone's width in a wide window: sized by the window, the header kept
+    // "History" and "New chat", pushed the agent's name out and ran off its edge. happy-dom lays nothing out, so what
+    // is read is the rule each word goes by.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
+    const seen = { container: false, words: [] as string[] };
+    await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async () => {
+      await eventually(() => frame() !== null, 3_000, "the page beside the chat");
+      const header = [...dom.document.querySelectorAll("header")].find((one) => one.textContent?.includes("History")) as unknown as HTMLElement;
+      seen.container = header.className.split(" ").includes("@container/head");
+      seen.words = [...header.querySelectorAll("span")].filter((one) => ["History", "New chat"].includes(one.textContent ?? "")).map((one) => `${one.textContent} ${one.className.split(" ").includes("@max-2xl/head:hidden")}`);
+    });
+    expect(seen.container).toBe(true);
+    expect(seen.words).toEqual(["History true", "New chat true"]);
   });
 
   test("loads the page again when its file changes, and Close puts it away", async () => {

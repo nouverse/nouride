@@ -319,8 +319,10 @@ function MadePages({ steps, sessionId, when }: { steps: TurnStep[]; sessionId: s
   // A change it wrote to what the page under the chat holds open: its last one, since each is written over the one before.
   const edit = steps.flatMap((step) => (step.kind === "tool_done" && step.liveEdit ? [step.liveEdit] : [])).at(-1);
   if (pages.length === 0 && !edit && artifacts.length === 0) return null;
+  // The reply's width and no more: under an answer its column draws each thing as wide as its words, and a card with a
+  // long title went past the chat beside a page, and past a phone's screen, its Open out of reach.
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex w-full min-w-0 flex-wrap gap-2" data-made-pages>
       {artifacts.map((one) => (
         <ArtifactCard key={one.page} at={one.at} made={one.made} when={when} sessionId={sessionId} />
       ))}
