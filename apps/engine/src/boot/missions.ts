@@ -185,6 +185,8 @@ interface MissionsLate {
   spent: (sessionId: string, since: number) => number;
   /** Tokens its helpers spent since a moment (0.8.7). */
   helpers: (sessionId: string, since: number) => number;
+  /** The model chosen for a conversation, a mission's by a person on its page: `equip` reads it before the tier. */
+  chosen: (sessionId: string) => string | undefined;
 }
 
 export function buildMissions(params: {
@@ -343,7 +345,7 @@ export function buildMissions(params: {
       noted(mission, text, true);
     },
     queueTurn: (envelope) => late?.queueTurn(envelope) ?? false,
-    worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null }),
+    worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null, chosen: (agentId, missionId) => late?.chosen(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId })) }),
     stopTurn: (mission) => late?.cancelTurn(mission.agentId, mission.id),
     ...wordsIntoTurn(() => late),
     branchRefusal: async ({ agentId, workdir, branch }) => {
@@ -533,6 +535,7 @@ export function buildMissions(params: {
         helper: pipeline.subagentRunner(),
         spent: (sessionId, since) => ((spent) => spent.inputTokens + spent.outputTokens)(usage.forSession(sessionId, since)),
         helpers: (sessionId, since) => usage.helperTokens(sessionId, since),
+        chosen: (sessionId) => pipeline.chatChoice(sessionId).model,
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).
       pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));

@@ -241,6 +241,14 @@ Model yang lebih kuat lebih mahal, jadi notifikasi mulai dan halaman misi menyeb
 helper yang dimulai misi tetap di tingkatnya masing-masing: reviewer di `high` karena aturannya sendiri, dan helper
 jalan di tingkat tempat ia dimulai.
 
+Kamu bisa memilih model lain untuk satu misi (0.8.64): **Change** di samping modelnya di halaman misi, selama ia masih
+draft dan selama ia masih terbuka. Untuk agent di model, nama dari daftar provider-nya atau nama yang kamu ketik; untuk
+agent di coding CLI, salah satu model yang ditawarkan CLI itu. **Back to what it takes by itself** membatalkannya.
+Pilihan itu cuma untuk misi itu: chat agent dan misi-misinya yang lain tetap di modelnya masing-masing. Draft mulai di
+model pilihan; misi yang sedang jalan memakainya dari giliran berikutnya, dan giliran yang sedang jalan selesai di model
+tempat ia mulai. Halamannya dan notifikasi mulainya bilang "chosen for this mission". Pilihan itu hilang kalau yang
+menjawab agent diganti, dan model misi yang sudah berakhir gak diubah.
+
 ## Cara ia tetap di jalur
 
 Setiap giliran misi mulai dari **halamannya** (tujuan, cara ia dicek, checklist dan catatannya, folder-nya, cek

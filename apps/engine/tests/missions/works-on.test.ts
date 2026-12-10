@@ -45,7 +45,8 @@ describe("the model a mission works on, as it is said", () => {
       nova: { config: { llm: { ...llm, highModel: "strong-model" } } },
       nix: { config: { llm, external: { model: "sonnet", highModel: "opus" } } },
     };
-    const port = worksOnPort({ agent: (id) => agents[id], install: () => install, cli: (agentId, missionId) => (asked.push(`${agentId}:${missionId}`), CLI) });
+    const chosen: Record<string, string> = {};
+    const port = worksOnPort({ agent: (id) => agents[id], install: () => install, cli: (agentId, missionId) => (asked.push(`${agentId}:${missionId}`), CLI), chosen: (_agentId, missionId) => chosen[missionId] });
     expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "strong-model", stronger: true });
     expect(port({ id: "m2", agentId: "nix" })).toEqual({ model: "opus", cli: "Claude Code", stronger: true });
     expect(port({ id: "m3", agentId: "gone" })).toBeNull();
@@ -53,6 +54,19 @@ describe("the model a mission works on, as it is said", () => {
     // A stronger model set while a mission is open is its next turn's, and the next reading's.
     agents.nova!.config.llm.highModel = "stronger-still";
     expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "stronger-still", stronger: true });
+    // A model a person chose for one mission is that mission's: the next reading says it, and another's stays.
+    chosen.m1 = "picked-model";
+    expect(port({ id: "m1", agentId: "nova" })).toEqual({ model: "picked-model", stronger: false, chosen: true, own: "stronger-still" });
+    expect(port({ id: "m4", agentId: "nova" })).toEqual({ model: "stronger-still", stronger: true });
+  });
+
+  test("a model a person chose: that one, said as chosen, with the one it takes by itself for the picker", () => {
+    expect(worksOnOf({ llm: { ...llm, highModel: "strong-model" } }, install, null, "picked")).toEqual({ model: "picked", stronger: false, chosen: true, own: "strong-model" });
+    expect(worksOnOf({ llm, external: { model: "sonnet", highModel: "opus" } }, install, CLI, "haiku")).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "opus" });
+    // No model named for its CLI: what it takes by itself is the one its last session opened on.
+    expect(worksOnOf({ llm, external: {} }, install, CLI, "haiku")).toEqual({ model: "haiku", cli: "Claude Code", stronger: false, chosen: true, own: "Opus 5.5" });
+    // Its CLI could not switch to the chosen one: it works on the agent's own, and the chosen one is named as kept.
+    expect(worksOnOf({ llm, external: { model: "sonnet" } }, install, { ...CLI, kept: "haiku" }, "haiku")).toEqual({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "haiku", chosen: true, own: "sonnet" });
   });
 });
 
@@ -65,6 +79,12 @@ describe("the start notice names the model", () => {
     // A coding CLI's own default it has not named yet is said as that.
     expect(worksOnLine({ cli: "Claude Code", stronger: false })).toBe("Works on its own model, Claude Code's default: no stronger model is set.");
     expect(worksOnLine({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "huge" })).toBe("Works on its own model, `sonnet`: Claude Code could not switch to its stronger model, `huge`.");
+  });
+
+  test("a model chosen for the mission is said as chosen, and one its CLI could not switch to as that", () => {
+    expect(worksOnLine({ model: "picked", stronger: false, chosen: true, own: "strong-model" })).toBe("Works on `picked`, chosen for this mission.");
+    expect(worksOnLine({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "haiku", chosen: true })).toBe("Works on its own model, `sonnet`: Claude Code could not switch to `haiku`, chosen for this mission.");
+    expect(startedNotice(BASE, { model: "picked", stronger: false, chosen: true })).toContain("\n\nWorks on `picked`, chosen for this mission.\n1 check + you accept");
   });
 
   test("on a line of its own above how it is judged, and absent where the daemon cannot say", () => {

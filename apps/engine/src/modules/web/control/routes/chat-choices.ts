@@ -43,6 +43,17 @@ function effortsOf(deps: ControlDeps, agent: LoadedAgent): { offered: string[]; 
 }
 
 /**
+ * A request's `model` as `/model` reads one: a name, one word, never checked against a list; null for the agent's own
+ * back, which empty, `default` and `reset` also say. A mission's picker reads its choice the same way.
+ */
+export function modelChoice(value: unknown): { model: string | null } | { error: string; plain: string } {
+  if (value !== null && typeof value !== "string") return { error: "`model` is a model's name, or null for the agent's own", plain: INCOMPLETE };
+  const model = (value ?? "").trim();
+  if (model.length > MODEL_MAX || /\s/.test(model)) return { error: "`model` is one word: a model's name as its provider takes it", plain: "A model's name is one word, with no spaces." };
+  return { model: model === "" || model === "default" || model === "reset" ? null : model };
+}
+
+/**
  * A request's `model` and `effort`, read as the commands read theirs: a model is a name never checked against a list
  * (a wrong one meets the provider's own answer at the next message), and a level is one of the levels, and one its
  * CLI offers where a CLI answers. Empty and `default` are the agent's own back.
@@ -50,10 +61,9 @@ function effortsOf(deps: ControlDeps, agent: LoadedAgent): { offered: string[]; 
 function readChoice(deps: ControlDeps, agent: LoadedAgent, body: Record<string, unknown>): Choice | { error: string; plain: string } {
   const choice: Choice = {};
   if (body.model !== undefined) {
-    if (body.model !== null && typeof body.model !== "string") return { error: "`model` is a model's name, or null for the agent's own", plain: INCOMPLETE };
-    const model = (body.model ?? "").trim();
-    if (model.length > MODEL_MAX || /\s/.test(model)) return { error: "`model` is one word: a model's name as its provider takes it", plain: "A model's name is one word, with no spaces." };
-    choice.model = model === "" || model === "default" || model === "reset" ? null : model;
+    const read = modelChoice(body.model);
+    if ("error" in read) return read;
+    choice.model = read.model;
   }
   if (body.effort !== undefined) {
     if (body.effort !== null && typeof body.effort !== "string") return { error: "`effort` is a level, or null for the agent's own", plain: INCOMPLETE };

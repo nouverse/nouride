@@ -28,14 +28,18 @@ export interface WorksOnCli {
 /**
  * What a mission of this agent works on, as its page and its start notice say it: the model of `MISSION_TIER` on what
  * answers the agent's turns, by the same rule its turn is given it (`turnTierModel`), so the words and the work cannot
- * part. Where its coding CLI stayed on the agent's own model, that is the model, and the stronger one is named as kept.
+ * part. A model a person chose for this mission (`chosen`, its conversation's own, as `equip` reads it first) comes
+ * before the tier, with the one it takes by itself as `own`, for its picker to offer back. Where its coding CLI stayed
+ * on the agent's own model, that is the model, and the one it was asked for is named as kept.
  */
-export function worksOnOf(config: { llm: AgentTiers; external?: CliTiers | undefined }, install: InstallTiers, cli: WorksOnCli | null): MissionWorksOn {
+export function worksOnOf(config: { llm: AgentTiers; external?: CliTiers | undefined }, install: InstallTiers, cli: WorksOnCli | null, chosen?: string): MissionWorksOn {
   const { model, asked } = turnTierModel(config, install, MISSION_TIER);
   const named = (name: string | null | undefined) => (name ? { model: name } : {});
-  if (!config.external || !cli) return { ...named(model), stronger: asked !== undefined };
-  if (cli.kept !== null) return { ...named(config.external.model ?? cli.runsOn), cli: cli.name, stronger: false, kept: cli.kept };
-  return { ...named(model || cli.runsOn), cli: cli.name, stronger: asked !== undefined };
+  const own = config.external && cli ? model || cli.runsOn : model;
+  const picked = chosen ? { chosen: true, ...(own ? { own } : {}) } : {};
+  if (!config.external || !cli) return chosen ? { model: chosen, stronger: false, ...picked } : { ...named(model), stronger: asked !== undefined };
+  if (cli.kept !== null) return { ...named(config.external.model ?? cli.runsOn), cli: cli.name, stronger: false, kept: cli.kept, ...picked };
+  return chosen ? { model: chosen, cli: cli.name, stronger: false, ...picked } : { ...named(model || cli.runsOn), cli: cli.name, stronger: asked !== undefined };
 }
 
 /**
@@ -44,7 +48,9 @@ export function worksOnOf(config: { llm: AgentTiers; external?: CliTiers | undef
  */
 export function worksOnLine(on: MissionWorksOn): string {
   const named = on.model ? `, \`${on.model}\`` : on.cli ? `, ${on.cli}'s default` : "";
-  if (on.kept) return `Works on its own model${named}: ${on.cli ?? "its coding CLI"} could not switch to its stronger model, \`${on.kept}\`.`;
+  if (on.kept) return `Works on its own model${named}: ${on.cli ?? "its coding CLI"} could not switch to ${on.chosen ? `\`${on.kept}\`, chosen for this mission` : `its stronger model, \`${on.kept}\``}.`;
+  // A person's pick: said as theirs, which is why it is this model and not the agent's own or its stronger one.
+  if (on.chosen) return `Works on \`${on.model}\`, chosen for this mission.`;
   return on.stronger ? `Works on its stronger model${named}, which costs more than its own.` : `Works on its own model${named}: no stronger model is set.`;
 }
 
@@ -56,9 +62,11 @@ export function worksOnPort(daemon: {
   agent: (agentId: string) => { config: { llm: AgentTiers; external?: CliTiers | undefined } } | undefined;
   install: () => InstallTiers;
   cli: (agentId: string, missionId: string) => WorksOnCli | null;
+  /** The model a person chose for the mission, kept on its conversation; none for the agent's own. */
+  chosen: (agentId: string, missionId: string) => string | undefined;
 }): (mission: { id: string; agentId: string }) => MissionWorksOn | null {
   return (mission) => {
     const agent = daemon.agent(mission.agentId);
-    return agent ? worksOnOf(agent.config, daemon.install(), agent.config.external ? daemon.cli(mission.agentId, mission.id) : null) : null;
+    return agent ? worksOnOf(agent.config, daemon.install(), agent.config.external ? daemon.cli(mission.agentId, mission.id) : null, daemon.chosen(mission.agentId, mission.id)) : null;
   };
 }

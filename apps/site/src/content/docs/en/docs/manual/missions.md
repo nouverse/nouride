@@ -225,6 +225,13 @@ A stronger model costs more, so the start notice and the mission's page name the
 the helpers a mission starts keep their own tiers: the reviewer is on `high` by its own rule, and a helper runs on the
 tier it was started on.
 
+You can pick another model for one mission (0.8.64): **Change** beside the model on its page, while it is a draft and
+while it is open. For an agent on a model, a name from its provider's list or one you type; for an agent on a coding
+CLI, one of the models that CLI offers. **Back to what it takes by itself** undoes it. The pick is that mission's alone:
+the agent's chats and its other missions keep theirs. A draft starts on it; a mission at work takes it from its next
+turn, and the turn at work ends on the model it began on. Its page and its start notice say "chosen for this mission".
+A pick goes when what answers the agent is changed, and an ended mission's model is not changed.
+
 ## How it stays on track
 
 Every turn of a mission starts from its **page** (the goal, how it will be checked, its checklist and notes, its

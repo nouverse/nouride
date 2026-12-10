@@ -59,8 +59,12 @@ export interface MissionWorksOn {
   cli?: string;
   /** `model` is the agent's stronger model, set for hard work: it costs more than the one its chats are on. */
   stronger: boolean;
-  /** The stronger model its coding CLI could not switch this mission to: it works on the agent's own (`model`) instead. */
+  /** The model its coding CLI could not switch this mission to: it works on the agent's own (`model`) instead. */
   kept?: string;
+  /** `model` was chosen for this mission by a person, on its page. Absent: the model it takes by itself. */
+  chosen?: boolean;
+  /** With `chosen`: the model it would take by itself, the agent's stronger or its own; absent where its CLI has not named it. */
+  own?: string;
 }
 
 /** The mission another starts after, as that one's page names it. */

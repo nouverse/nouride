@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { MissionDetail, MissionEdit, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView } from "@nouride/wire";
+import type { MissionDetail, MissionEdit, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
 
 export const missionsApi = {
   /**
@@ -31,6 +31,9 @@ export const missionsApi = {
   /** A draft changed before it starts (0.8.11); a 409 says why not — it started, or nothing changes. */
   editMission: (id: string, change: MissionEdit) =>
     post<{ mission: MissionView; changed: string[]; briefFailed?: string; plain?: string }>(`${control}/missions/${encodeURIComponent(id)}/edit`, change),
+
+  /** The model it works on, picked by a person: a name, or null for the one it takes by itself. A 409 once it has ended. */
+  pickMissionModel: (id: string, model: string | null) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, { model }),
 
   /** A 409 says why it does not apply now — it ended already, it is not waiting for that. */
   actOnMission: (id: string, verb: MissionVerb, text?: string) =>

@@ -66,7 +66,9 @@ export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" |
   const verb = mission.startedAt === null ? "Will work on" : "Works on";
   // A coding app's own default it has not named yet is said as that app's.
   const model = on.model ?? (on.cli ? `${on.cli}'s default` : "its own model");
-  if (on.kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to its stronger model, ${on.kept}.`;
+  if (on.kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${on.kept}, chosen for it` : `its stronger model, ${on.kept}`}.`;
+  if (on.chosen) return `${verb} ${model}, chosen for this mission.`;
+
   if (on.stronger) return `${verb} ${model}, ${mission.agentId}'s stronger model. A stronger model costs more.`;
   return `${verb} ${model}, ${mission.agentId}'s own model. No stronger model is set for it.`;
 }
