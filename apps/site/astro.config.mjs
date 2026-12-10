@@ -6,6 +6,7 @@ import starlight from '@astrojs/starlight';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import { unified } from '@astrojs/markdown-remark';
 import { remarkConsts } from './src/plugins/remark-consts.mjs';
+import { languagelessDocs } from './src/plugins/languageless-docs.mjs';
 import { llmsOptions } from './src/llms.mjs';
 import { GITHUB_REPO, SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './src/consts.mjs';
 
@@ -141,18 +142,19 @@ const sidebar = [
 ];
 
 /**
- * `/docs/manual/dashboard` → `/en/docs/manual/dashboard`, one entry per page.
+ * `/docs/manual/dashboard` shows `/en/docs/manual/dashboard`, one entry per page, and `/docs` the first page.
  *
- * Enumerated rather than written as `'/docs/[...slug]'`, which a static build refuses: Astro cannot
- * pre-render a spread it has no way to expand, and asks for a `getStaticPaths` that a redirect has
- * no place to put. Derived from the sidebar so the two cannot disagree — a page added there gets its
- * languageless alias for free, and one removed loses it.
+ * Derived from the sidebar so the two cannot disagree: a page added there gets its languageless address for free,
+ * and one removed loses it.
  */
-const languageless = Object.fromEntries(
-  sidebar
-    .flatMap((group) => group.items)
-    .map((item) => [`/${item.slug}`, `/en/${item.slug}`]),
-);
+const languageless = {
+  '/docs': '/en/docs/start/what-is-nouride',
+  ...Object.fromEntries(
+    sidebar
+      .flatMap((group) => group.items)
+      .map((item) => [`/${item.slug}`, `/en/${item.slug}`]),
+  ),
+};
 
 /**
  * A page's own description, read from its front matter, for the line `/llms.txt` gives it.
@@ -186,21 +188,14 @@ export default defineConfig({
     }),
   },
   /**
-   * Every URL on this site starts with a language, and one that does not is sent to English.
+   * A page's own address starts with its language; one without a language is the English page itself (the root,
+   * and `/docs/...` through `languagelessDocs` below), as `nouride.com/docs/...` is what anybody shortens a link to.
    *
-   * One rule for the whole site rather than a special case for the front page, because the second
-   * shape people type is `nouride.com/docs/...` — it is what the sidebar's own breadcrumbs read
-   * like and what anybody shortens a link to. Without the second entry that is a 404 on the most
-   * guessable path there is.
-   *
-   * Locale first (`/en/docs/...`) and not `/docs/en/...`: Starlight derives its routes as
-   * `/<locale>/<slug>`, so this is the shape the integration produces rather than one fought for,
-   * and it keeps the rule above true of every page including the landing ones.
+   * Locale first (`/en/docs/...`) and not `/docs/en/...`: Starlight derives its routes as `/<locale>/<slug>`, so
+   * this is the shape the integration produces rather than one fought for.
    */
   redirects: {
     '/cloud': 'https://app.nouverse.tech/pod/products/nouride',
-    '/docs': '/en/docs/start/what-is-nouride',
-    ...languageless,
   },
   integrations: [
     starlight({
@@ -303,5 +298,6 @@ export default defineConfig({
       sidebar,
       plugins: [starlightLlmsTxt(llmsOptions(sidebar, describePage))],
     }),
+    languagelessDocs(languageless),
   ],
 });
