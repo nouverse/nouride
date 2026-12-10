@@ -5,6 +5,7 @@ export {
   HELPER_BINARY,
   HELPER_SOCKET,
   putCommand,
+  putUnderCommand,
   removalOf,
   removeCommand,
   type AccountRemoval,

@@ -87,7 +87,7 @@ describe("sweepScratchpads", () => {
   test("each agent's entries are removed as that agent — where it is its own user, they are its files", async () => {
     // A stand-in for the helper's client: it says whose command it runs, then runs it.
     const said = join(root, "ran-as.log");
-    runAgentCommandsThrough({ prefix: (agent) => ["sh", "-c", `printf '%s\\n' "${agent}" >> "${said}"; exec "$@"`, "sh"], put: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["sh", "-c", `printf '%s\\n' "${agent}" >> "${said}"; exec "$@"`, "sh"], put: () => [], putUnder: () => [] });
     try {
       const a = place("nouva", "a.png", 9);
       const b = place("nox", "b.png", 9);

@@ -17,6 +17,8 @@ import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody } from "../payloads.ts";
 import { findFile, findRemovable, listFolder, mediaOf, type Found } from "../system-files.ts";
 import { remove, usedBy, weigh } from "../system-remove.ts";
+import { uploadPlace } from "../upload-place.ts";
+import { registerSystemUploadRoute } from "./system-upload.ts";
 
 export const ADMINS_ONLY = { error: "admin only", plain: "Only an admin can open the System page." };
 
@@ -99,6 +101,7 @@ function within(path: string, root: string): boolean {
 const OUTSIDE_VIEW = { error: "outside the folder this view shows", plain: "That is outside this folder." };
 
 export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps, rootOf: () => string): void {
+  registerSystemUploadRoute(control, deps, rootOf);
   /**
    * Whether nothing in a file's words would be masked, all of it read: asked before a download, and kept by where
    * the file is, its size and when it changed, so the download that follows the question does not read it twice.
@@ -143,7 +146,9 @@ export function registerSystemFileRoutes(control: ControlApp, deps: ControlDeps,
     }
     if (!listing.ok) return c.json(refusal(listing.reason).body, refusal(listing.reason).status);
     if (view !== undefined && !within(listing.path, view)) return c.json(OUTSIDE_VIEW, 400);
-    return c.json({ path: listing.path, entries: listing.entries, more: listing.more, leftOut: listing.leftOut } satisfies SystemFolderListing);
+    // Whether a file may be put here from the page: the button is there, or says why not.
+    const place = uploadPlace(root, listing.path, agents);
+    return c.json({ path: listing.path, entries: listing.entries, more: listing.more, leftOut: listing.leftOut, upload: place.ok ? { ok: true } : { ok: false, why: place.why } } satisfies SystemFolderListing);
   });
 
   /**

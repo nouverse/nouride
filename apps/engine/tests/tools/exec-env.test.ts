@@ -144,7 +144,7 @@ describe("the scratchpad is where a child's temporary files go", () => {
       },
     } as Parameters<typeof createExecTool>[0]);
     const own = { ...ctx("/w/private/nouva/.scratchpad"), privateDir: "/w/private/nouva" };
-    runAgentCommandsThrough({ prefix: () => [], put: () => [] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
     try {
       await tool.execute({ command: ["sleep", "1"], background: true }, own);
       expect(started?.agent).toBe(own.agentId);

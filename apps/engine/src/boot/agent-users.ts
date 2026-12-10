@@ -15,6 +15,7 @@ import {
   HELPER_BINARY,
   HELPER_SOCKET,
   putCommand,
+  putUnderCommand,
   removalOf,
   removeCommand,
   type AccountRemoval,
@@ -284,6 +285,7 @@ export async function settleAgentUsers(input: {
   runAgentCommandsThrough({
     prefix: (id, cwd, pidFile) => clientPrefix(users, id, { ...(cwd ? { cwd } : {}), pidFile, ...confine(id) }),
     put: (id, path) => putCommand(users, id, path, confine(id)),
+    putUnder: (id, args) => putUnderCommand(users, id, args, id ? confine(id) : { landlock: "off", writable: [] }),
   });
   log.info("each agent's commands run as its own user", {
     through: users.through,

@@ -26,7 +26,7 @@ function world() {
   for (const dir of [...ctx.ownFolders, join(root, "agents/nouva")]) mkdirSync(dir, { recursive: true });
   // A stand-in for the helper's `put`: what it was asked to write, and as whom — its folder made, as the helper does.
   const puts: string[] = [];
-  runAgentCommandsThrough({ prefix: () => [], put: (agent, path) => (puts.push(`${agent}:${path}`), ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path]) });
+  runAgentCommandsThrough({ prefix: () => [], put: (agent, path) => (puts.push(`${agent}:${path}`), ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path]), putUnder: () => [] });
   return { root, ctx, puts };
 }
 

@@ -73,6 +73,17 @@ export interface SystemFolderListing {
   leftOut: boolean;
   /** Set where the path asked for is a file and not a folder: that file, and no entries. */
   file?: SystemFileEntry;
+  /** Whether files may be uploaded into this folder, and why not where they may not. Absent from a daemon before it. */
+  upload?: { ok: true } | { ok: false; why: string };
+}
+
+/** A file put into the workspace from Files. */
+export interface SystemFileUploaded {
+  ok: true;
+  path: string;
+  bytes: number;
+  /** A file of that name was there, and the person asked to replace it. */
+  replaced: boolean;
 }
 
 /**

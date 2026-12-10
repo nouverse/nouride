@@ -373,6 +373,16 @@ Files open, download and delete there as they do in Files, and what holds a cred
 Anyone who is not an admin has none of the three. Where an install keeps its workspace outside Nouride's own folder,
 the pages say it cannot be looked through here.
 
+An admin can also put files there from the device in hand (0.8.64): **Upload** beside the folder's path, which opens
+the device's file picker, or a drop onto the listing from a computer. Files go into `shared` and any folder in it, and
+into an agent's own folder in `private` and any folder in it; the button is off with the reason anywhere else, the
+workspace itself and `private` included. A file in an agent's folder is that agent's own, as if it had written it, so
+its commands can change or delete it; one in `shared` can be read and edited by every agent. A name already there is
+never replaced without asking: the page asks once for all of them, with **Keep both**, **Replace** or **Skip** for
+each, and a replaced file is gone. A file whose name looks like a credential (`.env`, a key) is not put there: keep
+it on the **Secrets** page instead. Up to ten files at a time, each up to 100 MB. The agent is not told: tell it, or
+ask it to look.
+
 ### Settings, for every agent
 
 **Agents → Settings** holds what applies to every agent: whether new senders may ask to be let in,

@@ -297,7 +297,7 @@ describe("where each agent's commands run as its own user", () => {
       attachments: store,
       gateways: { get: () => undefined },
     } as unknown as PipelineDeps;
-    runAgentCommandsThrough({ prefix: () => [], put: () => [] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
     try {
       const subject = new AttachmentIntake(deps);
       const first = await quoted(subject, envelope());

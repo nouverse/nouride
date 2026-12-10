@@ -23,6 +23,8 @@ export interface AgentCommands {
   prefix(agent: string, cwd: string | undefined, pidFile: string): string[];
   /** The command line that writes its stdin to `path` as `agent` (`writeFileAsAgent`). */
   put(agent: string, path: string): string[];
+  /** The command line that writes its stdin into a new file in a tree, as `agent` or, null, the daemon (`writeUnder`). */
+  putUnder(agent: string | null, args: readonly string[]): string[];
 }
 
 let through: AgentCommands | null = null;
@@ -76,6 +78,13 @@ export function putAsAgent(agent: string, path: string): string[] | null {
   if (!through) return null;
   refuseGone(agent);
   return through.put(agent, path);
+}
+
+/** The command line that writes a new file in a tree as `agent` or the daemon; null where there is no helper. */
+export function putUnderAs(agent: string | null, args: readonly string[]): string[] | null {
+  if (!through) return null;
+  if (agent) refuseGone(agent);
+  return through.putUnder(agent, args);
 }
 
 /**

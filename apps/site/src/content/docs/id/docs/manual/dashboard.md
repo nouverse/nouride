@@ -386,6 +386,17 @@ Berkas dibuka, diunduh, dan dihapus di sana seperti di Files, dan apa pun yang m
 ditampilkan. Yang bukan admin gak punya ketiganya. Kalau sebuah install menyimpan workspace-nya di luar folder Nouride
 sendiri, halamannya bilang workspace itu gak bisa dilihat dari sini.
 
+Admin juga bisa menaruh berkas di sana dari perangkat yang dipegang (0.8.64): **Upload** di samping path folder, yang
+membuka pemilih berkas perangkat, atau seret dan lepas ke daftar dari komputer. Berkas masuk ke `shared` dan folder di
+dalamnya, dan ke folder milik sebuah agent di `private` beserta folder di dalamnya; di tempat lain tombolnya mati
+beserta alasannya, termasuk workspace itu sendiri dan `private`. Berkas di folder sebuah agent menjadi milik agent itu,
+seolah ia yang menulisnya, jadi perintahnya bisa mengubah atau menghapusnya; berkas di `shared` bisa dibaca dan diubah
+semua agent. Nama yang sudah ada gak pernah ditimpa tanpa ditanya: halamannya bertanya sekali untuk semuanya, dengan
+**Keep both**, **Replace** atau **Skip** untuk tiap berkas, dan berkas yang ditimpa hilang. Berkas yang namanya
+tampak seperti kredensial (`.env`, sebuah key) gak ditaruh di sana: simpan di halaman **Secrets** saja. Paling banyak
+sepuluh berkas sekaligus, masing-masing sampai 100 MB. Agent-nya gak diberi tahu: bilang ke dia, atau minta dia
+melihatnya.
+
 ### Settings, untuk semua agent
 
 **Agents → Settings** memuat yang berlaku untuk semua agent: boleh atau gak pengirim baru minta masuk,

@@ -71,7 +71,7 @@ describe("a recursive delete outside the workspace at balanced", () => {
 
   test("runs unasked where each agent runs as its own user, as before", async () => {
     // Commands through a stand-in for the helper: the same user, but the daemon takes them for each agent's own.
-    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [], putUnder: () => [] });
     const run = await deleteBesideWorkspace();
     expect(run.gate.asked).toEqual([]);
     expect(run.gone).toBe(true);

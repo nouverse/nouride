@@ -73,6 +73,14 @@ export function putCommand(users: AgentUsers, agent: string, path: string, o: Pi
   return [...clientPrefix(users, agent, { cwd: "/", ...o }), users.binary, "put", "--to", path];
 }
 
+/**
+ * The command that writes its stdin into a new file in a tree (`put_under.rs`): as `agent`, through the helper, or as
+ * the daemon's own user where `agent` is null, which runs the helper's `put` itself and is never root's.
+ */
+export function putUnderCommand(users: AgentUsers, agent: string | null, args: readonly string[], o: Pick<ClientOptions, "landlock" | "writable">): string[] {
+  return [...(agent ? clientPrefix(users, agent, { cwd: "/", ...o }) : []), users.binary, "put", ...args];
+}
+
 /** The command that sets an agent's grantable groups to exactly `groups` (`op: groups`). */
 export function groupsCommand(users: AgentUsers, agent: string, groups: readonly string[]): string[] {
   return [users.binary, "groups", ...where(users), "--agent", agent, ...groups.flatMap((group) => ["--group", group])];

@@ -598,6 +598,19 @@ export function passwdHome(uid: number | undefined = process.getuid?.()): string
   }
 }
 
+/** The name `/etc/passwd` gives a uid, or null where it has none (macOS keeps people elsewhere). */
+export function userNameOf(uid: number): string | null {
+  try {
+    for (const line of readTextFileSync("/etc/passwd").split("\n")) {
+      const fields = line.split(":");
+      if (fields.length >= 3 && Number(fields[2]) === uid && fields[0]) return fields[0];
+    }
+  } catch {
+    // No such file: no name.
+  }
+  return null;
+}
+
 export function homeInPasswd(passwd: string, uid: number): string | null {
   for (const line of passwd.split("\n")) {
     const fields = line.split(":");

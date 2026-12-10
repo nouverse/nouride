@@ -433,7 +433,7 @@ describe("its user on the machine", () => {
     noted = join(i.bench.dataDir, "as-agent.log");
     parent = dirname(i.private("rex"));
     // Each command run as an agent is noted and does nothing, as an agent's user that may not delete a thing.
-    runAgentCommandsThrough({ prefix: (agent) => ["sh", "-c", `echo "as ${agent}" >> "${noted}"`, "--"], put: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["sh", "-c", `echo "as ${agent}" >> "${noted}"`, "--"], put: () => [], putUnder: () => [] });
     // What the daemon cannot delete at first: its private folder, in a folder the daemon may not change yet.
     chmodSync(parent, 0o555);
     try {

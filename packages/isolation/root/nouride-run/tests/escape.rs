@@ -465,6 +465,94 @@ fn a_file_put_through_the_helper_is_its_agents_whole_and_keeps_its_mode() {
     assert!(!theirs.exists());
 }
 
+/// A person's upload into the workspace (`put --under`), as the daemon runs it: as the agent through `exec` in its own
+/// folder, as the daemon itself in `shared/`; each with the owner, group and mode an agent's commands need.
+#[test]
+fn an_upload_lands_as_its_folders_owner_and_nowhere_a_link_leads() {
+    let world = world_or_skip!();
+    world.run("alpha", &["true"]);
+    world.run("beta", &["true"]);
+    let ws = world.workspace();
+    let ws = ws.to_str().unwrap();
+    let as_agent = |agent: &str, at: &str, name: &str| {
+        world.client(
+            world.service_uid,
+            &[
+                "exec", "--agent", agent, "--cwd", "/", "--", BIN, "put", "--under", ws, "--at", at, "--name", name,
+            ],
+            &[],
+            Some(b"uploaded\n"),
+        )
+    };
+    let as_daemon = |at: &str, name: &str| {
+        world.client(
+            world.service_uid,
+            &[
+                "put",
+                "--under",
+                ws,
+                "--at",
+                at,
+                "--name",
+                name,
+                "--group",
+                "nr-agents",
+                "--mode",
+                "664",
+            ],
+            &[],
+            Some(b"for everyone\n"),
+        )
+    };
+    // In its own folder, as the agent: its own, so its commands change and delete it.
+    let out = as_agent("alpha", "private/alpha", "brief.md");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let brief = world.workspace().join("private/alpha/brief.md");
+    assert_eq!(fs::metadata(&brief).unwrap().uid(), id("-u", "nr-alpha"));
+    assert!(world
+        .run("alpha", &["chmod", "600", brief.to_str().unwrap()])
+        .status
+        .success());
+    assert!(world.run("alpha", &["rm", brief.to_str().unwrap()]).status.success());
+    // Another agent's folder: refused, nothing written.
+    assert_eq!(as_agent("beta", "private/alpha", "stolen").status.code(), Some(1));
+    assert!(!world.workspace().join("private/alpha/stolen").exists());
+    // shared/ itself, as the daemon: the agents' group and 0664, so one agent edits it and another reads it back.
+    let out = as_daemon("shared", "report.csv");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let report = world.workspace().join("shared/report.csv");
+    let made = fs::metadata(&report).unwrap();
+    assert_eq!(
+        (made.uid(), made.gid(), made.mode() & 0o7777),
+        (world.service_uid, group_id("nr-agents"), 0o664)
+    );
+    assert!(world
+        .sh_as("alpha", &format!("echo edited >> {}", report.display()))
+        .status
+        .success());
+    assert_eq!(
+        text(&world.run("beta", &["cat", report.to_str().unwrap()]).stdout),
+        "for everyone\nedited\n"
+    );
+    // A folder an agent made in shared/ is that agent's to put into, not the daemon's.
+    assert!(world
+        .sh_as("alpha", &format!("mkdir {}/shared/alpha-made", ws))
+        .status
+        .success());
+    assert!(as_agent("alpha", "shared/alpha-made", "a.txt").status.success());
+    assert_eq!(as_daemon("shared/alpha-made", "b.txt").status.code(), Some(1));
+    // A link an agent planted in shared/, to the daemon's data: leads nowhere, and nothing is written there.
+    assert!(world
+        .sh_as(
+            "alpha",
+            &format!("ln -s {} {}/shared/data", world.root.join("data").display(), ws)
+        )
+        .status
+        .success());
+    assert_eq!(as_daemon("shared/data", "planted").status.code(), Some(1));
+    assert!(!world.root.join("data/planted").exists());
+}
+
 #[test]
 fn the_requests_environment_reaches_the_command_only() {
     let world = world_or_skip!();

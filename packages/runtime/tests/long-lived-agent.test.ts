@@ -21,12 +21,12 @@ async function firstLine(agent?: string): Promise<string | undefined> {
 }
 
 test("with an agent, it starts behind the helper's prefix for that agent", async () => {
-  runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [] });
+  runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [], putUnder: () => [] });
   expect(await firstLine("nova")).toBe("as:nova");
 });
 
 test("without one, or where no helper was found, it runs as the daemon's user", async () => {
-  runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [] });
+  runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [], putUnder: () => [] });
   expect(await firstLine()).toBe("as:daemon");
   runAgentCommandsThrough(null);
   expect(await firstLine("nova")).toBe("as:daemon");

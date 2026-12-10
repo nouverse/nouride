@@ -53,7 +53,7 @@ describe("an agent's stdio MCP server", () => {
   };
 
   test("runs as the agent's own user where it has one, in its own folder, with its own HOME", async () => {
-    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [], putUnder: () => [] });
     const description = await said({});
     expect(description).toContain("as=ops ");
     expect(description).toContain(`home=${own("ops")} `);
@@ -61,7 +61,7 @@ describe("an agent's stdio MCP server", () => {
   });
 
   test("a folder and variables its block names are still its own: written for that server", async () => {
-    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["env", `NR_AGENT=${agent}`], put: () => [], putUnder: () => [] });
     const description = await said({ cwd: dir, env: { HOME: join(dir, "home") } });
     expect(description).toContain("as=ops ");
     expect(description).toContain(`home=${join(dir, "home")} `);

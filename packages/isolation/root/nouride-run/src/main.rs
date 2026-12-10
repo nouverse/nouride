@@ -7,6 +7,8 @@
 //!   nouride-run exec --local --workspace <dir> [--reads <dir>]… [--credentials <dir>] --service-user <name> …
 //!                                                    the same, for a daemon that is root, in this process
 //!   nouride-run put --to <path>                      stdin into a file, as whoever runs it — through `exec`
+//!   nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace]
+//!                   [--max-bytes <n>]                 a new file in a tree, no link followed (`put_under.rs`)
 //!   nouride-run groups [--socket <path>] --agent <id> [--group <name>]…
 //!   nouride-run remove [--socket <path>] --agent <id>      the agent's user removed, where this helper made it
 //!   nouride-run info [--socket <path>]
@@ -21,6 +23,7 @@ mod fsafe;
 mod landlock;
 mod leave;
 mod put;
+mod put_under;
 mod request;
 mod serve;
 mod share;
@@ -33,7 +36,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>]\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]"
     );
     2
 }
@@ -52,6 +55,12 @@ struct Args {
     landlock: landlock::Mode,
     writable: Vec<PathBuf>,
     to: Option<PathBuf>,
+    under: Option<PathBuf>,
+    at: Option<String>,
+    name: Option<String>,
+    mode: Option<u32>,
+    replace: bool,
+    max_bytes: Option<u64>,
     command: Vec<Vec<u8>>,
 }
 
@@ -70,6 +79,12 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
         landlock: landlock::Mode::Off,
         writable: vec![],
         to: None,
+        under: None,
+        at: None,
+        name: None,
+        mode: None,
+        replace: false,
+        max_bytes: None,
         command: vec![],
     };
     while let Some(arg) = rest.next() {
@@ -89,6 +104,12 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
             "--landlock" => args.landlock = landlock::Mode::parse(value()?.as_bytes())?,
             "--writable" => args.writable.push(PathBuf::from(value()?)),
             "--to" => args.to = Some(PathBuf::from(value()?)),
+            "--under" => args.under = Some(PathBuf::from(value()?)),
+            "--at" => args.at = Some(value()?),
+            "--name" => args.name = Some(value()?),
+            "--mode" => args.mode = Some(u32::from_str_radix(&value()?, 8).ok()?),
+            "--replace" => args.replace = true,
+            "--max-bytes" => args.max_bytes = Some(value()?.parse().ok()?),
             "--" => {
                 args.command = rest.map(|arg| arg.into_vec()).collect();
                 break;
@@ -157,8 +178,19 @@ fn main() {
             ),
             _ => usage(),
         },
-        "put" => match &args.to {
-            Some(to) if to.is_absolute() => put::put(to),
+        "put" => match (&args.to, &args.under, &args.name) {
+            (Some(to), None, None) if to.is_absolute() => put::put(to),
+            (None, Some(under), Some(name)) if under.is_absolute() && args.groups.len() <= 1 => {
+                put_under::put_under(&put_under::Under {
+                    under: under.clone(),
+                    at: args.at.clone().unwrap_or_default().into_bytes(),
+                    name: name.clone().into_bytes(),
+                    mode: args.mode.unwrap_or(0o664),
+                    group: args.groups.first().cloned(),
+                    replace: args.replace,
+                    max_bytes: args.max_bytes.unwrap_or(100 * 1024 * 1024),
+                })
+            }
             _ => usage(),
         },
         "groups" => match (target(), args.agent.clone()) {

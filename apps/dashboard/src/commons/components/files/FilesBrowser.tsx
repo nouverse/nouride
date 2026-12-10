@@ -8,7 +8,8 @@
  * tab goes into `private` and `shared` and lists nothing else that happens to be kept beside them.
  */
 
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Folder } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
@@ -20,6 +21,7 @@ import { useFileActions } from "@/commons/lib/files/use-file-actions";
 import { Crumbs } from "./Crumbs";
 import { FileView } from "./FileView";
 import { FolderList } from "./FolderList";
+import { useFolderUpload } from "./FolderUpload";
 
 export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string; onOpen: (path: string) => void; root?: FilesRoot | undefined; only?: readonly string[] | undefined }) {
   const path = heldTo(asked, root);
@@ -29,6 +31,19 @@ export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string
     if (entry.path === path) onOpen(parentOf(entry.path));
   });
   const read = listing.data;
+  const queryClient = useQueryClient();
+  // What was just put here, marked in the listing for a moment.
+  const [fresh, setFresh] = useState<string[]>([]);
+  useEffect(() => {
+    if (fresh.length === 0) return undefined;
+    const timer = setTimeout(() => setFresh([]), 4000);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+  const upload = useFolderUpload(read && !read.file ? read : undefined, (names) => {
+    setFresh(names);
+    void queryClient.invalidateQueries({ queryKey: ["system", "files"] });
+  });
+  const [over, setOver] = useState(false);
   const top = root?.path ?? "";
   // At the folder the view is held to, only the entries it names; below it, everything there.
   const shown = read && only && read.path === top ? { ...read, entries: read.entries.filter((entry) => only.includes(entry.name)), more: 0 } : read;
@@ -37,9 +52,11 @@ export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string
   const unmade = root !== undefined && path === top && listing.error instanceof ApiError && listing.error.server?.error === "missing";
   return (
     <div className="flex min-h-0 flex-col gap-4 lg:flex-1" data-files-browser>
-      <div className="shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <Crumbs path={read?.path ?? path} onOpen={onOpen} root={root} />
+        {read && !read.file && read.upload ? upload.button : null}
       </div>
+      {upload.progress}
       {unmade ? (
         <EmptyState icon={Folder} title="Nothing here yet" description="Nothing has been kept in this folder so far." className="py-8" />
       ) : listing.error ? (
@@ -57,10 +74,28 @@ export function FilesBrowser({ path: asked, onOpen, root, only }: { path: string
         <FileView key={shown.file.path} entry={shown.file} actions={actions} onBack={() => onOpen(parentOf(shown.path))} />
       ) : (
         <ScrollArea className="lg:-mr-6 lg:pr-6">
-          <FolderList listing={shown} onOpen={onOpen} actions={actions} />
+          {/* Where there is a pointer, a drop onto the listing puts the files in this folder, which it shows while held. */}
+          <div
+            className={over && upload.open ? "rounded-xl outline-2 outline-dashed outline-primary/50" : undefined}
+            onDragOver={(event) => {
+              if (!upload.open) return;
+              event.preventDefault();
+              setOver(true);
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(event) => {
+              setOver(false);
+              upload.onDrop(event);
+            }}
+            data-drop
+          >
+            {over && upload.open ? <p className="px-1 pb-1 text-xs text-primary">Drop to put them in {shown.path.split("/").pop()}</p> : null}
+            <FolderList listing={shown} onOpen={onOpen} actions={actions} fresh={fresh} />
+          </div>
         </ScrollArea>
       )}
       {actions.dialog}
+      {upload.dialog}
     </div>
   );
 }

@@ -21,7 +21,7 @@ function iconOf(entry: SystemFileEntry) {
   return isMarkdown(entry.name) || languageOf(entry.name) || /\.(txt|log|pdf)$/i.test(entry.name) ? FileText : File;
 }
 
-export function FolderList({ listing, onOpen, actions }: { listing: SystemFolderListing; onOpen: (path: string) => void; actions: FileActions }) {
+export function FolderList({ listing, onOpen, actions, fresh = [] }: { listing: SystemFolderListing; onOpen: (path: string) => void; actions: FileActions; /** Names just put here, marked for a moment. */ fresh?: readonly string[] }) {
   // Room for the button on every row once one row has it, so the sizes and dates stay in their columns; none where
   // nothing here can be deleted, which is most of what Nouride keeps.
   const deletes = listing.entries.some((entry) => entry.removable);
@@ -45,7 +45,7 @@ export function FolderList({ listing, onOpen, actions }: { listing: SystemFolder
               </>
             );
             return (
-              <li key={entry.path}>
+              <li key={entry.path} className={fresh.includes(entry.name) ? "rounded-lg bg-primary/5" : undefined} {...(fresh.includes(entry.name) ? { "data-fresh": "" } : {})}>
                 <div className="flex items-center gap-1">
                   {closed ? (
                     <div className="flex min-h-11 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 px-1 py-2">{row}</div>

@@ -113,7 +113,7 @@ function partsOf(asked: string): string[] | null {
  * Left out is asked of the path as written and of where it leads: a link in a workspace to the control token is the
  * control token.
  */
-function resolveInside(root: string, asked: string): { ok: true; real: string; path: string; /** Where it really is, under the folder. */ led: string } | { ok: false; reason: SystemFileRefusal } {
+export function resolveInside(root: string, asked: string): { ok: true; real: string; path: string; /** Where it really is, under the folder. */ led: string } | { ok: false; reason: SystemFileRefusal } {
   const parts = partsOf(asked);
   if (!parts) return { ok: false, reason: "outside" };
   const path = parts.join("/");

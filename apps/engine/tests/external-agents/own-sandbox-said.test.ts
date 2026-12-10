@@ -48,7 +48,7 @@ const row: CliRow = {
 /** One agent on that CLI, on a level, and what its CLI was prompted with for each message. */
 function setup(permissions: "folder" | "risky" | "all", scan?: (scanned: CliRow) => Promise<ScannedCli>) {
   // Agents with their own users: a pack's level is the one its CLI runs on.
-  runAgentCommandsThrough({ prefix: () => ["env"], put: () => [] });
+  runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
   const dir = mkdtempSync(join(tmpdir(), "external-sandbox-said-"));
   dirs.push(dir);
   mkdirSync(privateWorkspace(dir, "coder"), { recursive: true });

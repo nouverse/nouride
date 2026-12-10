@@ -35,6 +35,28 @@ interface Mutant {
 const off = (from: string): [string, string] => [from, "if false {"];
 
 const MUTANTS: Mutant[] = [
+  // `put --under`: a person's upload into the workspace (`put_under.rs`).
+  { name: "put-under-name-part", file: "src/put_under.rs", edits: [["        && part.len() <= 255\n        && !part\n            .iter()\n            .any(|b| *b == b'/' || *b == b'\\\\' || *b < 0x20 || *b == 0x7f)", ""]] },
+  { name: "put-under-walk-follows", file: "src/put_under.rs", edits: [["libc::O_PATH | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC", "libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC"]] },
+  { name: "put-under-owner", file: "src/put_under.rs", edits: [["if !fsafe::is_dir(&st) || st.st_uid != unsafe { libc::geteuid() } {", "if !fsafe::is_dir(&st) {"]] },
+  {
+    name: "put-under-checked-first",
+    file: "src/put_under.rs",
+    edits: [["        Ok(there) if !ask.replace || there.st_mode & libc::S_IFMT != libc::S_IFREG => return Err(Refused::Exists),", "        Ok(there) if ask.replace && there.st_mode & libc::S_IFMT != libc::S_IFREG => return Err(Refused::Exists),"]],
+    lives: "the check before the write only says so sooner: `linkat` refuses a name that is there all the same",
+  },
+  { name: "put-under-link-not-rename", file: "src/put_under.rs", edits: [["    if unsafe { libc::linkat(dir, temp.as_ptr(), dir, name.as_ptr(), 0) } < 0 {", "    if unsafe { libc::renameat(dir, temp.as_ptr(), dir, name.as_ptr()) } < 0 {"]] },
+  { name: "put-under-replace-any", file: "src/put_under.rs", edits: [["!ask.replace || there.st_mode & libc::S_IFMT != libc::S_IFREG", "!ask.replace"]] },
+  { name: "put-under-mode-wide", file: "src/put_under.rs", edits: [off("if ask.mode & !0o777 != 0 {"), ["libc::fchmod(file.as_raw_fd(), ask.mode & 0o777)", "libc::fchmod(file.as_raw_fd(), ask.mode)"]] },
+  { name: "put-under-max-bytes", file: "src/put_under.rs", edits: [off("if copied? > ask.max_bytes {")] },
+  { name: "put-under-group", file: "src/put_under.rs", edits: [["        fsafe::check(unsafe { libc::fchown(file.as_raw_fd(), u32::MAX, gid) })?;", "        let _ = gid;"]] },
+  { name: "put-under-sweep", file: "src/put_under.rs", edits: [["    sweep(dir.as_raw_fd());\n", ""]] },
+  {
+    name: "put-under-fsync",
+    file: "src/put_under.rs",
+    edits: [["    fsafe::check(unsafe { libc::fsync(file.as_raw_fd()) })?;\n", ""]],
+    lives: "what reaches the disk before a crash is no test's to see",
+  },
   // The request, read before anything is done with it.
   { name: "req-reserved", file: "src/request.rs", edits: [["\n        && !RESERVED.contains(&id)", ""]] },
   { name: "req-slash-dot", file: "src/request.rs", edits: [["*b == b'-')", "*b == b'-' || *b == b'/' || *b == b'.')"]] },
