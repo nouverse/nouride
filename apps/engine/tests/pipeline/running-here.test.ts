@@ -115,6 +115,8 @@ async function install(options: { members?: string[] } = {}) {
     missions,
     said,
     as: (who: unknown) => void (principal = who),
+    /** The missions' clock moved on: what the next read measures from. */
+    later: (ms: number) => void (clock += ms),
     live: (chatId: string) => read(`/sessions/${encodeURIComponent(sessionIdFor({ ...HERE, chatId }))}/live`),
     room: (chatId: string) => read(`/rooms/${chatId}/live`),
     /** A mission as a person starts one from a chat, or as an agent proposes one there. */
@@ -128,8 +130,10 @@ async function install(options: { members?: string[] } = {}) {
   };
 }
 
-/** A row as the tests compare it: what it is and how it stands, without its id and its clock. */
-const shape = ({ id: _id, startedAt: _startedAt, ...row }: RunningJob) => row;
+/** A row as the tests compare it: what it is and how it stands, without its id and its clocks. */
+const shape = ({ id: _id, startedAt: _startedAt, mission: _mission, ...row }: RunningJob) => row;
+/** A mission's row as the strip draws it: how it stands, and which of its clocks it carries. */
+const standing = (row: RunningJob) => ({ state: row.mission?.state, worked: typeof row.mission?.workedMs, retry: typeof row.mission?.retryInMs, queuedFor: row.mission?.queuedFor });
 
 /** Everything one chat can have running, each started the way the product starts it. */
 async function everyKind(d: Awaited<ReturnType<typeof install>>) {
@@ -158,8 +162,16 @@ describe("what a conversation has running", () => {
       { command: "sleep 32", kind: "command", service: true },
       { command: "helper: Check the docs links", kind: "helper", agentId: "nouva", state: "working", task: "Check the docs links" },
       { command: "Tidy the old logs", kind: "mission", agentId: "nouva", state: "working" },
-      { command: "Renew the certificate", kind: "mission", agentId: "nouva", state: "needs you" },
+      // Paused by a person: no question of it is waiting, so it is not among what needs them.
+      { command: "Renew the certificate", kind: "mission", agentId: "nouva", state: "working" },
       { command: "Sort the photos", kind: "mission", agentId: "nouva", draft: true },
+    ]);
+    expect(here.jobs.filter((row) => row.kind === "mission").map(standing)).toEqual([
+      { state: "working", worked: "number", retry: "undefined", queuedFor: undefined },
+      // Paused before its turn came: like a draft, no clock, since it never began.
+      { state: "paused", worked: "undefined", retry: "undefined", queuedFor: undefined },
+      // A draft has no clock: it has not begun.
+      { state: "draft", worked: "undefined", retry: "undefined", queuedFor: undefined },
     ]);
     expect(here.elsewhere).toBeUndefined();
 
@@ -172,7 +184,7 @@ describe("what a conversation has running", () => {
       expect.stringMatching(/^- A server · \d+s · serves until stopped: `sleep 32`$/),
       expect.stringMatching(/^- A helper · \d+s · working: Check the docs links$/),
       expect.stringMatching(/^- A mission · \d+s · working: Tidy the old logs$/),
-      expect.stringMatching(/^- A mission · \d+s · needs you: Renew the certificate$/),
+      expect.stringMatching(/^- A mission · \d+s · paused: Renew the certificate$/),
       expect.stringMatching(/^- A mission · \d+s · a draft, not started: Sort the photos$/),
     ]);
     // Nothing of the agent's runs anywhere else: no count is said.
@@ -204,7 +216,7 @@ describe("what a conversation has running", () => {
     expect((await d.live("chat-1")).elsewhere).toBe(1);
   });
 
-  test("one that ends is gone from the next read", async () => {
+  test("a job that ends is gone from the next read; a mission stays an hour in the strip, marked as it ended, and /status lists neither", async () => {
     const d = await install();
     const job = d.command("chat-1");
     const mission = d.mission("Tidy the old logs");
@@ -214,8 +226,26 @@ describe("what a conversation has running", () => {
     await eventually(() => d.jobs.running("nouva").length === 0, 4_000, "the command ended");
     d.missions.stop(mission.id, "Sam");
     const after = await d.live("chat-1");
-    expect([after.jobs, after.elsewhere]).toEqual([[], undefined]);
+    expect([after.jobs.map((row) => [row.id, row.mission?.state]), after.elsewhere]).toEqual([[[mission.id, "stopped"]], undefined]);
     expect(await d.said({ id: "m6", senderId: "user-1", text: "/status" })).not.toContain("Running from");
+    // An hour on, its notice and Work say it: the strip is empty.
+    d.later(60 * 60_000);
+    expect((await d.live("chat-1")).jobs).toEqual([]);
+  });
+
+  test("a mission's own marks: queued after another with what holds it, held up with when it tries again", async () => {
+    const d = await install();
+    const first = d.mission("The gate");
+    const second = d.mission("The release", { after: first.id });
+    d.missions.wait(d.missions.find(first.id)!, "retry", "the model did not answer", false);
+    // Asked in the chat first: its conversation is kept from then, and the dashboard reads it by that.
+    expect(await d.said({ id: "m8", senderId: "user-1", text: "/status" })).toMatch(/- A mission · \d+s · held up: The gate\n- A mission · \d+s · queued: The release\n/);
+    const rows = Object.fromEntries((await d.live("chat-1")).jobs.map((row) => [row.command, standing(row)]));
+    expect(rows).toEqual({
+      "The gate": { state: "held up", worked: "number", retry: "number", queuedFor: undefined },
+      "The release": { state: "queued", worked: "undefined", retry: "undefined", queuedFor: d.missions.queuedFor(second.id) ?? "" },
+    });
+    expect(rows["The release"]!.queuedFor).toContain("The gate");
   });
 
   test("a row whose Stop would be refused says so: every row to an account that only reads, another person's mission to an operator", async () => {
@@ -247,7 +277,8 @@ describe("what a conversation has running", () => {
     // A record from before missions had a title holds none.
     const store = new MissionStore(d.bench.db);
     store.save({ ...d.mission("Mail"), title: "", goal: "Sum up the week's mail.\n  Then file it." });
-    expect(await d.said({ id: "m7", senderId: "user-1", text: "/status" })).toMatch(/- A mission · \d+s · working: The client upgrade\n- A mission · \d+s · working: Sum up the week's mail\. Then file it\.\n/);
+    // The second, saved over the first's record, is a new start of its own and waits its turn: it says so.
+    expect(await d.said({ id: "m7", senderId: "user-1", text: "/status" })).toMatch(/- A mission · \d+s · working: The client upgrade\n- A mission · \d+s · queued: Sum up the week's mail\. Then file it\.\n/);
     expect((await d.live("chat-1")).jobs.map((row) => row.command)).toEqual(["The client upgrade", "Sum up the week's mail. Then file it."]);
     expect(titled.title).toBe("The client upgrade");
   });

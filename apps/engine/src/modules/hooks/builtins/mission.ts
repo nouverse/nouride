@@ -17,7 +17,7 @@ import type { Hook, HookContext } from "../types.ts";
 import { uses } from "../format.ts";
 
 /** What `/mission` reaches of the missions. */
-export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running">;
+export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
 
 const VERBS = ["stop", "pause", "continue", "accept", "answer", "tell", "show"] as const;
 

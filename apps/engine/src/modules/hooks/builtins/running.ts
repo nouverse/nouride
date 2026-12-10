@@ -22,7 +22,7 @@ const SHOWN = 100;
 function rowSaid(row: RunningJob, nameOf: (agentId: string) => string, now: number): string {
   const since = formatDuration(Math.max(0, Math.round((now - row.startedAt) / 1000)));
   const given = clipTrimmed(oneLine(row.task ?? row.command), SHOWN);
-  if (row.kind === "mission") return `- A mission · ${since} · ${row.draft ? "a draft, not started" : (row.state ?? "working")}: ${given}`;
+  if (row.kind === "mission") return `- A mission · ${since} · ${row.draft ? "a draft, not started" : (row.mission?.state ?? row.state ?? "working")}: ${given}`;
   if (row.kind === "ask") return `- ${row.agentId ? nameOf(row.agentId) : "Another agent"}, asked · ${since} · ${row.state ?? "working"}: ${given}`;
   if (row.kind === "helper") return `- A helper · ${since} · ${row.state ?? "working"}: ${given}`;
   // A command's own line is shown as code, with nothing in it that would end the code early.

@@ -9,11 +9,14 @@
  * and Stop asks once, then posts the stop its row names, and is not drawn where the daemon says it would be refused.
  *
  * A mission nobody started was once written "needs you needs you: proposed by nix, not started". Its row says draft.
+ * A mission's row has a mark and a clock of its own for each state, and no button: the whole row opens it (`MissionRow`).
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { RunningJob } from "@nouride/wire";
 import { waitLine } from "../src/commons/components/chat/Jobs.tsx";
+import { missionClock } from "../src/commons/components/chat/MissionRow.tsx";
+import { formatDuration } from "../src/commons/lib/steps.ts";
 import { answer, dom, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -32,9 +35,10 @@ const ASK: RunningJob = { id: "job_ask", kind: "ask", command: "ask nox: And the
 const HELPER: RunningJob = { id: "job_help", kind: "helper", command: "helper: Read the build log", agentId: "nouva", task: "Read the build log", state: "working", startedAt: NOW - 12_000 };
 const COMMAND: RunningJob = { id: "job_cmd", kind: "command", command: "bun run build", startedAt: NOW - 12_000 };
 const SERVER: RunningJob = { id: "job_srv", kind: "command", command: "bun run dev --port 5173", service: true, startedAt: NOW - 74 * HOUR - MINUTE };
-const MISSION: RunningJob = { id: "msn_w", kind: "mission", command: "Tidy the old logs", agentId: "nouva", state: "working", startedAt: NOW - 2 * HOUR - 5 * MINUTE - 2_000 };
-const ASKING: RunningJob = { id: "msn_q", kind: "mission", command: "Renew the certificate", agentId: "nouva", state: "needs you", startedAt: NOW - 12_000 };
-const DRAFT: RunningJob = { id: "msn_d", kind: "mission", command: "Renumber the ai-engine container", agentId: "nix", draft: true, startedAt: NOW - 12_000 };
+// Its clock is the daemon's reading of its time at work, never the time since the page opened or since it started.
+const MISSION: RunningJob = { id: "msn_w", kind: "mission", command: "Tidy the old logs", agentId: "nouva", state: "working", startedAt: NOW - 12_000, mission: { state: "working", workedMs: 2 * HOUR + 5 * MINUTE } };
+const ASKING: RunningJob = { id: "msn_q", kind: "mission", command: "Renew the certificate", agentId: "nouva", state: "needs you", startedAt: NOW - 12_000, mission: { state: "needs you", workedMs: 3 * HOUR } };
+const DRAFT: RunningJob = { id: "msn_d", kind: "mission", command: "Renumber the ai-engine container", agentId: "nix", draft: true, startedAt: NOW - 12_000, mission: { state: "draft" } };
 /** Still a step of the turn that asked: no job, and so no page, yet. */
 const WAITED: RunningJob = { id: "wait_1", kind: "ask", command: "ask nox: Which step failed?", agentId: "nox", task: "Which step failed?", state: "working", startedAt: NOW - 12_000, waited: true };
 const ROWS = [WAITED, ASK, HELPER, COMMAND, SERVER, MISSION, ASKING, DRAFT];
@@ -47,6 +51,8 @@ const strip = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-wait
 const line = (host: HTMLElement) => host.querySelector<HTMLButtonElement>("[data-waiting-strip] > button")?.textContent ?? "";
 const rows = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-waiting]")];
 const row = (host: HTMLElement, id: string) => rows(host).find((one) => one.dataset.waiting === id)!;
+/** Where a row goes: the row itself where the whole of it is the link, else the link in it. */
+const opensOf = (one: HTMLElement) => (one.tagName === "A" ? one.getAttribute("href") : (one.querySelector("a")?.getAttribute("href") ?? null));
 const stopOf = (one: HTMLElement) => one.querySelector<HTMLButtonElement>("button[aria-label^='Stop']");
 /** The strip's own question, while it is asked, and an answer to it by its button. */
 const question = (host: HTMLElement) => host.querySelector<HTMLDialogElement>("[data-waiting-strip] dialog");
@@ -75,7 +81,7 @@ describe("what an agent has running, from its chat", () => {
       await eventually(() => rows(host).length === ROWS.length, 3_000, "the strip's rows");
       seen.line = line(host);
       for (const one of rows(host)) {
-        seen.rows[one.dataset.waiting!] = { text: words(one), state: one.dataset.state!, opens: one.querySelector("a")?.getAttribute("href") ?? null, stop: stopOf(one)?.getAttribute("aria-label") ?? null };
+        seen.rows[one.dataset.waiting!] = { text: words(one), state: one.dataset.state!, opens: opensOf(one), stop: stopOf(one)?.getAttribute("aria-label") ?? null };
       }
     });
     expect(seen.line).toBe("Waiting for 3 answers, 1 background job running, 1 server running, 3 missions· 2 need you");
@@ -87,10 +93,11 @@ describe("what an agent has running, from its chat", () => {
       job_cmd: { text: "bun run build", state: "working", opens: "/dashboard/jobs/job_cmd", stop: "Stop this job" },
       // A server is there until someone stops it, for days: its row says so, and counts in days.
       job_srv: { text: "Serverserves until stoppedbun run dev --port 51733d 2h", state: "working", opens: "/dashboard/jobs/job_srv", stop: "Stop this server" },
-      msn_w: { text: "MissionworkingTidy the old logs2h 5m", state: "working", opens: "/dashboard/missions/msn_w", stop: "Stop this mission" },
-      msn_q: { text: "Missionneeds youRenew the certificate", state: "needs you", opens: "/dashboard/missions/msn_q", stop: "Stop this mission" },
-      // By its name, as a draft: it is neither at work nor a question.
-      msn_d: { text: "Missiondraft, not startedRenumber the ai-engine container", state: "draft", opens: "/dashboard/missions/msn_d", stop: "Stop this mission" },
+      // A mission's whole row opens it, and has no Stop: that is its page's.
+      msn_w: { text: "Missionat workTidy the old logs2h 5m", state: "working", opens: "/dashboard/missions/msn_w", stop: null },
+      msn_q: { text: "Missionneeds youRenew the certificate3h 0m", state: "needs you", opens: "/dashboard/missions/msn_q", stop: null },
+      // By its name, as a draft: it is neither at work nor a question, and has no clock.
+      msn_d: { text: "Missiondraft, not startedRenumber the ai-engine container", state: "draft", opens: "/dashboard/missions/msn_d", stop: null },
     });
   });
 
@@ -133,11 +140,11 @@ describe("what an agent has running, from its chat", () => {
     expect(gone).toBe(true);
   });
 
-  test("Stop asks once, and stops nothing on a no; on a yes it posts the stop its row names: a job's, a mission's", async () => {
+  test("Stop asks once, and stops nothing on a no; on a yes it posts the stop its row names; a mission's row has no button", async () => {
     running([COMMAND, SERVER, MISSION]);
-    const record = recordPosts({ "/jobs/job_cmd/kill": { status: 200, body: { ok: true, id: "job_cmd" } }, "/missions/msn_w/stop": { status: 200, body: { mission: {} } } });
+    const record = recordPosts({ "/jobs/job_cmd/kill": { status: 200, body: { ok: true, id: "job_cmd" } } });
     const stops = () => record.posts.map((post) => post.path).filter((path) => /stop|kill/.test(path));
-    const seen = { questions: [] as string[], afterNo: [] as string[], waits: false };
+    const seen = { questions: [] as string[], afterNo: [] as string[], waits: false, missionButtons: -1 };
     try {
       await renderPage("/chat/ses_1", async (host) => {
         await eventually(() => rows(host).length === 3, 3_000, "the strip's rows");
@@ -155,15 +162,13 @@ describe("what an agent has running, from its chat", () => {
         await eventually(() => stops().includes("/jobs/job_cmd/kill"), 2_000, "the job's stop");
         // Pressed and answered: it waits for the row to go rather than asking again.
         seen.waits = stopOf(row(host, "job_cmd"))!.disabled && !stopOf(row(host, "job_srv"))!.disabled;
-        await ask("msn_w", "Stop this mission?");
-        say(host, "Stop it");
-        await eventually(() => stops().includes("/missions/msn_w/stop"), 2_000, "the mission's stop");
+        seen.missionButtons = row(host, "msn_w").querySelectorAll("button").length;
       });
     } finally {
       record.restore();
     }
-    expect(seen).toEqual({ questions: ["Stop this server?", "Stop this command?", "Stop this mission?"], afterNo: [], waits: true });
-    expect(stops()).toEqual(["/jobs/job_cmd/kill", "/missions/msn_w/stop"]);
+    expect(seen).toEqual({ questions: ["Stop this server?", "Stop this command?"], afterNo: [], waits: true, missionButtons: 0 });
+    expect(stops()).toEqual(["/jobs/job_cmd/kill"]);
   });
 
   test("no Stop where the daemon says it would be refused: another person's mission, every row for an account that only reads", async () => {
@@ -183,5 +188,64 @@ describe("what an agent has running, from its chat", () => {
     expect(waitLine([DRAFT, ASKING])).toEqual({ words: "2 missions", needsYou: 1, more: "" });
     expect(waitLine([COMMAND], 1).more).toBe("1 more from other chats");
     expect(waitLine([], 2)).toEqual({ words: "", needsYou: 0, more: "2 running from other chats" });
+  });
+});
+
+describe("a mission in its chat's strip", () => {
+  const of = (id: string, state: NonNullable<RunningJob["mission"]>["state"], more: Partial<NonNullable<RunningJob["mission"]>> = {}): RunningJob => ({ id, kind: "mission", command: `The ${id}`, agentId: "nouva", startedAt: NOW - 12_000, mission: { state, ...more } });
+  const EACH: RunningJob[] = [
+    of("draft", "draft"),
+    of("queued", "queued", { queuedFor: "waits for The gate" }),
+    of("working", "working", { workedMs: 2 * HOUR }),
+    of("paused", "paused", { workedMs: 3 * HOUR }),
+    of("held", "held up", { workedMs: HOUR, retryInMs: 9 * MINUTE }),
+    of("asking", "needs you", { workedMs: 4 * HOUR }),
+    of("done", "done", { workedMs: 5 * HOUR }),
+    of("failed", "failed", { workedMs: 6 * HOUR }),
+    of("stopped", "stopped", { workedMs: 7 * HOUR }),
+  ];
+
+  test("each state has its own mark and words, its clock is the daemon's, and no row has a button", async () => {
+    running(EACH);
+    const seen: Record<string, { state: string; mark: string; words: string; clock: string | null; buttons: number }> = {};
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => rows(host).length === EACH.length, 3_000, "every mission's row");
+      for (const one of rows(host)) {
+        const clock = one.querySelector<HTMLElement>("[data-clock]");
+        seen[one.dataset.waiting!] = {
+          state: one.dataset.state!,
+          mark: one.querySelector("svg")?.getAttribute("aria-label") ?? "",
+          words: (one.textContent ?? "").replace(clock?.textContent ?? "", ""),
+          clock: clock ? `${clock.dataset.clock} ${clock.textContent}` : null,
+          buttons: one.querySelectorAll("button").length,
+        };
+      }
+    });
+    expect(seen).toEqual({
+      draft: { state: "draft", mark: "draft, not started", words: "Missiondraft, not startedThe draft", clock: null, buttons: 0 },
+      queued: { state: "queued", mark: "queued", words: "Missionqueued: waits for The gateThe queued", clock: null, buttons: 0 },
+      working: { state: "working", mark: "at work", words: "Missionat workThe working", clock: expect.stringMatching(/^runs 2h 0m$/), buttons: 0 },
+      paused: { state: "paused", mark: "paused", words: "MissionpausedThe paused", clock: "still 3h 0m", buttons: 0 },
+      held: { state: "held up", mark: "held up", words: expect.stringMatching(/^Missionheld up, tries again in (9m|8m \d+s)The held$/), clock: "still 1h 0m", buttons: 0 },
+      asking: { state: "needs you", mark: "needs you", words: "Missionneeds youThe asking", clock: "still 4h 0m", buttons: 0 },
+      done: { state: "done", mark: "done", words: "MissiondoneThe done", clock: "still 5h 0m", buttons: 0 },
+      failed: { state: "failed", mark: "failed", words: "MissionfailedThe failed", clock: "still 6h 0m", buttons: 0 },
+      stopped: { state: "stopped", mark: "stopped", words: "MissionstoppedThe stopped", clock: "still 7h 0m", buttons: 0 },
+    });
+  });
+
+  test("a clock at work runs on from the daemon's reading; a paused one stands; held up counts down to its try", () => {
+    const working = of("w", "working", { workedMs: 5 * MINUTE });
+    const paused = of("p", "paused", { workedMs: 5 * MINUTE });
+    const held = of("h", "held up", { workedMs: 5 * MINUTE, retryInMs: 2 * MINUTE });
+    expect([0, 65_000].map((since) => missionClock(working, since, formatDuration).clock)).toEqual(["5m", "6m 5s"]);
+    expect([0, 65_000].map((since) => missionClock(paused, since, formatDuration).clock)).toEqual(["5m", "5m"]);
+    expect([0, 60_000, 3 * MINUTE].map((since) => missionClock(held, since, formatDuration))).toEqual([
+      { more: ", tries again in 2m", clock: "5m" },
+      { more: ", tries again in 1m", clock: "5m" },
+      { more: ", tries again now", clock: "5m" },
+    ]);
+    // A draft has none; from a daemon before the reading, a row says what its older fields do.
+    expect(missionClock(of("d", "draft"), 10_000, formatDuration)).toEqual({ more: "", clock: "" });
   });
 });

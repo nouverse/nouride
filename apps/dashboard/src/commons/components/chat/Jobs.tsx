@@ -18,12 +18,13 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { Bot, ChevronDown, ChevronRight, ChevronUp, Layers, Loader2, MessagesSquare, Server, Square, Target, Terminal } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, ChevronUp, Layers, Loader2, MessagesSquare, Server, Square, Terminal } from "lucide-react";
 import type { RunningJob, WaitState } from "@nouride/wire";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { useConfirm, type ConfirmRequest } from "@/commons/components/ui/confirm";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { formatDuration } from "@/commons/lib/steps";
+import { MissionRow, standingOfRow } from "./MissionRow";
 
 const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? one : many);
 
@@ -31,6 +32,9 @@ const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? 
 const answers = (job: RunningJob) => job.kind === "ask" || job.kind === "helper";
 const mission = (job: RunningJob) => job.kind === "mission";
 const open = (job: RunningJob) => job.state !== "done" && job.state !== "failed";
+
+/** Something here is at work, so the line turns: a draft, a paused mission or one that ended does not. */
+const moves = (jobs: readonly RunningJob[]) => jobs.some((job) => (mission(job) ? standingOfRow(job) === "working" : open(job)));
 
 /** The words for what the same agent runs from other chats: beside this chat's own, or alone. */
 const elsewhereWords = (elsewhere: number, alone: boolean) => `${elsewhere} ${alone ? "running" : "more"} from other chats`;
@@ -69,19 +73,10 @@ function since(ms: number): string {
 }
 
 /**
- * What a row's Stop asks first. One press ended a command that had run for an hour, and a mission's Stop cannot be
- * taken back: the question says what ends, and what is kept.
+ * What a row's Stop asks first. One press ended a command that had run for an hour: the question says what ends, and
+ * what is kept. A mission has no Stop here: its row opens its page, where it is stopped (`MissionRow`).
  */
 function stopQuestion(job: RunningJob, who: string | null): ConfirmRequest {
-  if (mission(job)) {
-    return {
-      title: "Stop this mission?",
-      body: job.draft
-        ? `"${job.command}" is a draft that has not started. Stopped, it leaves the backlog and never starts.`
-        : `"${job.command}" ends as stopped, and its turn at work is cut off. What it wrote in its folder stays; it does not start again.`,
-      confirmLabel: "Stop it",
-    };
-  }
   if (job.service) return { title: "Stop this server?", body: "It stops serving now. Whatever was open on it stops answering.", confirmLabel: "Stop it" };
   if (answers(job)) return { title: `Stop ${who}?`, body: "Its work on this ends where it is. The agent that asked goes on without its answer.", confirmLabel: "Stop it" };
   return { title: "Stop this command?", body: "It ends where it is. What it printed so far stays on its page.", confirmLabel: "Stop it" };
@@ -120,13 +115,13 @@ export function JobStrip({ jobs, elsewhere = 0, onStop }: { jobs: RunningJob[]; 
         onClick={() => setShown((was) => !was)}
         className="inline-flex min-h-8 flex-wrap items-center gap-x-2 rounded-lg text-left text-[10px] font-bold uppercase tracking-wider text-base-content/65 font-mono hover:text-base-content"
       >
-        <Loader2 size={11} className="animate-spin text-primary" />
+        {moves(jobs) ? <Loader2 size={11} className="animate-spin text-primary" /> : <Layers size={11} className="text-base-content/40" aria-hidden="true" />}
         {line.words}
         {line.needsYou > 0 ? <span className="text-warning">· {line.needsYou} {plural(line.needsYou, "needs", "need")} you</span> : null}
         {line.more ? <span>{line.words ? `· ${line.more}` : line.more}</span> : null}
         {shown ? <ChevronUp size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
       </button>
-      {shown && jobs.map((job) => <WaitRow key={job.id} job={job} now={now} {...(stop ? { onStop: stop } : {})} />)}
+      {shown && jobs.map((job) => (mission(job) ? <MissionRow key={job.id} job={job} now={now} format={since} /> : <WaitRow key={job.id} job={job} now={now} {...(stop ? { onStop: stop } : {})} />))}
       {shown && elsewhere > 0 ? (
         <Link to="/work" className={`${ROW} ${OPENS} items-center`} data-elsewhere={elsewhere}>
           <Layers size={13} className="shrink-0 text-base-content/40" aria-hidden="true" />
@@ -147,31 +142,21 @@ const STATE: Record<WaitState, { words: string; tone: string }> = {
   failed: { words: "failed", tone: "text-error" },
 };
 
-/**
- * How a row stands, in its words. A server is at work for as long as it is there, so its words say what ends it. A
- * draft is neither at work nor waiting on an answer: "needs you" beside a mission nobody started read as a question.
- */
+/** How a job's row stands, in its words. A server is at work for as long as it is there, so its words say what ends it. */
 function standing(job: RunningJob): { key: string; words: string; tone: string } {
-  if (job.draft) return { key: "draft", words: "draft, not started", tone: "text-base-content/65" };
   if (job.service) return { key: "working", words: "serves until stopped", tone: "text-base-content/65" };
   const state = job.state ?? "working";
   return { key: state, ...STATE[state] };
 }
 
-/** The page a row opens: a mission's, or a job's. One a turn still waits on is that turn's step, with no page yet. */
+/** The page a job's row opens. One a turn still waits on is that turn's step, with no page yet. */
 function Opens({ job, children }: { job: RunningJob; children: ReactNode }) {
   const shape = "flex min-w-0 flex-1 items-start gap-2 rounded-md";
   if (job.waited) return <div className={shape}>{children}</div>;
-  const hint = <ChevronRight size={12} className="mt-0.5 shrink-0 text-base-content/40" aria-hidden="true" />;
-  return mission(job) ? (
-    <Link to="/missions/$missionId" params={{ missionId: job.id }} title="Open its page" className={`${shape} ${OPENS}`}>
-      {children}
-      {hint}
-    </Link>
-  ) : (
+  return (
     <Link to="/jobs/$jobId" params={{ jobId: job.id }} title="Open its page" className={`${shape} ${OPENS}`}>
       {children}
-      {hint}
+      <ChevronRight size={12} className="mt-0.5 shrink-0 text-base-content/40" aria-hidden="true" />
     </Link>
   );
 }
@@ -180,7 +165,7 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
   const [stopping, setStopping] = useState(false);
   const face = useAgentFace(job.kind === "ask" ? job.agentId : undefined);
   const stands = standing(job);
-  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? "Helper" : mission(job) ? "Mission" : job.service ? "Server" : null;
+  const who = job.kind === "ask" ? (face?.name ?? job.agentId ?? "Another agent") : job.kind === "helper" ? "Helper" : job.service ? "Server" : null;
   // Not where the daemon said its stop would be refused: a button that does nothing reads as a fault.
   const stoppable = onStop && open(job) && job.stoppable !== false;
   const given = job.task ?? job.command;
@@ -200,8 +185,6 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
           <Bot size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="helper" />
         ) : job.kind === "ask" ? (
           <MessagesSquare size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="another agent, asked" />
-        ) : mission(job) ? (
-          <Target size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="mission" />
         ) : job.service ? (
           <Server size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="server" />
         ) : (
@@ -226,7 +209,7 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
         <button
           type="button"
           disabled={stopping}
-          aria-label={mission(job) ? "Stop this mission" : job.service ? "Stop this server" : who ? `Stop ${who}` : "Stop this job"}
+          aria-label={job.service ? "Stop this server" : who ? `Stop ${who}` : "Stop this job"}
           title="Stop"
           onClick={() => void onStop(job, who).then((yes) => setStopping(yes))}
           className="btn btn-ghost btn-xs btn-square -my-1 shrink-0 text-base-content/65 hover:text-error max-sm:btn-sm"

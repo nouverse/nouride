@@ -13,6 +13,12 @@ import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlDeps } from "./types.ts";
 import { thingOfMission, thingsFor } from "./whose.ts";
 
+/**
+ * How long a mission that ended stays in its chat's strip, marked done, failed or stopped: it was at work there a moment
+ * ago, and gone at once it read as never having been. Its notice in the chat and Work say it after.
+ */
+const ENDED_SHOWN_MS = 60 * 60_000;
+
 /** What one conversation has running: what its turns wait for, its background jobs, then its missions, the oldest first. */
 export function runningJobs(
   deps: ControlDeps, principal: Principal, sessionId: string,
@@ -51,7 +57,7 @@ export function roomJobs(deps: ControlDeps, principal: Principal, gatewayId: str
 function runningFor(deps: ControlDeps, principal: Principal, gatewayId: string, chatId: string, agents: string[]): RunningHere {
   const { rows, elsewhere } = runningIn(
     { waitedIn: (gateway, chat) => deps.pipeline?.waitedIn(gateway, chat) ?? [], jobs: deps.jobs, missions: deps.missions, approvals: deps.approvals },
-    { gatewayId, chatId, agents },
+    { gatewayId, chatId, agents, endedFor: ENDED_SHOWN_MS },
   );
   const writes = atLeast(principal, "operator");
   const changes = (missionId: string): boolean => {

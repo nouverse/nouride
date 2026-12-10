@@ -13,11 +13,13 @@
  */
 
 import { oneLine } from "@nouride/shared";
-import type { RunningJob, WaitState } from "@nouride/wire";
+import type { MissionRowState, RunningJob, WaitState } from "@nouride/wire";
 import type { JobRecord, JobsPort } from "@/modules/jobs/jobs.store.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
+import { retryAt } from "@/modules/missions/decide.ts";
+import { workedMs } from "@/modules/missions/page.ts";
 import { isFinal, type Mission } from "@/modules/missions/types.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { WaitedWork } from "./waited.ts";
@@ -26,7 +28,7 @@ import type { WaitedWork } from "./waited.ts";
 export interface RunningSources {
   waitedIn?: ((gatewayId: string, chatId: string) => readonly WaitedWork[]) | undefined;
   jobs?: Pick<JobsPort, "running" | "isService"> | undefined;
-  missions?: Pick<Missions, "forChat" | "openFor"> | undefined;
+  missions?: Pick<Missions, "forChat" | "openFor" | "retryAttempt" | "queuedFor" | "now"> | undefined;
   approvals?: { pending(): readonly { agentId: string; chatId: string }[] } | undefined;
 }
 
@@ -37,7 +39,11 @@ export interface RunningIn {
   elsewhere: number;
 }
 
-export function runningIn(from: RunningSources, at: { gatewayId: string; chatId: string; agents: readonly string[] }): RunningIn {
+/**
+ * `endedFor`: how long a mission that ended stays among the rows, with its end as its state: the dashboard's strip,
+ * where it was at work a moment ago. `/status` lists what runs, and passes none.
+ */
+export function runningIn(from: RunningSources, at: { gatewayId: string; chatId: string; agents: readonly string[]; endedFor?: number }): RunningIn {
   const here = (one: { gatewayId: string; chatId: string }) => one.gatewayId === at.gatewayId && one.chatId === at.chatId;
   // An asked agent, or a helper's agent, with an approval waiting in this chat needs the person.
   const asking = new Set((from.approvals?.pending() ?? []).filter((request) => request.chatId === at.chatId).map((request) => request.agentId));
@@ -54,7 +60,10 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
   }));
   const store = from.jobs;
   const jobs = store ? at.agents.flatMap((agentId) => store.running(agentId)) : [];
-  const missions = (from.missions?.forChat(at.gatewayId, at.chatId) ?? []).filter((mission) => !isFinal(mission.status));
+  const kept = from.missions;
+  const now = kept?.now() ?? 0;
+  const shown = (mission: Mission) => !isFinal(mission.status) || (at.endedFor !== undefined && mission.endedAt !== null && now - mission.endedAt < at.endedFor);
+  const missions = (kept?.forChat(at.gatewayId, at.chatId) ?? []).filter(shown);
   // A job started in a mission's own conversation is that mission's work: the mission is what is listed and counted.
   const jobsElsewhere = jobs.filter((job) => !here(job) && job.gatewayId !== MISSION_GATEWAY_ID).length;
   // A draft waits in the backlog for a start: nothing of it runs, so it is no part of what runs elsewhere.
@@ -63,7 +72,7 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
     rows: [
       ...waited,
       ...(store ? jobs.filter(here).map((job) => jobRow(job, store.isService(job.id), state)) : []),
-      ...missions.map(missionRow).sort((a, b) => a.startedAt - b.startedAt),
+      ...missions.map((mission) => missionRow(mission, kept!, now)).sort((a, b) => a.startedAt - b.startedAt),
     ],
     elsewhere: jobsElsewhere + missionsElsewhere,
   };
@@ -86,16 +95,44 @@ function jobRow(job: JobRecord, service: boolean, state: (agentId: string) => Wa
 
 /**
  * A mission's row: its name as its page says it (its title; its goal on one line where it has none), since it started,
- * and whether it waits for a person. Every wait but the one for its model to answer again is a person's to end. A
- * draft is neither at work nor owed an answer: it is marked as one and given no state.
+ * and whether it waits for a person. Every wait but the one for its model to answer again, and a pause, is a person's
+ * to end. A draft is neither at work nor owed an answer: it is marked as one and given no state. With it, how it stands
+ * in the strip's own marks and the clock the strip draws, from the daemon's own times: the page's clock ran from when
+ * it opened, and a paused mission's went on counting.
  */
-function missionRow(mission: Mission): RunningJob {
+function missionRow(mission: Mission, missions: Pick<Missions, "retryAttempt" | "queuedFor">, now: number): RunningJob {
+  const stands = standingOf(mission);
+  const triesAt = stands === "held up" ? retryAt(mission, missions.retryAttempt(mission.id)) : null;
+  const queuedFor = stands === "queued" ? missions.queuedFor(mission.id) : null;
   return {
     id: mission.id,
     command: mission.title.trim() || oneLine(mission.goal),
     startedAt: mission.startedAt ?? mission.createdAt,
     kind: "mission",
     agentId: mission.agentId,
-    ...(isDraft(mission) ? { draft: true } : { state: mission.status === "waiting" && mission.waitKind !== "retry" ? "needs you" : "working" }),
+    ...(isDraft(mission) ? { draft: true } : { state: stands === "needs you" ? "needs you" : "working" }),
+    mission: {
+      state: stands,
+      ...(mission.startedAt !== null ? { workedMs: workedMs(mission, now) } : {}),
+      ...(triesAt !== null ? { retryInMs: Math.max(0, triesAt - now) } : {}),
+      ...(queuedFor ? { queuedFor } : {}),
+    },
   };
+}
+
+/** Which of the strip's marks a mission takes. Checking its work is at work; a wait to follow another, a person's. */
+function standingOf(mission: Mission): MissionRowState {
+  if (isDraft(mission)) return "draft";
+  switch (mission.status) {
+    case "queued":
+      return "queued";
+    case "waiting":
+      return mission.waitKind === "paused" ? "paused" : mission.waitKind === "retry" ? "held up" : "needs you";
+    case "done":
+    case "failed":
+    case "stopped":
+      return mission.status;
+    default:
+      return "working";
+  }
 }

@@ -134,7 +134,7 @@ export interface Conversation {
   send: (text: string, attachments?: { path: string; mimeType: string; filename: string }[], page?: OpenPage) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
-  /** One row of the waiting strip: an ask or a helper the turn waits on, a job, or a mission. */
+  /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. A mission is stopped on its page. */
   stopWaiting: (job: RunningJob) => void;
   clearError: () => void;
 }
@@ -623,7 +623,7 @@ export function useConversation(input: {
   );
 
   const stopWaitingMutation = useMutation({
-    mutationFn: (job: RunningJob): Promise<unknown> => (job.kind === "mission" ? api.actOnMission(job.id, "stop") : job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
+    mutationFn: (job: RunningJob): Promise<unknown> => (job.waited ? api.stopWaited(job.id) : api.stopJob(job.id)),
     // Looked at again at once: the row goes, or says it ended, without waiting for the next poll.
     onSettled: () => wake.current(),
   });

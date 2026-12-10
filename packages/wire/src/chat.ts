@@ -315,6 +315,27 @@ export interface RunningJob {
   draft?: true;
   /** The reader may not stop it: its stop would be refused. Absent where they may, and from a daemon before the field. */
   stoppable?: false;
+  /** A mission's: how it stands and what its clock reads, as the daemon answered. Absent on other rows, and from a daemon before it. */
+  mission?: MissionStanding;
+}
+
+/**
+ * How a mission in a chat's strip stands, each its own mark: a draft, queued (after another, or for room), at work,
+ * paused, held up for its model, waiting for a person, or ended done, failed or stopped.
+ */
+export type MissionRowState = "draft" | "queued" | "working" | "paused" | "held up" | "needs you" | "done" | "failed" | "stopped";
+
+export interface MissionStanding {
+  state: MissionRowState;
+  /**
+   * The time it has worked, waits on a person left out, when the daemon answered: the row's clock, which runs on from
+   * there while it is at work and stands still otherwise. Absent on a draft and a mission queued before it ever began.
+   */
+  workedMs?: number;
+  /** Held up: how long until it tries its model again, when the daemon answered. */
+  retryInMs?: number;
+  /** Queued: what holds it, in its queue notice's words ("waits for The gate"). */
+  queuedFor?: string;
 }
 
 /**
