@@ -32,7 +32,7 @@
  * just did, where the page itself already shows the new state.
  */
 
-import { Mascot } from "@/commons/components/brand/Mascot";
+import { Mascot, type Pose } from "@/commons/components/brand/Mascot";
 import {
   createContext,
   useCallback,
@@ -79,7 +79,14 @@ export interface ToastRequest {
    * For taking back what was just done and nothing else; a decision that needs reading is a `useConfirm`.
    */
   action?: { label: string; onPress: () => void };
+  /**
+   * A notice of something that happened elsewhere, not of what the reader just did (a mission that ended): the cat in
+   * the pose that means it, a word over the message in its tone, and Dismiss said in words beside its action.
+   */
+  notice?: { pose: Pose; label: string; tone: "success" | "accent" | "plain" };
 }
+
+const NOTICE_TONE = { success: "text-success", accent: "text-accent", plain: "text-base-content/70" } as const;
 
 interface Toast extends ToastRequest {
   id: number;
@@ -244,14 +251,21 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               key={toast.id}
               role="status"
               // In as it is raised, and out as it is dismissed or its time is up; a leaving one takes no click.
-              className={`flex items-start gap-2.5 rounded-[18px] border border-base-content/[0.08] bg-base-100 py-2.5 pr-2.5 pl-3 text-base-content shadow-soft ${
+              className={`flex flex-wrap items-start gap-2.5 rounded-[18px] border border-base-content/[0.08] bg-base-100 py-2.5 pr-2.5 pl-3 text-base-content shadow-soft ${
                 toast.leaving ? "pointer-events-none animate-leave" : "pointer-events-auto animate-enter"
               }`}
             >
               {/* Done is the cat's thumbs up (0.8.24); the other kinds keep a mark in their colour. An error says what to
                   do in its detail, which every caller writes. */}
-              {kind === "success" ? <Mascot pose="thumbsUp" decorative className="-my-1 w-10" /> : <Icon size={16} className={`mt-0.5 shrink-0 ${TONE_CLASS[kind]}`} />}
-              <div className="min-w-0 flex-1 leading-snug">
+              {toast.notice ? (
+                <Mascot pose={toast.notice.pose} decorative className="-my-1 w-12 shrink-0" />
+              ) : kind === "success" ? (
+                <Mascot pose="thumbsUp" decorative className="-my-1 w-10" />
+              ) : (
+                <Icon size={16} className={`mt-0.5 shrink-0 ${TONE_CLASS[kind]}`} />
+              )}
+              <div className="min-w-0 flex-1 leading-snug" {...(toast.notice ? { "data-notice": toast.notice.label } : {})}>
+                {toast.notice ? <div className={`text-xs font-semibold ${NOTICE_TONE[toast.notice.tone]}`}>{toast.notice.label}</div> : null}
                 {/* `break-words`: a daemon error can be one unbroken path or URL, and without it the
                     box grows past the viewport instead of wrapping. */}
                 <div className="text-sm font-medium break-words">{toast.message}</div>
@@ -266,7 +280,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   </details>
                 ) : null}
               </div>
-              {toast.action ? (
+              {toast.notice ? (
+                <NoticeActions toast={toast} dismiss={dismiss} />
+              ) : toast.action ? (
                 <button
                   type="button"
                   className="btn btn-ghost btn-xs shrink-0 border border-base-content/10 font-semibold"
@@ -278,19 +294,39 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   {toast.action.label}
                 </button>
               ) : null}
-              <button
-                type="button"
-                className="btn btn-ghost btn-xs btn-square shrink-0"
-                onClick={() => dismiss(toast.id)}
-                aria-label="Dismiss"
-              >
-                <X size={14} />
-              </button>
+              {toast.notice ? null : (
+                <button type="button" className="btn btn-ghost btn-xs btn-square shrink-0" onClick={() => dismiss(toast.id)} aria-label="Dismiss">
+                  <X size={14} />
+                </button>
+              )}
             </div>
           );
         })}
       </div>
     </ToastContext.Provider>
+  );
+}
+
+/** A notice's two buttons under its words, as its mockup has them: its action, then Dismiss. */
+function NoticeActions({ toast, dismiss }: { toast: Toast; dismiss: (id: number) => void }) {
+  return (
+    <div className="flex basis-full flex-wrap gap-2 pl-14">
+      {toast.action ? (
+        <button
+          type="button"
+          className="btn btn-sm rounded-full border-0 bg-secondary/10 text-secondary hover:bg-secondary/20"
+          onClick={() => {
+            toast.action?.onPress();
+            dismiss(toast.id);
+          }}
+        >
+          {toast.action.label}
+        </button>
+      ) : null}
+      <button type="button" className="btn btn-ghost btn-sm rounded-full border border-base-content/10" onClick={() => dismiss(toast.id)}>
+        Dismiss
+      </button>
+    </div>
   );
 }
 

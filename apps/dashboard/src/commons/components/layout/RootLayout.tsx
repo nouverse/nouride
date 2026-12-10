@@ -33,6 +33,7 @@ import { SectionTabs } from "@/commons/components/layout/SectionTabs";
 import { SettingsBack } from "@/commons/components/layout/SettingsBack";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { useNeedsYou } from "@/commons/hooks/use-needs-you";
+import { useMissionNotices } from "@/commons/hooks/use-mission-notices";
 import { cn } from "@/commons/lib/utils";
 
 /** The browser tab says how many things wait for you, so a tab in the background still tells you. */
@@ -133,6 +134,8 @@ export function RootLayout() {
   const [menuOpen, setMenuOpen] = useKept(foldsUnder ?? "nouride-menu-never-folds", false, isBoolean);
   const { total } = useNeedsYou();
   useTitle(total);
+  // A mission that ends or needs the reader is said on any page (`use-mission-notices.ts`).
+  useMissionNotices();
   // Whether this is a paired Box decides whether My Box exists (see `NavItem.boxOnly`). Stale for a
   // minute is fine: it changes only with the binary or a flash.
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, staleTime: 60_000 });

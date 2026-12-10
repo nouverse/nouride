@@ -29,6 +29,7 @@ import { canWrite, useMe } from "@/commons/lib/session";
 import { AskTask, Greeting } from "./components/Greeting";
 import { HelpingOut } from "./components/HelpingOut";
 import { MissionsCard } from "./components/MissionsCard";
+import { NotifyButton } from "@/commons/components/work/NotifyButton";
 import { OverviewSection } from "./components/OverviewSection";
 import { WaitingCards } from "./components/WaitingCards";
 import { busyLine } from "./lib/greeting";
@@ -84,7 +85,7 @@ export default function WorkPage() {
         ask={<AskTask ask={PAGE_ASKS.work} />}
       />
       <WaitingCards approvals={pending} steps={waiting} nameOf={nameOf} canAnswer={canWrite(me.data ?? null)} answering={answer.isPending} onAnswer={(request, decision) => answer.mutate({ request, decision })} />
-      <MissionsCard groups={groups} nameOf={nameOf} now={now} />
+      <MissionsCard groups={groups} nameOf={nameOf} now={now} aside={<NotifyButton />} />
       <HelpingOut helping={helping} />
       {beats.length > 0 ? (
         <OverviewSection name="day" tone="plain" title="Automations today" all={{ to: "/automations", label: "All automations" }}>

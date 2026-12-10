@@ -1,0 +1,165 @@
+/**
+ * A notice when a mission ends or needs the reader (`use-mission-notices.ts`), on a page that is not about missions:
+ * a toast with its name, its agent, Open and Dismiss; none for what was already so when the page came, none again
+ * after a reload, none for a mission held up; and the browser's own notification only once it was allowed and while
+ * the tab is behind another. The browser is asked only from Work's button, never on load.
+ */
+
+import { afterEach, describe, expect, test } from "bun:test";
+import type { MissionView } from "@nouride/wire";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { eventually } from "./wait.ts";
+
+useMountHarness();
+
+const ok = (body: unknown) => ({ status: 200, body });
+const status = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
+const STATUS = ok({ ...status, agents: [{ ...status.agents[0], id: "nix", displayName: "Nix" }] });
+const listed = (WIRE["/missions"] as { missions: MissionView[] }).missions[0]!;
+const AT_WORK: MissionView = { ...listed, id: "msn_n", agentId: "nix", title: "Nouride Home 0.2.3", status: "running", seen: "working", waitKind: null, answers: [], changeable: true, checks: ["true"], reviewed: false };
+const DONE: MissionView = { ...AT_WORK, status: "done", seen: "done", reviewed: true, endedAt: Date.now() };
+const HELD: MissionView = { ...AT_WORK, status: "waiting", seen: "needs_you", waitKind: "retry" };
+
+const notices = () => [...dom.document.querySelectorAll("[data-notice]")].map((one) => one.closest('[role="status"]') as unknown as HTMLElement);
+const said = (one: HTMLElement) => (one.textContent ?? "").replace(/\s+/g, " ").trim();
+const press = (one: HTMLElement, label: string) => [...one.querySelectorAll("button")].find((button) => button.textContent?.trim() === label)!.click();
+const missions = (list: MissionView[]) => answer({ "/status": STATUS, "/missions": ok({ missions: list }) });
+
+/** The browser's notifications, as a page would make them. */
+const made: { title: string; body: string }[] = [];
+let asked = 0;
+function browserNotices(permission: NotificationPermission, answerWith: NotificationPermission = "granted") {
+  class Shown {
+    static permission = permission;
+    static requestPermission = async () => ((asked += 1), (Shown.permission = answerWith));
+    onclick: (() => void) | null = null;
+    constructor(title: string, options: { body: string }) {
+      made.push({ title, body: options.body });
+    }
+    close() {}
+  }
+  (globalThis as { Notification?: unknown }).Notification = Shown;
+}
+const behind = (hidden: boolean) => Object.defineProperty(dom.document, "visibilityState", { value: hidden ? "hidden" : "visible", configurable: true });
+
+afterEach(() => {
+  delete (globalThis as { Notification?: unknown }).Notification;
+  behind(false);
+  made.length = 0;
+  asked = 0;
+});
+
+describe("a mission's notice, on any page", () => {
+  test("one that ends while the page is open: a toast with its name, its agent, Open and Dismiss; Open opens it", async () => {
+    missions([AT_WORK]);
+    const seen = { before: -1, words: "", buttons: [] as string[], at: "" };
+    await renderPage("/agents", async (host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      seen.before = notices().length;
+      missions([DONE]);
+      await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+      await eventually(() => notices().length === 1, 3_000, "the notice");
+      seen.words = said(notices()[0]!);
+      seen.buttons = [...notices()[0]!.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? "");
+      press(notices()[0]!, "Open");
+      await eventually(() => app.location() === "/missions/msn_n", 3_000, "the mission's page");
+      seen.at = app.location();
+      void host;
+    });
+    // Nothing for what was so when the page came.
+    expect(seen.before).toBe(0);
+    expect(seen.words).toBe("Mission doneNouride Home 0.2.3Nix · checks passed, reviewedOpenDismiss");
+    expect(seen.buttons).toEqual(["Open", "Dismiss"]);
+    expect(seen.at).toBe("/missions/msn_n");
+  });
+
+  test("said once: read again and after a reload, nothing; held up, nothing", async () => {
+    missions([AT_WORK]);
+    let count = { first: -1, again: -1, reload: -1, held: -1 };
+    await renderPage("/agents", async (_host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      missions([DONE]);
+      await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+      await eventually(() => notices().length === 1, 3_000, "the notice");
+      count.first = notices().length;
+      press(notices()[0]!, "Dismiss");
+      await eventually(() => notices().length === 0, 3_000, "dismissed");
+      await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+      await eventually(() => app.queryClient.isFetching() === 0, 3_000, "read again");
+      count.again = notices().length;
+    });
+    // A reload: the same browser, what it kept.
+    await renderPage("/agents", async (_host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      count.reload = notices().length;
+    });
+    missions([{ ...AT_WORK, id: "msn_h" }]);
+    await renderPage("/agents", async (_host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      missions([{ ...HELD, id: "msn_h" }]);
+      await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+      await eventually(() => app.queryClient.isFetching() === 0, 3_000, "read again");
+      count.held = notices().length;
+    });
+    expect(count).toEqual({ first: 1, again: 0, reload: 0, held: 0 });
+  });
+
+  test("the browser's own notification: only once allowed, and only while the tab is behind another", async () => {
+    const end = async (allowed: NotificationPermission, hidden: boolean) => {
+      browserNotices(allowed);
+      behind(hidden);
+      missions([AT_WORK]);
+      await renderPage("/agents", async (_host, app) => {
+        await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+        missions([DONE]);
+        await app.queryClient.invalidateQueries({ queryKey: ["missions"] });
+        await eventually(() => notices().length === 1, 3_000, "the toast");
+      });
+      dom.localStorage.clear();
+    };
+    await end("default", true);
+    await end("granted", false);
+    expect(made).toEqual([]);
+    await end("granted", true);
+    expect(made).toEqual([{ title: "Mission done: Nouride Home 0.2.3", body: "Nix · checks passed, reviewed" }]);
+    // Never asked of the browser by any of it.
+    expect(asked).toBe(0);
+  });
+});
+
+describe("Work's button", () => {
+  test("asks the browser only when pressed, and then says notices are on", async () => {
+    browserNotices("default");
+    answer({ "/status": STATUS, "/missions": ok({ missions: [AT_WORK] }) });
+    const seen = { onLoad: -1, before: "", after: "" };
+    await renderPage("/work", async (host) => {
+      const button = () => host.querySelector<HTMLElement>("[data-notify]");
+      await eventually(() => button() !== null, 3_000, "the button");
+      seen.onLoad = asked;
+      seen.before = `${button()!.dataset.notify}: ${said(button()!)}`;
+      button()!.click();
+      await eventually(() => button()?.dataset.notify === "on", 2_000, "allowed");
+      seen.after = said(button()!);
+    });
+    expect(seen).toEqual({ onLoad: 0, before: "ask: Notify me when one ends", after: "Notices on" });
+    expect(asked).toBe(1);
+  });
+
+  test("refused, or with none in this browser, it says so rather than going", async () => {
+    browserNotices("denied");
+    answer({ "/status": STATUS, "/missions": ok({ missions: [AT_WORK] }) });
+    let words = "";
+    await renderPage("/work", async (host) => {
+      await eventually(() => host.querySelector("[data-notify]") !== null, 3_000, "the button");
+      words = said(host.querySelector<HTMLElement>("[data-notify]")!);
+    });
+    expect(words).toBe("Notices blocked");
+    delete (globalThis as { Notification?: unknown }).Notification;
+    answer({ "/status": STATUS, "/missions": ok({ missions: [AT_WORK] }) });
+    await renderPage("/work", async (host) => {
+      await eventually(() => host.querySelector("[data-notify]") !== null, 3_000, "the button");
+      words = said(host.querySelector<HTMLElement>("[data-notify]")!);
+    });
+    expect(words).toBe("No notices in this browser");
+  });
+});

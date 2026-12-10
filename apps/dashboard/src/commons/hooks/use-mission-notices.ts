@@ -1,0 +1,76 @@
+/**
+ * A notice when a mission ends or needs the reader, on whatever page of the dashboard is open: a toast with its name,
+ * its agent, Open and Dismiss (above the tab bar on a phone, where every toast stands), and the browser's own
+ * notification when the dashboard's tab is not in front, once the reader allowed it from Work's button
+ * (`NotifyButton`). Never asked on load: a browser's question on the first visit is a question nobody chose.
+ *
+ * Read from the list the menu's count already reads (`MOVING_MISSIONS`), so it costs no request of its own. What was
+ * announced is kept in this browser (`mission-notices.ts` decides what is new), so a reload, or a second tab opened
+ * later, says nothing twice.
+ */
+
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
+import type { MissionView } from "@nouride/wire";
+import { useToast } from "@/commons/components/ui/toast";
+import { api } from "@/commons/lib/api";
+import { missionName } from "@/commons/lib/mission-name";
+import { newNotices, noticeWords, type Announced, type Kept } from "@/commons/lib/mission-notices";
+import { MOVING_MISSIONS } from "./use-needs-you";
+
+const KEY = "nouride.mission-notices";
+
+function keptHere(): Kept | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Kept) : null;
+  } catch {
+    return null;
+  }
+}
+
+function keep(kept: Kept): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(kept));
+  } catch {
+    // A browser that keeps nothing (a private window full) announces again after a reload; nothing else is lost.
+  }
+}
+
+/** The browser's own notification, where it was allowed and the dashboard's tab is behind another. */
+function notifyBrowser(title: string, body: string, tag: string, open: () => void): void {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted" || document.visibilityState === "visible") return;
+  const shown = new Notification(title, { body, tag });
+  shown.onclick = () => {
+    window.focus();
+    open();
+    shown.close();
+  };
+}
+
+export function useMissionNotices(): void {
+  const missions = useQuery({ queryKey: MOVING_MISSIONS, queryFn: () => api.missions(), refetchInterval: 15_000, retry: false });
+  const status = useQuery({ queryKey: ["status"], queryFn: api.status, staleTime: 30_000 });
+  const toast = useToast();
+  const navigate = useNavigate();
+  const list = missions.data?.missions;
+  const agents = status.data?.agents;
+
+  useEffect(() => {
+    // Once the agents' names are read too, or known not to be: a notice says whose mission it is.
+    if (!list || status.isPending) return;
+    const { announce, kept } = newNotices(list, keptHere());
+    keep(kept);
+    const nameOf = (id: string) => agents?.find((agent) => agent.id === id)?.displayName || id;
+    for (const { mission, as } of announce) say(mission, as, nameOf(mission.agentId));
+    function say(mission: MissionView, as: Announced, agent: string): void {
+      const words = noticeWords(mission, as, agent);
+      const open = () => void navigate({ to: "/missions/$missionId", params: { missionId: mission.id } });
+      toast.show({ message: missionName(mission), detail: words.line, duration: 0, notice: { pose: words.pose, label: words.label, tone: words.tone }, action: { label: "Open", onPress: open } });
+      notifyBrowser(`${words.label}: ${missionName(mission)}`, words.line, `${mission.id}:${as}`, open);
+    }
+    // Read again when the names change, which announces nothing again: what was said is kept before it is said.
+  }, [list, agents, status.isPending, toast, navigate]);
+}
