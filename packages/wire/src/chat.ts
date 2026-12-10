@@ -168,6 +168,11 @@ export interface ChatTurn {
    * attachment from any other member came back 404 and drew a broken image.
    */
   sessionId?: string;
+  /**
+   * The message it answers, by the id the send that carried it was answered with (`ChatSent`): how the page that sent it
+   * knows its turn. By the words it could not, once a credential in them was kept as a handle.
+   */
+  messageId?: string;
   /** Nobody typed this: a background job finishing woke the agent. Not drawn as the operator's words. */
   system?: boolean;
   /**
@@ -449,6 +454,16 @@ export interface Room {
    */
   running?: boolean;
   members: { agentId: string; addedBy?: string; addedAt: number }[];
+}
+
+/** What `POST /chat/send` answers: where the message went, its id, and its words as the daemon kept them. */
+export interface ChatSent {
+  sessionId: string;
+  chatId: string;
+  messageId: string;
+  agentId: string;
+  /** What was written, each credential in it a `$TMP_SECRET_…` handle: what the sender's bubble shows. */
+  text: string;
 }
 
 export interface RoomMessage {

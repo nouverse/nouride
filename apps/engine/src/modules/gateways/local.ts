@@ -171,10 +171,13 @@ export class LocalGateway implements Gateway {
    * writes itself down (`modules/turns/turns.store.ts`) and the client reads that — which is also what makes
    * a turn survive the tab being closed.
    */
-  dispatch(request: LocalTurnRequest): { messageId: string; chatId: string } {
+  dispatch(request: LocalTurnRequest): { messageId: string; chatId: string; text: string } {
     const envelope = this.envelopeFor(request);
     for (const handler of this.messageHandlers) handler(envelope);
-    return { messageId: envelope.id, chatId: envelope.chatId };
+    // The words as the daemon kept them: a credential in them is a handle by now (`chat-secrets.ts`), and the page draws
+    // these in the sender's bubble. Drawn as typed, the value stayed on screen until a reload.
+    const prefix = addressPrefix(request);
+    return { messageId: envelope.id, chatId: envelope.chatId, text: envelope.text.startsWith(prefix) ? envelope.text.slice(prefix.length) : envelope.text };
   }
 
   /** One place both entry points build the message, so they cannot drift apart. */
@@ -187,7 +190,7 @@ export class LocalGateway implements Gateway {
     // until the approval expired. `mentions` below routes it either way.
     // A message of files alone goes bare as well: with no words after it the prefix was all there was, so "nix:" was
     // kept as what the person wrote, drawn in their own bubble and handed to the model as their message.
-    const text = request.agent && body.trim() && !body.trimStart().startsWith("/") ? `${request.agent}: ${body}` : body;
+    const text = `${addressPrefix(request)}${body}`;
 
     return {
       id: newId("msg"),
@@ -220,4 +223,10 @@ export class LocalGateway implements Gateway {
       raw: { via: "dev endpoint" },
     };
   }
+}
+
+/** `<agent>: ` before what a person wrote to one agent, or nothing: a command, or files alone (`envelopeFor`). */
+function addressPrefix(request: LocalTurnRequest): string {
+  const body = request.text ?? "";
+  return request.agent && body.trim() && !body.trimStart().startsWith("/") ? `${request.agent}: ` : "";
 }

@@ -148,9 +148,12 @@ export class ChatSecrets {
   }
 }
 
-/** What the person reads when something they sent was taken: what, the handle it is now, and the way back. */
+/**
+ * What the person reads when something they sent was taken: what, the handle it is now, and the way back. Each handle
+ * as code: two of them in one line read as a formula on the dashboard (`$…$`), which drew the text between as one.
+ */
 function takenNotice(taken: readonly TakenSecret[]): string {
-  const what = taken.map((secret) => `${secret.label} (${secret.handle})`).join(", ");
+  const what = taken.map((secret) => `${secret.label} (\`${secret.handle}\`)`).join(", ");
   const it = taken.length === 1 ? "it" : "them";
   return (
     `🔒 Taken out of your message before anything stored or read it: ${what}. The agent can use ${it} in commands for an hour without seeing ${it}.\n` +

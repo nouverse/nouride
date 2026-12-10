@@ -55,6 +55,8 @@ export interface TurnPayload {
   chatId: string;
   /** The session that owns it — what a file URL has to name. See the note in `toTurnPayload`. */
   sessionId: string;
+  /** The message it answers (`ChatTurn.messageId`): how the page that sent it knows its turn. */
+  messageId?: string;
   /**
    * Nobody typed this. The daemon started it.
    *
@@ -114,6 +116,7 @@ export function toTurnPayload(view: TurnView): TurnPayload {
      * addressable one lost every file it sent.
      */
     sessionId: view.sessionId,
+    ...(view.messageId ? { messageId: view.messageId } : {}),
     ...(view.senderId === SYSTEM_SENDER ? { system: true } : {}),
     ...(view.cause ? { cause: view.cause } : {}),
     status: view.status,

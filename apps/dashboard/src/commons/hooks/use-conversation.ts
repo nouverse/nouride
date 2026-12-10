@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { answersSent, filesWords, splitForDisplay, type Sent } from "@/commons/lib/turn-display";
+import { filesWords, splitForDisplay } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
@@ -64,7 +64,7 @@ const NOTHING_RUNNING: RunningHere = { jobs: [] };
  * hook. Without this the person's own message vanishes for the half second before the first poll
  * answers. Module scope, keyed by session, cleared on read.
  */
-const justSent = new Map<string, { text: string; at: number }>();
+const justSent = new Map<string, { text: string; messageId: string; at: number }>();
 
 export interface Conversation {
   session: ChatSession | null;
@@ -172,8 +172,12 @@ export function useConversation(input: {
   const [startedHere, setStartedHere] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
   const pendingSince = useRef(0);
-  /** What the message behind the placeholder was: its words and its files, for telling its turn when it comes. */
-  const sent = useRef<Sent | null>(null);
+  /**
+   * The message behind the placeholder, by the id its send was answered with: its turn, or in a room its record, is
+   * known by it. Matched by the words it was not, once a credential in them was kept as a handle: the typed words
+   * stayed on screen, and the page then said no agent had started on a message an agent was answering.
+   */
+  const sentId = useRef<string | null>(null);
 
   const transcript = useQuery({
     /**
@@ -202,15 +206,12 @@ export function useConversation(input: {
    * transcript refetch that follows the send already contains it — while `pending` was still waiting
    * for a *turn* to appear. Between those two moments the same message was drawn twice: once as the
    * optimistic bubble and once as the real one, collapsing back to one a second later when a turn
-   * finally started.
-   *
-   * Matched on the text because that is all the client knows about its own message until the daemon
-   * answers; the message id it gets back is the envelope's, and the bubble is keyed on the row.
+   * finally started. The room's record is the envelope's, so it carries the id the send answered with.
    */
   useEffect(() => {
     if (!roomChatId || !pending) return;
     const said = transcript.data?.messages ?? [];
-    if (said.some((message) => message.text.trim() === pending.trim())) setPending(null);
+    if (said.some((message) => message.id === sentId.current)) setPending(null);
   }, [roomChatId, pending, transcript.data]);
 
   /** Read inside the loop, which closes over the first render's state. */
@@ -364,7 +365,7 @@ export function useConversation(input: {
     setStartedHere(fresh);
     if (carried && fresh) {
       // Its words alone: a first message of files alone carries none, and has no placeholder to clear.
-      sent.current = { text: carried.text, files: 0 };
+      sentId.current = carried.messageId;
       setPending(carried.text);
       pendingSince.current = carried.at;
     }
@@ -450,9 +451,7 @@ export function useConversation(input: {
         if (turn?.status === "running" || pendingRef.current) wait = streamed.current ? STREAMED_LIVE_MS : LIVE_MS;
 
         // The person's own message has arrived as a real turn; the placeholder can go.
-        if (turn && pendingRef.current && answersSent(turn, sent.current ?? { text: pendingRef.current, files: 0 })) {
-          setPending(null);
-        }
+        if (turn && pendingRef.current && turn.messageId !== undefined && turn.messageId === sentId.current) setPending(null);
 
         /**
          * A turn that has just ended, folded into the history exactly once.
@@ -548,8 +547,12 @@ export function useConversation(input: {
         ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         ...(input.page ? { page: input.page } : {}),
       }),
-    onSuccess: (result, { text }) => {
+    onSuccess: (result) => {
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
+      // From here the placeholder is the message as the daemon kept it, a credential in it a handle, and its turn is
+      // known by its id. Files alone keep their count, having no words; a placeholder already gone stays gone.
+      sentId.current = result.messageId;
+      if (result.text) setPending((shown) => (shown === null ? null : result.text));
       // A room stays where it is: it is already addressed by its chat id, and there is no session to
       // navigate to — a member's session appears only once that member has taken a turn.
       if (roomChatId) {
@@ -568,7 +571,7 @@ export function useConversation(input: {
       }
       // A new conversation, or the same chat with a different agent. Carry the message across the
       // route change so it does not blink out of existence.
-      justSent.set(result.sessionId, { text, at: Date.now() });
+      justSent.set(result.sessionId, { text: result.text, messageId: result.messageId, at: Date.now() });
       onSession(result.sessionId, result.agentId);
     },
     // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
@@ -590,7 +593,7 @@ export function useConversation(input: {
        */
       const steering = !roomChatId && live?.status === "running" && Boolean(trimmed) && !attachments?.length && !trimmed.startsWith("/");
       if (!steering) {
-        sent.current = { text: trimmed, files: attachments?.length ?? 0 };
+        sentId.current = null;
         setPending(trimmed || filesWords(attachments!.length));
         pendingSince.current = Date.now();
       }

@@ -13,7 +13,7 @@
  * is the history, with the steps and the timings that used to be lost. Nothing here waits for a model.
  */
 
-import type { AskAnswer, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import type { AskAnswer, ChatSent, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
@@ -369,7 +369,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     const refused = keepFirstChoice(deps, agent, chatId, body);
     if (refused) return c.json(refused, 400);
 
-    const { messageId } = deps.local.dispatch({
+    const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),
       chatId,
       agent: agent.config.id,
@@ -386,7 +386,8 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       details: { session: sessionId, message: messageId },
     });
 
-    return c.json({ sessionId, chatId, messageId, agentId: agent.config.id } satisfies { sessionId: string; chatId: string; messageId: string; agentId: string });
+    // `text`: the words as kept, a credential in them a handle, for the sender's own bubble (`gateways/local.ts`).
+    return c.json({ sessionId, chatId, messageId, agentId: agent.config.id, text: kept } satisfies ChatSent);
   });
 
   /**
@@ -686,7 +687,7 @@ function sendToRoom(
     : {};
 
 
-  const { messageId } = deps.local.dispatch({
+  const { messageId, text: kept } = deps.local.dispatch({
     ...(text ? { text } : {}),
     chatId: input.room.chatId,
     // The flag the whole room behaviour hangs off. Without it this is a DM with several agents in
@@ -703,7 +704,7 @@ function sendToRoom(
     details: { room: true, members: live.map((member) => member.agentId), message: messageId },
   });
 
-  return { status: 200, body: { chatId: input.room.chatId, messageId, room: true } };
+  return { status: 200, body: { chatId: input.room.chatId, messageId, text: kept, room: true } };
 }
 
 

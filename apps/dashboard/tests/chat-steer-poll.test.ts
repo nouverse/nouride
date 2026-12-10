@@ -58,7 +58,7 @@ function serve(daemon: FakeDaemon): void {
     if (url.pathname.endsWith("/chat/send")) {
       await sleep(daemon.sendMs);
       daemon.onSend?.();
-      return json({ sessionId: "s1", chatId: "dev-1", messageId: "m2", agentId: "ren" });
+      return json({ sessionId: "s1", chatId: "dev-1", messageId: "m2", agentId: "ren", text: "" });
     }
     if (url.pathname.endsWith("/sessions/s1/live")) {
       daemon.liveCalls += 1;
@@ -179,9 +179,9 @@ describe("a message of files alone", () => {
       const calls = daemon.liveCalls;
       await eventually(() => daemon.liveCalls > calls + 1, 2_000, "two more polls");
       expect(view.latest()!.pending).toBe("2 files");
-      // Its turn: files, and the daemon's stand-in where words would be. It was never matched, and half a minute on
-      // the page said no agent had started on the message.
-      newest = { ...turnOf("turn_2", "(attachment)", []), attachments: FILES.map((file) => ({ name: file.filename, mimeType: file.mimeType, kind: "image", direction: "in" as const })) };
+      // Its turn: files, and the daemon's stand-in where words would be, known by the id the send answered with. Matched
+      // by a placeholder's words it never was, and half a minute on the page said no agent had started on the message.
+      newest = { ...turnOf("turn_2", "(attachment)", []), messageId: "m2", attachments: FILES.map((file) => ({ name: file.filename, mimeType: file.mimeType, kind: "image", direction: "in" as const })) };
       await eventually(() => view.latest()?.pending === null, 2_000, "the placeholder gone");
       expect(view.latest()!.error).toBeNull();
     } finally {

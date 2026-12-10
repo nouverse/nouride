@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -172,7 +172,7 @@ export const chatApi = {
     model?: string;
     effort?: string;
   }) =>
-    post<{ sessionId: string; chatId: string; messageId: string; agentId: string }>(
+    post<ChatSent>(
       `${control}/chat/send`,
       input,
     ),
