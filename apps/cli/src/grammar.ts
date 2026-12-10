@@ -254,12 +254,13 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   config: { forms: { "": NONE, check: NONE, schema: NONE, explain: NONE } },
   "tool-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
   "turn-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
+  artifact: { forms: { "": NONE, link: NONE, check: NONE } },
   update: { forms: { "": ["--check", "--start", "--now", "--wait", "--rollback", "--retry", "--apply", "--track <latest|lts>", ...WAKE] } },
   restart: { forms: { "": [...WAKE, "--now", "--force", "--wait"] } },
 };
 
 /** The plurals main.ts dispatches to the same command. */
-export const COMMAND_ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };
+export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /** A flag's name: `--name <value>` → `--name`. */
 export const flagName = (spec: string): string => spec.split(" ")[0]!;

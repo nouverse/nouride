@@ -80,7 +80,7 @@ describe("the CLI's own verbs, run by an agent", () => {
   });
 
   test("and the verbs that only read stay ordinary — a gate on reading is one an operator switches off", () => {
-    for (const args of [["approvals"], ["approvals", "list"], ["access"], ["access", "pending"], ["access", "mode"], ["access", "list"]]) {
+    for (const args of [["approvals"], ["approvals", "list"], ["access"], ["access", "pending"], ["access", "mode"], ["access", "list"], ["artifact", "link", "a/index.html"], ["artifact", "check", "a/index.html"], ["artifacts", "link", "a/index.html"]]) {
       expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
     }
   });

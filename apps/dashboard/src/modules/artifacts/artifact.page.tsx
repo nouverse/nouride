@@ -11,9 +11,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { FolderOpen, Monitor, Pencil, Smartphone, X } from "lucide-react";
+import { FolderOpen, Monitor, Pencil, SearchCheck, Smartphone, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import { artifactFrame, type ArtifactEdit } from "@/commons/lib/api.artifacts";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
@@ -105,6 +105,8 @@ export default function ArtifactPage({ agentId, path }: { agentId: string; path:
   /** A person's words a save refused: the frame shows the page as it is now, and these beside it. */
   const [lost, setLost] = useState<string[]>([]);
   const editing = useEditing(agentId, path);
+  // What the engine's check found: findings, never a refusal; the page opens all the same.
+  const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const parts = path.split("/");
   const title = parts.at(-1) === "index.html" && parts.length > 1 ? parts.at(-2)! : parts.at(-1)!;
 
@@ -198,6 +200,18 @@ export default function ArtifactPage({ agentId, path }: { agentId: string; path:
           </div>
         ) : null}
         <ErrorNote error={error} />
+        {check.data && check.data.findings.length > 0 ? (
+          <details className="shrink-0 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-check-findings={check.data.findings.length}>
+            <summary className="flex cursor-pointer items-center gap-2 text-base-content/80">
+              <SearchCheck size={14} aria-hidden="true" /> {check.data.findings.length === 1 ? "1 thing the check found" : `${check.data.findings.length} things the check found`}
+            </summary>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-base-content/75">
+              {check.data.findings.map((finding) => (
+                <li key={finding}>{finding}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         {lost.length > 0 ? (
           <div className="shrink-0 rounded-xl bg-base-200/50 px-3 py-2 text-sm" data-lost>
             <p className="text-base-content/75">Not saved. The page is shown as it is now; your words were:</p>

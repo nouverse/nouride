@@ -4,7 +4,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
+import type { ArtifactChecked, ArtifactIds, ArtifactSaved } from "@nouride/wire";
 
 /** An element's words by slot, before and after a person's edit. */
 export interface ArtifactEdit {
@@ -15,6 +15,7 @@ export interface ArtifactEdit {
 
 export const artifactsApi = {
   artifactIds: (input: { agent: string; path: string }) => request<ArtifactIds>(`${control}/artifacts/ids`, { method: "POST", body: JSON.stringify(input) }),
+  artifactCheck: (agent: string, path: string) => request<ArtifactChecked>(`${control}/artifacts/check?${new URLSearchParams({ agent, path })}`),
   artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
 };
 

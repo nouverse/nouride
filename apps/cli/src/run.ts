@@ -32,6 +32,7 @@ import { audit } from "./commands/audit.ts";
 import { chat } from "./commands/chat.ts";
 import { toolBudget } from "./commands/tool-budget.ts";
 import { turnBudget } from "./commands/turn-budget.ts";
+import { artifact } from "./commands/artifact.ts";
 import { cron } from "./commands/cron.ts";
 import { gateway } from "./commands/gateway.ts";
 import { provider } from "./commands/provider.ts";
@@ -232,6 +233,9 @@ export async function runCli(install: Install): Promise<void> {
       return await toolBudget(await connect(), args);
     case "turn-budget":
       return await turnBudget(await connect(), args);
+    case "artifact":
+    case "artifacts":
+      return await artifact(await connect(), args);
 
     /**
      * Ordered next to `restart` because it is the other command that ends the process, and it

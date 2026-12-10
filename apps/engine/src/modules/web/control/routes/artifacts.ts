@@ -49,7 +49,7 @@ const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest(
 const text = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: false }).decode(bytes);
 
 /** The page and, read with it, `changes.jsonl` beside it; or why not. */
-async function readPage(place: Placed): Promise<{ bytes: Uint8Array; changes: Uint8Array | null } | { status: 404 | 413; plain: string }> {
+export async function readPage(place: Placed): Promise<{ bytes: Uint8Array; changes: Uint8Array | null } | { status: 404 | 413; plain: string }> {
   const changesPath = place.folder ? `${place.folder}/changes.jsonl` : "changes.jsonl";
   const [page, changes] = await readUnder(place.agent, { under: place.under, paths: [place.path, changesPath], maxBytes: ARTIFACT_MAX + CHANGES_MAX });
   if (!page || "why" in page) return page && page.why === "too-large" ? { status: 413, plain: "This page is too large to open here." } : { status: 404, plain: "That artifact is not there." };
@@ -81,6 +81,19 @@ async function writeAsAgent(place: Placed, path: string, bytes: Uint8Array, read
   );
   if ("written" in written) return "written";
   return "changed" in written || "exists" in written ? "changed" : "failed";
+}
+
+/** Each text element given an id where it had none, written as the agent; or why not. One at a time per file. */
+export async function idsFor(place: Placed): Promise<{ given: number; html: string } | { status: 404 | 409 | 413; plain: string }> {
+  return await oneAtATime(`${place.under}/${place.path}`, async () => {
+    const read = await readPage(place);
+    if ("status" in read) return read;
+    const ids = giveIds(text(read.bytes));
+    if (ids.given === 0) return ids;
+    const written = await writeAsAgent(place, place.path, new TextEncoder().encode(ids.html), sha256(read.bytes));
+    if (written !== "written") return { status: 409, plain: "The agent changed the page just now. Open it again." };
+    return ids;
+  });
 }
 
 function editsOf(raw: unknown): Edit[] | null {
@@ -128,15 +141,9 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const place = placeOf(c, body.agent, body.path);
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
-    return await oneAtATime(`${place.under}/${place.path}`, async () => {
-      const read = await readPage(place);
-      if ("status" in read) return c.json({ error: read.plain, plain: read.plain }, read.status);
-      const ids = giveIds(text(read.bytes));
-      if (ids.given === 0) return c.json({ ok: true, given: 0, note: "every element had its id", plain: "Ready to edit." } satisfies ArtifactIds);
-      const written = await writeAsAgent(place, place.path, new TextEncoder().encode(ids.html), sha256(read.bytes));
-      if (written !== "written") return c.json({ error: "the page changed while it was read", plain: "The agent changed the page just now. Open it again." }, 409);
-      return c.json({ ok: true, given: ids.given, note: `${ids.given} ids given`, plain: "Ready to edit." } satisfies ArtifactIds);
-    });
+    const ids = await idsFor(place);
+    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The agent changed the page just now. Open it again." : ids.status === 413 ? "This page is too large to open here." : "That artifact is not there." }, ids.status);
+    return c.json({ ok: true, given: ids.given, note: ids.given === 0 ? "every element had its id" : `${ids.given} ids given`, plain: "Ready to edit." } satisfies ArtifactIds);
   });
 
   control.post("/artifacts/edit", async (c) => {

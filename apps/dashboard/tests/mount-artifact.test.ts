@@ -6,7 +6,7 @@
  */
 
 import { expect, test } from "bun:test";
-import { dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
+import { answer, dom, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -21,7 +21,8 @@ function tell(from: unknown, data: unknown) {
 }
 
 test("ids first by a POST, then the page framed; the phone's width is a switch", async () => {
-  const seen: { posts: { path: string; body: unknown }[]; src: string; phone: string } = { posts: [], src: "", phone: "" };
+  const seen: { posts: { path: string; body: unknown }[]; src: string; phone: string; findings: string } = { posts: [], src: "", phone: "", findings: "" };
+  answer({ "/artifacts/check?agent=nova&path=artifacts%2Fshop%2Findex.html": ok({ ok: true, textElements: 3, findings: ["A <canvas> is drawn by a script."], note: "1", plain: "" }) });
   const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 3, note: "3", plain: "Ready to edit." }) });
   await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {
     await eventually(() => frame() !== null, 3_000, "the frame");
@@ -29,16 +30,21 @@ test("ids first by a POST, then the page framed; the phone's width is a switch",
     (host.querySelector('[data-width="phone"]') as HTMLButtonElement).click();
     await eventually(() => frame()!.className.includes("w-[390px]"), 2_000, "the phone's width");
     seen.phone = frame()!.className;
+    await eventually(() => host.querySelector("[data-check-findings]") !== null, 2_000, "the check's findings");
+    seen.findings = host.querySelector("[data-check-findings]")!.textContent ?? "";
   });
   record.restore();
   seen.posts = record.posts;
   expect(seen.posts[0]).toMatchObject({ path: "/artifacts/ids", body: { agent: "nova", path: "artifacts/shop/index.html" } });
   expect(seen.src).toEndWith("/preview/artifact?agent=nova&path=artifacts%2Fshop%2Findex.html");
   expect(frame()?.getAttribute("sandbox") ?? "allow-scripts").toBe("allow-scripts");
+  expect(seen.findings).toContain("1 thing the check found");
+  expect(seen.findings).toContain("A <canvas> is drawn by a script.");
 });
 
 test("editing: a change is heard only from the frame with its channel; a second load ends the session; the save names the page's own file", async () => {
   const seen = { counted: [] as string[], channels: [] as string[], sandbox: "" };
+  answer({ "/artifacts/check?agent=nova&path=artifacts%2Fshop%2Findex.html": ok({ ok: true, textElements: 3, findings: [], note: "0", plain: "" }) });
   const record = recordPosts({ "/artifacts/ids": ok({ ok: true, given: 0, note: "", plain: "" }), "/artifacts/edit": ok({ ok: true, saved: ["abc123"], logged: true, note: "1 saved", plain: "Saved 1." }) });
   await renderPage("/artifacts/nova/artifacts/shop/index.html", async (host) => {
     await eventually(() => host.querySelector("[data-edit]:not([disabled])") !== null, 3_000, "Edit");

@@ -261,6 +261,9 @@ purpose.
 - **The caption**, when they wanted it: in your message, as text they can copy, not on a picture and not as the
   album's caption. The hashtags on a line of their own.
 - **A document** (LinkedIn): the round's command with `--pdf`, then `send_file` `carousel.pdf`.
+- **On the dashboard**: the slides' HTML written in `artifacts/<name>/` in your own folder opens there as an
+  artifact, where they change its words: the `mockup-design` skill's `references/artifacts.md` says how it is written,
+  and `nouride artifact link` gives the link to send.
 - **A link** to look at it first: load the `share-preview` skill and follow it, serving `<work>/carousel`.
 - In a mission: `mission` done with the slides in `files`, the round list in the report. The sheet and the check
   pictures are evidence, not what is delivered.

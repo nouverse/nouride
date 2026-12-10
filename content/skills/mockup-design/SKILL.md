@@ -46,6 +46,7 @@ directory's full path. Write it out in every command.
 | `scripts/judge.mjs` | the rules `render.mjs` measures by, each with its number and where the number comes from. Read it only when a finding surprises you |
 | `scripts/frame.mjs` | puts pictures drawn earlier inside a phone and a laptop. `render.mjs --frame` does it in the same run; this is for framing again without drawing again |
 | `references/craft.md` | what to look for that no script can measure. Read it once, in the same `read` call as your first round's pictures |
+| `references/artifacts.md` | screens as a page on the dashboard (an artifact): how they are written, sent and changed again. Read it when the person opens the link there |
 
 `render.mjs` and `frame.mjs` borrow Playwright and its browser from the **`browser-automation` skill's folder**,
 `<private>/browser` by its full path. The next section says whether it is there.
@@ -134,6 +135,9 @@ theirs go in `<work>/mockup/assets/`. Each rule here prevents a failure that has
   clicked through.
 - **The layout is CSS.** A script is for what is pressed (a menu that opens, a tab), never for where things sit.
 - **Light and dark**, when they asked for both: under `prefers-color-scheme`, so `--dark` draws the second one.
+- **On the dashboard, as an artifact**, when the link is for the person who opens the dashboard: the screens go in
+  `artifacts/<name>/` in your own folder (`index.html` the first), one file each, nothing fetched, the content in the
+  file. `references/artifacts.md` says the rules; the person then sees both widths there and changes the words.
 
 ## 3. Render, measure and look, every round
 
@@ -227,7 +231,10 @@ the rounds found and fixed, in two or three lines.
   round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
-- **A link**: load the `share-preview` skill and follow it, serving the mockup's folder
+- **A link**, for the person who opens the dashboard: the artifact's own page. `nouride artifact check`, then
+  `nouride artifact link artifacts/<name>/index.html`, and send the link it prints, never one you wrote
+  (`references/artifacts.md`). There they see both widths and change the words themselves.
+- **A link** for anyone else, or for a page that needs a server running: load the `share-preview` skill and follow it, serving the mockup's folder
   (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`). It takes the closest of three
   ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another
   device on this machine's tailnet, the tailnet; someone outside, a public link, which you say is public **before**
@@ -241,6 +248,8 @@ the rounds found and fixed, in two or three lines.
 ## 5. When they want a change
 
 - **The change is made in the file they saw**, never in a new mockup from nothing: they would lose what they liked.
+- **An artifact**: read its `changes.jsonl` first, say what you took from it, and keep every `data-mid`
+  (`references/artifacts.md`).
 - **Keep what they saw first**: `cp -r <work>/mockup <work>/mockup-v1` (then `-v2`, and so on). "The earlier one" is
   asked for more often than not.
 - The change itself is an `edit` or a `multi_edit` of the file, as a fix is.

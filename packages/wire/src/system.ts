@@ -159,3 +159,27 @@ export interface ArtifactSaved {
   note: string;
   plain: string;
 }
+
+/** `GET /artifacts/check`: what the engine's check found in an artifact. Findings, never a refusal. */
+export interface ArtifactChecked {
+  ok: true;
+  textElements: number;
+  findings: string[];
+  note: string;
+  plain: string;
+}
+
+/** `POST /artifacts/link`: an artifact's page, as a link where the dashboard has a public address, and its path always. */
+export interface ArtifactLink {
+  ok: true;
+  /** Null where `[dashboard] public_url` is not set. */
+  link: string | null;
+  page: string;
+  agent: string;
+  path: string;
+  given: number;
+  textElements: number;
+  findings: string[];
+  note: string;
+  plain: string;
+}

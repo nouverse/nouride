@@ -286,6 +286,23 @@ salah. Admin melihat tiap token di halaman Users dashboard dan mencabutnya di sa
 mengakhiri sesi yang sedang dipakai aplikasinya. `nouride users reset` menghapusnya bersama akun-akun;
 ganti password gak menyentuhnya.
 
+## Artifact
+
+```bash
+nouride artifact link <path>     # halaman HTML agent di foldernya sendiri: link halamannya di dashboard
+nouride artifact check <path>    # pemeriksaan engine: satu file, gak ada fetch, kata-katanya miliknya sendiri
+```
+
+Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
+kebiasaan skill-nya (0.8.64). `link` mencetak link halamannya di dashboard, tempat orang melihatnya selebar desktop
+dan ponsel dan mengubah kata-katanya; ia memberi id ke kata-kata halaman itu dulu, jadi pembukaan pertama gak menulis
+apa pun, dan menyebut apa yang ditemukan pemeriksaan. Tanpa `[dashboard] public_url` gak ada link untuk dikirim: ia
+bilang begitu dan mencetak path halamannya. `check` menyebut apa yang gak jalan di halaman artifact (script yang
+fetch, konten dari host lain, `<canvas>`, elemen yang dibiarkan kosong untuk diisi script, script `data-computed` yang
+gak ada): temuan, bukan penolakan. Kalau dijalankan agent lewat tool `nouride`-nya, agent-nya adalah yang disebut tool
+itu dan path-nya di foldernya sendiri; gak ada flag untuk agent lain. Dari terminal, kasih path lengkap halamannya.
+`artifacts` adalah perintah yang sama.
+
 ## Provider dan secret
 
 ```bash

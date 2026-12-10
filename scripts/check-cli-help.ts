@@ -44,6 +44,7 @@ const NOT_COMMANDS = new Set(["-h", "--help", "--version"]);
  * guesses is a rule that hides the one case it guesses wrong.
  */
 const ALIASES: Record<string, string> = {
+  artifacts: "artifact",
   providers: "provider",
   secrets: "secret",
   webhooks: "webhook",

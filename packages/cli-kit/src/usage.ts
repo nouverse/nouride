@@ -172,6 +172,10 @@ ${BOLD}Talking to a running daemon${RESET}
                                    --key <value> inline instead, kept forever in the grant and the audit log
   nouride provider rm <name>
 
+  nouride artifact link <path>     An agent's HTML page in its own folder: its dashboard page's link (never write
+                                   one yourself), its words given ids to edit by, and what the check found
+  nouride artifact check <path>    The engine's check: one file, no fetch, its words its own
+
   nouride secret [list]            Stored credential NAMES (values are never printed)
   nouride secret set <name> --stdin   (--value <value> inline, kept forever in the audit log)
                                    --field name=text, repeated: what it is, its site, its account (never secret)
