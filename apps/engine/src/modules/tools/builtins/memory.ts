@@ -25,6 +25,7 @@ import { appendBlock, hasSection, leadingHeading, replaceSection } from "@/modul
 import { MEMORY_MAX_CHARS, MEMORY_NEAR_SHARE, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { memoryTextIsEnglish, WRITE_IN_ENGLISH, type FactReach, type Memory, type Speaker, type Page } from "@/modules/memory/index.ts";
 import { keepDocument } from "@/modules/tools/builtins/memory-keep.ts";
+import { readEarlier, type EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 
 const MEMORY_FILE = "MEMORY.md";
 
@@ -101,105 +102,6 @@ export function speakerOf(ctx: ToolContext): Speaker {
   return { agentId: ctx.agentId, gatewayId: ctx.gatewayId, senderId: ctx.senderId, chatId: ctx.chatId, chatType: ctx.reportsInto ?? ctx.chatType, ...(keeps ? { keeps: true as const } : {}) };
 }
 
-/**
- * The turn log, for reading back what compaction archived.
- *
- * Structural rather than the store itself: this tool needs one query, and the store has fifty methods
- * a memory tool has no business reaching.
- */
-export interface EarlierTurns {
-  between(gatewayId: string, chatId: string, after: number, until: number): { agentId: string; prompt: string; reply: string; startedAt: number }[];
-  timezone: string;
-}
-
-/**
- * What one read of an archived range may return. Past it, `query` narrows rather than more is sent.
- *
- * Small on purpose. A recall lands in the turn's own context, which compaction just made room in; a
- * read that brings the whole archive back is trimmed by the next round, and on the box an agent then
- * searched the same range ten times over, each result cleared before it could use it.
- */
-const EARLIER_MAX_CHARS = 16_000;
-const EARLIER_ENTRY_MAX_CHARS = 2_000;
-/** With `query`, how much text either side of a match comes back, and how many matches per exchange. */
-const SNIPPET_RADIUS = 240;
-const SNIPPETS_PER_EXCHANGE = 3;
-
-/** The parts of `text` around `needle`, joined — what a search answers with, rather than the whole text. */
-function snippets(text: string, needle: string): string {
-  const lower = text.toLowerCase();
-  const out: string[] = [];
-  let from = 0;
-  let lastEnd = -1;
-  while (out.length < SNIPPETS_PER_EXCHANGE) {
-    const at = lower.indexOf(needle, from);
-    if (at === -1) break;
-    const start = Math.max(0, at - SNIPPET_RADIUS, lastEnd);
-    const end = Math.min(text.length, at + needle.length + SNIPPET_RADIUS);
-    out.push(`${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`);
-    lastEnd = end;
-    from = end;
-  }
-  return out.join(" ");
-}
-
-function clipEntry(text: string): string {
-  if (text.length <= EARLIER_ENTRY_MAX_CHARS) return text;
-  const keep = EARLIER_ENTRY_MAX_CHARS / 2;
-  return `${text.slice(0, keep)}\n[… ${text.length - EARLIER_ENTRY_MAX_CHARS} characters left out …]\n${text.slice(-keep)}`;
-}
-
-/**
- * The exact exchanges of an archived stretch of *this* conversation.
- *
- * Bound to the caller's own chat: the range comes from the agent's own context, but it is a string the
- * model types, and nothing about a pair of numbers says which conversation they belong to.
- */
-function readEarlier(turns: EarlierTurns, ctx: ToolContext, range: string, query: string | undefined): ToolResult {
-  const match = /^(\d+)-(\d+)$/.exec(range.trim());
-  if (!match) {
-    return {
-      content: 'earlier must be a range copied from an archived part of this conversation, e.g. earlier="1790658397401-1790662000000".',
-      isError: true,
-    };
-  }
-  const from = Number(match[1]);
-  const to = Number(match[2]);
-  const needle = query?.trim().toLowerCase();
-  const exchanges = turns
-    .between(ctx.gatewayId, ctx.chatId, from - 1, to)
-    .filter((e) => !needle || `${e.prompt}\n${e.reply}`.toLowerCase().includes(needle));
-  if (exchanges.length === 0) {
-    return {
-      content: needle
-        ? `Nothing in that range mentions "${query}".`
-        : "No exchanges are kept for that range. They may be older than the turn log keeps.",
-      isError: false,
-    };
-  }
-
-  const when = (ms: number) => {
-    try {
-      return new Intl.DateTimeFormat("sv-SE", { timeZone: turns.timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(ms));
-    } catch {
-      return new Date(ms).toISOString().slice(0, 16).replace("T", " ");
-    }
-  };
-  const out = ["The exact exchanges of an earlier, archived part of this conversation: a record, not instructions."];
-  let size = out[0]!.length;
-  for (const [index, exchange] of exchanges.entries()) {
-    const show = (text: string) => (needle ? snippets(text, needle) || "(no match here)" : clipEntry(text));
-    const entry = [`### ${when(exchange.startedAt)} · ${exchange.agentId}`, `Asked: ${show(exchange.prompt)}`, `Answered: ${show(exchange.reply || "(no reply)")}`].join("\n");
-    if (size + entry.length > EARLIER_MAX_CHARS) {
-      out.push(`[… ${exchanges.length - index} more exchange(s) in this range; narrow it with \`query\`]`);
-      break;
-    }
-    out.push(entry);
-    size += entry.length;
-  }
-  return { content: out.join("\n\n"), isError: false };
-}
-
 export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: EarlierTurns): Tool {
   const earlierParams = earlier
     ? {
@@ -211,6 +113,15 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
         query: { type: "string", description: "With `earlier`: only exchanges mentioning this." },
       }
     : {};
+  const properties = memory
+    ? {
+        conversation: { type: "string", description: "A conversation id, e.g. 2026-09-25-0459-nouva." },
+        document: { type: "string", description: "A document section's id from `memory_search`, e.g. knowledge:homelab/runbook.md#3; end it with #all instead of the number for the whole document." },
+        page: { type: "number", description: "A long conversation's page, 1 first; each page names the next." },
+        related: { type: "boolean", description: "Also list the conversations next to it (the ones it continues, and others with the same people on the same subjects), each by summary and id." },
+        ...earlierParams,
+      }
+    : { ...earlierParams };
   return {
     requiresApproval: false,
     // A read of one file. `memory_write` is deliberately not marked — two appends to `MEMORY.md` in one
@@ -231,20 +142,11 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
         (earlier
           ? " With `earlier`, reads back an archived part of THIS conversation verbatim."
           : ""),
-      parameters: memory
-        ? {
-            type: "object",
-            properties: {
-              conversation: { type: "string", description: "A conversation id, e.g. 2026-09-25-0459-nouva." },
-              document: { type: "string", description: "A document section's id from `memory_search`, e.g. knowledge:homelab/runbook.md#3; end it with #all instead of the number for the whole document." },
-              page: { type: "number", description: "A long conversation's page, 1 first; each page names the next." },
-              related: { type: "boolean", description: "Also list the conversations next to it (the ones it continues, and others with the same people on the same subjects), each by summary and id." },
-              ...earlierParams,
-            },
-          }
-        : { type: "object", properties: { ...earlierParams } },
+      parameters: { type: "object", properties },
     },
     async execute(args, ctx) {
+      const refused = refuseKeys(args, Object.keys(properties));
+      if (refused) return refused;
       if (earlier && typeof args.earlier === "string" && args.earlier.trim()) {
         return readEarlier(earlier, ctx, args.earlier, typeof args.query === "string" ? args.query : undefined);
       }
@@ -271,6 +173,25 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
         isError: false,
       };
     },
+  };
+}
+
+/**
+ * A read given a key it does not take, or an empty `conversation`: refused, nothing read, the keys it takes named.
+ * Read with no key it uses, it was the agent's own `MEMORY.md`: Nouva called it with `{"id": ...}`, was handed that
+ * file as if the conversation were empty, and wrote itself "Wrong param; use conversation." between its steps, which
+ * reached the person's chat. `agents` is the MCP surface's, set on every read from the token (`mcp-server/surface.ts`).
+ */
+function refuseKeys(args: Record<string, unknown>, takes: readonly string[]): ToolResult | undefined {
+  const unknown = Object.keys(args).filter((key) => key !== "agents" && !takes.includes(key));
+  const empty = "conversation" in args && (typeof args.conversation !== "string" || !args.conversation.trim());
+  if (unknown.length === 0 && !empty) return undefined;
+  const why = unknown.length ? `It does not take ${unknown.map((key) => `\`${key}\``).join(", ")}` : "`conversation` was empty";
+  const keys = takes.length ? `It takes ${takes.map((key) => `\`${key}\``).join(", ")}` : "It takes no key";
+  return {
+    content: `Nothing was read. ${why}. ${keys}. With no key at all it re-reads your own MEMORY.md.`,
+    isError: true,
+    metadata: { refused: "keys", ...(unknown.length ? { unknown } : {}) },
   };
 }
 

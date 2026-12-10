@@ -6,7 +6,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { createMemoryReadTool, type EarlierTurns } from "@/modules/tools/builtins/memory.ts";
+import { createMemoryReadTool } from "@/modules/tools/builtins/memory.ts";
+import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 
 const LOG = [
   { gatewayId: "telegram:nouva", chatId: "1", agentId: "nouva", prompt: "set up the PyPI publish script", reply: "wrote scripts/publish_pypi.py", startedAt: 1_000 },

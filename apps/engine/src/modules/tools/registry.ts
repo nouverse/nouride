@@ -59,9 +59,9 @@ import {
   createMemoryReadTool,
   createMemoryWriteTool,
   speakerOf,
-  type EarlierTurns,
   type MemoryToolsDeps,
 } from "@/modules/tools/builtins/memory.ts";
+import type { EarlierTurns } from "@/modules/tools/builtins/memory-earlier.ts";
 import { createMemorySearchTool } from "@/modules/tools/builtins/memory-search.ts";
 import { createMemoryAnalyzeTool } from "@/modules/tools/builtins/memory-analyze.ts";
 import { createSkillCreateTool, createSkillToggleTool, type SkillToolOptions } from "@/modules/tools/builtins/skills.ts";
