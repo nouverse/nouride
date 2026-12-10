@@ -94,7 +94,7 @@ describe("an html block in a reply", () => {
     });
   });
 
-  test("its code is a press away and its page a press back, and a link opens the page in a tab of its own", async () => {
+  test("its code is a press away and its page a press back, and a link opens the page on the dashboard's preview page", async () => {
     answer(chat(REPLY));
     await renderPage("/chat/ses_1", async (host) => {
       await eventually(() => page(host) !== null, 5_000, "the block's page");
@@ -103,11 +103,11 @@ describe("an html block in a reply", () => {
       showAs(host, "Code")!.click();
       await eventually(() => page(host) === null, 2_000, "the block as its code");
       expect([...host.querySelectorAll("pre code")].map((code) => code.textContent)).toContain(PAGE);
-      // The same address in a tab of its own, where the daemon's policy still holds it; there as its code too.
-      const link = host.querySelector<HTMLAnchorElement>('a[aria-label="Open in a tab"]')!;
-      expect(link.getAttribute("href")).toBe(address);
-      expect(link.getAttribute("target")).toBe("_blank");
-      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      // The same address on a page of its own in this window, where the daemon's policy still holds it; there as its
+      // code too. Not a tab: an app that keeps one window would be left with the page and no way back.
+      const link = host.querySelector<HTMLAnchorElement>('a[aria-label="Open on a page of its own"]')!;
+      expect(link.getAttribute("href")).toBe(`/dashboard/view?${new URLSearchParams({ src: address!, name: "page.html" }).toString()}`);
+      expect(link.hasAttribute("target")).toBe(false);
       showAs(host, "Preview")!.click();
       await eventually(() => page(host) !== null, 2_000, "the block as its page again");
     });

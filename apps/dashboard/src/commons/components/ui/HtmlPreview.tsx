@@ -11,8 +11,9 @@
  */
 
 import { useEffect } from "react";
-import { ExternalLink, X } from "lucide-react";
+import { Maximize2, X } from "lucide-react";
 import { overPage } from "@/commons/components/ui/OverPage";
+import { ToView } from "@/commons/components/ui/ToView";
 
 const BUTTON = "btn btn-ghost h-10 min-h-10 gap-1.5 rounded-xl px-3 text-[13px] font-semibold text-base-content/80";
 
@@ -31,12 +32,12 @@ export function HtmlPreview({ src, name, onClose }: { src: string; name: string;
       <div className="relative z-10 flex h-[90dvh] w-full max-w-[76rem] flex-col overflow-hidden rounded-2xl border border-base-content/10 bg-base-100 shadow-2xl animate-enter">
         <div className="flex shrink-0 items-center gap-1 border-b border-base-content/[0.08] py-1.5 pr-1.5 pl-4">
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-base-content/70">{name}</span>
-          {/* In a tab it is under the same policy: the daemon sends it with the page, whatever frames it. */}
-          <a href={src} target="_blank" rel="noopener noreferrer" className={BUTTON}>
-            <ExternalLink size={15} aria-hidden="true" />
-            <span className="max-sm:hidden">Open in a tab</span>
-            <span className="sr-only sm:hidden">Open in a tab</span>
-          </a>
+          {/* On the preview page it is under the same policy: the daemon sends it with the page, whatever frames it. */}
+          <ToView src={src} name={name} className={BUTTON}>
+            <Maximize2 size={15} aria-hidden="true" />
+            <span className="max-sm:hidden">Open on a page of its own</span>
+            <span className="sr-only sm:hidden">Open on a page of its own</span>
+          </ToView>
           <button type="button" className={`${BUTTON} w-10 px-0`} aria-label="Close the preview" onClick={onClose}>
             <X size={17} aria-hidden="true" />
           </button>

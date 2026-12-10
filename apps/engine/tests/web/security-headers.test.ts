@@ -13,7 +13,7 @@
 
 import { afterAll, describe, expect, test } from "bun:test";
 import { parseConfig } from "@/modules/config/global/index.ts";
-import { bindWebServer, GATEWAY_SECURITY_HEADERS, SECURITY_HEADERS, type WebServer } from "@/modules/web/server.ts";
+import { bindWebServer, GATEWAY_SECURITY_HEADERS, PDF_SECURITY_HEADERS, PREVIEW_SECURITY_HEADERS, SECURITY_HEADERS, type WebServer } from "@/modules/web/server.ts";
 
 const csp = SECURITY_HEADERS["Content-Security-Policy"] ?? "";
 const gateway = GATEWAY_SECURITY_HEADERS["Content-Security-Policy"] ?? "";
@@ -135,5 +135,48 @@ describe("the policy each path is served with", () => {
     expect(await policy("/api/health")).toBe(csp);
     // A path that only starts with the same letters is not the gateway's.
     expect(await policy("/llm-gatewayx")).toBe(csp);
+  });
+
+  /**
+   * The dashboard's preview page draws a PDF in a frame, by the browser's own reader. Under the dashboard's own
+   * policy the browser refuses the frame and draws an empty box, with a console line and nothing else.
+   */
+  test("an answer that is a PDF may be framed by this origin's pages; an answer of any other type by nothing", async () => {
+    const config = parseConfig({});
+    config.dashboard.host = "127.0.0.1";
+    config.dashboard.port = 0;
+    const served = bindWebServer(config, Date.now(), { phase: "ready" });
+    try {
+      served.serve(
+        { config, db: { walSizeBytes: () => 0 }, gateways: new Map(), startedAt: Date.now(), configSource: null, status: "ready", agentCount: 0, providerErrors: new Map(), backgroundTimers: [] } as never,
+        {
+          mountControl: (app) => {
+            app.get("/api/control/files/:name", (c) => new Response("%PDF-1.7", { headers: { "content-type": c.req.query("type") ?? "application/pdf" } }));
+            app.get("/api/control/preview/file", () => new Response("%PDF-1.7", { headers: { "content-type": "application/pdf" } }));
+          },
+          mountLlmGateway: (app) => app.all("/llm-gateway/*", () => new Response("%PDF-1.7", { headers: { "content-type": "application/pdf" } })),
+        },
+      );
+      const sent = async (path: string) => {
+        const headers = (await fetch(`http://127.0.0.1:${served.server.port}${path}`)).headers;
+        return { policy: headers.get("content-security-policy"), frame: headers.get("x-frame-options"), type: headers.get("content-type"), sniff: headers.get("x-content-type-options") };
+      };
+      const pdf = await sent("/api/control/files/report.pdf");
+      expect(pdf).toEqual({ policy: PDF_SECURITY_HEADERS["Content-Security-Policy"]!, frame: "SAMEORIGIN", type: "application/pdf", sniff: "nosniff" });
+      // The dashboard's own policy in everything but who may frame it.
+      expect(pdf.policy).toBe(csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'"));
+      expect(pdf.policy).not.toBe(csp);
+      // Its type as a server writes one, with a parameter and in capitals.
+      expect((await sent("/api/control/files/report.pdf?type=Application/PDF;%20qs=1")).frame).toBe("SAMEORIGIN");
+      // A page, a picture and a file with no type said: the name in the address decides nothing.
+      for (const type of ["text/html", "image/png", "application/octet-stream", "application/pdfx"]) {
+        expect(await sent(`/api/control/files/report.pdf?type=${encodeURIComponent(type)}`)).toMatchObject({ type, policy: csp, frame: "DENY" });
+      }
+      // The preview's and the gateway's policies are theirs whatever they answer.
+      expect((await sent("/api/control/preview/file")).policy).toBe(PREVIEW_SECURITY_HEADERS["Content-Security-Policy"]!);
+      expect((await sent("/llm-gateway/x.pdf")).policy).toBe(gateway);
+    } finally {
+      await served.server.stop(true);
+    }
   });
 });

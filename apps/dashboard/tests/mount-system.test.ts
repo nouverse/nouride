@@ -292,7 +292,7 @@ describe("Files", () => {
     });
   });
 
-  test("a video and a sound are played where they stand, and a PDF opens in the browser's reader", async () => {
+  test("a video and a sound are played where they stand, and a PDF is drawn in the page where the browser has a reader", async () => {
     const entry = (name: string) => ({ name, path: `workspace/${name}`, kind: "file", sizeBytes: 5 * 1024 ** 2, modifiedAt: Date.now() - 7_200_000 });
     const at = (name: string, kind: string) => ({
       [`/system/files?path=workspace/${name}`]: { status: 200, body: { path: `workspace/${name}`, entries: [], more: 0, leftOut: false, file: entry(name) } },
@@ -316,12 +316,29 @@ describe("Files", () => {
       expect(host.querySelector("audio")!.getAttribute("src")).toBe("/api/control/system/files/raw?path=workspace%2Fvoice.oga");
       expect(host.querySelector("audio")!.hasAttribute("controls")).toBe(true);
     });
+    // A browser with no reader of its own (this DOM's, a phone's): the address is handed to the device, in this window.
     await renderPage("/files?path=workspace/report.pdf", async (host) => {
-      await drawn(host, "It opens in a tab of its own, in the browser's reader.");
+      await drawn(host, "This browser does not draw a PDF itself.");
       const open = [...host.querySelectorAll<HTMLAnchorElement>("main a")].find((link) => link.textContent?.trim() === "Open it")!;
-      expect([open.getAttribute("href"), open.getAttribute("target")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", "_blank"]);
+      expect([open.getAttribute("href"), open.hasAttribute("target")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", false]);
+      expect(host.querySelector("iframe")).toBeNull();
       expect(buttons(host).filter((label) => label === "Download")).toHaveLength(2);
     });
+    // One that draws PDFs draws it in the page, under the file's own bar.
+    const reader = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled");
+    Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, value: true });
+    try {
+      await renderPage("/files?path=workspace/report.pdf", async (host) => {
+        await eventually(() => host.querySelector("iframe[data-pdf]") !== null, 3_000, "the PDF in the page");
+        const frame = host.querySelector("iframe[data-pdf]")!;
+        expect([frame.getAttribute("src"), frame.getAttribute("title")]).toEqual(["/api/control/system/files/raw?path=workspace%2Freport.pdf", "report.pdf"]);
+        expect(host.textContent).toContain("Back to its folder");
+        expect(buttons(host).filter((label) => label === "Download")).toHaveLength(1);
+      });
+    } finally {
+      if (reader) Object.defineProperty(navigator, "pdfViewerEnabled", reader);
+      else delete (navigator as unknown as Record<string, unknown>).pdfViewerEnabled;
+    }
   });
 
   /** Every download the page hands the browser: where from, and the name it is saved under. */

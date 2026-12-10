@@ -1,17 +1,17 @@
 /**
  * One file, shown as what it is: a page of markdown drawn as a page (with its source a press away), code in its
- * colours with a button that copies it, a picture drawn, a video and a sound played where they stand, a PDF opened by
- * the browser's own reader in a tab of its own, and anything else said as what it is with a button in its middle that
- * downloads it. Above it, what the file is and what can be done with it: a copy to keep, and, for what agents and
+ * colours with a button that copies it, a picture drawn, a video and a sound played where they stand, a PDF drawn in
+ * the page by the browser's own reader, and anything else said as what it is with a button in its middle that
+ * downloads it (`Shown.tsx`, which the dashboard's preview page draws with too). Above it, what the file is and what can be done with it: a copy to keep, and, for what agents and
  * chats left behind, a delete. What was hidden in its words and where they were cut short are said there too.
  *
  * From a laptop's width up the file scrolls inside the card, under its own bar, which stays; on a phone the page
  * scrolls as a document.
  */
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Download, ExternalLink, Eye, EyeOff, FileQuestion, FileText, Scissors, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Eye, EyeOff, Scissors, Trash2 } from "lucide-react";
 import type { SystemFileEntry } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { CodeBlock } from "@/commons/components/ui/CodeBlock";
@@ -21,11 +21,12 @@ import { Markdown } from "@/commons/components/ui/Markdown";
 import { ScrollArea } from "@/commons/components/ui/ScrollCard";
 import { TextLoading } from "@/commons/components/ui/Skeleton";
 import { Spinner } from "@/commons/components/ui/Spinner";
-import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { ErrorNote } from "@/commons/components/ui/ui";
 import { ago, formatBytes } from "@/commons/lib/format";
 import { isMarkdown, languageOf } from "@/commons/lib/files/paths";
 import { fileHtmlPreview, isHtmlFile } from "@/commons/lib/html-preview";
 import type { FileActions } from "@/commons/lib/files/use-file-actions";
+import { MediaShown } from "./Shown";
 
 const NOTE = "flex items-start gap-2 rounded-xl bg-base-200/50 px-3 py-2 text-xs text-base-content/65";
 const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
@@ -33,8 +34,6 @@ const ACTION = "btn btn-ghost btn-sm gap-1.5 rounded-lg";
 export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; actions: FileActions; onBack: () => void }) {
   const file = useQuery({ queryKey: ["system", "file", entry.path], queryFn: () => api.systemFile(entry.path), retry: false });
   const [source, setSource] = useState(false);
-  /** A video in a form this browser cannot play: the player sits there black, so the file is offered to keep. */
-  const [unplayable, setUnplayable] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const read = file.data;
   const page = isMarkdown(entry.name);
@@ -48,21 +47,6 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
     <button type="button" className={primary ? "btn btn-primary btn-sm gap-1.5 rounded-lg" : ACTION} disabled={actions.busy !== null} onClick={() => void actions.download(entry)}>
       {downloading ? <Spinner /> : <Download size={14} aria-hidden="true" />} Download
     </button>
-  );
-  /** What a page cannot show, with the way to it in the middle. */
-  const offered = (icon: typeof FileQuestion, title: string, description: string, more?: ReactNode) => (
-    <EmptyState
-      icon={icon}
-      title={title}
-      description={description}
-      className="py-8"
-      action={
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {more}
-          {download(more === undefined)}
-        </div>
-      }
-    />
   );
 
   return (
@@ -117,26 +101,8 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
           <ErrorNote error={file.error} />
         ) : !read ? (
           <TextLoading lines={8} />
-        ) : read.kind === "picture" ? (
-          <img src={media} alt={entry.name} className="max-h-[70dvh] max-w-full rounded-xl border border-base-content/10 bg-base-200/40 lg:max-h-full" />
-        ) : read.kind === "video" && !unplayable ? (
-          // `preload="metadata"`: its first frame and its length without the whole clip, which the daemon answers in ranges.
-          <video src={media} controls playsInline preload="metadata" onError={() => setUnplayable(true)} className="max-h-[70dvh] max-w-full rounded-xl bg-black lg:max-h-full" />
-        ) : read.kind === "video" ? (
-          offered(FileQuestion, "This browser cannot play it", "The video is in a form this browser does not play. Download it to watch it with something that does.")
-        ) : read.kind === "audio" ? (
-          <audio src={media} controls preload="metadata" className="w-full max-w-xl" />
-        ) : read.kind === "pdf" ? (
-          offered(
-            FileText,
-            "A PDF",
-            "It opens in a tab of its own, in the browser's reader.",
-            <a href={media} target="_blank" rel="noreferrer" className="btn btn-primary btn-sm gap-1.5 rounded-lg">
-              <ExternalLink size={14} aria-hidden="true" /> Open it
-            </a>,
-          )
-        ) : read.kind === "other" ? (
-          offered(FileQuestion, "Not something to show here", "This file is not text, a picture, a video or a sound. Download it to open it with something that can.")
+        ) : read.kind !== "text" ? (
+          <MediaShown kind={read.kind} src={media} name={entry.name} keep={download} />
         ) : page && !source ? (
           <div className="rounded-xl border border-base-content/10 bg-base-100 p-4 text-sm leading-relaxed [overflow-wrap:anywhere]">
             <Markdown source={read.text ?? ""} />

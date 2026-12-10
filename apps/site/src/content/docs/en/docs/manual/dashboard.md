@@ -450,8 +450,15 @@ file, with how much conversation is written again. Search the Daemon tab for `ca
 a folder with a press, and go back with the path at the top or your browser's Back. On a wide window the list and an
 open file scroll inside the card, so the path and the buttons stay where they are; on a phone the page scrolls. A file
 opens as what it is: a page of markdown as a page (**Show its source** for the text itself), code in its colours with
-**Copy**, a picture as a picture, a video or a sound in a player. A PDF has **Open it**, which opens it in your
-browser's reader in a tab of its own. Anything else says what it is, with **Download** in its middle.
+**Copy**, a picture as a picture, a video or a sound in a player. A PDF is drawn in the page by your browser's own
+reader (0.8.64; it opened in a tab of its own). Where the browser has no reader, on most phones, **Open it** hands the
+PDF to the device. Anything else says what it is, with **Download** in its middle.
+
+**A file opens on a page of the dashboard, never in a new tab** (0.8.64). A file in a chat, a picture's **open**, and a
+page of HTML each open on one page: **Back**, the file's name, its size and **Download** at the top, and the file under
+them as Files shows it. **Back** returns to where you were, or to Home when you opened the address by itself. In
+Nouride Home's desktop app, which keeps one window, a file used to take the window with no way back. A link to
+anywhere outside Nouride still opens in a new tab.
 
 **Download** keeps a copy of the open file on your own computer, as it is. A long text file is read through first,
 which takes a moment for a large log.
@@ -664,7 +671,7 @@ a page holds a diagram.
 
 **A page of HTML** (0.8.39). An `html` block of a reply is drawn in the chat as the page it is, once the reply is
 over: in the reply itself, as tall as the page up to a limit, with a switch between **Preview** and **Code** on its head
-and a link that opens it in a tab of its own. HTML an agent wrote straight into its reply, with no code block around
+and a link that opens it on a page of its own in the dashboard. HTML an agent wrote straight into its reply, with no code block around
 it, is such a block too. An `.html` file in Files and the Workspace has **Preview**, which opens the page over the
 dashboard when you press it. The page is an agent's, so it is held apart from Nouride. Its own scripts run. It cannot
 read your sign-in or the dashboard around it, cannot reach Nouride or the internet, and cannot open a window or send

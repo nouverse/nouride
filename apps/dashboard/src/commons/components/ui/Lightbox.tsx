@@ -3,7 +3,8 @@
  * `svg` block).
  *
  * Escape closes it, the backdrop closes it, and a picture is capped to the viewport: a 4000px screenshot that opens
- * larger than the window is a screenshot you cannot see. The full-size copy is one press further on, in a new tab.
+ * larger than the window is a screenshot you cannot see. The full-size copy is one press further on, on the
+ * dashboard's preview page.
  *
  * Several pictures, a carousel an agent made above all, are one set: the arrow keys, the two buttons beside the picture
  * and a swipe sideways go to the next and the one before, and the count says where in the set this one is. It stops
@@ -14,8 +15,10 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Download, ExternalLink, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Maximize2, X } from "lucide-react";
 import { overPage } from "@/commons/components/ui/OverPage";
+import { ToView } from "@/commons/components/ui/ToView";
+import { ownFile } from "@/commons/lib/view";
 
 export interface Picture {
   src: string;
@@ -40,9 +43,9 @@ export function Lightbox({ pictures, at = 0, light = false, onClose }: { picture
   const touch = useRef<{ x: number; y: number } | null>(null);
   /** A swipe just turned the picture: the click the finger's lift may still make is not a press on the backdrop. */
   const swiped = useRef(false);
-  // A `data:` address (a picture drawn from a reply's own block) cannot be opened in a tab: the browser refuses a page
-  // sent to one. It is saved; anything else is opened or saved.
-  const opens = !picture.src.startsWith("data:");
+  // A file the daemon keeps (a chat's attachment) is opened on the preview page, at its own size, or saved. A `data:`
+  // address, a picture drawn from a reply's own block, is no file to open: it is saved.
+  const opens = ownFile(picture.src);
   // A picture drawn from a block is a drawing with no pixels of its own: it is opened as wide as the window lets it,
   // where a photo is opened at its own size. At its own size a small diagram opened "large" was as small as before.
   const drawing = picture.src.startsWith("data:image/svg+xml");
@@ -113,9 +116,9 @@ export function Lightbox({ pictures, at = 0, light = false, onClose }: { picture
           )}
           <span className="truncate max-w-[60vw]">{picture.name}</span>
           {opens && (
-            <a href={picture.src} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:text-white">
-              <ExternalLink size={12} /> open
-            </a>
+            <ToView src={picture.src} name={picture.name} className="inline-flex items-center gap-1 hover:text-white">
+              <Maximize2 size={12} /> open
+            </ToView>
           )}
           <a href={picture.src} download={picture.name} className="inline-flex items-center gap-1 hover:text-white">
             <Download size={12} /> save

@@ -465,9 +465,16 @@ menurut namanya, misalnya berkas memory agent, beserta seberapa banyak percakapa
 Buka folder dengan menekannya, dan kembali lewat jejak di atas atau tombol Back browser. Di jendela lebar, daftar dan
 berkas yang terbuka digulir di dalam kartunya, jadi jejak dan tombolnya tetap di tempat; di ponsel halamannya yang
 digulir. Berkas terbuka sesuai jenisnya: halaman markdown sebagai halaman (**Show its source** untuk teks aslinya),
-kode dengan warnanya dan tombol **Copy**, gambar sebagai gambar, video atau suara di pemutar. PDF punya **Open it**,
-yang membukanya di pembaca PDF browser, di tab sendiri. Yang lain bilang apa jenisnya, dengan **Download** di
-tengahnya.
+kode dengan warnanya dan tombol **Copy**, gambar sebagai gambar, video atau suara di pemutar. PDF digambar di
+halaman itu oleh pembaca PDF browser kamu sendiri (0.8.64; sebelumnya terbuka di tab sendiri). Kalau browsernya gak
+punya pembaca PDF, seperti di kebanyakan HP, **Open it** menyerahkan PDF-nya ke perangkat. Yang lain bilang apa
+jenisnya, dengan **Download** di tengahnya.
+
+**File terbuka di satu halaman dashboard, gak pernah di tab baru** (0.8.64). File di chat, **open** pada gambar, dan
+halaman HTML semuanya terbuka di satu halaman: **Back**, nama file, ukurannya dan **Download** di atas, lalu filenya di
+bawah, seperti Files menampilkannya. **Back** kembali ke tempat kamu tadi, atau ke Home kalau alamatnya kamu buka
+langsung. Di aplikasi desktop Nouride Home, yang cuma punya satu jendela, file dulu mengambil alih jendelanya tanpa
+jalan kembali. Link ke luar Nouride tetap terbuka di tab baru.
 
 **Download** menyimpan salinan berkas yang terbuka ke komputermu, apa adanya. Berkas teks yang panjang dibaca seluruhnya
 dulu, jadi log yang besar butuh sebentar.
@@ -688,7 +695,7 @@ kali sebuah halaman memuat diagram.
 
 **Halaman HTML** (0.8.39). Blok `html` di sebuah balasan digambar di chat sebagai halamannya, setelah balasannya
 selesai: di dalam balasan itu sendiri, setinggi halamannya sampai batas tertentu, dengan pilihan **Preview** dan **Code**
-di kepalanya dan link yang membukanya di tab sendiri. HTML yang ditulis agent langsung di balasannya, tanpa blok
+di kepalanya dan link yang membukanya di halaman sendiri di dashboard. HTML yang ditulis agent langsung di balasannya, tanpa blok
 kode, juga jadi blok seperti itu. File `.html` di Files dan Workspace punya **Preview**, yang membuka halamannya di
 atas dashboard saat kamu tekan. Halaman itu milik agent, jadi dipisahkan dari Nouride. Script-nya sendiri jalan. Ia gak
 bisa membaca login kamu atau dashboard di sekitarnya, gak bisa menghubungi Nouride atau internet, dan gak bisa membuka

@@ -274,7 +274,8 @@ const EMPTY: Record<string, unknown> = {
 
 /** Per-test answers that win over `RESPONSES`, cleared after every test. */
 /** `hold`: never answered — the page as it is while a request is on its way. */
-export const overrides: Record<string, { status: number; body: unknown; hold?: boolean }> = {};
+/** `type`: an answer that is a file, its `body` sent as it is under that type, where every other is JSON. */
+export const overrides: Record<string, { status: number; body: unknown; hold?: boolean; type?: string }> = {};
 
 /** This test's answers, replacing the last ones whole: one object every test file reads, so it is never reassigned. */
 export function answer(next: typeof overrides): void {
@@ -393,6 +394,10 @@ function install(): void {
     // signed *out*, which is the only state in which the login page is the page that renders.
     const override = overrides[path] ?? overrides[bare];
     if (override?.hold) return new Promise<Response>(() => {});
+    if (override?.type) {
+      const bytes = typeof override.body === "string" ? new TextEncoder().encode(override.body) : (override.body as Uint8Array);
+      return Promise.resolve(new Response(bytes as unknown as BodyInit, { status: override.status, headers: { "content-type": override.type, "content-length": String(bytes.length) } }));
+    }
     if (override) {
       return Promise.resolve(
         new Response(JSON.stringify(override.body), {
@@ -541,6 +546,7 @@ export const PAGES: [name: string, path: string][] = [
   ["files", "/files"],
   ["files, a folder", "/files?path=workspace"],
   ["files, a file", "/files?path=workspace/notes.md"],
+  ["a file's preview page", "/view?src=%2Fapi%2Fcontrol%2Fsessions%2Fses_1%2Fturns%2Fturn_1%2Ffiles%2F0&name=notes.md"],
   ["account", "/account"],
   ["box", "/box"],
   ["update", "/update"],

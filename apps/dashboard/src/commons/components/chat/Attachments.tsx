@@ -3,9 +3,9 @@
  *
  * The rule is the one a person expects and no chat UI explains: **media plays or shows where it is,
  * everything else is something you open.** An image gets a thumbnail that grows into a popup, audio
- * and video get a player in place, and a file gets a row you click to open in a new tab — where the
- * browser renders it or downloads it according to what the daemon says it is (`INLINE_TYPES` in the
- * chat route decides, and deliberately refuses to render anything that can carry script).
+ * and video get a player in place, and a file gets a row you click to open on the dashboard's preview
+ * page (`modules/view`), which shows it as what it is or offers it to keep. Never in a tab of its own:
+ * in an app that keeps one window that is the window, with no way back.
  *
  * The rule used to say "an image is something you look at, everything else is something you open",
  * and both halves of the media case were bolted on afterwards — audio first, then video, which until
@@ -20,7 +20,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Download, ExternalLink, ImageOff, LoaderCircle, Video } from "lucide-react";
+import { ChevronRight, Download, ImageOff, LoaderCircle, Video } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { TurnAttachment } from "@nouride/wire";
 import { fileIconFor } from "@/commons/components/ui/FileDrop";
@@ -28,6 +28,7 @@ import { isMarkdownFile, MarkdownPreview } from "@/commons/components/ui/Markdow
 import { formatBytes } from "@/commons/lib/format";
 import { Leaving } from "@/commons/components/ui/OverPage";
 import { Lightbox } from "@/commons/components/ui/Lightbox";
+import { ToView } from "@/commons/components/ui/ToView";
 import { Album } from "./Album";
 import { archiveName, archiveOf, saveAs } from "@/commons/lib/download-all";
 
@@ -62,16 +63,10 @@ function ImageTile({ src, file, onOpen }: { src: string; file: TurnAttachment; o
 
   if (broken) {
     return (
-      <a
-        href={src}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="flex items-center gap-2 px-2 py-1.5 rounded-xl border border-base-content/[0.12] bg-base-100/80 text-[11px] text-base-content/70"
-        title={`${file.name}: could not be displayed`}
-      >
+      <ToView src={src} name={file.name} className="flex items-center gap-2 px-2 py-1.5 rounded-xl border border-base-content/[0.12] bg-base-100/80 text-[11px] text-base-content/70" title={`${file.name}: could not be displayed`}>
         <ImageOff size={13} className="text-base-content/40" />
         <span className="truncate max-w-[160px]">{file.name}</span>
-      </a>
+      </ToView>
     );
   }
 
@@ -143,7 +138,7 @@ function VideoTile({ src, file }: { src: string; file: TurnAttachment }) {
   );
 }
 
-/** `onRead`: a file read in place — markdown, shown rendered — rather than opened in a new tab. */
+/** `onRead`: a file read in place — markdown, shown rendered — rather than opened on the preview page. */
 function FileRow({ src, file, onRead }: { src: string | null; file: TurnAttachment; onRead?: () => void }) {
   const Icon = fileIconFor(file.mimeType);
   const body = (
@@ -158,7 +153,7 @@ function FileRow({ src, file, onRead }: { src: string | null; file: TurnAttachme
           {src ? "" : " · no longer on disk"}
         </span>
       </span>
-      {src && <ExternalLink size={12} className="shrink-0 text-base-content/35" />}
+      {src && <ChevronRight size={12} className="shrink-0 text-base-content/35" />}
     </>
   );
 
@@ -175,9 +170,9 @@ function FileRow({ src, file, onRead }: { src: string | null; file: TurnAttachme
 
   // A file with nothing behind it is not a link. A dead link that looks live is worse than a label.
   return src ? (
-    <a href={src} target="_blank" rel="noopener noreferrer" className={`${className} hover:border-primary/40 transition-colors`}>
+    <ToView src={src} name={file.name} className={`${className} hover:border-primary/40 transition-colors`} title={`Open ${file.name}`}>
       {body}
-    </a>
+    </ToView>
   ) : (
     <span className={`${className} text-base-content/65`}>{body}</span>
   );

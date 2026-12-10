@@ -22,9 +22,10 @@
  */
 
 import { Component, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
-import { ExternalLink } from "lucide-react";
+import { Maximize2 } from "lucide-react";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { HtmlFrame } from "@/commons/components/ui/HtmlFrame";
+import { ToView } from "@/commons/components/ui/ToView";
 import { HtmlBlocks, namesHtml } from "@/commons/lib/html-preview";
 import { viewerFor, type Viewer, type ViewerProps } from "@/commons/components/ui/viewers";
 import type { CodePiece } from "@/commons/lib/highlight";
@@ -184,11 +185,11 @@ export function CodeBlock({ lang, text, growing = false }: { lang?: string | und
               </button>
             </span>
           )}
-          {/* In a tab it is under the same policy: the daemon sends it with the page, whatever frames it. */}
+          {/* On the preview page it is under the same policy: the daemon sends it with the page, whatever frames it. */}
           {page && (
-            <a href={page} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-xs max-sm:btn-sm btn-square shrink-0 rounded-lg" aria-label="Open in a tab" title="Open in a tab">
-              <ExternalLink size={12} aria-hidden="true" />
-            </a>
+            <ToView src={page} name="page.html" className="btn btn-ghost btn-xs max-sm:btn-sm btn-square shrink-0 rounded-lg" label="Open on a page of its own" title="Open on a page of its own">
+              <Maximize2 size={12} aria-hidden="true" />
+            </ToView>
           )}
           <CopyButton text={text} className="btn btn-ghost btn-xs max-sm:btn-sm shrink-0 gap-1 rounded-lg" />
         </span>
