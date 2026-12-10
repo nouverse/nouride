@@ -9,6 +9,9 @@
 //!   nouride-run put --to <path>                      stdin into a file, as whoever runs it — through `exec`
 //!   nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace]
 //!                   [--max-bytes <n>]                 a new file in a tree, no link followed (`put_under.rs`)
+//!                   [--if-sha256 <hex>]               … replacing only the file that hash names
+//!   nouride-run get --under <dir> [--max-bytes <n>] -- <path>…
+//!                                                    files in a tree, no link followed (`get_under.rs`)
 //!   nouride-run groups [--socket <path>] --agent <id> [--group <name>]…
 //!   nouride-run remove [--socket <path>] --agent <id>      the agent's user removed, where this helper made it
 //!   nouride-run info [--socket <path>]
@@ -20,12 +23,14 @@ mod client;
 mod drop;
 mod frame;
 mod fsafe;
+mod get_under;
 mod landlock;
 mod leave;
 mod put;
 mod put_under;
 mod request;
 mod serve;
+mod sha256;
 mod share;
 
 use std::ffi::OsString;
@@ -36,7 +41,7 @@ const DEFAULT_SOCKET: &str = "/run/nouride-run.sock";
 
 fn usage() -> i32 {
     eprintln!(
-        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>]\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]"
+        "usage: nouride-run serve --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>\n       nouride-run exec [--socket <path> | --local --workspace <dir> [--reads <dir>]... [--credentials <dir>] --service-user <name>] --agent <id> [--cwd <dir>] [--pid-file <path>] [--landlock off|auto|require] [--writable <dir>]... -- <command>...\n       nouride-run put --to <path>\n       nouride-run put --under <dir> --at <folder> --name <name> [--mode <octal>] [--group <name>] [--replace] [--max-bytes <n>] [--if-sha256 <hex>]\n       nouride-run get --under <dir> [--max-bytes <n>] -- <path>...\n       nouride-run groups [--socket <path>] --agent <id> [--group <name>]...\n       nouride-run remove [--socket <path>] --agent <id>\n       nouride-run info [--socket <path>]"
     );
     2
 }
@@ -61,6 +66,7 @@ struct Args {
     mode: Option<u32>,
     replace: bool,
     max_bytes: Option<u64>,
+    if_sha256: Option<[u8; 32]>,
     command: Vec<Vec<u8>>,
 }
 
@@ -85,6 +91,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
         mode: None,
         replace: false,
         max_bytes: None,
+        if_sha256: None,
         command: vec![],
     };
     while let Some(arg) = rest.next() {
@@ -110,6 +117,7 @@ fn parse(mut rest: impl Iterator<Item = OsString>) -> Option<Args> {
             "--mode" => args.mode = Some(u32::from_str_radix(&value()?, 8).ok()?),
             "--replace" => args.replace = true,
             "--max-bytes" => args.max_bytes = Some(value()?.parse().ok()?),
+            "--if-sha256" => args.if_sha256 = Some(sha256::from_hex(&value()?)?),
             "--" => {
                 args.command = rest.map(|arg| arg.into_vec()).collect();
                 break;
@@ -189,8 +197,17 @@ fn main() {
                     group: args.groups.first().cloned(),
                     replace: args.replace,
                     max_bytes: args.max_bytes.unwrap_or(100 * 1024 * 1024),
+                    if_sha256: args.if_sha256,
                 })
             }
+            _ => usage(),
+        },
+        "get" => match &args.under {
+            Some(under) if under.is_absolute() && !args.command.is_empty() => get_under::get_under(&get_under::Get {
+                under: under.clone(),
+                paths: args.command.clone(),
+                max_bytes: args.max_bytes.unwrap_or(10 * 1024 * 1024),
+            }),
             _ => usage(),
         },
         "groups" => match (target(), args.agent.clone()) {

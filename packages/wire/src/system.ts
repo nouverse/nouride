@@ -142,3 +142,20 @@ export interface SystemFileWeight {
   /** Set where it is a link: the link is what goes, and what it leads to stays. */
   link?: true;
 }
+
+/** `POST /artifacts/ids`: how many text elements of an artifact were given an id to be edited by. */
+export interface ArtifactIds {
+  ok: true;
+  given: number;
+  note: string;
+  plain: string;
+}
+
+/** `POST /artifacts/edit`: the elements saved, by id, and whether their lines reached `changes.jsonl`. */
+export interface ArtifactSaved {
+  ok: true;
+  saved: string[];
+  logged: boolean;
+  note: string;
+  plain: string;
+}

@@ -19,7 +19,9 @@ export type DashboardPage =
   | { kind: "people" }
   | { kind: "mcp-install"; name: string; agent: string }
   /** A file of the workspace in the Workspace tab that shows it: an agent's own, or the Agents menu's. `path` as a files view writes one. */
-  | { kind: "workspace-file"; agentId: string | null; path: string };
+  | { kind: "workspace-file"; agentId: string | null; path: string }
+  /** An artifact's own page: an `.html` file in an agent's folder, by its path there. */
+  | { kind: "artifact"; agentId: string; path: string };
 
 /** `[dashboard] public_url`, trimmed and without a trailing slash; "" where it is not set. */
 export function publicBase(dashboard: { publicUrl: string }): string {
@@ -57,6 +59,8 @@ function pathOf(page: DashboardPage): string {
       return "/people";
     case "mcp-install":
       return `/mcp?install=${at(page.name)}&agent=${at(page.agent)}`;
+    case "artifact":
+      return `/artifacts/${at(page.agentId)}/${page.path.split("/").map(at).join("/")}`;
     case "workspace-file":
       return `${page.agentId === null ? "/workspace" : `/agents/${at(page.agentId)}/workspace`}?path=${at(page.path)}`;
   }

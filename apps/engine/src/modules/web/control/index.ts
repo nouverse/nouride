@@ -70,6 +70,7 @@ import { registerKnowledgeRoutes } from "./routes/knowledge.ts";
 import { registerKnowledgeWaitingRoutes } from "./routes/knowledge-waiting.ts";
 import { registerTurnRoutes } from "./routes/turns.ts";
 import { registerPreviewRoutes } from "./routes/preview.ts";
+import { registerArtifactRoutes } from "./routes/artifacts.ts";
 import { registerEventRoutes } from "./routes/events.ts";
 import { registerMcpServerRoutes } from "./routes/mcp-server.ts";
 import { registerLlmGatewayRoutes } from "./routes/llm-gateway.ts";
@@ -175,6 +176,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerTurnRoutes(control, deps);
   // `/preview/*`: a page an agent wrote, under a policy of its own (`web/server.ts`).
   registerPreviewRoutes(control, deps);
+  registerArtifactRoutes(control, deps);
   registerEventRoutes(control, deps);
   registerMcpServerRoutes(control, deps);
   // Before the agent module: its `/agents/:id/:action` would take `tools` and `default` as actions.

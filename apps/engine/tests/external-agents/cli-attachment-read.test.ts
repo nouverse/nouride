@@ -54,7 +54,7 @@ describe("attachment_read, lent to a coding CLI", () => {
 
   test("a picture: its path, in the agent's own folder — readable, a copy of the one another agent stored — not the picture", async () => {
     const { store, theirs, tool, ctx } = setup();
-    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [], getUnder: () => [] });
     cleanups.push(() => runAgentCommandsThrough(null));
     const opened = await tool.execute({ ref: "fchart01" }, ctx({ lent: true }));
     expect(opened.isError).toBe(false);
@@ -69,7 +69,7 @@ describe("attachment_read, lent to a coding CLI", () => {
 
   test("a model's call still gets the picture itself — from the agent's own copy, where each agent is its own user", async () => {
     const { store, tool, ctx } = setup();
-    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [], getUnder: () => [] });
     cleanups.push(() => runAgentCommandsThrough(null));
     const opened = await tool.execute({ ref: "fchart01" }, ctx());
     expect(opened.media?.[0]).toMatchObject({ type: "image_ref", ref: "fchart01" });

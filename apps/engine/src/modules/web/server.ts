@@ -28,7 +28,7 @@ import { dashboardFile } from "@/modules/web/dashboard-files.ts";
 import type { HealthPayload } from "@nouride/wire";
 import { buildHealth, startingHealth, type HealthResult } from "@/modules/web/health.ts";
 import { LLM_GATEWAY_PREFIX } from "@/modules/web/llm-gateway.ts";
-import { PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
+import { ARTIFACT_EDIT_PATH, PREVIEW_CSP, PREVIEW_PATH } from "@/modules/web/control/routes/preview.ts";
 
 const log = createLogger("web");
 
@@ -192,21 +192,12 @@ export const GATEWAY_SECURITY_HEADERS: Record<string, string> = {
  */
 export const PREVIEW_SECURITY_HEADERS: Record<string, string> = {
   ...SECURITY_HEADERS,
-  "Content-Security-Policy": [
-    "sandbox allow-scripts",
-    "default-src 'none'",
-    "script-src 'unsafe-inline'",
-    "style-src 'unsafe-inline'",
-    "img-src data:",
-    "font-src data:",
-    "media-src data:",
-    "connect-src 'none'",
-    "form-action 'none'",
-    "frame-ancestors 'self'",
-    "base-uri 'none'",
-  ].join("; "),
+  "Content-Security-Policy": PREVIEW_CSP,
   "X-Frame-Options": "SAMEORIGIN",
 };
+
+/** An artifact served for editing: the preview's headers but its policy, which each answer sets with its own nonce. */
+const ARTIFACT_EDIT_HEADERS: Record<string, string> = Object.fromEntries(Object.entries(PREVIEW_SECURITY_HEADERS).filter(([name]) => name !== "Content-Security-Policy"));
 
 /** The control API's preview routes, as a request's path names them. */
 const PREVIEW_PREFIX = `/api/control${PREVIEW_PATH}`;
@@ -228,6 +219,7 @@ export const PDF_SECURITY_HEADERS: Record<string, string> = {
  * own, which for an answer sent as a PDF (`type`, its `Content-Type`) lets this origin's pages frame it.
  */
 export function headersFor(path: string, type?: string | null): Record<string, string> {
+  if (path === `/api/control${ARTIFACT_EDIT_PATH}`) return ARTIFACT_EDIT_HEADERS;
   if (path === PREVIEW_PREFIX || path.startsWith(`${PREVIEW_PREFIX}/`)) return PREVIEW_SECURITY_HEADERS;
   if (isGatewayPath(path)) return GATEWAY_SECURITY_HEADERS;
   return type?.split(";")[0]?.trim().toLowerCase() === "application/pdf" ? PDF_SECURITY_HEADERS : SECURITY_HEADERS;

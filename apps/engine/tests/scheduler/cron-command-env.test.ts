@@ -48,7 +48,7 @@ test("a scheduled command holds the secrets bound to its own command line — an
 
 test("where each agent is its own user, a scheduled command's HOME is its agent's folder, and its installs its own", async () => {
   const { pipeline, workspaceDir } = await pipelineWith(false);
-  runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
+  runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [], getUnder: () => [] });
   try {
     const sandbox = pipeline.cronExecutors().commandSandbox({ agentId: "nouva", payload: { kind: "command", argv: ["./deploy.sh"] } } as Job);
     const own = privateWorkspace(workspaceDir, "nouva");

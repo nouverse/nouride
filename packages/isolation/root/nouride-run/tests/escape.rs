@@ -1348,3 +1348,104 @@ fn remove_local_names_an_agent_or_is_refused_before_anything_is_looked_up() {
         assert_eq!(text(&refused.stdout), "", "{id}");
     }
 }
+
+#[test]
+fn an_artifact_is_read_and_saved_as_its_agent_and_never_through_another_agents_folder() {
+    let world = world_or_skip!();
+    world.run("alpha", &["true"]);
+    world.run("beta", &["true"]);
+    let ws = world.workspace();
+    let alpha = ws.join("private/alpha");
+    let page = alpha.join("artifacts/menu/index.html");
+    assert!(world
+        .sh_as(
+            "alpha",
+            &format!(
+                "mkdir -p {0}/artifacts/menu && printf '<h1>Menu</h1>' > {0}/artifacts/menu/index.html",
+                alpha.display()
+            )
+        )
+        .status
+        .success());
+    assert!(world
+        .sh_as(
+            "beta",
+            &format!("printf 'beta private' > {}/private/beta/notes.txt", ws.display())
+        )
+        .status
+        .success());
+    let under = alpha.to_str().unwrap().to_string();
+    let get_as = |agent: &str, path: &str| {
+        world.client(
+            world.service_uid,
+            &[
+                "exec", "--agent", agent, "--cwd", "/", "--", BIN, "get", "--under", &under, "--", path,
+            ],
+            &[],
+            None,
+        )
+    };
+    // Read as the agent whose folder it is: the page.
+    let out = get_as("alpha", "artifacts/menu/index.html");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "ok 13\n<h1>Menu</h1>");
+    // A link the agent plants to another agent's file: refused, its bytes never read.
+    assert!(world
+        .sh_as(
+            "alpha",
+            &format!(
+                "ln -s {}/private/beta/notes.txt {}/artifacts/menu/leak.html",
+                ws.display(),
+                alpha.display()
+            )
+        )
+        .status
+        .success());
+    let out = get_as("alpha", "artifacts/menu/leak.html");
+    assert_eq!(text(&out.stdout), "no refused\n");
+    // Read as another agent: its user cannot pass into alpha's folder.
+    let out = get_as("beta", "artifacts/menu/index.html");
+    assert!(!text(&out.stdout).contains("Menu"), "{}", text(&out.stdout));
+    // Saved as the agent with the hash of what was read: the agent's own file still, and refused once it changed.
+    let sha = {
+        let out = Command::new("sha256sum").arg(&page).output().unwrap();
+        text(&out.stdout)[..64].to_string()
+    };
+    let put = |bytes: &[u8]| {
+        world.client(
+            world.service_uid,
+            &[
+                "exec",
+                "--agent",
+                "alpha",
+                "--cwd",
+                "/",
+                "--",
+                BIN,
+                "put",
+                "--under",
+                &under,
+                "--at",
+                "artifacts/menu",
+                "--name",
+                "index.html",
+                "--replace",
+                "--mode",
+                "644",
+                "--if-sha256",
+                &sha,
+            ],
+            &[],
+            Some(bytes),
+        )
+    };
+    let out = put(b"<h1>Specials</h1>");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let saved = fs::metadata(&page).unwrap();
+    assert_eq!(
+        (saved.uid(), fs::read(&page).unwrap()),
+        (id("-u", "nr-alpha"), b"<h1>Specials</h1>".to_vec())
+    );
+    assert_eq!(put(b"<h1>Again</h1>").status.code(), Some(18));
+    assert_eq!(fs::read(&page).unwrap(), b"<h1>Specials</h1>");
+}

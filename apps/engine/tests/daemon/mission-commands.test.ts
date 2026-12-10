@@ -29,7 +29,7 @@ function world() {
 test("where the agent is its own user, a mission's command has its own folder as HOME, and git reads its config", async () => {
   const { workspace, own } = world();
   // The helper's stand-in runs the command as given: what is tested is what the command is handed.
-  runAgentCommandsThrough({ prefix: () => [], put: (_agent, path) => ["/bin/sh", "-c", 'cat > "$0"', path], putUnder: () => [] });
+  runAgentCommandsThrough({ prefix: () => [], put: (_agent, path) => ["/bin/sh", "-c", 'cat > "$0"', path], putUnder: () => [], getUnder: () => [] });
   const run = agentCommand(workspace, "nouva");
   expect(await run(["sh", "-c", 'printf %s "$HOME"'])).toEqual({ ok: true, out: own });
   if (whichBinary("git")) expect((await run(["git", "config", "--global", "--get-all", "safe.directory"])).out.trim()).toBe("*");

@@ -213,7 +213,7 @@ describe("a turn of an external agent", () => {
 
   test("the preset is the CLI's mode and the model its option, set once on the session it opened", async () => {
     // Where each agent is its own user — the only place Free in its folder runs as itself.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { service, runner, req } = setup({ permissions: "folder", model: "big" });
     await runner.run(req("one"));
     // The record names the pack's model, not the default the session opened on.
@@ -223,7 +223,7 @@ describe("a turn of an external agent", () => {
   });
 
   test("a preset whose row names several modes is set to the first of them the CLI's session offers", async () => {
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const said = async (offered: string) => {
       const { service, runner, req } = setup({ permissions: "folder", row: { modes: { folder: ["turbo", "yolo"], risky: "default", all: "default" }, env: { FAKE_MODE: "", FAKE_MODES: offered } } });
       await runner.run(req("one"));
@@ -241,7 +241,7 @@ describe("a turn of an external agent", () => {
    * outside it; in `accept-edits` it ran at once. Where the scan says the host refuses it, that mode is passed over.
    */
   test("where the host refuses the CLI's own sandbox, a preset passes over the mode that runs commands in it", async () => {
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const said = async (refused: boolean) => {
       const scan = async (scanned: CliRow): Promise<ScannedCli> => ({ id: scanned.id, name: scanned.name, command: scanned.command, install: "", login: false, installed: true, ...(refused ? { sandboxRefused: { presets: ["folder"], said: "unshare: unshare failed: Operation not permitted", needs: "namespace", by: "service" } } : {}) });
       const { service, runner, req } = setup({ permissions: "folder", scan, row: { modes: { folder: ["turbo", "yolo"], risky: "default", all: "default" }, ownSandbox: ["folder"], ownSandboxNeeds: "namespace", ownSandboxModes: ["turbo"], env: { FAKE_MODE: "", FAKE_MODES: "default,yolo,turbo" } } });
@@ -268,14 +268,14 @@ describe("a turn of an external agent", () => {
     expect(asks).toEqual([]);
     expect([service.sharesUser(), service.preset("folder"), service.preset(), service.preset("risky"), service.preset("all")]).toEqual([true, "folder", "risky", "risky", "all"]);
     // Each its own user: Free in its folder where none is named.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     expect([service.sharesUser(), service.preset("folder"), service.preset(), service.preset("risky")]).toEqual([false, "folder", "folder", "risky"]);
   });
 
   test("the orchestrator's CLI runs as its pack says, free in its folder by default, and what it asks is an admin's to answer", async () => {
     // An orchestrator on a coding CLI is free in its folder as any agent on one is. It asked before every risky action
     // whatever its pack said, and Free in its folder could not be picked for it.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const free = setup({ permissions: "folder", orchestrator: "coder" });
     await free.runner.run(free.req("push the fix"));
     const freely = await free.service.connection({ config: { id: "coder", external: { cli: "fake" } }, dir: "" } as unknown as LoadedAgent);
@@ -301,7 +301,7 @@ describe("a turn of an external agent", () => {
     const agent = (permissions?: "folder" | "risky" | "all", external = true) => ({ config: { id: "coder", ...(external ? { external: { cli: "fake", ...(permissions ? { permissions } : {}) } } : {}) } }) as unknown as LoadedAgent;
     // The daemon's own user: free where it was picked, asking where no preset is named.
     expect([agent("folder"), agent(), agent("risky")].map((one) => service.freeToDelete(one))).toEqual([true, false, false]);
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     expect([agent("folder"), agent(), agent("risky"), agent("all")].map((one) => service.freeToDelete(one))).toEqual([true, true, false, false]);
     // An agent its own model answers, or none at all, is held by the approvals.
     expect(service.freeToDelete(agent(undefined, false))).toBe(false);
@@ -314,7 +314,7 @@ describe("a turn of an external agent", () => {
   test("on Free in its folder, as its own user, what the CLI still asks is allowed by the preset, the person never asked", async () => {
     // Antigravity's least asking mode asks before what it cannot undo; an agent set to work unasked asked the person to
     // write a file in its own folder on the live box.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { runner, req, steps, asks } = setup({ permissions: "folder", row: { modes: {} } });
     const result = await runner.run(req("push the fix"));
     expect(asks).toEqual([]);
@@ -683,7 +683,7 @@ describe("a turn of an external agent", () => {
 
   test("a preset or model changed between turns reaches the session already open (0.8.1)", async () => {
     // Set only when a session opened: a chat moved off "Free in its folder" kept running unasked.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { service, agent, runner, req } = setup({ permissions: "folder", model: "big" });
     await runner.run(req("one"));
     const external = agent.config.external as { permissions?: string; model?: string };
@@ -699,7 +699,7 @@ describe("a turn of an external agent", () => {
   test("a model chosen in the chat is its session's, over the agent's own, and the agent's own is back when the chat chooses none", async () => {
     // `/model` in a chat with an agent a coding CLI answers said the model was changed, and nothing was: the session
     // was set to what the agent's pack names, whatever its chat had chosen.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { service, agent, runner, req } = setup({ model: "big" });
     await runner.run(req("one"));
     await runner.run(req("two", { model: "small" }));
@@ -711,7 +711,7 @@ describe("a turn of an external agent", () => {
   });
 
   test("and where its pack names no model: the chat's while it chooses one, then the CLI's own default back", async () => {
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { service, agent, runner, req } = setup();
     await runner.run(req("one"));
     await runner.run(req("two", { model: "big" }));
@@ -725,7 +725,7 @@ describe("a turn of an external agent", () => {
   test("a turn on a model its chat picked is recorded under that model, and so is what it spent", async () => {
     // Recorded, and its usage counted, under the agent's own: a conversation moved to another model read as if it
     // had never been.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: () => [], putUnder: () => [], getUnder: () => [] });
     const { runner, req, usages } = setup({ mode: "usage", model: "big" });
     expect((await runner.run(req("one"))).answeredBy).toBe("Fake CLI · big");
     expect((await runner.run(req("two", { model: "small" }))).answeredBy).toBe("Fake CLI · small");

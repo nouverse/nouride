@@ -23,7 +23,7 @@ afterEach(() => {
 // On the live box an agent's delete removed its user, and a command still on its way as that agent had the helper make
 // the user and its folders again, in the same second.
 test("nothing is run or written as an agent whose user was removed with it, until an agent of that id is there again", async () => {
-  runAgentCommandsThrough({ prefix, put: (agent, path) => [CLIENT, "put", "--agent", agent, path], putUnder: () => [] });
+  runAgentCommandsThrough({ prefix, put: (agent, path) => [CLIENT, "put", "--agent", agent, path], putUnder: () => [], getUnder: () => [] });
   expect(asItsAgent(["rm", "-rf", "--", "/w/x"], "rex", "/").cmd[0]).toBe(CLIENT);
   agentUserGone("rex");
   const refused = "the agent rex was deleted, and nothing runs or is written as its user any more";
@@ -47,12 +47,12 @@ test("…and where agents' commands run as the daemon's user there is no user to
 test("with no helper, or no agent named, a command runs as the daemon's user, as before", () => {
   expect(agentCommandsHaveOwnUsers()).toBe(false);
   expect(asItsAgent(["ls"], "nouva", "/w")).toEqual({ cmd: ["ls"] });
-  runAgentCommandsThrough({ prefix, put: unused, putUnder: unused });
+  runAgentCommandsThrough({ prefix, put: unused, putUnder: unused, getUnder: unused });
   expect(asItsAgent(["git", "status"], undefined, "/w")).toEqual({ cmd: ["git", "status"] });
 });
 
 test("the client goes around what runs as the agent: its limits and priority are the command's, not the client's", () => {
-  runAgentCommandsThrough({ prefix, put: unused, putUnder: unused });
+  runAgentCommandsThrough({ prefix, put: unused, putUnder: unused, getUnder: unused });
   const line = commandLine(["make", "test"], { agent: "nouva", cwd: "/w", limits: { memoryMb: 64, cpuSeconds: 5 } });
   const at = (part: string) => line.cmd.indexOf(part);
   expect(at(CLIENT)).toBeGreaterThanOrEqual(0);
@@ -83,7 +83,7 @@ test("the pid the daemon holds stands for the command's group once the client ha
 
 test("a command run through a client gets the client's exit, output and the pid file it named", async () => {
   // A stand-in for the client: writes a pid where it is told, then runs the command as it is.
-  runAgentCommandsThrough({ prefix: (_agent, _cwd, pidFile) => ["/bin/sh", "-c", 'echo 777 > "$0"; exec "$@"', pidFile], put: unused, putUnder: unused });
+  runAgentCommandsThrough({ prefix: (_agent, _cwd, pidFile) => ["/bin/sh", "-c", 'echo 777 > "$0"; exec "$@"', pidFile], put: unused, putUnder: unused, getUnder: unused });
   const out = await runCommand(["/bin/sh", "-c", "echo hi; exit 3"], { cwd: tmpdir(), env: { PATH: "/usr/bin:/bin" }, timeoutMs: 10_000, maxOutputBytes: 1024, agent: "nouva" });
   expect({ stdout: out.stdout, exitCode: out.exitCode }).toEqual({ stdout: "hi\n", exitCode: 3 });
 });
@@ -91,7 +91,7 @@ test("a command run through a client gets the client's exit, output and the pid 
 test("a file written as an agent goes through the helper's put, bytes and all — and a refusal is an error, not a silence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "nouride-put-"));
   // A stand-in for `put` run as the agent: stdin into the file it names, or a refusal like the kernel's.
-  runAgentCommandsThrough({ prefix, put: (agent, path) => ["/bin/sh", "-c", agent === "nouva" ? 'cat > "$0"' : 'echo "$0: Permission denied" >&2; exit 1', path], putUnder: () => [] });
+  runAgentCommandsThrough({ prefix, put: (agent, path) => ["/bin/sh", "-c", agent === "nouva" ? 'cat > "$0"' : 'echo "$0: Permission denied" >&2; exit 1', path], putUnder: () => [], getUnder: () => [] });
   const bytes = new Uint8Array([0, 255, 10, 13]);
   await writeFileAsAgent("nouva", join(dir, "blob.bin"), bytes);
   expect(new Uint8Array(readFileSync(join(dir, "blob.bin")))).toEqual(bytes);

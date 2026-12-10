@@ -115,6 +115,8 @@ async function beginning(response: Response, max: number): Promise<{ text: strin
  * a clip or a PDF is fetched by what draws it. A refusal is said in the daemon's own words.
  */
 export async function openFile(src: string, name: string, get: typeof fetch = fetch): Promise<ViewedFile> {
+  // A preview answers only its frame (a fetch is sent to the dashboard's page for it): the frame shows it, or why not.
+  if (isPreview(src)) return { kind: "page", bytes: null };
   let response: Response;
   try {
     response = await get(src, { credentials: "same-origin" });

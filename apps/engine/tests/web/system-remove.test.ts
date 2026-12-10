@@ -146,7 +146,7 @@ describe("the deleting", () => {
   /** Stands in for the helper: writes down the agent it was asked to run as, then runs the command or, for `lazy`, does not. */
   const asAgents = () => {
     const log = join(top, `ran-${Math.random().toString(36).slice(2)}.log`);
-    runAgentCommandsThrough({ prefix: (agent) => ["/bin/sh", "-c", `echo "$0" >> '${log}'; case "$0" in lazy*) exit 1;; esac; exec "$@"`, agent], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: (agent) => ["/bin/sh", "-c", `echo "$0" >> '${log}'; case "$0" in lazy*) exit 1;; esac; exec "$@"`, agent], put: () => [], putUnder: () => [], getUnder: () => [] });
     return () => (existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : []);
   };
 

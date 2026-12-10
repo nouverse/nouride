@@ -383,6 +383,24 @@ each, and a replaced file is gone. A file whose name looks like a credential (`.
 it on the **Secrets** page instead. Up to ten files at a time, each up to 100 MB. The agent is not told: tell it, or
 ask it to look.
 
+### An artifact's page
+
+An artifact is a static HTML page an agent writes in its own folder, `artifacts/<name>/index.html` by the skills'
+convention (0.8.64). Its page on the dashboard, `/dashboard/artifacts/<agent>/<path>`, shows it in the same sandboxed
+frame as any preview, at a desktop's width or a phone's (390 px) by a switch. Pictures beside it (`logo.png`) are put
+into the page; nothing else it names is fetched.
+
+**Edit** makes its words editable in place: press a heading, a paragraph, a price, a button's label, and type. An SVG
+chart's label opens a small box over it. Only words change: never a tag, a picture, a link or the layout, and the page's
+own scripts do not run while it is edited. **Save** writes the new words into the file as the agent, keeping the rest
+of it byte for byte, and adds a line per change to `changes.jsonl` beside it (who, when, the words before and after),
+which the agent reads before it changes the page again. If the agent changed the same words meanwhile, nothing is saved
+and the page shows what it says now, with your words beside it. A figure an agent's script computed says so before you
+change it: the change is to the page's words, not the data. Words that hold a stored secret are hidden and not editable.
+
+An admin opens any `.html` in an agent's folder this way. Anyone else signed in opens and edits what is in an agent's
+`artifacts` folder, for an agent that is on; a viewer looks without editing.
+
 ### Settings, for every agent
 
 **Agents → Settings** holds what applies to every agent: whether new senders may ask to be let in,

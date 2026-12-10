@@ -11,7 +11,8 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Download, Eye, EyeOff, Scissors, Trash2 } from "lucide-react";
+import { ArrowLeft, Download, Eye, EyeOff, Pencil, Scissors, Trash2 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import type { SystemFileEntry } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { CodeBlock } from "@/commons/components/ui/CodeBlock";
@@ -43,6 +44,8 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
   const downloading = actions.busy?.path === entry.path && actions.busy.doing === "download";
   const deleting = actions.busy?.path === entry.path && actions.busy.doing === "delete";
 
+  const inAgent = /^workspace\/private\/([^/]+)\/(.+\.html?)$/i.exec(entry.path);
+  const artifact = inAgent ? { agent: inAgent[1]!, path: inAgent[2]! } : null;
   const download = (primary: boolean) => (
     <button type="button" className={primary ? "btn btn-primary btn-sm gap-1.5 rounded-lg" : ACTION} disabled={actions.busy !== null} onClick={() => void actions.download(entry)}>
       {downloading ? <Spinner /> : <Download size={14} aria-hidden="true" />} Download
@@ -73,6 +76,12 @@ export function FileView({ entry, actions, onBack }: { entry: SystemFileEntry; a
               <button type="button" className={ACTION} onClick={() => setPreviewing(true)}>
                 <Eye size={14} aria-hidden="true" /> Preview
               </button>
+            ) : null}
+            {/* A page in an agent's own folder is an artifact: its page shows it at a phone's width too, and edits its words. */}
+            {artifact ? (
+              <Link to="/artifacts/$agentId/$" params={{ agentId: artifact.agent, _splat: artifact.path }} className={ACTION} data-artifact-link>
+                <Pencil size={14} aria-hidden="true" /> Open its page
+              </Link>
             ) : null}
             {keepable ? download(false) : null}
             {entry.removable ? (

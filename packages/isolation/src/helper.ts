@@ -81,6 +81,11 @@ export function putUnderCommand(users: AgentUsers, agent: string | null, args: r
   return [...(agent ? clientPrefix(users, agent, { cwd: "/", ...o }) : []), users.binary, "put", ...args];
 }
 
+/** The command that reads files in a tree as `agent`, through the helper, no link followed (`get_under.rs`). */
+export function getUnderCommand(users: AgentUsers, agent: string, args: readonly string[], o: Pick<ClientOptions, "landlock" | "writable">): string[] {
+  return [...clientPrefix(users, agent, { cwd: "/", ...o }), users.binary, "get", ...args];
+}
+
 /** The command that sets an agent's grantable groups to exactly `groups` (`op: groups`). */
 export function groupsCommand(users: AgentUsers, agent: string, groups: readonly string[]): string[] {
   return [users.binary, "groups", ...where(users), "--agent", agent, ...groups.flatMap((group) => ["--group", group])];

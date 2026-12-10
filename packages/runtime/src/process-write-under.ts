@@ -10,7 +10,8 @@
  * its stdin as the end of the file, and would put half of it in place.
  */
 
-import { closeSync, fchmodSync, linkSync, lstatSync, openSync, renameSync, unlinkSync, writeSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { closeSync, fchmodSync, linkSync, lstatSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { ownGroupSpawnOptions, signalTree } from "./process-group.ts";
 import { putUnderAs } from "./process-agents.ts";
@@ -30,18 +31,22 @@ export interface WriteUnder {
   group?: string;
   replace: boolean;
   maxBytes: number;
+  /** With `replace`: the SHA-256, in hex, the file at the name must still have; another moves nothing (`changed`). */
+  ifSha256?: string;
 }
 
-export type WriteUnderResult = { written: true; bytes: number } | { exists: true } | { refused: string };
+export type WriteUnderResult = { written: true; bytes: number } | { exists: true } | { changed: true } | { refused: string };
 
 /** The helper's exit code for a name that is there and was not to be replaced (`put_under.rs`, `EXISTS`). */
 const EXISTS = 17;
+/** Its exit code for a file at the name that is not the one `--if-sha256` names. */
+const CHANGED = 18;
 /** Long enough for a large file over a slow link; a write that takes longer is one that is stuck. */
 const WRITE_TIMEOUT_MS = 30 * 60_000;
 
 /** `body` into the file, as `writer` (an agent's id, or null for the daemon). */
 export async function writeUnder(writer: string | null, ask: WriteUnder, body: ReadableStream<Uint8Array>): Promise<WriteUnderResult> {
-  const args = ["--under", ask.under, "--at", ask.at, "--name", ask.name, "--mode", ask.mode.toString(8), ...(ask.group ? ["--group", ask.group] : []), ...(ask.replace ? ["--replace"] : []), "--max-bytes", String(ask.maxBytes)];
+  const args = ["--under", ask.under, "--at", ask.at, "--name", ask.name, "--mode", ask.mode.toString(8), ...(ask.group ? ["--group", ask.group] : []), ...(ask.replace ? ["--replace"] : []), "--max-bytes", String(ask.maxBytes), ...(ask.ifSha256 ? ["--if-sha256", ask.ifSha256] : [])];
   const line = putUnderAs(writer, args);
   return line ? await throughPut(line, body, ask.maxBytes) : await byTheDaemon(ask, body);
 }
@@ -76,8 +81,19 @@ async function throughPut(line: string[], body: ReadableStream<Uint8Array>, maxB
   const said = (await new Response(proc.stderr).text()).trim();
   if (broken) return { refused: broken };
   if (code === EXISTS) return { exists: true };
+  if (code === CHANGED) return { changed: true };
   if (code !== 0) return { refused: said.replace(/^nouride-run: put --under: /, "") || `the write failed (${code})` };
   return { written: true, bytes };
+}
+
+/** The file at `path` is a regular file, not a link, with that SHA-256. */
+function sameFile(path: string, sha256: string): boolean {
+  try {
+    if (!lstatSync(path).isFile()) return false;
+    return createHash("sha256").update(readFileSync(path)).digest("hex") === sha256;
+  } catch {
+    return false;
+  }
 }
 
 /** No helper: the daemon writes it, as `put` would, with no boundary to hold against its own commands. */
@@ -103,6 +119,7 @@ async function byTheDaemon(ask: WriteUnder, body: ReadableStream<Uint8Array>): P
     // The mode asked for whatever the daemon's umask: `0664` in `shared/` is what lets every agent edit it there.
     fchmodSync(fd, ask.mode & 0o777);
     closeSync(fd);
+    if (ask.ifSha256 && !sameFile(target, ask.ifSha256)) return { changed: true };
     if (ask.replace) renameSync(temp, target);
     else linkSync(temp, target);
     return { written: true, bytes };

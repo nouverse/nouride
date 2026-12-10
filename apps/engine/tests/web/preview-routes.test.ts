@@ -181,7 +181,8 @@ function app(role: "admin" | "viewer") {
     secrets: { knownValues: () => ({ OPENAI: KEY }) },
     ctx: { configSource: join(root, "config.toml"), config: { people: [], daemon: { dataDir: join(root, "data") } } },
   } as never);
-  return (path: string) => control.request(path);
+  // As a frame asks: a preview answers nothing else.
+  return (path: string, dest = "iframe") => control.request(path, { headers: { "sec-fetch-dest": dest } });
 }
 const block = (turn: string, reply = REPLY, more = "") => `/preview/turn/${turn}?at=${at(reply, PAGE)}&length=${PAGE.length}${more}`;
 

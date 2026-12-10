@@ -36,6 +36,7 @@ import { groupsApi } from "./api.groups";
 import { accessApi } from "./api.access";
 import { skillsApi } from "./api.skills";
 import { secretsApi } from "./api.secrets";
+import { artifactsApi } from "./api.artifacts";
 import { advisoriesApi } from "./api.advisories";
 import { authApi } from "./api.auth";
 import { settingsApi } from "./api.settings";
@@ -54,6 +55,7 @@ export const api = {
   status: () => request<StatusPayload>(`${control}/status`),
 
   ...setupApi,
+  ...artifactsApi,
   ...agentToolsApi,
   ...transferApi,
   ...externalAgentsApi,

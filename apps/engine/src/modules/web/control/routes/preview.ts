@@ -30,12 +30,32 @@ import { hidden } from "./system-files.ts";
 
 /** The control API's paths that answer under the preview's policy. */
 export const PREVIEW_PATH = "/preview";
+/** An artifact served for editing: its answers set their own policy, the page's with the nonce of its one script. */
+export const ARTIFACT_EDIT_PATH = `${PREVIEW_PATH}/artifact/edit`;
+
+/**
+ * The preview's policy (`PREVIEW_SECURITY_HEADERS`, `web/server.ts`): `sandbox allow-scripts`, so the page runs with no
+ * origin of its own and can move nothing around it; no request leaves it; framed by this origin's pages only.
+ */
+export const PREVIEW_CSP = [
+  "sandbox allow-scripts",
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  "img-src data:",
+  "font-src data:",
+  "media-src data:",
+  "connect-src 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+  "base-uri 'none'",
+].join("; ");
 
 /** A page larger than this, in a file's bytes or a block's characters, is not previewed: it is read whole. A choice. */
 const PREVIEW_MAX = 2 * 1024 * 1024;
 
 /** What a refusal says, as a page: the frame shows it where the preview would have been. */
-const said = (words: string) => `<!doctype html><meta charset="utf-8"><body style="font:15px system-ui;color:#555;padding:24px">${words}</body>`;
+export const said = (words: string) => `<!doctype html><meta charset="utf-8"><body style="font:15px system-ui;color:#555;padding:24px">${words}</body>`;
 
 /**
  * What is added after a page's own words so that the page says how tall it is. In a chat a reply's page is drawn in the
@@ -58,7 +78,7 @@ export function asPage(html: string): string {
 }
 
 /** Kept by no cache, and read as the type it is sent as: the next look reads what is stored then. */
-const PAGE = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" };
+export const PAGE = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store" };
 
 /**
  * The words of an `html` block of a reply, by where they are in it, or null where that is not one: `at` must follow a
@@ -83,12 +103,28 @@ export function htmlRunAt(reply: string, at: number, length: number): string | n
   return isHtmlRun(reply, at, length) ? reply.slice(at, at + length) : null;
 }
 
+/**
+ * A preview answers only a frame: opened in a tab, a page an agent wrote would draw at the dashboard's own address,
+ * where a sign-in form it draws reads as the dashboard's. A request that says it is for anything but a frame
+ * (`Sec-Fetch-Dest`) is sent to the dashboard's page for it, which frames it. A browser says it only to an address it
+ * trusts (https, or this machine's own), so on a plain-http address a request that says nothing is served as before.
+ */
+export function framedOnly(c: { req: { header(name: string): string | undefined }; redirect(to: string, status: 302): Response }, to: string): Response | null {
+  const dest = c.req.header("sec-fetch-dest");
+  return dest === undefined || dest === "iframe" ? null : c.redirect(to, 302);
+}
+
+/** The dashboard's preview page around a preview's own address. */
+const viewPage = (src: string, name: string) => `/dashboard/view?${new URLSearchParams({ src, name })}`;
+
 export function registerPreviewRoutes(control: ControlApp, deps: ControlDeps): void {
   /**
    * An `html` block of a turn's reply, or a run of HTML written straight into it: `?at=` and `?length=` say where in
    * the stored reply it is. Read by whoever may open the turn's conversation, as the turn itself is.
    */
   control.get(`${PREVIEW_PATH}/turn/:id`, (c) => {
+    const away = framedOnly(c, viewPage(new URL(c.req.url).pathname + new URL(c.req.url).search, "Preview"));
+    if (away) return away;
     const turn = deps.turns?.get(c.req.param("id"));
     const reader = readerOf(c.get("principal"), deps.ctx.config.people);
     if (!turn || !(reader.everyone || conversationFor(deps, reader, turn.sessionId))) return c.html(said("This is not there to preview."), 404);
@@ -101,6 +137,8 @@ export function registerPreviewRoutes(control: ControlApp, deps: ControlDeps): v
 
   /** An `.html` file among Nouride's files, by its path there. An admin's, as every route of the files is. */
   control.get(`${PREVIEW_PATH}/file`, async (c) => {
+    const away = framedOnly(c, viewPage(new URL(c.req.url).pathname + new URL(c.req.url).search, (c.req.query("path") ?? "").split("/").pop() ?? ""));
+    if (away) return away;
     if (!atLeast(c.get("principal"), "admin")) return c.html(said("Only an admin can open Nouride's files."), 403);
     const found = findFile(filesRoot(deps.ctx.configSource, deps.ctx.config.daemon.dataDir), c.req.query("path") ?? "");
     if (!found.ok || !/\.html?$/i.test(found.entry.name)) return c.html(said("This is not there to preview."), 404);

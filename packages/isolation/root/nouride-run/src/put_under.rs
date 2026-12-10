@@ -8,8 +8,11 @@
 //! `renameat`, and only over a regular file. The file at the name is never opened, so a hard link planted there cannot
 //! carry the bytes into another inode. No mode with setuid, setgid or sticky.
 //!
+//! `--if-sha256 <hex>`, with `--replace`: the file at the name is read and hashed just before the new one is moved in,
+//! and nothing is moved unless it is still the file the daemon read, so a write of the agent's in between is kept.
+//!
 //! Exit codes: 0 written; 17 the name is there and `--replace` was not given (or what is there is no regular file);
-//! 1 anything else, said on stderr.
+//! 18 the file at the name is not the one `--if-sha256` names; 1 anything else, said on stderr.
 
 use std::ffi::CString;
 use std::io::{self, Read};
@@ -29,14 +32,18 @@ pub struct Under {
     pub group: Option<String>,
     pub replace: bool,
     pub max_bytes: u64,
+    /// With `replace`: the hash the file at the name must still have.
+    pub if_sha256: Option<[u8; 32]>,
 }
 
 pub const EXISTS: i32 = 17;
+pub const CHANGED: i32 = 18;
 
 pub fn put_under(ask: &Under) -> i32 {
     match write(ask) {
         Ok(()) => 0,
         Err(Refused::Exists) => EXISTS,
+        Err(Refused::Changed) => CHANGED,
         Err(Refused::Io(err)) => {
             eprintln!("nouride-run: put --under: {err}");
             1
@@ -46,6 +53,7 @@ pub fn put_under(ask: &Under) -> i32 {
 
 enum Refused {
     Exists,
+    Changed,
     Io(io::Error),
 }
 
@@ -82,6 +90,15 @@ fn pass_at(dir: RawFd, name: &[u8]) -> io::Result<OwnedFd> {
         )
     };
     Ok(unsafe { OwnedFd::from_raw_fd(fsafe::check(fd)?) })
+}
+
+/// `walk`, for `get --under`: the reason as the system said it.
+pub fn walk_dir(under: &Path, at: &[u8]) -> io::Result<OwnedFd> {
+    match walk(under, at) {
+        Ok(dir) => Ok(dir),
+        Err(Refused::Io(err)) => Err(err),
+        Err(_) => Err(io::Error::from_raw_os_error(libc::EINVAL)),
+    }
 }
 
 /// The folder asked for, from `/` through `under` and down `at`, one part at a time with no link followed, and none
@@ -173,6 +190,9 @@ fn write(ask: &Under) -> Result<(), Refused> {
     if ask.mode & !0o777 != 0 {
         return Err(invalid("a mode with setuid, setgid or sticky"));
     }
+    if ask.if_sha256.is_some() && !ask.replace {
+        return Err(invalid("--if-sha256 is for a replace"));
+    }
     let dir = walk(&ask.under, &ask.at)?;
     let st = fstat(dir.as_raw_fd())?;
     if !fsafe::is_dir(&st) || st.st_uid != unsafe { libc::geteuid() } {
@@ -212,7 +232,9 @@ fn write(ask: &Under) -> Result<(), Refused> {
         }
         n += 1;
     };
-    let written = fill(&file, ask, gid).and_then(|()| place(dir.as_raw_fd(), &temp, &name, ask.replace));
+    let written = fill(&file, ask, gid)
+        .and_then(|()| still(dir.as_raw_fd(), &name, ask.if_sha256))
+        .and_then(|()| place(dir.as_raw_fd(), &temp, &name, ask.replace));
     // The temp goes either way: after a `linkat` the file has its name too, after a `renameat` it is gone already.
     unsafe { libc::unlinkat(dir.as_raw_fd(), temp.as_ptr(), 0) };
     written
@@ -232,6 +254,35 @@ fn fill(file: &OwnedFd, ask: &Under, gid: Option<libc::gid_t>) -> Result<(), Ref
     }
     fsafe::check(unsafe { libc::fchmod(file.as_raw_fd(), ask.mode & 0o777) })?;
     fsafe::check(unsafe { libc::fsync(file.as_raw_fd()) })?;
+    Ok(())
+}
+
+/// The file at the name is still the one hashed `want`, read through no link; nothing asked, nothing to hold.
+fn still(dir: RawFd, name: &CString, want: Option<[u8; 32]>) -> Result<(), Refused> {
+    let Some(want) = want else { return Ok(()) };
+    let fd = unsafe {
+        libc::openat(
+            dir,
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC,
+        )
+    };
+    if fd < 0 {
+        return Err(Refused::Changed);
+    }
+    let mut file = std::fs::File::from(unsafe { OwnedFd::from_raw_fd(fd) });
+    let mut hash = crate::sha256::Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buf[..n]);
+    }
+    if hash.finish() != want {
+        return Err(Refused::Changed);
+    }
     Ok(())
 }
 

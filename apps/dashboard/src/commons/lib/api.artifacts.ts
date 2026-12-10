@@ -1,0 +1,25 @@
+/**
+ * An artifact's page: ids for its text elements, and its words saved. The page itself is framed from the preview's
+ * address (`artifactFrame`), never fetched: it answers only a frame.
+ */
+
+import { control, request } from "./api.client";
+import type { ArtifactIds, ArtifactSaved } from "@nouride/wire";
+
+/** An element's words by slot, before and after a person's edit. */
+export interface ArtifactEdit {
+  id: string;
+  before: string[];
+  after: string[];
+}
+
+export const artifactsApi = {
+  artifactIds: (input: { agent: string; path: string }) => request<ArtifactIds>(`${control}/artifacts/ids`, { method: "POST", body: JSON.stringify(input) }),
+  artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
+};
+
+/** The frame's address: the page as it is, or for editing, with the channel its messages carry. */
+export function artifactFrame(agent: string, path: string, channel?: string): string {
+  const query = new URLSearchParams({ agent, path, ...(channel ? { channel } : {}) });
+  return [control, "preview", channel ? "artifact/edit" : "artifact"].join("/") + `?${query}`;
+}

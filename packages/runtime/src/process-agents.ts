@@ -25,6 +25,8 @@ export interface AgentCommands {
   put(agent: string, path: string): string[];
   /** The command line that writes its stdin into a new file in a tree, as `agent` or, null, the daemon (`writeUnder`). */
   putUnder(agent: string | null, args: readonly string[]): string[];
+  /** The command line that reads files in a tree as `agent`, through no link (`readUnder`). */
+  getUnder(agent: string, args: readonly string[]): string[];
 }
 
 let through: AgentCommands | null = null;
@@ -85,6 +87,13 @@ export function putUnderAs(agent: string | null, args: readonly string[]): strin
   if (!through) return null;
   if (agent) refuseGone(agent);
   return through.putUnder(agent, args);
+}
+
+/** The command line that reads files in a tree as `agent`; null where there is no helper. */
+export function getUnderAs(agent: string, args: readonly string[]): string[] | null {
+  if (!through) return null;
+  refuseGone(agent);
+  return through.getUnder(agent, args);
 }
 
 /**

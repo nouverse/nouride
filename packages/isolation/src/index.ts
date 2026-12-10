@@ -6,6 +6,7 @@ export {
   HELPER_SOCKET,
   putCommand,
   putUnderCommand,
+  getUnderCommand,
   removalOf,
   removeCommand,
   type AccountRemoval,

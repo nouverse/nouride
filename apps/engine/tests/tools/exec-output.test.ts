@@ -133,7 +133,7 @@ describe("output that outgrows memory", () => {
   });
 
   test("where each agent is its own user, its group reads it — the agent is told the path, and greps it with a command", () => {
-    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => [], getUnder: () => [] });
     try {
       const capture = new OutputCapture({ ...small, spoolPath });
       feed(capture, 2_000);

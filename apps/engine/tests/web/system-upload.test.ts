@@ -183,7 +183,7 @@ describe("a body that ends badly", () => {
   test("through the helper, kills its `put` before its stdin closes, so what it read is never put in place", async () => {
     // A stand-in `put` that, as the real one, puts the file in place only when its stdin ends.
     const into = join(root, "workspace/shared/reports/through.txt");
-    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => ["/bin/sh", "-c", 'cat > "$0.part" && mv "$0.part" "$0"', into] });
+    runAgentCommandsThrough({ prefix: () => [], put: () => [], putUnder: () => ["/bin/sh", "-c", 'cat > "$0.part" && mv "$0.part" "$0"', into], getUnder: () => [] });
     const broken = new ReadableStream<Uint8Array>({
       start(controller) {
         controller.enqueue(new TextEncoder().encode("half of it"));

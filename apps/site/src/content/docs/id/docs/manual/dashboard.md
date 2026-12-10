@@ -397,6 +397,25 @@ tampak seperti kredensial (`.env`, sebuah key) gak ditaruh di sana: simpan di ha
 sepuluh berkas sekaligus, masing-masing sampai 100 MB. Agent-nya gak diberi tahu: bilang ke dia, atau minta dia
 melihatnya.
 
+### Halaman artifact
+
+Artifact adalah halaman HTML statis yang ditulis agent di foldernya sendiri, `artifacts/<nama>/index.html` menurut
+kebiasaan skill-nya (0.8.64). Halamannya di dashboard, `/dashboard/artifacts/<agent>/<path>`, menampilkannya di frame
+sandbox yang sama dengan preview lain, selebar desktop atau ponsel (390 px) lewat satu tombol. Gambar di sebelahnya
+(`logo.png`) dimasukkan ke halaman; hal lain yang disebutnya gak diambil.
+
+**Edit** bikin kata-katanya bisa diubah langsung: tekan judul, paragraf, harga, label tombol, lalu ketik. Label di
+grafik SVG membuka kotak kecil di atasnya. Yang berubah cuma kata-kata: gak pernah tag, gambar, link, atau tata letak,
+dan script halaman itu sendiri gak jalan selama diedit. **Save** menulis kata-kata baru ke file sebagai agent itu,
+sisanya tetap sama persis per byte, dan menambah satu baris per perubahan ke `changes.jsonl` di sebelahnya (siapa,
+kapan, kata sebelum dan sesudah), yang dibaca agent sebelum ia mengubah halaman itu lagi. Kalau agent sudah mengubah
+kata yang sama di antaranya, gak ada yang disimpan dan halaman menampilkan isinya sekarang, dengan kata-katamu di
+sebelahnya. Angka yang dihitung script agent bilang begitu sebelum kamu mengubahnya: yang berubah kata di halaman,
+bukan datanya. Kata yang memuat secret yang tersimpan disembunyikan dan gak bisa diedit.
+
+Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang masuk membuka dan mengedit isi folder
+`artifacts` agent yang sedang aktif; viewer cuma melihat tanpa mengedit.
+
 ### Settings, untuk semua agent
 
 **Agents → Settings** memuat yang berlaku untuk semua agent: boleh atau gak pengirim baru minta masuk,

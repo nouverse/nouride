@@ -259,7 +259,7 @@ describe("each built-in coding CLI is given its agent's skills where it reads it
 
   test("Antigravity's under its HOME, where that is the agent's own folder: agents with their own users, or an account's sign-in given to it", async () => {
     const own = host();
-    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path], putUnder: () => [], getUnder: () => [] });
     const nova = own.agent("nova", "antigravity");
     const home = own.folder("nova");
     expect(await own.service.syncSkills(nova, own.row("antigravity"))).toEqual([]);
@@ -346,7 +346,7 @@ describe("a coding CLI a person adds is given its agent's skills where its row s
     expect(existsSync(join(home, ".config"))).toBe(false);
     expect(service.skillsReach(nova)).toEqual({ reach: false, account: true });
     // Each agent its own user: its HOME is its own folder.
-    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path], putUnder: () => [] });
+    runAgentCommandsThrough({ prefix: () => ["env"], put: (_agent, path) => ["/bin/sh", "-c", 'mkdir -p "${0%/*}" && cat > "$0"', path], putUnder: () => [], getUnder: () => [] });
     expect(await service.syncSkills(nova, row("homely"))).toEqual([]);
     expect(readFileSync(join(home, ".config", "homely", "skills", "deploy", "SKILL.md"), "utf8")).toContain("Do deploy.");
     expect(service.skillsReach(nova)).toEqual({ reach: true });

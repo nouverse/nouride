@@ -57,6 +57,13 @@ const MUTANTS: Mutant[] = [
     edits: [["    fsafe::check(unsafe { libc::fsync(file.as_raw_fd()) })?;\n", ""]],
     lives: "what reaches the disk before a crash is no test's to see",
   },
+  // `put --under --if-sha256`: a save replaces only the file that was read (`put_under.rs`).
+  { name: "put-if-sha256-skipped", file: "src/put_under.rs", edits: [["        .and_then(|()| still(dir.as_raw_fd(), &name, ask.if_sha256))\n", ""]] },
+  { name: "put-if-sha256-any", file: "src/put_under.rs", edits: [off("    if hash.finish() != want {")] },
+  // `get --under`: an artifact's files read as the agent (`get_under.rs`).
+  { name: "get-under-follows", file: "src/get_under.rs", edits: [["libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC", "libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC"]] },
+  { name: "get-under-any-kind", file: "src/get_under.rs", edits: [["    if unsafe { libc::fstat(file.as_raw_fd(), &mut st) } < 0 || st.st_mode & libc::S_IFMT != libc::S_IFREG {", "    if unsafe { libc::fstat(file.as_raw_fd(), &mut st) } < 0 {"]] },
+  { name: "get-under-size", file: "src/get_under.rs", edits: [off("    if st.st_size as u64 > left {"), off("    if bytes.len() as u64 > left {")] },
   // The request, read before anything is done with it.
   { name: "req-reserved", file: "src/request.rs", edits: [["\n        && !RESERVED.contains(&id)", ""]] },
   { name: "req-slash-dot", file: "src/request.rs", edits: [["*b == b'-')", "*b == b'-' || *b == b'/' || *b == b'.')"]] },

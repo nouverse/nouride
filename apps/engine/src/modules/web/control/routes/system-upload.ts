@@ -72,7 +72,7 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
     );
     const path = `${folder.replace(/\/+$/, "")}/${name}`;
     if ("exists" in written) return c.json({ error: "exists", reason: "exists", exists: [name], plain: `${name} is already there. Replace it, keep both, or skip it.` }, 409);
-    if ("refused" in written) return c.json({ error: written.refused, reason: "write", plain: "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, 400);
+    if (!("written" in written)) return c.json({ error: "refused" in written ? written.refused : "not written", reason: "write", plain: "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, 400);
     deps.audit.record({ action: "system_file_uploaded", actor: principal.actor, details: { path, bytes: written.bytes, replaced: replace } });
     return c.json({ ok: true, path, bytes: written.bytes, replaced: replace } satisfies SystemFileUploaded, 201);
   });
