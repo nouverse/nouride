@@ -271,7 +271,7 @@ describe("how a mission works, as the page tells its agent", () => {
     for (const agentId of ["nova", "nox"]) {
       const mission = await h.start(`for ${agentId}`, { agentId });
       expect(h.missions.shapeFor(agentId, envelopeOf(h.queued, mission.id))!.text).toContain(
-        "and the files the person should receive: what they asked for, never what you made to check the work (evidence, stills, fixtures, an answer key: the report names those).",
+        "and its `files`: every one is on the mission's page, and `send: true` also sends it to the person's chat, on what they asked to receive and what the work was for, never on what you made only to check the work (evidence, stills, an answer key) unless they asked for it.",
       );
     }
   });

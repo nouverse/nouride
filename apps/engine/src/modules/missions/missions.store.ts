@@ -13,7 +13,7 @@
 
 import type { SqliteDb } from "@nouride/runtime";
 import { newId, type Port } from "@nouride/shared";
-import type { MissionStatus, MissionWaitKind } from "@nouride/wire";
+import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
 import type { Answered, Mission, Told } from "./types.ts";
 
 interface Row {
@@ -103,6 +103,16 @@ function strings(text: string): string[] {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
 }
 
+/** Its handed-back files, as this store wrote them: each a path and whether it is sent. */
+function filesOf(text: string): MissionFile[] {
+  const value: unknown = JSON.parse(text);
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry: unknown) => {
+    const one = entry as Partial<MissionFile> | null;
+    return one && typeof one.path === "string" ? [{ path: one.path, send: one.send === true }] : [];
+  });
+}
+
 function answered(text: string): Answered[] {
   const value: unknown = JSON.parse(text);
   if (!Array.isArray(value)) return [];
@@ -155,7 +165,7 @@ function fromRow(row: Row): Mission {
     pausedByAgent: row.paused_by_agent,
     report: row.report,
     summary: row.summary,
-    files: strings(row.files),
+    files: filesOf(row.files),
     lastCheck: row.last_check,
     answers: answered(row.answers),
     told: told(row.told),

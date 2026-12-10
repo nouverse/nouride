@@ -15,6 +15,7 @@
  */
 
 import type { MissionDetail, MissionView } from "@nouride/wire";
+import { relative } from "@nouride/runtime";
 import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import type { DraftChange } from "@/modules/missions/drafts.ts";
@@ -28,10 +29,12 @@ import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
+import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor, type Things } from "../whose.ts";
+import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
 import { registerMissionModelRoute } from "./mission-model.ts";
-import { registerMissionPictureRoute } from "./mission-pictures.ts";
+import { registerMissionFileRoute } from "./mission-files.ts";
 
 /** Where a mission started from the dashboard reports, when the page names no chat. */
 const DASHBOARD_MISSIONS_CHAT = "missions";
@@ -61,7 +64,9 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const first = mission.after ? missions.find(mission.after) : null;
   const after = mission.after ? { id: mission.after, title: first?.title ?? null, status: first?.status ?? null } : null;
   const queuedFor = mission.status === "queued" ? missions.queuedFor(mission.id) : null;
-  return { ...shown, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
+  // A file whose name says it may hold credentials is named, never served or sent (`mission-files.ts`).
+  const files = mission.files.map((file) => (leftOut(relative(mission.workdir, file.path)) ? { ...file, held: true } : file));
+  return { ...shown, files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**
@@ -265,8 +270,8 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
   const unavailable = { error: "missions are not run in this process" };
   /** What a route answers for a mission that is not there: also for one that is another person's (`whose.ts`). */
   const missing = { error: "no such mission", plain: "This mission is not there any more. Reload the list." };
-  registerMissionPictureRoute(control, deps);
-  registerMissionModelRoute(control, deps);
+  // Each before `/missions/:id/:verb` below, which would take their last part for a verb it does not know.
+  for (const register of [registerMissionFileRoute, registerMissionModelRoute, registerMissionInputRoutes]) register(control, deps);
   control.get("/missions", (c) => {
     const missions: Missions | undefined = deps.missions;
     if (!missions) return c.json(unavailable, 501);
@@ -308,6 +313,8 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       // one its goal names, inside its agent's own folder; and where it is, for the page to say.
       ...((brief) => ({ brief: brief?.text ?? null, briefPath: brief?.path ?? null }))(missions.brief(mission)),
       ...(job ? { jobName: job.name } : {}),
+      // What it was given with its brief, by name: its draft's form lists them to take away.
+      inputs: inputsShown(missions.inputs(mission)),
       ...(reviewing ? { reviewing } : {}),
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],

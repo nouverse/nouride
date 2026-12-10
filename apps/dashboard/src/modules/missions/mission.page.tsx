@@ -169,7 +169,7 @@ export default function MissionPage({ missionId }: { missionId: string }) {
       {/* A draft (0.8.11): nothing has run; what it will do, how it is judged and its brief are changed here before it starts. */}
       {draft && (
         <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
-          <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} />
+          <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
         </Card>
       )}
 
@@ -202,7 +202,7 @@ export default function MissionPage({ missionId }: { missionId: string }) {
           description={mission.seen === "done" ? "What it handed back." : "What it handed back so far."}
           {...(mission.seen === "done" ? { actions: <Mascot pose="trophy" decorative className="-my-3 w-16" /> } : {})}
         >
-          <MissionResult missionId={mission.id} report={mission.report} files={mission.files} workdir={mission.workdir} />
+          <MissionResult missionId={mission.id} report={mission.report} files={mission.files} workdir={mission.workdir} endedAt={mission.endedAt} />
         </Card>
       )}
 

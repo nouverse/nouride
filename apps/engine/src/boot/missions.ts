@@ -5,11 +5,12 @@
  * tools once both exist (`connect`), the way the job store is.
  */
 
-import { basename, fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
+import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import { contained, createLogger, newId, type GlobalConfig, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
 import { sessionIdFor } from "@nouride/shared";
-import { ownFolderPorts } from "./mission-folders.ts";
+import { deliveryPorts } from "./mission-delivery.ts";
+import { givenFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import { missionNotice, type ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
@@ -42,14 +43,13 @@ import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
-import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
+import { createMissionTools, type GivenFiles } from "@/modules/tools/builtins/mission.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import type { SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { reviewBrief, reviewOf } from "@/modules/missions/review.ts";
 import { repositoryOf, sourceRepositoryOf } from "@/modules/missions/decide.ts";
-import { branchRefusal, helperWorktreeFor, makeWorktree, ownFolderOf, trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
+import { branchRefusal, helperWorktreeFor, makeWorktree, ownFolderOf, type AsAgent } from "@/modules/missions/worktree.ts";
 import { sendTextFile, type SendFileOptions } from "@/modules/tools/builtins/attach.ts";
-import { besidesTheReport } from "@/modules/missions/results.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { BRIEF_FILE, goalBrief } from "@/modules/missions/drafts.ts";
@@ -63,8 +63,6 @@ const log = createLogger("boot.missions");
 const TICK_MS = 60_000;
 /** A review's own clock: long enough to open the results and sample them, short of a turn. */
 const REVIEW_MS = 10 * 60_000;
-/** Result files sent with a done notice; the rest are named. */
-const FILES_SENT = 5;
 
 /**
  * A command as a mission's agent — its own user where agents have one — for its folder and its worktree, with its own
@@ -187,6 +185,8 @@ interface MissionsLate {
   helpers: (sessionId: string, since: number) => number;
   /** The model chosen for a conversation, a mission's by a person on its page: `equip` reads it before the tier. */
   chosen: (sessionId: string) => string | undefined;
+  /** A conversation's files as `attachment_read` finds and opens them: what a draft is given by ref. */
+  files: GivenFiles | undefined;
 }
 
 export function buildMissions(params: {
@@ -410,22 +410,8 @@ export function buildMissions(params: {
       if (handoff.status === "failed") throw new Error(handoff.reason ?? "the reviewer failed");
       return reviewOf(handoff, late.spent(ctx.sessionId, since));
     },
-    deliver: async (mission) => {
-      const sendFile = late?.tools.get("send_file");
-      const ctx = commandContext(mission);
-      if (!late || !sendFile || !ctx) return mission.files.map((file) => basename(file));
-      const at = { ...ctx, gatewayId: late.voice(mission.agentId, mission.gatewayId, mission.chatId), chatId: mission.chatId };
-      // In a worktree of its own, what git tracks is the work on its branch, which the notice names (0.8.11).
-      const tracked = worktreeBranch(mission) ? await trackedIn(mission.workdir, mission.files, asTheAgent(mission.agentId)) : new Set<string>();
-      if (!tracked) log.warn("git could not say which of a mission's files it tracks, so all of them are sent", { mission: mission.id });
-      const files = besidesTheReport(mission.files.filter((file) => !tracked?.has(file)));
-      const unsent: string[] = [];
-      for (const file of files.slice(0, FILES_SENT)) {
-        const sent = await sendFile.execute({ path: file }, at);
-        if (sent.isError) unsent.push(basename(file));
-      }
-      return [...unsent, ...files.slice(FILES_SENT).map((file) => basename(file))];
-    },
+    ...deliveryPorts({ sendFile: () => late?.tools.get("send_file"), voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
+    ...givenFilePorts(params, asTheAgent),
     // A draft's folder, made as its agent, and its brief written there (0.8.11, `missions/drafts.ts`). Its worktree waits
     // for the start: `prepare`'s `mkdir -p` takes the folder as it finds it, and the worktree goes inside it.
     draftFolder: async (mission, brief) => {
@@ -493,7 +479,11 @@ export function buildMissions(params: {
     store,
     gateway,
     tools: {
-      ...createMissionTools(missions, { ...(params.linkFor ? { linkFor: params.linkFor } : {}), ...(params.audit ? { audit: params.audit } : {}) }),
+      ...createMissionTools(missions, {
+        ...(params.linkFor ? { linkFor: params.linkFor } : {}),
+        ...(params.audit ? { audit: params.audit } : {}),
+        files: { find: (ctx, ref) => late?.files?.find(ctx, ref) ?? null, open: async (ctx, file) => (late?.files ? await late.files.open(ctx, file) : { error: "this daemon is still starting" }) },
+      }),
       // An agent's own missions, jobs and approvals, answered from the daemon's tables (0.8.7).
       work: createWorkTool({
         missions,
@@ -536,6 +526,7 @@ export function buildMissions(params: {
         spent: (sessionId, since) => ((spent) => spent.inputTokens + spent.outputTokens)(usage.forSession(sessionId, since)),
         helpers: (sessionId, since) => usage.helperTokens(sessionId, since),
         chosen: (sessionId) => pipeline.chatChoice(sessionId).model,
+        files: pipeline.attachmentReader(),
       };
       // A `tell` its turn read is marked read on the mission (0.8.10).
       pipeline.onToldRead((id, tellIds) => missions.toldRead(id, tellIds));

@@ -433,7 +433,7 @@ describe("done means checked", () => {
   test("`done` runs the checks; passed, the mission is done: its result told, then its report as `report.md`, then its files", async () => {
     const h = await missionsHarness();
     const mission = await h.start("write it", { checks: ["test -s out.md"] });
-    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The text is written.", report: "Wrote it, all of it.", files: [`${mission.workdir}/out.md`] }));
+    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The text is written.", report: "Wrote it, all of it.", files: [{ path: `${mission.workdir}/out.md`, send: true }] }));
     await h.settle();
     const done = h.store.get(mission.id)!;
     expect(done.status).toBe("done");
@@ -448,10 +448,11 @@ describe("done means checked", () => {
     h.setUnsent(["big.zip"]);
     const mission = await h.start("pack it", { checks: ["true"] });
     const files = [`${mission.workdir}/report.md`, `${mission.workdir}/big.zip`];
-    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "Packed.", files }));
+    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "Packed.", files: files.map((path) => ({ path, send: true })) }));
     await h.settle();
-    expect(h.delivered).toEqual(files);
-    expect(h.told.at(-1)!.text).toBe("Not sent as files (they are on the mission's page): big.zip");
+    // Its own `report.md` is not sent beside the daemon's.
+    expect(h.delivered).toEqual([`${mission.workdir}/big.zip`]);
+    expect(h.told.at(-1)!.text).toBe("Not sent as files: big.zip. They are on the mission's page");
   });
 
   test("a failed check is the next turn, its output on the page; the same failure three times and a person decides", async () => {

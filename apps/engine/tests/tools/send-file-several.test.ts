@@ -63,6 +63,11 @@ describe("several files in one call", () => {
     expect(result.content).toBe(`Sent 3 files (${PNG.byteLength * 3}B) to this conversation, together and in this order: \`slide-01.png\`, \`slide-02.png\`, \`slide-03.png\`.`);
   });
 
+  test("a caption for each, in order, where a mission's delivery gives them (not in the schema)", async () => {
+    await tool().execute({ paths, captions: ["Before: the button cut off", "", "After: phone, dark"] }, ctx);
+    expect(together[0]!.map((file) => file.caption)).toEqual(["Before: the button cut off", undefined, "After: phone, dark"]);
+  });
+
   test("every file is checked before any is sent: one that does not pass, and nothing goes", async () => {
     writeFileSync(join(DIR, "carousel", "empty.png"), "");
     writeFileSync(join(DIR, "carousel", "notes.txt"), "deploy with DEPLOY-VALUE-123456");

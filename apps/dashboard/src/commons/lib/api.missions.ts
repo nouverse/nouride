@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { MissionDetail, MissionEdit, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
+import type { MissionDetail, MissionEdit, MissionInputs, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
 
 export const missionsApi = {
   /**
@@ -22,8 +22,8 @@ export const missionsApi = {
 
   mission: (id: string) => request<MissionDetail>(`${control}/missions/${encodeURIComponent(id)}`),
 
-  /** Where one of a mission's result pictures is drawn from, by its place among the result's files. */
-  missionPictureUrl: (id: string, index: number): string => `${control}/missions/${encodeURIComponent(id)}/files/${index}`,
+  /** Where one of the files a mission handed back is read from, by its place among them: drawn, shown or downloaded. */
+  missionFileUrl: (id: string, index: number): string => `${control}/missions/${encodeURIComponent(id)}/files/${index}`,
 
   /** 201 with the mission; a refusal (no such agent, no goal, a relative folder) is a 400 whose `error` is a sentence. */
   startMission: (input: MissionStart) => post<{ mission: MissionView; briefFailed?: string; note?: string; plain?: string }>(`${control}/missions`, input),
@@ -31,6 +31,15 @@ export const missionsApi = {
   /** A draft changed before it starts (0.8.11); a 409 says why not — it started, or nothing changes. */
   editMission: (id: string, change: MissionEdit) =>
     post<{ mission: MissionView; changed: string[]; briefFailed?: string; plain?: string }>(`${control}/missions/${encodeURIComponent(id)}/edit`, change),
+
+  /** Files given to a draft, kept in its folder and named in its brief; a 409 once it has started. */
+  addMissionInputs: (id: string, files: File[]) => {
+    const form = new FormData();
+    for (const file of files) form.append("files", file);
+    return request<MissionInputs>(`${control}/missions/${encodeURIComponent(id)}/inputs`, { method: "POST", body: form, timeoutMs: 120_000 });
+  },
+  removeMissionInput: (id: string, name: string) =>
+    request<MissionInputs>(`${control}/missions/${encodeURIComponent(id)}/inputs/${encodeURIComponent(name)}`, { method: "DELETE" }),
 
   /** The model it works on, picked by a person: a name, or null for the one it takes by itself. A 409 once it has ended. */
   pickMissionModel: (id: string, model: string | null) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, { model }),

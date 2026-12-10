@@ -14,6 +14,7 @@ import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { missionName } from "@/commons/lib/mission-name";
 import { shortId } from "../lib/mission";
 import { MILLION, OwnLimits } from "./OwnLimits";
+import { GivenFiles } from "./GivenFiles";
 
 /** The most a mission's name holds, as the daemon holds it to (`MISSION_TITLE_MAX`). */
 const TITLE_MAX = 60;
@@ -79,7 +80,7 @@ function changeOf(before: Values, after: Values): MissionEdit {
   };
 }
 
-export function DraftForm({ mission, brief, ownFolder, writable }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean }) {
+export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -90,6 +91,12 @@ export function DraftForm({ mission, brief, ownFolder, writable }: { mission: Mi
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
   const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), enabled: open, retry: false });
   const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
+  // Given and taken away at once, apart from Save: each is a file in its folder and a line in its brief.
+  const files = useMutation({
+    mutationFn: (change: { add: File[] } | { remove: string }) => ("add" in change ? api.addMissionInputs(mission.id, change.add) : api.removeMissionInput(mission.id, change.remove)),
+    onSuccess: (answer) => toast.success("Its files changed", answer.plain),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["missions"] }),
+  });
   const save = useMutation({
     mutationFn: () => api.editMission(mission.id, change),
     onSuccess: (answer) => {
@@ -171,6 +178,8 @@ export function DraftForm({ mission, brief, ownFolder, writable }: { mission: Mi
           ))}
         </select>
       </Field>
+      <GivenFiles hint="Given with its brief: kept in its folder and named in its brief, a picture shown to its first turn. Added and taken away at once." files={inputs} busy={files.isPending || !writable} onAdd={(picked) => files.mutate({ add: picked })} onRemove={(name) => files.mutate({ remove: name })} />
+      <ErrorNote error={files.error} />
       {/* This mission's own, where it stops to ask whether to go on: the Limits card's three, for this one alone. */}
       <OwnLimits values={values} onChange={(key, value) => set(key)(value)} note="Where this mission stops to ask you whether to go on. Only this one: the limits every mission starts with stay as they are." />
 

@@ -225,7 +225,9 @@ describe("a picture of its result", () => {
     const made = await app(role, extra);
     const mission = await made.h.start("draws a flow");
     const kept = made.h.store.get(mission.id)!;
-    kept.files = [join(dir, "flow.png"), join(dir, "notes.md"), join(dir, "logo.svg"), join(dir, "gone.png")];
+    writeFileSync(join(dir, ".env"), "TOKEN=x");
+    kept.files = [join(dir, "flow.png"), join(dir, "notes.md"), join(dir, "logo.svg"), join(dir, "gone.png"), join(dir, ".env")].map((path) => ({ path, send: false }));
+    kept.workdir = dir;
     made.h.store.save(kept);
     return { ...made, id: mission.id };
   }
@@ -240,10 +242,15 @@ describe("a picture of its result", () => {
     expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
   });
 
-  test("only a picture, only one the result names, and never an SVG, which opened by its address would run as the dashboard", async () => {
+  test("every file it named, sent or not: words as plain text, and an SVG only as a download, which opened by its address would run as the dashboard", async () => {
     const { open, id } = await withResult();
-    expect((await open(`/missions/${id}/files/1`)).status).toBe(404);
-    expect((await open(`/missions/${id}/files/2`)).status).toBe(404);
+    const notes = await open(`/missions/${id}/files/1`);
+    expect([notes.status, notes.headers.get("content-type"), notes.headers.get("content-disposition")]).toEqual([200, "text/plain; charset=utf-8", 'inline; filename="notes.md"']);
+    const svg = await open(`/missions/${id}/files/2`);
+    expect([svg.status, svg.headers.get("content-type"), svg.headers.get("content-disposition")]).toEqual([200, "application/octet-stream", 'attachment; filename="logo.svg"']);
+    // A name that may hold credentials is named on the page and never served.
+    expect((await open(`/missions/${id}/files/4`)).status).toBe(404);
+    expect(((await (await open(`/missions/${id}`)).json()) as { mission: { files: { held?: boolean }[] } }).mission.files.map((file) => file.held === true)).toEqual([false, false, false, false, true]);
     expect((await open(`/missions/${id}/files/9`)).status).toBe(404);
     // By its place, a whole number: nothing that reads as a path or as another number.
     expect((await open(`/missions/${id}/files/0x1`)).status).toBe(404);

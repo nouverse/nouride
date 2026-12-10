@@ -440,7 +440,7 @@ describe("the Brief card (0.8.11)", () => {
 
 describe("a picture a report names", () => {
   const FOLDER = "/w/private/nix/missions/msn_1";
-  const FILES = [`${FOLDER}/report-notes.md`, `${FOLDER}/flow.png`, `${FOLDER}/charts/before it.JPG`, `${FOLDER}/logo.svg`, "/home/you/project/shot.webp"];
+  const FILES = [`${FOLDER}/report-notes.md`, `${FOLDER}/flow.png`, `${FOLDER}/charts/before it.JPG`, `${FOLDER}/logo.svg`, "/home/you/project/shot.webp"].map((path) => ({ path, send: false }));
   const at = (name: string) => ownPicture("msn_1", FILES, FOLDER, name);
 
   test("is one of the mission's own result files: as its folder has it, by its name alone, with ./ or a link's %20", () => {

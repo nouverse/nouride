@@ -88,6 +88,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
   const keepingUnsaved: string[] = [];
   const left = leftFolders(options);
   const delivered: string[] = [];
+  /** What each file delivered was captioned with, in the same order. */
+  const captions: string[] = [];
   let unsent: string[] = [];
   /** Each `report.md` sent, by mission, and what it held (0.8.11). */
   const reports: { mission: string; report: string }[] = [];
@@ -105,6 +107,9 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
   /** Each draft's `BRIEF.md`, by mission (0.8.11): what `draftFolder` wrote; the folders it made. */
   const briefs = new Map<string, string>();
   const folders: string[] = [];
+  /** Each mission's given files, by mission and name, kept where its own folder's `inputs/` would be. */
+  const given = new Map<string, Map<string, Uint8Array>>();
+  const givenPath = (mission: Pick<Mission, "agentId" | "id">, name: string) => `/work/private/${mission.agentId}/missions/${mission.id}/inputs/${name}`;
   const notes = new NotesStore(join(tempDir("mission-notes"), "notes"));
   const parked = new Map<string, { id: string; what: string }[]>();
   /** How a mission's approvals settled once no longer parked. */
@@ -173,7 +178,12 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
       if (unsaved.length === 0) removed.push(mission.id);
       return unsaved;
     },
-    deliver: async (mission) => (delivered.push(...mission.files), sent.push("files"), unsent),
+    deliver: async (_mission, files) => (delivered.push(...files.map((file) => file.path)), captions.push(...files.map((file) => file.caption)), sent.push("files"), unsent),
+    heldBack: (_mission, path) => /(^|\/)\.env$/.test(path),
+    keepInput: async (mission, name, bytes) => void (given.get(mission.id) ?? given.set(mission.id, new Map()).get(mission.id)!).set(name, bytes),
+    dropInput: async (mission, name) => given.get(mission.id)?.delete(name) === true,
+    inputsOf: (mission) => [...(given.get(mission.id) ?? new Map<string, Uint8Array>()).entries()].map(([name, bytes]) => ({ name, path: givenPath(mission, name), size: bytes.byteLength })).sort((a, b) => a.name.localeCompare(b.name)),
+    inputBytes: (path) => [...given.entries()].flatMap(([, files]) => [...files.entries()]).find(([name]) => path.endsWith(`/inputs/${name}`))?.[1] ?? null,
     sendReport: async (mission) => (reports.push({ mission: mission.id, report: mission.report ?? "" }), sent.push("report.md"), reportRefused),
     sendBrief: async (mission, text) => (briefsSent.push({ mission: mission.id, text }), sent.push("BRIEF.md"), briefRefused),
     now: () => now,
@@ -200,6 +210,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     askedLeft: left.asked,
     removedLeft: left.removed,
     delivered,
+    captions,
     setUnsent: (names: string[]) => void (unsent = names),
     reports,
     setReportRefused: (why: string | null) => void (reportRefused = why),
@@ -210,6 +221,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     learned,
     helped,
     briefs,
+    given,
     folders,
     notes,
     parked,

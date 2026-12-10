@@ -7,7 +7,7 @@
  * the mission's notices, sent to the chat it began in (`notices.ts`).
  */
 
-import type { Gateway, GatewayEvent, GatewayName, GatewayStatus, OutboundMessage } from "@nouride/shared";
+import type { Attachment, Gateway, GatewayEvent, GatewayName, GatewayStatus, OutboundMessage } from "@nouride/shared";
 
 export const MISSION_GATEWAY_ID = "web:mission";
 
@@ -32,6 +32,14 @@ export class MissionGateway implements Gateway {
   async setTyping(): Promise<void> {}
   onMessage(): void {}
   onEvent(_handler: (event: GatewayEvent) => void): void {}
+
+  /**
+   * A picture it was given, which its first turn's message carries with its bytes (`inputs.ts` `givenPictures`): handed
+   * to the intake as a platform's file would be. Nothing else here has bytes to fetch.
+   */
+  async fetchAttachment(attachment: Attachment): Promise<Uint8Array | null> {
+    return attachment.buffer ?? null;
+  }
 
   /** What the agent says here is in its turn's record — the mission's page shows it; nobody else reads it. */
   async send(_message: OutboundMessage): Promise<string[]> {

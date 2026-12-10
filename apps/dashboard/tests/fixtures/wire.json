@@ -1206,6 +1206,7 @@
     "steps": 0,
     "brief": null,
     "briefPath": null,
+    "inputs": [],
     "plan": {
       "task": "Mission",
       "steps": [

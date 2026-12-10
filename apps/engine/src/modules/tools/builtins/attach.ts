@@ -486,6 +486,12 @@ async function sendSeveral(paths: readonly string[], args: Record<string, unknow
   }
   const caption = captionOf(args);
   if (caption) files[0]!.caption = caption;
+  // A caption for each, in order: not in the schema, and given by a mission's own delivery (`boot/missions.ts`), whose
+  // pictures each carry the words its report draws them with.
+  const captions = Array.isArray(args.captions) ? args.captions : [];
+  captions.forEach((said, at) => {
+    if (typeof said === "string" && said.trim() && files[at]) files[at].caption = said.trim();
+  });
   const sent = options.sendTogether ? await options.sendTogether(ctx, files) : await oneByOne(files, ctx, options);
   const names = files.map((file) => `\`${file.filename}\``).join(", ");
   if (!sent.delivered) {

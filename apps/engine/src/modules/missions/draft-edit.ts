@@ -6,6 +6,7 @@
 import { createLogger } from "@nouride/shared";
 import { buttonsFor } from "./actions.ts";
 import { briefOf, sendBrief } from "./brief-sent.ts";
+import { briefWithInputs } from "./inputs.ts";
 import { heldBack } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { changedDraft, draftChangedLine, draftNotice, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
@@ -65,6 +66,9 @@ export async function editDraft(missions: Missions, deps: MissionsDeps, id: stri
   deps.store.save(next);
   deps.changed?.(next);
   log.info("a draft changed", { mission: next.id, by: editor.byAgent ?? "a person", changed: result.changed });
-  const briefFailed = await announceDraft(deps, next, change.brief, result.changed, change.brief !== undefined && editor.byAgent !== undefined);
+  // A brief written anew keeps the files it was given named under it (`inputs.ts`).
+  const given = deps.inputsOf?.(next) ?? [];
+  const brief = change.brief !== undefined && given.length > 0 ? briefWithInputs(change.brief, given) : change.brief;
+  const briefFailed = await announceDraft(deps, next, brief, result.changed, change.brief !== undefined && editor.byAgent !== undefined);
   return { mission: next, changed: result.changed, briefFailed };
 }

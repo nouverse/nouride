@@ -124,7 +124,7 @@ describe("the notice of a mission that stopped", () => {
     expect(asked).toEqual([failed.id]);
 
     const done = await h.start("fix the lexer");
-    h.turn(h.store.get(done.id)!, {}, () => h.missions.claim(done.id, { kind: "done", summary: "Fixed.", report: "Fixed.", files: ["report.pdf", `${worktree(done.id)}/out/chart.png`] }));
+    h.turn(h.store.get(done.id)!, {}, () => h.missions.claim(done.id, { kind: "done", summary: "Fixed.", report: "Fixed.", files: [{ path: "report.pdf", send: true }, { path: `${worktree(done.id)}/out/chart.png`, send: true }] }));
     await h.settle();
     h.missions.accept(done.id, "Gading");
     await h.settle();

@@ -15,6 +15,7 @@ import { useOrchestrator, useOrchestratorFirst } from "@/commons/components/agen
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { limitsAreNumbers, limitsTyped, MILLION, OwnLimits, type OwnLimitValues } from "./OwnLimits";
+import { GivenFiles } from "./GivenFiles";
 
 /** The form's fields as the route takes them: checks one per line, blanks dropped; a reviewer's words or none at all. */
 export function startInput(draft: {
@@ -71,6 +72,8 @@ export function NewMissionForm({
   const [workdir, setWorkdir] = useState("");
   const [brief, setBrief] = useState("");
   const [limits, setLimits] = useState<OwnLimitValues>({ hours: "", turns: "", tokens: "" });
+  /** Files given with its brief, held here until it is made: a draft is given them, then started if asked. */
+  const [given, setGiven] = useState<File[]>([]);
   const toast = useToast();
   // The limits every mission starts with, shown in the empty fields: the Limits card's own read, shared with it.
   const settings = useQuery({ queryKey: ["mission-settings"], queryFn: api.missionSettings, retry: false });
@@ -80,7 +83,15 @@ export function NewMissionForm({
   // One form, two ends: saved to the backlog as a draft (the form's own button, as an agent's mission is one first),
   // or started now. Which was pressed goes with the request, so the answer is handed to the right end.
   const start = useMutation({
-    mutationFn: (draft: boolean) => api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, accept, workdir, brief, limits }), ...(draft ? { draft: true } : {}) }),
+    mutationFn: async (draft: boolean) => {
+      // With files it is made a draft first, given them, and started after: a started mission's files are fixed.
+      const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, accept, workdir, brief, limits }), ...(draft || given.length > 0 ? { draft: true } : {}) });
+      if (given.length === 0) return made;
+      await api.addMissionInputs(made.mission.id, given);
+      if (draft) return made;
+      const started = await api.actOnMission(made.mission.id, "accept");
+      return { ...made, mission: started.mission };
+    },
     onSuccess: ({ mission, plain }, draft) => {
       // Made, but its brief could not be kept: said, since the page that opens next shows none.
       if (plain) toast.error("Its brief was not kept", plain);
@@ -168,6 +179,13 @@ export function NewMissionForm({
           onChange={(e) => setWorkdir(e.target.value)}
         />
       </Field>
+
+      <GivenFiles
+        hint="Optional. Given with its brief: kept in its folder and named in its brief, a picture shown to its first turn."
+        files={given.map((file) => ({ name: file.name, size: file.size }))}
+        onAdd={(picked) => setGiven((now) => [...now.filter((one) => !picked.some((p) => p.name === one.name)), ...picked])}
+        onRemove={(name) => setGiven((now) => now.filter((one) => one.name !== name))}
+      />
 
       {/* This mission's own, where it stops to ask whether to go on: the Limits card's three, for this one alone. */}
       <OwnLimits

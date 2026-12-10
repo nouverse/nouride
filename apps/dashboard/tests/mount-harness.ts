@@ -674,7 +674,9 @@ export const recordPosts = (answers: Record<string, { status: number; body: unkn
     const url = String(typeof input === "string" ? input : (input as Request).url);
     if (init?.method !== "POST") return (spy as typeof fetch)(input as RequestInfo, init);
     const path = new URL(url, "http://localhost").pathname.replace(/^\/api\/control/, "");
-    posts.push({ path, body: init.body ? JSON.parse(String(init.body)) : null });
+    // An upload's form is recorded by the names of its files: what a test can say of one.
+    const body = init.body instanceof FormData ? { files: init.body.getAll("files").map((file) => (file as File).name) } : init.body ? JSON.parse(String(init.body)) : null;
+    posts.push({ path, body });
     const answer = answers[path];
     return answer ? Promise.resolve(new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } })) : (spy as typeof fetch)(input as RequestInfo, init);
   }) as typeof fetch;

@@ -43,9 +43,11 @@ describe("the reviewer's answer", () => {
   });
 
   test("its brief holds the report as the claim under review, and tells it to change nothing", () => {
-    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: ["/w/KK.xlsx"], workdir: "/w", checks: ["test -f KK.xlsx"], told: [] });
+    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: [{ path: "/w/KK.xlsx", send: true }, { path: "/w/shot.png", send: false }], workdir: "/w", checks: ["test -f KK.xlsx"], told: [] });
     expect(brief.context).toContain("The agent's report (the claim under review, not evidence): Done, all marked.");
     expect(brief.context).toContain("They may be weaker than the goal");
+    // Every file it handed back, evidence too, and which the person was sent.
+    expect(brief.context).toContain("Files it handed back: /w/KK.xlsx (sent to the person), /w/shot.png");
     expect(brief.constraints).toContain("change nothing");
     expect(brief.deliverable).toStartWith("First line exactly PASS or FAIL.");
     expect(brief.deliverable).toContain("If you cannot finish checking in your time, first line NO VERDICT, then what you checked and what is left");

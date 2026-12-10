@@ -31,7 +31,8 @@ export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" 
       `What to verify: ${mission.review ?? "that the goal is met, completely"}`,
       ...(told.length > 0 ? [`What a person told it while it worked (their later word, which wins over the details of the goal): judge the work against the goal with these applied.\n${told.join("\n")}`] : []),
       `The agent's report (the claim under review, not evidence): ${mission.report ?? "(none)"}`,
-      `Result files: ${mission.files.length > 0 ? mission.files.join(", ") : "(none named)"}`,
+      // Every one, evidence too: a screenshot of the work is what a reviewer most needs to open.
+      `Files it handed back: ${mission.files.length > 0 ? mission.files.map((file) => `${file.path}${file.send ? " (sent to the person)" : ""}`).join(", ") : "(none named)"}`,
       `Its folder: ${mission.workdir}`,
       mission.checks.length > 0 ? `These commands already passed: ${mission.checks.join("; ")}. They may be weaker than the goal.` : "No commands checked it.",
       ...(earlier ? [`An earlier pass of this review ran out of time before it judged the work. What it checked and found is below: take what it checked as checked, go on with what it left, then judge the whole.\n${earlier}`] : []),

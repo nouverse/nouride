@@ -24,7 +24,7 @@ test("a file that is not there, or a folder, is refused with the path it resolve
   mkdirSync(join(dir, "out"), { recursive: true });
   writeFileSync(join(dir, "out", "video.mp4"), "mp4");
   const { inside: tool } = createMissionTools(h.missions);
-  const done = (files: string[]) => tool.execute({ action: "done", summary: "Rendered.", report: "Rendered the video.", files }, inside(mission.id));
+  const done = (files: string[]) => tool.execute({ action: "done", summary: "Rendered.", report: "Rendered the video.", files: files.map((path) => ({ path, send: true })) }, inside(mission.id));
 
   const missing = await done(["worktree/out/video.mp4"]);
   expect(missing.isError).toBe(true);

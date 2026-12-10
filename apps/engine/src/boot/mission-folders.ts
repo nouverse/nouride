@@ -3,12 +3,13 @@
  * its agent's own, and what is asked of it once the mission has ended or been stopped.
  */
 
-import { freeDiskBytes, type SqliteDb } from "@nouride/runtime";
+import { freeDiskBytes, join, listDir, readBytesSync, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
 import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import { localTime } from "@/commons/clock.ts";
 import { DaemonStateStore, type StateRows } from "@/commons/daemon-state.store.ts";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
+import { INPUTS_DIR, keptName } from "@/modules/missions/inputs.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { inOwnFolder, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, removeOwnFolder, uncommittedFiles, uncommittedIn, type AsAgent } from "@/modules/missions/worktree.ts";
 import { DISK_WARN_MB } from "./maintenance.ts";
@@ -84,4 +85,44 @@ function parsed(value: string | null): unknown {
   } catch {
     return null;
   }
+}
+
+/**
+ * A draft's given files (`missions/inputs.ts`), in `inputs/` of the folder the daemon made for it, outside its worktree:
+ * written and taken away as its agent, listed by name. A name is the kept one (`keptName`), never a path.
+ */
+export function givenFilePorts(
+  params: { config: () => GlobalConfig },
+  asTheAgent: (agentId: string) => AsAgent,
+): Pick<MissionsDeps, "keepInput" | "dropInput" | "inputsOf" | "inputBytes"> {
+  const inputsOf = (mission: Pick<Mission, "agentId" | "id">) => join(ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id), INPUTS_DIR);
+  return {
+    keepInput: async (mission, name, bytes) => {
+      const dir = inputsOf(mission);
+      const made = await asTheAgent(mission.agentId)(["mkdir", "-p", dir]);
+      if (!made.ok) throw new Error(made.out.trim() || `${dir} could not be made`);
+      await writeFileAsAgent(mission.agentId, join(dir, name), bytes);
+    },
+    dropInput: async (mission, name) => {
+      const kept = keptName(name);
+      const path = kept ? join(inputsOf(mission), kept) : null;
+      if (!path || !statFile(path)) return false;
+      return (await asTheAgent(mission.agentId)(["rm", "-f", "--", path])).ok;
+    },
+    inputsOf: (mission) => {
+      const dir = inputsOf(mission);
+      if (!statFile(dir)?.isDirectory) return [];
+      return listDir(dir)
+        .filter((entry) => entry.isFile)
+        .map((entry) => ({ name: entry.name, path: join(dir, entry.name), size: statFile(join(dir, entry.name))?.size ?? 0 }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+    },
+    inputBytes: (path) => {
+      try {
+        return readBytesSync(path);
+      } catch {
+        return null;
+      }
+    },
+  };
 }

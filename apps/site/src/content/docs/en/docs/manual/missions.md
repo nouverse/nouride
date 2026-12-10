@@ -38,6 +38,11 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   it, so you read what will be done where you are asked to start it; it is on the mission's page too. An agent writes
   the brief with the draft, and no longer ends the goal with the path of a file of its own. A chat that cannot take
   the file is told so.
+- **Files with the brief** (0.8.64): send a screenshot or a document with "make a mission to fix this", and the agent
+  gives it to the draft; on the dashboard, **Add files** in the new mission form or the draft's (or drop them there).
+  Each is kept in `inputs/` in the mission's own folder, outside its repository, and named in `BRIEF.md`; a picture
+  is shown to its first turn as a picture. They are added and taken away until it starts. A file whose name says it
+  may hold credentials is refused: keep it in the secret store instead.
 - **Change it first** if it is not right: tell the agent ("the checks only grep, add one that runs the tests") and it
   sends the draft again with the change named; or change it on the mission's page in the dashboard. Once it runs, its
   goal and checks stay as they are.
@@ -109,16 +114,24 @@ The chat stays quiet. A mission says:
 - that it is **held up** because its model could not answer, and tries again by itself;
 - that it is **paused** (0.8.41), by whom, with Resume and Stop;
 - that it is **done**, with its result in two or three sentences; then its whole **report** as `report.md`, and the
-  files it made for you: a document, an image, a spreadsheet. Code it changed in a repository stays on its branch,
-  which the notice names, and is not sent;
-- or that it **ended**, with why, and its report as `report.md` if it wrote one.
+  files it sends you. Code it changed in a repository stays on its branch, which the notice names, and is not sent;
+- or that it **ended**, with why, its report as `report.md` if it wrote one, and the files it sends you, a screenshot
+  of the error among them.
+
+Every file a mission hands back is on its page (0.8.64): a picture its report names drawn there in place, every
+other one listed under it, to open or download, those it sent marked so. Its agent decides which reach the chat, from
+what you asked: say "send me the screenshots" or "make me a PDF report", and they are sent; what it made only to check
+its own work stays on the page. At most ten are sent, pictures together as one album, each with the words the report
+gives it; past ten, the rest are named with the page's link. When none is sent, one line says how many are on the
+page. A file whose name says it may hold credentials is named on the page and never sent or opened. They go with the
+mission's folder, a week after it ends, and the page then says since when.
 
 The result and the report are in your language, written formally, as a document is. A result that waits for your yes
 comes with its `report.md`, so you read it before you decide, and it is not sent again when you accept. Nothing you
 wrote is cut on the way: the goal, what you told it while it worked, what it reports.
 
-A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among the
-files, so the chat receives it as a picture, and names it in the report; the mission's page draws it there, in place.
+A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among its
+files, and names it in the report; the mission's page draws it there, in place.
 A list of things with their state is a table.
 
 *Started*, *needs you* and *done* end with the mission's page, as a link, where the chat gets one:

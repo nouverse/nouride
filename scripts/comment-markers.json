@@ -326,7 +326,7 @@
   "apps/engine/src/boot/maintenance.ts": { "version": 5, "date": 2 },
   "apps/engine/src/boot/memory-pass.ts": { "version": 4 },
   "apps/engine/src/boot/memory.ts": { "version": 5 },
-  "apps/engine/src/boot/missions.ts": { "version": 20 },
+  "apps/engine/src/boot/missions.ts": { "version": 19 },
   "apps/engine/src/boot/morning-lines.ts": { "version": 2 },
   "apps/engine/src/boot/moved-paths.store.ts": { "version": 1 },
   "apps/engine/src/boot/preflight.ts": { "version": 3 },

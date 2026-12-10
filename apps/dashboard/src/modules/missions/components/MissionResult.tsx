@@ -1,29 +1,39 @@
 /**
- * What a mission handed back — its report and its result files — across the page under its meters (0.8.8), folded to a
+ * What a mission handed back — its report and its files — across the page under its meters (0.8.8), folded to a
  * screenful until opened. It was a card in the side column, and a report of a few hundred words made that column a
  * scroll of its own, the questions and what decides "done" far below it.
+ *
+ * Every file it handed back is here, sent to its chat or not: a picture its report names drawn in place, the rest
+ * listed under it, each opened on the preview page or downloaded. Only what was sent was shown before, so a mission
+ * told to screenshot its work named paths nobody could open.
  */
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { Download, FileText, Send } from "lucide-react";
+import type { MissionFile } from "@nouride/wire";
+import { ToView } from "@/commons/components/ui/ToView";
+import { dayOf } from "@/commons/lib/when";
 import { api } from "@/commons/lib/api";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { OwnPictures } from "@/commons/components/ui/markdown/Picture";
 import { MarkdownPreview } from "@/commons/components/ui/MarkdownPreview";
 import { cn } from "@/commons/lib/utils";
 import { inFolder } from "../lib/mission";
-import { FilePath } from "@/commons/components/ui/FilePath";
 import { Leaving } from "@/commons/components/ui/OverPage";
 
 /** The endings the daemon serves as a result's picture (`GET /missions/:id/files/:index`). */
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
+/** What the daemon serves to be shown rather than downloaded (`routes/mission-files.ts`): opened on the preview page. */
+const SHOWN = /\.(png|jpe?g|gif|webp|pdf|txt|md|log|csv|json)$/i;
+/** How long a mission's folder is kept after it ends (`missions/limits.ts` `KEEP_MS`): its files go with it. */
+const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Which of a mission's result files a report means by a picture's name: the file as its folder has it
  * (`charts/flow.png`), or its name alone (`flow.png`), with or without a leading `./`. The address to draw it from,
  * or null where the name is none of them or is no picture.
  */
-export function ownPicture(missionId: string, files: readonly string[], workdir: string, name: string): string | null {
+export function ownPicture(missionId: string, files: readonly MissionFile[], workdir: string, name: string): string | null {
   // As written, or as a link writes a space: a name that does not decode is taken as it stands.
   let asked = name.trim();
   try {
@@ -32,11 +42,21 @@ export function ownPicture(missionId: string, files: readonly string[], workdir:
     /* as it stands */
   }
   asked = asked.replace(/^\.\//, "");
-  const index = files.findIndex((file) => PICTURE.test(file) && (inFolder(file, workdir) === asked || file === asked || file.slice(file.lastIndexOf("/") + 1) === asked));
-  return index < 0 ? null : api.missionPictureUrl(missionId, index);
+  const index = files.findIndex(({ path, held }) => !held && PICTURE.test(path) && (inFolder(path, workdir) === asked || path === asked || path.slice(path.lastIndexOf("/") + 1) === asked));
+  return index < 0 ? null : api.missionFileUrl(missionId, index);
 }
 
-export function MissionResult({ missionId, report, files, workdir }: { missionId: string; report: string | null; files: string[]; workdir: string }) {
+/** The pictures its report draws in place, by their place among its files: not listed again under it. */
+function drawnIn(report: string | null, missionId: string, files: readonly MissionFile[], workdir: string): Set<string> {
+  const drawn = new Set<string>();
+  for (const [, name] of (report ?? "").matchAll(/!\[[^\]]*\]\(([^)\s]+)\)/g)) {
+    const address = name ? ownPicture(missionId, files, workdir, name) : null;
+    if (address) drawn.add(address);
+  }
+  return drawn;
+}
+
+export function MissionResult({ missionId, report, files, workdir, endedAt }: { missionId: string; report: string | null; files: MissionFile[]; workdir: string; endedAt: number | null }) {
   const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
   /** `report.md` opened whole, as the chat received it (0.8.11). */
@@ -79,19 +99,53 @@ export function MissionResult({ missionId, report, files, workdir }: { missionId
         </div>
       )}
       <Leaving value={reading && report}>{(source) => <MarkdownPreview name="report.md" source={source} onClose={() => setReading(false)} />}</Leaving>
-      {files.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5">
-          {files.map((file) => (
-            <li key={file} className="badge badge-ghost h-auto max-w-full gap-1.5 py-1 font-mono text-[11px] break-all">
-              <FileText size={12} className="shrink-0" aria-hidden="true" />
-              <FilePath text={file} link="text-primary hover:underline">
-                {inFolder(file, workdir)}
-              </FilePath>
-            </li>
-          ))}
-        </ul>
-      )}
+      <FileList missionId={missionId} files={files} workdir={workdir} drawn={drawnIn(report, missionId, files, workdir)} goneOn={endedAt !== null && Date.now() > endedAt + KEPT_MS ? endedAt + KEPT_MS : null} />
     </div>
     </OwnPictures.Provider>
+  );
+}
+
+/**
+ * Every file it handed back but the pictures its report draws: each to open on the preview page where the daemon shows
+ * its kind, else to download; marked where its chat was sent it. One whose name may hold credentials is named and
+ * never opened. Once its folder is removed, a week after it ended, they are names, and the page says since when.
+ */
+function FileList({ missionId, files, workdir, drawn, goneOn }: { missionId: string; files: MissionFile[]; workdir: string; drawn: Set<string>; goneOn: number | null }) {
+  const listed = files.map((file, index) => ({ file, index, address: api.missionFileUrl(missionId, index) })).filter(({ address }) => !drawn.has(address));
+  if (listed.length === 0) return null;
+  return (
+    <div className="space-y-1.5" data-files>
+      {goneOn !== null && <p className="text-xs text-base-content/65">Its folder was removed on {dayOf(goneOn)}, with these files.</p>}
+      <ul className="flex flex-col gap-1">
+        {listed.map(({ file, index, address }) => {
+          const name = inFolder(file.path, workdir);
+          const opens = goneOn === null && !file.held;
+          return (
+            <li key={index} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px]" data-file={name}>
+              <FileText size={12} className="shrink-0 text-base-content/60" aria-hidden="true" />
+              {opens && SHOWN.test(file.path) ? (
+                <ToView src={address} name={name} className="link link-primary break-all">
+                  {name}
+                </ToView>
+              ) : (
+                <span className="break-all text-base-content/80">{name}</span>
+              )}
+              {opens && (
+                <a href={address} download={name} className="btn btn-ghost btn-xs gap-1 rounded-lg px-1.5" aria-label={`Download ${name}`}>
+                  <Download size={12} aria-hidden="true" />
+                </a>
+              )}
+              {/* Held back, it was never sent, whatever its mission marked. */}
+              {file.send && !file.held && (
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-base-content/65" data-sent>
+                  <Send size={10} aria-hidden="true" /> sent
+                </span>
+              )}
+              {file.held && <span className="text-[10px] text-base-content/65">its name says it may hold credentials, so it is not opened here</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

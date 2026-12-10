@@ -67,6 +67,29 @@ export interface MissionWorksOn {
   own?: string;
 }
 
+/**
+ * A file a mission handed back: its path inside the mission's folder, and whether its chat was sent it. `held`: its
+ * name says it may hold credentials, so it is named on the page and never sent or served.
+ */
+export interface MissionFile {
+  path: string;
+  send: boolean;
+  held?: boolean;
+}
+
+/** A file given with a mission's brief, as its draft's form lists it: by name and size, never by its path on the server. */
+export interface MissionInput {
+  name: string;
+  size: number;
+}
+
+/** What a draft's files answer, given or taken away: all it was given now, the CLI's words and the page's. */
+export interface MissionInputs {
+  inputs: MissionInput[];
+  note: string;
+  plain: string;
+}
+
 /** The mission another starts after, as that one's page names it. */
 export interface MissionAfter {
   id: string;
@@ -110,8 +133,8 @@ export interface MissionView {
   /** Who paused it, while it is paused: a person's name, or "agent <id>". Absent otherwise. */
   pausedBy?: string;
   report: string | null;
-  /** Result files `done` named, inside its folder. */
-  files: string[];
+  /** What `done` or `fail` handed back, inside its folder: all on its page, those with `send` sent to its chat too. */
+  files: MissionFile[];
   /** The failed check's output, clipped. */
   lastCheck: string | null;
   answers: MissionAnswered[];
@@ -174,6 +197,8 @@ export interface MissionDetail {
   brief?: string | null;
   /** Where that brief is: its own folder's `BRIEF.md`, or a file its goal names, in its agent's folder (0.8.11). */
   briefPath?: string | null;
+  /** The files it was given with its brief, kept in its folder's `inputs/`. Absent from a daemon before them. */
+  inputs?: MissionInput[];
 }
 
 /** A draft's change from the dashboard (0.8.11): what is sent changes, what is not stays. `workdir: null` is its own folder. */

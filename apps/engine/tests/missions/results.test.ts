@@ -18,7 +18,7 @@ import { missionPage } from "@/modules/missions/page.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
 
-const done = (summary: string, report: string, files: string[] = []) => ({ kind: "done" as const, summary, report, files });
+const done = (summary: string, report: string, files: string[] = []) => ({ kind: "done" as const, summary, report, files: files.map((path) => ({ path, send: true })) });
 
 describe("what reaches the chat when a mission hands back its result", () => {
   test("its result as the text, then its whole report as `report.md`, then its files — the report never in the text", async () => {
@@ -121,13 +121,15 @@ describe("`done`, as the mission's tool asks for it", () => {
     expect(h.store.get(mission.id)).toMatchObject({ summary: "It is written.", report: "All of it." });
   });
 
-  test("its fields say what each is: the result, the whole report as `report.md`, the files the person receives — formally, in their language", () => {
+  test("its fields say what each is: the result, the whole report as `report.md`, the files on its page and those sent — formally, in their language", () => {
     const properties = (createMissionTools({} as never).inside.definition.parameters as { properties: Record<string, { description: string }> }).properties;
     expect(properties.summary!.description).toBe("done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In the person's language, in a formal register.");
     expect(properties.report!.description).toContain("The person receives it whole as `report.md`. In the person's language, in a formal register.");
-    expect(properties.files!.description).toContain("Not the report, which is sent as `report.md` already. What git tracks in its worktree stays on its branch and is not sent.");
-    // Live, 2026-11-01: a blind test's answer key and six evidence stills went to the group the tested agent reads.
-    expect(properties.files!.description).toContain("Never what was made to check the work (evidence, stills, fixtures, an answer key): the report names their paths. None when the brief says to send nothing.");
+    expect(properties.files!.description).toContain("Every one is on the mission's page, where the report draws a picture by naming it. `send: true` also sends it to the person's chat");
+    expect(properties.files!.description).toContain("Not the report, sent as `report.md` already. What git tracks in its worktree stays on its branch and is not sent.");
+    // Live, 2026-11-01: a blind test's answer key and six evidence stills went to the group the tested agent reads. They
+    // are on the page now, and sent only where the person asked for them.
+    expect(properties.files!.description).toContain("What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it.");
   });
 });
 

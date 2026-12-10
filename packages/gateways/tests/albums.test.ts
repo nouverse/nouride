@@ -136,6 +136,13 @@ describe("Telegram, through its own deliver", () => {
     expect(ids).toEqual(["1", "2", "3"]);
   });
 
+  // A mission's pictures go as one album, each with the words its report draws it with: each under its own.
+  test("each picture of a set keeps its own caption, shown as that one is opened", async () => {
+    const { deliver, calls } = telegram();
+    await deliver({ ...message([file("before.png", "image", { caption: "Before" }), file("after.png", "image", { caption: "After" })]), gatewayId: "telegram:main" });
+    expect(calls).toEqual(["group:photo(Before)+photo(After)"]);
+  });
+
   test("the same files in a message that is no set go one by one, as before", async () => {
     const { deliver, calls } = telegram();
     await deliver({ ...message(slides, false), gatewayId: "telegram:main" });

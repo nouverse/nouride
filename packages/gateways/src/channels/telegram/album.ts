@@ -27,7 +27,8 @@ export function telegramAlbumRun(left: readonly Attachment[]): number {
 }
 
 /**
- * One album (`sendMediaGroup`), the caption of the first file under it, and the id of each message it became.
+ * One album (`sendMediaGroup`), each file under its own caption (Telegram shows the first's under the album, and each
+ * one's as it is opened), and the id of each message it became.
  * Telegram refuses the whole album for one picture it cannot decode, so then each file goes by itself through `one`,
  * where a picture refused as a photo goes as a document: the set arrives in order either way.
  */
@@ -47,9 +48,9 @@ export async function sendTelegramAlbum(
     log: { warn: (message: string, data?: Record<string, unknown>) => void };
   },
 ): Promise<string[]> {
-  const media = files.map((file, index) => {
+  const media = files.map((file) => {
     const input = new InputFile(file.buffer!, file.filename ?? "file");
-    const said = index === 0 && file.caption ? { caption: file.caption.slice(0, o.captionMax) } : {};
+    const said = file.caption ? { caption: file.caption.slice(0, o.captionMax) } : {};
     if (file.type === "image") return InputMediaBuilder.photo(input, said);
     if (file.type === "video") return InputMediaBuilder.video(input, said);
     if (file.type === "audio") return InputMediaBuilder.audio(input, said);

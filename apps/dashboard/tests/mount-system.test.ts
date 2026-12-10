@@ -524,19 +524,16 @@ describe("a path of the data folder is a link to its file", () => {
     });
   });
 
-  test("a mission's result files, by their names on its page, and the folder it works in", async () => {
+  test("a mission's files open through the mission itself, not Files; the folder it works in is Files'", async () => {
     const mission = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> } & Record<string, unknown>;
     const workdir = "/srv/nouride/.nouride/workspace/shared/report";
-    answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "Done.", files: [`${workdir}/out/report.pdf`, "/tmp/elsewhere.txt"] } } } });
+    answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "Done.", files: [{ path: `${workdir}/out/report.pdf`, send: true }, { path: "/tmp/elsewhere.txt", send: false }] } } } });
     await renderPage("/missions/msn_1", async (host) => {
       await drawn(host, "out/report.pdf");
-      expect(hrefs(host)).toEqual([
-        ["out/report.pdf", "/dashboard/files?path=workspace%2Fshared%2Freport%2Fout%2Freport.pdf"],
-        // Under what it is judged by: its folder, opened in Files as a folder.
-        [workdir, "/dashboard/files?path=workspace%2Fshared%2Freport"],
-      ]);
-      // One outside the folder is its name, as it was.
-      expect(text(host)).toContain("/tmp/elsewhere.txt");
+      // Its files open on the preview page by the mission's own address, for whoever may see the mission.
+      expect([...host.querySelectorAll("[data-files] a[data-view]")].map((link) => link.textContent)).toEqual(["out/report.pdf", "/tmp/elsewhere.txt"]);
+      // Under what it is judged by: its folder, opened in Files as a folder.
+      expect(hrefs(host)).toEqual([[workdir, "/dashboard/files?path=workspace%2Fshared%2Freport"]]);
     });
     // A mission that works in a folder outside Nouride's own: its folder is said, and leads nowhere.
     answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir: "/srv/repo/app", report: "Done.", files: [] } } } });
@@ -594,7 +591,7 @@ describe("a path of the data folder is a link to its file", () => {
     const workdir = "/srv/nouride/.nouride/workspace/shared/report";
     answer({
       "/auth/me": { status: 200, body: { ...me, role: "operator", user: { ...me.user, role: "operator" } } },
-      "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "See `.nouride/workspace/shared/report/out/report.pdf`.", files: [`${workdir}/out/report.pdf`] } } },
+      "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir, report: "See `.nouride/workspace/shared/report/out/report.pdf`.", files: [{ path: `${workdir}/out/report.pdf`, send: false }] } } },
     });
     await renderPage("/missions/msn_1", async (host) => {
       await drawn(host, "out/report.pdf");

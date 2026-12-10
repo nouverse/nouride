@@ -233,8 +233,10 @@ const PER_TOOL = 5_040;
 // with `mission`'s description saying what the tool is and no longer when work is a mission's and who signs it off,
 // which the harness and a coding CLI's instructions say where that is decided (measured at 54,279). 54,430 with
 // `mission`'s `after` (measured at 54,420): a draft that waits for another mission to end done, where two missions on
-// one repository were started an hour apart by hand and the second was held back by its brief alone.
-const TOTAL = 54_430;
+// one repository were started an hour apart by hand and the second was held back by its brief alone. 54,610 with
+// `mission`'s `attachments` (measured at 54,607): a screenshot sent with "make a mission to fix this" stayed in the
+// chat and the mission never saw it; the field says where the refs come from and what becomes of the files.
+const TOTAL = 54_610;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -260,9 +262,10 @@ const TOTAL = 54_430;
  * (measured at 38,386 against 55,118). 37,550 with `mission`'s description saying what the tool is (measured at
  * 37,547 against 54,279). 39,070 with `session` sent by its own name again (measured at 39,068 against 54,279): a
  * program that asks is run with it at once, where one more round trip to open it is a command left waiting at its
- * prompt. 39,210 with `mission`'s `after` (measured at 39,209 against 54,420).
+ * prompt. 39,210 with `mission`'s `after` (measured at 39,209 against 54,420). 39,400 with its `attachments` (measured
+ * at 39,396 against 54,607).
  */
-const SENT = 39_210;
+const SENT = 39_400;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

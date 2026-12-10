@@ -8,8 +8,9 @@
  * conversation (`web:mission`, the chat id its id), and the pipeline hands it back here to be shaped (`turn-shape.ts`).
  */
 
-import { createLogger, newId, type MessageEnvelope } from "@nouride/shared";
-import type { MissionWaitKind } from "@nouride/wire";
+import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
+import { changeInputs, givenPictures, type KeptInput } from "./inputs.ts";
+import type { MissionFile, MissionWaitKind } from "@nouride/wire";
 import { describeToolCall } from "@/commons/activity.ts";
 import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { TurnOutcome, TurnShape, TurnShaper } from "@/modules/pipeline/turn-shape.ts";
@@ -47,7 +48,7 @@ const OUTSIDE_EARLIER = "outside content this mission read earlier";
  * What the agent said in a turn about the mission itself — acted on when the turn ends. `ask`: it asked and stopped to
  * wait (the question itself left at the call, `asking.ts`); `stuck`: it asked the same thing a third time.
  */
-type Claim = { kind: "done"; summary: string; report: string; files: string[] } | { kind: "ask" } | { kind: "stuck"; reason: string } | { kind: "fail"; reason: string; report: string };
+type Claim = { kind: "done"; summary: string; report: string; files: MissionFile[] } | { kind: "ask" } | { kind: "stuck"; reason: string } | { kind: "fail"; reason: string; report: string; files?: MissionFile[] };
 
 /** What a mission's turns leave in memory between them: none of it needs to survive a restart. */
 interface TurnState {
@@ -324,7 +325,7 @@ export class Missions implements TurnShaper {
       // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
       if (this.startBriefs.owes(mission.id)) void said.then(() => sendBrief(this.deps, mission));
     }
-    this.queueTurn(mission, "the mission starts. Write the checklist with `plan` first, then begin.");
+    this.queueTurn(mission, "the mission starts. Write the checklist with `plan` first, then begin.", false, givenPictures(this.deps, mission));
   }
 
   // ── Turns ────────────────────────────────────────────────────────────────
@@ -333,7 +334,7 @@ export class Missions implements TurnShaper {
    * A turn of this mission, into its conversation — unless one is already queued or running. `always`: news that must
    * reach it even then, which the queue keeps behind the turn in hand.
    */
-  queueTurn(mission: Mission, why: string, always = false): void {
+  queueTurn(mission: Mission, why: string, always = false, attachments: Attachment[] = []): void {
     if (this.inFlight(mission) && !always) return;
     const state = this.turnState(mission.id);
     if (!state.inFlight) state.queuedAt = this.now();
@@ -349,6 +350,7 @@ export class Missions implements TurnShaper {
       senderName: "Nouride",
       mentions: [mission.agentId],
       text: why,
+      ...(attachments.length > 0 ? { attachments } : {}),
       raw: { via: "mission", mission: mission.id },
     });
     if (!queued) {
@@ -463,7 +465,11 @@ export class Missions implements TurnShaper {
       this.deps.store.save(mission);
       return;
     }
-    if (claim?.kind === "fail") return this.end(mission, "failed", `gave up: ${claim.reason}`, claim.report);
+    if (claim?.kind === "fail") {
+      // What it hands back as it fails is on its page too: a screenshot of the error is the one most worth seeing.
+      if (claim.files) mission.files = claim.files;
+      return this.end(mission, "failed", `gave up: ${claim.reason}`, claim.report);
+    }
     if (claim?.kind === "stuck") return this.wait(mission, "stuck", claim.reason);
     if (claim?.kind === "done") {
       // Its question still open: it waits for the answer, and nothing it claimed is kept or checked (`asking.ts`).
@@ -616,6 +622,16 @@ export class Missions implements TurnShaper {
   /** Its brief as written, and where — what the dashboard shows: its own `BRIEF.md`, else one its goal names (0.8.11). */
   brief(mission: Mission): { path: string; text: string } | null {
     return briefOf(this.deps, mission);
+  }
+
+  /** Files given to a draft, or one taken away (`inputs.ts`). */
+  changeInputs(id: string, change: Parameters<typeof changeInputs>[3]): ReturnType<typeof changeInputs> {
+    return changeInputs(this, this.deps, id, change);
+  }
+
+  /** What a mission was given, by name, as kept in its folder. */
+  inputs(mission: Mission): KeptInput[] {
+    return this.deps.inputsOf?.(mission) ?? [];
   }
 
   /** A draft changed before it starts (`draft-edit.ts`): by its agent from its chat, or a person on the dashboard. */
