@@ -176,22 +176,33 @@ export function createMemoryReadTool(memory?: MemoryToolsDeps, earlier?: Earlier
   };
 }
 
+/** Keys that do something only beside another: given alone, the read fell through to MEMORY.md all the same. */
+const ONLY_WITH: Record<string, string> = { query: "earlier", page: "conversation", related: "conversation" };
+
 /**
- * A read given a key it does not take, or an empty `conversation`: refused, nothing read, the keys it takes named.
- * Read with no key it uses, it was the agent's own `MEMORY.md`: Nouva called it with `{"id": ...}`, was handed that
- * file as if the conversation were empty, and wrote itself "Wrong param; use conversation." between its steps, which
- * reached the person's chat. `agents` is the MCP surface's, set on every read from the token (`mcp-server/surface.ts`).
+ * A read given a key it does not take, one it takes only beside another, or an empty `conversation`: refused, nothing
+ * read, the keys it takes named. Read with no key it uses, it was the agent's own `MEMORY.md`: Nouva called it with
+ * `{"id": ...}`, was handed that file as if the conversation were empty, and wrote itself "Wrong param; use
+ * conversation." between its steps, which reached the person's chat; Nova, asked for an earlier conversation, read it
+ * with `{"query": ...}` twice, as a search, and was handed the file both times. `agents` is the MCP surface's, set on
+ * every read from the token (`mcp-server/surface.ts`).
  */
 function refuseKeys(args: Record<string, unknown>, takes: readonly string[]): ToolResult | undefined {
   const unknown = Object.keys(args).filter((key) => key !== "agents" && !takes.includes(key));
+  const alone = Object.keys(args).filter((key) => takes.includes(key) && ONLY_WITH[key] !== undefined && !(ONLY_WITH[key]! in args));
   const empty = "conversation" in args && (typeof args.conversation !== "string" || !args.conversation.trim());
-  if (unknown.length === 0 && !empty) return undefined;
-  const why = unknown.length ? `It does not take ${unknown.map((key) => `\`${key}\``).join(", ")}` : "`conversation` was empty";
+  if (unknown.length === 0 && alone.length === 0 && !empty) return undefined;
+  const why = unknown.length
+    ? `It does not take ${unknown.map((key) => `\`${key}\``).join(", ")}`
+    : alone.length
+      ? alone.map((key) => `\`${key}\` is read only with \`${ONLY_WITH[key]}\``).join(", ")
+      : "`conversation` was empty";
   const keys = takes.length ? `It takes ${takes.map((key) => `\`${key}\``).join(", ")}` : "It takes no key";
+  const find = takes.includes("conversation") ? " To find a past conversation by what was said in it, `memory_search`, then read it here by its id." : "";
   return {
-    content: `Nothing was read. ${why}. ${keys}. With no key at all it re-reads your own MEMORY.md.`,
+    content: `Nothing was read. ${why}. ${keys}. With no key at all it re-reads your own MEMORY.md.${find}`,
     isError: true,
-    metadata: { refused: "keys", ...(unknown.length ? { unknown } : {}) },
+    metadata: { refused: "keys", ...(unknown.length ? { unknown } : {}), ...(alone.length ? { alone } : {}) },
   };
 }
 

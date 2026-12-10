@@ -54,6 +54,22 @@ describe("memory_read given a key it does not take", () => {
     expect(read.content).toContain("It takes `conversation`, `document`, `page`, `related`, `earlier`, `query`.");
   });
 
+  test("a key it takes only beside another, given alone, is refused and points at the search", async () => {
+    // Asked for an earlier conversation, an agent read `{"query": "Nouride Dev"}` as a search and was handed its own file.
+    withOwnFile();
+    const tool = createMemoryReadTool(h.memory, { between: () => [], timezone: "Asia/Jakarta" });
+    const query = await tool.execute({ query: "Nouride Dev", related: true }, ctx());
+    expect(query.isError).toBe(true);
+    expect(query.content).toContain("Nothing was read. `query` is read only with `earlier`, `related` is read only with `conversation`.");
+    expect(query.content).toContain("To find a past conversation by what was said in it, `memory_search`, then read it here by its id.");
+    expect(query.content).not.toContain("only a read with no key returns");
+    const page = await tool.execute({ page: 2 }, ctx());
+    expect([page.isError, page.content.includes("`page` is read only with `conversation`")]).toEqual([true, true]);
+    // Beside the key it needs, it is read: no refusal.
+    const earlier = await tool.execute({ earlier: "1790658397401-1790662000000", query: "carousel" }, ctx());
+    expect(earlier.content).not.toContain("Nothing was read.");
+  });
+
   test("no key at all still reads the agent's own MEMORY.md, as its description says; `agents` from the MCP surface is taken", async () => {
     withOwnFile();
     const tool = createMemoryReadTool(h.memory);
