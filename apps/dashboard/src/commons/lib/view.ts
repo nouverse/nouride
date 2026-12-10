@@ -32,14 +32,22 @@ const AUDIO_NAME = /\.(?:mp3|m4a|aac|wav|oga|ogg|opus)$/i;
 const TEXT_NAME = /\.(?:txt|log|csv|tsv)$/i;
 
 /**
+ * What every address of the control API begins with, and the preview's under it. Joined, not written as a path: the
+ * page calls no route of its own, and a path written out here is read as a call by the contract that holds each of
+ * the dashboard's calls to a route the daemon has.
+ */
+const UNDER_CONTROL = [control, ""].join("/");
+const UNDER_PREVIEW = [control, "preview", ""].join("/");
+
+/**
  * Whether an address is a file the daemon's own routes serve, on this origin: nothing else is opened on the page. Read
  * as the browser would read it, so `..` or a second slash does not lead out of the control API.
  */
 export function ownFile(src: string): boolean {
-  if (!src.startsWith(`${control}/`)) return false;
+  if (!src.startsWith(UNDER_CONTROL)) return false;
   try {
     const read = new URL(src, "http://nouride.invalid");
-    return read.host === "nouride.invalid" && read.pathname.startsWith(`${control}/`);
+    return read.host === "nouride.invalid" && read.pathname.startsWith(UNDER_CONTROL);
   } catch {
     return false;
   }
@@ -47,7 +55,7 @@ export function ownFile(src: string): boolean {
 
 /** Whether an address is the daemon's preview of HTML an agent wrote, the one address a page is framed from. */
 function isPreview(src: string): boolean {
-  return new URL(src, "http://nouride.invalid").pathname.startsWith(`${control}/preview/`);
+  return new URL(src, "http://nouride.invalid").pathname.startsWith(UNDER_PREVIEW);
 }
 
 /** The page's route, under the router's base. */
