@@ -62,14 +62,17 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * program that asks sent to `session` by its own name again, which is no longer behind `use_tool` (30,296). 29,630
  * without the lines that had an agent look for a project's `.agents/skills/` itself before working there (29,627):
  * a project's conventions are said with the result of the first step that works in it, and cost a request nothing.
+ * 29,810 with where a page for the dashboard goes, the agent's own `artifacts/` (29,805): a relative path put it in the
+ * shared folder, where it is no agent's page and its reply had no card.
  */
-const HARNESS = 29_630;
+const HARNESS = 29_810;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
- * to it is paid by the agents with the least room, so it has a ceiling of its own.
+ * to it is paid by the agents with the least room, so it has a ceiling of its own. 6,890 with where a page for the
+ * dashboard goes (6,888), which a small model with no skill loaded had put in the shared folder.
  */
-const HARNESS_COMPACT = 6_800;
+const HARNESS_COMPACT = 6_890;
 /** The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. */
 const SENT_COMPACT = 17_300;
 /**

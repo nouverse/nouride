@@ -97,6 +97,11 @@ describe("shared and private, as the agent is told them", () => {
     expect(text).toContain("no other agent can read it");
   });
 
+  test("a page for the dashboard is said to go under the agent's own folder, where it is an artifact", () => {
+    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card.
+    expect(withBoth()).toContain(`- A page for the dashboard (an artifact) goes in ${OWN}/artifacts/<name>/index.html: there it opens\n  on the dashboard, and your reply carries a card for it.`);
+  });
+
   test("neither is repeated in the also-readable list", () => {
     // The pack belongs there; the two workspace directories have already been described, and naming
     // them twice is what taught the model to reach for the absolute spelling.

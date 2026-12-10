@@ -41,6 +41,10 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             "- That directory is shared with the other agents here: it is how work gets handed over.",
             `- ${privateDir} is yours alone: no other agent can read it. Use it for drafts and`,
             "  scratch work. Anything someone else may need to pick up does not belong there.",
+            // A relative `artifacts/...` lands in the shared folder, which is no agent's: asked for a landing page, Nova
+            // wrote it there, and the reply had no card and the page no page of its own on the dashboard.
+            `- A page for the dashboard (an artifact) goes in ${privateDir}/artifacts/<name>/index.html: there it opens`,
+            "  on the dashboard, and your reply carries a card for it.",
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",
