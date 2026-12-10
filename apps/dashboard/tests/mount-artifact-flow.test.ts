@@ -70,6 +70,17 @@ describe("a reply whose step wrote a page", () => {
     });
     expect(said).toBe("Pempek Cek AyuChanged 1 min agoOpen");
   });
+
+  test("a page a command wrote says written: a command says neither made nor changed", async () => {
+    // Claude Code made a page with `cat > …` and the card said "Changed" of a page that was not there before.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("Bash"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
+    let said = "";
+    await renderPage("/chat/ses_1", async () => {
+      await eventually(() => card() !== null, 3_000, "the card");
+      said = card()!.textContent ?? "";
+    });
+    expect(said).toBe("Pempek Cek AyuWritten 1 min agoOpen");
+  });
 });
 
 describe("Open, beside the chat", () => {

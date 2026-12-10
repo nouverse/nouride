@@ -30,11 +30,14 @@ function PageMark() {
   );
 }
 
-export function ArtifactCard({ at, made, when, sessionId }: { at: ArtifactAt; /** Written whole by its step, or changed in place. */ made: boolean; /** When its turn wrote it. */ when: number; sessionId?: string }) {
+/** How its step wrote it, as the card says: whole by a write, in place by an edit, or by a command, which says neither. */
+export type PageWritten = "Made" | "Changed" | "Written";
+
+export function ArtifactCard({ at, how, when, sessionId }: { at: ArtifactAt; how: PageWritten; /** When its turn wrote it. */ when: number; sessionId?: string }) {
   const openBeside = useContext(OpenArtifactContext);
   const about = useQuery({ queryKey: ["artifact-about", at.agentId, at.path], queryFn: () => api.artifactAbout(at.agentId, at.path), retry: false, staleTime: 30_000 });
   const title = about.data?.title ?? folderName(at.path);
-  const line = `${made ? "Made" : "Changed"} ${ago(when)}`;
+  const line = `${how} ${ago(when)}`;
   return (
     <div className="flex w-full min-w-0 max-w-md items-center gap-3 rounded-2xl border border-base-content/[0.12] bg-base-100 px-3 py-2.5" data-artifact-card={at.path}>
       <PageMark />

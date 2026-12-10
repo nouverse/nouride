@@ -6,7 +6,7 @@
  * disagreed the moment the page reloaded.
  */
 
-import { ArtifactCard } from "@/commons/components/artifacts/ArtifactCard";
+import { ArtifactCard, type PageWritten } from "@/commons/components/artifacts/ArtifactCard";
 import { artifactOfPage } from "@/commons/components/artifacts/beside";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
@@ -303,6 +303,15 @@ function ShowEdit({ id }: { id: string }) {
 }
 
 /**
+ * What the card says its turn did to the page, by the tools that wrote it there: a write made it, an edit changed it,
+ * and a command (Claude Code's `cat > …`) says neither, so the card said "Changed" of a page it had just made.
+ */
+function pageWritten(tools: readonly string[]): PageWritten {
+  if (tools.includes("write")) return "Made";
+  return tools.some((tool) => tool === "edit" || tool === "multi_edit") ? "Changed" : "Written";
+}
+
+/**
  * What the turn made or changed that has a page of its own (`tool_done.page`: an automation proposed, a mission
  * started), one press away under the answer. The page is the daemon's word, not read out of the agent's: an agent
  * that forgot to say where it put something still leaves a way to it. In the chat that floats over a page the link
@@ -313,7 +322,7 @@ function MadePages({ steps, sessionId, when }: { steps: TurnStep[]; sessionId: s
   // An artifact's page is a card of its own: what it is, made or changed, and Open beside the chat (`ArtifactCard`).
   const artifacts = all.flatMap((page) => {
     const at = artifactOfPage(page);
-    return at ? [{ page, at, made: steps.some((step) => step.kind === "tool_done" && step.page === page && step.name?.toLowerCase() === "write") }] : [];
+    return at ? [{ page, at, how: pageWritten(steps.flatMap((step) => (step.kind === "tool_done" && step.page === page ? [step.name?.toLowerCase() ?? ""] : []))) }] : [];
   });
   const pages = all.filter((page) => !artifacts.some((one) => one.page === page));
   // A change it wrote to what the page under the chat holds open: its last one, since each is written over the one before.
@@ -324,7 +333,7 @@ function MadePages({ steps, sessionId, when }: { steps: TurnStep[]; sessionId: s
   return (
     <div className="flex w-full min-w-0 flex-wrap gap-2" data-made-pages>
       {artifacts.map((one) => (
-        <ArtifactCard key={one.page} at={one.at} made={one.made} when={when} sessionId={sessionId} />
+        <ArtifactCard key={one.page} at={one.at} how={one.how} when={when} sessionId={sessionId} />
       ))}
       {edit ? <ShowEdit id={edit} /> : null}
       {pages.map((page) => (
