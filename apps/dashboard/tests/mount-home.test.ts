@@ -1,7 +1,7 @@
 /**
  * Home: the greeting, three cards that keep their places (what waits for you, what is on the road, the day's
- * automations), then the agents. Home answers nothing itself: each card says what there is and opens where it is
- * answered or listed whole. The cat waves by day and says good night late, and rests in the first card while nothing
+ * automations), then the agents. Home answers nothing itself: each card says what there is, and what it names (a count,
+ * a mission, an automation) opens where it is answered or listed whole; the card itself opens nothing and does not lift. The cat waves by day and says good night late, and rests in the first card while nothing
  * waits, another picture each visit (`home-moments.test.ts`). The menu's count and the browser tab's title are the
  * same count.
  */
@@ -13,7 +13,7 @@ import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.
 import { eventually } from "./wait.ts";
 import { greetingAt } from "@/modules/home/components/Hero";
 import { doingNow } from "@/commons/lib/agents";
-import { askedLine, roadCardLine, summaryLine, waitWords } from "@/modules/home/lib/home-words";
+import { askedLine, roadRowLine, summaryLine, waitWords } from "@/modules/home/lib/home-words";
 import { QUIET } from "@/modules/home/moments";
 import type { AgentSummary } from "@nouride/wire";
 
@@ -65,12 +65,15 @@ describe("the words", () => {
     expect(askedLine([], 0, 12)).toBe("12 facts wait for your yes or no");
   });
 
-  test("the road's line is the step at work where one is named, then what runs alongside and how many more are on the road", () => {
-    const at = { status: "running" as const, workedMs: 31 * 60_000, checklist: { done: 2, total: 6, active: "the CLI  matrix" } };
-    expect(roadCardLine(at, "Nix", 3, 0)).toBe("at the CLI matrix · 3 helpers alongside");
-    expect(roadCardLine(at, "Nix", 1, 2)).toBe("at the CLI matrix · 1 helper alongside · 2 more on the road");
-    expect(roadCardLine({ ...at, checklist: null }, "Nix", 0, 0)).toBe("Nix is on it · 31 min so far");
-    expect(roadCardLine({ ...at, status: "queued" }, "Nix", 0, 0)).toBe("Nix starts it soon");
+  test("a road's row says who and where it is: the step it is at of how many, held up how far, or how long with no steps", () => {
+    const at = { status: "running" as const, workedMs: 31 * 60_000, checklist: { done: 4, total: 9, active: "the CLI  matrix" } };
+    expect(roadRowLine(at, "Nix")).toBe("Nix · at step 5 of 9");
+    // All done and not yet ended: the last step, not a tenth of nine.
+    expect(roadRowLine({ ...at, checklist: { done: 9, total: 9, active: null } }, "Nix")).toBe("Nix · at step 9 of 9");
+    expect(roadRowLine({ ...at, status: "waiting" as const, checklist: { done: 3, total: 10, active: null } }, "AGP Project")).toBe("AGP Project · 3 of 10 steps");
+    expect(roadRowLine({ ...at, checklist: null }, "Nix")).toBe("Nix · 31 min so far");
+    expect(roadRowLine({ ...at, status: "checking" as const }, "Nix")).toBe("Nix · checking the work");
+    expect(roadRowLine({ ...at, status: "queued" as const }, "Nix")).toBe("Nix · starts soon");
   });
 
   test("an agent's line is what it is doing, waiting on you first and missions before plain work", () => {
@@ -147,7 +150,7 @@ describe("the page", () => {
     });
     let html = "";
     let title = "";
-    let seen = { asked: "", answers: "", answersTag: "", facts: "", factsTo: "", elsewhere: [] as string[], names: [] as string[], opens: [] as string[], rider: "" };
+    let seen = { asked: "", answers: "", answersTo: "", facts: "", factsTo: "", elsewhere: [] as string[], names: [] as string[], stretched: -1, lifts: [] as boolean[], rider: "" };
     await renderPage("/", async (host) => {
       await eventually(() => host.textContent?.includes("Goal m1") === true && host.textContent.includes("Your agents"), 3_000, "Home");
       html = host.innerHTML;
@@ -156,12 +159,14 @@ describe("the page", () => {
       seen = {
         asked: waiting.querySelector("[data-asked]")?.textContent ?? "",
         answers: waiting.querySelector('[data-count="answers"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-        answersTag: waiting.querySelector('[data-count="answers"]')?.tagName.toLowerCase() ?? "",
+        answersTo: waiting.querySelector('[data-count="answers"]')?.getAttribute("href") ?? "",
         facts: waiting.querySelector('[data-count="facts"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "",
         factsTo: waiting.querySelector('[data-count="facts"]')?.getAttribute("href") ?? "",
         elsewhere: [...waiting.querySelectorAll("[data-elsewhere]")].map((a) => `${a.getAttribute("href")}: ${a.textContent}`),
         names: [...host.querySelectorAll("[data-home-card]")].map((one) => one.getAttribute("data-home-card") ?? ""),
-        opens: [...host.querySelectorAll("[data-home-card] > h2 > a")].map((link) => `${link.textContent}: ${link.getAttribute("href")} ${/(^| )after:absolute( |$)/.test(link.className) && /(^| )after:inset-0( |$)/.test(link.className) ? "whole" : "words"}`),
+        // No link stretched over a card: one whose box is the card's (`after:absolute after:inset-0`), or one around it.
+        stretched: [...host.querySelectorAll("[data-home-card] a")].filter((link) => /(^| )after:inset-0( |$)/.test(link.className)).length + host.querySelectorAll("a [data-home-card]").length,
+        lifts: [...host.querySelectorAll<HTMLElement>("[data-home-card]")].map((one) => /hover:-translate-y/.test(one.className)),
         rider: card(host, "road")?.querySelector("[data-rider]")?.getAttribute("data-at") ?? "",
       };
     });
@@ -173,13 +178,14 @@ describe("the page", () => {
     expect(at("Waiting for you")).toBeLessThan(at("On the road"));
     expect(at("On the road")).toBeLessThan(at("Automations today"));
     expect(at("Automations today")).toBeLessThan(at("Your agents"));
-    // Each card opens Work, whole: its name is the link, stretched over the card.
-    expect(seen.opens).toEqual(["Waiting for you: /dashboard/work whole", "On the road: /dashboard/work whole", "Automations today: /dashboard/work whole"]);
-    // What waits: who asked, once, and two counts. The approval and the mission's question are Nix's; the harness's
-    // request and its skill draft are answers too, named with their own pages. The answers are the card's own way,
-    // Work; the facts are Memory's, so their count is a link of its own.
+    // No card is one link, and none lifts: a press opens what it names, never the whole card.
+    expect(seen.stretched).toBe(0);
+    expect(seen.lifts).toEqual([false, false, false]);
+    // What waits: who asked, once, and two counts, each a link of its own. The approval and the mission's question are
+    // Nix's; the harness's request and its skill draft are answers too, named with their own pages. The answers are
+    // answered on Work; the facts are Memory's.
     expect(seen.asked).toBe("Nix asked you something");
-    expect([seen.answers, seen.answersTag]).toEqual(["4 answers", "span"]);
+    expect([seen.answers, seen.answersTo]).toEqual(["4 answers", "/dashboard/work"]);
     expect([seen.facts, seen.factsTo]).toEqual(["1 memory fact", "/dashboard/memories?tab=proposals"]);
     expect(seen.elsewhere).toEqual(["/dashboard/access: 1 person asks to talk to your agents", "/dashboard/skills: 1 new skill waits for your review"]);
     // Home says it and answers none of it: no button of an approval, no card of a mission's question.
@@ -205,23 +211,49 @@ describe("the page", () => {
     expect(title).toBe("(5) Nouride");
   });
 
-  test("the road's card says the step at work, the helpers alongside and how many more are on the road", async () => {
-    const job = (id: string, extra: Record<string, unknown> = {}) => ({ id, agentId: "nix", gatewayId: "web:mission", chatId: "m1", command: "bun test", kind: "command", cwd: "/w", status: "running", pid: 7, exitCode: null, startedAt: NOW - 60_000, endedAt: null, logBytes: 0, logUpdatedAt: null, brief: null, ask: null, report: null, turnId: null, processAlive: true, ...extra });
+  /** The road card's rows as a person reads them: where each opens, its words, and whether it is marked held up. */
+  const roadRows = (host: Element) =>
+    [...card(host, "road")!.querySelectorAll<HTMLAnchorElement>("a[data-mission]")].map((row) => ({ opens: row.getAttribute("href"), line: row.querySelector("[data-road-line]")?.textContent ?? "", held: row.hasAttribute("data-held"), roads: row.querySelectorAll("[data-road]").length }));
+
+  test("the road's card lists the missions on the road as rows, each its own link with its road, the held-up one marked", async () => {
     answer({
       ...NO_STEPS,
       "/approvals": ok({ pending: [] }),
-      // One still to start came first: the one at work is the card's.
-      "/missions": ok({ missions: [mission("m3", "queued"), mission("m1", "running", { title: "The release", checklist: { done: 3, total: 6, active: "the upgrade run" } })] }),
-      "/jobs": ok({ jobs: [job("j1"), job("j2", { kind: "helper" }), job("j3", { status: "succeeded", endedAt: NOW }), job("j4", { processAlive: false })] }),
+      "/status": ok({ status: "ready", gateways: [], providers: [], uptimeMs: 1000, orchestrator: "nouva", agents: [agent("nouva"), agent("nix")] }),
+      // One queued came first and one held up last: the one at work leads, then the held-up one, then the queued.
+      "/missions": ok({ missions: [mission("m3", "queued"), mission("m1", "running", { title: "The release", checklist: { done: 4, total: 9, active: "the upgrade run" } }), mission("m2", "waiting", { title: "Risk form", seen: "needs_you", waitKind: "retry", checklist: { done: 3, total: 10, active: null } })] }),
     });
-    let seen = { name: "", line: "", open: "" };
+    let seen = { rows: [] as ReturnType<typeof roadRows>, all: "" as string | null };
     await renderPage("/", async (host) => {
-      await eventually(() => card(host, "road")?.querySelector("[data-road-line]") != null, 3_000, "the road's card");
-      const road = card(host, "road")!;
-      seen = { name: road.querySelector("[data-mission] a")?.textContent ?? "", line: road.querySelector("[data-road-line]")?.textContent ?? "", open: road.querySelector("[data-mission] a")?.getAttribute("href") ?? "" };
+      await eventually(() => roadRows(host).length === 3, 3_000, "the road's rows");
+      seen = { rows: roadRows(host), all: card(host, "road")!.querySelector("[data-all-missions]")?.getAttribute("href") ?? null };
     });
-    // Its name opens its own page, above the card's way to Work.
-    expect(seen).toEqual({ name: "The release", line: "at the upgrade run · 2 helpers alongside · 1 more on the road", open: "/dashboard/missions/m1" });
+    expect(seen.rows).toEqual([
+      { opens: "/dashboard/missions/m1", line: "Nix · at step 5 of 9", held: false, roads: 1 },
+      { opens: "/dashboard/missions/m2", line: "Held upNix · 3 of 10 steps", held: true, roads: 1 },
+      { opens: "/dashboard/missions/m3", line: "Nix · starts soon", held: false, roads: 1 },
+    ]);
+    expect(seen.all).toBe("/dashboard/missions");
+  });
+
+  test("two on the road are two rows; a fourth is behind All missions", async () => {
+    const running = (id: string) => mission(id, "running", { checklist: { done: 1, total: 4, active: null } });
+    answer({ ...NO_STEPS, "/approvals": ok({ pending: [] }), "/missions": ok({ missions: [running("m1"), running("m2")] }) });
+    let two: string[] = [];
+    await renderPage("/", async (host) => {
+      await eventually(() => roadRows(host).length === 2, 3_000, "two rows");
+      two = roadRows(host).map((row) => row.opens ?? "");
+    });
+    expect(two).toEqual(["/dashboard/missions/m1", "/dashboard/missions/m2"]);
+    answer({ ...NO_STEPS, "/approvals": ok({ pending: [] }), "/missions": ok({ missions: ["m1", "m2", "m3", "m4"].map(running) }) });
+    let four = { rows: [] as string[], all: "" as string | null, said: "" };
+    await renderPage("/", async (host) => {
+      await eventually(() => roadRows(host).length === 3, 3_000, "three rows");
+      four = { rows: roadRows(host).map((row) => row.opens ?? ""), all: card(host, "road")!.querySelector("[data-all-missions]")?.getAttribute("href") ?? null, said: card(host, "road")!.textContent ?? "" };
+    });
+    expect(four.rows).toEqual(["/dashboard/missions/m1", "/dashboard/missions/m2", "/dashboard/missions/m3"]);
+    expect(four.all).toBe("/dashboard/missions");
+    expect(four.said).not.toContain("Goal m4");
   });
 
   test("the day's card is the last one that ran with how it went, now, and the next one, top to bottom", async () => {

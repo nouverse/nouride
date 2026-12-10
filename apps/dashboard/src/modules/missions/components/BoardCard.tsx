@@ -18,7 +18,8 @@ import { cn } from "@/commons/lib/utils";
 import { Lit } from "@/commons/components/ui/Lit";
 import { ENTER, type Motion } from "@/commons/hooks/use-motion-list";
 import { useMissionAct } from "@/commons/hooks/use-mission-act";
-import { actionsFor, isHeldUp } from "../lib/mission";
+import { isHeldUp } from "@/commons/lib/mission-road";
+import { actionsFor } from "../lib/mission";
 import { badgeOf, barFill, cardLine, columnOf, outcomeOf } from "../lib/board";
 import { WhenLine } from "./WhenLine";
 

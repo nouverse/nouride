@@ -5,6 +5,7 @@
  * for one is a press that only ever fails.
  */
 
+import { isHeldUp } from "@/commons/lib/mission-road";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
@@ -79,15 +80,6 @@ export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" |
  */
 export function isPaused(mission: Pick<MissionView, "status" | "waitKind">): boolean {
   return mission.status === "waiting" && mission.waitKind === "paused";
-}
-
-/**
- * Held up: its model could not answer (a plan's limit, a provider down), and it tries again by itself. Nothing is the
- * reader's to do, so it is not "Needs you" anywhere: a person shown one there, with Continue beside it, took the going
- * on for theirs to press and asked whether it ever tried again by itself.
- */
-export function isHeldUp(mission: Pick<MissionView, "status" | "waitKind">): boolean {
-  return mission.status === "waiting" && mission.waitKind === "retry";
 }
 
 /** A draft's tone, the Backlog's own: it waits to be started, which is no call on anybody. */

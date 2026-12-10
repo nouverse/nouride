@@ -1,6 +1,6 @@
 /**
  * A card that is itself what opens something lifts a little under the pointer (`LIFTS`): a background helper, a card
- * on Home or Settings. Its transform only, eased; one that opens nothing does not lift, so a lift always means "this opens".
+ * of Settings. Its transform only, eased; one that opens nothing does not lift, so a lift always means "this opens".
  * The reduced-motion rule keeps it still (`reduced-motion.test.ts`).
  */
 
@@ -43,19 +43,17 @@ describe("a card that opens something", () => {
     });
   }
 
-  test("on Home, lifts only the cards that open something: the three that open Work, each by its name stretched over it", async () => {
+  test("on Home, no card lifts: none opens anything, what is inside each does", async () => {
     let found: { tag: string; eased: boolean }[] = [];
-    let opens: (string | null)[] = [];
+    let cards = 0;
     await renderPage("/", async (host) => {
       await eventually(() => host.textContent?.includes("Everything is working") ?? false, 4_000, "Home");
       found = lifting(host);
-      opens = [...host.querySelectorAll("main *")]
-        .filter((element) => (element.getAttribute("class") ?? "").split(/\s+/).includes(LIFT))
-        .map((card) => [...card.querySelectorAll("a")].find((link) => link.className.split(/\s+/).includes("after:inset-0"))?.getAttribute("href") ?? null);
+      cards = host.querySelectorAll("[data-home-card]").length;
     });
-    // A card that holds links of its own cannot be a link itself: it is a section whose name is the link, over all of it.
-    expect(found).toEqual([{ tag: "section", eased: true }, { tag: "section", eased: true }, { tag: "section", eased: true }]);
-    expect(opens).toEqual(["/dashboard/work", "/dashboard/work", "/dashboard/work"]);
+    // The three cards were one link to Work each, stretched over them, and a press beside a count opened Work.
+    expect(cards).toBe(3);
+    expect(found).toEqual([]);
   });
 
   test("and every card of Settings, each a page", async () => {

@@ -1,7 +1,7 @@
 /**
  * Home's first card: what waits for the person, as who asked and two counts, the answers and the memory facts. Home
- * answers none of them itself: it says what waits and where. The card opens Work, where an approval, a mission's
- * question and a step of an automation are answered; the facts' count opens Memory's proposals. What waits on another
+ * answers none of them itself: it says what waits and where. The answers' count opens Work, where an approval, a
+ * mission's question and a step of an automation are answered; the facts' count opens Memory's proposals. What waits on another
  * page (someone asking to talk, a skill to review, a document for a collection) is counted with the answers and named
  * under them, each with its own way there, so nothing a card of Home's once led to is left without a link.
  */
@@ -9,12 +9,12 @@
 import { Link } from "@tanstack/react-router";
 import { Mascot, type Pose } from "@/commons/components/brand/Mascot";
 import { askedLine } from "../lib/home-words";
-import { cn } from "@/commons/lib/utils";
-import { ABOVE, HomeCard, QuietCard } from "./HomeCard";
+import { HomeCard, QuietCard } from "./HomeCard";
 
-const COUNT = "inline-flex items-baseline gap-1.5 rounded-2xl border border-base-content/10 bg-base-200/60 px-3 py-1.5 text-sm text-base-content";
+/** A count is a chip that opens where it is answered: pressed, it lights as a chip does. */
+const COUNT = "inline-flex items-baseline gap-1.5 rounded-2xl border border-base-content/10 bg-base-200/60 px-3 py-1.5 text-sm text-base-content transition-colors hover:border-secondary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary/50";
 const NUMBER = "font-display text-lg leading-none text-primary";
-const ELSEWHERE = cn(ABOVE, "link link-hover block w-fit text-sm text-base-content/70 [overflow-wrap:anywhere]");
+const ELSEWHERE = "link link-hover block w-fit text-sm text-base-content/70 [overflow-wrap:anywhere]";
 
 /** Something that waits on a page of its own, not on Work. */
 export interface WaitsElsewhere {
@@ -57,12 +57,12 @@ export function WaitingForYou({
           </div>
           <div className="mt-auto flex flex-wrap gap-2">
             {answers > 0 ? (
-              <span data-count="answers" className={COUNT}>
+              <Link to="/work" data-count="answers" className={COUNT}>
                 <b className={NUMBER}>{answers}</b> {answers === 1 ? "answer" : "answers"}
-              </span>
+              </Link>
             ) : null}
             {facts > 0 ? (
-              <Link to="/memories" search={{ tab: "proposals" }} data-count="facts" className={cn(ABOVE, COUNT, "transition-colors hover:border-secondary/40")}>
+              <Link to="/memories" search={{ tab: "proposals" }} data-count="facts" className={COUNT}>
                 <b className={NUMBER}>{facts}</b> {facts === 1 ? "memory fact" : "memory facts"}
               </Link>
             ) : null}

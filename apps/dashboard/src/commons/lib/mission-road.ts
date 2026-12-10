@@ -21,6 +21,24 @@ export function onTheRoad<T extends Pick<MissionView, "status">>(missions: reado
   return [...moving.filter((mission) => mission.status !== "queued"), ...moving.filter((mission) => mission.status === "queued")];
 }
 
+/**
+ * Held up: its model could not answer (a plan's limit, a provider down), and it tries again by itself. Nothing is the
+ * reader's to do, so it is not "Needs you" anywhere: a person shown one there, with Continue beside it, took the going
+ * on for theirs to press and asked whether it ever tried again by itself.
+ */
+export function isHeldUp(mission: Pick<MissionView, "status" | "waitKind">): boolean {
+  return mission.status === "waiting" && mission.waitKind === "retry";
+}
+
+/**
+ * On the road as Home lists it: the ones at work, then one held up for its model (on its road still, since it goes on
+ * by itself, and marked so), then the ones queued.
+ */
+export function roadsWithHeldUp<T extends Pick<MissionView, "status" | "waitKind">>(missions: readonly T[]): T[] {
+  const road = onTheRoad(missions);
+  return [...road.filter((mission) => mission.status !== "queued"), ...missions.filter(isHeldUp), ...road.filter((mission) => mission.status === "queued")];
+}
+
 /** How far along, from 0 to 1: the steps done of the steps stated, and 0 where none are. */
 export function roadShare(checklist: MissionView["checklist"]): number {
   if (!checklist || checklist.total <= 0) return 0;

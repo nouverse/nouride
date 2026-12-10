@@ -14,7 +14,8 @@ import type { MissionView } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { ago } from "@/commons/lib/format";
 import { dayOf, fullWhen } from "@/commons/lib/when";
-import { isDraft, isHeldUp, isPaused, needsYouSaid, queuedSaid, triesAgain, waitsElsewhere } from "./mission";
+import { isHeldUp } from "@/commons/lib/mission-road";
+import { isDraft, isPaused, needsYouSaid, queuedSaid, triesAgain, waitsElsewhere } from "./mission";
 
 export type Column = "backlog" | "working" | "needs" | "finished";
 export type Outcome = "done" | "failed" | "stopped";

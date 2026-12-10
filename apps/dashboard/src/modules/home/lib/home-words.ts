@@ -4,7 +4,7 @@
  */
 
 import type { MissionView } from "@nouride/wire";
-import { roadLine } from "@/commons/lib/mission-road";
+import { howLong } from "@/commons/lib/format";
 
 const counted = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
@@ -34,10 +34,16 @@ export function askedLine(askers: readonly string[], answers: number, facts: num
   return facts === 1 ? "A fact waits for your yes or no" : `${facts} facts wait for your yes or no`;
 }
 
-/** "at the upgrade run · 3 helpers alongside": the step at work where one is named, and what runs beside the mission. */
-export function roadCardLine(mission: Pick<MissionView, "status" | "workedMs" | "checklist">, name: string, helpers: number, more: number): string {
-  const active = mission.status === "running" ? mission.checklist?.active?.replace(/\s+/g, " ").trim() : "";
-  return [active ? `at ${active}` : roadLine(mission, name), helpers > 0 ? `${counted(helpers, "helper")} alongside` : null, more > 0 ? `${more} more on the road` : null].filter(Boolean).join(" · ");
+/**
+ * A row of Home's road, after the agent's name: where it is, "Nix · at step 5 of 9". Held up says only how far, its
+ * mark saying the rest; one that has stated no steps says how long it has worked.
+ */
+export function roadRowLine(mission: Pick<MissionView, "status" | "workedMs" | "checklist">, name: string): string {
+  const list = mission.checklist;
+  if (mission.status === "queued") return `${name} · starts soon`;
+  if (mission.status === "checking") return `${name} · checking the work`;
+  if (list && list.total > 0) return mission.status === "waiting" ? `${name} · ${list.done} of ${list.total} steps` : `${name} · at step ${Math.min(list.done + 1, list.total)} of ${list.total}`;
+  return `${name} · ${howLong(mission.workedMs ?? 0)} so far`;
 }
 
 /** What waits on a page of its own, in a line each: who asks to talk, a skill to review, documents for a collection. */

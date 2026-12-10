@@ -81,18 +81,18 @@ describe("Home's three cards", () => {
     });
   });
 
-  test("the road's mission is its name, not the goal, broken anywhere and cut at two lines, and the step it is at breaks too", async () => {
+  test("the road's mission is its name, not the goal, broken anywhere and cut at two lines, and its line breaks too", async () => {
     answer(ON_ROAD);
     await renderPage("/", async (host) => {
       await eventually(() => host.querySelector('[data-home-card="road"] [data-road-line]') !== null, 3_000, "Home");
       const road = host.querySelector<HTMLElement>('[data-home-card="road"]')!;
-      const name = road.querySelector<HTMLAnchorElement>('a[href="/dashboard/missions/m1"]')!;
+      const row = road.querySelector<HTMLAnchorElement>('a[href="/dashboard/missions/m1"]')!;
+      const name = row.querySelector<HTMLElement>(".line-clamp-2")!;
       expect(name.textContent).toBe(TITLE);
-      expect(name.getAttribute("title")).toBe(GOAL);
-      expect(name.className.split(" ")).toContain("line-clamp-2");
-      expect(name.parentElement!.className.split(" ")).toContain("[overflow-wrap:anywhere]");
+      expect(row.getAttribute("title")).toBe(GOAL);
+      expect(name.className.split(" ")).toContain("[overflow-wrap:anywhere]");
       const line = road.querySelector<HTMLElement>("[data-road-line]")!;
-      expect(line.textContent).toContain("at apps/dashboard/src/commons/components/approvals/WaitingLink.tsx");
+      expect(line.textContent).toContain("at step 2 of 3");
       expect(line.className.split(" ")).toContain("[overflow-wrap:anywhere]");
     });
   });
