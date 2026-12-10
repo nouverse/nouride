@@ -51,7 +51,9 @@ function notifyBrowser(title: string, body: string, tag: string, open: () => voi
 }
 
 export function useMissionNotices(): void {
-  const missions = useQuery({ queryKey: MOVING_MISSIONS, queryFn: () => api.missions(), refetchInterval: 15_000, retry: false });
+  // Read on its timer with the tab behind another too, which is when the browser's notification is for: the list is
+  // otherwise read only while the tab is in front: a mission that ended behind it was said nothing of until it came back.
+  const missions = useQuery({ queryKey: MOVING_MISSIONS, queryFn: () => api.missions(), refetchInterval: 15_000, refetchIntervalInBackground: true, retry: false });
   const status = useQuery({ queryKey: ["status"], queryFn: api.status, staleTime: 30_000 });
   const toast = useToast();
   const navigate = useNavigate();

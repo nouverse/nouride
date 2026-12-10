@@ -125,6 +125,19 @@ describe("a mission's notice, on any page", () => {
     // Never asked of the browser by any of it.
     expect(asked).toBe(0);
   });
+
+  test("the list is read on its timer with the tab behind another, which is when the browser's notification is for", async () => {
+    // A timer of 15 s is the hook's; what a test can see in time is that its reader asks to run while the tab is hidden.
+    // Without it the query read nothing behind another tab, and the notification came only once the tab was in front.
+    behind(true);
+    missions([AT_WORK]);
+    let background: boolean[] = [];
+    await renderPage("/agents", async (_host, app) => {
+      await eventually(() => app.queryClient.getQueryState(["missions", "home"])?.status === "success", 3_000, "the missions read");
+      background = app.queryClient.getQueryCache().find({ queryKey: ["missions", "home"] })!.observers.map((one) => one.options.refetchIntervalInBackground === true);
+    });
+    expect(background).toContain(true);
+  });
 });
 
 describe("Work's button", () => {
