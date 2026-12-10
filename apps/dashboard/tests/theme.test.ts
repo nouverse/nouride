@@ -39,7 +39,7 @@ const daisyThemeVariables = (() => {
 })();
 
 /** The variables each theme carries for the soft look's own rules in `main.css`, beside daisyUI's. */
-const OWN = ["--fill-primary", "--fill-secondary", "--fill-success", "--fill-failed", "--fill-ink", "--shade"];
+const OWN = ["--fill-primary", "--fill-secondary", "--fill-success", "--fill-failed", "--fill-ink", "--shade", "--shade-long"];
 
 describe("the themes", () => {
   test("are the two the dashboard switches between", () => {
@@ -56,9 +56,9 @@ describe("the themes", () => {
     }
   });
 
-  test("and the soft look's own, the same in both: the pastel fills, their ink and the shadow's colour", () => {
-    // Read by `main.css` alone (the main action, a progress bar, `shadow-soft`): one theme without one would draw that
-    // piece in nothing.
+  test("and the soft look's own, the same in both: the pastel fills, their ink, the shadow's colour and its picture", () => {
+    // Read by `main.css` alone (the main action, a progress bar, `shadow-soft` and `shadow-soft-long`): one theme
+    // without one would draw that piece in nothing.
     for (const theme of themes) expect({ theme: theme.name, own: theme.variables.filter((name) => OWN.includes(name)).sort() }).toEqual({ theme: theme.name, own: [...OWN].sort() });
     for (const name of OWN) expect(css).toContain(`var(${name})`);
   });

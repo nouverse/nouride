@@ -71,6 +71,7 @@ export function Card({
   className = "",
   bodyClassName,
   folded,
+  long,
 }: {
   title?: string;
   description?: string;
@@ -84,12 +85,15 @@ export function Card({
    * is open. A mission's brief, closed until asked for.
    */
   folded?: { open: boolean; toggle: () => void };
+  /** A card as long as its list: its shadow is a picture, `shadow-soft-long`, which a scroll does not pay for. */
+  long?: boolean;
 }) {
   return (
     <section
       className={cn(
         // The design rules' floating card: a hairline and a soft, wide shadow, 22px corners. No glass.
-        "rounded-[22px] border border-base-content/[0.08] bg-base-100 shadow-soft transition-all duration-200",
+        "rounded-[22px] border border-base-content/[0.08] bg-base-100 transition-all duration-200",
+        long ? "shadow-soft-long" : "shadow-soft",
         className
       )}
     >

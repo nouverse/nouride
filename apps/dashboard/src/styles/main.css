@@ -191,6 +191,7 @@
   --fill-ink: #22202c;
   /* The soft shadow's colour (`shadow-soft`): deeper at night, where a light one would not show. */
   --shade: rgb(0 0 0 / 0.28);
+  --shade-long: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cdefs%3E%3Cfilter%20id='f0'%20filterUnits='userSpaceOnUse'%20x='0'%20y='0'%20width='160'%20height='160'%20color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur%20stdDeviation='1'/%3E%3C/filter%3E%3Cfilter%20id='f1'%20filterUnits='userSpaceOnUse'%20x='0'%20y='0'%20width='160'%20height='160'%20color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur%20stdDeviation='12'/%3E%3C/filter%3E%3CclipPath%20id='c'%3E%3Cpath%20clip-rule='evenodd'%20d='M0%200H160V160H0ZM59%2037H101A22%2022%200%200%201%20123%2059V101A22%2022%200%200%201%20101%20123H59A22%2022%200%200%201%2037%20101V59A22%2022%200%200%201%2059%2037Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg%20clip-path='url(%23c)'%20fill='rgb(0%2C0%2C0)'%20fill-opacity='0.28'%3E%3Crect%20x='37'%20y='38'%20width='86'%20height='86'%20rx='22'%20filter='url(%23f0)'/%3E%3Crect%20x='37'%20y='45'%20width='86'%20height='86'%20rx='22'%20filter='url(%23f1)'/%3E%3C/g%3E%3C/svg%3E");
 
   /* Shape: the design rules' large radii. Inputs at 14px, cards and dialogs at 22px; a button is a pill
      (`.btn` below), which daisyUI's field radius would also give every input. */
@@ -241,6 +242,7 @@
   --fill-failed: #c8283f;
   --fill-ink: #221e2e;
   --shade: rgb(60 45 30 / 0.07);
+  --shade-long: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='160'%20height='160'%3E%3Cdefs%3E%3Cfilter%20id='f0'%20filterUnits='userSpaceOnUse'%20x='0'%20y='0'%20width='160'%20height='160'%20color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur%20stdDeviation='1'/%3E%3C/filter%3E%3Cfilter%20id='f1'%20filterUnits='userSpaceOnUse'%20x='0'%20y='0'%20width='160'%20height='160'%20color-interpolation-filters='sRGB'%3E%3CfeGaussianBlur%20stdDeviation='12'/%3E%3C/filter%3E%3CclipPath%20id='c'%3E%3Cpath%20clip-rule='evenodd'%20d='M0%200H160V160H0ZM59%2037H101A22%2022%200%200%201%20123%2059V101A22%2022%200%200%201%20101%20123H59A22%2022%200%200%201%2037%20101V59A22%2022%200%200%201%2059%2037Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg%20clip-path='url(%23c)'%20fill='rgb(60%2C45%2C30)'%20fill-opacity='0.07'%3E%3Crect%20x='37'%20y='38'%20width='86'%20height='86'%20rx='22'%20filter='url(%23f0)'/%3E%3Crect%20x='37'%20y='45'%20width='86'%20height='86'%20rx='22'%20filter='url(%23f1)'/%3E%3C/g%3E%3C/svg%3E");
 
   --radius-selector: 0.625rem;
   --radius-field: 0.875rem;
@@ -271,6 +273,22 @@
 /* A card floats: a hairline in the theme's line colour and a soft, wide shadow, small offset, large blur. */
 @utility shadow-soft {
   box-shadow: 0 1px 2px var(--shade), 0 8px 24px var(--shade);
+}
+/* The same shadow under a card as long as its list (`ListCard`), which may be many windows tall: WebKit draws each
+   layer of a box shadow that tall again on every frame of a scroll. Here it is a small picture of that shadow
+   (`--shade-long`, one a theme, since a picture cannot read `--shade`), its corners kept and its edges stretched
+   along the card's, drawn past the card without adding to what the page scrolls. The picture is made, and held to
+   the shadow above, by `tests/soft-shadow.test.ts`. */
+@utility shadow-soft-long {
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    border: 0 solid transparent;
+    border-image: var(--shade-long) 76 / 76px / 37px;
+    pointer-events: none;
+  }
 }
 /* What is moving, how far along: a mint bar easing into lavender (Home's "Moving now"). */
 @utility bar-moving {

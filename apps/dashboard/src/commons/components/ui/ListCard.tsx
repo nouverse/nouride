@@ -82,7 +82,7 @@ export function ListCard({
       </div>
     ) : undefined;
   return (
-    <Card {...(title ? { title } : {})} {...(description ? { description } : {})} {...(header ? { actions: header } : {})} {...(className ? { className } : {})}>
+    <Card long {...(title ? { title } : {})} {...(description ? { description } : {})} {...(header ? { actions: header } : {})} {...(className ? { className } : {})}>
       {maxHeight ? <Expandable maxHeight={maxHeight}>{children}</Expandable> : children}
     </Card>
   );
