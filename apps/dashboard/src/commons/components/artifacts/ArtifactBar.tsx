@@ -113,7 +113,12 @@ export function FullBar({ at, title, line, actions, from }: { at: ArtifactAt; ti
       {more ? (
         <div className="absolute right-3 top-full z-20 mt-1 flex flex-col items-stretch gap-2 rounded-2xl border border-base-content/10 bg-base-100 p-3 shadow-soft md:hidden" data-more-menu>
           <Widths phone={actions.phone} setPhone={actions.setPhone} />
-          <Actions edit={actions.edit} share={actions.share} />
+          {/* An action closes the menu, the width stays a toggle: left open, the menu stood over the page's top while the
+              agent shared it, and over the words being edited. */}
+          <Actions
+            {...(actions.edit ? { edit: { ...actions.edit, onPress: () => (setMore(false), actions.edit!.onPress()) } } : {})}
+            {...(actions.share ? { share: () => (setMore(false), actions.share!()) } : {})}
+          />
         </div>
       ) : null}
     </div>

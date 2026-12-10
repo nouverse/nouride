@@ -276,6 +276,27 @@ describe("full screen", () => {
     expect(seen.code).toBe("#e3170a");
   });
 
+  test("on a phone, Share from the ⋯ menu asks the agent and puts the menu away, which stood over the page", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_13", agentId: "nouva", text: "" }) });
+    const seen = { open: false, after: true };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => Boolean(view()?.querySelector("[data-more]")), 3_000, "the menu's button");
+        press(view()!, "[data-more]");
+        await eventually(() => view()!.querySelector("[data-more-menu] [data-share]") !== null, 2_000, "the menu");
+        seen.open = true;
+        press(view()!.querySelector("[data-more-menu]")!, "[data-share]");
+        await eventually(() => record.posts.some((post) => post.path === "/chat/send"), 2_000, "asked");
+        seen.after = view()!.querySelector("[data-more-menu]") !== null;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual({ open: true, after: false });
+  });
+
   test("Share asks the agent in the same conversation, and says the link comes back there", async () => {
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
     const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_10", agentId: "nouva", text: "" }) });
