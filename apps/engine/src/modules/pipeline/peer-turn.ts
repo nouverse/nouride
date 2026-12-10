@@ -36,6 +36,7 @@
  * Still pointed at the chat, still held there as at work, still Nox.
  */
 
+import { effortOfTier } from "./tier-effort.ts";
 import { statedBy } from "@/modules/llm/catalog.ts";
 import { sharedToolsKeeper } from "@/modules/toolchain/shared-tools.ts";
 import { workNotesCopy } from "@/modules/notes/tail.ts";
@@ -319,6 +320,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         provider: providerOf(ctx.deps.providers, peer),
         ...fallbacksFor(peer, ctx.deps.providers),
         ...(asked ? { model: asked } : {}),
+        ...effortOfTier(peer, ctx.deps.config.llm.defaults, request.tier ?? "default"),
         toolset: withoutAskAgent,
         history: [],
         // With a read-only copy of the task in the asker's work notes this is part of (`workNotesCopy`).

@@ -340,6 +340,14 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     description: "The install's strongest model: the `high` tier, for hard work that has to be right. Empty: `model`.",
     caveat: "Inherited like `small_model`. Nothing runs on it unless an agent asks for `high` or a helper key names it.",
   },
+  "llm.defaults.small_effort": {
+    description: "How long a thinking model thinks on the `small` tier's work, for an agent that names no `small_effort` of its own: low, medium, high, xhigh or max. Unset: the agent's own `effort`.",
+    caveat: "Read where the work starts, not held to a provider: a model that refuses the level is sent none, as with `effort`.",
+  },
+  "llm.defaults.high_effort": {
+    description: "How long a thinking model thinks on the `high` tier's work (a mission's turns and its reviewer, a helper asked for `high`), for an agent that names no `high_effort` of its own. Unset: the agent's own `effort`.",
+    caveat: "The same model at two efforts is allowed: `high_model` unset and `high_effort = \"xhigh\"` runs missions on the agent's own model, thinking longer.",
+  },
   "llm.defaults.max_tokens": { description: "Output ceiling per reply, unless an agent sets its own. 0 is by model: 32000 for the Claude 4/5, Gemini 2.5/3 and GPT-5 families, 8192 for a model Nouride does not know." },
   "llm.defaults.temperature": { description: "Sampling temperature, unless an agent sets its own. A model that takes none is sent none." },
   "llm.defaults.effort": {

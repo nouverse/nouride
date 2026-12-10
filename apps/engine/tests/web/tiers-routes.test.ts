@@ -15,6 +15,8 @@ const AGENTS = [
   { dir: "/packs/nouva", config: { id: "nouva", llm: { provider: "main", model: "m" } } },
   { dir: "/packs/nox", config: { id: "nox", llm: { provider: "main", model: "m" } } },
   { dir: "/packs/nexa", config: { id: "nexa", llm: { provider: "main", model: "nexa-own" } } },
+  // One a coding CLI answers, whose CLI listed the efforts its model offers.
+  { dir: "/packs/claude", config: { id: "claude", llm: { provider: "", model: "" }, external: { cli: "claude-code" } } },
 ];
 
 function app(role: "admin" | "operator" | "viewer") {
@@ -28,7 +30,8 @@ function app(role: "admin" | "operator" | "viewer") {
   });
   registerTierRoutes(control as never, {
     files: {},
-    registry: { get: (id: string) => AGENTS.find((agent) => agent.config.id === id), all: () => AGENTS, reload: async (id: string) => void reloaded.push(id) },
+    registry: { get: (id: string) => AGENTS.find((agent) => agent.config.id === id), all: () => AGENTS.filter((agent) => agent.config.llm.provider), reload: async (id: string) => void reloaded.push(id) },
+    externalAgents: { efforts: { of: (id: string) => (id === "claude" ? ["low", "medium", "high", "xhigh"].map((value) => ({ value })) : []) } },
     settings: {
       modelTiers: () => view,
       setModelTiers: async (args: { patch: Record<string, string> }) => {
@@ -87,6 +90,28 @@ describe("one agent's own pair", () => {
     expect((await operator.post("/agents/nox/tiers", { small: "nox-small", high: null })).status).toBe(200);
     expect(operator.calls).toEqual([{ what: "agent", args: expect.objectContaining({ agentConfigPath: "/packs/nox/config.toml", tiers: { small: "nox-small", high: null }, agentId: "nox" }) }]);
     expect((await app("viewer").post("/agents/nox/tiers", { small: "x" })).status).toBe(403);
+  });
+
+  test("each tier's effort: a level, or null or default to inherit, into that agent's own file", async () => {
+    const operator = app("operator");
+    expect((await operator.post("/agents/nox/tiers", { smallEffort: "low", highEffort: "XHigh" })).status).toBe(200);
+    expect((await operator.post("/agents/nox/tiers", { smallEffort: null, highEffort: "default" })).status).toBe(200);
+    expect(operator.calls.map((call) => call.args.tiers)).toEqual([{ smallEffort: "low", highEffort: "xhigh" }, { smallEffort: null, highEffort: null }]);
+  });
+
+  test("a level that is none refused with the levels named; one an agent's CLI does not offer, with what it offers; nothing written", async () => {
+    const operator = app("operator");
+    const refused = async (agent: string, body: Record<string, unknown>) => {
+      const response = await operator.post(`/agents/${agent}/tiers`, body);
+      return { status: response.status, ...((await response.json()) as { error: string; plain: string }) };
+    };
+    expect(await refused("nox", { highEffort: "turbo" })).toEqual({ status: 400, error: "highEffort: `turbo` is not a level: low, medium, high, xhigh, max, or default", plain: "That is not a level. Pick one of the levels shown." });
+    expect(await refused("claude", { highEffort: "max" })).toEqual({ status: 400, error: "highEffort: its CLI does not offer `max` for the model it is on (it offers: low, medium, high, xhigh)", plain: "max is not offered for the model it is on: it offers low, medium, high, xhigh." });
+    expect(await refused("nox", { smallEffort: 3 })).toMatchObject({ status: 400 });
+    expect(operator.calls).toEqual([]);
+    // What the CLI offers is taken, and an agent on a model takes any level: its model sends none it refuses.
+    expect((await operator.post("/agents/claude/tiers", { highEffort: "xhigh" })).status).toBe(200);
+    expect((await operator.post("/agents/nox/tiers", { highEffort: "max" })).status).toBe(200);
   });
 
   test("anything but text or null, or an agent that is not there, is refused and nothing is written", async () => {

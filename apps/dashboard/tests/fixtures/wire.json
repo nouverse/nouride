@@ -1354,11 +1354,19 @@
         "tiers": {
           "small": {
             "own": null,
-            "inherits": "test-model"
+            "inherits": "test-model",
+            "effort": {
+              "own": null,
+              "inherits": null
+            }
           },
           "high": {
             "own": null,
-            "inherits": "test-model"
+            "inherits": "test-model",
+            "effort": {
+              "own": null,
+              "inherits": null
+            }
           }
         },
         "contextWindow": {

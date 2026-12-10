@@ -291,6 +291,9 @@ export const DEFAULT_CONFIG: GlobalConfig = {
       temperature: 0.7,
       /** Unset: each provider's own — no level suits every model, and a model that does not think is sent none. */
       effort: undefined,
+      /** Unset: the effort of the agent's own (`tierEffort`), for its small and high tiers alike. */
+      smallEffort: undefined,
+      highEffort: undefined,
       /** None: a turn whose model cannot answer ends with what its provider said, unless the agent's pack names some. */
       fallbacks: [],
     },

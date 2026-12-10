@@ -5,7 +5,7 @@
 
 import { newToolsFor } from "@/modules/setup/tools-shown.ts";
 import { identityLine } from "@/modules/router/agent-mentions.ts";
-import { tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
+import { tierEffort, tierModel, type ExternalAgentConfig, type LoadedAgent } from "@nouride/shared";
 import { isRetentionScope } from "@/modules/config/settings/memory.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { statFile } from "@nouride/runtime";
@@ -205,6 +205,10 @@ export function registerDiagnosticRoutes(control: ControlApp, deps: ControlDeps)
             {
               own: (tier === "small" ? agent.config.llm.smallModel : agent.config.llm.highModel) ?? null,
               inherits: tierModel({ provider: agent.config.llm.provider, model: agent.config.llm.model }, deps.ctx.config.llm.defaults, tier),
+              effort: {
+                own: (tier === "small" ? agent.config.llm.smallEffort : agent.config.llm.highEffort) ?? null,
+                inherits: tierEffort({}, deps.ctx.config.llm.defaults, tier) ?? agent.config.llm.effort ?? null,
+              },
             },
           ]),
         ) as NonNullable<AgentSummary["tiers"]>,

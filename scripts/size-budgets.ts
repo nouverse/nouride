@@ -27,8 +27,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule; a second way: own file",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
-    lines: 495,
-    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the weekly tidy's two, now), and splitting it would hide the list it is",
+    lines: 503,
+    why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the tiers' two efforts, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
     lines: 446,
@@ -51,7 +51,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the ticker: claim, catch up, run now, each kind's dispatch (+4: a mission drafted, its notice waited for), a step run's hands. Step runs are `step-runs.ts`, a job's end `ending.ts`, quiet `quiet.ts`",
   },
   "packages/persona/src/config.ts": {
-    lines: 470,
+    lines: 471,
     why: "a pack's `config.toml` mapped field by field, so each refusal names its file and field: one list, the pack's schema (a line: a CLI's pack needs no provider). Its MCP readers are the seam past a field",
   },
   "apps/engine/src/modules/jobs/jobs.store.ts": {

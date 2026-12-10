@@ -100,8 +100,8 @@ export function validateStructure(config: GlobalConfig): void {
   if (guardRefusal) throw new ConfigError(`[security] model_guard ${guardRefusal}`);
   // Set only when set: unset is the provider's own effort. Refused rather than linted, because every model call
   // would carry the typo and every one would fail.
-  if (config.llm.defaults.effort !== undefined) {
-    validateEnum(config.llm.defaults.effort, CONFIG_ENUMS["llm.defaults.effort"], "[llm.defaults] effort");
+  for (const [value, key] of [[config.llm.defaults.effort, "effort"], [config.llm.defaults.smallEffort, "small_effort"], [config.llm.defaults.highEffort, "high_effort"]] as const) {
+    if (value !== undefined) validateEnum(value, CONFIG_ENUMS["llm.defaults.effort"], `[llm.defaults] ${key}`);
   }
   // Refused, not linted: the updater reads anything but `latest` as `lts`, so a typo would quietly stop an install
   // moving to a new line (0.8.18). New in 0.8.18, so no file accepted before holds it.

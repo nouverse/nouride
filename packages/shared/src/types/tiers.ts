@@ -60,6 +60,22 @@ export function helperModel(setting: string | undefined, agent: AgentTiers, inst
   return isModelTier(said) ? tierModel(agent, install, said) : said;
 }
 
+/** What a pack's `[llm]` or `[llm.defaults]` says of the efforts its tiers work at. */
+export interface TierEfforts {
+  smallEffort?: string;
+  highEffort?: string;
+}
+
+/**
+ * The effort a piece of work on a tier thinks at: the pack's own `small_effort` / `high_effort`, else the install's,
+ * else none, and the agent's own `effort` holds then, as for any turn. `default` is always the agent's own. Not held to
+ * a provider as a model is: a level is a word every provider reads the same, and one that refuses it is sent none.
+ */
+export function tierEffort(agent: TierEfforts, install: TierEfforts, tier: ModelTier): string | undefined {
+  if (tier === "default") return undefined;
+  return tier === "small" ? (agent.smallEffort ?? install.smallEffort) : (agent.highEffort ?? install.highEffort);
+}
+
 /** An agent's coding CLI and the models it names of it (`[external]`): what its tiers are read from. */
 export interface CliTiers {
   model?: string;

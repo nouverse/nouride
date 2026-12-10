@@ -11,7 +11,7 @@ export const tiersApi = {
 
   saveModelTiers: (patch: ModelTiersPatch) => post<{ ok: true } & Omit<ModelTiersView, "editable">>(`${control}/llm/tiers`, patch),
 
-  /** One agent's own small and high model — `null` to inherit the install's, absent to leave alone. */
-  saveAgentTiers: (agent: string, tiers: { small?: string | null; high?: string | null }) =>
+  /** One agent's own small and high model, and each one's effort — `null` to inherit, absent to leave alone. */
+  saveAgentTiers: (agent: string, tiers: { small?: string | null; high?: string | null; smallEffort?: string | null; highEffort?: string | null }) =>
     post<{ ok: true }>(`${control}/agents/${agent}/tiers`, tiers),
 };

@@ -215,7 +215,7 @@ export interface AgentSummary {
    * Its small and high tiers: the pack's own (`own`, null when it inherits) and what it inherits — the install's on
    * the install's provider, else its own model. Absent from a daemon before 0.8.0.
    */
-  tiers?: Record<"small" | "high", { own: string | null; inherits: string }>;
+  tiers?: Record<"small" | "high", { own: string | null; inherits: string; /** Its effort: the pack's own (null inherits) and what it inherits, the install's or its own `effort`. Absent from an older daemon. */ effort?: { own: string | null; inherits: string | null } }>;
   /** What its turns are budgeted at, and where that number comes from. Absent from a daemon before 0.7.13. */
   contextWindow?: { tokens: number; source: "pack" | "gateway" | "table" | "default" };
   /**

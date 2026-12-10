@@ -118,6 +118,13 @@ export interface AgentLLMConfig {
    */
   smallModel?: string;
   highModel?: string;
+  /**
+   * The effort the small and the high tier work at: `[llm] small_effort` / `high_effort`, a level, or for an agent a
+   * coding CLI answers a word that CLI names a level by. Absent inherits the install's, else the agent's own `effort`
+   * (`tierEffort`). The same model at two efforts is a pair as good as two models.
+   */
+  smallEffort?: string;
+  highEffort?: string;
   /** Output per reply; 0 is "by model" — the engine's `outputCap` picks the model's own figure. */
   maxTokens: number;
   temperature: number;

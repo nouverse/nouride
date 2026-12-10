@@ -748,6 +748,9 @@ export interface LLMDefaultsSection {
    */
   smallModel?: string;
   highModel?: string;
+  /** The effort each of those tiers works at, for an agent that names none of its own (`tierEffort`). Unset: its own. */
+  smallEffort?: LlmEffort;
+  highEffort?: LlmEffort;
   /** Output per reply for an agent that sets none; 0, the default, is "by model" (the engine's `outputCap`). */
   maxTokens: number;
   temperature: number;

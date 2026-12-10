@@ -39,8 +39,8 @@ export interface ModelTiersView {
 
 export type ModelTiersPatch = Partial<{ model: string; smallModel: string; highModel: string } & Record<Helper, string>>;
 
-/** A field of the tiers' form, or of an agent's pair: what a refusal names (0.8.23). */
-export type TierField = keyof Required<ModelTiersPatch>;
+/** A field of the tiers' form, or of an agent's pair and their efforts: what a refusal names (0.8.23). */
+export type TierField = keyof Required<ModelTiersPatch> | "smallEffort" | "highEffort";
 
 export function modelTiers(deps: Pick<SettingsDeps, "config">): ModelTiersView {
   const { config } = deps;
@@ -120,18 +120,24 @@ function refusal(patch: ModelTiersPatch, passProvider: string): { error: string;
 export async function saveAgentTiers(deps: SettingsDeps, input: {
   agentConfigPath: string;
   reload: () => Promise<unknown>;
-  tiers: { small?: string | null; high?: string | null };
+  /** A model per tier, and a level per tier's effort, checked by the route against what the agent's CLI offers; null inherits. */
+  tiers: { small?: string | null; high?: string | null; smallEffort?: string | null; highEffort?: string | null };
   actor: string;
   agentId: string;
 }): Promise<SaveResult<TierField>> {
-  const wanted = (["small", "high"] as const).flatMap((tier) => {
+  const models = (["small", "high"] as const).flatMap((tier) => {
     const value = input.tiers[tier];
     return value === undefined ? [] : [{ field: `${tier}Model` as const, key: `${tier}_model`, value: value === null ? null : value.trim() }];
   });
-  for (const { field, key, value } of wanted) {
+  for (const { field, key, value } of models) {
     if (value === "") return { ok: false, field, error: `${key} is a model id, or none to inherit the install's` };
     if (value !== null && isModelTier(value)) return { ok: false, field, error: `${key} names a model, not a tier` };
   }
+  const efforts = (["small", "high"] as const).flatMap((tier) => {
+    const value = input.tiers[`${tier}Effort`];
+    return value === undefined ? [] : [{ field: `${tier}Effort` as const, key: `${tier}_effort`, value }];
+  });
+  const wanted = [...models, ...efforts];
   if (wanted.length === 0) return { ok: true, restartRequired: false };
 
   const saved = await editPackFile({

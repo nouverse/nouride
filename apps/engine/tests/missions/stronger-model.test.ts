@@ -172,6 +172,40 @@ describe("a mission's work runs on its agent's stronger model", () => {
     expect(new Set(d.ranOn(MISSION_GATEWAY_ID, id))).toEqual(new Set(["Fake CLI · small"]));
   }, 30_000);
 
+  describe("…at its high tier's effort", () => {
+    const efforts = (bench: Bench) => bench.requests.map((request: { reasoning_effort?: string }) => request.reasoning_effort ?? null);
+
+    test("its own high effort on the same model, its chats at its own effort", async () => {
+      const d = await daemon('[llm]\nprovider = "test"\nmodel = "own-model"\neffort = "medium"\nhigh_effort = "xhigh"\n');
+      await d.chat("hello");
+      await d.mission();
+      await d.chat("and again");
+      // The same model throughout: missions think longer on it, and nothing else changes.
+      expect(asked(d.bench)).toEqual(["own-model", "own-model", "own-model", "own-model", "own-model"]);
+      expect(efforts(d.bench)).toEqual(["medium", "xhigh", "xhigh", "xhigh", "medium"]);
+    });
+
+    test("the install's high effort where the agent names none; neither, the agent's own", async () => {
+      const install = await daemon('[llm]\nprovider = "test"\nmodel = "own-model"\neffort = "low"\n', { config: { llm: { defaults: { provider: "test", model: "test-model", high_effort: "high" } } } });
+      await install.mission();
+      expect(efforts(install.bench)).toEqual(["high", "high", "high"]);
+      const own = await daemon('[llm]\nprovider = "test"\nmodel = "own-model"\neffort = "low"\n');
+      await own.mission();
+      expect(efforts(own.bench)).toEqual(["low", "low", "low"]);
+    });
+
+    test("an agent a coding CLI answers: the mission's session is set to the high effort, the chat's stays on its own", async () => {
+      const d = await daemon('[llm]\nprovider = "test"\neffort = "low"\nhigh_effort = "xhigh"\n\n[external]\ncli = "fake"\nmodel = "small"\n', { cli: { FAKE_EFFORTS: JSON.stringify({ small: ["medium", "low", "xhigh"] }) } });
+      await d.chat("hello");
+      const id = await d.mission(1);
+      const own = privateWorkspace(d.bench.config.daemon.workspaceDir, "nouva");
+      const connection = await d.cli().connection(d.bench.registry.get("nouva")!);
+      // The CLI files its effort as `reasoning`, its sessions opening on its first level, `medium`.
+      const said = await stderrSaid(connection, (line) => line.startsWith("cwd:") || line.startsWith("reasoning:"), 4);
+      expect(said).toEqual([`cwd:${own}`, "reasoning:low", `cwd:${join(own, "missions", id)}`, "reasoning:xhigh"]);
+    }, 30_000);
+  });
+
   describe("a coding CLI that cannot switch the mission's session", () => {
     test("refusing the stronger model's name: the session is on the agent's own, and the record and the conversation say so", async () => {
       // The fake CLI offers `small` and `big`: a stronger model called anything else is refused, as a real CLI refuses a name it does not have.

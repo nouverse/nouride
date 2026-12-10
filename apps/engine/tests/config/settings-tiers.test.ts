@@ -9,6 +9,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseToml } from "@nouride/runtime";
+import { parseAgentConfig } from "@nouride/persona";
 import { SecretStore } from "@nouride/secrets";
 import type { GlobalConfig } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
@@ -114,7 +115,7 @@ describe("the install's tiers and each helper's", () => {
 describe("one agent's own pair", () => {
   const pack = () => join(dir, "nox.toml");
   beforeEach(() => writeFileSync(pack(), '[llm]\nprovider = "main"\nmodel = "nox-model"\n'));
-  const save = (tiers: { small?: string | null; high?: string | null }) =>
+  const save = (tiers: { small?: string | null; high?: string | null; smallEffort?: string | null; highEffort?: string | null }) =>
     settings.saveAgentTiers({ agentConfigPath: pack(), reload: async () => {}, tiers, actor: "t", agentId: "nox" });
 
   test("is written into its [llm], and null takes it out — inheriting the install's again", async () => {
@@ -122,6 +123,16 @@ describe("one agent's own pair", () => {
     expect(parseToml<{ llm: Record<string, string> }>(readFileSync(pack(), "utf8")).llm).toEqual({ provider: "main", model: "nox-model", small_model: "nox-small", high_model: "nox-high" });
     expect(await save({ small: null })).toMatchObject({ ok: true });
     expect(parseToml<{ llm: Record<string, string> }>(readFileSync(pack(), "utf8")).llm).toEqual({ provider: "main", model: "nox-model", high_model: "nox-high" });
+  });
+
+  test("each tier's effort is written beside its model, null takes it out, and the loader reads it back after a restart", async () => {
+    expect(await save({ highEffort: "xhigh", smallEffort: "low" })).toEqual({ ok: true, restartRequired: false });
+    const llm = () => parseToml<{ llm: Record<string, string> }>(readFileSync(pack(), "utf8")).llm;
+    expect(llm()).toEqual({ provider: "main", model: "nox-model", high_effort: "xhigh", small_effort: "low" });
+    // What a daemon started again reads from the pack.
+    expect(parseAgentConfig("nox", parseToml(readFileSync(pack(), "utf8")) as never, { defaults: DEFAULT_CONFIG.llm.defaults }).llm).toMatchObject({ highEffort: "xhigh", smallEffort: "low" });
+    expect(await save({ smallEffort: null })).toMatchObject({ ok: true });
+    expect(llm()).toEqual({ provider: "main", model: "nox-model", high_effort: "xhigh" });
   });
 
   test("a tier's name or nothing is refused, and the pack is left as it was", async () => {

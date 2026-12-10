@@ -6,7 +6,7 @@
 
 import type { ModelTiersView } from "@nouride/wire";
 import { join } from "@nouride/runtime";
-import { createLogger } from "@nouride/shared";
+import { createLogger, effortRefusal, LLM_EFFORTS, type LoadedAgent } from "@nouride/shared";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { TierField } from "@/modules/config/settings/tiers.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -20,6 +20,8 @@ const TIER_FIELDS: Record<TierField, string> = {
   model: "the default model",
   smallModel: "the small model",
   highModel: "the high model",
+  smallEffort: "the small tier's effort",
+  highEffort: "the high tier's effort",
   summaryModel: "the model for compacting a long conversation",
   passModel: "the model for the nightly memory pass",
   steerReplyModel: "the model for the reply under a steered message",
@@ -36,6 +38,23 @@ async function reloadFollowers(registry: ControlDeps["registry"], was: { provide
     if (agent.config.llm.provider !== was.provider || agent.config.llm.model !== was.model) continue;
     await registry.reload(agent.config.id).catch((err: unknown) => log.warn("an agent on the default model did not reload onto the new one", { agent_id: agent.config.id, error: String(err) }));
   }
+}
+
+/**
+ * A tier's effort as sent: a level, or null (empty, `default`) to inherit. One its coding CLI does not offer for the
+ * model it is on is refused with the ones it does, as `/effort` and the chat's picker refuse it; an agent on a model
+ * takes any of Nouride's levels, and its model sends none it refuses.
+ */
+function tierEffortOf(deps: ControlDeps, agent: LoadedAgent, value: unknown): { level: string | null } | { error: string; plain: string } {
+  if (value !== null && typeof value !== "string") return { error: "a level, or null to inherit", plain: INCOMPLETE };
+  const level = (value ?? "").trim();
+  if (level === "" || level === "default") return { level: null };
+  const offered = agent.config.external ? (deps.externalAgents?.efforts.of(agent.config.id).map((entry) => entry.value) ?? []) : [];
+  const named = offered.find((one) => one.toLowerCase() === level.toLowerCase()) ?? level.toLowerCase();
+  const refusal = effortRefusal(named, offered);
+  if (refusal === "no-level") return { error: `\`${level}\` is not a level: ${LLM_EFFORTS.join(", ")}, or default`, plain: "That is not a level. Pick one of the levels shown." };
+  if (refusal === "not-offered") return { error: `its CLI does not offer \`${level}\` for the model it is on (it offers: ${offered.join(", ")})`, plain: `${level} is not offered for the model it is on: it offers ${offered.join(", ")}.` };
+  return { level: named };
 }
 
 export function registerTierRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -69,12 +88,18 @@ export function registerTierRoutes(control: ControlApp, deps: ControlDeps): void
     if (!agent) return c.json({ error: `no agent "${id}"` }, 404);
 
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
-    const tiers: { small?: string | null; high?: string | null } = {};
+    const tiers: { small?: string | null; high?: string | null; smallEffort?: string | null; highEffort?: string | null } = {};
     for (const tier of ["small", "high"] as const) {
       const raw = body[tier];
       if (raw === undefined) continue;
       if (raw !== null && typeof raw !== "string") return c.json({ error: `${tier} must be a model id, or null to inherit the install's`, plain: INCOMPLETE }, 400);
       tiers[tier] = raw;
+    }
+    for (const key of ["smallEffort", "highEffort"] as const) {
+      if (body[key] === undefined) continue;
+      const read = tierEffortOf(deps, agent, body[key]);
+      if ("error" in read) return c.json({ error: `${key}: ${read.error}`, plain: read.plain }, 400);
+      tiers[key] = read.level;
     }
 
     const result = await deps.settings.saveAgentTiers({

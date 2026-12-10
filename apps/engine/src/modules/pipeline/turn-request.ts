@@ -26,6 +26,7 @@ import type { TurnState } from "./turn-state.ts";
 import { doneNotes, doneSources, heldIn } from "./work-done.ts";
 import { sourcesFrom, workNotes } from "./work-now.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
+import { effortOfTier } from "./tier-effort.ts";
 
 /**
  * What the turn holds to answer with: its provider, its tools, and the model it names where that is not the agent's
@@ -217,6 +218,7 @@ export function turnRequest(
   // Who reads this chat's work notes: a mission's turn reads as the person who started it; a turn no person began, as nobody.
   const reader = shape || !(isSystemEvent(envelope) || envelope.senderIsBot) ? person : undefined;
   const now = Date.now();
+  const chosen = chatEffort(modelOverrides, session.id);
   return {
     signal: turn.controller.signal,
     agent,
@@ -253,7 +255,8 @@ export function turnRequest(
     ],
     workspaceDir: workspace.shared,
     privateDir: workspace.own,
-    ...chatEffort(modelOverrides, session.id),
+    // The conversation's own `/effort` first; a shaped turn's tier's after it (a mission's: its high tier's).
+    ...(Object.keys(chosen).length > 0 || !shape ? chosen : effortOfTier(agent, ctx.deps.config.llm.defaults, shape.tier)),
     // Set only on a synthesized wake-up. Forwarded rather than re-derived: the executor has no
     // business knowing what a background job is, and the envelope already knows.
     ...(envelope.owedReport ? { owedReport: envelope.owedReport } : {}),

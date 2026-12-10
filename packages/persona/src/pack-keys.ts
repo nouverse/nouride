@@ -16,7 +16,7 @@
 const PACK_KEYS: Readonly<Record<string, readonly string[] | "open">> = {
   agent: ["display_name", "emoji", "enabled", "approvals", "access"],
   llm: [
-    "provider", "model", "small_model", "high_model", "max_tokens", "temperature", "effort", "context_window", "fallbacks",
+    "provider", "model", "small_model", "high_model", "small_effort", "high_effort", "max_tokens", "temperature", "effort", "context_window", "fallbacks",
     "compact_at_tokens", "max_tool_iterations", "max_turn_seconds",
     // Refused by the parser, naming `fallbacks` — listed so it is refused once rather than also warned about.
     "fallback_model",
