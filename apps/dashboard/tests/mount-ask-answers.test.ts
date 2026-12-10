@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AskAnswer, ChatTurn } from "@nouride/wire";
 import { answerHeading } from "../src/commons/lib/turn-display.ts";
-import { answer, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -58,6 +58,39 @@ describe("an asked agent's answer, in the chat", () => {
     expect(seen.opened).toContain("It failed at lint: an unused import in the router.");
     // Its words are its answer as written, read as Markdown like any answer.
     expect(seen.bold).toBe(true);
+  });
+
+  test("what it was asked is folded to its first line, and read whole on a press, at a phone's width too", async () => {
+    const brief = "Review the deploy plan for 0.8.64.\n\n- Read docs/deploy.md first.\n- Check the rollback step against the runbook.\n\nAnswer with what would break.";
+    conversation([asking([said("nox", { task: brief })])]);
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    const seen = { folded: "", foldedState: "", whole: "", wholeState: "", refolded: "" };
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => lines(host).length === 1, 3_000, "the answer's line");
+        const line = lines(host)[0]!;
+        toggle(line).click();
+        const asked = () => line.querySelector<HTMLElement>("[data-ask-brief]");
+        await eventually(() => asked() !== null, 2_000, "the card opened");
+        seen.folded = asked()!.textContent ?? "";
+        seen.foldedState = asked()!.dataset.askBrief!;
+        asked()!.querySelector<HTMLButtonElement>("button")!.click();
+        await eventually(() => asked()!.dataset.askBrief === "open", 2_000, "the ask opened");
+        seen.whole = asked()!.querySelector("[data-ask-whole]")?.textContent ?? "";
+        seen.wholeState = asked()!.querySelector("button")!.getAttribute("aria-expanded") ?? "";
+        asked()!.querySelector<HTMLButtonElement>("button")!.click();
+        await eventually(() => asked()!.dataset.askBrief === "folded", 2_000, "folded again");
+        seen.refolded = asked()!.textContent ?? "";
+      });
+    } finally {
+      dom.happyDOM.setViewport({ width: 1024, height: 768 });
+    }
+    // Folded: its first line, and nothing of the rest.
+    expect([seen.foldedState, seen.folded]).toEqual(["folded", "Asked: Review the deploy plan for 0.8.64."]);
+    // Opened: every line of it.
+    expect(seen.wholeState).toBe("true");
+    for (const part of ["Review the deploy plan for 0.8.64.", "Read docs/deploy.md first.", "Check the rollback step against the runbook.", "Answer with what would break."]) expect(seen.whole).toContain(part);
+    expect(seen.refolded).toBe("Asked: Review the deploy plan for 0.8.64.");
   });
 
   test("several asked in one call: one line each, each opened alone", async () => {

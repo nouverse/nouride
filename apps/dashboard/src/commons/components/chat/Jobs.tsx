@@ -24,6 +24,7 @@ import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { useConfirm, type ConfirmRequest } from "@/commons/components/ui/confirm";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { formatDuration } from "@/commons/lib/steps";
+import { AskBrief } from "./AskBrief";
 import { MissionRow, standingOfRow } from "./MissionRow";
 
 const plural = (count: number, one: string, many = `${one}s`) => (count === 1 ? one : many);
@@ -169,54 +170,61 @@ function WaitRow({ job, now, onStop }: { job: RunningJob; now: number; onStop?: 
   // Not where the daemon said its stop would be refused: a button that does nothing reads as a fault.
   const stoppable = onStop && open(job) && job.stoppable !== false;
   const given = job.task ?? job.command;
+  // What one agent asked another is read whole, under the row's line, folded: never as a cut line alone (`AskBrief`).
+  const asked = job.kind === "ask";
   return (
     <div
-      className={`${ROW} items-start`}
+      className={`${ROW} flex-col`}
       data-waiting={job.id}
       data-state={stands.key}
       style={face?.tint ? ({ "--agent-tint": face.tint } as CSSProperties) : undefined}
     >
-      <Opens job={job}>
-        {job.kind === "ask" && face?.look ? (
-          <span aria-hidden="true" className="shrink-0">
-            <AgentAvatar look={face.look} name="" size="xxs" />
-          </span>
-        ) : job.kind === "helper" ? (
-          <Bot size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="helper" />
-        ) : job.kind === "ask" ? (
-          <MessagesSquare size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="another agent, asked" />
-        ) : job.service ? (
-          <Server size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="server" />
-        ) : (
-          <Terminal size={13} className="shrink-0 mt-0.5 text-base-content/40" />
-        )}
-        {who ? (
-          <span className="min-w-0 flex-1">
-            <span className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="font-semibold text-[color:var(--agent-tint,var(--color-base-content))]">{who}</span>
-              <span className={stands.tone}>{stands.words}</span>
+      <div className="flex w-full items-start gap-2">
+        <Opens job={job}>
+          {job.kind === "ask" && face?.look ? (
+            <span aria-hidden="true" className="shrink-0">
+              <AgentAvatar look={face.look} name="" size="xxs" />
             </span>
-            <span className={job.service ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
-              {given}
+          ) : job.kind === "helper" ? (
+            <Bot size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="helper" />
+          ) : job.kind === "ask" ? (
+            <MessagesSquare size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="another agent, asked" />
+          ) : job.service ? (
+            <Server size={13} className="shrink-0 mt-0.5 text-base-content/40" aria-label="server" />
+          ) : (
+            <Terminal size={13} className="shrink-0 mt-0.5 text-base-content/40" />
+          )}
+          {who ? (
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="font-semibold text-[color:var(--agent-tint,var(--color-base-content))]">{who}</span>
+                <span className={stands.tone}>{stands.words}</span>
+              </span>
+              {asked ? null : (
+                <span className={job.service ? "block break-all font-mono leading-relaxed" : "block truncate text-base-content/70"} title={given}>
+                  {given}
+                </span>
+              )}
             </span>
-          </span>
-        ) : (
-          <span className="min-w-0 flex-1 break-all font-mono leading-relaxed">{job.command}</span>
-        )}
-        <span className="shrink-0 font-mono text-[10px] text-base-content/65 mt-0.5">{since(Math.max(0, now - job.startedAt))}</span>
-      </Opens>
-      {stoppable ? (
-        <button
-          type="button"
-          disabled={stopping}
-          aria-label={job.service ? "Stop this server" : who ? `Stop ${who}` : "Stop this job"}
-          title="Stop"
-          onClick={() => void onStop(job, who).then((yes) => setStopping(yes))}
-          className="btn btn-ghost btn-xs btn-square -my-1 shrink-0 text-base-content/65 hover:text-error max-sm:btn-sm"
-        >
-          <Square size={11} className="fill-current" aria-hidden="true" />
-        </button>
-      ) : null}
+          ) : (
+            <span className="min-w-0 flex-1 break-all font-mono leading-relaxed">{job.command}</span>
+          )}
+          <span className="shrink-0 font-mono text-[10px] text-base-content/65 mt-0.5">{since(Math.max(0, now - job.startedAt))}</span>
+        </Opens>
+        {stoppable ? (
+          <button
+            type="button"
+            disabled={stopping}
+            aria-label={job.service ? "Stop this server" : who ? `Stop ${who}` : "Stop this job"}
+            title="Stop"
+            onClick={() => void onStop(job, who).then((yes) => setStopping(yes))}
+            className="btn btn-ghost btn-xs btn-square -my-1 shrink-0 text-base-content/65 hover:text-error max-sm:btn-sm"
+          >
+            <Square size={11} className="fill-current" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      {asked ? <AskBrief text={given} /> : null}
     </div>
   );
 }

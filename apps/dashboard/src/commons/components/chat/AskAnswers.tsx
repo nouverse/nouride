@@ -1,6 +1,7 @@
 /**
  * What the agents a turn asked answered (`ChatTurn.answers`), one line each: the asked agent's face and name, closed
- * until opened, then what it was asked and its own words.
+ * until opened, then what it was asked, folded to its first line and read whole on a press (`AskBrief`), and its own
+ * words.
  *
  * An asked agent's answer went to the agent that asked, which told the person in its own words: the chat showed
  * "asked Nox" among the steps and then a retelling, and what Nox had said was nowhere a person could read. Closed,
@@ -17,6 +18,7 @@ import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { answerHeading } from "@/commons/lib/turn-display";
+import { AskBrief } from "./AskBrief";
 
 export function AskAnswers({ answers }: { answers?: AskAnswer[] | undefined }) {
   if (!answers?.length) return null;
@@ -62,10 +64,7 @@ function AnswerLine({ answer }: { answer: AskAnswer }) {
       </button>
       {open ? (
         <div className="space-y-2 border-t border-base-content/[0.06] px-3 pb-3 pt-2">
-          <p className="line-clamp-2 text-[11px] leading-relaxed text-base-content/65 [overflow-wrap:anywhere]">
-            <span className="font-semibold">Asked: </span>
-            {answer.task}
-          </p>
+          <AskBrief text={answer.task} />
           {words ? (
             <div className="min-w-0 text-[13px] leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
               <Markdown source={words} />

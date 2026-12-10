@@ -59,7 +59,7 @@ const question = (host: HTMLElement) => host.querySelector<HTMLDialogElement>("[
 const asked = (host: HTMLElement) => (question(host)?.open ? (question(host)!.querySelector("h3")?.textContent ?? "") : "");
 const say = (host: HTMLElement, label: string) => [...question(host)!.querySelectorAll("button")].find((button) => button.textContent?.trim() === label)!.click();
 /** A row's words with its seconds left out: they count on while the test runs. Hours and days stand still for it. */
-const words = (one: HTMLElement) => (one.textContent ?? "").replace(/\d+s$/, "");
+const words = (one: HTMLElement) => (one.textContent ?? "").replace(/\d+s(?=Asked: |$)/, "");
 /** The live read has been drawn: the step its turn is on is on the page, which only that read carries. */
 const drawn = (host: HTMLElement) => eventually(() => (host.textContent ?? "").includes("waiting for approval: exec"), 3_000, "the conversation's live read");
 
@@ -87,8 +87,9 @@ describe("what an agent has running, from its chat", () => {
     expect(seen.line).toBe("Waiting for 3 answers, 1 background job running, 1 server running, 3 missions· 2 need you");
     expect(seen.rows).toEqual({
       // One the turn still waits on is a step of that turn: nothing to open yet.
-      wait_1: { text: "NoxworkingWhich step failed?", state: "working", opens: null, stop: "Stop Nox" },
-      job_ask: { text: "Noxneeds youAnd the deploy?", state: "needs you", opens: "/dashboard/jobs/job_ask", stop: "Stop Nox" },
+      // What it was asked is under the row's line, folded to its first (`AskBrief`).
+      wait_1: { text: "NoxworkingAsked: Which step failed?", state: "working", opens: null, stop: "Stop Nox" },
+      job_ask: { text: "Noxneeds youAsked: And the deploy?", state: "needs you", opens: "/dashboard/jobs/job_ask", stop: "Stop Nox" },
       job_help: { text: "HelperworkingRead the build log", state: "working", opens: "/dashboard/jobs/job_help", stop: "Stop Helper" },
       job_cmd: { text: "bun run build", state: "working", opens: "/dashboard/jobs/job_cmd", stop: "Stop this job" },
       // A server is there until someone stops it, for days: its row says so, and counts in days.
@@ -188,6 +189,27 @@ describe("what an agent has running, from its chat", () => {
     expect(waitLine([DRAFT, ASKING])).toEqual({ words: "2 missions", needsYou: 1, more: "" });
     expect(waitLine([COMMAND], 1).more).toBe("1 more from other chats");
     expect(waitLine([], 2)).toEqual({ words: "", needsYou: 0, more: "2 running from other chats" });
+  });
+});
+
+describe("what one agent asked another, in its row while it waits", () => {
+  test("is folded to its first line and read whole on a press, at a phone's width", async () => {
+    const brief = "Which step of the build failed?\nRead the CI log of run 4412 first.\nThen say which commit broke it.";
+    running([{ ...ASK, task: brief, command: `ask nox: ${brief}` }]);
+    const seen = { folded: "", whole: "", opens: "" as string | null };
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => rows(host).length === 1, 3_000, "the ask's row");
+      const asked = () => row(host, "job_ask").querySelector<HTMLElement>("[data-ask-brief]")!;
+      seen.folded = asked().textContent ?? "";
+      // Its press is its own: the row's link to the job's page is beside it, not around it.
+      seen.opens = asked().closest("a")?.getAttribute("href") ?? null;
+      asked().querySelector<HTMLButtonElement>("button")!.click();
+      await eventually(() => asked().dataset.askBrief === "open", 2_000, "the ask opened");
+      seen.whole = asked().querySelector("[data-ask-whole]")?.textContent ?? "";
+    });
+    expect(seen.folded).toBe("Asked: Which step of the build failed?");
+    expect(seen.opens).toBeNull();
+    for (const part of ["Which step of the build failed?", "Read the CI log of run 4412 first.", "Then say which commit broke it."]) expect(seen.whole).toContain(part);
   });
 });
 
