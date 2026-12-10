@@ -4,12 +4,12 @@
  * conversation it came from. Its page sat in a framed card with no way back and no chat (the first walk of this flow).
  *
  * It opens to be looked at: the page as the agent wrote it, with no edit marks, until Edit words. It loads again by
- * itself when its file changes (`/artifacts/about`'s hash, read every few seconds while nobody edits it), so a change
- * asked for in the chat, or from the field, is seen without a reload. Opened by a signed-in member, the daemon is first
- * asked (a POST) to give each text element an id, so an edit names the element it changes.
+ * itself when its file changes (`usePageVersion`), so a change asked for in the chat, or from the field, is seen
+ * without a reload. Opened by a signed-in member, the daemon is first asked (a POST) to give each text element an id,
+ * so an edit names the element it changes.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { api } from "@/commons/lib/api";
@@ -23,9 +23,7 @@ import { AskThisPage } from "./AskThisPage";
 import { folderName, type ArtifactAt } from "./beside";
 import { useAskPage } from "./use-ask-page";
 import { useEditing } from "./use-editing";
-
-/** How often an open page asks whether its file changed. */
-const CHANGED_MS = 3_000;
+import { usePageVersion } from "./use-page-version";
 
 /** What Share asks the agent, in the conversation the page came from: its `share-preview` skill does the rest. */
 const shareAsk = (path: string) => `Share this page with someone outside the dashboard, with a link they can open: ${path}`;
@@ -36,43 +34,15 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const toast = useToast();
   const writer = canWrite(me.data ?? null);
   const [phone, setPhone] = useState(false);
-  const [ready, setReady] = useState(false);
   const [error, setError] = useState<unknown>(null);
   /** A person's words a save refused: the frame shows the page as it is now, and these beside it. */
   const [lost, setLost] = useState<string[]>([]);
   const editing = useEditing(agentId, path);
   const asking = useAskPage(from);
+  const { about, ready, version, changedAt } = usePageVersion({ agentId, path, writer, signingIn: me.isLoading, editing: Boolean(editing.channel), onError: setError });
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
-  const about = useQuery({ queryKey: ["artifact-about", agentId, path], queryFn: () => api.artifactAbout(agentId, path), retry: false, refetchInterval: editing.channel ? false : CHANGED_MS });
-  const title = about.data?.title ?? folderName(path);
+  const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
-
-  // The page as it is now: loaded again when its bytes change, never under an edit session, and said when.
-  const seen = useRef<string | null>(null);
-  const [version, setVersion] = useState(0);
-  const [changedAt, setChangedAt] = useState<number | null>(null);
-  useEffect(() => {
-    const now = about.data?.sha256;
-    if (!now || editing.channel) return;
-    if (seen.current !== null && seen.current !== now) {
-      setVersion((was) => was + 1);
-      setChangedAt(Date.now());
-    }
-    seen.current = now;
-  }, [about.data?.sha256, editing.channel]);
-
-  // Ids first, by a POST, for whoever may edit; a viewer sees the page as it is.
-  useEffect(() => {
-    if (me.isLoading) return;
-    if (!writer) return void setReady(true);
-    api.artifactIds({ agent: agentId, path }).then(
-      () => setReady(true),
-      (err: unknown) => {
-        setError(err);
-        setReady(true);
-      },
-    );
-  }, [agentId, path, writer, me.isLoading]);
 
   const save = useMutation({
     mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path, edits }),

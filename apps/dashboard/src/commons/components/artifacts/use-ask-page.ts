@@ -3,12 +3,13 @@
  * Share. Sent into that conversation as the person's own message, as the chat's box sends one, and followed there by
  * the message's id (`ChatTurn.messageId`) until its turn ends: while it works the page says so, with the step it is on
  * and for how long; once it is done, what the agent answered. The page loads again by itself when the file changes
- * (`ArtifactView`), whichever conversation changed it.
+ * (`ArtifactView`), whichever conversation changed it. A yes the agent waits for in that conversation is asked here too:
+ * full screen there is no chat beside the page, and the first walk sat on "waiting for approval" with no way to answer.
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import type { LiveTurn } from "@nouride/wire";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { ApprovalRequest, LiveTurn } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
 import { newestStep } from "@/commons/lib/steps";
 
@@ -26,11 +27,13 @@ const POLL_MS = 1_000;
 export function useAskPage(from: string | undefined) {
   const [asked, setAsked] = useState<AskedTurn | null>(null);
   const waiting = useRef<string | null>(null);
+  const [chatId, setChatId] = useState<string | null>(null);
   const send = useMutation({
     mutationFn: (text: string) => api.chatSend({ text, sessionId: from! }),
     onMutate: () => setAsked({ state: "sending" }),
     onSuccess: (sent) => {
       waiting.current = sent.messageId;
+      setChatId(sent.chatId);
       setAsked({ state: "working" });
     },
     onError: () => setAsked({ state: "failed" }),
@@ -56,7 +59,11 @@ export function useAskPage(from: string | undefined) {
     };
   }, [from, asked?.state]);
 
-  return { asked, ask: (text: string) => from && send.mutate(text), dismiss: () => setAsked(null) };
+  const working = asked?.state === "working";
+  const approvals = useQuery({ queryKey: ["approvals"], queryFn: api.approvals, enabled: working, refetchInterval: working ? POLL_MS : false, retry: false });
+  const waitsFor: ApprovalRequest[] = working && chatId ? (approvals.data?.pending ?? []).filter((request) => request.chatId === chatId) : [];
+
+  return { asked, waitsFor, ask: (text: string) => from && send.mutate(text), dismiss: () => setAsked(null) };
 }
 
 /** A turn as the page says it: at work on its newest step, or done with its answer. */

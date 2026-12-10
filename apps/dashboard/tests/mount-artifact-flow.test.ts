@@ -141,6 +141,98 @@ describe("full screen", () => {
     expect(seen.said).toBe("working");
   });
 
+  test("opened as it is: the ids written on open are no change the agent made, and one it makes is seen once", async () => {
+    // The walk: full screen said "changed just now" and loaded once more before anyone asked for a change. The ids POST
+    // writes the file, and the hash read while it did is not the page as opened. Each read has a title of its own, so
+    // the bar says which one is drawn.
+    const read = (title: string, sha256: string) => answer({ "/artifacts/about": ok({ ...ABOUT, title, sha256 }), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+    const bar = () => view()?.querySelector("[data-artifact-bar]")?.textContent ?? "";
+    read("Read while the ids were written", "before-ids");
+    const spy = globalThis.fetch;
+    globalThis.fetch = (async (input: unknown, init?: RequestInit) => {
+      if (init?.method === "POST" && String(input).endsWith("/artifacts/ids")) {
+        await eventually(() => bar().includes("Read while the ids were written"), 2_000, "the hash read first");
+        read("Pempek Cek Ayu", "with-ids");
+        return new Response(JSON.stringify({ ok: true, given: 4, note: "4 ids given", plain: "Ready to edit." }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return await (spy as typeof fetch)(input as RequestInfo, init);
+    }) as typeof fetch;
+    const seen = { opened: "", line: "", changed: "", after: "" };
+    try {
+      await renderPage(FULL, async (_host, app) => {
+        await eventually(() => frame() !== null, 3_000, "the page");
+        await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
+        await eventually(() => bar().includes("Pempek Cek Ayu"), 2_000, "the page as opened, drawn");
+        seen.opened = frame()!.getAttribute("data-version") ?? "";
+        seen.line = bar();
+        read("Pempek Cek Ayu, merah", "agent-changed");
+        await app.queryClient.invalidateQueries({ queryKey: ["artifact-about"] });
+        await eventually(() => bar().includes("Pempek Cek Ayu, merah"), 2_000, "the agent's change, drawn");
+        seen.changed = frame()!.getAttribute("data-version") ?? "";
+        seen.after = bar();
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(seen.opened).toBe("0");
+    expect(seen.line).not.toContain("changed just now");
+    expect(seen.changed).toBe("1");
+    expect(seen.after).toContain("changed just now");
+  });
+
+  test("a yes the agent waits for in that conversation is its card on the page, answered there", async () => {
+    const waiting = { id: "apr_page", agentId: "nouva", chatId: "dev-1", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
+    const other = { ...waiting, id: "apr_other", chatId: "dev-2", params: { command: "ls" } };
+    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/approvals": ok({ pending: [waiting, other] }), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, messageId: "msg_11", status: "running" } }) });
+    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_11", agentId: "nouva", text: "merahin" }), "/approvals/apr_page/allow-once": ok({ ok: true, id: "apr_page", decision: "allow-once" }) });
+    const seen = { cards: [] as string[], answered: [] as unknown[] };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => frame() !== null, 3_000, "the page");
+        const field = view()!.querySelector<HTMLInputElement>("[data-ask-page] input")!;
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "merahin");
+        field.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
+        await eventually(() => !(view()!.querySelector("[data-ask-page] button[type=submit]") as HTMLButtonElement).disabled, 2_000, "the send");
+        (view()!.querySelector("[data-ask-page]") as HTMLFormElement).requestSubmit();
+        await eventually(() => view()!.querySelector("[data-page-approval]") !== null, 3_000, "the card");
+        seen.cards = [...view()!.querySelectorAll("[data-page-approval]")].map((card) => `${card.getAttribute("data-page-approval")} ${card.textContent?.includes("python3 edit.py")}`);
+        const allow = [...view()!.querySelectorAll("[data-page-approval] button")].find((button) => button.textContent?.includes("Allow once")) as HTMLButtonElement;
+        allow.click();
+        await eventually(() => record.posts.some((post) => post.path.startsWith("/approvals/")), 2_000, "answered");
+      });
+    } finally {
+      record.restore();
+    }
+    seen.answered = record.posts.filter((post) => post.path.startsWith("/approvals/")).map((post) => `${post.path} ${JSON.stringify(post.body)}`);
+    expect(seen.cards).toEqual(["apr_page true"]);
+    expect(seen.answered).toEqual(["/approvals/apr_page/allow-once null"]);
+  });
+
+  test("its answer, once done, is drawn as the chat draws it: a code span is code, not backticks", async () => {
+    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, messageId: "msg_12", status: "done", reply: "Tombolnya sekarang merah cabai (`#e3170a`)." } }) });
+    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_12", agentId: "nouva", text: "merahin" }) });
+    const seen = { text: "", code: "" };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => frame() !== null, 3_000, "the page");
+        const field = view()!.querySelector<HTMLInputElement>("[data-ask-page] input")!;
+        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "merahin");
+        field.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
+        await eventually(() => !(view()!.querySelector("[data-ask-page] button[type=submit]") as HTMLButtonElement).disabled, 2_000, "the send");
+        (view()!.querySelector("[data-ask-page]") as HTMLFormElement).requestSubmit();
+        await eventually(() => view()!.querySelector("[data-asked-reply]") !== null, 3_000, "the answer");
+        seen.text = view()!.querySelector("[data-asked-reply]")!.textContent ?? "";
+        seen.code = view()!.querySelector("[data-asked-reply] code")?.textContent ?? "";
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen.text).toBe("Tombolnya sekarang merah cabai (#e3170a).");
+    expect(seen.code).toBe("#e3170a");
+  });
+
   test("Share asks the agent in the same conversation, and says the link comes back there", async () => {
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
     const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_10", agentId: "nouva", text: "" }) });
