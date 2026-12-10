@@ -267,6 +267,7 @@ const ELSEWHERE: Partial<Record<keyof SettingsService, string>> = {
   changeSecretFields: "the secret store: what is said about a secret, its value untouched",
   secretLock: "reads",
   deleteSecret: "the secret store, and every pack whose exec_secrets name it",
+  importSecrets: "the secret store: a file's secrets in one write",
   saveAgentModel: "an agent's pack",
   saveAgentFallbacks: "an agent's pack",
   saveAgentTiers: "an agent's pack",

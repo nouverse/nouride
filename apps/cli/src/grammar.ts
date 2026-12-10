@@ -98,6 +98,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       "": NONE,
       list: NONE,
       set: ["--stdin", "--value <value>", "--field <name=text>"],
+      import: ["--stdin", "--as <kind>", "--name <file>", "--prefix <p>", "--replace", "--yes"],
       field: ["--remove <name>"],
       fields: ["--remove <name>"],
       rm: NONE,

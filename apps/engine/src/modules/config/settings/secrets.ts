@@ -205,6 +205,41 @@ export async function setSecret(deps: Pick<SettingsDeps, "secrets" | "audit">, p
 }
 
 /**
+ * Secrets read from a file, stored in one write (`SecretStore.importMany`): each with where it came from, `source` (the
+ * file's name) and `imported` (the day and who), and the audit naming them, never a value or its length. A field the
+ * store refuses as looking like a credential is left out, and said; a value or a name refused stores none of them.
+ */
+export async function importSecrets(deps: Pick<SettingsDeps, "secrets" | "audit">, params: {
+  entries: readonly { name: string; value: string }[];
+  /** The file's name, without its folder. */
+  source: string;
+  actor: string;
+  day: string;
+}): Promise<{ ok: true; replaced: string[]; fieldsLeft: boolean } | { ok: false; error: string }> {
+  const replaced = params.entries.filter((entry) => deps.secrets.has(entry.name)).map((entry) => entry.name);
+  const fields = { source: `imported from ${params.source}`, imported: `${params.day} by ${params.actor}` };
+  const write = (set: Record<string, string>) => deps.secrets.importMany(params.entries.map((entry) => ({ ...entry, fields: { set } })), params.actor);
+  let fieldsLeft = false;
+  try {
+    try {
+      await write(fields);
+    } catch (err) {
+      if (!(err instanceof SecretError) || err.part !== "fields") throw err;
+      // The file's name read as a credential's shape: stored without saying where it came from, and said.
+      fieldsLeft = true;
+      await write({ imported: fields.imported });
+    }
+  } catch (err) {
+    if (err instanceof SecretError) return { ok: false, error: err.message };
+    throw err;
+  }
+  const names = params.entries.map((entry) => entry.name);
+  log.info("secrets imported", { count: names.length, replaced: replaced.length, actor: params.actor });
+  deps.audit?.record({ action: "secret_imported", actor: params.actor, details: { names, source: params.source, replaced } });
+  return { ok: true, replaced, fieldsLeft };
+}
+
+/**
  * Remove one.
  *
  * No restart is reported even though a live gateway may be authenticating with it: the gateway holds

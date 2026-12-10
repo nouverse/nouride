@@ -13,6 +13,7 @@ import { Upload } from "lucide-react";
 import type { SystemFolderListing } from "@nouride/wire";
 import { Link } from "@tanstack/react-router";
 import { useConfirm } from "@/commons/components/ui/confirm";
+import { useSecretImport } from "@/commons/components/secrets/SecretImport";
 import { control } from "@/commons/lib/api.client";
 import { formatBytes } from "@/commons/lib/format";
 
@@ -89,6 +90,9 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
   const [note, setNote] = useState<string | null>(null);
   const { ask, dialog } = useConfirm();
   const input = useRef<HTMLInputElement>(null);
+  // The files a credential's name kept out, still in the browser: "Import to Secrets" sends one to the store instead.
+  const held = useRef(new Map<string, File>());
+  const importing = useSecretImport();
   const folder = listing?.path ?? "";
   const open = listing?.upload?.ok === true;
 
@@ -101,6 +105,7 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
       return "done";
     }
     if (answer.status === 409) return "exists";
+    if (answer.status === 422) held.current.set(file.name, file);
     set(file.name, { state: answer.status === 422 ? "credential" : "failed", ...(answer.plain ? { said: answer.plain } : {}) });
     return answer.status === 422 ? "credential" : "failed";
   };
@@ -179,6 +184,11 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
             {row.state === "credential" ? (
               <span className="w-full text-base-content/70">
                 {row.said}{" "}
+                {held.current.has(row.name) ? (
+                  <button type="button" className="link link-primary" onClick={() => void importing.start(held.current.get(row.name)!, folder)} data-import-to-secrets>
+                    Import to Secrets
+                  </button>
+                ) : null}{" "}
                 <Link to="/secrets" className="link link-primary">
                   Open Secrets
                 </Link>
@@ -200,5 +210,5 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     if (files.length > 0) void take(files);
   };
 
-  return { button, progress, dialog, onDrop, open };
+  return { button, progress, dialog: (<>{dialog}{importing.dialog}</>), onDrop, open };
 }

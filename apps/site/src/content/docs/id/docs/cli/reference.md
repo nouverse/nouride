@@ -311,6 +311,17 @@ juga keluar dari `exec_secrets` semua agent, kecuali environment masih menyeteln
 `--value <v>` ada, begitu juga `--key` dan `--token`, dan CLI menyatakan biayanya: nilainya berakhir di
 riwayat shell kamu dan di audit log.
 
+`secret import <file>` (0.8.64) mengambil satu file kredensial utuh: `.env` jadi satu secret per key, file kunci
+(`id_rsa`, `.pem`, `.npmrc`) jadi satu secret berisi seluruh file. Nama dibuat huruf kecil (`CLOUDFLARE_API_KEY` jadi
+`cloudflare_api_key`, yang tetap diterima perintah sebagai `$CLOUDFLARE_API_KEY`), `--prefix` menaruh awalan yang sama
+di tiap nama. Pertama ia menampilkan nama yang akan dibuat, tiap nama dengan barisnya, dan apa yang ditolak beserta
+alasannya (gak pernah nilainya); `--yes` menyimpannya. Nama yang sudah ada di store tetap seperti semula kecuali
+`--replace` diberikan. Tiap secret hasil impor menyebut asalnya (`source`, `imported`). `--stdin --as env|file` membaca
+file dari stdin. Halaman Secrets punya hal yang sama sebagai **Import**, dan Files menawarkannya untuk file yang ditolak
+karena kredensial. Hanya orang yang mengimpor: agent ditolak, karena ia bisa memindahkan kredensial agent lain atau
+sebuah proyek ke store. Hasil impor gak sampai ke perintah mana pun sampai `exec_secrets` sebuah pack atau sebuah grant
+menyebutnya.
+
 `--field` dan `secret field` (0.8.19) menyebut untuk apa sebuah secret: situsnya, username atau email pasangannya, apa
 yang memakainya, dengan nama pilihanmu sendiri. `--field` bisa diulang, satu per field; `secret field` mengisi beberapa
 sekaligus dan `--remove` membuang satu, nilai secret-nya dibiarkan apa adanya. Isinya bukan rahasia: `nouride secret`,

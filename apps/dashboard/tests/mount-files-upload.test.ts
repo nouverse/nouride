@@ -7,6 +7,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { answer, dom, renderPage, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
+import { borrowedGlobals } from "./borrowed-globals.ts";
 
 useMountHarness();
 
@@ -36,16 +37,18 @@ class FakeRequest {
     }, 0);
   }
 }
-const realRequest = globalThis.XMLHttpRequest;
+const globals = borrowedGlobals();
+let realRequest: unknown;
 afterEach(() => {
-  globalThis.XMLHttpRequest = realRequest;
-  (dom.window as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = realRequest;
+  globals.giveBack();
+  if (realRequest !== undefined) (dom.window as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = realRequest;
   dom.happyDOM.setViewport({ width: 1024, height: 768 });
   sent = [];
   answers = {};
 });
 const fake = () => {
-  globalThis.XMLHttpRequest = FakeRequest as never;
+  globals.borrow({ XMLHttpRequest: FakeRequest });
+  realRequest ??= (dom.window as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest;
   (dom.window as unknown as { XMLHttpRequest: unknown }).XMLHttpRequest = FakeRequest;
 };
 

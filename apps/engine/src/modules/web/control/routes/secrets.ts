@@ -25,6 +25,7 @@ import { assertSecretName, type FieldChange, SecretError, type SecretPart } from
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NO_SETTINGS, notSaved } from "../plain.ts";
+import { registerSecretImportRoutes } from "./secret-import.ts";
 
 /** Each part of a secret a save can be refused for, as the Secrets page's form names it. */
 const SECRET_PARTS: Record<SecretPart, string> = {
@@ -34,6 +35,8 @@ const SECRET_PARTS: Record<SecretPart, string> = {
 };
 
 export function registerSecretRoutes(control: ControlApp, deps: ControlDeps): void {
+  // Before `/secrets/:name`, which would take `import` for a secret's name.
+  registerSecretImportRoutes(control, deps);
   control.get("/secrets", (c) => {
     if (!deps.settings) return c.json({ error: "the secret store is not available" }, 501);
     // Whether the snapshots hold them, sealed, and whether the store is encrypted and where its key is (0.8.19):

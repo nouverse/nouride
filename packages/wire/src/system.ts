@@ -77,6 +77,29 @@ export interface SystemFolderListing {
   upload?: { ok: true } | { ok: false; why: string };
 }
 
+/** What a file of credentials would make, read for the person before anything is stored: names only, never a value. */
+export interface SecretImportRead {
+  kind: "env" | "file";
+  /** Each secret it makes: the key (or the file) it is from, its line, its name, and whether the store has that name. */
+  items: { key: string; line: number | null; name: string; exists: boolean; /** Why the store would not take this name. */ badName?: string }[];
+  /** Lines refused, each by its number and why, never what it held. */
+  refused: { line: number; why: string }[];
+  notes: string[];
+}
+
+/** A file of credentials imported. */
+export interface SecretImportDone {
+  ok: true;
+  imported: string[];
+  replaced: string[];
+  /** Names the store had, kept as they were: Skip, or no answer. */
+  skipped: string[];
+  /** Where it came from could not be said on them: the file's name looked like a credential. */
+  fieldsLeft: boolean;
+  note: string;
+  plain: string;
+}
+
 /** A file put into the workspace from Files. */
 export interface SystemFileUploaded {
   ok: true;

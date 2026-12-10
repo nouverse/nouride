@@ -25,6 +25,12 @@ describe("the CLI's own verbs, run by an agent", () => {
     expect(gated(["access", "mode", "open"])).toBe(true);
   });
 
+  test("importing a file of secrets is on the list as setting one is, under either name", () => {
+    for (const args of [["secret", "import", ".env"], ["secrets", "import", "--stdin", "--as", "env"], ["--json", "secret", "import", "id_rsa"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "secret" });
+    }
+  });
+
   test("putting an agent to sleep or waking it reaches a person, under either name — an agent does not silence another (0.8.0)", () => {
     for (const action of ["sleep", "wake", "pause", "resume"]) expect({ action, gated: gated(["agent", action, "nox"]) }).toEqual({ action, gated: true });
     expect(gated(["agent", "reload", "nox"])).toBe(false);

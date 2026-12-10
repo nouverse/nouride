@@ -289,6 +289,7 @@ nouride provider rm <name>
 nouride secret [list]             # names and what each is for: values are never printed
 nouride secret set <name> --stdin [--field name=text]
 nouride secret field <name> name=text [--remove name]
+nouride secret import <file> [--prefix p_] [--replace] [--yes]   # a .env or a key file: names shown, stored with --yes
 nouride secret rm <name>
 nouride secret seal --stdin       # the backup passphrase: config snapshots hold the secrets, sealed to it
 nouride secret seal --off         # keep the secrets out of the snapshots
@@ -303,6 +304,16 @@ every agent's `exec_secrets` too, unless the environment still sets it.
 
 `--value <v>` exists, and so do `--key` and `--token`, and the CLI says what they cost: the value ends
 up in your shell history and in the audit log.
+
+`secret import <file>` (0.8.64) takes a file of credentials whole: a `.env` becomes one secret a key, a key file
+(`id_rsa`, a `.pem`, `.npmrc`) one secret holding the whole file. Names are made lowercase (`CLOUDFLARE_API_KEY` is
+`cloudflare_api_key`, which a command still gets as `$CLOUDFLARE_API_KEY`), `--prefix` puts the same start on each.
+It first lists the names it would make, each with its line, and what it refused and why (never a value); `--yes`
+stores them. A name the store has is kept unless `--replace` is given. Each imported secret says where it came from
+(`source`, `imported`). `--stdin --as env|file` reads the file from stdin. The Secrets page has the same as
+**Import**, and Files offers it for a file refused as a credential. Only a person imports: an agent is refused, since
+it could move another agent's or a project's credentials into the store. Nothing imported reaches a command until a
+pack's `exec_secrets` or a grant names it.
 
 `--field` and `secret field` (0.8.19) say what a secret is for: its site, the username or email it goes with, what
 uses it, under names of your own. `--field` repeats, one per field; `secret field` sets several at once and `--remove`

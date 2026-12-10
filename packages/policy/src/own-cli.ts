@@ -116,7 +116,7 @@ const ROWS: readonly Row[] = [
   { verb: "update", acts: (rest) => rest.includes("--start"), class: "replace", reason: "replaces this daemon's own binary with one downloaded from the release channel, and restarts it" },
 
   // 4. A stored secret replaced or deleted. The CLI cannot tell a new name from a kept one, so `set` is asked.
-  { verb: "secret", acts: actions("set", "rm", "delete"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
+  { verb: "secret", acts: actions("set", "rm", "delete", "import"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
 
   // 5. The database, written.
   { verb: "db", acts: (rest) => ["restore", "adopt"].includes(bare(rest)[0] ?? ""), class: "database", reason: "replaces the daemon's database, which holds every agent's conversations" },

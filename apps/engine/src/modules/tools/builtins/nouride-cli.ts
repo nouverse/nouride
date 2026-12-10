@@ -130,6 +130,17 @@ function installsCli(argv: readonly string[]): boolean {
   return argv[0] === "agents" && (argv[1] === "install" || argv[1] === "uninstall");
 }
 
+/**
+ * `secret import`: a person's, refused to an agent before anyone is asked. An agent names a file in a workspace, and an
+ * approval of a path cannot tell a person whose secrets are in it: an agent could move another agent's or a project's
+ * credentials into the store, under names any agent bound to `*` is then handed.
+ */
+const IMPORT_IS_A_PERSONS = "Importing secrets is a person's: the Secrets page, or `nouride secret import` in a terminal.";
+
+function importsSecrets(argv: readonly string[]): boolean {
+  return (argv[0] === "secret" || argv[0] === "secrets") && argv[1] === "import";
+}
+
 /** `cron add|update|enable` and `webhook add|rotate` — what would make or widen scheduled work without a card. */
 function schedulesDirectly(argv: readonly string[]): boolean {
   const [verb, action] = argv;
@@ -143,6 +154,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     const argv = cliArgv(args);
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
+    if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
     if (options.ownCli?.(ctx.agentId) !== undefined && (argv[0] === "restart" || argv[0] === "update") && argv.includes("--now")) return NOT_UNDER_YOUR_TURN;
     if (installsCli(argv)) return options.changesSharedTools?.(ctx.agentId) === true ? null : NOT_THE_ORCHESTRATOR;
     if (argv[0] !== "tools") return null;

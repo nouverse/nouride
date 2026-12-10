@@ -175,6 +175,10 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride secret [list]            Stored credential NAMES (values are never printed)
   nouride secret set <name> --stdin   (--value <value> inline, kept forever in the audit log)
                                    --field name=text, repeated: what it is, its site, its account (never secret)
+  nouride secret import <file> [--prefix <p_>] [--replace] [--yes]
+                                   A .env as one secret a key, a key file (id_rsa, a .pem, .npmrc) as one whole;
+                                   names shown first, stored with --yes. --stdin --as env|file [--name <file>] reads it
+                                   from stdin. A person's: refused to an agent
   nouride secret field <name> name=text… [--remove name]…
                                    Change what is said about a secret; its value stays as it is
   nouride secret rm <name>

@@ -68,6 +68,9 @@ export class SettingsService {
   async setSecret(...args: Rest<typeof secrets.setSecret>): ReturnType<typeof secrets.setSecret> {
     return await secrets.setSecret(this.deps, ...args);
   }
+  async importSecrets(...args: Rest<typeof secrets.importSecrets>): ReturnType<typeof secrets.importSecrets> {
+    return await secrets.importSecrets(this.deps, ...args);
+  }
 
   async changeSecretFields(...args: Rest<typeof secrets.changeSecretFields>): ReturnType<typeof secrets.changeSecretFields> {
     return await secrets.changeSecretFields(this.deps, ...args);

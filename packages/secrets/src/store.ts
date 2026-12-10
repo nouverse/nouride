@@ -367,6 +367,25 @@ export class SecretStore {
     await this.persist();
   }
 
+  /**
+   * Secrets imported from a file, each with what is said of it (`fields`: where it came from), in one write: all of
+   * them or, when one name, value or field is refused, none. A new one is added by `actor`; a replaced one keeps its
+   * other fields and takes these.
+   */
+  async importMany(entries: readonly { name: string; value: string; fields: FieldChange }[], actor?: string): Promise<void> {
+    const current = this.onDisk();
+    const at = this.now().toISOString();
+    const next = { ...current };
+    for (const { name, value, fields } of entries) {
+      assertSecretValue(name, value);
+      const before = current[name];
+      const said = changedFields(name, before?.fields ?? {}, fields);
+      next[name] = before ? { ...before, value, fields: said, changedAt: at } : { value, fields: said, addedAt: at, ...(actor ? { addedBy: actor } : {}) };
+    }
+    this.stored = next;
+    await this.persist();
+  }
+
   /** Each of `names` the store holds, removed in one write. The names it held. */
   async deleteMany(names: readonly string[]): Promise<string[]> {
     const current = this.onDisk();

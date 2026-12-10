@@ -25,6 +25,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { AlertTriangle, Eye, Plus, RefreshCw } from "lucide-react";
+import { useSecretImport } from "@/commons/components/secrets/SecretImport";
 import { api } from "@/commons/lib/api";
 import type { FieldChange, SecretEntry } from "@nouride/wire";
 import { isAdmin, useMe } from "@/commons/lib/session";
@@ -65,6 +66,8 @@ export default function SecretsPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const admin = isAdmin(me.data ?? null);
+  // A file of credentials, a .env or a key file, imported whole: its names shown first, never a value.
+  const importing = useSecretImport();
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["secrets"] });
 
   const save = useMutation({
@@ -127,14 +130,17 @@ export default function SecretsPage() {
         title="Secrets"
         description="The passwords and keys your agents and connections use. Add or replace one here; once saved, nobody can read it back, not even you."
         actions={
-          <button
-            type="button"
-            className="btn btn-primary btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all"
-            disabled={!admin}
-            onClick={() => setEditing("")}
-          >
-            <Plus size={16} /> Add Secret
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {importing.picker(!admin)}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm rounded-xl gap-2 shadow-xs active:scale-95 transition-all"
+              disabled={!admin}
+              onClick={() => setEditing("")}
+            >
+              <Plus size={16} /> Add Secret
+            </button>
+          </div>
         }
       />
 
@@ -255,6 +261,7 @@ export default function SecretsPage() {
       </p>
       <LockNote lock={secrets.data?.lock} />
       {dialog}
+      {importing.dialog}
     </div>
   );
 }
