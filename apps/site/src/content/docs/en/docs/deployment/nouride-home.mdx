@@ -1,13 +1,91 @@
 ---
-title: Nouride Home on Android
-description: Nouride Home is an Android app that runs Nouride on the phone, with no terminal and no root. Install it, press Start, and open the dashboard.
+title: Nouride Home
+description: Nouride Home is an app for a Mac and for an Android phone that installs Nouride and keeps it running, with no terminal. Download it, press Start, and open the dashboard.
 ---
 
 import { Steps, Aside, LinkCard } from '@astrojs/starlight/components';
 
-Nouride Home is an Android app that runs Nouride on the phone itself. It carries a small Debian system
+Nouride Home is an app that installs Nouride on the device it is on and keeps it running: a Mac, or an Android
+phone. There is nothing to type in a terminal. It can also open a Nouride you already have on another computer,
+at its address.
+
+- **A Mac**: [Download for Mac](@@HOME_MAC_URL@@), then [On a Mac](#on-a-mac).
+- **An Android phone**: [Download APK](@@HOME_APK_URL@@), then [On an Android phone](#on-an-android-phone).
+
+Both links always give the newest release.
+
+## On a Mac
+
+Nouride Home for Mac runs Nouride on the Mac: it installs it with the official installer into the app's own
+folder, starts it when the app opens and at login, and stops it when you quit the app from the menu bar. One
+app for Apple Silicon and Intel, on macOS 13 or later.
+
+<Aside type="note" title="Tested on one Mac">
+A MacBook Air with Apple Silicon. The Intel half of the app is built and has not been run on an Intel Mac.
+</Aside>
+
+<Steps>
+
+1. ### Download it
+
+   [Download for Mac](@@HOME_MAC_URL@@). It is a disk image, `nouride-home-macos.dmg`.
+
+2. ### Put it in Applications
+
+   Open the disk image and drag **Nouride Home** onto **Applications**.
+
+3. ### Open it the first time
+
+   Open Nouride Home from Applications. The app is not notarized by Apple yet, so macOS stops it once and
+   says **"Nouride Home" Not Opened**. Press **Done**, then:
+
+   1. Open **System Settings** and go to **Privacy & Security**.
+   2. Scroll down to **"Nouride Home" was blocked to protect your Mac.**
+   3. Press **Open Anyway** and confirm with your password or Touch ID.
+
+   After that it opens like any other app, and macOS does not ask again.
+
+4. ### Choose where Nouride runs
+
+   **Run it on this computer** installs Nouride and starts it: the first setup takes a few minutes and the app
+   shows each step. **Use Nouride on another computer** asks for the address of a Nouride you already have
+   and opens that one.
+
+5. ### Open Nouride
+
+   Press **Open Nouride**. The dashboard opens in a window of the app, already signed in. Carry on at
+   [First run](/en/docs/start/first-run/#open-the-dashboard).
+
+</Steps>
+
+The cat's head in the menu bar is Nouride Home: it says how Nouride is, opens it, and **Quit Nouride** stops
+Nouride with the app. Closing the window keeps both running.
+
+### Other ways to install on a Mac
+
+With [Homebrew](https://brew.sh), which installs the same app and spares you the step in System Settings:
+
+```sh
+brew install --cask nouverse/tap/nouride-home
+```
+
+Or without the app at all: [Install](/en/docs/start/install/) has the command that installs Nouride on a
+Mac from a terminal.
+
+### Updating and removing on a Mac
+
+A new Nouride is offered in the app, under **Versions and updates**. For a new Nouride Home, download it
+again and replace the one in Applications, or run `brew upgrade --cask nouride-home`.
+
+To remove it, quit it from the menu bar and move it to the Trash. Nouride and its data (agents,
+conversations, secrets) are in `~/Library/Application Support/tech.nouverse.nouride.home` and stay until
+you delete that folder.
+
+## On an Android phone
+
+Nouride Home for Android runs Nouride on the phone itself. It carries a small Debian system
 inside, runs the official installer in it on the first start, and keeps Nouride running in the
-background. There is nothing to type in a terminal, and the phone does not need to be rooted. Other
+background. The phone does not need to be rooted. Other
 devices on the same Wi-Fi open the dashboard from the phone.
 
 It does what [An Android phone as a server](/en/docs/deployment/android-server/) does by hand with Termux:
@@ -21,7 +99,7 @@ first start, the dashboard on the phone and from a computer on the same Wi-Fi, t
 Android's limit on child processes has not been raised (see [Keep it running](#keep-it-running)).
 </Aside>
 
-## What you need
+### What you need
 
 - **A 64-bit phone on Android 7 or later.** Nouride has no 32-bit ARM build, and Android refuses to install
   the app on a 32-bit phone.
@@ -35,18 +113,17 @@ Android's limit on child processes has not been raised (see [Keep it running](#k
   Pro or Max, ChatGPT, GitHub Copilot, Google Gemini or Kiro) through its built-in Nougate gateway; a
   provider's endpoint and API key work as well. The setup wizard asks.
 
-## Install
+### Install
 
 <Steps>
 
-1. ### Download the app
+1. #### Download the app
 
-   On the phone, open [Nouride Home's latest release](https://github.com/nouverse/nouride-home/releases/latest)
-   and tap `nouride-home-<version>.apk` under Assets. Android asks once whether your browser may install
-   apps: allow it. Google Play Protect may offer to scan the app first, as it does for apps from outside
+   On the phone, tap [Download APK](@@HOME_APK_URL@@), then open the file once it has downloaded. Android
+   asks once whether your browser may install apps: allow it. Google Play Protect may offer to scan the app first, as it does for apps from outside
    Google Play. Nouride Home is not on Google Play.
 
-2. ### Press Start
+2. #### Press Start
 
    Open Nouride Home and press **Start**. Android asks whether Nouride Home may run in the background:
    allow it, or Android may stop Nouride when the screen is off.
@@ -54,7 +131,7 @@ Android's limit on child processes has not been raised (see [Keep it running](#k
    The first start unpacks Debian and installs Nouride. It takes a few minutes, and the app shows each
    step. Keep the phone on Wi-Fi and plugged in until it says **Nouride is running**.
 
-3. ### Open the dashboard
+3. #### Open the dashboard
 
    Press **Open Nouride**. The dashboard opens already signed in, on **Personalize Your Account**: choose
    the username and password you will sign in with from now on, on the phone and on any other device. Then
@@ -70,7 +147,7 @@ Android's limit on child processes has not been raised (see [Keep it running](#k
 
 <LinkCard title="First run" description="A model endpoint and your first agent." href="/en/docs/start/first-run/" />
 
-## Open it on another device
+### Open it on another device
 
 The **Connect** tab has a QR code and the address, `http://<the phone's address>:18254`. On a tablet, a
 computer or another phone on the same Wi-Fi, scan the code with its camera or type the address into its
@@ -84,7 +161,7 @@ take the change.
 Your router may give the phone another address later. Reserving one for it in the router's DHCP settings
 keeps the link working.
 
-## Keep it running
+### Keep it running
 
 Nouride Home starts Nouride again if it stops on its own. What it cannot do alone is on the **More** tab,
 under **Keep Nouride running**:
@@ -100,26 +177,26 @@ under **Keep Nouride running**:
   Nouride stops while agents are busy, raise it as in
   [the phantom process killer](/en/docs/deployment/android-server/#android-12-and-later-the-phantom-process-killer).
 
-### After the phone restarts
+#### After the phone restarts
 
 Nouride starts again by itself once the phone has been unlocked for the first time after the restart:
 Android starts no app before that. On the test phone it answered within a minute of the unlock. On some
 Xiaomi, Redmi and POCO phones this also needs Autostart, above. If you turned Nouride off before the
 restart, it stays off.
 
-## Updates
+### Updates
 
 Nouride Home looks for a newer version by itself, and **Home** says when one is ready. **Check for
 updates**, on **More**, looks at once. Press **Update**: the app downloads the new version and Android asks
 you to install it. The first time, Android also asks you to allow installing apps from Nouride Home. Nouride,
 Debian and your agents stay as they are, and Nouride starts again by itself.
 
-## When something goes wrong
+### When something goes wrong
 
 **Technical Logs**, at the bottom of **More**, has the details whoever helps you will ask for: what
 Nouride Home did, Nouride's state, and its log.
 
-## Removing it
+### Removing it
 
 Uninstall Nouride Home. That deletes Nouride and all of its data with it: agents, conversations, secrets,
 the gateway's accounts.
