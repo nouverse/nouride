@@ -45,7 +45,6 @@
   "apps/dashboard/src/commons/components/agents/CliSignIn.tsx": { "version": 2 },
   "apps/dashboard/src/commons/components/agents/CliStanding.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/agents/agent-status-badge.tsx": { "version": 1 },
-  "apps/dashboard/src/commons/components/approvals/WaitingLink.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/box/RestartButton.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/brand/Mascot.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/chat/Attachments.tsx": { "version": 1 },

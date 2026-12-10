@@ -27,6 +27,11 @@ export function asksWhileWorking(mission: Asking): boolean {
   return mission.status === "running" && openQuestion(mission) !== null;
 }
 
+/** A draft: written by an agent or a person, waiting for someone to start it. Nothing of it has run. */
+export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "startedAt">): boolean {
+  return mission.status === "waiting" && mission.waitKind === "accept" && mission.startedAt === null;
+}
+
 /**
  * Whether it waits for the reader. One at work with a question open does. An approval is counted and answered as one,
  * and a mission paused because its model could not answer tries again by itself: neither is a card. Nor is one the
@@ -37,7 +42,7 @@ export function asksWhileWorking(mission: Asking): boolean {
 export function waitsForReader(mission: Asking & Pick<MissionView, "seen" | "changeable" | "startedAt">): boolean {
   if (mission.changeable === false) return false;
   if (asksWhileWorking(mission)) return true;
-  if (mission.waitKind === "accept" && mission.startedAt === null) return false;
+  if (isDraft(mission)) return false;
   return mission.seen === "needs_you" && mission.waitKind !== "approval" && mission.waitKind !== "retry" && mission.waitKind !== "paused";
 }
 

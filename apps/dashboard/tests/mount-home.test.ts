@@ -410,8 +410,8 @@ describe("Work's first tab", () => {
         tab: host.querySelector('main a[href="/dashboard/work"] [data-tab-badge]')?.textContent ?? "",
         greeting: host.querySelector('main [data-overview="greeting"] h2')?.textContent ?? "",
         answerable: [...host.querySelectorAll("main button")].filter((button) => button.textContent?.includes("Allow once")).length,
-        missions: [...host.querySelectorAll('main [data-overview="waiting"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
-        road: [...host.querySelectorAll('main [data-overview="road"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
+        missions: [...host.querySelectorAll('main [data-overview="missions"] [data-group="needs"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
+        road: [...host.querySelectorAll('main [data-overview="missions"] [data-group="road"] a[href^="/dashboard/missions/"]')].map((a) => a.getAttribute("href") ?? ""),
       };
     });
     // The mission waiting on a tool's approval is that approval, counted and answered once. The menu, the tab and the

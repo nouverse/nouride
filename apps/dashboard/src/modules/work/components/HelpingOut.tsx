@@ -18,7 +18,7 @@ export function HelpingOut({ helping }: { helping: readonly Helping[] }) {
   if (helping.length === 0) return null;
   const more = helping.length - CARDS;
   return (
-    <OverviewSection name="helping" tone="mine" title="Helping out" all={{ to: "/jobs", label: "All helpers" }}>
+    <OverviewSection name="helping" tone="mine" title="Helping out now" heading="words" all={{ to: "/jobs", label: "All helpers" }}>
       <ul className="grid grid-cols-1 gap-3 *:min-w-0 md:grid-cols-2 lg:grid-cols-3">
         {helping.slice(0, CARDS).map((one) => (
           <li key={one.id}>

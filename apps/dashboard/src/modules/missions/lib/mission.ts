@@ -6,6 +6,7 @@
  */
 
 import { isHeldUp } from "@/commons/lib/mission-road";
+import { isDraft } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
@@ -49,11 +50,6 @@ const SEEN_TONE: Record<MissionSeen, string> = {
  */
 export function waitsElsewhere(mission: Pick<MissionView, "seen" | "changeable">): boolean {
   return mission.seen === "needs_you" && mission.changeable === false;
-}
-
-/** A draft: written by an agent or a person, waiting for someone to start it. Nothing of it has run. */
-export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "startedAt">): boolean {
-  return mission.status === "waiting" && mission.waitKind === "accept" && mission.startedAt === null;
 }
 
 /**

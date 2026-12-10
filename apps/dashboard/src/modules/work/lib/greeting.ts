@@ -23,6 +23,8 @@ export interface Moving {
   /** What waits for the person: it decides who "everyone else" is. */
   waiting: number;
   missions: number;
+  /** Of those, held up for their model: they try again by themselves. */
+  heldUp?: number;
   /** Helpers, background jobs, asks and services running, counted together. */
   helpers: number;
   /** When the next automation runs, as it reads after "the next automation": "at 22:00", "tomorrow at 06:30". Null with none to come. */
@@ -33,9 +35,11 @@ export interface Moving {
  * "Everyone else is busy: 1 mission on the road, 3 helpers at work, and the next automation at 22:00." With nothing
  * waiting there is no "else". With only an automation to come nobody is busy, and it says when that one runs.
  */
-export function busyLine({ waiting, missions, helpers, next }: Moving): string {
+export function busyLine({ waiting, missions, heldUp = 0, helpers, next }: Moving): string {
+  // In brackets: the sentence lists its parts with commas.
+  const held = heldUp <= 0 ? "" : heldUp === missions ? (missions === 1 ? " (held up)" : " (all held up)") : ` (${heldUp} held up)`;
   const busy = [
-    ...(missions > 0 ? [`${missions} ${missions === 1 ? "mission" : "missions"} on the road`] : []),
+    ...(missions > 0 ? [`${missions} ${missions === 1 ? "mission" : "missions"} on the road${held}`] : []),
     ...(helpers > 0 ? [`${helpers} ${helpers === 1 ? "helper" : "helpers"} at work`] : []),
   ];
   if (busy.length === 0) return next ? `The next automation runs ${next}.` : waiting > 0 ? "Nothing else is moving right now." : "";

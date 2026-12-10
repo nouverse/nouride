@@ -1,7 +1,8 @@
 /**
- * Work's overview, mounted over the daemon's routes: the greeting's sentence and the tab's count, what waits as a card
- * each with its answer sent from the card, a mission as a road, what is helping out, the day's automations on a line,
- * and the empty page kept for when nothing waits and nothing moves.
+ * Work's overview, mounted over the daemon's routes: the greeting's sentence and the tab's count, an approval as a card
+ * with its answer sent from the card, the missions by state as rows that each open their mission, a mission as a road,
+ * what is helping out, the day's automations on a line, and the empty page kept for when nothing waits and nothing
+ * moves.
  *
  * Missions, a mission's checklist, the automations and the agents are the engine's own answers (`fixtures/wire.json`),
  * changed where a case needs it. The jobs, the day's runs and the approval are written here to the wire's types, which
@@ -10,8 +11,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { ApprovalRequest, AutomationSummary, BackgroundJob, CronRunEntry, MissionDetail, MissionView } from "@nouride/wire";
-import { answer, dom, enabled, press, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import type { ApprovalRequest, AutomationSummary, BackgroundJob, CronRunEntry, MissionView } from "@nouride/wire";
+import { answer, dom, recordPosts, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
 import { AS_VIEWER, automation, ok } from "./automation-fixtures.ts";
 import { boxIn, card } from "./floating-chat-harness.ts";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
@@ -37,9 +38,6 @@ const mission = (id: string, over: Partial<MissionView>): MissionView => ({ ...l
 const ROAD = mission("msn_road", { agentId: "nix", title: "The release", goal: "Cut the release, every gate passed.", status: "running", seen: "working", workedMs: 31 * MIN, checklist: { done: 2, total: 6, active: "the CLI matrix" } });
 const QUESTION = "Release without the Grok column, or wait?\n\nA) release\nB) wait";
 const ASKS = mission("msn_ask", { agentId: "nix", title: "The gate", status: "waiting", seen: "needs_you", waitKind: "input", checklist: null, answers: [{ question: QUESTION, at: NOW - 5 * MIN, asked: "wait" }] });
-const detail = WIRE["/missions/msn_1"] as unknown as MissionDetail;
-const STOPS = ["suite", "upgrade run", "CLI matrix", "Docker", "tag", "pods"];
-const planned = (names: string[], done: number): MissionDetail => ({ ...detail, mission: ROAD, plan: { ...detail.plan!, steps: names.map((text, at) => ({ text, state: at < done ? "done" : at === done ? "active" : "pending" })) } });
 
 const APPROVAL: ApprovalRequest = { id: "ap1", agentId: "nouva", chatId: "-100200", tool: "exec", params: { command: "bun test" }, preview: { kind: "command", command: "bun test", clipped: false }, reason: "Can I run the web tests?", grantable: false, requestedAt: NOW, timeoutMs: 600_000 };
 
@@ -84,7 +82,6 @@ const FULL = {
   ...QUIET,
   "/approvals": ok({ pending: [APPROVAL] }),
   "/missions": ok({ missions: [ROAD, ASKS] }),
-  "/missions/msn_road": ok(planned(STOPS, 2)),
   "/jobs": ok({ jobs: JOBS }),
   "/automations": ok({ automations: AUTOMATIONS, timezone: ZONE }),
   "/cron/runs": ok({ runs: RUNS, timezone: ZONE }),
@@ -134,7 +131,7 @@ describe("the greeting, and the tab's count", () => {
     let moving = { title: "", line: "", cat: "", waiting: true, road: false, tab: "x" as string | null };
     await renderPage("/work", async (host) => {
       await drawn(host);
-      moving = { ...greeting(host), waiting: part(host, "waiting") !== null, road: part(host, "road") !== null, tab: host.querySelector("[data-tab-badge]")?.textContent ?? null };
+      moving = { ...greeting(host), waiting: part(host, "waiting") !== null, road: part(host, "missions") !== null, tab: host.querySelector("[data-tab-badge]")?.textContent ?? null };
     });
     expect(moving.title).toBe("Nothing is waiting for you");
     expect(moving.line).toBe("Your agents are busy: 1 mission on the road.");
@@ -222,84 +219,125 @@ describe("what waits, a card each, answered from the card", () => {
     expect(labels).toEqual(["Allow once", "Deny"]);
     expect(sent.map((post) => post.path)).toEqual(["/approvals/ap1/allow-once", "/approvals/ap1/deny"]);
   });
+});
 
-  test("a mission's question: who asks, from which mission, its own words quoted with their lines, and the answer sent to that mission", async () => {
-    answer(FULL);
-    let seen = { said: [] as string[], quote: "", keeps: [] as string[], open: "", labels: [] as string[] };
-    let sent: { path: string; body: unknown }[] = [];
+describe("the missions, by state", () => {
+  const DAY_START = new Date(NOW).setHours(0, 0, 0, 0);
+  /** Ended a few minutes ago, or at the day's first minute: both today, wherever the clock is. */
+  const today = (minutes: number) => Math.max(DAY_START + 60_000, NOW - minutes * MIN);
+  const HELD = mission("msn_held", { agentId: "nero", title: "Risk questionnaire", status: "waiting", seen: "needs_you", waitKind: "retry", retryAt: NOW + 20 * MIN, workedMs: HOUR, checklist: { done: 3, total: 10, active: null } });
+  const DONE = mission("msn_done", { agentId: "nix", title: "Nouride Home 0.2.3", status: "done", seen: "done", endedAt: today(5), checks: ["true"], reviewed: true });
+  const EARLIER = mission("msn_earlier", { agentId: "nix", title: "Earlier today", status: "failed", seen: "ended", endedAt: today(90), reason: "its checks failed" });
+  const YESTERDAY = mission("msn_old", { agentId: "nix", title: "Yesterday's", status: "done", seen: "done", endedAt: DAY_START - HOUR });
+  const draft = (id: string, days: number) => mission(id, { agentId: "nix", title: `Draft ${id}`, status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, createdAt: NOW - days * 24 * HOUR, changeable: true });
+  const PAUSED = mission("msn_paused", { agentId: "nix", title: "Paused one", status: "waiting", seen: "needs_you", waitKind: "paused", workedMs: 10 * MIN });
+  const EVERY = { ...FULL, "/missions": ok({ missions: [ROAD, ASKS, HELD, DONE, EARLIER, YESTERDAY, draft("d1", 4), draft("d2", 3), draft("d3", 1), PAUSED] }) };
+
+  const missionsCard = (host: HTMLElement) => part(host, "missions")!;
+  const rows = (host: HTMLElement, group: string) =>
+    [...missionsCard(host).querySelectorAll<HTMLAnchorElement>(`[data-group="${group}"] a[data-mission]`)].map((row) => ({
+      id: row.dataset.mission,
+      opens: row.getAttribute("href"),
+      line: words(row.querySelector("[data-line]")),
+      held: row.hasAttribute("data-held"),
+      buttons: row.querySelectorAll("button").length,
+    }));
+
+  test("in order: what needs you, on the road with the held-up one marked, the one finished last today, and two drafts", async () => {
+    answer(EVERY);
+    let seen = { groups: [] as string[], needs: [] as ReturnType<typeof rows>, road: [] as ReturnType<typeof rows>, finished: [] as ReturnType<typeof rows>, backlog: [] as ReturnType<typeof rows>, more: [] as string[], buttons: -1, all: "" };
     await renderPage("/work", async (host) => {
       await drawn(host);
-      const card = part(host, "waiting")!.querySelector<HTMLElement>('[data-question="msn_ask"]')!;
       seen = {
-        said: [...card.querySelector("p")!.children].map(words),
-        quote: card.querySelector("blockquote")?.textContent ?? "",
-        keeps: classes(card.querySelector("blockquote")),
-        open: [...card.querySelectorAll("a")].find((a) => a.textContent?.trim() === "Open the mission")?.getAttribute("href") ?? "",
-        labels: [...card.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? ""),
+        groups: [...missionsCard(host).querySelectorAll<HTMLElement>("[data-group]")].map((one) => one.dataset.group ?? ""),
+        needs: rows(host, "needs"),
+        road: rows(host, "road"),
+        finished: rows(host, "finished"),
+        backlog: rows(host, "backlog"),
+        more: [...missionsCard(host).querySelectorAll<HTMLAnchorElement>("[data-group] > a:not([data-mission])")].map((a) => `${words(a)}: ${a.getAttribute("href")}`),
+        buttons: missionsCard(host).querySelectorAll("[data-group] button").length,
+        all: [...missionsCard(host).querySelectorAll("a")].find((a) => words(a) === "All missions →")?.getAttribute("href") ?? "",
       };
-      const record = recordPosts({ "/missions/msn_ask/answer": ok({ mission: ASKS, said: "Answered.", plain: "Answered. It goes on from here." }) });
-      press(card, "Answer");
-      await eventually(() => card.querySelector("textarea") !== null, 2_000, "the answer box");
-      type(card.querySelector<HTMLTextAreaElement>('textarea[aria-label="Your answer"]')!, "  wait for it  ");
-      await enabled(card, "Send");
-      press(card, "Send");
-      await eventually(() => record.posts.length === 1, 2_000, "the answer");
-      await eventually(() => host.ownerDocument.body.textContent?.includes("It goes on from here") === true, 2_000, "the toast");
-      record.restore();
-      sent = record.posts;
     });
-    expect(seen.said).toEqual(["A question", "Nix", "from the mission The gate"]);
-    expect(seen.quote).toBe(`“${QUESTION}”`);
-    expect(seen.keeps).toEqual(expect.arrayContaining(["whitespace-pre-line", "[overflow-wrap:anywhere]"]));
-    expect(seen.open).toBe("/dashboard/missions/msn_ask");
-    expect(seen.labels).toEqual(["Answer"]);
-    expect(sent).toEqual([{ path: "/missions/msn_ask/answer", body: { text: "wait for it" } }]);
+    expect(seen.groups).toEqual(["needs", "road", "finished", "backlog"]);
+    // The question is read in the row, and answered on the mission's page: the row opens it, and holds no button.
+    expect(seen.needs).toEqual([{ id: "msn_ask", opens: "/dashboard/missions/msn_ask", line: "Nix asks: “Release without the Grok column, or wait? A) release B) wait” · asked 5 min ago", held: false, buttons: 0 }]);
+    expect(seen.road).toEqual([
+      { id: "msn_road", opens: "/dashboard/missions/msn_road", line: "Nix · 31 min so far · at step 3 of 6: the CLI matrix", held: false, buttons: 0 },
+      { id: "msn_held", opens: "/dashboard/missions/msn_held", line: `Held upNero · its model did not answer, it tries again at ${new Date(NOW + 20 * MIN).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · 3 of 10 steps`, held: true, buttons: 0 },
+    ]);
+    expect(seen.finished).toEqual([{ id: "msn_done", opens: "/dashboard/missions/msn_done", line: `Nix · done at ${new Date(today(5)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · checks passed, reviewed`, held: false, buttons: 0 }]);
+    // The newest drafts first, two of them, and the rest a press away.
+    expect(seen.backlog).toEqual([
+      { id: "d3", opens: "/dashboard/missions/d3", line: "Nix · drafted 1 day ago · waits for you to start it", held: false, buttons: 0 },
+      { id: "d2", opens: "/dashboard/missions/d2", line: "Nix · drafted 3 days ago · waits for you to start it", held: false, buttons: 0 },
+    ]);
+    expect(seen.more).toEqual(["1 more finished today: /dashboard/missions?tab=finished", "and 1 more in the backlog: /dashboard/missions?tab=backlog"]);
+    // Nothing on the card starts, stops or answers a mission.
+    expect(seen.buttons).toBe(0);
+    expect(seen.all).toBe("/dashboard/missions");
   });
 
-  test("someone who only looks reads the question and opens the mission, with no answer to give", async () => {
-    answer({ ...FULL, ...AS_VIEWER });
-    let seen = { labels: ["x"], quote: "", open: false };
+  test("a count for each state over them, each opening the board on its column; none at zero", async () => {
+    answer(EVERY);
+    let counts: string[] = [];
     await renderPage("/work", async (host) => {
       await drawn(host);
-      const card = part(host, "waiting")!.querySelector<HTMLElement>('[data-question="msn_ask"]')!;
-      seen = { labels: [...card.querySelectorAll("button")].map((button) => button.textContent?.trim() ?? ""), quote: card.querySelector("blockquote")?.textContent ?? "", open: [...card.querySelectorAll("a")].some((a) => a.textContent?.trim() === "Open the mission") };
+      counts = [...missionsCard(host).querySelectorAll<HTMLAnchorElement>("nav a[data-count]")].map((a) => `${words(a)}: ${a.getAttribute("href")}`);
     });
-    expect(seen).toEqual({ labels: [], quote: `“${QUESTION}”`, open: true });
+    expect(counts).toEqual([
+      "1 needs you: /dashboard/missions?tab=needs",
+      "1 held up: /dashboard/missions?tab=working",
+      "2 on the road: /dashboard/missions?tab=working",
+      "3 in the backlog: /dashboard/missions?tab=backlog",
+      "2 finished today: /dashboard/missions?tab=finished",
+    ]);
+    answer({ ...FULL, "/missions": ok({ missions: [ROAD] }) });
+    await renderPage("/work", async (host) => {
+      await drawn(host);
+      counts = [...missionsCard(host).querySelectorAll<HTMLAnchorElement>("nav a[data-count]")].map((a) => words(a));
+    });
+    expect(counts).toEqual(["1 on the road"]);
+  });
+
+  test("someone who only looks reads the same rows, each opening its mission", async () => {
+    answer({ ...EVERY, ...AS_VIEWER });
+    let needs: ReturnType<typeof rows> = [];
+    await renderPage("/work", async (host) => {
+      await drawn(host);
+      needs = rows(host, "needs");
+    });
+    expect(needs.map((row) => [row.opens, row.buttons])).toEqual([["/dashboard/missions/msn_ask", 0]]);
   });
 });
 
 describe("on the road", () => {
-  const road = (host: HTMLElement, id = "msn_road") => part(host, "road")!.querySelector<HTMLElement>(`[data-mission="${id}"]`)!;
+  const road = (host: HTMLElement, id = "msn_road") => part(host, "missions")!.querySelector<HTMLElement>(`[data-group="road"] [data-mission="${id}"]`)!;
   const read = (host: HTMLElement, id = "msn_road") => {
     const one = road(host, id);
     const bar = one.querySelector('[role="progressbar"]');
     return {
-      name: one.querySelector("h3 a")?.textContent ?? "",
-      opens: one.querySelector("h3 a")?.getAttribute("href") ?? "",
-      line: words(one.querySelector("p")),
+      line: words(one.querySelector("[data-line]")),
       rider: one.querySelector("[data-rider]")?.getAttribute("data-at") ?? "",
       place: one.querySelector("[data-rider]")?.getAttribute("style") ?? "",
       held: classes(one.querySelector("[data-rider]")),
       cat: one.querySelector("[data-rider] img")?.getAttribute("src") ?? "",
       flag: one.querySelector("[data-flag]") !== null,
       bar: `${bar?.getAttribute("aria-valuenow")} of ${bar?.getAttribute("aria-valuemax")}`,
-      stops: [...one.querySelectorAll("[data-stops] [data-stop]")].map((stop) => `${stop.querySelector("span.truncate")?.textContent}:${stop.getAttribute("data-stop")}`),
     };
   };
 
-  test("a mission at two steps of six: its name, who is on it and where, the cat a third of the way, the flag at the end, its stops by name", async () => {
+  test("a mission at two steps of six: its name, who is on it and where, the cat a third of the way, the flag at the end", async () => {
     answer(FULL);
     let seen = {} as ReturnType<typeof read>;
-    let all = "";
+    let name = "";
     await renderPage("/work", async (host) => {
       await drawn(host);
-      await eventually(() => road(host).querySelector("[data-stops]") !== null, 3_000, "the stops");
       seen = read(host);
-      all = [...part(host, "road")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "All missions")?.getAttribute("href") ?? "";
+      name = words(road(host).querySelector(".line-clamp-2"));
     });
-    expect(seen.name).toBe("The release");
-    expect(seen.opens).toBe("/dashboard/missions/msn_road");
-    expect(seen.line).toBe("Nix is on it · 31 min so far · now at the CLI matrix");
+    expect(name).toBe("The release");
+    expect(seen.line).toBe("Nix · 31 min so far · at step 3 of 6: the CLI matrix");
     expect(seen.rider).toBe("33.3");
     // A place, given once: where the bar ends, held inside the road at both ends, and moved there by nothing.
     expect(seen.place).toContain("--at: 33.3%");
@@ -308,39 +346,28 @@ describe("on the road", () => {
     expect(seen.cat).toContain("04-speeding");
     expect(seen.flag).toBe(true);
     expect(seen.bar).toBe("2 of 6");
-    expect(seen.stops).toEqual(["suite:done", "upgrade run:done", "CLI matrix:active", "Docker:pending", "tag:pending", "pods:pending"]);
-    expect(all).toBe("/dashboard/missions");
   });
 
-  test("the stops are drawn only where the mission states its steps: none without a checklist, none where its page names no steps", async () => {
+  test("the ones at work in the order they came, then the queued; three at most, the rest a press away", async () => {
     const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "running", seen: "working", workedMs: 0, checklist: null });
     const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null });
-    // One still to start came first in the list: the ones at work are drawn before it, in the order they came.
-    answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD] }) });
-    let first = {} as ReturnType<typeof read>;
-    let second = {} as ReturnType<typeof read>;
-    let last = {} as ReturnType<typeof read>;
+    const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", workedMs: 0, checklist: null });
+    answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD, fourth] }) });
+    let seen = { ids: [] as string[], bare: {} as ReturnType<typeof read>, queued: {} as ReturnType<typeof read>, more: "" };
     await renderPage("/work", async (host) => {
       await drawn(host);
-      first = read(host, "msn_bare");
-      second = read(host, "msn_road");
-      last = read(host, "msn_queued");
+      seen = {
+        ids: [...part(host, "missions")!.querySelectorAll<HTMLElement>('[data-group="road"] [data-mission]')].map((one) => one.dataset.mission ?? ""),
+        bare: read(host, "msn_bare"),
+        queued: read(host, "msn_queued"),
+        more: [...part(host, "missions")!.querySelectorAll<HTMLAnchorElement>('[data-group="road"] > a:not([data-mission])')].map((a) => `${words(a)}: ${a.getAttribute("href")}`).join(),
+      };
     });
+    expect(seen.ids).toEqual(["msn_bare", "msn_road", "msn_queued"]);
     // No checklist: at the start of an empty road, and the words say what it is doing.
-    expect(first).toMatchObject({ line: "Nero is on it · less than a minute so far", rider: "0", bar: "0 of 0", stops: [], flag: true });
-    expect(last).toMatchObject({ line: "Nero starts it soon", rider: "0", stops: [] });
-    // The second road is the smaller one: how far, and no stops, though its checklist names them.
-    expect(second).toMatchObject({ rider: "33.3", bar: "2 of 6", stops: [] });
-
-    // A checklist counted on the list, whose own page answers with no steps by name.
-    answer({ ...FULL, "/missions/msn_road": ok({ ...detail, mission: ROAD, plan: null }) });
-    let unnamed = {} as ReturnType<typeof read>;
-    await renderPage("/work", async (host) => {
-      await drawn(host);
-      await eventually(() => road(host) !== null, 3_000, "the road");
-      unnamed = read(host);
-    });
-    expect(unnamed).toMatchObject({ rider: "33.3", bar: "2 of 6", stops: [] });
+    expect(seen.bare).toMatchObject({ line: "Nero · less than a minute so far", rider: "0", bar: "0 of 0", flag: true });
+    expect(seen.queued).toMatchObject({ line: "Nero · starts soon", rider: "0" });
+    expect(seen.more).toBe("and 1 more on the road: /dashboard/missions?tab=working");
   });
 });
 
@@ -359,7 +386,7 @@ describe("helping out", () => {
         line: words(card.querySelector("span > span:last-child")),
         cat: /\/(\d\d-[a-z-]+)[.-]/.exec(card.querySelector("img")?.getAttribute("src") ?? "")?.[1] ?? "",
       }));
-      all = [...part(host, "helping")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "All helpers")?.getAttribute("href") ?? "";
+      all = [...part(host, "helping")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "All helpers →")?.getAttribute("href") ?? "";
     });
     expect(cards).toEqual([
       { kind: "command", opens: "/dashboard/jobs/job_ci", title: "gh run watch 18234", line: "Nix's job · for the mission · 4 min", cat: "09-coffee" },
@@ -385,7 +412,7 @@ describe("automations today", () => {
       seen = beats(host);
       links = {
         failed: [...part(host, "day")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "Daily content ideas")?.getAttribute("href") ?? "",
-        all: [...part(host, "day")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "All automations")?.getAttribute("href") ?? "",
+        all: [...part(host, "day")!.querySelectorAll("a")].find((a) => a.textContent?.trim() === "All automations →")?.getAttribute("href") ?? "",
       };
     });
     expect(seen.map((beat) => beat.kind)).toEqual(["fine", "failed", "now", "next", "next"]);
@@ -403,7 +430,7 @@ describe("automations today", () => {
     let seen = { day: true, road: false, line: "" };
     await renderPage("/work", async (host) => {
       await drawn(host);
-      seen = { day: part(host, "day") !== null, road: part(host, "road") !== null, line: greeting(host).line };
+      seen = { day: part(host, "day") !== null, road: part(host, "missions") !== null, line: greeting(host).line };
     });
     expect(seen).toEqual({ day: false, road: true, line: "Everyone else is busy: 1 mission on the road and 4 helpers at work." });
   });
@@ -412,13 +439,13 @@ describe("automations today", () => {
 describe("on a phone", () => {
   afterEach(() => dom.happyDOM.setViewport({ width: 1440, height: 900 }));
 
-  test("the same page in one column: the cards under each other, the day's line top to bottom, and a road of many stops without their names", async () => {
+  test("the same page in one column: the cards under each other, the day's line top to bottom", async () => {
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     answer(FULL);
-    let seen = { parts: [] as string[], greeting: [] as string[], waiting: [] as string[], helping: [] as string[], card: [] as string[], day: [] as string[], beat: [] as string[], track: [] as string[], stops: [] as string[] };
+    let seen = { parts: [] as string[], greeting: [] as string[], waiting: [] as string[], helping: [] as string[], card: [] as string[], day: [] as string[], beat: [] as string[], track: [] as string[], counts: [] as string[] };
     await renderPage("/work", async (host) => {
       await drawn(host);
-      await eventually(() => part(host, "road")?.querySelector("[data-stops]") != null && part(host, "day") !== null, 3_000, "the page");
+      await eventually(() => part(host, "missions") !== null && part(host, "day") !== null, 3_000, "the page");
       seen = {
         parts: [...host.querySelectorAll<HTMLElement>("main [data-overview]")].map((one) => one.dataset.overview ?? ""),
         greeting: classes(part(host, "greeting")),
@@ -428,14 +455,16 @@ describe("on a phone", () => {
         day: classes(part(host, "day")!.querySelector("ol")),
         beat: classes(part(host, "day")!.querySelector("[data-beat]")),
         track: classes(part(host, "day")!.querySelector("[data-day-line] > span")),
-        stops: classes(part(host, "road")!.querySelector("[data-stops]")),
+        counts: classes(part(host, "missions")!.querySelector("nav")),
       };
     });
-    expect(seen.parts).toEqual(["greeting", "waiting", "road", "helping", "day"]);
+    expect(seen.parts).toEqual(["greeting", "waiting", "missions", "helping", "day"]);
     expect(seen.greeting).toContain("flex-wrap");
     // One column until a laptop's width, and each card may be narrower than its longest word.
     expect(seen.waiting).toEqual(expect.arrayContaining(["grid-cols-1", "lg:grid-cols-2", "*:min-w-0"]));
     expect(seen.helping).toEqual(expect.arrayContaining(["grid-cols-1", "md:grid-cols-2"]));
+    // The counts wrap onto as many lines as a phone needs.
+    expect(seen.counts).toContain("flex-wrap");
     // A helper's card is a row, its cat beside its words, and a column from a tablet up.
     expect(seen.card).toContain("md:flex-col");
     expect(seen.card).not.toContain("flex-col");
@@ -443,20 +472,5 @@ describe("on a phone", () => {
     expect(seen.day).toEqual(expect.arrayContaining(["flex", "flex-col", "md:grid", "md:grid-flow-col"]));
     expect(seen.beat).toEqual(expect.arrayContaining(["flex", "md:flex-col"]));
     expect(seen.track).toEqual(expect.arrayContaining(["max-md:w-px", "max-md:left-3", "md:h-px"]));
-    // Six names do not fit under a phone's road: the line over it says the step at work.
-    expect(seen.stops).toContain("max-sm:hidden");
-  });
-
-  test("a road of a few stops keeps their names", async () => {
-    dom.happyDOM.setViewport({ width: 390, height: 844 });
-    answer({ ...FULL, "/missions": ok({ missions: [{ ...ROAD, checklist: { done: 1, total: 3, active: "tag" } }] }), "/missions/msn_road": ok(planned(["suite", "tag", "pods"], 1)) });
-    let stops: string[] = ["max-sm:hidden"];
-    await renderPage("/work", async (host) => {
-      await drawn(host);
-      await eventually(() => part(host, "road")?.querySelector("[data-stops]") != null, 3_000, "the stops");
-      stops = classes(part(host, "road")!.querySelector("[data-stops]"));
-    });
-    expect(stops).not.toContain("max-sm:hidden");
-    expect(stops).toContain("grid");
   });
 });

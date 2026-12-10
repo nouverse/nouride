@@ -1,7 +1,7 @@
 /**
  * The missions that wait for the person: counted on Home, and on Work each said as what it waits for, and a mission at
- * work that asked a question: listed among them, and answered on its page while it works. On Work a question is
- * answered from its card (`mount-work-overview.test.ts` sends one).
+ * work that asked a question: listed among them, and answered on its page while it works. On Work each is a row of the
+ * Missions card that opens it.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -45,13 +45,6 @@ const PAGES = {
 describe("the missions that wait, as their cards say it", () => {
   /** The card among what waits, by its tag: one at work is also linked from what is moving now. */
   const card = (host: HTMLElement, id: string) => [...host.querySelectorAll<HTMLAnchorElement>(`a[href="/dashboard/missions/${id}"]`)].find((link) => link.textContent?.startsWith("Mission · Nix")) ?? null;
-  const says = (host: HTMLElement, id: string, line: string) => {
-    const said = card(host, id)?.querySelectorAll("p")[1];
-    expect(said?.textContent, id).toBe(line);
-    // A question is long: its line breaks anywhere and stops at two, the whole of it on a pointer's rest.
-    expect(said?.getAttribute("title"), id).toBe(line);
-    expect(said?.querySelector("span")?.className.split(" "), id).toEqual(expect.arrayContaining(["line-clamp-2", "[overflow-wrap:anywhere]"]));
-  };
   const NOT_WAITING = ["m_draft", "m_working", "m_paused", "m_approval", "m_theirs"];
 
   test("Home: each one that waits is counted once, a mission at work that asked among them, none for what does not wait, and none has a card there", async () => {
@@ -66,31 +59,26 @@ describe("the missions that wait, as their cards say it", () => {
     });
   });
 
-  test("Work: a question is answered from its card, the mission's own words quoted; every other wait is a card in its own words that opens the mission", async () => {
+  test("Work: each one that waits is a row of Needs you in its own words, a question quoted, opening its mission with no button", async () => {
     answer(PAGES);
+    let rows: { id: string; line: string; opens: string | null; buttons: number }[] = [];
+    let elsewhere: string[] = [];
     await renderPage("/work", async (host) => {
-      const question = (id: string) => host.querySelector<HTMLElement>(`main [data-overview="waiting"] [data-question="${id}"]`);
-      await eventually(() => question("m_asking") !== null, 3_000, "Work");
-      // The two that ask: one that waits on its question, and one that asked and works on.
-      expect(question("m_question")?.querySelector("blockquote")?.textContent).toBe("“Keep the old sheet?\n\nA) keep it\nB) drop it”");
-      expect(question("m_asking")?.querySelector("blockquote")?.textContent).toBe("“Mermaid adds 735 KB. Take it?”");
-      expect(question("m_asking")?.textContent).toContain("It works on meanwhile.");
-      expect(question("m_question")?.textContent).not.toContain("It works on meanwhile.");
-      for (const id of ["m_question", "m_asking"]) {
-        expect([...question(id)!.querySelectorAll("button")].map((button) => button.textContent?.trim()), id).toEqual(["Answer"]);
-        expect(question(id)!.querySelector(`a[href="/dashboard/missions/${id}"]`)?.textContent?.trim(), id).toBe("Open the mission");
-        expect(card(host, id), id).toBeNull();
-      }
-      // The rest wait for something decided on the mission's page.
-      for (const id of ["m_result", "m_limit", "m_stuck", "m_cut"]) {
-        says(host, id, LINES[id]!);
-        expect(question(id), id).toBeNull();
-      }
-      for (const id of NOT_WAITING) {
-        expect(card(host, id), id).toBeNull();
-        expect(question(id), id).toBeNull();
-      }
+      const needs = () => [...host.querySelectorAll<HTMLAnchorElement>('main [data-overview="missions"] [data-group="needs"] a[data-mission]')];
+      await eventually(() => needs().length === Object.keys(LINES).length, 3_000, "Work");
+      rows = needs().map((one) => ({ id: one.dataset.mission ?? "", line: one.querySelector("[data-line]")?.textContent ?? "", opens: one.getAttribute("href"), buttons: one.querySelectorAll("button").length }));
+      // Drawn once: the one at work that asked is not on the road as well.
+      elsewhere = [...host.querySelectorAll<HTMLElement>('main [data-overview="missions"] [data-group]:not([data-group="needs"]) [data-mission]')].map((one) => one.dataset.mission ?? "");
     });
+    expect(rows.map((one) => one.id)).toEqual(["m_question", "m_result", "m_limit", "m_stuck", "m_cut", "m_asking"]);
+    // The two that ask: the question in the agent's own words, on one line.
+    expect(rows[0]!.line).toMatch(/^Nix asks: “Keep the old sheet\? A\) keep it B\) drop it” · asked .+ ago$/);
+    expect(rows[5]!.line).toMatch(/^Nix asks: “Mermaid adds 735 KB\. Take it\?” · asked .+ ago$/);
+    // The rest wait for something decided on the mission's page, said in its own words.
+    for (const one of rows.slice(1, 5)) expect(one.line, one.id).toBe(`Nix · ${LINES[one.id]}`);
+    for (const one of rows) expect([one.opens, one.buttons], one.id).toEqual([`/dashboard/missions/${one.id}`, 0]);
+    expect(elsewhere).not.toContain("m_asking");
+    for (const id of NOT_WAITING) expect(rows.some((one) => one.id === id), id).toBe(false);
   });
 });
 

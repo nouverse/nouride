@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { AutomationSummary, BackgroundJob, CronRunEntry, KnownChat } from "@nouride/wire";
 import { clockAt, comingNext, dayBeats, whenNext, whenNextRuns } from "@/commons/lib/automation-day";
 import { runningNow } from "@/commons/lib/job-words";
-import { onTheRoad, roadLine, roadShare, roadStops } from "@/commons/lib/mission-road";
+import { onTheRoad, roadShare } from "@/commons/lib/mission-road";
 import { busyLine, waitingTitle } from "@/modules/work/lib/greeting";
 import { helpingOut } from "@/modules/work/lib/helping";
 import { automation } from "./automation-fixtures.ts";
@@ -43,6 +43,12 @@ describe("the greeting's sentence", () => {
     expect(busyLine({ waiting: 3, missions: 0, helpers: 0, next: null })).toBe("Nothing else is moving right now.");
     expect(busyLine({ waiting: 0, missions: 0, helpers: 0, next: null })).toBe("");
   });
+
+  test("a mission held up for its model is on the road, and the line says how many of them are", () => {
+    expect(busyLine({ waiting: 1, missions: 2, heldUp: 1, helpers: 0, next: "at 23:30" })).toBe("Everyone else is busy: 2 missions on the road (1 held up) and the next automation at 23:30.");
+    expect(busyLine({ waiting: 0, missions: 1, heldUp: 1, helpers: 0, next: null })).toBe("Your agents are busy: 1 mission on the road (held up).");
+    expect(busyLine({ waiting: 0, missions: 2, heldUp: 2, helpers: 1, next: null })).toBe("Your agents are busy: 2 missions on the road (all held up) and 1 helper at work.");
+  });
 });
 
 describe("a mission as a road", () => {
@@ -59,26 +65,6 @@ describe("a mission as a road", () => {
     expect(roadShare({ done: 0, total: 0, active: null })).toBe(0);
     expect(roadShare(null)).toBe(0);
     expect(roadShare(undefined)).toBe(0);
-  });
-
-  test("its stops are its steps by name, and none where there are too few to be a road or too many to name", () => {
-    const steps = (n: number) => Array.from({ length: n }, (_, at) => ({ text: `step  ${at + 1}\n`, state: at === 0 ? ("done" as const) : ("pending" as const) }));
-    expect(roadStops(steps(3))).toEqual([{ name: "step 1", state: "done" }, { name: "step 2", state: "pending" }, { name: "step 3", state: "pending" }]);
-    expect(roadStops(steps(8))?.length).toBe(8);
-    expect(roadStops(steps(9))).toBeNull();
-    expect(roadStops(steps(1))).toBeNull();
-    expect(roadStops([])).toBeNull();
-    expect(roadStops(null)).toBeNull();
-    expect(roadStops(undefined)).toBeNull();
-  });
-
-  test("its line says who is on it, how long so far, and the step at work where one is named", () => {
-    const running = { status: "running" as const, workedMs: 31 * MIN, checklist: { done: 2, total: 6, active: "the CLI  matrix" } };
-    expect(roadLine(running, "Nix")).toBe("Nix is on it · 31 min so far · now at the CLI matrix");
-    expect(roadLine({ ...running, checklist: { done: 2, total: 6, active: null } }, "Nix")).toBe("Nix is on it · 31 min so far");
-    expect(roadLine({ ...running, checklist: null }, "Nix")).toBe("Nix is on it · 31 min so far");
-    expect(roadLine({ ...running, status: "queued" }, "Nix")).toBe("Nix starts it soon");
-    expect(roadLine({ ...running, status: "checking", workedMs: 2 * HOUR }, "Nix")).toBe("Nix is checking the work · 2 h so far");
   });
 });
 

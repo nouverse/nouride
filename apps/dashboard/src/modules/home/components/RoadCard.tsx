@@ -57,7 +57,7 @@ function RoadRow({ mission, name }: { mission: MissionView; name: string }) {
         {held ? <span className="rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning">Held up</span> : null}
         {roadRowLine(mission, name)}
       </span>
-      <MissionRoad compact done={counted ? list.done : 0} total={counted ? list.total : 0} label={counted ? `${name}: ${list.done} of ${list.total} steps done` : `${name} has not listed its steps yet`} />
+      <MissionRoad done={counted ? list.done : 0} total={counted ? list.total : 0} label={counted ? `${name}: ${list.done} of ${list.total} steps done` : `${name} has not listed its steps yet`} />
     </Link>
   );
 }

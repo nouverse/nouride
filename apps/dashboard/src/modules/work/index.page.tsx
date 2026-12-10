@@ -1,8 +1,8 @@
 /**
  * Work's first tab, the overview: what waits for the person and what is moving without them, on one page that reads
- * top to bottom. A greeting that says both in a sentence; a card for each thing that waits, answered here as in its
- * chat; the missions on the road; the helpers, background jobs and services running; and the day's automations on one
- * line. Automations, missions and helpers are the section's other tabs (`SectionTabs`), each with all of its own; this
+ * top to bottom. A greeting that says both in a sentence; a card for each approval and step of an automation that
+ * waits, answered here as in its chat; the missions, by state, each row opening its mission (`MissionsCard`); the
+ * helpers, background jobs and services running; and the day's automations on one line. Automations, missions and helpers are the section's other tabs (`SectionTabs`), each with all of its own; this
  * tab carries the count of what waits, as the menu's badge does, and the section opens on it.
  *
  * It was the list of what waits and nothing else: with nothing waiting it said so, however much was going on. That
@@ -25,15 +25,15 @@ import { usePageTitle } from "@/commons/hooks/use-page-subject";
 import { useWaitingSteps } from "@/commons/hooks/use-waiting-steps";
 import { comingNext, dayBeats, whenNextRuns } from "@/commons/lib/automation-day";
 import { anyRunning } from "@/commons/lib/job-words";
-import { onTheRoad, roadStops } from "@/commons/lib/mission-road";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { AskTask, Greeting } from "./components/Greeting";
 import { HelpingOut } from "./components/HelpingOut";
-import { OnTheRoad } from "./components/OnTheRoad";
+import { MissionsCard } from "./components/MissionsCard";
 import { OverviewSection } from "./components/OverviewSection";
 import { WaitingCards } from "./components/WaitingCards";
 import { busyLine } from "./lib/greeting";
 import { helpingOut } from "./lib/helping";
+import { overviewCounts, overviewMissions } from "./lib/overview-missions";
 
 const RUNNING_MS = 5_000;
 const SETTLED_MS = 30_000;
@@ -56,11 +56,7 @@ export default function WorkPage() {
   const now = useNow(SETTLED_MS);
 
   const all = missions.data?.missions ?? [];
-  const roads = onTheRoad(all);
-  const first = roads[0];
-  // The first road's stops are its checklist's steps by name, which only the mission's own answer carries.
-  const stated = Boolean(first?.checklist && first.checklist.total > 0);
-  const detail = useQuery({ queryKey: ["missions", "detail", first?.id ?? ""], queryFn: () => api.mission(first!.id), enabled: stated, refetchInterval: 15_000, retry: false });
+  const groups = overviewMissions(all, now);
 
   const pending = approvals.data?.pending ?? [];
   const asking = missionsWaiting(all);
@@ -76,7 +72,7 @@ export default function WorkPage() {
   if (approvals.error) return <ErrorNote error={approvals.error} />;
   // No part says it is empty before its answer does: the whole page waits for the five it is made of.
   if (approvals.isPending || missions.isPending || jobs.isPending || automations.isPending || runs.isPending) return <ListLoading shape="cards" count={2} />;
-  if (count === 0 && roads.length === 0 && helping.length === 0 && beats.length === 0) {
+  if (count === 0 && overviewCounts(groups).length === 0 && helping.length === 0 && beats.length === 0) {
     return <EmptyState pose="approved" title="Nothing is waiting for you" description="When an agent needs your yes before it goes on, it shows here and in its chat." action={<AskTask ask={PAGE_ASKS.work} />} />;
   }
   return (
@@ -84,11 +80,11 @@ export default function WorkPage() {
       <h1 className="sr-only">Work</h1>
       <Greeting
         waiting={count}
-        line={busyLine({ waiting: count, missions: roads.length, helpers: helping.length, next: next?.nextRunAt ? whenNextRuns(next.nextRunAt, now, timezone) : null })}
+        line={busyLine({ waiting: count, missions: groups.road.length, heldUp: groups.heldUp, helpers: helping.length, next: next?.nextRunAt ? whenNextRuns(next.nextRunAt, now, timezone) : null })}
         ask={<AskTask ask={PAGE_ASKS.work} />}
       />
-      <WaitingCards approvals={pending} steps={waiting} missions={asking} nameOf={nameOf} canAnswer={canWrite(me.data ?? null)} answering={answer.isPending} onAnswer={(request, decision) => answer.mutate({ request, decision })} />
-      <OnTheRoad missions={roads} nameOf={nameOf} stops={stated && detail.data?.mission?.id === first?.id ? roadStops(detail.data?.plan?.steps) : null} />
+      <WaitingCards approvals={pending} steps={waiting} nameOf={nameOf} canAnswer={canWrite(me.data ?? null)} answering={answer.isPending} onAnswer={(request, decision) => answer.mutate({ request, decision })} />
+      <MissionsCard groups={groups} nameOf={nameOf} now={now} />
       <HelpingOut helping={helping} />
       {beats.length > 0 ? (
         <OverviewSection name="day" tone="plain" title="Automations today" all={{ to: "/automations", label: "All automations" }}>

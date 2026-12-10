@@ -2,7 +2,8 @@
 
 import type { MissionView } from "@nouride/wire";
 import { cn } from "@/commons/lib/utils";
-import { isDraft, isPaused, seenAs, seenTone, waitsElsewhere } from "../lib/mission";
+import { isDraft } from "@/commons/lib/mission-waits";
+import { isPaused, seenAs, seenTone, waitsElsewhere } from "../lib/mission";
 
 export function SeenBadge({ mission, className }: { mission: Pick<MissionView, "seen" | "status" | "waitKind" | "startedAt" | "changeable" | "person">; className?: string }) {
   const working = mission.seen === "working" && mission.status === "running";
