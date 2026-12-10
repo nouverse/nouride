@@ -21,8 +21,8 @@
  *
  * ## The loading overlay
  *
- * On first navigation (especially after a redirect from `/`) there is a brief moment before the
- * page's own CSS and fonts are ready. Rather than a bare white or black flash, we show a centred
+ * On first navigation there is a brief moment before the page's own CSS and fonts are ready.
+ * Rather than a bare white or black flash, we show a centred
  * logo with a breathing animation. The overlay removes itself as soon as the page load event fires,
  * with a short fade-out so the transition is not jarring. Both the script that applies the theme
  * and the one that removes the overlay are inline and run before first paint.
@@ -38,13 +38,15 @@ interface Props {
   locale?: string;
   title: string;
   description: string;
+  /** The page's own address, as a path, when it is not the one it is served at. */
+  canonical?: string;
 }
 
-const { locale = 'en', title, description } = Astro.props;
+const { locale = 'en', title, description, canonical: own } = Astro.props;
 /** `og.png` with its hash, from `astro.config.mjs`: the address changes when the picture does. */
 const ogImage: string = import.meta.env.OG_IMAGE;
 
-const canonical = new URL(Astro.url.pathname, SITE_URL).href;
+const canonical = new URL(own ?? Astro.url.pathname, SITE_URL).href;
 const ogLocale = locale === 'id' ? 'id_ID' : 'en_US';
 ---
 

@@ -1,18 +1,15 @@
 ---
-import Site from '../layouts/Site.astro';
+/**
+ * `/`: the landing page in English, the same page as `/en`.
+ *
+ * An address with no language means English, as `/docs/...` does (the redirects in `astro.config.mjs`). This one is
+ * the page itself and not a way to another: a shared link, a search result and a reader with JavaScript off all open
+ * the landing here. `/en` stays the address the page names as its own (`canonical`), so the two are one page to a
+ * search engine. A reader who wants Indonesian has the language link at the top.
+ */
+
+import Landing from '../components/Landing.astro';
 import { en } from '../i18n/landing.mjs';
-// What a link to nouride.com shows where it is shared, so the English page's own words: a preview never runs the
-// redirect below, it reads this page.
 ---
 
-<Site locale="en" title={en.meta.title} description={en.meta.description}>
-  <script is:inline>
-    (function () {
-      var lang = (navigator.language || '').toLowerCase().startsWith('id') ? '/id' : '/en';
-      window.location.replace(lang);
-    })();
-  </script>
-  <noscript>
-    <meta http-equiv="refresh" content="0;url=/en" />
-  </noscript>
-</Site>
+<Landing locale="en" t={en} canonical="/en/" />

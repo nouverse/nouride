@@ -96,9 +96,11 @@ interface Props {
   locale: string;
   /** One dictionary from `src/i18n/landing.mjs`. */
   t: Record<string, any>;
+  /** The address the page names as its own, when it is served at another too (`/` is `/en`'s page). */
+  canonical?: string;
 }
 
-const { locale, t } = Astro.props;
+const { locale, t, canonical } = Astro.props;
 
 /** Docs links are locale-first, matching the routing rule in `astro.config.mjs`. */
 const href = (slug: string) => `/${locale}/${slug}/`;
@@ -106,7 +108,7 @@ const year = new Date().getFullYear();
 const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
 ---
 
-<Site locale={locale} title={t.meta.title} description={t.meta.description}>
+<Site locale={locale} title={t.meta.title} description={t.meta.description} canonical={canonical}>
 <script is:inline>document.documentElement.classList.add('js');</script>
 <div class="page">
 
