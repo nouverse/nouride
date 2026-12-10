@@ -53,6 +53,81 @@ function overlaps(a: string, b: string): boolean {
 }
 
 /**
+ * How the mission a mission was told to start after stands, for the one that follows it: `open`, not ended, so the
+ * follower waits; `done`, so it may start; `ended`, failed, stopped or deleted (`first` null), so it does not start
+ * and its person is asked whether to start it anyway. `none` for a mission that follows nothing.
+ */
+export type Follows = { state: "none" } | { state: "open" | "done"; first: Mission } | { state: "ended"; first: Mission | null };
+
+export function follows(mission: Pick<Mission, "after">, get: (id: string) => Mission | null): Follows {
+  if (!mission.after) return { state: "none" };
+  const first = get(mission.after);
+  if (!first) return { state: "ended", first: null };
+  if (first.status === "done") return { state: "done", first };
+  return isFinal(first.status) ? { state: "ended", first } : { state: "open", first };
+}
+
+/** A mission as another's notice names it: its title, or its id where it has none. */
+const named = (mission: Pick<Mission, "id" | "title">): string => mission.title.trim() || `mission ${mission.id.slice(0, 10)}`;
+
+/** What a queued mission waits for when the one it follows is still open, by that one's name. */
+function waitsFor(first: Pick<Mission, "id" | "title">): string {
+  return `waits for ${named(first)}`;
+}
+
+/** Why the one it was to follow no longer leads to its start, as its person is told: it failed, was stopped, or is gone. */
+function followedEnded(first: Pick<Mission, "id" | "title" | "status"> | null): string {
+  if (!first) return "the mission it was to start after was deleted";
+  return `${named(first)}, which it was to start after, ${first.status === "failed" ? "failed" : "was stopped"}`;
+}
+
+/**
+ * What the mission it follows means for a queued mission's start, in the dispatcher's pass: `waits`, the queue
+ * notice's words while that one is open; `ask`, why its start is now its person's to decide, since that one failed,
+ * was stopped or was deleted; null where it follows none, or that one is done, and only slots and folders decide.
+ */
+export function heldByFirst(mission: Pick<Mission, "after">, get: (id: string) => Mission | null): { waits?: string; ask?: string } | null {
+  const first = follows(mission, get);
+  if (first.state === "open") return { waits: waitsFor(first.first) };
+  return first.state === "ended" ? { ask: followedEnded(first.first) } : null;
+}
+
+/**
+ * Each queued mission whose start is its person's to decide (`first` says why), asked through `wait`: read again
+ * first, since the pass a wait before it started may have asked it already, and a mission is asked once.
+ */
+export function askEach(open: readonly Mission[], first: (mission: Mission) => { ask?: string } | null, get: (id: string) => Mission | null, wait: (mission: Mission, why: string) => void): void {
+  for (const one of open.filter((mission) => mission.status === "queued")) {
+    const why = first(one)?.ask;
+    const mission = why ? get(one.id) : null;
+    if (why && mission?.status === "queued") wait(mission, why);
+  }
+}
+
+/**
+ * Why a mission may not be told to start after `after`, or null: one that is not there, itself, one that follows it
+ * (through any number of others), one that ended failed or stopped, and for a piece a parent handed out, any at all,
+ * since several pieces of one work are their parent's to order. One already done is no refusal: it starts at once.
+ */
+export function afterRefusal(mission: Pick<Mission, "id" | "parentId">, after: string, get: (id: string) => Mission | null): string | null {
+  const first = get(after);
+  if (!first) return `There is no mission ${after} to start after.`;
+  if (first.id === mission.id) return "A mission cannot start after itself.";
+  if (mission.parentId) return "A mission handed out from inside another starts when it is handed out: its parent orders its pieces, so it follows none.";
+  if (first.status === "failed" || first.status === "stopped") return `${named(first)} ended ${first.status}, so nothing can start after it. Start this one by itself, or after another.`;
+  // The chain it would join: the one it follows, the one that one follows, and so on. Itself among them is a ring in
+  // which none would ever start. A chain is as long as the missions there are; the count ends a ring already written.
+  const seen = new Set<string>([first.id]);
+  for (let at: Mission | null = first; at?.after; ) {
+    if (at.after === mission.id) return `${named(first)} starts after this mission, directly or through another, so neither would ever start.`;
+    if (seen.has(at.after)) break;
+    seen.add(at.after);
+    at = get(at.after);
+  }
+  return null;
+}
+
+/**
  * Why a queued mission cannot start yet, said as the queue notice says it — or null when it may, against the missions
  * open. Slots count missions with a turn or a job: one waiting for a person holds none. One repository, one mission at
  * a time: its folder's repository against every one started and not ended — one waiting for a person still has
@@ -87,6 +162,19 @@ export function blockedBy(
   const same = others.find((other) => other.startedAt !== null && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
   if (same) return `${same.id.slice(0, 10)} is working in the same folder (${repo})`;
   return null;
+}
+
+/**
+ * What would hold a queued mission back now, in the queue notice's words, or null: the mission it follows, while that
+ * one is open, before any slot or folder is counted, since it would not start with every slot free.
+ */
+export function heldBack(
+  mission: Mission,
+  open: readonly Mission[],
+  settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "auto" | "slotsOf">,
+  get: (id: string) => Mission | null,
+): string | null {
+  return heldByFirst(mission, get)?.waits ?? blockedBy(mission, open, settings);
 }
 
 /**

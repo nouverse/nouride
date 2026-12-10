@@ -40,9 +40,10 @@ describe("upgrading a v0.8.40 database", () => {
     const db = await openAndMigrate(path);
     try {
       expect(db.userVersion()).toBe(MIGRATIONS.at(-1)!.version);
-      // Every column that was there holds what it held; the two new ones are empty.
+      // Every column that was there holds what it held; the two new ones are empty. A column a later migration added
+      // (`after_id`) is that migration's own test's.
       const after = db.prepare<Record<string, unknown>>("SELECT * FROM missions ORDER BY id").all();
-      expect(after.map(({ paused_by: _by, paused_by_agent: _agent, ...row }) => row)).toEqual(before);
+      expect(after.map(({ paused_by: _by, paused_by_agent: _agent, after_id: _after, ...row }) => row)).toEqual(before);
       expect(after.map((row) => [row.paused_by, row.paused_by_agent])).toEqual([[null, null], [null, null]]);
 
       const store = new MissionStore(db);

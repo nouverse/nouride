@@ -52,7 +52,7 @@ export function called(mission: Pick<Mission, "id" | "title">): string {
  * is whole since 0.8.11: cut to its first hundred characters, a person read half of what they had asked for. It is at
  * most `GOAL_MAX`, and a gateway splits a long message itself.
  */
-export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">, worksOn?: MissionWorksOn | null): string {
+export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">, worksOn?: MissionWorksOn | null, after?: Pick<Mission, "id" | "title"> | null): string {
   const id = shortId(mission.id);
   const judged = [
     mission.checks.length > 0 ? `${mission.checks.length} ${plural(mission.checks.length, "check")}` : "",
@@ -61,7 +61,9 @@ export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "
   ].filter(Boolean);
   // Its name, then the goal whole, as before: a person who typed a goal reads it back, and one who read a draft knows it.
   // Then the model it works on, where the daemon can say: a stronger model costs more, and this is where a person learns it.
-  return `▶ ${called(mission)}${GAP}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
+  // Told to start after another, it says that one is done: nobody pressed anything now, so why it began is said.
+  const followed = after ? `It was to start after ${after.title.trim() || shortId(after.id)}, which is done.${GAP}` : "";
+  return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
 }
 
 /**
@@ -113,6 +115,10 @@ export function needsYouNotice(mission: Pick<Mission, "id" | "title" | "checks" 
       // Said once, when it is held up: each try after is quiet, and only its going on again or a person's turn is told.
       // "Paused" is not its word: that is a mission someone paused, which does nothing until someone says to go on.
       return `${then(`⏳ ${name} is held up because its model could not answer:`, clip(detail.trim(), 400))}${GAP}It tries again by itself, ${retryRhythm()}, for about a day. /mission continue ${id} to try now, /mission stop ${id} to end it.`;
+    case "after":
+      // `detail` names the one it was to follow and how that ended. Asked once: work that needed the first is likely
+      // wrong without it, and whether it did is the person's to know.
+      return `⚠ ${name} has not started: ${detail}.${GAP}/mission continue ${id} starts it anyway, by itself · /mission stop ${id} drops it.`;
     case "paused":
       // `detail` says who paused it ("paused by Sam"). What it keeps is said, since a stop keeps none of it going.
       return `⏸ ${name} is ${detail}. Its work so far and its folder are kept, and the time it is paused is not counted.${GAP}/mission continue ${id} goes on from its checklist, whenever you like · /mission stop ${id} ends it.`;

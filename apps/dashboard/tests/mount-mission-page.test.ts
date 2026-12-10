@@ -802,3 +802,57 @@ test("it says the model it works on under its goal, and nothing where the server
   answer({ "/missions/msn_1": { status: 200, body: shown } });
   expect(await read()).toBeNull();
 });
+
+// Told to start after another (`after`): the one it follows a tap away, and, that one not done, a start of its own.
+test("one whose first failed says so, offers Start it anyway and Stop alone, and links the one it was to follow", async () => {
+  const gate = { id: "msn_2gate000000", title: "The gate", status: "failed" };
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "after", startedAt: null, reason: "The gate, which it was to start after, failed", after: gate }) });
+  const page = { offered: [] as string[], said: "", line: "", link: "", sent: [] as { path: string; body: unknown }[] };
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => buttons(host).includes("Start it anyway"), 2_000, "Start it anyway");
+    page.offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Start it anyway", "Answer"].includes(label));
+    page.said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    page.line = host.querySelector("[data-after]")?.textContent ?? "";
+    page.link = host.querySelector("[data-after] a")?.getAttribute("href") ?? "";
+    const record = recordPosts();
+    press(host, "Start it anyway");
+    await eventually(() => record.posts.length > 0, 2_000, "the start");
+    record.restore();
+    page.sent = record.posts;
+  });
+  expect(page.offered).toEqual(["Start it anyway", "Stop"]);
+  expect(page.said).toBe("Needs youIt has not started: The gate, which it was to start after, failed. Work that needed that one may be wrong without it. Start it anyway, or Stop to drop it.");
+  expect(page.line).toBe("Was to start after The gate, which failed. Open it");
+  expect(page.link).toEndWith("/missions/msn_2gate000000");
+  expect(page.sent).toEqual([{ path: "/missions/msn_1/continue", body: {} }]);
+});
+
+test("a draft's Starts after offers the reader's open missions, and sends only the one picked", async () => {
+  const listed = WIRE["/missions"] as { missions: Record<string, unknown>[] };
+  const open = { ...listed.missions[0]!, id: "msn_2gate000000", title: "The gate", status: "running", seen: "working" };
+  const ended = { ...listed.missions[0]!, id: "msn_3old0000000", title: "Old work", status: "done", seen: "done" };
+  answer({
+    "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null }),
+    "/missions": { status: 200, body: { ...listed, missions: [open, ended, { ...listed.missions[0]!, id: "msn_1" }] } },
+  });
+  let offered: string[] = [];
+  let sent: { path: string; body: unknown }[] = [];
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+    press(host, "Change the draft");
+    await eventually(() => (host.querySelector("[data-after-choice]") as HTMLSelectElement | null)?.options.length === 2, 2_000, "the choice, filled");
+    const select = host.querySelector("[data-after-choice]") as HTMLSelectElement;
+    offered = [...select.options].map((option) => option.textContent ?? "");
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, "msn_2gate000000");
+    select.dispatchEvent(new (host.ownerDocument.defaultView as unknown as typeof globalThis).Event("change", { bubbles: true }));
+    await enabled(host, "Save the draft");
+    const record = recordPosts({ "/missions/msn_1/edit": { status: 200, body: { mission: {}, changed: ["it starts after The gate"] } } });
+    press(host, "Save the draft");
+    await eventually(() => record.posts.length > 0, 2_000, "the change");
+    record.restore();
+    sent = record.posts;
+  });
+  // Not itself, and not one that ended.
+  expect(offered).toEqual(["None", "The gate · msn_2gate0"]);
+  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { after: "msn_2gate000000" } }]);
+});

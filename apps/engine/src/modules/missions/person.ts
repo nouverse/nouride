@@ -80,7 +80,7 @@ export function pauseMission(missions: Missions, deps: MissionsDeps, id: string,
   if (mission.status === "checking") return { refused: `Mission ${name}'s checks are running now, and nothing of its own is at work to pause. To end it: /mission stop ${name}.`, why: "checking" };
   if (mission.status === "waiting") {
     if (mission.waitKind === "paused") return { refused: `Mission ${name} is already paused, by ${mission.pausedBy ?? "someone"}. To go on: /mission continue ${name}.`, why: "paused" };
-    if (mission.startedAt === null) return { refused: `Mission ${name} is a draft that has not started, so there is nothing to pause.`, why: "not-started" };
+    if (mission.startedAt === null) return { refused: `Mission ${name} ${mission.waitKind === "after" ? "has not started" : "is a draft that has not started"}, so there is nothing to pause.`, why: "not-started" };
     return { refused: `Mission ${name} is waiting for a person already (${mission.waitKind ?? "?"}), and nothing of it is running to pause.`, why: "waiting" };
   }
   // A queued one has no turn and no job; a running one's turn is cut here, and its end then decides nothing, as after
@@ -133,6 +133,7 @@ export function continueMission(missions: Missions, deps: MissionsDeps, id: stri
   if (mission.waitKind === "input") return { refused: `It asked a question. Answer it: /mission answer ${named(mission)} <your answer>.`, why: "question" };
   if (mission.waitKind === "accept" && mission.startedAt === null) return acceptMission(missions, deps, id, by, as);
   if (mission.waitKind === "paused") return resumePaused(missions, deps, mission, by, note);
+  if (mission.waitKind === "after") return startAnyway(missions, deps, mission, by);
   // Sent back from its accept with nothing said — the chat's button: "said to go on." told the agent nothing to do.
   const sentBack = mission.waitKind === "accept" && !note;
   if (mission.waitKind === "limit") {
@@ -198,6 +199,23 @@ function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, 
 }
 
 /**
+ * Started anyway, after the mission it was to follow failed, was stopped or was deleted: it follows nothing from here,
+ * and is queued as any mission a person starts, for a slot and its folder.
+ */
+function startAnyway(missions: Missions, deps: MissionsDeps, mission: Mission, by: string): Acted {
+  mission.after = null;
+  // Before it started is not time it waited while working (as for a proposal's yes, `acceptMission`).
+  mission.waitingSince = null;
+  missions.resume(mission);
+  mission.status = "queued";
+  deps.store.save(mission);
+  deps.changed?.(mission);
+  log.info("a mission starts without the one it was to follow", { mission: mission.id, by });
+  missions.schedule();
+  return { mission: deps.store.get(mission.id) ?? mission };
+}
+
+/**
  * Answer its question. One that waits for the answer goes on with it, as the next turn. One that asked and went on
  * working (`keep_working`, `asking.ts`), or waits on something else by now, has it put on its record and handed over as
  * a `tell` is: into the turn at work, or kept for the next. Nothing is resumed by it: what a mission waits on is moved
@@ -248,6 +266,10 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
   // Paused before it ever started: there is no work to accept as it stands.
   if (mission.waitKind === "paused" && mission.startedAt === null) {
     return { refused: `Mission ${named(mission)} was paused before it started, so there is nothing to accept. To go on: /mission continue ${named(mission)}; to drop it: /mission stop ${named(mission)}.`, why: "not-started" };
+  }
+  // Held back because the one it was to follow did not end done: nothing of it has run either.
+  if (mission.waitKind === "after") {
+    return { refused: `Mission ${named(mission)} has not started, so there is nothing to accept. To start it anyway: /mission continue ${named(mission)}; to drop it: /mission stop ${named(mission)}.`, why: "not-started" };
   }
   if (mission.waitKind !== "accept") {
     log.info("a mission accepted as it stands", { mission: mission.id, by, wait: mission.waitKind });

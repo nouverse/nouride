@@ -4,7 +4,7 @@
  *
  *   GET  /missions                      the list, *needs you* first, then working, then the rest — each with its checklist's count
  *   GET  /missions/:id                  one mission, with its checklist, its parked approvals and its conversation's id
- *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir? }
+ *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir?, after? }
  *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, outside? } — what a person says to it; accept with
  *                                       `outside` closes it as done outside its checks, the note saying where (0.8.7)
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
@@ -55,7 +55,11 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
   // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.
   const worksOn = isFinal(mission.status) ? null : missions.worksOn(mission);
-  return { ...shown, ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
+  // The one it starts after, by name and how it stands, and what holds it in the queue, in its notice's words.
+  const first = mission.after ? missions.find(mission.after) : null;
+  const after = mission.after ? { id: mission.after, title: first?.title ?? null, status: first?.status ?? null } : null;
+  const queuedFor = mission.status === "queued" ? missions.queuedFor(mission.id) : null;
+  return { ...shown, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**
@@ -218,6 +222,7 @@ function draftChangeOf(body: Record<string, unknown>): DraftChange {
     ...(typeof body.accept === "boolean" ? { accept: body.accept } : {}),
     ...(typeof body.workdir === "string" || body.workdir === null ? { workdir: body.workdir as string | null } : {}),
     ...(typeof body.branch === "string" || body.branch === null ? { branch: body.branch as string | null } : {}),
+    ...(typeof body.after === "string" || body.after === null ? { after: (body.after as string | null) || null } : {}),
     ...(hours !== undefined || turns !== undefined || tokens !== undefined ? { limits: { ...(hours !== undefined ? { hours } : {}), ...(turns !== undefined ? { turns } : {}), ...(tokens !== undefined ? { tokens } : {}) } } : {}),
     ...(typeof body.brief === "string" ? { brief: body.brief } : {}),
   };
@@ -326,6 +331,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       ...(body.noReview === true ? { review: false as const } : typeof body.review === "string" && body.review.trim() ? { review: body.review } : {}),
       ...(body.accept === true ? { accept: true } : {}),
       ...(typeof body.workdir === "string" && body.workdir.trim() ? { workdir: body.workdir.trim() } : {}),
+      ...(typeof body.after === "string" && body.after.trim() ? { after: body.after.trim() } : {}),
       ...(Object.keys(limits.own).length > 0 ? { limits: limits.own } : {}),
       ...(typeof body.brief === "string" && body.brief.trim() ? { brief: body.brief.trim() } : {}),
       // Saved to the backlog: a draft, which waits there until someone starts it.

@@ -283,6 +283,22 @@ Whoever may stop a mission may pause it. The orchestrator can pause any agent's 
 go on only with one it paused itself: a mission you paused is yours to resume. A mission being checked, one that
 already waits for you, and a draft cannot be paused, since nothing of theirs is running.
 
+## One after another
+
+A draft can be told to start after another mission (0.8.64): **Starts after** in its draft's form, a choice among your
+missions still open, or an agent's draft that names the one it follows. Once you start it, it is **queued, not
+running**: it takes no turn, holds no slot and makes no folder, and its notice, its card and its page say what it waits
+for by name ("waits for The gate"). Its page links the one it follows.
+
+When that one ends **done**, it starts by itself, and its start notice says the first is done. When that one **fails
+or is stopped**, or is deleted, it does not start: you are asked once, with **Start it anyway** and **Drop it**, since
+work that needed the first is likely wrong without it. Started anyway, it follows nothing and starts as any mission
+does; `/mission continue <id>` does the same, `/mission stop <id>` drops it.
+
+A mission cannot follow itself, one that follows it, or one that ended failed or stopped; one that follows a mission
+already done starts at once. It follows one mission: several pieces of one work stay a parent mission's to hand out,
+and a piece handed out from inside a mission follows none.
+
 ## Its questions
 
 A mission asks through its own question, never through a message it sends. A question reaches the chat the mission
@@ -424,7 +440,7 @@ branch of its own, `mission/<id>-helper-<n>`; the result names the branches, for
 | `/mission` | what runs and waits here, needs-you first |
 | `/mission stop <id>` | end it |
 | `/mission pause <id>` | hold it where it is: its turn cut, its jobs ended, its work kept |
-| `/mission continue <id> [note]` | go on past a limit, out of being stuck, after a pause, or with what an accept found missing |
+| `/mission continue <id> [note]` | go on past a limit, out of being stuck, after a pause, or with what an accept found missing; start one anyway whose first did not end done |
 | `/mission accept <id>` | accept a result, or a proposal, which starts it; on one waiting for anything else, accept it as it stands |
 | `/mission accept <id> --outside "<where>"` | close it as done another way, its checks not run |
 | `/mission answer <id> <answer>` | answer its question |

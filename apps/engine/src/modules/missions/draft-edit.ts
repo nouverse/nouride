@@ -6,7 +6,7 @@
 import { createLogger } from "@nouride/shared";
 import { buttonsFor } from "./actions.ts";
 import { briefOf, sendBrief } from "./brief-sent.ts";
-import { blockedBy } from "./decide.ts";
+import { heldBack } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { changedDraft, draftChangedLine, draftNotice, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import type { Missions } from "./missions.ts";
@@ -35,7 +35,7 @@ export async function announceDraft(deps: MissionsDeps, mission: Mission, brief?
   }
   // What the dispatcher would hold it back for were it started now: said, so a start is known to be a place in the queue.
   const settings = deps.settings();
-  const behind = blockedBy(mission, deps.store.open(), settings);
+  const behind = heldBack(mission, deps.store.open(), settings, (id) => deps.store.get(id));
   const whole = paged(draftNotice(mission, has, changed, behind, ownLimits(mission, settings)), deps.pageOf?.(mission));
   // Its one notice: sent when it is made, rewritten where it stands when it changes (`draft-notices.ts`). A daemon
   // with no such chat (a test bench) says it as any notice.

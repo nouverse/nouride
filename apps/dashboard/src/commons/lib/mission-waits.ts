@@ -63,6 +63,8 @@ export function waitingLine(mission: Asking): string {
       return "Cut off by a restart. Check it, then let it go on";
     case "paused":
       return "Paused. Resume it when you like";
+    case "after":
+      return "Not started: the one it was to follow did not end done. Start it anyway or drop it";
     default:
       return "Waiting for you";
   }

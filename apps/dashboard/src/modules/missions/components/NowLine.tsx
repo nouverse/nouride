@@ -11,9 +11,11 @@ import { ago } from "@/commons/lib/format";
 import { formatElapsed, stepIcon, stepNow } from "@/commons/lib/steps";
 import { Mascot } from "@/commons/components/brand/Mascot";
 
+const capitalised = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
 /** The line, as words: what is happening, and whether it is happening now (a spinner) or waiting on something. */
 export function nowSaid(
-  mission: Pick<MissionView, "status" | "reason">,
+  mission: Pick<MissionView, "status" | "reason" | "queuedFor">,
   live: LiveTurn | undefined,
   jobs: RunningJob[],
   reviewing?: Reviewing,
@@ -27,7 +29,7 @@ export function nowSaid(
   // Its commands take seconds; a review, minutes a pass — said as such, or ten minutes of "Running its checks" read as stuck.
   if (mission.status === "checking" && reviewing) return { text: `The reviewer is looking: pass ${reviewing.pass} of ${reviewing.of}`, icon: "🔍", moving: true };
   if (mission.status === "checking") return { text: "Running its checks", icon: "💻", moving: true };
-  if (mission.status === "queued") return { text: mission.reason ?? "Waiting for a free slot", icon: null, moving: false };
+  if (mission.status === "queued") return { text: mission.queuedFor ? capitalised(mission.queuedFor) : (mission.reason ?? "Waiting for a free slot"), icon: null, moving: false };
   const job = jobs[0];
   if (job) return { text: `Waiting on ${job.command}`, icon: null, moving: true };
   return { text: "Between turns. The next starts shortly", icon: null, moving: false };

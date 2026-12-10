@@ -93,7 +93,8 @@ function delivered(mission: Mission, told: Told, deps: MissionsDeps): TellWhere 
     if (steered.taken) return steered.when;
     return steered.why === "full" ? "turn_full" : "next_turn";
   }
-  if (mission.status === "queued") return "queued";
+  // Held back unstarted, the one it was to follow not done: its first turn reads them, as a queued one's does.
+  if (mission.status === "queued" || mission.waitKind === "after") return "queued";
   if (mission.status === "checking") return waitsForAccept(mission) ? "checks_then_accept" : "checks_then_turn";
   switch (mission.waitKind) {
     case "input":

@@ -131,6 +131,7 @@ const CHAT_FIELDS = {
   [LIMIT_FIELDS.hours]: { type: "number", description: "start, edit: its own limit in hours of work, 0.25 to 168. Left out: the setting." },
   [LIMIT_FIELDS.turns]: { type: "number", description: "start, edit: its own limit in turns, 1 to 1000. Left out: the setting." },
   [LIMIT_FIELDS.tokens]: { type: "number", description: "start, edit: its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
+  after: { type: "string", description: "start, edit: id of a mission this starts after, queued until that one is done. \"\" in edit: none." },
   id: { type: "string", description: "edit: your draft's id." },
 } as const;
 
@@ -260,10 +261,25 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
     ...(typeof args.brief === "string" ? { brief: args.brief.trim() } : {}),
     ...(limits ? { limits } : {}),
   };
+  if (typeof args.after === "string") {
+    const first = followed(missions, args.after);
+    if (typeof first === "object") return first;
+    change.after = first;
+  }
   const edited = await missions.edit(mission.id, change, { byAgent: ctx.agentId });
   if ("refused" in edited) return refused(edited.refused);
   const brief = edited.briefFailed ? ` Its brief could not be written: ${edited.briefFailed}.` : "";
   return ok(`Draft ${shortId(mission.id)} changed: ${edited.changed.join(", ")}. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.${brief}`);
+}
+
+/**
+ * The mission a call names in `after`, by its whole id, from the id or the prefix the agent wrote; "" for none (an edit
+ * that drops it), or the refusal when it names none the daemon has. Whether it may be followed is `afterRefusal`'s.
+ */
+function followed(missions: Missions, named: string): string | ToolResult {
+  if (!named.trim()) return "";
+  const first = missions.find(named);
+  return first ? first.id : refused(`No mission ${named.trim()} to start after: name it by the id its notice or \`work\` gives.`);
 }
 
 /** Start it — once git has taken the branch it names, if it names one (`Missions.branchRefusal`). */
@@ -342,8 +358,11 @@ export function createMissionTools(missions: Missions, options: { linkFor?: Link
     // Flash, live, 2026-10-31) drafted every long job with the reviewer for the person following it in the chat. Started
     // at once, the person may be leaving: the reviewer, as before.
     const named = args.accept !== undefined || args.no_review !== undefined || text(args.review) !== "";
+    const first = text(args.after) ? followed(missions, text(args.after)) : null;
+    if (first && typeof first === "object") return first;
     const request: StartRequest = {
       ...startFields(args, ctx),
+      ...(first ? { after: first } : {}),
       startedBy: ctx.senderId,
       gatewayId: ctx.gatewayId,
       chatId: ctx.chatId,

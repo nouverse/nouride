@@ -5,12 +5,14 @@
  */
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MissionEdit, MissionView } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
 import { ErrorNote, Field } from "@/commons/components/ui/ui";
+import { missionName } from "@/commons/lib/mission-name";
+import { shortId } from "../lib/mission";
 import { MILLION, OwnLimits } from "./OwnLimits";
 
 /** The most a mission's name holds, as the daemon holds it to (`MISSION_TITLE_MAX`). */
@@ -25,6 +27,8 @@ interface Values {
   accept: boolean;
   workdir: string;
   branch: string;
+  /** The mission it starts after, by its id; empty for none. */
+  after: string;
   hours: string;
   turns: string;
   /** In millions, as the Limits card takes them: 250, not 250000000, which nobody reads at a glance. */
@@ -43,6 +47,7 @@ function valuesOf(mission: MissionView, brief: string | null, ownFolder: boolean
     accept: mission.accept,
     workdir: ownFolder ? "" : mission.workdir,
     branch: mission.branch ?? "",
+    after: mission.after?.id ?? "",
     hours: String(mission.limits.hours),
     turns: String(mission.limits.turns),
     tokens: String(mission.limits.tokens / MILLION),
@@ -68,6 +73,7 @@ function changeOf(before: Values, after: Values): MissionEdit {
     ...(after.accept !== before.accept ? { accept: after.accept } : {}),
     ...(after.workdir.trim() !== before.workdir.trim() ? { workdir: after.workdir.trim() || null } : {}),
     ...(after.branch.trim() !== before.branch.trim() ? { branch: after.branch.trim() || null } : {}),
+    ...(after.after !== before.after ? { after: after.after || null } : {}),
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
     ...(after.brief !== before.brief ? { brief: after.brief } : {}),
   };
@@ -81,6 +87,9 @@ export function DraftForm({ mission, brief, ownFolder, writable }: { mission: Mi
   const [values, setValues] = useState(before);
   const set = (key: keyof Values) => (value: string | boolean) => setValues((now) => ({ ...now, [key]: value }));
   const change = changeOf(before, values);
+  // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
+  const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), enabled: open, retry: false });
+  const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
   const save = useMutation({
     mutationFn: () => api.editMission(mission.id, change),
     onSuccess: (answer) => {
@@ -151,6 +160,17 @@ export function DraftForm({ mission, brief, ownFolder, writable }: { mission: Mi
           <input className="input input-sm w-full rounded-xl font-mono text-xs" value={values.branch} disabled={!values.workdir.trim()} onChange={(e) => set("branch")(e.target.value)} />
         </Field>
       </div>
+      <Field label="Starts after" hint="Another mission it waits for: once you start this one, it begins when that one is done. None: it begins at once.">
+        <select className="select select-sm w-full rounded-xl" value={values.after} onChange={(e) => set("after")(e.target.value)} data-after-choice>
+          <option value="">None</option>
+          {values.after && !followable.some((one) => one.id === values.after) && <option value={values.after}>{mission.after?.title ?? shortId(values.after)}</option>}
+          {followable.map((one) => (
+            <option key={one.id} value={one.id}>
+              {missionName(one)} · {shortId(one.id)}
+            </option>
+          ))}
+        </select>
+      </Field>
       {/* This mission's own, where it stops to ask whether to go on: the Limits card's three, for this one alone. */}
       <OwnLimits values={values} onChange={(key, value) => set(key)(value)} note="Where this mission stops to ask you whether to go on. Only this one: the limits every mission starts with stay as they are." />
 

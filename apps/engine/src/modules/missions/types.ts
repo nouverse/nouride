@@ -116,6 +116,12 @@ export interface Mission {
   /** The branch its worktree is made on, as named at start (0.8.7); null is `mission/<id>` (`worktree.ts` `branchOf`). */
   branch: string | null;
   parentId: string | null;
+  /**
+   * The mission it starts after, by its id, where it was told to follow one: queued until that one ends done, and its
+   * person asked when that one fails or is stopped (`decide.ts` `follows`). Null for one that follows none, and from
+   * the moment its person says to start it anyway.
+   */
+  after: string | null;
   untrusted: boolean;
   /** The scheduled job or webhook whose run this is (0.8.0): it ends at the reviewer, and reports to the job's chat. */
   jobId: string | null;

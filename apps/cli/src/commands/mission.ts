@@ -35,7 +35,10 @@ export async function mission(client: Client, args: string[]): Promise<void> {
       }
     }
     if (detail.parked.length > 0) say(`\n  Parked approvals: ${detail.parked.map((request) => request.id).join(", ")} (nouride approvals)`);
+    // The one it starts after: what holds it in the queue, or, that one not done, the two ways on.
+    if (m.queuedFor) say(`\n  Queued: ${m.queuedFor}`);
     if (m.status === "waiting" && m.waitKind === "paused") say(`\n  Paused by ${m.pausedBy ?? "someone"}. To go on: nouride mission continue ${m.id}`);
+    else if (m.status === "waiting" && m.waitKind === "after") say(`\n  Not started: ${m.reason ?? "the one it was to start after did not end done"}. To start it anyway: nouride mission continue ${m.id}; to drop it: nouride mission stop ${m.id}`);
     else if (m.reason) say(`\n  ${m.status === "waiting" ? "Waiting for" : "Why"}: ${m.reason}`);
     if (m.report) say(`\n  Report: ${m.report}`);
     if (m.files.length > 0) say(`  Files: ${m.files.join(", ")}`);

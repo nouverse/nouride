@@ -301,6 +301,22 @@ Siapa pun yang boleh menghentikan misi boleh mem-pause-nya. Orchestrator bisa me
 memintanya, dan cuma bisa melanjutkan misi yang ia pause sendiri: misi yang kamu pause, kamu yang melanjutkan. Misi
 yang sedang dicek, yang sudah menunggu kamu, dan draft gak bisa di-pause, karena gak ada yang sedang jalan di situ.
 
+## Satu setelah yang lain
+
+Draft bisa disuruh mulai setelah misi lain (0.8.64): **Starts after** di form draft-nya, pilihan di antara misimu yang
+masih terbuka, atau draft agent yang menyebut misi yang ia ikuti. Begitu kamu memulainya, ia **antre, belum jalan**: gak
+memakai giliran, gak memegang slot dan gak membuat folder, dan notifikasinya, kartunya dan halamannya menyebut nama misi
+yang ia tunggu ("waits for The gate"). Halamannya menautkan misi yang ia ikuti.
+
+Kalau misi itu berakhir **done**, ia mulai sendiri, dan notifikasi mulainya bilang misi pertama sudah selesai. Kalau
+misi itu **gagal atau dihentikan**, atau dihapus, ia gak mulai: kamu ditanya sekali, dengan **Start it anyway** dan
+**Drop it**, karena kerja yang butuh misi pertama kemungkinan salah tanpanya. Kalau tetap dimulai, ia gak mengikuti apa
+pun lagi dan mulai seperti misi biasa; `/mission continue <id>` sama saja, `/mission stop <id>` membuangnya.
+
+Misi gak bisa mengikuti dirinya sendiri, misi yang mengikutinya, atau misi yang berakhir gagal atau dihentikan; misi yang
+mengikuti misi yang sudah selesai langsung mulai. Ia mengikuti satu misi: beberapa bagian dari satu kerjaan tetap
+dibagikan oleh misi induknya, dan bagian yang dibagikan dari dalam sebuah misi gak mengikuti apa pun.
+
 ## Pertanyaannya
 
 Misi bertanya lewat pertanyaannya sendiri, bukan lewat pesan yang ia kirim. Pertanyaan sampai ke chat tempat misi itu
@@ -446,7 +462,7 @@ itu, `isolated` ditolak.
 | `/mission` | yang jalan dan menunggu di sini, yang butuh kamu paling atas |
 | `/mission stop <id>` | akhiri |
 | `/mission pause <id>` | tahan di tempatnya: gilirannya dipotong, job-nya dihentikan, kerjanya disimpan |
-| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet, setelah di-pause, atau dengan apa yang kurang setelah dicek |
+| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet, setelah di-pause, atau dengan apa yang kurang setelah dicek; tetap memulai misi yang misi pertamanya gak berakhir done |
 | `/mission accept <id>` | terima hasilnya, atau usulan, yang lalu mulai; di misi yang menunggu hal lain, terima apa adanya |
 | `/mission accept <id> --outside "<di mana>"` | tutup sebagai selesai lewat jalan lain, cek-nya gak dijalankan |
 | `/mission answer <id> <jawaban>` | jawab pertanyaannya |

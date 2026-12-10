@@ -13,10 +13,12 @@ export type MissionStatus = "queued" | "running" | "waiting" | "checking" | "don
  * Why a waiting mission waits: approvals parked and nothing else left to do, a question it asked, a loop it cannot get
  * out of, a call a restart cut off whose outcome is unknown, a limit reached, or checks that passed and a person who
  * accepts — each needing a person — or (0.8.7) its model could not answer, and it tries again by itself (`retry`). Or
- * someone paused it (`paused`): its turn cut, its jobs ended, its folder kept, until someone says to go on. A reader
- * that does not know a kind shows the mission as waiting for a person, which each of them but `retry` is.
+ * someone paused it (`paused`): its turn cut, its jobs ended, its folder kept, until someone says to go on. Or the
+ * mission it was told to start after failed, was stopped or was deleted (`after`): it has not started, and a person
+ * says whether it starts anyway. A reader that does not know a kind shows the mission as waiting for a person, which
+ * each of them but `retry` is.
  */
-export type MissionWaitKind = "approval" | "input" | "stuck" | "unknown_outcome" | "limit" | "accept" | "retry" | "paused";
+export type MissionWaitKind = "approval" | "input" | "stuck" | "unknown_outcome" | "limit" | "accept" | "retry" | "paused" | "after";
 
 /** What a person sees: working, needs you, done, ended. */
 export type MissionSeen = "working" | "needs_you" | "done" | "ended";
@@ -59,6 +61,13 @@ export interface MissionWorksOn {
   stronger: boolean;
   /** The stronger model its coding CLI could not switch this mission to: it works on the agent's own (`model`) instead. */
   kept?: string;
+}
+
+/** The mission another starts after, as that one's page names it. */
+export interface MissionAfter {
+  id: string;
+  title: string | null;
+  status: MissionStatus | null;
 }
 
 /** A mission as the daemon's routes answer it: the record, what a person sees it as, and the time it has worked. */
@@ -106,6 +115,13 @@ export interface MissionView {
   workdir: string;
   /** The branch its worktree was named at start; null is `mission/<id>`. */
   branch: string | null;
+  /**
+   * The mission it starts after, where it was told to follow one: queued until that one ends done. `title` and `status`
+   * are null once that one is deleted. Absent from a daemon before the field.
+   */
+  after?: MissionAfter | null;
+  /** What holds it in the queue, as its queue notice said it ("waits for The gate"). Absent while nothing does. */
+  queuedFor?: string;
   limits: { hours: number; turns: number; tokens: number };
   turnsUsed: number;
   tokensUsed: number;
@@ -166,6 +182,8 @@ export interface MissionEdit {
   accept?: boolean;
   workdir?: string | null;
   branch?: string | null;
+  /** The mission it starts after, by its whole id; null for none. */
+  after?: string | null;
   limits?: { hours?: number; turns?: number; tokens?: number };
   brief?: string;
 }
@@ -188,6 +206,8 @@ export interface MissionStart {
   noReview?: boolean;
   accept?: boolean;
   workdir?: string;
+  /** The mission it starts after, by its whole id: queued until that one is done. */
+  after?: string;
   /** Its brief, kept in its folder: what the work is, why, what to read, what done means. */
   brief?: string;
   /** Its own limits, where it stops to ask whether to go on: each left out is the setting's. Tokens whole, not in millions. */

@@ -43,6 +43,8 @@ function actionButtons(mission: Pick<Mission, "id" | "startedAt">, kind: Mission
       return [button(mission, "continue", kind, "Retry now"), button(mission, "stop", kind, "Stop", "negative")];
     case "paused":
       return [button(mission, "continue", kind, "Resume", "positive"), button(mission, "stop", kind, "Stop", "negative")];
+    case "after":
+      return [button(mission, "continue", kind, "Start it anyway"), button(mission, "stop", kind, "Drop it", "negative")];
     case "input":
     case "approval":
       return [];

@@ -14,7 +14,7 @@ import type { MissionView } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { ago } from "@/commons/lib/format";
 import { dayOf, fullWhen } from "@/commons/lib/when";
-import { isDraft, isHeldUp, isPaused, needsYouSaid, triesAgain, waitsElsewhere } from "./mission";
+import { isDraft, isHeldUp, isPaused, needsYouSaid, queuedSaid, triesAgain, waitsElsewhere } from "./mission";
 
 export type Column = "backlog" | "working" | "needs" | "finished";
 export type Outcome = "done" | "failed" | "stopped";
@@ -69,7 +69,7 @@ export function badgeOf(mission: MissionView): string {
     return mission.status === "queued" ? "Queued" : mission.status === "checking" ? "Checking" : "Working";
   }
   if (asksWhileWorking(mission) || mission.waitKind === "input") return "Needs you · a question";
-  return { approval: "Needs you · approval", limit: "Needs you · a limit", accept: "Needs you · accept", stuck: "Needs you · stuck", unknown_outcome: "Needs you · check", retry: "Needs you", input: "Needs you · a question", paused: "Paused" }[mission.waitKind ?? "retry"];
+  return { approval: "Needs you · approval", limit: "Needs you · a limit", accept: "Needs you · accept", stuck: "Needs you · stuck", unknown_outcome: "Needs you · check", retry: "Needs you", input: "Needs you · a question", paused: "Paused", after: "Needs you · start it?" }[mission.waitKind ?? "retry"];
 }
 
 /** What it takes to be done, said for a draft: its checks, then the person's accept or the reviewer, where either is on. */
@@ -91,7 +91,7 @@ export function cardLine(mission: MissionView, now: number = Date.now()): { labe
   if (column === "working") {
     if (waitsElsewhere(mission)) return { label: "Waits", text: `Only ${mission.person?.name ?? "an admin"} can answer what it waits for.` };
     if (isHeldUp(mission)) return { label: "Held up", text: `Its model could not answer. ${triesAgain(mission.retryAt, now)}` };
-    if (mission.status === "queued") return { label: "Queued", text: mission.reason ?? "waits for a free slot" };
+    if (mission.status === "queued") return { label: "Queued", text: queuedSaid(mission) };
     if (mission.status === "checking") return { label: "Now", text: "running its checks" };
     return { label: "Now", text: mission.checklist?.active ?? (mission.checklist ? "between steps" : "writing its checklist") };
   }

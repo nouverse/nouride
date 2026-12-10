@@ -8,6 +8,7 @@ import { MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, t
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
 import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
+import { afterRefusal } from "./decide.ts";
 import type { Mission } from "./types.ts";
 
 /** How a mission was asked for. */
@@ -34,6 +35,8 @@ export interface StartRequest {
   /** Started on the agent's own initiative: it waits for the person's yes before anything runs. */
   proposed?: boolean;
   parentId?: string;
+  /** The mission it starts after, by its whole id (`Mission.after`): the caller finds it from what a person or an agent named. */
+  after?: string;
   untrusted?: boolean;
   /** The scheduled job or webhook this is a run of (0.8.0) — it ends at the reviewer, nobody accepts each run. */
   jobId?: string;
@@ -213,6 +216,11 @@ export function startRefusal(
     if (!parent) return "The mission this one would belong to is gone.";
     if (parent.parentId) return "A mission started inside another one starts none of its own: one level only.";
   }
+  if (request.after !== undefined) {
+    // Not made yet, so it is no mission another could already follow: itself and a ring cannot be.
+    const why = afterRefusal({ id: "", parentId: request.parentId ?? null }, request.after, (id) => deps.store.get(id));
+    if (why) return why;
+  }
   return null;
 }
 
@@ -255,6 +263,7 @@ export function newMission(
     workdir: request.workdir ?? `${at.privateDir.replace(/\/+$/, "")}/missions/${id}`,
     branch: request.branch ?? null,
     parentId: request.parentId ?? null,
+    after: request.after ?? null,
     untrusted: request.untrusted === true || Boolean(request.request?.trim()),
     jobId: request.jobId ?? null,
     request: request.request?.trim() ? request.request.slice(0, REQUEST_MAX) : null,

@@ -19,7 +19,7 @@ const log = createLogger("missions");
  * notice goes, so the notice names it and the day the folder is removed; a draft dropped has no work. Its result files
  * are not among them: they are sent. A look that fails leaves the notice as it was.
  */
-export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): void {
+export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): Promise<void> {
   const done = mission.status === "done";
   const goes = (mission.endedAt ?? Date.now()) + KEEP_MS;
   const notice = (files: readonly string[]) => {
@@ -33,6 +33,7 @@ export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayO
         .then((files) => deps.tell(mission, notice(notResults(mission, files))))
     : deps.tell(mission, notice([]));
   void said.then(() => (how.reportShown ? undefined : sendReport(deps, mission))).then(() => sendFiles(deps, mission));
+  return said;
 }
 
 /** The uncommitted files that are not the mission's own results: those are sent to its chat, and are not left behind. */

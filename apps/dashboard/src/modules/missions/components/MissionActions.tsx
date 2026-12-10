@@ -76,6 +76,11 @@ export function MissionActions({
           <Play size={14} aria-hidden="true" /> Continue
         </button>
       )}
+      {actions.includes("startAnyway") && (
+        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("continue")}>
+          <Play size={14} aria-hidden="true" /> Start it anyway
+        </button>
+      )}
       {actions.includes("resume") && (
         <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("continue")}>
           <Play size={14} aria-hidden="true" /> Resume

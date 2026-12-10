@@ -41,6 +41,7 @@ import { useMissionDelete } from "./hooks/use-mission-delete";
 import { Goal } from "./components/Goal";
 import { DraftForm } from "./components/DraftForm";
 import { briefShown, meters, needsYouSaid, shortId, worksOnSaid } from "./lib/mission";
+import { AfterLine } from "./components/AfterLine";
 import { missionName } from "@/commons/lib/mission-name";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
@@ -135,6 +136,8 @@ export default function MissionPage({ missionId }: { missionId: string }) {
         {mission.goal.replace(/\s+/g, " ").trim() !== missionName(mission) && <Goal goal={mission.goal} />}
         {/* The model it works on, while it is open: a stronger model costs more, and this is where a person reads it. */}
         {worksOn && <p className="text-xs leading-relaxed text-base-content/70 [overflow-wrap:anywhere]" data-works-on>{worksOn}</p>}
+        {/* The mission it starts after, a tap away: what it waits for, or what it followed. */}
+        <AfterLine mission={mission} />
         {only && <ReadOnlyNote thing={mission} />}
       </header>
 
