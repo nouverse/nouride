@@ -183,3 +183,13 @@ export interface ArtifactLink {
   note: string;
   plain: string;
 }
+
+/** `GET`/`PUT /sessions/:id/artifact`: the artifact a conversation points at, or none, and the agent's to switch to. */
+export interface ActiveArtifact {
+  path: string | null;
+  /** Its folder's name under `artifacts/`, else the file's. */
+  name: string | null;
+  /** The artifact's page on the dashboard, under `/dashboard`. */
+  page: string | null;
+  choices: { path: string; name: string }[];
+}

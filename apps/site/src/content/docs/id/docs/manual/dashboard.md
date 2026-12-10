@@ -413,6 +413,12 @@ kata yang sama di antaranya, gak ada yang disimpan dan halaman menampilkan isiny
 sebelahnya. Angka yang dihitung script agent bilang begitu sebelum kamu mengubahnya: yang berubah kata di halaman,
 bukan datanya. Kata yang memuat secret yang tersimpan disembunyikan dan gak bisa diedit.
 
+Sebuah percakapan menyimpan satu **artifact aktif**: halaman yang terakhir ditulis agent di sana, atau di-link dengan
+`nouride artifact link`, atau yang kamu pilih. Chat menampilkannya di bawah header-nya (**Active artifact: menu**,
+dengan **Open**, dan menu untuk pindah ke halaman lain milik agent itu atau mengosongkannya), dan agent diberi tahu
+di setiap pesan, jadi "ganti judulnya" gak perlu menyebut file. Aplikasi chat lain gak punya baris itu: `/status`
+yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari percakapan dengan sendirinya.
+
 Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang masuk membuka dan mengedit isi folder
 `artifacts` agent yang sedang aktif; viewer cuma melihat tanpa mengedit.
 

@@ -29,7 +29,7 @@ function ctx(options: { external: boolean; answering?: CliAnswering; spent?: { i
     envelope: { gateway: "telegram", gatewayId: "telegram:nix", chatId: "555", chatType: "dm" },
     deps: {
       registry: { status: () => "running" },
-      sessions: { load: () => ({ id: "ses_1", startedAt: 0, messages: Array.from({ length: 101 }, () => ({ role: "user", content: "x" })) }) },
+      sessions: { load: () => ({ id: "ses_1", startedAt: 0, messages: Array.from({ length: 101 }, () => ({ role: "user", content: "x" })) }), activeArtifact: () => null },
       modelOverrides: { get: () => options.picked },
       cliModels: () => [{ value: "default", name: "Default (recommended)" }, { value: "fable", name: "Fable 5.2" }],
       daemon: { startedAt: Date.now(), version: "0.8.8" },

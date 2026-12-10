@@ -30,7 +30,9 @@ export async function artifact(client: Client, args: string[]): Promise<void> {
     say(`${BOLD}${path}${RESET} ${DIM}${done.textElements} text elements${RESET}`);
     return findings(done.findings);
   }
-  const done = await client.post<ArtifactLink>("/artifacts/link", { path, ...(agent ? { agent } : {}) });
+  // The conversation it runs in, as the `nouride` tool sets it from the turn: the page becomes that conversation's active artifact.
+  const [gateway, chat] = [process.env.NOURIDE_GATEWAY_ID, process.env.NOURIDE_CHAT_ID];
+  const done = await client.post<ArtifactLink>("/artifacts/link", { path, ...(agent ? { agent } : {}), ...(agent && gateway && chat ? { gateway, chat } : {}) });
   if (done.link) say(`${GREEN}✓${RESET} ${done.link}`);
   else say(`${YELLOW}!${RESET} no link: the dashboard has no public address (${BOLD}[dashboard] public_url${RESET}). Its page is ${BOLD}${done.page}${RESET} on the dashboard.`);
   say(`${DIM}${done.agent} · ${done.path} · ${done.textElements} text elements${done.given ? `, ${done.given} given an id` : ""}${RESET}`);

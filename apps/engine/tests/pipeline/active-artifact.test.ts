@@ -1,0 +1,179 @@
+/**
+ * The active artifact of a conversation (`pipeline/active-artifact.ts`, its routes and its step hook): one pointer per
+ * conversation, kept on its row across a restart; set by `nouride artifact link` in that conversation and by a step
+ * that writes an artifact, never in another conversation; switched and cleared by the person; held to the agent's own
+ * `artifacts/` on the real path; told to each turn of that conversation in one line, and dropped without a word when
+ * the file goes.
+ */
+
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { Hono } from "hono";
+import { sessionId } from "@nouride/shared";
+import { openAndMigrate } from "@/db/index.ts";
+import { MIGRATIONS } from "@/db/migrations.ts";
+import { SessionStore } from "@/modules/sessions/sessions.store.ts";
+import { activeArtifactNote, artifactIn, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
+import { ProjectNotes } from "@/modules/llm/project-notes.ts";
+import { registerArtifactAgentRoutes } from "@/modules/web/control/routes/artifact-agent.ts";
+import { registerActiveArtifactRoutes } from "@/modules/web/control/routes/active-artifact.ts";
+
+let root: string;
+let workspace: string;
+const A = { agentId: "nova", gatewayId: "web:dashboard", chatId: "a" };
+const B = { agentId: "nova", gatewayId: "web:dashboard", chatId: "b" };
+const idOf = (key: typeof A) => sessionId(key.agentId, key.gatewayId, key.chatId);
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "active-artifact-"));
+  workspace = join(root, "workspace");
+  for (const dir of ["private/nova/artifacts/menu", "private/nova/artifacts/deck", "private/nova/notes", "private/rex/artifacts/x"]) mkdirSync(join(workspace, dir), { recursive: true });
+  writeFileSync(join(workspace, "private/nova/artifacts/menu/index.html"), "<h1>Menu</h1>");
+  writeFileSync(join(workspace, "private/nova/artifacts/deck/slides.html"), "<h1>Deck</h1>");
+  writeFileSync(join(workspace, "private/nova/notes/report.html"), "<p>report</p>");
+  writeFileSync(join(workspace, "private/rex/artifacts/x/index.html"), "<p>rex</p>");
+  mkdirSync(join(root, "data"));
+});
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+async function store() {
+  const db = await openAndMigrate(join(root, "data/t.db"), MIGRATIONS);
+  const sessions = new SessionStore(db);
+  for (const key of [A, B]) sessions.keepAnswered(key);
+  return { db, sessions };
+}
+
+const config = (publicUrl = "https://agents.example.com") => ({ daemon: { workspaceDir: workspace, dataDir: join(root, "data") }, dashboard: { publicUrl }, people: [] });
+
+describe("the pointer's rule", () => {
+  test("the agent's own .html under artifacts/, on the real path; nothing else", () => {
+    expect(artifactIn(workspace, "nova", "artifacts/menu/index.html")).toBe("artifacts/menu/index.html");
+    expect(artifactIn(workspace, "nova", join(workspace, "private/nova/artifacts/menu/index.html"))).toBe("artifacts/menu/index.html");
+    expect(artifactIn(workspace, "nova", join(workspace, "private/rex/artifacts/x/index.html"))).toBeNull();
+    expect(artifactIn(workspace, "nova", "notes/report.html")).toBeNull();
+    symlinkSync(join(workspace, "private/nova/notes"), join(workspace, "private/nova/artifacts/notes"));
+    expect(artifactIn(workspace, "nova", "artifacts/notes/report.html")).toBeNull();
+    writeFileSync(join(workspace, "private/nova/artifacts/menu/data.json"), "{}");
+    expect(artifactIn(workspace, "nova", "artifacts/menu/data.json")).toBeNull();
+  });
+});
+
+describe("kept, set and told", () => {
+  test("kept on the conversation's row, across a restart; one conversation's pointer is not another's", async () => {
+    const first = await store();
+    first.sessions.setArtifact(idOf(A), "artifacts/menu/index.html");
+    first.db.close();
+    const again = new SessionStore(await openAndMigrate(join(root, "data/t.db"), MIGRATIONS));
+    expect(again.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
+    expect(again.activeArtifact(idOf(B))).toBeNull();
+  });
+
+  test("a turn of the conversation carries one line with its page; another conversation's turn carries none", async () => {
+    const { sessions } = await store();
+    sessions.setArtifact(idOf(A), "artifacts/menu/index.html");
+    expect(activeArtifactNote(sessions, config(), { agentId: "nova", sessionId: idOf(A) })).toBe(
+      "The active artifact of this conversation is `artifacts/menu/index.html`, its page https://agents.example.com/dashboard/artifacts/nova/artifacts/menu/index.html; a request about a page, a slide or a mockup with no file named means this one.",
+    );
+    expect(activeArtifactNote(sessions, config(""), { agentId: "nova", sessionId: idOf(A) })).toContain("its page on the dashboard at /dashboard/artifacts/nova/artifacts/menu/index.html;");
+    expect(activeArtifactNote(sessions, config(), { agentId: "nova", sessionId: idOf(B) })).toBeNull();
+  });
+
+  test("a file deleted or moved drops the pointer at the next turn, and the turn says nothing of it", async () => {
+    const { sessions } = await store();
+    sessions.setArtifact(idOf(A), "artifacts/menu/index.html");
+    rmSync(join(workspace, "private/nova/artifacts/menu/index.html"));
+    expect(activeArtifactNote(sessions, config(), { agentId: "nova", sessionId: idOf(A) })).toBeNull();
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+  });
+
+  test("a step that writes an artifact points its conversation at it; a read, or a file that is no artifact, does not", async () => {
+    const { sessions } = await store();
+    const seen: string[] = [];
+    const notes = new ProjectNotes({ ofRoot: async () => [] } as never, undefined, (req, path) => {
+      seen.push(path);
+      stepAtArtifact(sessions, workspace, { agentId: req.agent.config.id, sessionId: req.sessionId }, path);
+    });
+    const own = join(workspace, "private/nova");
+    const req = { agent: { config: { id: "nova", workspaceRoots: [own] } }, sessionId: idOf(A), workspaceDir: own, privateDir: own } as never;
+    const ctx = { workspaceDir: own, workspaceRoots: [own], ownFolders: [own], agentDir: join(root, "agents/nova") } as never;
+    const ok = { content: "ok", isError: false } as never;
+    await notes.noted(req, { call: { id: "1", name: "read", arguments: { path: "artifacts/deck/slides.html" } }, ctx }, ok);
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    await notes.noted(req, { call: { id: "2", name: "write", arguments: { path: "notes/report.html" } }, ctx }, ok);
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    await notes.noted(req, { call: { id: "3", name: "edit", arguments: { path: "artifacts/menu/index.html" } }, ctx }, ok);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
+    // A coding CLI says where a write works as it begins, before the file is there: it points all the same.
+    notes.stepped(req, join(own, "artifacts/new/index.html"));
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/new/index.html");
+    // Not where a link leads out of the folder, made or not.
+    notes.stepped(req, join(own, "artifacts/notes-link/x/index.html"));
+    symlinkSync(join(workspace, "private/rex"), join(own, "artifacts/out"));
+    notes.stepped(req, join(own, "artifacts/out/new/index.html"));
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/notes-link/x/index.html");
+    // A coding CLI's step, by the path it reported: the last one written wins.
+    notes.stepped(req, join(own, "artifacts/deck/slides.html"));
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/deck/slides.html");
+    expect(sessions.activeArtifact(idOf(B))).toBeNull();
+    // The read was not handed over at all: only the steps that write are.
+    expect(seen).toEqual([join(own, "notes/report.html"), join(own, "artifacts/menu/index.html"), join(own, "artifacts/new/index.html"), join(own, "artifacts/notes-link/x/index.html"), join(own, "artifacts/out/new/index.html"), join(own, "artifacts/deck/slides.html")]);
+  });
+});
+
+function control(sessions: SessionStore, role: "admin" | "operator" = "admin", enabled = true) {
+  const app = new Hono<{ Variables: { principal: unknown } }>();
+  app.use("*", async (c, next) => {
+    c.set("principal", role === "admin" ? { kind: "token", actor: "cli", role: "admin" } : { kind: "user", actor: "mira", role, user: { id: "u-mira", username: "mira" } });
+    await next();
+  });
+  const deps = {
+    registry: { get: (id: string) => (id === "nova" || id === "rex" ? { config: { enabled: id === "nova" ? enabled : true } } : undefined) },
+    secrets: { knownValues: () => ({}) },
+    audit: { record: () => {} },
+    sessions,
+    turns: { latestForSession: () => null },
+    ctx: { configSource: join(root, "config.toml"), config: config() },
+  };
+  registerArtifactAgentRoutes(app as never, deps as never);
+  registerActiveArtifactRoutes(app as never, deps as never);
+  return app;
+}
+
+describe("set by the command, switched and cleared by the person", () => {
+  test("`nouride artifact link` in conversation A points A, and B stays empty", async () => {
+    const { sessions } = await store();
+    const res = await control(sessions).request("/artifacts/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "nova", path: "artifacts/menu/index.html", gateway: A.gatewayId, chat: A.chatId }) });
+    expect(res.status).toBe(200);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
+    expect(sessions.activeArtifact(idOf(B))).toBeNull();
+  });
+
+  test("the person switches it, clears it, and cannot point it at what is no artifact of the agent's", async () => {
+    const { sessions } = await store();
+    sessions.setArtifact(idOf(A), "artifacts/menu/index.html");
+    const app = control(sessions);
+    const put = (path: string | null) => app.request(`/sessions/${encodeURIComponent(idOf(A))}/artifact`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) });
+    const shown = await (await app.request(`/sessions/${encodeURIComponent(idOf(A))}/artifact`)).json();
+    expect(shown).toEqual({ path: "artifacts/menu/index.html", name: "menu", page: "/dashboard/artifacts/nova/artifacts/menu/index.html", choices: [{ path: "artifacts/deck/slides.html", name: "deck" }, { path: "artifacts/menu/index.html", name: "menu" }] });
+    expect((await put("artifacts/deck/slides.html")).status).toBe(200);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/deck/slides.html");
+    for (const bad of ["notes/report.html", "../rex/artifacts/x/index.html", join(workspace, "private/rex/artifacts/x/index.html")]) expect((await put(bad)).status, bad).toBe(400);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/deck/slides.html");
+    expect((await put(null)).status).toBe(200);
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+  });
+
+  test("someone who is not an admin, in a conversation of their own: an agent that is on, yes; one that is off, no pages and none set", async () => {
+    const { db, sessions } = await store();
+    db.prepare("UPDATE sessions SET opened_by = ? WHERE id = ?").run("web:u-mira", idOf(A));
+    const put = (enabled: boolean) => control(sessions, "operator", enabled).request(`/sessions/${encodeURIComponent(idOf(A))}/artifact`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "artifacts/menu/index.html" }) });
+    expect((await put(false)).status).toBe(400);
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    const off = await (await control(sessions, "operator", false).request(`/sessions/${encodeURIComponent(idOf(A))}/artifact`)).json();
+    expect(off).toEqual({ path: null, name: null, page: null, choices: [] });
+    expect((await put(true)).status).toBe(200);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
+  });
+});

@@ -200,6 +200,8 @@ export const sessionHooks: Hook[] = [
           `State: ${ctx.deps.agentStatus ? describeStatus(ctx.deps.agentStatus(ctx.agent.config.id)) : ctx.deps.registry.status(ctx.agent.config.id)}`,
           // Which work the counts above are, for this conversation's own: each by its line, the rest as a number.
           ...(ctx.deps.runningHere ? runningSaid(ctx.deps.runningHere(ctx.agent.config.id, ctx.gatewayId, ctx.chatId), (id) => ctx.deps.registry.get(id)?.config.displayName || id, Date.now()) : []),
+          // The page a request with no file named means here (`pipeline/active-artifact.ts`), where it points at one.
+          ...[ctx.deps.sessions.activeArtifact(session.id)].filter((path): path is string => Boolean(path)).map((path) => `Active artifact: ${path}`),
         ];
 
         // The chat's own pick, said with what the CLI calls it, as `/model` says it.

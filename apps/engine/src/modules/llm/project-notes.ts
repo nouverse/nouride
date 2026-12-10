@@ -30,6 +30,9 @@ const MAX_CONVERSATIONS = 300;
 /** The most of an `AGENTS.md` that is read. A note shows a few thousand characters of it; a file past this is no page of rules. */
 const MAX_FILE_BYTES = 256 * 1024;
 
+/** The file tools that write the file at their path. */
+const WRITES = new Set(["write", "edit", "multi_edit"]);
+
 /** A call as it ran, once its checks and its gate were passed: what `ToolCaller` hands over of it. */
 export interface CallRan {
   call?: ToolCall;
@@ -102,6 +105,8 @@ export class ProjectNotes {
     /** The reader of a root's `.agents/skills/`, with its cap and its refusal of a skill that links out of the root. */
     private readonly skills: Pick<ProjectSkills, "ofRoot">,
     private readonly max = MAX_CONVERSATIONS,
+    /** Each path a step wrote at (a file tool's `write` or `edit`, a coding CLI's step): the active artifact's to read. */
+    private readonly wrote?: (req: TurnRequest, path: string) => void,
   ) {}
 
   /**
@@ -113,6 +118,7 @@ export class ProjectNotes {
     if (result.isError || result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
     try {
       const path = workedAt(ran.call, ran.ctx);
+      if (path !== null && WRITES.has(ran.call.name)) this.wrote?.(req, path);
       const at = path === null ? null : this.projectAt(req.agent, ran.ctx.ownFolders ?? [], path);
       if (!at || !this.tell(req.sessionId, at.project)) return result;
       const note = await this.written(req, at, ran.ctx.lent === true);
@@ -129,6 +135,7 @@ export class ProjectNotes {
    */
   stepped(req: TurnRequest, path: string): void {
     try {
+      if (isAbsolute(path)) this.wrote?.(req, path);
       const at = isAbsolute(path) ? this.projectAt(req.agent, workspaceView(req).own, path) : null;
       if (!at) return;
       const told = this.of(req.sessionId);

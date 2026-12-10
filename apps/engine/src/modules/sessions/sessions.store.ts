@@ -209,6 +209,16 @@ export class SessionStore {
       .run(id, key.agentId, key.chatId, key.gatewayId, now, now, id);
   }
 
+  /** The conversation's active artifact (103): a path in its agent's folder, under `artifacts/`; null for none. */
+  activeArtifact(id: string): string | null {
+    return this.db.prepare<{ active_artifact: string | null }>("SELECT active_artifact FROM sessions WHERE id = ?").get(id)?.active_artifact ?? null;
+  }
+
+  /** Point the conversation at an artifact, or at none. Its rules (the agent's own folder, the real path) are the caller's. */
+  setArtifact(id: string, path: string | null): void {
+    this.db.prepare("UPDATE sessions SET active_artifact = ? WHERE id = ?").run(path, id);
+  }
+
   /** And `/effort`'s, the same way. */
   keepEffort(key: SessionKey, effort: string): void {
     const now = Date.now();

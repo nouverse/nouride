@@ -82,6 +82,7 @@ import turnQuestion from "./migrations/099_turn_question.sql" with { type: "text
 import memoryMessages from "./migrations/100_memory_messages.sql" with { type: "text" };
 import missionAfter from "./migrations/101_mission_after.sql" with { type: "text" };
 import missionFilesSend from "./migrations/102_mission_files_send.sql" with { type: "text" };
+import activeArtifact from "./migrations/103_active_artifact.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -136,6 +137,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 100, name: "100_memory_messages.sql", sql: memoryMessages },
   { version: 101, name: "101_mission_after.sql", sql: missionAfter },
   { version: 102, name: "102_mission_files_send.sql", sql: missionFilesSend },
+  { version: 103, name: "103_active_artifact.sql", sql: activeArtifact },
 ];
 
 /**

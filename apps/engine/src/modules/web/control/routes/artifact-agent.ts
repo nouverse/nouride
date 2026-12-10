@@ -12,6 +12,7 @@
  */
 
 import { isAbsolute, readUnder, realPathStrict } from "@nouride/runtime";
+import { sessionId } from "@nouride/shared";
 import type { ArtifactChecked, ArtifactLink } from "@nouride/wire";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -62,6 +63,8 @@ export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDe
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
     const ids = await idsFor(place);
     if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The page changed while its words were given ids. Run it again." : ids.status === 413 ? "This page is too large to open on the dashboard." : "That page is not there." }, ids.status);
+    // Run in a conversation (the tool's `NOURIDE_GATEWAY_ID` and `NOURIDE_CHAT_ID`, set from the turn): it points there.
+    if (typeof body.gateway === "string" && typeof body.chat === "string" && body.gateway && body.chat) deps.sessions?.setArtifact(sessionId(place.agent, body.gateway, body.chat), place.path);
     const page = { kind: "artifact" as const, agentId: place.agent, path: place.path };
     const link = dashboardLink(deps.ctx.config.dashboard, page);
     const check = await checked(place, ids.html);

@@ -4,6 +4,7 @@
  * Phases of `TurnRunner.runTurn` (`turn.ts`), in the order it runs them.
  */
 
+import { activeArtifactNote } from "./active-artifact.ts";
 import { isOpenAgent, newId, turnTierModel, type ChatMessage, type LLMProvider } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { TurnRequest, Unattended } from "@/modules/llm/executor/types.ts";
@@ -245,6 +246,8 @@ export function turnRequest(
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
       // where this conversation does not hold them yet (`pageNotes`).
       ...pageNotes(envelope.page, turn.history),
+      // The artifact this conversation points at, where it points at one still there (`active-artifact.ts`).
+      ...[activeArtifactNote(ctx.deps.sessions, ctx.deps.config, { agentId: agent.config.id, sessionId: session.id })].filter((note): note is string => note !== null),
       // And what that page holds open to be changed, in the words of the tool that changes it (`modules/live-edit`).
       ...[ctx.deps.liveEdits?.note(envelope.page?.liveEdit, turn.history, { agentId: agent.config.id }) ?? null].filter((note): note is string => note !== null),
     ],

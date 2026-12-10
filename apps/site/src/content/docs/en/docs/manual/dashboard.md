@@ -398,6 +398,12 @@ which the agent reads before it changes the page again. If the agent changed the
 and the page shows what it says now, with your words beside it. A figure an agent's script computed says so before you
 change it: the change is to the page's words, not the data. Words that hold a stored secret are hidden and not editable.
 
+A conversation keeps one **active artifact**: the page the agent last wrote there, or linked with `nouride artifact
+link`, or the one you picked. The chat shows it under its header (**Active artifact: menu**, with **Open**, and a menu
+to switch to another of the agent's pages or clear it), and the agent is told it with each message, so "change the
+headline" needs no file named. Other chat apps have no such line: `/status` names it. A page deleted or moved is
+dropped from the conversation by itself.
+
 An admin opens any `.html` in an agent's folder this way. Anyone else signed in opens and edits what is in an agent's
 `artifacts` folder, for an agent that is on; a viewer looks without editing.
 
