@@ -467,8 +467,9 @@ export function useConversation(input: {
           void queryClient.invalidateQueries({ queryKey: ["sessions"] });
           // The turn is where the agent writes its work notes, so the Notes panel is read again with the transcript.
           void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
-          // And where a command changes what the conversation is answered with, or ends it: the picker reads it again.
-          void queryClient.invalidateQueries({ queryKey: ["chat-choices", sessionId] });
+          // And where a command changes what the conversation is answered with, or ends it: the picker reads it again. And
+          // where a step wrote a page: the conversation's active artifact may be that one now (`ActiveArtifact`).
+          for (const key of ["chat-choices", "active-artifact"]) void queryClient.invalidateQueries({ queryKey: [key, sessionId] });
         }
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin.

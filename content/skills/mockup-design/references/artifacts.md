@@ -19,10 +19,21 @@ place there. Slides and carousels written as HTML are artifacts the same way.
 
 ## Send it
 
-`nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints the page's link: send that one.
-Never write a dashboard address yourself. Where the dashboard has no public address it says so and prints the page's
-path: tell the person where it is. Without the `nouride` tool, say the page is in your folder on the dashboard
-(Workspace), where **Open its page** opens it.
+**The dashboard shows it for you.** The step that writes the page puts a card for it under your answer in the
+dashboard's chat, with Open, whatever you say: say what you made, in a sentence or two. Never send the person its
+path, the file to download, or a server or a tunnel of your own to see their own work, and never the words of a command
+that failed (`nouride: command not found`): the page is on the card.
+
+In a chat app, where no card is drawn: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool,
+prints the page's link: send that one. Never write a dashboard address yourself. Where the dashboard has no public
+address it says so and prints the page's path: tell the person where it is. Without the `nouride` tool, say the page
+is on the dashboard, in your chat there.
+
+## Shared with someone outside the dashboard
+
+Only when the person asks (the page's **Share** asks you in their words): load the `share-preview` skill and follow
+it, serving **the page's folder alone** (`cwd` set to `artifacts/<name>`, never your whole folder), and say the link
+is public before you send it.
 
 ## When you change it again
 

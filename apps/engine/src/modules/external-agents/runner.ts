@@ -483,7 +483,7 @@ export class ExternalTurnRunner {
             this.host.spending?.set(agentId, key, spentBefore + read.spent);
             this.host.spent?.(agentId, req.gatewayId, req.chatId);
           },
-        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) });
+        }, undefined, { ...(cli.row.helper ? { helper: cli.row.helper } : {}), ...(cli.row.ended ? { ended: cli.row.ended } : {}), fetches: cli.row.fetches ?? [], made: () => this.host.made?.(agentId, key) ?? null, outside: (what) => this.host.lent?.readOutside(agentId, key, what), worksAt: (path) => this.deps.projects?.stepped(req, path) ?? null });
         reader = read;
         let reason: AcpStopReason = "end_turn";
         if (follow) {

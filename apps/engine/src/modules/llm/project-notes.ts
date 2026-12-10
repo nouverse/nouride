@@ -105,8 +105,11 @@ export class ProjectNotes {
     /** The reader of a root's `.agents/skills/`, with its cap and its refusal of a skill that links out of the root. */
     private readonly skills: Pick<ProjectSkills, "ofRoot">,
     private readonly max = MAX_CONVERSATIONS,
-    /** Each path a step wrote at (a file tool's `write` or `edit`, a coding CLI's step): the active artifact's to read. */
-    private readonly wrote?: (req: TurnRequest, path: string) => void,
+    /**
+     * Each path a step wrote at (a file tool's `write` or `edit`, a coding CLI's step): the active artifact's to read.
+     * What it answers is the dashboard page of what the step made, which the step then carries (`ToolResult.page`).
+     */
+    private readonly wrote?: (req: TurnRequest, path: string) => string | null,
   ) {}
 
   /**
@@ -116,16 +119,19 @@ export class ProjectNotes {
    */
   async noted(req: TurnRequest, ran: CallRan, result: ToolResult): Promise<ToolResult> {
     if (result.isError || result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
+    // The page it made holds whatever the project's note does: a note that could not be read takes nothing from it.
+    let made = result;
     try {
       const path = workedAt(ran.call, ran.ctx);
-      if (path !== null && WRITES.has(ran.call.name)) this.wrote?.(req, path);
+      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : null;
+      if (page && !result.page) made = { ...result, page };
       const at = path === null ? null : this.projectAt(req.agent, ran.ctx.ownFolders ?? [], path);
-      if (!at || !this.tell(req.sessionId, at.project)) return result;
+      if (!at || !this.tell(req.sessionId, at.project)) return made;
       const note = await this.written(req, at, ran.ctx.lent === true);
-      return note ? { ...result, content: `${result.content}\n\n${note}` } : result;
+      return note ? { ...made, content: `${made.content}\n\n${note}` } : made;
     } catch (err) {
       log.warn("could not say a project's conventions with a step's result", { agent_id: req.agent.config.id, error: String(err) });
-      return result;
+      return made;
     }
   }
 
@@ -133,16 +139,18 @@ export class ProjectNotes {
    * A coding CLI's own step worked at `path`, as its CLI said: the project's note is owed to the conversation's next
    * turn, where it was not told. A path that is not absolute is not read: its CLI's folder may have moved since.
    */
-  stepped(req: TurnRequest, path: string): void {
+  stepped(req: TurnRequest, path: string): string | null {
+    let page: string | null = null;
     try {
-      if (isAbsolute(path)) this.wrote?.(req, path);
+      page = isAbsolute(path) ? (this.wrote?.(req, path) ?? null) : null;
       const at = isAbsolute(path) ? this.projectAt(req.agent, workspaceView(req).own, path) : null;
-      if (!at) return;
+      if (!at) return page;
       const told = this.of(req.sessionId);
       if (!told.projects.has(at.project) && !told.waiting.has(at.project)) told.waiting.set(at.project, at.path);
     } catch (err) {
       log.warn("could not keep where a CLI's step worked", { agent_id: req.agent.config.id, error: String(err) });
     }
+    return page;
   }
 
   /**

@@ -12,15 +12,19 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { TurnStep } from "@nouride/wire";
 import { StepFeed } from "@/commons/components/turns/Steps";
-import { countedSteps, formatElapsed, stepRows, workSteps } from "@/commons/lib/steps";
+import { countedSteps, formatElapsed, newestStep, openCall } from "@/commons/lib/steps";
 import { cn } from "@/commons/lib/utils";
 
-/** What the line says the agent is doing: its newest call, or that it is thinking before its first. */
-function newestStep(steps: TurnStep[]): string {
-  const rows = stepRows(steps);
-  const latest = rows.at(-1);
-  if (latest) return latest.text;
-  return workSteps(steps).at(-1)?.kind === "reasoning" ? "Thinking it through" : "Thinking…";
+/**
+ * How long a call runs before the line says for how long it has: under it, the turn's clock says enough. A download
+ * or a server a coding CLI left at work ran for minutes with the line saying "Bash" and nothing else.
+ */
+const LONG_STEP_MS = 10_000;
+
+/** What the line says the agent is doing: its newest call, with how long it has run once that is long. */
+function doingNow(steps: TurnStep[], elapsedMs: number): string {
+  const open = openCall(steps, elapsedMs);
+  return open && open.forMs >= LONG_STEP_MS ? `${open.text} · for ${formatElapsed(open.forMs)}` : newestStep(steps);
 }
 
 export function LiveStepLine({ steps, elapsedMs, running }: { steps: TurnStep[]; elapsedMs: number; running: boolean }) {
@@ -38,7 +42,7 @@ export function LiveStepLine({ steps, elapsedMs, running }: { steps: TurnStep[];
       >
         <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full text-success", running ? "halo animate-pulse bg-success" : "bg-success/70")} />
         <span className="sr-only">{running ? "Working:" : "Finished:"}</span>
-        <span className="min-w-0 truncate font-semibold">{running ? newestStep(steps) : "Finished"}</span>
+        <span className="min-w-0 truncate font-semibold">{running ? doingNow(steps, elapsedMs) : "Finished"}</span>
         <span className="shrink-0 tabular-nums text-base-content/65">
           · {counted} {counted === 1 ? "step" : "steps"} · {formatElapsed(elapsedMs)}
         </span>

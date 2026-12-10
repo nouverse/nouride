@@ -88,12 +88,12 @@ describe("kept, set and told", () => {
     expect(sessions.activeArtifact(idOf(A))).toBeNull();
   });
 
-  test("a step that writes an artifact points its conversation at it; a read, or a file that is no artifact, does not", async () => {
+  test("a step that writes an artifact points its conversation at it, and carries its page; a read, or a file that is no artifact, does neither", async () => {
     const { sessions } = await store();
     const seen: string[] = [];
     const notes = new ProjectNotes({ ofRoot: async () => [] } as never, undefined, (req, path) => {
       seen.push(path);
-      stepAtArtifact(sessions, workspace, { agentId: req.agent.config.id, sessionId: req.sessionId }, path);
+      return stepAtArtifact(sessions, workspace, { agentId: req.agent.config.id, sessionId: req.sessionId }, path);
     });
     const own = join(workspace, "private/nova");
     const req = { agent: { config: { id: "nova", workspaceRoots: [own] } }, sessionId: idOf(A), workspaceDir: own, privateDir: own } as never;
@@ -101,17 +101,18 @@ describe("kept, set and told", () => {
     const ok = { content: "ok", isError: false } as never;
     await notes.noted(req, { call: { id: "1", name: "read", arguments: { path: "artifacts/deck/slides.html" } }, ctx }, ok);
     expect(sessions.activeArtifact(idOf(A))).toBeNull();
-    await notes.noted(req, { call: { id: "2", name: "write", arguments: { path: "notes/report.html" } }, ctx }, ok);
+    expect((await notes.noted(req, { call: { id: "2", name: "write", arguments: { path: "notes/report.html" } }, ctx }, ok)).page).toBeUndefined();
     expect(sessions.activeArtifact(idOf(A))).toBeNull();
-    await notes.noted(req, { call: { id: "3", name: "edit", arguments: { path: "artifacts/menu/index.html" } }, ctx }, ok);
+    // The step's result carries the page, which the chat draws as the page's card under the reply.
+    expect((await notes.noted(req, { call: { id: "3", name: "edit", arguments: { path: "artifacts/menu/index.html" } }, ctx }, ok)).page).toBe("/artifacts/nova/artifacts/menu/index.html");
     expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
     // A coding CLI says where a write works as it begins, before the file is there: it points all the same.
-    notes.stepped(req, join(own, "artifacts/new/index.html"));
+    expect(notes.stepped(req, join(own, "artifacts/new/index.html"))).toBe("/artifacts/nova/artifacts/new/index.html");
     expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/new/index.html");
     // Not where a link leads out of the folder, made or not.
     notes.stepped(req, join(own, "artifacts/notes-link/x/index.html"));
     symlinkSync(join(workspace, "private/rex"), join(own, "artifacts/out"));
-    notes.stepped(req, join(own, "artifacts/out/new/index.html"));
+    expect(notes.stepped(req, join(own, "artifacts/out/new/index.html"))).toBeNull();
     expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/notes-link/x/index.html");
     // A coding CLI's step, by the path it reported: the last one written wins.
     notes.stepped(req, join(own, "artifacts/deck/slides.html"));

@@ -4,6 +4,7 @@
  *
  *   POST /artifacts/link   { agent?, path }     the page's link (and its path), its ids given, the check's findings
  *   GET  /artifacts/check?agent=&path=          the engine's check (`artifact-check.ts`)
+ *   GET  /artifacts/about?agent=&path=          its title and a hash of its bytes: the chat's card, and its page's reload
  *
  * The agent is the one the `nouride` tool names (`NOURIDE_AGENT_ID`, set from the turn, never by the agent); there is
  * no flag for another. Its path is held here to its own folder, on the real path: a path in another agent's folder, or
@@ -11,9 +12,9 @@
  * agent's folder, and that is the agent.
  */
 
-import { isAbsolute, readUnder, realPathStrict } from "@nouride/runtime";
+import { createHash, isAbsolute, readUnder, realPathStrict } from "@nouride/runtime";
 import { sessionId } from "@nouride/shared";
-import type { ArtifactChecked, ArtifactLink } from "@nouride/wire";
+import type { ArtifactAbout, ArtifactChecked, ArtifactLink } from "@nouride/wire";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -52,6 +53,13 @@ async function checked(place: Placed, html: string): Promise<{ textElements: num
   return { textElements: check.textElements, findings };
 }
 
+/** A page's `<title>`, its words as a person reads them: the few entities a title holds written out, its spaces one. */
+function titleOf(html: string): string | null {
+  const raw = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1];
+  const words = raw?.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+  return words ? words.slice(0, 120) : null;
+}
+
 const said = (findings: string[]) => (findings.length === 0 ? "The page is what an artifact is: one file, its words its own." : `${findings.length === 1 ? "One thing" : `${findings.length} things`} to look at: ${findings.join(" ")}`);
 
 export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -81,5 +89,16 @@ export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDe
     if ("status" in read) return c.json({ error: read.plain, plain: read.plain }, read.status);
     const check = await checked(place, new TextDecoder("utf-8", { fatal: false }).decode(read.bytes));
     return c.json({ ok: true, ...check, note: `${check.findings.length} findings`, plain: said(check.findings) } satisfies ArtifactChecked);
+  });
+
+  // Read as the agent, as every read of its pages is, by whoever may open the page: polled by a page open beside a chat.
+  control.get("/artifacts/about", async (c) => {
+    const asked = agentPath(deps, c.req.query("agent") ?? "", c.req.query("path") ?? "");
+    if ("ok" in asked) return c.json({ error: asked.plain, plain: asked.plain }, asked.status);
+    const place = artifactPlace(deps, c.get("principal"), asked.agent, asked.path);
+    if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
+    const read = await readPage(place);
+    if ("status" in read) return c.json({ error: read.plain, plain: read.plain }, read.status);
+    return c.json({ ok: true, title: titleOf(new TextDecoder("utf-8", { fatal: false }).decode(read.bytes)), sha256: createHash("sha256").update(read.bytes).digest("hex") } satisfies ArtifactAbout);
   });
 }

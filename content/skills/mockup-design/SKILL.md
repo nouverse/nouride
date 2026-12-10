@@ -231,9 +231,12 @@ the rounds found and fixed, in two or three lines.
   round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
-- **A link**, for the person who opens the dashboard: the artifact's own page. `nouride artifact check`, then
-  `nouride artifact link artifacts/<name>/index.html`, and send the link it prints, never one you wrote
-  (`references/artifacts.md`). There they see both widths and change the words themselves.
+- **A link**, for the person who opens the dashboard: the artifact's own page. Written into `artifacts/<name>/`, it
+  is on a card under your answer in their chat there, with Open: say what you made. Never send them its path, the file
+  to download, or a server or a tunnel of your own to see it, and never a command that failed for it
+  (`references/artifacts.md`). For a chat app, `nouride artifact check`, then `nouride artifact link
+  artifacts/<name>/index.html`, and send the link it prints, never one you wrote. There they see both widths and
+  change the words themselves.
 - **A link** for anyone else, or for a page that needs a server running: load the `share-preview` skill and follow it, serving the mockup's folder
   (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`). It takes the closest of three
   ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another

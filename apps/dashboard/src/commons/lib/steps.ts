@@ -321,3 +321,27 @@ export function statusMark(status: TurnStatus): { mark: string; tone: string; la
       return { mark: "…", tone: "text-primary" };
   }
 }
+
+/** What a turn at work is doing, in a line: its newest call, or that it is thinking before its first. */
+export function newestStep(steps: TurnStep[]): string {
+  const latest = stepRows(steps).at(-1);
+  if (latest) return latest.text;
+  return workSteps(steps).at(-1)?.kind === "reasoning" ? "Thinking it through" : "Thinking…";
+}
+
+/**
+ * The newest call where it has not ended and nothing came after it but the model's thoughts: its line, and how long it
+ * has run by the turn's clock (`elapsedMs`, since the turn began; each step's `ms` is since the one before). Null where
+ * the newest call ended, waits on a person, or none began.
+ */
+export function openCall(steps: TurnStep[], elapsedMs: number): { text: string; forMs: number } | null {
+  const ended = new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.callId ? [step.callId] : [])));
+  let at = 0;
+  let open: { text: string; at: number } | null = null;
+  for (const step of steps) {
+    at += step.ms;
+    if (step.kind === "tool") open = step.callId && ended.has(step.callId) ? null : { text: step.text, at };
+    else if (step.kind !== "reasoning") open = null;
+  }
+  return open ? { text: open.text, forMs: Math.max(0, elapsedMs - open.at) } : null;
+}

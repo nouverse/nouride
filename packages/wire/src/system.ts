@@ -169,6 +169,16 @@ export interface ArtifactChecked {
   plain: string;
 }
 
+/**
+ * `GET /artifacts/about`: an artifact's name for a person (its `<title>`, null where it has none) and a hash of its
+ * bytes, which changes with each write: the card under a reply names it, and its open page loads again on a change.
+ */
+export interface ArtifactAbout {
+  ok: true;
+  title: string | null;
+  sha256: string;
+}
+
 /** `POST /artifacts/link`: an artifact's page, as a link where the dashboard has a public address, and its path always. */
 export interface ArtifactLink {
   ok: true;

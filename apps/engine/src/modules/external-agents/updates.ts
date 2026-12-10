@@ -61,6 +61,8 @@ interface OpenCall {
   seen: Pick<ToolCall, "name" | "title" | "kind" | "rawInput">;
   /** Whether where it works was told (`says.worksAt`): once a call. */
   placed: boolean;
+  /** The dashboard page of what it works at, where that is an artifact of the agent's: its step carries it once it ends. */
+  page?: string;
 }
 
 /** The fields of `update` the CLI set, over what was seen of the call before. */
@@ -108,9 +110,10 @@ export class UpdateReader {
      * (`LentTools.takeMade`), for the step that ends next. `fetches`: its own tools that read the web, by name
      * (`CliRow.fetches`). `outside`: told when a call of the agent's own reads the web, by the name a person is then
      * asked with (`LentTools.readOutside`). `worksAt`: told where a call of the agent's own works, a file or a folder,
-     * once its CLI says: a project there has conventions its next turn is told (`ProjectNotes.stepped`).
+     * once its CLI says: a project there has conventions its next turn is told (`ProjectNotes.stepped`), and an artifact
+     * there is answered with its page, which the step carries once it ends well.
      */
-    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => void } = {},
+    private readonly says: { helper?: CliRow["helper"]; ended?: CliRow["ended"]; fetches?: readonly string[]; made?: () => { page?: string; liveEdit?: string } | null; outside?: (what: string) => void; worksAt?: (path: string) => string | null } = {},
     private readonly quietMs = WORDS_WHILE_WORKING_QUIET_MS,
   ) {}
 
@@ -340,7 +343,8 @@ export class UpdateReader {
     const where = whereOf(said.locations, open.seen.rawInput);
     if (where === null) return;
     open.placed = true;
-    this.says.worksAt(where);
+    const page = this.says.worksAt(where);
+    if (page) open.page = page;
   }
 
   /** Its `tool` step, after the reply's words before it — said to the chat first, so they stand above the bubble. */
@@ -374,7 +378,7 @@ export class UpdateReader {
     const ms = this.now() - open.startedAt;
     // What a call of Nouride's made goes on the agent's own step that ends next: the call's own, which the CLI says
     // has ended once its answer is back. Never on a helper's step or a failed one, where it waits for the next.
-    const made = open.own && !failed ? (this.says.made?.() ?? null) : null;
+    const made = open.own && !failed ? (this.says.made?.() ?? (open.page ? { page: open.page } : null)) : null;
     this.sink.activity("tool_done", `${open.name} ${failed ? "failed" : "ok"}${said ? `: ${said}` : ""} · ${ms}ms`, {
       callId: call.toolCallId,
       name: open.name,

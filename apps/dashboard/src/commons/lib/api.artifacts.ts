@@ -4,7 +4,7 @@
  */
 
 import { control, request } from "./api.client";
-import type { ActiveArtifact, ArtifactChecked, ArtifactIds, ArtifactSaved } from "@nouride/wire";
+import type { ActiveArtifact, ArtifactAbout, ArtifactChecked, ArtifactIds, ArtifactSaved } from "@nouride/wire";
 
 /** An element's words by slot, before and after a person's edit. */
 export interface ArtifactEdit {
@@ -18,6 +18,8 @@ export const artifactsApi = {
   activeArtifact: (sessionId: string) => request<ActiveArtifact>(`${control}/sessions/${encodeURIComponent(sessionId)}/artifact`),
   pointArtifact: (sessionId: string, path: string | null) => request<ActiveArtifact>(`${control}/sessions/${encodeURIComponent(sessionId)}/artifact`, { method: "PUT", body: JSON.stringify({ path }) }),
   artifactCheck: (agent: string, path: string) => request<ArtifactChecked>(`${control}/artifacts/check?${new URLSearchParams({ agent, path })}`),
+  /** Its title and a hash of its bytes: the chat's card names it, and an open page loads again when it changes. */
+  artifactAbout: (agent: string, path: string) => request<ArtifactAbout>(`${control}/artifacts/about?${new URLSearchParams({ agent, path })}`),
   artifactEdit: (input: { agent: string; path: string; edits: ArtifactEdit[] }) => request<ArtifactSaved>(`${control}/artifacts/edit`, { method: "POST", body: JSON.stringify(input) }),
 };
 

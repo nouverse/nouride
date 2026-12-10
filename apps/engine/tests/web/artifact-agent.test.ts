@@ -49,8 +49,8 @@ function app(publicUrl = "https://agents.example.com") {
     const res = await control.request("/artifacts/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
-  const get = async (query: Record<string, string>) => {
-    const res = await control.request(`/artifacts/check?${new URLSearchParams(query)}`);
+  const get = async (query: Record<string, string>, route = "check") => {
+    const res = await control.request(`/artifacts/${route}?${new URLSearchParams(query)}`);
     return { status: res.status, body: (await res.json()) as Record<string, unknown> };
   };
   return { post, get };
@@ -86,6 +86,25 @@ describe("artifact link", () => {
     const { post } = app();
     expect((await post({ path: join(nova, "artifacts/menu/index.html") })).body).toMatchObject({ agent: "nova", path: "artifacts/menu/index.html" });
     expect((await post({ path: "artifacts/menu/index.html" })).status).toBe(400);
+  });
+});
+
+describe("what a page is called, and whether it changed", () => {
+  test("its title as words, and a hash of its bytes that changes with a write and with nothing else", async () => {
+    writeFileSync(join(nova, "artifacts/menu/index.html"), "<!doctype html><title>Pempek  Cek &amp; Ayu</title><h1>Menu</h1>");
+    const first = await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about");
+    expect(first).toMatchObject({ status: 200, body: { title: "Pempek Cek & Ayu" } });
+    expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).toBe(first.body.sha256);
+    writeFileSync(join(nova, "artifacts/menu/index.html"), "<!doctype html><title>Pempek Cek Ayu</title><h1>Menu, pedas</h1>");
+    expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.sha256).not.toBe(first.body.sha256);
+    // A page with no title of its own is named by its folder on the card.
+    writeFileSync(join(nova, "artifacts/menu/index.html"), "<h1>Menu</h1>");
+    expect((await app().get({ agent: "nova", path: "artifacts/menu/index.html" }, "about")).body.title).toBeNull();
+  });
+
+  test("held as every read of a page is: another agent's, a way up, a page that is not there", async () => {
+    expect((await app().get({ agent: "nova", path: "../rex/artifacts/x/index.html" }, "about")).status).not.toBe(200);
+    expect((await app().get({ agent: "nova", path: "artifacts/gone/index.html" }, "about")).status).toBe(404);
   });
 });
 

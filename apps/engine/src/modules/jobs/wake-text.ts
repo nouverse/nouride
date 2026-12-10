@@ -398,7 +398,9 @@ export function jobWakeMessage(completion: JobCompletion, chain?: WakeChain): st
                 ` changing and why, in the same message. Do not re-run the same command unchanged, and do not` +
                 ` retry silently.`
               : `\n\nIf you reported this exact outcome already, from its output after it ended, and the output` +
-                ` holds nothing new, ${SAY_NOTHING}. A result you wrote while it was still running` +
+                ` holds nothing new, ${SAY_NOTHING}. So too where its end changes nothing for the person: a server, a` +
+                ` tunnel or a preview you started to show something, ended after you answered.` +
+                ` A result you wrote while it was still running` +
                 ` was a guess: report the real one now. Do not re-run the job unless they ask.`) +
             REPORT_CLOSE,
     chainNote,

@@ -112,6 +112,14 @@ describe("what the skill tells an agent", () => {
   test("an artifact: the page on the dashboard, its link from the command and never written by hand, its changes read as words", () => {
     const artifacts = readFileSync(join(SKILL_DIR, "references/artifacts.md"), "utf8").replace(/\s+/g, " ");
     expect(flat).toContain("`nouride artifact link artifacts/<name>/index.html`, and send the link it prints, never one you wrote");
+    // The page is on a card under the answer, the daemon's: an agent that sent a path, a download and a tunnel of its
+    // own for a page the person could open was how the artifact flow's first walk failed.
+    expect(flat).toContain("it is on a card under your answer in their chat there, with Open: say what you made. Never send them its path, the file to download, or a server or a tunnel of your own to see it, and never a command that failed for it");
+    for (const rule of [
+      "**The dashboard shows it for you.** The step that writes the page puts a card for it under your answer in the dashboard's chat, with Open, whatever you say",
+      "never the words of a command that failed (`nouride: command not found`): the page is on the card.",
+      "serving **the page's folder alone** (`cwd` set to `artifacts/<name>`, never your whole folder), and say the link is public before you send it.",
+    ]) expect(readFileSync(join(SKILL_DIR, "references/artifacts.md"), "utf8").replace(/\s+/g, " ")).toContain(rule);
     expect(flat).toContain("read its `changes.jsonl` first, say what you took from it, and keep every `data-mid`");
     for (const rule of [
       "**One file.** Its styles in a `<style>`.",
@@ -128,6 +136,7 @@ describe("what the skill tells an agent", () => {
     for (const other of ["slides", "carousel"]) {
       const theirs = readFileSync(join(ROOT, `content/skills/${other}/SKILL.md`), "utf8").replace(/\s+/g, " ");
       expect(theirs, other).toContain("the `mockup-design` skill's `references/artifacts.md` says how it is written");
+      expect(theirs, other).toContain("The chat shows it on a card under your answer: never a path, a download or a tunnel of your own for them to see it.");
     }
   });
 

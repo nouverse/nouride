@@ -1,10 +1,13 @@
 /**
  * The conversation's active artifact, one line under its header: "Active artifact: <name>" with Open, which opens the
- * artifact's page, and, for whoever may write in the chat, a menu to switch to another of the agent's pages or clear
- * it. Nothing where the conversation points at none. The agent is told the same in each turn (`active-artifact.ts`).
+ * page beside the chat (or full screen on a phone, `OpenArtifactContext`), and, for whoever may write in the chat, a
+ * menu to switch to another of the agent's pages or clear it. Nothing where the conversation points at none. The agent
+ * is told the same in each turn (`active-artifact.ts`). Read again when a turn of the chat ends (`use-conversation.ts`):
+ * it was read once, as the chat opened, and the page an agent made in it never showed.
  */
 
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { OpenArtifactContext } from "@/commons/components/artifacts/beside";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { FileCode2 } from "lucide-react";
@@ -19,6 +22,7 @@ export function ActiveArtifactChip({ sessionId, agentId }: { sessionId: string; 
   const key = ["active-artifact", sessionId];
   // Cut to one line at a phone's width; pressed, its whole path.
   const [whole, setWhole] = useState(false);
+  const openBeside = useContext(OpenArtifactContext);
   const active = useQuery({ queryKey: key, queryFn: () => api.activeArtifact(sessionId), retry: false });
   const point = useMutation({
     mutationFn: (path: string | null) => api.pointArtifact(sessionId, path),
@@ -33,9 +37,15 @@ export function ActiveArtifactChip({ sessionId, agentId }: { sessionId: string; 
       <button type="button" className={`min-w-0 text-start text-base-content/80 ${whole ? "break-all" : "truncate"}`} title={now.path} aria-expanded={whole} onClick={() => setWhole((was) => !was)} data-active-name>
         Active artifact: <span className="font-medium text-base-content">{whole ? now.path : now.name}</span>
       </button>
-      <Link to="/artifacts/$agentId/$" params={{ agentId, _splat: now.path }} className="btn btn-ghost btn-sm min-h-11 shrink-0 rounded-lg sm:min-h-8" data-active-open>
-        Open
-      </Link>
+      {openBeside ? (
+        <button type="button" onClick={() => openBeside({ agentId, path: now.path ?? "" })} className="btn btn-ghost btn-sm min-h-11 shrink-0 rounded-lg sm:min-h-8" data-active-open>
+          Open
+        </button>
+      ) : (
+        <Link to="/artifacts/$agentId/$" params={{ agentId, _splat: now.path }} search={{ from: sessionId }} className="btn btn-ghost btn-sm min-h-11 shrink-0 rounded-lg sm:min-h-8" data-active-open>
+          Open
+        </Link>
+      )}
       {writer ? (
         <select
           className="select select-sm ml-auto w-auto max-w-40 shrink rounded-lg"

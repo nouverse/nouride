@@ -230,6 +230,13 @@ describe("a job that succeeded", () => {
     expect(text).toContain('reply with only "." (it is not sent)');
     expect(text).not.toContain("This job FAILED");
   });
+
+  test("…or where its end changes nothing for the person: a server or a tunnel started to show something", () => {
+    // A tunnel opened to show a page ended after the answer, and the chat got a reply that said only that.
+    expect(jobWakeMessage(completion({ command: "cloudflared tunnel --url http://127.0.0.1:8787" }))).toContain(
+      'So too where its end changes nothing for the person: a server, a tunnel or a preview you started to show something, ended after you answered.',
+    );
+  });
 });
 
 describe("the language it is reported in", () => {

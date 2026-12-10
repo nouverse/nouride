@@ -219,8 +219,8 @@ in `.body`, a paragraph) and run it again, or use `--pictures`.
 - With it, a short message: how many slides, what you assumed, the last round's list in two or three lines, and the
   notes (`notes.md`) as a file if they will present it.
 - **On the dashboard**: a deck's HTML written in `artifacts/<name>/` in your own folder opens there as an artifact,
-  where they change its words: the `mockup-design` skill's `references/artifacts.md` says how it is written, and
-  `nouride artifact link` gives the link to send.
+  where they change its words: the `mockup-design` skill's `references/artifacts.md` says how it is written and sent.
+  The chat shows it on a card under your answer: never a path, a download or a tunnel of your own for them to see it.
 - For a link they can open in a browser and present from: the `share-preview` skill serves the deck folder
   (`python3 -m http.server` in `<work>/deck`, then `deck.html`). The HTML scrolls slide by slide; it is a preview,
   not hosting.

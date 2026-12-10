@@ -2,17 +2,19 @@ import { createFileRoute } from "@tanstack/react-router";
 import ChatPage from "@/modules/chat/index.page";
 
 /**
- * No search parameters.
+ * A conversation, by its id, and `?artifact=` an artifact open beside it (`<agent>/<path>`), so leaving the page's full
+ * screen comes back to it as it was.
  *
- * There used to be one — `?initialMessage=…` — and it was the auto-send-on-refresh bug: the message
- * was in the URL, so every reload sent it again. A conversation is addressed by its id and nothing
- * else; the message lives in the daemon from the moment it is accepted.
+ * Never a message: `?initialMessage=…` was one, and it was the auto-send-on-refresh bug: the message was in the URL, so
+ * every reload sent it again. The message lives in the daemon from the moment it is accepted.
  */
 export const Route = createFileRoute("/chat/$sessionId")({
+  validateSearch: (search: Record<string, unknown>): { artifact?: string } => (typeof search.artifact === "string" && search.artifact ? { artifact: search.artifact } : {}),
   component: ChatSessionRoute,
 });
 
 function ChatSessionRoute() {
   const { sessionId } = Route.useParams();
-  return <ChatPage sessionId={sessionId} />;
+  const { artifact } = Route.useSearch();
+  return <ChatPage sessionId={sessionId} {...(artifact ? { artifact } : {})} />;
 }

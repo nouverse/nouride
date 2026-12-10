@@ -20,6 +20,7 @@ import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
 import { DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
+import { SAY_NOTHING } from "@/commons/silence.ts";
 import type { CliConnection } from "./connection.ts";
 
 /** Which memory counts, said to a CLI that keeps one of its own (`instructionBlock`). */
@@ -45,6 +46,13 @@ const CLI_RECALL =
 const CLI_SKILLS =
   "Your skills are Nouride's procedures for kinds of work: your own list of skills names each and says when to open it. " +
   "Before you tell the person that something cannot be opened, reached or done, read the skill that covers it and go its way first.";
+
+/**
+ * A command a CLI left running that ends after it answered: it goes on by itself, and what it writes then is a new
+ * message in the chat. A tunnel it had opened to show a page ended, and the person got a reply that said only that.
+ */
+const LEFT_RUNNING =
+  `A command you left running that ends after you answered: say what came of it where it changes something for the person. Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), ${SAY_NOTHING}.`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -165,6 +173,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
     CLI_PROJECTS,
+    LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),
     ...(input.missions ? [`${WHEN_TO_START} With the \`mission\` tool: action "start" drafts it (a goal, a brief and checks that prove it done); "edit" changes the draft until the person starts it. ${WHO_SIGNS}`] : []),
   ];

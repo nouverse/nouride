@@ -6,6 +6,8 @@
  * disagreed the moment the page reloaded.
  */
 
+import { ArtifactCard } from "@/commons/components/artifacts/ArtifactCard";
+import { artifactOfPage } from "@/commons/components/artifacts/beside";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
@@ -263,7 +265,7 @@ export function TurnView({
           sessionId={turn.sessionId ?? sessionId}
           files={(turn.attachments ?? []).filter((file) => file.direction === "out")}
         />
-        <MadePages steps={turn.steps} />
+        <MadePages steps={turn.steps} sessionId={turn.sessionId ?? sessionId} when={turn.endedAt ?? turn.startedAt} />
         {(turn.question?.text ?? content) && (
           <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
             <CopyButton text={turn.question?.text ?? content} className={COPY_CLASS} />
@@ -306,13 +308,22 @@ function ShowEdit({ id }: { id: string }) {
  * that forgot to say where it put something still leaves a way to it. In the chat that floats over a page the link
  * opens under the chat, which stays.
  */
-function MadePages({ steps }: { steps: TurnStep[] }) {
-  const pages = [...new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.page ? [step.page] : [])))];
+function MadePages({ steps, sessionId, when }: { steps: TurnStep[]; sessionId: string; when: number }) {
+  const all = [...new Set(steps.flatMap((step) => (step.kind === "tool_done" && step.page ? [step.page] : [])))];
+  // An artifact's page is a card of its own: what it is, made or changed, and Open beside the chat (`ArtifactCard`).
+  const artifacts = all.flatMap((page) => {
+    const at = artifactOfPage(page);
+    return at ? [{ page, at, made: steps.some((step) => step.kind === "tool_done" && step.page === page && step.name?.toLowerCase() === "write") }] : [];
+  });
+  const pages = all.filter((page) => !artifacts.some((one) => one.page === page));
   // A change it wrote to what the page under the chat holds open: its last one, since each is written over the one before.
   const edit = steps.flatMap((step) => (step.kind === "tool_done" && step.liveEdit ? [step.liveEdit] : [])).at(-1);
-  if (pages.length === 0 && !edit) return null;
+  if (pages.length === 0 && !edit && artifacts.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-2">
+      {artifacts.map((one) => (
+        <ArtifactCard key={one.page} at={one.at} made={one.made} when={when} sessionId={sessionId} />
+      ))}
       {edit ? <ShowEdit id={edit} /> : null}
       {pages.map((page) => (
         // A path the daemon handed over, which no route's type knows.
@@ -467,7 +478,7 @@ export function LiveTurnView({
           </>
         )}
         {/* As soon as the call that made it is done, before the answer says so. */}
-        <MadePages steps={turn.steps} />
+        <MadePages steps={turn.steps} sessionId={turn.sessionId ?? sessionId} when={turn.endedAt ?? turn.startedAt} />
       </AgentReply>
     </div>
   );

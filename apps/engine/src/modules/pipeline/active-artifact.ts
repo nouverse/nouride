@@ -42,10 +42,16 @@ function comingAt(path: string): string | null {
   return `${realPathStrict(folder)}/${rest.join("/")}`;
 }
 
-/** A step of the agent's worked at `path`: where it is one of its artifacts, the conversation points at it. */
-export function stepAtArtifact(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, path: string): void {
+/**
+ * A step of the agent's worked at `path`: where it is one of its artifacts, the conversation points at it, and the step
+ * carries the artifact's page (`tool_done.page`), which the chat draws as the page's card under the reply. The card is
+ * the daemon's, whatever the agent said: a page it could not link to was still made.
+ */
+export function stepAtArtifact(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, path: string): string | null {
   const artifact = artifactIn(workspaceDir, at.agentId, path, true);
-  if (artifact) sessions.setArtifact(at.sessionId, artifact);
+  if (!artifact) return null;
+  sessions.setArtifact(at.sessionId, artifact);
+  return pagePath({ kind: "artifact", agentId: at.agentId, path: artifact });
 }
 
 /**
