@@ -12,7 +12,7 @@
  * is held (`use-event-stream.ts`: a browser has six connections to give).
  */
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronDown, Maximize2, MessageSquarePlus, Minus } from "lucide-react";
@@ -62,7 +62,7 @@ export function FloatingPanel({
   agentId: string;
   chat: ReturnType<typeof useChatAgents>;
   /** What is written in the box and not sent, kept by the shell: the panel is not drawn while the chat is closed. */
-  box: [string, Dispatch<SetStateAction<string>>];
+  box: RefObject<string>;
   /**
    * The conversations a first message here started, by agent, kept by the shell too: used while the list below does
    * not know one yet. The daemon writes a conversation down as its first turn starts, a moment after the list was
