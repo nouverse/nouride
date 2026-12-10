@@ -9,7 +9,7 @@
  * the pointer at the next turn, and the turn says nothing of it.
  */
 
-import { basename, dirname, isAbsolute, join, realPathStrict } from "@nouride/runtime";
+import { basename, dirname, isAbsolute, join, listDir, realPathStrict, statFile } from "@nouride/runtime";
 import { privateWorkspace } from "@nouride/persona";
 import { dashboardLink, pagePath } from "@/modules/web/links.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
@@ -52,6 +52,40 @@ export function stepAtArtifact(sessions: Pick<SessionsPort, "setArtifact">, work
   if (!artifact) return null;
   sessions.setArtifact(at.sessionId, artifact);
   return pagePath({ kind: "artifact", agentId: at.agentId, path: artifact });
+}
+
+/** The most pages listed: a menu's choice, and what a step that names no file is looked for among. */
+const LISTED = 100;
+
+/** The agent's `.html` files under `artifacts/`, three folders deep at most, no link followed. */
+export function artifactsOf(workspaceDir: string, agentId: string): string[] {
+  const found: string[] = [];
+  const walk = (dir: string, rel: string, depth: number) => {
+    for (const entry of listDir(`${dir}/${rel}`)) {
+      if (found.length >= LISTED) return;
+      const path = `${rel}/${entry.name}`;
+      if (entry.isDirectory && depth < 3 && !entry.name.startsWith(".")) walk(dir, path, depth + 1);
+      else if (entry.isFile && /\.html?$/i.test(entry.name)) found.push(path);
+    }
+  };
+  walk(privateWorkspace(workspaceDir, agentId), "artifacts", 1);
+  return found.sort();
+}
+
+/**
+ * A step that names no file it wrote (a command: Claude Code made a landing page with `mkdir` and `cat > …`) made the
+ * artifact changed while it ran, the newest of them: the conversation points at it and the step carries its page, as a
+ * write's does. Without it the reply had no card, and the page was opened only by typing its address. A second's
+ * slack under the step's start, for a file system that keeps whole seconds.
+ */
+export function pageMadeSince(sessions: Pick<SessionsPort, "setArtifact">, workspaceDir: string, at: { agentId: string; sessionId: string }, since: number): string | null {
+  const own = privateWorkspace(workspaceDir, at.agentId);
+  let newest: { path: string; at: number } | null = null;
+  for (const path of artifactsOf(workspaceDir, at.agentId)) {
+    const changed = statFile(join(own, path))?.mtimeMs ?? 0;
+    if (changed >= since - 1_000 && (!newest || changed > newest.at)) newest = { path, at: changed };
+  }
+  return newest ? stepAtArtifact(sessions, workspaceDir, at, newest.path) : null;
 }
 
 /**

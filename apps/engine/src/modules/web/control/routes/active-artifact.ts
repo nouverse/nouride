@@ -9,12 +9,10 @@
  * Someone who is not an admin sees and picks only an agent's that is on, as its artifacts' pages let them open.
  */
 
-import { listDir } from "@nouride/runtime";
-import { privateWorkspace } from "@nouride/persona";
 import { sessionIdFor } from "@nouride/shared";
 import type { ActiveArtifact } from "@nouride/wire";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
-import { artifactIn } from "@/modules/pipeline/active-artifact.ts";
+import { artifactIn, artifactsOf } from "@/modules/pipeline/active-artifact.ts";
 import { pagePath } from "@/modules/web/links.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
@@ -22,29 +20,11 @@ import { conversationFor } from "../conversation.ts";
 import { readerOf } from "../whose.ts";
 
 const NOT_THERE = { error: "no such conversation", plain: "That conversation is not there any more. Reload the page." };
-/** The most pages listed to switch to: a choice, past what a menu reads. */
-const LISTED = 100;
-
 /** An artifact's name: its folder's under `artifacts/`, else the file's. */
 const nameOf = (path: string) => {
   const parts = path.split("/");
   return parts.length > 2 ? parts[1]! : parts.at(-1)!;
 };
-
-/** The agent's `.html` files under `artifacts/`, three folders deep at most, no link followed. */
-function artifactsOf(workspaceDir: string, agentId: string): string[] {
-  const found: string[] = [];
-  const walk = (dir: string, rel: string, depth: number) => {
-    for (const entry of listDir(`${dir}/${rel}`)) {
-      if (found.length >= LISTED) return;
-      const path = `${rel}/${entry.name}`;
-      if (entry.isDirectory && depth < 3 && !entry.name.startsWith(".")) walk(dir, path, depth + 1);
-      else if (entry.isFile && /\.html?$/i.test(entry.name)) found.push(path);
-    }
-  };
-  walk(privateWorkspace(workspaceDir, agentId), "artifacts", 1);
-  return found.sort();
-}
 
 export function registerActiveArtifactRoutes(control: ControlApp, deps: ControlDeps): void {
   const workspaceDir = () => deps.ctx.config.daemon.workspaceDir;

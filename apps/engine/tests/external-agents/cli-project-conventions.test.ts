@@ -170,6 +170,26 @@ describe("which of a CLI's steps say where it works", () => {
     expect(steps("failed")).toEqual([null]);
   });
 
+  test("a command that names no file carries the page of the artifact changed while it ran; a read and a failed one do not look", () => {
+    // Claude Code wrote a landing page with `mkdir -p … && cat > …/index.html`: its step named no file, and the reply
+    // had no card for the page.
+    const steps = (kind: string, status: string) => {
+      const done: Record<string, unknown>[] = [];
+      const asked: number[] = [];
+      const read = new UpdateReader({ text: () => {}, activity: (one, _text, detail) => void (one === "tool_done" && done.push(detail ?? {})), plan: () => {}, preamble: async () => false }, () => 5_000, {
+        worksAt: () => null,
+        madeSince: (since) => (asked.push(since), "/artifacts/coder/artifacts/kopi/index.html"),
+      });
+      read.read(call({ kind, name: kind === "execute" ? "Bash" : "Read", rawInput: { command: "mkdir -p artifacts/kopi && cat > artifacts/kopi/index.html" } }) as SessionUpdate);
+      read.read({ sessionUpdate: "tool_call_update", toolCallId: "t1", status } as SessionUpdate);
+      read.end();
+      return { pages: done.map((one) => one.page ?? null), asked };
+    };
+    expect(steps("execute", "completed")).toEqual({ pages: ["/artifacts/coder/artifacts/kopi/index.html"], asked: [5_000] });
+    expect(steps("read", "completed")).toEqual({ pages: [null], asked: [] });
+    expect(steps("execute", "failed")).toEqual({ pages: [null], asked: [] });
+  });
+
   test("a helper's step is not the agent's own, and a tool of Nouride's it was lent says its own: neither is told", () => {
     expect(placesOf({ ...call({ rawInput: { file_path: "/work/shop/src/cart.ts" } }), ...helpers })).toEqual([]);
     expect(placesOf(call({ name: "mcp__nouride__read", title: "nouride: read", rawInput: { path: "/work/shop/src/cart.ts" } }))).toEqual([]);

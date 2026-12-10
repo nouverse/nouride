@@ -10,7 +10,7 @@
  * press or a late answer arrives — none can before the gateways start.
  */
 
-import { stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
+import { pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
 import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouride/persona";
 import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
@@ -396,7 +396,12 @@ export async function buildTurnMachine(
     secretKeeping: secretKeepingFor({ secrets, audit, registry }),
     credentialsDir: stores.credentialsDir,
     projectSkills: input.projectSkills,
-    projects: new ProjectNotes(input.projectSkills, undefined, (req, path) => stepAtArtifact(stores.sessions, config.daemon.workspaceDir, { agentId: req.agent.config.id, sessionId: req.sessionId }, path)),
+    projects: new ProjectNotes(
+      input.projectSkills,
+      undefined,
+      (req, path) => stepAtArtifact(stores.sessions, config.daemon.workspaceDir, { agentId: req.agent.config.id, sessionId: req.sessionId }, path),
+      (req, since) => pageMadeSince(stores.sessions, config.daemon.workspaceDir, { agentId: req.agent.config.id, sessionId: req.sessionId }, since),
+    ),
     // So `read` can open the skills this build ships with — they are advertised by path and were
     // refused by the sandbox. See `PipelineDeps.builtinSkillsDir`.
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),

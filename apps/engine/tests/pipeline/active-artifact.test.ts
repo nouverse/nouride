@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -15,7 +15,7 @@ import { sessionId } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
-import { activeArtifactNote, artifactIn, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
+import { activeArtifactNote, artifactIn, pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
 import { ProjectNotes } from "@/modules/llm/project-notes.ts";
 import { registerArtifactAgentRoutes } from "@/modules/web/control/routes/artifact-agent.ts";
 import { registerActiveArtifactRoutes } from "@/modules/web/control/routes/active-artifact.ts";
@@ -120,6 +120,32 @@ describe("kept, set and told", () => {
     expect(sessions.activeArtifact(idOf(B))).toBeNull();
     // The read was not handed over at all: only the steps that write are.
     expect(seen).toEqual([join(own, "notes/report.html"), join(own, "artifacts/menu/index.html"), join(own, "artifacts/new/index.html"), join(own, "artifacts/notes-link/x/index.html"), join(own, "artifacts/out/new/index.html"), join(own, "artifacts/deck/slides.html")]);
+  });
+});
+
+describe("a step that names no file it wrote", () => {
+  test("carries the page of the artifact changed while it ran, the newest; none where nothing changed since", async () => {
+    const { sessions } = await store();
+    const own = join(workspace, "private/nova");
+    const long = new Date(Date.now() - 600_000);
+    for (const path of ["artifacts/menu/index.html", "artifacts/deck/slides.html"]) utimesSync(join(own, path), long, long);
+    const began = Date.now();
+    const at = { agentId: "nova", sessionId: idOf(A) };
+    expect(pageMadeSince(sessions, workspace, at, began)).toBeNull();
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    // A command made a new page and touched another before it: the newest is the one it made.
+    writeFileSync(join(own, "artifacts/deck/slides.html"), "<h1>Deck, again</h1>");
+    utimesSync(join(own, "artifacts/deck/slides.html"), new Date(began + 1_000), new Date(began + 1_000));
+    mkdirSync(join(own, "artifacts/kopi"));
+    writeFileSync(join(own, "artifacts/kopi/index.html"), "<h1>Kopi</h1>");
+    utimesSync(join(own, "artifacts/kopi/index.html"), new Date(began + 2_000), new Date(began + 2_000));
+    expect(pageMadeSince(sessions, workspace, at, began)).toBe("/artifacts/nova/artifacts/kopi/index.html");
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/kopi/index.html");
+    // Not a file outside `artifacts/`, and never another agent's.
+    writeFileSync(join(own, "notes/later.html"), "<p>later</p>");
+    utimesSync(join(own, "notes/later.html"), new Date(began + 9_000), new Date(began + 9_000));
+    expect(pageMadeSince(sessions, workspace, at, began + 5_000)).toBeNull();
+    expect(pageMadeSince(sessions, workspace, { agentId: "rex", sessionId: idOf(B) }, began + 5_000)).toBeNull();
   });
 });
 

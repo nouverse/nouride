@@ -110,6 +110,8 @@ export class ProjectNotes {
      * What it answers is the dashboard page of what the step made, which the step then carries (`ToolResult.page`).
      */
     private readonly wrote?: (req: TurnRequest, path: string) => string | null,
+    /** The page of the artifact changed since a time, for a step that names no file it wrote (`pageMadeSince`). */
+    private readonly changedSince?: (req: TurnRequest, since: number) => string | null,
   ) {}
 
   /**
@@ -151,6 +153,16 @@ export class ProjectNotes {
       log.warn("could not keep where a CLI's step worked", { agent_id: req.agent.config.id, error: String(err) });
     }
     return page;
+  }
+
+  /** A coding CLI's own step that named no artifact ended: the page of the one changed while it ran, if any. */
+  madeSince(req: TurnRequest, since: number): string | null {
+    try {
+      return this.changedSince?.(req, since) ?? null;
+    } catch (err) {
+      log.warn("could not look for a page a CLI's step made", { agent_id: req.agent.config.id, error: String(err) });
+      return null;
+    }
   }
 
   /**
