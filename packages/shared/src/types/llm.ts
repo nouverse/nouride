@@ -387,6 +387,13 @@ export interface TokenUsage {
    */
   stopReason?: StopReason;
   /**
+   * Not tokens: the effort the request went out with, as its wire said it — a level of `LLM_EFFORTS`, `none` where the
+   * request said not to reason (`EffortGuard`), or a coding CLI's own word for the level its session was at. Absent
+   * where none was sent and the provider's own default thought. What was sent, not what was asked: a level a model
+   * refused is left out of the requests after (`llm_usage.effort`).
+   */
+  effort?: string;
+  /**
    * Reported by a coding CLI over ACP (0.8.8): spent on the CLI's own account, which no provider profile of this daemon
    * pays. Recorded with the conversation's usage, and outside both daily caps (`llm_usage.basis = 'cli'`).
    */

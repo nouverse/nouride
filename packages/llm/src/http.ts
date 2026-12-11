@@ -124,11 +124,22 @@ export function retryAfterMs(headers: Headers, now: number = Date.now()): number
 
 /** How many attempts each successful response took — read back by `withCallStats`; weak, so nothing outlives its response. */
 const ATTEMPTS = new WeakMap<Response, number>();
+/** The effort each response's request went out with, where it carried one: set by the client that sent it. */
+const EFFORT = new WeakMap<Response, string>();
+
+/**
+ * `res`, marked with the effort its request was sent with (`TokenUsage.effort`): what the client put on the wire after
+ * the guards, which drop a level a model refused and say `none` for one that takes no tools while it reasons.
+ */
+export function sentWith(res: Response, effort: string | undefined): Response {
+  if (effort) EFFORT.set(res, effort);
+  return res;
+}
 
 /**
  * The call's own numbers on the usage it reports: the attempts `postJson` made for `res`, and the time since
- * `startedAt` — the whole call as the turn waited on it, retries and their waits included — and why the provider said
- * it ended (`TokenUsage.stopReason`), when it said.
+ * `startedAt` — the whole call as the turn waited on it, retries and their waits included — why the provider said
+ * it ended (`TokenUsage.stopReason`), when it said, and the effort it was sent with (`sentWith`).
  */
 export function withCallStats(usage: TokenUsage, res: Response, startedAt: number, stopReason?: StopReason): TokenUsage {
   const upstream = servedBy(res.headers);
@@ -138,6 +149,7 @@ export function withCallStats(usage: TokenUsage, res: Response, startedAt: numbe
     latencyMs: Math.max(0, Date.now() - startedAt),
     ...(upstream ? { upstream } : {}),
     ...(stopReason ? { stopReason } : {}),
+    ...(EFFORT.has(res) ? { effort: EFFORT.get(res)! } : {}),
   };
 }
 

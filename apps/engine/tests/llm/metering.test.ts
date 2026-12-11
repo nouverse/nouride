@@ -17,6 +17,7 @@ import { migrate } from "@/db/index.ts";
 import { EventStore } from "@/modules/events/events.store.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { UsageStore } from "@/modules/llm/usage.store.ts";
+import { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import { resetCompactionBreaker } from "@/modules/llm/summarize.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import type { CompactionPlan } from "@/modules/llm/executor/types.ts";
@@ -49,6 +50,7 @@ interface Row {
   duration_ms: number | null;
   estimated_cost_usd: number | null;
   stop_reason: string | null;
+  effort: string | null;
 }
 const rows = () => db.prepare<Row>("SELECT * FROM llm_usage ORDER BY timestamp, rowid").all();
 
@@ -113,16 +115,33 @@ describe("the seam", () => {
     expect(events.list({ kinds: ["usage"] }).map((row) => row.data.stopReason)).toEqual(["max_tokens", undefined]);
   });
 
+  test("…with the effort its request went out with, read back with its turn — nothing where none went, and the stream's row as it was", () => {
+    const events = new EventStore(db, Date.now, { strict: true });
+    db.prepare(
+      "INSERT INTO turn_records (id, session_id, agent_id, gateway_id, chat_id, status, prompt, started_at) VALUES ('t1', 's', 'nouva', 'telegram:main', 'c', 'running', 'hi', 1)",
+    ).run();
+    // A millisecond apart: a turn's calls read back by time, and three in one millisecond by the index's other columns.
+    let at = 1_760_000_000_000;
+    const charge = meter(new UsageStore(db, () => (at += 1), events), { agentId: "nouva", provider: "default", purpose: "turn", turnId: "t1" });
+    charge({ inputTokens: 1, outputTokens: 1, effort: "high" }, "m");
+    charge({ inputTokens: 1, outputTokens: 1, effort: "none" }, "m");
+    charge({ inputTokens: 1, outputTokens: 1 }, "m");
+    expect(rows().map((row) => row.effort)).toEqual(["high", "none", null]);
+    expect(new TurnInspector(db).inspect("t1")!.calls.map((call) => call.effort ?? null)).toEqual(["high", "none", null]);
+    // Kept with the row and its turn; the stream's `usage` rows are what the events contract holds them to.
+    expect(events.list({ kinds: ["usage"] }).filter((row) => "effort" in row.data)).toEqual([]);
+  });
+
   test("the executor's own calls carry it from the provider to the row — streamed, the path the default config takes, and whole", async () => {
     for (const streaming of [true, false]) {
       db.prepare("DELETE FROM llm_usage").run();
       const provider = {
         kind: "openai",
         baseUrl: "https://fake.test/v1",
-        chat: async (params: ChatParams): Promise<ChatResponse> => ({ text: "half", toolCalls: [], stopReason: "max_tokens", usage: { inputTokens: 5, outputTokens: 9, stopReason: "max_tokens" }, model: params.model }),
+        chat: async (params: ChatParams): Promise<ChatResponse> => ({ text: "half", toolCalls: [], stopReason: "max_tokens", usage: { inputTokens: 5, outputTokens: 9, stopReason: "max_tokens", effort: "medium" }, model: params.model }),
         async *stream(): AsyncIterable<StreamChunk> {
           yield { type: "text", delta: "half" };
-          yield { type: "usage", usage: { inputTokens: 5, outputTokens: 9, stopReason: "max_tokens" } };
+          yield { type: "usage", usage: { inputTokens: 5, outputTokens: 9, stopReason: "max_tokens", effort: "medium" } };
           yield { type: "done", stopReason: "max_tokens", cutAtLimit: true };
         },
       } as unknown as LLMProvider;
@@ -151,7 +170,7 @@ describe("the seam", () => {
         sessionId: "s1",
         senderId: "u1",
       });
-      expect({ streaming, stopped: rows().map((row) => [row.purpose, row.stop_reason]) }).toEqual({ streaming, stopped: [["turn", "max_tokens"]] });
+      expect({ streaming, stopped: rows().map((row) => [row.purpose, row.stop_reason, row.effort]) }).toEqual({ streaming, stopped: [["turn", "max_tokens", "medium"]] });
     }
   });
 });

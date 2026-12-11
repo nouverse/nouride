@@ -1187,6 +1187,21 @@ describe("the tokens a CLI's turn spent (0.8.7)", () => {
   });
 });
 
+describe("the effort a CLI's prompt went with, kept with its usage", () => {
+  test("the level its session was at, in the CLI's own word: the one Nouride set, else the CLI's own; none where it offers none", async () => {
+    const effortOf = (usages: unknown[]) => (usages as { effort?: string }[]).map((usage) => usage.effort ?? null);
+    const set = setup({ mode: "usage", efforts: { small: ["low", "high"] }, effort: "high" });
+    await set.runner.run(set.req("push the fix"));
+    expect(effortOf(set.usages)).toEqual(["high"]);
+    const own = setup({ mode: "usage", efforts: { small: ["low", "high"] } });
+    await own.runner.run(own.req("push the fix"));
+    expect(effortOf(own.usages)).toEqual(["low"]);
+    const none = setup({ mode: "usage" });
+    await none.runner.run(none.req("push the fix"));
+    expect(effortOf(none.usages)).toEqual([null]);
+  });
+});
+
 describe("what a CLI's turn has spent while it runs (0.8.8)", () => {
   test("its running estimate is there for its conversation while the prompt runs, and gone when the turn ends", async () => {
     // A mission's token limit reads it every minute: msn_3d28e0's one prompt spent 140M tokens, seen only at its end.

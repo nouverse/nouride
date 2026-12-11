@@ -33,6 +33,15 @@ describe("a turn's record", () => {
     expect(html.match(/cut at the output limit|asked for tools|finished|failed/g)).toHaveLength(2);
   });
 
+  test("each call says the effort it went with beside its model; one with none says none", () => {
+    const html = drawn(record({ calls: [
+      { at: 1_760_000_000_000, agentId: "nouva", model: "claude-sonnet-4-5", inputTokens: 150_000, outputTokens: 40, effort: "high" },
+      { at: 1_760_000_060_000, agentId: "nouva", model: "gemini-3.8-flash", inputTokens: 9_000, outputTokens: 20 },
+    ] }));
+    expect(html.replace(/<!-- -->/g, "")).toContain("claude-sonnet-4-5 at high effort · 150,000 in / 40 out");
+    expect(html.match(/ effort/g)).toHaveLength(1);
+  });
+
   test("what each request carried: its size, the results cleared and where they were kept, a summary", () => {
     const html = drawn(
       record({ contexts: [{ request: 3, estimatedTokens: 148_200, cleared: 2, keptAt: ["/data/spill/s1/cleared-call_1-ab12.txt"], summary: true, notes: false }] }),

@@ -97,6 +97,8 @@ export interface ModelCall {
   basis?: string;
   estimated?: boolean;
   stopReason?: StopReason;
+  /** The effort its request went out with; absent where none was sent, and from an older daemon. */
+  effort?: string;
 }
 
 /** `GET /turns/:id` — one turn with what it cost and did (`turns/inspection.store.ts`). */

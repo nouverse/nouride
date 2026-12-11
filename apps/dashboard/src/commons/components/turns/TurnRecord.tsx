@@ -78,7 +78,8 @@ function CallLine({ call, ownAgent }: { call: TurnModelCall; ownAgent: string })
     <p className="[overflow-wrap:anywhere]">
       {clock(call.at)} {call.purpose && call.purpose !== "turn" ? `${call.purpose.replace("_", " ")} · ` : ""}
       {call.agentId !== ownAgent ? `${call.agentId} · ` : ""}
-      {call.model} · {count(call.inputTokens)} in / {count(call.outputTokens)} out
+      {call.model}
+      {call.effort ? ` at ${call.effort} effort` : ""} · {count(call.inputTokens)} in / {count(call.outputTokens)} out
       {stopped && <span className={stopped.tone}> · {stopped.said}</span>}
     </p>
   );

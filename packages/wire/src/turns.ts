@@ -18,6 +18,8 @@ export interface TurnModelCall {
   purpose?: string;
   /** Why the provider says it ended (0.7.26) — `max_tokens` is a reply cut at the output limit. Absent: no reason given. */
   stopReason?: StopReason;
+  /** The effort its request went out with: a level, `none`, or a coding CLI's own word. Absent: none was sent, or an older daemon. */
+  effort?: string;
 }
 
 /** What one model request carried (0.7.26): its size, the tool results cleared out of it, whether a summary was in it. */

@@ -54,6 +54,12 @@ export function thoughtLevel(options: readonly SessionConfigOption[] | null | un
   return options?.find((option) => option.category === "thought_level");
 }
 
+/** The level a session thinks at now, as its CLI names it, or undefined where it offers none (`thoughtLevel`). */
+export function levelOf(options: readonly SessionConfigOption[] | null | undefined): string | undefined {
+  const value = thoughtLevel(options)?.currentValue;
+  return typeof value === "string" && value ? value : undefined;
+}
+
 /**
  * The efforts a session offers for the model it is on now, as the Brain tab shows them beside the model, the one it is
  * set to carrying `current`; empty where it offers none. Claude Code's follow its model: read after the model is set.

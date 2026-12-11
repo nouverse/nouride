@@ -26,7 +26,7 @@ import {
 } from "@nouride/shared";
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
-import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
+import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, sentWith, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
 import { toolArguments } from "./tool-arguments.ts";
 import { systemBlocks } from "./system.ts";
 import { TemperatureGuard } from "./temperature.ts";
@@ -339,7 +339,7 @@ export class AnthropicProvider implements LLMProvider {
     if (spent < MAX_CACHE_BREAKPOINTS) markConversationBreakpoint(messages);
     appendTail(messages, params.tail);
 
-    return await postJson(
+    const res = await postJson(
       `${this.baseUrl}/messages`,
       {
         "x-api-key": this.options.apiKey,
@@ -369,6 +369,7 @@ export class AnthropicProvider implements LLMProvider {
       params.signal,
       params.onRetry ? { ...this.options.http, onRetry: params.onRetry } : this.options.http,
     );
+    return sentWith(res, params.effort);
   }
 }
 

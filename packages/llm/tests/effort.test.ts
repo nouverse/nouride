@@ -222,3 +222,49 @@ describe("a model that takes no tools while it reasons", () => {
     expect(JSON.stringify(fetcher.requests.map((request) => request.body))).not.toContain("none");
   });
 });
+
+/**
+ * The effort a request went out with, on the usage it reports (`TokenUsage.effort`), so a turn's calls can say it
+ * (`llm_usage.effort`): what was sent, after the guards, never what was asked. Nothing kept it, and a live run could
+ * read a coding CLI's effort only from the CLI's own transcript, and an agent's own not at all.
+ */
+describe("the usage a request reports", () => {
+  const anthropicAnswer = () => jsonResponse({ id: "m", model: "c", content: [{ type: "text", text: "ok" }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } });
+  const openaiAnswer = () => jsonResponse({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+
+  test("says the level it was sent with on either wire, streamed or not, and nothing where none was sent", async () => {
+    const anthropic = fakeFetch(() => anthropicAnswer());
+    const messages = new AnthropicProvider({ baseUrl: "https://gw.test/v1", apiKey: "k", http: { fetchImpl: anthropic.fn, sleep: noSleep } });
+    expect((await messages.chat({ ...asked, effort: "high" })).usage.effort).toBe("high");
+    expect((await messages.chat(asked)).usage.effort).toBeUndefined();
+
+    const openai = fakeFetch(() => openaiAnswer());
+    const completions = new OpenAIProvider({ baseUrl: "https://gw.test/v1", apiKey: "k", http: { fetchImpl: openai.fn, sleep: noSleep } });
+    expect((await completions.chat({ ...asked, effort: "low" })).usage.effort).toBe("low");
+    expect((await completions.chat(asked)).usage.effort).toBeUndefined();
+
+    const streamed = fakeFetch(() =>
+      sseResponse(
+        [{ choices: [{ delta: { content: "ok" } }] }, { choices: [{ delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } }]
+          .map((event) => `data: ${JSON.stringify(event)}\n\n`)
+          .concat("data: [DONE]\n\n"),
+      ),
+    );
+    const said: (string | undefined)[] = [];
+    for await (const chunk of new OpenAIProvider({ baseUrl: "https://gw.test/v1", apiKey: "k", http: { fetchImpl: streamed.fn, sleep: noSleep } }).stream({ ...asked, effort: "medium" })) {
+      if (chunk.type === "usage") said.push(chunk.usage.effort);
+    }
+    expect(said).toEqual(["medium"]);
+  });
+
+  test("a level the model refused is not said: the request that answered went without it, and `none` where it said not to reason", async () => {
+    const refusing = fakeFetch((request) => (request.body.reasoning_effort ? jsonResponse({ error: { message: "invalid request" } }, 400) : openaiAnswer()));
+    const provider = new OpenAIProvider({ baseUrl: "https://gw.test/v1", apiKey: "k", http: { fetchImpl: refusing.fn, sleep: noSleep } });
+    expect((await provider.chat({ ...asked, effort: "xhigh" })).usage.effort).toBeUndefined();
+
+    const tools = [{ name: "look", description: "", parameters: { type: "object", properties: {} } }];
+    const strict = fakeFetch((request) => (request.body.tools && request.body.reasoning_effort !== "none" ? jsonResponse({ error: { message: "invalid request" } }, 400) : openaiAnswer()));
+    const unreasoned = new OpenAIProvider({ baseUrl: "https://gw.test/v1", apiKey: "k", http: { fetchImpl: strict.fn, sleep: noSleep } });
+    expect((await unreasoned.chat({ ...asked, tools, effort: "low" })).usage.effort).toBe("none");
+  });
+});

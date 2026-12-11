@@ -19,7 +19,7 @@ import { KeptMasked } from "./kept-masked.ts";
 import { writeInstruction } from "./instruction.ts";
 import { askPermission, lentToolOf } from "./permission.ts";
 import { failedInPrompt, promptFailed, signedOut, unavailableReason, type CliConnection } from "./connection.ts";
-import { offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
+import { levelOf, offeredEfforts, offeredModels, pickedNote, type OfferedModels } from "./models.ts";
 import { settleSession, type KeptOwnModels } from "./session-model.ts";
 import { folderReady } from "./launch.ts";
 import { newSessionOpens } from "./earlier-talk.ts";
@@ -552,7 +552,8 @@ export class ExternalTurnRunner {
           // hours of work. Recorded here and counted from the turn's result, so no prompt is either twice.
           if (answered.usage) {
             reported = (reported ?? 0) + answered.usage.totalTokens;
-            this.deps.onUsage?.({ ...cliUsage(answered.usage), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
+            // With the level the session was at as the prompt ended, in the CLI's own word for it (`llm_usage.effort`).
+            this.deps.onUsage?.({ ...cliUsage(answered.usage, levelOf(cli.optionsOf(sessionId))), model: this.answering(req.model, key) ?? cli.row.name, agentId, provider: cli.row.id });
           }
           // How far the estimate was from what the CLI then reported: the measure of the running count a limit reads.
           log.info("a CLI prompt ended", { agent_id: agentId, estimated: read.spent, ...(answered.usage ? { reported: answered.usage.totalTokens } : {}) });

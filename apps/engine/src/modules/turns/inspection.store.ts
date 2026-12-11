@@ -41,6 +41,8 @@ export interface ModelCall {
    * Absent when the provider gave no reason, and on a row from before 0.7.26.
    */
   stopReason?: StopReason;
+  /** The effort its request went out with (`104_usage_effort.sql`). Absent where none was sent, and on an older row. */
+  effort?: string;
 }
 
 /** The calls, added up in the same query that reads the record. */
@@ -232,11 +234,11 @@ function modelCalls(db: SqliteDb, turnId: string): ModelCall[] {
       timestamp: number; agent_id: string; model: string; provider: string; input_tokens: number; output_tokens: number;
       cached_input_tokens: number | null; estimated_cost_usd: number | null; latency_ms: number | null; attempts: number | null;
       upstream_provider: string | null; upstream_model: string | null; upstream_attempts: number | null;
-      purpose: string | null; basis: string | null; estimated: number | null; stop_reason: StopReason | null;
+      purpose: string | null; basis: string | null; estimated: number | null; stop_reason: StopReason | null; effort: string | null;
     }>(
       `SELECT timestamp, agent_id, model, provider, input_tokens, output_tokens, cached_input_tokens, estimated_cost_usd,
               latency_ms, attempts, upstream_provider, upstream_model, upstream_attempts, purpose, basis, estimated,
-              stop_reason
+              stop_reason, effort
          FROM llm_usage WHERE turn_id = ? ORDER BY timestamp`,
     )
     .all(turnId)
@@ -264,6 +266,7 @@ function modelCalls(db: SqliteDb, turnId: string): ModelCall[] {
       ...(call.basis === null ? {} : { basis: call.basis }),
       ...(call.estimated === 1 ? { estimated: true } : {}),
       ...(call.stop_reason === null ? {} : { stopReason: call.stop_reason }),
+      ...(call.effort === null ? {} : { effort: call.effort }),
     }));
 }
 

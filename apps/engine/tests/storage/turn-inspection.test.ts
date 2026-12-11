@@ -85,9 +85,9 @@ describe("a turn read whole", () => {
     usage.record({ agentId: "ren", model: PRICED, provider: "anthropic", turnId: id, inputTokens: 1_000, outputTokens: 10 });
 
     expect(new TurnInspector(db).inspect(id)!.calls.map((call) => call.stopReason ?? null)).toEqual(["max_tokens", "tool_calls", null]);
-    // Read from the covering index alone, as every column of a call is (`069_baseline.sql`).
+    // Read from the covering index alone, as every column of a call is (`069_baseline.sql`), the effort too (`104_usage_effort.sql`).
     const plan = db
-      .prepare<{ detail: string }>("EXPLAIN QUERY PLAN SELECT timestamp, stop_reason, purpose FROM llm_usage WHERE turn_id = ? ORDER BY timestamp")
+      .prepare<{ detail: string }>("EXPLAIN QUERY PLAN SELECT timestamp, stop_reason, purpose, effort FROM llm_usage WHERE turn_id = ? ORDER BY timestamp")
       .all(id)
       .map((row) => row.detail)
       .join(" ");

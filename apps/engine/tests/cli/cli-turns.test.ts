@@ -98,6 +98,16 @@ describe("nouride turns show", () => {
     expect(printed.find((line) => line.includes("09:30:03"))).toBe("  09:30:03 claude-sonnet-4-5 1,000 in · 10 out · $0.0100 · 900ms");
   });
 
+  test("each call says the effort it went with beside its model, and one that went with none says none", async () => {
+    const calls = [
+      { at: started + 1_000, agentId: "ren", model: "claude-sonnet-4-5", provider: "anthropic", inputTokens: 90_000, outputTokens: 60, usd: 0.3, latencyMs: 3_000, attempts: 1, effort: "high" },
+      { at: started + 2_000, agentId: "ren", model: "claude-sonnet-4-5", provider: "anthropic", inputTokens: 1_000, outputTokens: 10, usd: 0.01, latencyMs: 900, attempts: 1 },
+    ];
+    await turns(client({ "/turns/turn_8f3a": { ...inspection, calls } }), ["show", "turn_8f3a"]);
+    expect(printed.find((line) => line.includes("09:30:01"))).toBe("  09:30:01 claude-sonnet-4-5 at high effort 90,000 in · 60 out · $0.3000 · 3.0s");
+    expect(printed.find((line) => line.includes("09:30:02"))).toBe("  09:30:02 claude-sonnet-4-5 1,000 in · 10 out · $0.0100 · 900ms");
+  });
+
   test("what each request carried: its size, the results cleared and where they were kept, a summary in it (0.7.26)", async () => {
     const contexts = [
       { request: 1, estimatedTokens: 12_000, cleared: 0, summary: false, notes: false },

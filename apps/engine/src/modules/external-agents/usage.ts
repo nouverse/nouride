@@ -16,13 +16,13 @@ import type { CliAnswering } from "@/modules/pipeline/brain.ts";
  * claude-agent-acp and codex-acp send the input without the cache. A cache count the CLI did not send stays absent:
  * "said nothing" is not "no hits".
  */
-export function cliUsage(usage: PromptUsage): TokenUsage {
+export function cliUsage(usage: PromptUsage, effort?: string): TokenUsage {
   const read = usage.cachedReadTokens;
   const written = usage.cachedWriteTokens;
   // A CLI that says only its `totalTokens` was recorded as 0 in and 0 out. The total is the whole prompt; how it
   // splits is not said, so it is counted as input and marked an estimate — a reader knows the split is ours.
   if (usage.inputTokens + usage.outputTokens + (read ?? 0) + (written ?? 0) === 0 && usage.totalTokens > 0) {
-    return { inputTokens: usage.totalTokens, outputTokens: 0, estimated: true, cli: true };
+    return { inputTokens: usage.totalTokens, outputTokens: 0, estimated: true, cli: true, ...(effort ? { effort } : {}) };
   }
   return {
     inputTokens: usage.inputTokens + (read ?? 0) + (written ?? 0),
@@ -30,6 +30,7 @@ export function cliUsage(usage: PromptUsage): TokenUsage {
     ...(read === null ? {} : { cachedInputTokens: read }),
     ...(written === null ? {} : { cacheCreationInputTokens: written }),
     cli: true,
+    ...(effort ? { effort } : {}),
   };
 }
 

@@ -37,7 +37,7 @@ import {
 import { collectStream, isEventStream } from "./collect.ts";
 import { EffortGuard } from "./effort.ts";
 import { toolArguments } from "./tool-arguments.ts";
-import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
+import { cutOff, parsedBody, postJson, profileHeaders, reportedFailure, requireBody, sentWith, streamEvents, streamIdleTimeoutMs, unreadable, withCallStats, type HttpDeps } from "./http.ts";
 import { flattenSystem } from "./system.ts";
 import { TemperatureGuard } from "./temperature.ts";
 import { estimateTokens, fillMissingUsage } from "./tokens.ts";
@@ -384,7 +384,8 @@ export class OpenAIProvider implements LLMProvider {
      * metrics, and `prompt_cache_key` sends a conversation's requests to the cache its prefix is already in.
      */
     const identity = this.options.identify ? params.identity : undefined;
-    return await postJson(
+    const effort = reasoning ?? params.effort;
+    const res = await postJson(
       `${this.baseUrl}/chat/completions`,
       {
         authorization: `Bearer ${this.options.apiKey}`,
@@ -405,7 +406,7 @@ export class OpenAIProvider implements LLMProvider {
         ...(params.maxTokens !== undefined ? { [this.options.maxTokensField ?? "max_tokens"]: params.maxTokens } : {}),
         // The level as the operator wrote it: an endpoint that does not know `xhigh` says so on the first call. `none`
         // is the guard's, for a model that takes no tools while it reasons (`EffortGuard`).
-        ...(reasoning ? { reasoning_effort: reasoning } : params.effort ? { reasoning_effort: params.effort } : {}),
+        ...(effort ? { reasoning_effort: effort } : {}),
         // `false` said outright: a proxy that defaults to streaming when the field is absent — 9Router does —
         // otherwise streams to a caller that turned streaming off.
         ...(stream ? { stream: true, stream_options: { include_usage: true } } : { stream: false }),
@@ -413,6 +414,7 @@ export class OpenAIProvider implements LLMProvider {
       params.signal,
       params.onRetry ? { ...this.options.http, onRetry: params.onRetry } : this.options.http,
     );
+    return sentWith(res, effort);
   }
 }
 

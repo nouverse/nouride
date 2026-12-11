@@ -44,6 +44,8 @@ export function meter(usage: Pick<UsagePort, "record"> | undefined, to: MeterFor
       ...reportedCounts(counts),
       // Not one of the counts the event stream carries: its `basis` says it (`UsageStore.record`).
       ...(counts.cli ? { cli: true } : {}),
+      // Kept with the call's row and read with its turn, not carried on the stream's `usage` rows.
+      ...(counts.effort ? { effort: counts.effort } : {}),
     });
 }
 

@@ -70,6 +70,8 @@ export interface UsageRecord {
   stopReason?: StopReason;
   /** A coding CLI's prompt (`TokenUsage.cli`): on its own account, outside both caps. */
   cli?: true;
+  /** The effort the request went out with (`TokenUsage.effort`, `104_usage_effort.sql`). NULL where none was sent. */
+  effort?: string;
 }
 
 /**
@@ -154,8 +156,8 @@ export class UsageStore {
           `INSERT INTO llm_usage (id, agent_id, session_id, turn_id, model, provider, input_tokens,
                                   output_tokens, cached_input_tokens, cache_creation_input_tokens,
                                   estimated_cost_usd, latency_ms, attempts, upstream_provider, upstream_model,
-                                  upstream_attempts, purpose, basis, estimated, duration_ms, stop_reason, timestamp)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                  upstream_attempts, purpose, basis, estimated, duration_ms, stop_reason, effort, timestamp)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           newId("use"),
@@ -182,6 +184,7 @@ export class UsageStore {
           entry.durationMs ?? null,
           // NULL when the provider gave no reason — never a guessed `stop` (`TokenUsage.stopReason`).
           entry.stopReason ?? null,
+          entry.effort ?? null,
           this.now(),
         );
       if (entry.turnId && this.stream) {

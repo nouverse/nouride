@@ -111,7 +111,9 @@ function callLine(call: ModelCall, agentId: string): string {
   const estimate = call.estimated ? " (estimated)" : "";
   const latency = call.latencyMs === undefined ? "" : ` · ${seconds(call.latencyMs)}`;
   const attempts = call.attempts !== undefined && call.attempts > 1 ? ` · ${YELLOW}${call.attempts} attempts${RESET}` : "";
-  return `${DIM}${clock(call.at)}${RESET} ${what}${who}${call.model}${servedBy(call)} ${DIM}${count(call.inputTokens)} in · ${count(call.outputTokens)} out${estimate} · ${cost}${latency}${RESET}${attempts}${stopped(call)}`;
+  // The effort beside the model it went to: the same model at two efforts is two answers (`llm_usage.effort`).
+  const effort = call.effort ? ` ${DIM}at ${call.effort} effort${RESET}` : "";
+  return `${DIM}${clock(call.at)}${RESET} ${what}${who}${call.model}${effort}${servedBy(call)} ${DIM}${count(call.inputTokens)} in · ${count(call.outputTokens)} out${estimate} · ${cost}${latency}${RESET}${attempts}${stopped(call)}`;
 }
 
 /** One request's line: `#3 ~148,200 tokens · 2 results cleared · summary`, and where each newly cleared one was kept. */
