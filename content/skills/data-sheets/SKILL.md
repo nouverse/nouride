@@ -32,7 +32,7 @@ directory; below, `DS` stands for that `scripts` directory's full path. Write th
 |---|---|---|
 | `scripts/profile.py` | what is in each column and what is suspicious | python3 (openpyxl for .xlsx, or it uses `doc.py`) |
 | `scripts/clean.py` | a clean CSV copy: plain numbers, ISO dates, trimmed text, Total rows out, a change log and a reconciliation | same |
-| `scripts/chart.py` | a PNG chart from a table or from inline numbers (JSON), numbers and money in the reader's locale and currency, with the plotted numbers printed | matplotlib (Babel optional) |
+| `scripts/chart.py` | a chart from a table or from inline numbers (JSON), numbers and money in the reader's locale and currency, with the plotted numbers printed: a page on the dashboard (`--page`, the chart inline as SVG) and the same figure as a PNG | matplotlib (Babel optional) |
 | `scripts/xlsx_write.py` | a new formatted workbook from tables, optionally with an Excel chart or the PNG, checked after writing | openpyxl |
 | `DOC query` | SQL over a sheet or CSV: sums, counts, group by, joins, window functions | python3 |
 
@@ -157,6 +157,16 @@ Do these every time; write the results down, they go with the answer.
 
 ## 5. Chart
 
+**A chart made for a person is a page on the dashboard (an artifact)**, written with it from its first line:
+`--page <private>/artifacts/<name>/index.html` puts the chart in one HTML file as inline SVG, its words text, and the
+dashboard puts a card under your answer with Open, which is the preview. Ask nothing about how to deliver it. The PNG
+(`--out`) is the same figure, for a chat app and for a document; it goes in a folder of your own **outside the page's
+folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there. `<private>` is
+your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts
+in), the one `artifacts/` is in: its whole path, never the folder above it. `<name>` is short, from the request
+(`sales-by-city`), and apart from the pages already there (`ls <private>/artifacts`): writing over an earlier page loses
+it, and the person's edits in it.
+
 **Locale and currency first.** Every number on a chart is written for one reader: `--locale` is their BCP-47 tag
 (en-US, en-GB, en-IN, id-ID, de-DE, de-CH, fr-FR, ja-JP, pt-BR …) and `--currency` the ISO 4217 code of the money
 (USD, EUR, GBP, IDR, INR, JPY, CHF …). Separators, grouping, the currency's symbol, its side, its decimals and the
@@ -182,9 +192,9 @@ short forms all follow from those two (CLDR data):
 
 ```sh
 python3 DS/chart.py bar work/clean.csv --x City --y Total --title "Sales by city, Jan–Jun 2026" \
-  --ylabel "Sales" --locale id-ID --currency IDR --out work/by-city.png
+  --ylabel "Sales" --locale id-ID --currency IDR --out "$TMPDIR/sales-by-city.png" --page <private>/artifacts/sales-by-city/index.html
 python3 DS/chart.py line work/sales.csv --x Date --y Revenue --group Region --period month \
-  --title "Monthly revenue by region, 2026" --locale en-GB --currency GBP --out work/trend.png
+  --title "Monthly revenue by region, 2026" --locale en-GB --currency GBP --out "$TMPDIR/trend.png" --page <private>/artifacts/revenue-trend/index.html
 ```
 
 It sums rows that share an x (`--agg mean|count|max|min` to change), leaves Total rows out, sorts bars largest first
@@ -198,7 +208,7 @@ still work):
 ```json
 {"type": "barh", "title": "Monthly costs, October 2026", "xlabel": "Category", "ylabel": "Cost", "locale": "en-GB", "currency": "GBP",
  "data": [{"label": "Electricity", "value": 185.4, "info": "up 12%"}, {"label": "Internet", "value": 42}],
- "output": "work/costs.png"}
+ "output": "work/costs.png", "page": "<private>/artifacts/monthly-costs/index.html"}
 ```
 
 ```sh
@@ -208,8 +218,8 @@ python3 DS/chart.py work/costs.json
 `type` is `bar`, `barh`, `line`, `pie` or `scatter`; `info` is written beside the value. Several series: replace
 `data` with `"series": [{"name": "2025", "data": [...]}, {"name": "2026", "data": [...]}]` for grouped bars or several
 lines. Optional keys: `locale`, `currency`, `unit`, `sort` (`auto`, `value`, `label`, `none`), `top`, `size`,
-`highlight`. Put the chart in your reply with `send_file` after `read`ing it, not with any text directive in the
-message.
+`highlight`, `page`. In a chat app, put the chart in your reply with `send_file` after `read`ing it, not with any text
+directive in the message.
 
 `references/charts.md` has the full table of which chart to use; the short version:
 
@@ -230,18 +240,29 @@ Then **look at it**: `read` the PNG. Check, and write down, each of these:
 - no label is cut off or overlapping another; the text is readable at phone width (the default size is made for that)
 - nothing surprising you cannot explain: a spike is a finding to say, or a data error to fix
 
-Fix by changing the options, not by editing the picture. Send with `send_file`, with one line on what it shows. If your
-model cannot see images, say so and send the printed numbers with it.
+Fix by changing the options, not by editing the picture, and run it again: the page and the PNG are written again
+together. Then answer:
+
+- **On the dashboard** the page is on its card: one line on what it shows, and anything odd. Never its path, the file
+  to download, or a server or a tunnel of your own to see it.
+- **In a chat app** (your message's header names the platform), where no card is drawn: `send_file` the PNG with that
+  line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride`
+  tool, prints it. Never write a dashboard address yourself.
+
+If your model cannot see images, say so and send the printed numbers with it. A chart only for a document or a
+workbook (§6) needs no page: `--out` alone.
 
 ### A dashboard, or a chart chart.py does not draw
 
 chart.py draws one plain chart per picture, on purpose. A dashboard (number tiles and several charts on one
 picture), a combination it does not offer, or a look the person asked for is **your own matplotlib script**. Do not
-start it from nothing: `scripts/dashboard_example.py` beside chart.py is a working one, made to be copied.
+start it from nothing: `scripts/dashboard_example.py` beside chart.py is a working one, made to be copied. It is a page
+too: `--page`, as chart.py's, through `svgpage.py` beside it, the figure inline as SVG and the PNG the same figure.
 
 ```sh
 python3 DS/dashboard_example.py work/clean.csv --date Date --category City --value Total \
-  --locale id-ID --currency IDR --out work/dashboard.png          # --theme dark for a chat or a dark slide
+  --locale id-ID --currency IDR --out "$TMPDIR/sales-dashboard.png" --page <private>/artifacts/sales-dashboard/index.html
+                                                                  # --theme dark for a dark slide
 ```
 
 As it is, it reads a clean CSV (§2) and draws four tiles (the total, the rows, the average, the last month against the
@@ -255,6 +276,8 @@ dark, the colours). What your script keeps from it, every time:
 - money and numbers through `numfmt.py`'s `Formatter`, in the reader's locale and the data's currency (above);
 - every plotted number printed, and the totals checked against each other and against §4;
 - the rules in `references/charts.md`: bars from zero, one colour per series, no dual axes, no pie past six parts;
+- the page as chart.py writes it: `svgpage.write_page(page, svgpage.figure_svg(fig), ...)` after the PNG is saved,
+  never a chart drawn by hand in SVG or a chart library in the page;
 - then `read` the PNG and do the same look-check. A label cut off at the edge and a number spilling out of its tile are
   what a layout of your own gets wrong first; the example's first draft had both.
 
@@ -327,8 +350,8 @@ python3 DS/profile.py FILE [--sheet S] [--columns "A,B"] [--json]           # th
 python3 DS/clean.py FILE --out work/clean.csv [--unify "Col"] [--drop-duplicates] [--text "Col"] [--row-numbers] [--snake]
 python3 DOC query work/clean.csv "SELECT ... FROM t ..." [--out result.csv]
 python3 DS/chart.py bar|barh|line|scatter|pie FILE --x COL --y COL[,COL] [--group COL] [--period month] [--agg sum]
-        [--title T] [--ylabel T] [--locale id-ID] [--currency IDR] [--unit %] [--top 15] [--highlight X] [--out PNG] [--data-out CSV]
+        [--title T] [--ylabel T] [--locale id-ID] [--currency IDR] [--unit %] [--top 15] [--highlight X] [--out PNG] [--page HTML] [--data-out CSV]
 python3 DS/chart.py CONFIG.json
-python3 DS/dashboard_example.py work/clean.csv --date COL --category COL --value COL [--locale] [--currency] [--theme dark] --out PNG
+python3 DS/dashboard_example.py work/clean.csv --date COL --category COL --value COL [--locale] [--currency] [--theme dark] --out PNG [--page HTML]
 python3 DS/xlsx_write.py OUT.xlsx "Sheet=file.csv" ... [--chart "Sheet:bar:X:Y"] [--image "Chart=chart.png"] [--date-format dmy]
 ```

@@ -8,9 +8,11 @@
 // .playwright/cli.config.json); this script borrows its Playwright and its browser, so nothing is installed here.
 // --chromium PATH uses that browser instead (a system Chromium, e.g. on Alpine).
 //
-// The page is laid out at --width (1200) and the picture is its `#picture` element, or its <body> where it has none,
-// at twice that size so it stays sharp when a chat shrinks it. Writes FILE.png (default: beside the page, its name
-// with .png) and, where something was found, FILE-check.png with each finding outlined in red and numbered.
+// The page is laid out at --width (1200; 390 for a phone's picture of a page whose layout changes there) and the
+// picture is its `#picture` element, or its <body> where it has none, at twice that size so it stays sharp when a chat
+// shrinks it. Writes FILE.png (default: $TMPDIR/<the page's folder>.png) and, where something was found,
+// FILE-check.png with each finding outlined in red and numbered. Never inside the page's folder: that folder is what a
+// Share serves, and a picture written there is a second thing in it.
 //
 // Measured:
 //   cut       text cut off by its own box (overflow hidden, an ellipsis)
@@ -26,7 +28,8 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 function usage(why, code = 1) {
@@ -51,7 +54,10 @@ if (!opt.page) usage("no page given");
 if (!Number.isInteger(opt.width) || opt.width < 320 || opt.width > 2400) usage("--width is a whole number of pixels, 320 to 2400");
 const source = resolve(opt.page);
 if (!existsSync(source)) usage(`no file at ${source}`, 2);
-const out = resolve(opt.out ?? join(dirname(source), basename(source).replace(/\.html?$/i, "") + ".png"));
+const named = basename(source).replace(/\.html?$/i, "") === "index" ? basename(dirname(source)) : basename(source).replace(/\.html?$/i, "");
+const out = resolve(opt.out ?? join(process.env.TMPDIR || tmpdir(), `${named}.png`));
+const within = relative(dirname(source), out);
+if (!within.startsWith("..") && !within.startsWith("/")) usage(`--out ${opt.out ?? out} is inside the page's folder: write the PNG to a folder of your own outside it (the page's folder is what a Share serves)`);
 
 // Playwright from the browser-automation folder (or anywhere Node can find it).
 let chromium, launch = {};

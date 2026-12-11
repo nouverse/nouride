@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 """Draw a diagram from a small JSON spec, or render a Graphviz file, with the checks a finished picture needs.
 
-  diagram.py render spec.json --out <dir>/<name>   # JSON spec -> <name>.dot, <name>.svg, <name>.png
-  diagram.py dot file.dot --out <dir>/<name>       # your own Graphviz file -> .svg and .png
+  diagram.py render spec.json --out <dir>/<name> [--page <private>/artifacts/<name>/index.html]
+                                                   # JSON spec -> <name>.dot, <name>.svg, <name>.png, and the page
+  diagram.py dot file.dot --out <dir>/<name> [--page PAGE --title T]
+                                                   # your own Graphviz file -> .svg and .png, and the page
   diagram.py fonts                                 # which of the usual fonts this machine has
   diagram.py example                               # a spec to start from
+
+--page writes the diagram as a page on the dashboard (an artifact): one HTML file with Graphviz's SVG inline, its
+words text, as wide as the page up to its own size. The PNG beside the .svg is the same layout, for a chat app.
+--out goes outside the page's folder: that folder is what a Share serves.
 
 Standard library only; needs Graphviz's `dot`. Prints what it wrote, how many arrows cross, and every warning; exits 1
 when nothing usable was made.
 """
+
+import html
 
 import argparse
 import json
@@ -282,7 +290,66 @@ def report(made, warnings):
         print(line + ")")
     for w in warnings:
         print(f"warning: {w}")
-    print("next: `read` the PNG and check every label is whole, the arrows point the right way and nothing overlaps.")
+    print("next: `read` the PNG and check every label is whole, the arrows point the right way and nothing overlaps."
+          + (" The page shows the same layout: on the dashboard it is on a card under your answer; in a chat app send the"
+             " PNG with send_file, and the page's link." if any(p.endswith(".html") for p in made) else ""))
+
+
+def outside(out, page):
+    """Why the renders may not go where --out says, or None: never inside the page's folder."""
+    folder = os.path.dirname(os.path.abspath(page))
+    target = os.path.abspath(out)
+    if target == folder or target.startswith(folder + os.sep):
+        return (f"--out {out} is inside the page's folder ({folder}): put the .dot, .svg and .png in a folder of your "
+                "own outside it, e.g. --out $TMPDIR/<name>. The page's folder is what a Share serves")
+    return None
+
+
+def write_page(page, svg_path, title, theme, caption="", lang=""):
+    """The page: Graphviz's SVG inline under nothing but its own title, on the graph's own ground."""
+    with open(svg_path, encoding="utf-8") as f:
+        svg = f.read()
+    body = svg[svg.find("<svg"):]
+    root = re.match(r"<svg\b[^>]*>", body)
+    if not root:
+        fail(f"{svg_path} holds no <svg> element")
+    tag = root.group(0)
+    width = re.search(r'\swidth="([\d.]+)pt"', tag)
+    # Its own size is the most it is drawn at; under it, as wide as the page, its height following its viewBox.
+    sized = re.sub(r'\s(?:width|height)="[^"]*"', "", tag)[:-1]
+    sized += f' style="width:100%;height:auto;max-width:{width.group(1)}pt" role="img" aria-label={quote_attr(title or "Diagram")}>'
+    bg, fg = ("#0D1117", "#E6EDF3") if theme == "dark" else ("#FFFFFF", "#0F172A")
+    note = f"\n<p>{html.escape(caption)}</p>" if caption else ""
+    doc = f"""<!doctype html>
+<html lang={quote_attr(lang or "en")}>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title or "Diagram")}</title>
+<style>
+  body {{ margin: 0; background: {bg}; color: {fg}; font-family: system-ui, sans-serif; }}
+  main {{ box-sizing: border-box; max-width: 1200px; margin: 0 auto; padding: 24px 16px; }}
+  figure {{ margin: 0; }}
+  figure svg {{ display: block; margin: 0 auto; }}
+  p {{ font-size: 16px; line-height: 1.5; margin: 16px auto 0; max-width: 60em; }}
+</style>
+</head>
+<body>
+<main>
+<figure>
+{sized}{body[len(tag):]}</figure>{note}
+</main>
+</body>
+</html>
+"""
+    os.makedirs(os.path.dirname(os.path.abspath(page)), exist_ok=True)
+    with open(page, "w", encoding="utf-8") as f:
+        f.write(doc)
+    return page
+
+
+def quote_attr(text):
+    return '"' + html.escape(str(text), quote=True) + '"'
 
 
 def main():
@@ -291,9 +358,13 @@ def main():
     r = sub.add_parser("render", help="JSON spec -> .dot, .svg, .png")
     r.add_argument("spec")
     r.add_argument("--out", required=True, help="path without extension, e.g. $TMPDIR/home-setup")
+    r.add_argument("--page", help="also write the page: <private>/artifacts/<name>/index.html")
     d = sub.add_parser("dot", help="your own .dot -> .svg, .png")
     d.add_argument("file")
     d.add_argument("--out", required=True)
+    d.add_argument("--page", help="also write the page: <private>/artifacts/<name>/index.html")
+    d.add_argument("--title", help="the page's title")
+    d.add_argument("--theme", choices=["light", "dark"], default="light", help="the page's ground, as the .dot's own")
     sub.add_parser("fonts", help="which of the usual fonts are installed")
     sub.add_parser("example", help="print a spec to start from")
     args = parser.parse_args()
@@ -306,6 +377,8 @@ def main():
         print("installed: " + (", ".join(have) if have else "none of " + ", ".join(FONTS)))
         print(f"used: {font or 'sans-serif (fallback)'}")
         return
+    if getattr(args, "page", None) and outside(args.out, args.page):
+        fail(outside(args.out, args.page))
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     warnings = []
     if args.cmd == "render":
@@ -320,11 +393,15 @@ def main():
         with open(dot_path, "w", encoding="utf-8") as f:
             f.write(to_dot(spec, warnings))
         made = [dot_path, *render(dot_path, args.out, warnings)]
+        if args.page:
+            made.append(write_page(args.page, f"{args.out}.svg", spec.get("title", ""), spec.get("theme", "light"), spec.get("caption", ""), spec.get("lang", "")))
     else:
         if not os.path.exists(args.file):
             fail(f"no file {args.file}")
         dot_path = args.file
         made = render(args.file, args.out, warnings)
+        if args.page:
+            made.append(write_page(args.page, f"{args.out}.svg", args.title or "", args.theme))
     crossing_check(dot_path, warnings)
     report(made, warnings)
 

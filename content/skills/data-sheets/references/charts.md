@@ -44,7 +44,8 @@ stacked areas past three series, donuts and pies with many slices.
 
 - Default `--size wide` is 1440×900 px, sharp on a phone and small to send (50–150 KB). `--size phone` (1000×1200)
   for a chart that will be read only on a phone; `square` for a social post.
-- PNG for chats and documents. For print, the same PNG at this size is enough for half an A4 page.
+- A page on the dashboard for a person to look at (`--page`, the chart inline as SVG), with the PNG of the same figure
+  for a chat app and for documents. For print, the same PNG at this size is enough for half an A4 page.
 
 ## The look-check, written down
 

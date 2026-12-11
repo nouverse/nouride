@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """
 chart.py - a chart that is right by default: one colour per series, bars sorted, numbers formatted, units on the
-axis, text readable on a phone. Writes a PNG and prints what it plotted, so the numbers can be checked.
+axis, text readable on a phone. Writes a PNG and prints what it plotted, so the numbers can be checked; with --page,
+the same chart as a page on the dashboard too (an artifact: the chart inline as SVG, its words text).
 
 From a table (CSV/TSV/JSON/XLSX, read like profile.py reads it):
 
     python3 chart.py bar|barh|line|scatter|pie FILE --x COL --y COL[,COL2...] [--group COL]
                      [--agg sum|mean|count|min|max|none] [--period day|week|month|quarter|year] [--sort auto|value|label|none] [--top N]
                      [--title T] [--xlabel T] [--ylabel T] [--locale BCP-47] [--currency ISO-4217] [--unit %|kg|...]
-                     [--highlight LABEL] [--label COL] [--size wide|phone|square] [--out PNG] [--data-out CSV]
+                     [--highlight LABEL] [--label COL] [--size wide|phone|square] [--out PNG] [--page HTML] [--data-out CSV]
                      [--sheet S] [--header N] [--decimal auto|comma|dot] [--dates auto|dayfirst|monthfirst]
 
 From inline data, a JSON config (the chart-maker format, extended):
@@ -16,9 +17,12 @@ From inline data, a JSON config (the chart-maker format, extended):
     python3 chart.py CONFIG.json
     {"type": "bar"|"barh"|"line"|"pie"|"scatter", "title": "...", "xlabel": "...", "ylabel": "...",
      "data": [{"label": "Jakarta", "value": 1250000, "info": "optional note shown beside the value"}, ...],
-     "output": "/path/chart.png"}
+     "output": "/path/chart.png", "page": "<private>/artifacts/<name>/index.html"}
     Several series instead of "data":  "series": [{"name": "2025", "data": [{"label": ..., "value": ...}]}, ...]
-    Optional keys, same meaning as the options above: "locale", "currency", "unit", "sort", "top", "size", "highlight".
+    Optional keys, same meaning as the options above: "locale", "currency", "unit", "sort", "top", "size", "highlight", "page".
+
+--page writes the page with the chart in it (svgpage.py); the PNG (--out) is the same figure, and goes outside the
+page's folder, which is what a Share serves.
 
 Numbers are written for --locale (a BCP-47 tag: en-US, en-GB, en-IN, id-ID, de-DE, de-CH, fr-FR, ja-JP, pt-BR ...)
 and money for --currency (an ISO 4217 code: USD, EUR, IDR, INR, JPY ...): separators, grouping, the currency's symbol,
@@ -49,6 +53,7 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from numfmt import Formatter, unit_to_currency  # noqa: E402
+from svgpage import figure_svg, outside, write_page  # noqa: E402
 from sheetlib import MONTHS, Stop, columns, refuse_ambiguous, find_column, fmt_num, is_total_row, read_table, run_main, to_date  # noqa: E402
 
 ONE = "#2563EB"                      # a single series: one colour, because a colour per bar implies a meaning
@@ -90,6 +95,8 @@ class Chart:
         self.size = "wide"
         self.highlight = None
         self.out = ""
+        self.page = ""                    # the artifact page the chart is also written into, inline as SVG
+        self.source = ""                  # the file or config it was drawn from, as the page names it
         self.summable = True              # values are sums or counts: "Others" may add them up
         self.notes: list[str] = []
         self.rows_used = 0
@@ -112,6 +119,8 @@ def from_config(path: str) -> Chart:
     c.size = cfg.get("size", "wide")
     c.highlight = cfg.get("highlight")
     c.out = cfg.get("output", "")
+    c.page = cfg.get("page", "")
+    c.source = os.path.basename(path)
     if "series" in cfg:
         labels: list = []
         for s in cfg["series"]:
@@ -156,6 +165,7 @@ def from_table(a) -> Chart:
     c.kind, c.title, c.unit, c.locale, c.sort, c.top, c.size = a.kind, a.title or "", a.unit or "", a.locale or "", a.sort, a.top, a.size
     c.currency = a.currency or ""
     c.highlight, c.out = a.highlight, a.out or ""
+    c.page, c.source = a.page or "", os.path.basename(a.file)
     if not a.x or not a.y:
         raise Stop(1, "--x and --y are needed with a table (--y may name several columns, comma-separated)")
     xi = find_column(t, a.x)
@@ -417,6 +427,12 @@ def unit_label(c: Chart) -> str:
 
 # ---------------------------------------------------------------- drawing
 
+def png_path(c: Chart) -> str:
+    """Where the PNG goes: --out, or $TMPDIR/chart-<title>.png."""
+    return c.out or os.path.join(os.environ.get("TMPDIR") or tempfile.gettempdir(),
+                                 "chart-" + (re.sub(r"[^a-z0-9]+", "-", c.title.lower()).strip("-")[:40] or c.kind) + ".png")
+
+
 def draw(c: Chart) -> tuple[str, tuple[int, int]]:
     try:
         import matplotlib
@@ -580,10 +596,12 @@ def draw(c: Chart) -> tuple[str, tuple[int, int]]:
     else:
         c.notes.append("no title - give --title saying what is measured, where and when")
     fig.tight_layout()
-    out = c.out or os.path.join(os.environ.get("TMPDIR") or tempfile.gettempdir(),
-                                "chart-" + (re.sub(r"[^a-z0-9]+", "-", c.title.lower()).strip("-")[:40] or c.kind) + ".png")
+    out = png_path(c)
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     fig.savefig(out, dpi=DPI)
+    if c.page:
+        # The same figure as the PNG: what the dashboard shows and what a chat app is sent are one picture.
+        write_page(c.page, figure_svg(fig), title=c.title, lang=c.fmt.tag if c.fmt else "en-US", source=c.source)
     px = (int(fig.get_figwidth() * DPI), int(fig.get_figheight() * DPI))
     plt.close(fig)
     return out, px
@@ -612,7 +630,12 @@ def report(c: Chart, out: str, px: tuple[int, int], data_out: str | None) -> Non
             for i, lab in enumerate(c.labels):
                 w.writerow([label_text(lab)] + ["" if s[1][i] is None else s[1][i] for s in c.series])
         print(f"the plotted numbers are in {data_out}")
-    print("next: read the PNG and check it against these numbers before sending it with send_file")
+    if c.page:
+        print(f"wrote the page {c.page}: the chart inline as SVG, the same figure as the PNG")
+        print("next: read the PNG and check it against these numbers. On the dashboard the page is on a card under your "
+              "answer; in a chat app send the PNG with send_file, and the page's link")
+    else:
+        print("next: read the PNG and check it against these numbers before sending it with send_file")
 
 
 def main(argv) -> int:
@@ -646,6 +669,7 @@ def main(argv) -> int:
         ap.add_argument("--label", help="scatter: a column to write beside each point (25 points at most)")
         ap.add_argument("--size", choices=list(SIZES), default="wide", help="wide 1440x900, phone 1000x1200, square 1200x1200")
         ap.add_argument("--out", help="the PNG to write (default $TMPDIR/chart-<title>.png)")
+        ap.add_argument("--page", help="also write the chart as a page: <private>/artifacts/<name>/index.html")
         ap.add_argument("--data-out", help="also write the plotted numbers to this CSV")
         ap.add_argument("--sheet")
         ap.add_argument("--header", type=int)
@@ -654,6 +678,9 @@ def main(argv) -> int:
         a = ap.parse_args(argv)
         c = from_table(a)
         data_out = a.data_out
+    # Before anything is drawn, and on a machine with no matplotlib too.
+    if c.page and outside(png_path(c), c.page):
+        raise Stop(1, outside(png_path(c), c.page))
     setup_format(c)
     shape(c)
     out, px = draw(c)

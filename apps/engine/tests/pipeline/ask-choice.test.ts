@@ -329,9 +329,11 @@ describe("the skills that ask a fixed choice before they start", () => {
     expect(choices.every((choice) => choice.length <= CHOICE_CHARS)).toBe(true);
   });
 
-  test("a page's skills ask no form first: a mockup and a deck are made at once, as a page, and the person turns it after", () => {
+  test("a page's skills ask no form first: a mockup, a deck, a diagram and a chart are made at once, as a page, and the person turns it after", () => {
     // Asked for a mockup, an agent asked how it should be delivered, and the page reached the dashboard only when the
-    // person asked where it was: the form is no question of theirs now.
-    for (const name of ["mockup-design", "slides"]) expect(skill(name), name).not.toContain("ask_choice");
+    // person asked where it was: the form is no question of theirs now. A diagram and a chart are pages too.
+    for (const name of ["mockup-design", "slides", "diagrams", "data-sheets"]) expect(skill(name), name).not.toContain("ask_choice");
+    expect(skill("diagrams")).toContain("Ask nothing before the first one: what the request leaves open you choose, and say what in a line.");
+    expect(skill("data-sheets")).toContain("Ask nothing about how to deliver it.");
   });
 });

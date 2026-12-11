@@ -77,10 +77,87 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     }
   });
 
-  test("it takes the old chart-maker's JSON, and sends a chart with send_file after reading it", () => {
+  test("it takes the old chart-maker's JSON, and in a chat app sends a chart with send_file after reading it", () => {
     const skill = read("data-sheets");
     expect(skill).toContain("the same format as the older `chart-maker` skill's");
-    expect(skill).toContain("Put the chart in your reply with `send_file` after `read`ing it");
+    expect(skill).toContain("In a chat app, put the chart in your reply with `send_file` after `read`ing it");
+  });
+
+  /**
+   * A chart was a PNG sent to the chat, which the dashboard drew no card for. A chart for a person is a page
+   * now, the chart in it as SVG from the same figure the PNG for a chat app is saved from; nothing in the page runs.
+   */
+  test("a chart for a person is a page from its first line, its PNG outside the page's folder, and its link in a chat app", () => {
+    const skill = read("data-sheets");
+    expect(skill).toContain("**A chart made for a person is a page on the dashboard (an artifact)**, written with it from its first line: `--page <private>/artifacts/<name>/index.html` puts the chart in one HTML file as inline SVG, its words text");
+    expect(skill).toContain("Ask nothing about how to deliver it.");
+    expect(skill).toContain("it goes in a folder of your own **outside the page's folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there.");
+    expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
+    expect(skill).toContain("`send_file` the PNG with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
+    expect(skill).toContain("never a chart drawn by hand in SVG or a chart library in the page");
+  });
+
+  /** An SVG as matplotlib writes one, words kept as text: its prolog, its metadata, a size in pt. */
+  const MATPLOTLIB_SVG = `<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="518.4pt" height="324pt" viewBox="0 0 518.4 324" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata><rdf:RDF><dc:date>2026-12-11</dc:date></rdf:RDF></metadata>
+ <g id="figure_1"><text style="font-size: 13px" x="165" y="288">Bandung</text></g>
+</svg>
+`;
+
+  test("the page holds the figure's SVG inline, its words text, marked as computed, as wide as the page up to its own size", () => {
+    const dir = mkdtempSync(join(tmpdir(), "chart-page-"));
+    try {
+      writeFileSync(join(dir, "c.svg"), MATPLOTLIB_SVG);
+      const page = join(dir, "own/artifacts/sales-by-city/index.html");
+      execFileSync("python3", ["-c", `import sys; sys.path.insert(0, ${JSON.stringify(join(SKILLS, "data-sheets/scripts"))}); import svgpage
+svgpage.write_page(${JSON.stringify(page)}, open(${JSON.stringify(join(dir, "c.svg"))}).read(), title="Penjualan per kota", lang="id-ID", source="sales.csv")`]);
+      const html = readFileSync(page, "utf8");
+      expect(html).toStartWith('<!doctype html>\n<html lang="id-ID">');
+      expect(html).toContain("<title>Penjualan per kota</title>");
+      expect(html).toContain('<figure data-computed="sales.csv">');
+      expect(html).toContain('style="width:100%;height:auto;max-width:518.4pt" role="img" aria-label="Penjualan per kota">');
+      expect(html).toContain('<text style="font-size: 13px" x="165" y="288">Bandung</text>');
+      expect(html).not.toMatch(/<\?xml|<!DOCTYPE svg|<metadata|width="518.4pt"|<script/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("chart.py refuses a PNG inside the page's folder before it draws, on a machine with matplotlib or without", () => {
+    const dir = mkdtempSync(join(tmpdir(), "chart-page-"));
+    try {
+      writeFileSync(join(dir, "s.csv"), "City,Total\nBandung,1500000\nJakarta,500000\n");
+      const run = spawnSync("python3", [join(SKILLS, "data-sheets/scripts/chart.py"), "bar", join(dir, "s.csv"), "--x", "City", "--y", "Total", "--title", "T", "--out", join(dir, "own/artifacts/t/t.png"), "--page", join(dir, "own/artifacts/t/index.html")]);
+      expect(run.status).toBe(1);
+      expect(run.stderr.toString()).toContain("is inside the page's folder");
+      expect(spawnSync("python3", ["-c", `import sys; sys.path.insert(0, ${JSON.stringify(join(SKILLS, "data-sheets/scripts"))}); import svgpage; print(svgpage.outside(${JSON.stringify(join(dir, "work/t.png"))}, ${JSON.stringify(join(dir, "own/artifacts/t/index.html"))}))`]).stdout.toString().trim()).toBe("None");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("where matplotlib draws, the page and the PNG are written from one figure", () => {
+    const dir = mkdtempSync(join(tmpdir(), "chart-page-"));
+    try {
+      writeFileSync(join(dir, "s.csv"), "City,Total\nBandung,1500000\nJakarta,500000\n");
+      const page = join(dir, "own/artifacts/by-city/index.html");
+      const run = spawnSync("python3", ["-c", `import runpy, sys; ${NO_BABEL}
+sys.argv = ["chart.py", "bar", ${JSON.stringify(join(dir, "s.csv"))}, "--x", "City", "--y", "Total", "--title", "Penjualan per kota", "--locale", "id-ID", "--currency", "IDR", "--out", ${JSON.stringify(join(dir, "work/by-city.png"))}, "--page", ${JSON.stringify(page)}]
+runpy.run_path(${JSON.stringify(join(SKILLS, "data-sheets/scripts/chart.py"))}, run_name="__main__")`]);
+      if (run.status === 3) return void expect(run.stderr.toString()).toContain("`pip install matplotlib`");
+      expect(run.status).toBe(0);
+      expect(run.stdout.toString()).toContain(`wrote the page ${page}: the chart inline as SVG, the same figure as the PNG`);
+      expect(readFileSync(join(dir, "work/by-city.png")).subarray(1, 4).toString()).toBe("PNG");
+      const html = readFileSync(page, "utf8");
+      // The figure's words as text, in the reader's way of writing money.
+      expect(html).toMatch(/<text[^>]*>Bandung/);
+      expect(html).toContain("Rp");
+      expect(html).toContain('<html lang="id-ID">');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   /**
@@ -94,6 +171,20 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
 sys.argv = ["dashboard_example.py", ${JSON.stringify(join(dir, "s.csv"))}, "--date", "Date", "--category", "City", "--value", "Total", "--locale", "id-ID", "--currency", "IDR", "--out", ${JSON.stringify(join(dir, "d.png"))}]
 runpy.run_path(${JSON.stringify(DASH)}, run_name="__main__")`]);
   const SALES = "Date,City,Total\n2026-01-05,Bandung,1500000\n2026-01-20,Jakarta,500000\n2026-02-03,Bandung,1000000\n,Jakarta,250000\n";
+
+  test("a dashboard is a page too, through the same writer, its PNG outside the page's folder", () => {
+    const skill = read("data-sheets");
+    expect(skill).toContain("It is a page too: `--page`, as chart.py's, through `svgpage.py` beside it, the figure inline as SVG and the PNG the same figure.");
+    const dir = mkdtempSync(join(tmpdir(), "dashboard-"));
+    try {
+      writeFileSync(join(dir, "s.csv"), SALES);
+      const inside = spawnSync("python3", [DASH, join(dir, "s.csv"), "--date", "Date", "--category", "City", "--value", "Total", "--out", join(dir, "own/artifacts/d/d.png"), "--page", join(dir, "own/artifacts/d/index.html")]);
+      expect(inside.status).toBe(1);
+      expect(inside.stderr.toString()).toContain("is inside the page's folder");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 
   test("a dashboard is the agent's own script, from an example that prints every number it draws and checks the totals", () => {
     const skill = read("data-sheets");

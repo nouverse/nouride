@@ -25,34 +25,56 @@ w = []; print(json.dumps({"dot": m.to_dot(json.loads(sys.stdin.read()), w), "war
 }
 
 describe("the skill", () => {
-  test("draws little first, looks before it sends, and never through an online renderer", () => {
+  test("draws little first, looks before it answers, and never through an online renderer", () => {
     expect(skill).toContain("the first diagram has **3 to 7 boxes**");
     expect(skill).toContain("**`read` the PNG** and look");
     expect(skill).toContain("**No online renderers**: Mermaid.ink, Kroki");
-    expect(skill).toContain("`send_file` the PNG");
+  });
+
+  /**
+   * A diagram was a PNG sent to the chat, which the dashboard drew no card for, and a chat app got a picture and no way
+   * to the page. Every diagram is a page from its first line now, and in a chat app its PNG and its link go too.
+   */
+  test("every diagram for a person is a page from its first line, with no question first, its renders outside its folder", () => {
+    expect(skill).toContain("**Every diagram made for a person is a page on the dashboard (an artifact) from its first line**: `artifacts/<name>/index.html` in your own folder, the picture in it as inline SVG.");
+    expect(skill).toContain("Ask nothing before the first one: what the request leaves open you choose, and say what in a line.");
+    expect(skill).toContain(`echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\\n' ' ')"`);
+    expect(skill).toContain("the one you make gets a name apart from them");
+    expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
+    expect(skill).toContain("go in a folder of your own **outside the page's folder** (`$TMPDIR/<name>`): that folder is what a Share serves, and both scripts refuse to write there.");
+    expect(skill).toContain("No mermaid, no chart or diagram library, no script in the page, no online renderer, and never SVG coordinates written by hand");
+  });
+
+  test("on the dashboard the card is the answer; in a chat app its PNG and its link from the `nouride` tool", () => {
+    expect(skill).toContain("**On the dashboard**, the page is shown already: its card is under your answer.");
+    expect(skill).toContain("Never its path, the file to download, a server or a tunnel of your own to see it.");
+    expect(skill).toContain("`send_file` the PNG, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints it. Never write a dashboard address yourself");
   });
 });
 
-describe("two ways to draw, and the machine decides", () => {
-  test("a browser already set up means a page; none means Graphviz, and never a browser set up for a diagram", () => {
+describe("what lays it out: Graphviz for what branches, HTML and CSS for what runs one way, and the machine for the rest", () => {
+  test("a browser already set up draws steps as HTML; none means Graphviz for all of it, and never a browser set up for a diagram", () => {
+    expect(skill).toContain("## This machine: run this before anything else");
     expect(skill).toContain('ls <private>/browser/node_modules/playwright-core >/dev/null 2>&1 && echo "browser: set up" || echo "browser: not set up"');
-    // Decided by the check and not by the kind of diagram: on the box an agent with a browser read "a real graph is
-    // still Graphviz's" and drew boxes and arrows with Graphviz, never running the check.
-    expect(skill).toContain("**Which one is decided by a check you run first, every time: not by the kind of diagram, and not by which you know better.**");
-    expect(skill).toContain("## 0. Which way: run this before anything else");
-    expect(skill).toContain("**`browser: set up`**: draw it as a page, §6, **whatever the diagram is, boxes and arrows included**.");
-    expect(skill.indexOf("## 0. Which way")).toBeLessThan(skill.indexOf("**With Graphviz** you write"));
-    expect(skill).toContain("**`browser: not set up`**: Graphviz, §1 to §5. **Do not set a browser up for a diagram**");
-    expect(skill).toContain("It exits 3 where no browser starts: that is Graphviz, §1 to §5, not a browser to install.");
+    expect(skill).toContain('command -v dot >/dev/null && echo "graphviz: here" || echo "graphviz: missing"');
+    expect(skill).toContain("- **What branches, crosses or comes back** (an architecture, a network, a flowchart with a decision, a data flow, an org chart): **Graphviz**.");
+    expect(skill).toContain("- **What runs one way** (steps, a timeline, a before and after, steps with what each produced): **plain HTML and CSS**, §6, where a browser is already set up to draw and measure it. Where none is, the same steps are a Graphviz chain");
+    expect(skill).toContain("| `browser: not set up` | everything with Graphviz, §1 to §4, steps as a chain. **Do not set a browser up for a diagram**");
+    expect(skill).toContain("It exits 3 where no browser starts: that is Graphviz, §1 to §4, not a browser to install.");
   });
 
-  test("as a page: the browser places things, an arrow is drawn, a real graph is still computed, and it is looked at", () => {
+  test("Graphviz writes the page and the PNG from one layout", () => {
+    expect(skill).toContain('python3 DIAGRAM render "$TMPDIR/home-setup/home.json" --out "$TMPDIR/home-setup/home" --page <private>/artifacts/home-setup/index.html');
+    expect(skill).toContain("and the page, with Graphviz's SVG inline (its words text, so the person can change them on the page)");
+  });
+
+  test("as HTML: the browser places things, an arrow is drawn, a phone gets a column, a branch is still computed, and it is looked at", () => {
     expect(skill).toContain("**The browser places things, you do not.**");
     expect(skill).toContain("No `position: absolute`, no pixel coordinates, no hand-written `<svg>` of boxes");
     expect(skill).toContain("**An arrow is drawn, not typed.**");
-    expect(skill).toContain("**Arrows that cross or branch are laid out by Graphviz, inside the page.**");
-    expect(skill).toContain("the picture you send is still the page's");
-    expect(skill).toContain('node PICTURE "$TMPDIR/flow.html" --browser-dir <private>/browser --out "$TMPDIR/flow.png"');
+    expect(skill).toContain("**At a phone's width the row is a column** (a media query)");
+    expect(skill).toContain("**What branches inside it is still Graphviz's**");
+    expect(skill).toContain('node PICTURE <private>/artifacts/<name>/index.html --browser-dir <private>/browser --out "$TMPDIR/<name>/<name>.png"');
     expect(skill).toContain("**Fix every finding and render again**, then **`read` the PNG** as in §3");
   });
 
@@ -75,6 +97,10 @@ describe("picture.mjs, run as an agent runs it", () => {
 
   test("bad arguments exit 1, a page that is not there exits 2, and no browser to borrow exits 3 saying Graphviz, not an install", () => {
     expect(run([])).toMatchObject({ code: 1 });
+    // A picture is never written into the page's folder, which is what a Share serves.
+    const inside = run([join(PAGES, "good.html"), "--out", join(PAGES, "good.png")]);
+    expect(inside.code).toBe(1);
+    expect(inside.err).toContain("is inside the page's folder: write the PNG to a folder of your own outside it");
     expect(run([join(PAGES, "good.html"), join(PAGES, "faults.html")]).err).toContain("one page at a time");
     expect(run([join(PAGES, "good.html"), "--width", "90"]).err).toContain("--width is a whole number of pixels, 320 to 2400");
     expect(run([join(PAGES, "not-there.html")])).toMatchObject({ code: 2 });
@@ -109,6 +135,56 @@ describe("picture.mjs, run as an agent runs it", () => {
       expect(faults.out).toContain('"Service one" is over "Service two"');
       expect(readFileSync(join(out, "faults-check.png")).length).toBeGreaterThan(1000);
     });
+  });
+});
+
+describe("the helper's page", () => {
+  /** `write_page` on an SVG as Graphviz writes one: its prolog, its comments, a size in pt on a root over two lines. */
+  const GRAPHVIZ_SVG = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- Generated by graphviz version 2.43.0 -->
+<!-- Title: G Pages: 1 -->
+<svg width="626pt" height="144pt"
+ viewBox="0.00 0.00 626.00 144.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="graph0" class="graph"><text text-anchor="middle" x="40" y="-20">Pesanan masuk</text></g>
+</svg>
+`;
+
+  test("holds Graphviz's SVG inline, as wide as the page up to its own size, its words text, and the caption under it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "diagrams-page-"));
+    try {
+      writeFileSync(join(dir, "flow.svg"), GRAPHVIZ_SVG);
+      const page = join(dir, "own/artifacts/order-flow/index.html");
+      const code = `import importlib.util, sys
+spec = importlib.util.spec_from_file_location("d", ${JSON.stringify(SCRIPT)}); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.write_page(${JSON.stringify(page)}, ${JSON.stringify(join(dir, "flow.svg"))}, "Alur pesanan", "light", "Langkah 3 masih dugaan.", "id")`;
+      execFileSync("python3", ["-c", code]);
+      const html = readFileSync(page, "utf8");
+      expect(html).toStartWith('<!doctype html>\n<html lang="id">');
+      expect(html).toContain("<title>Alur pesanan</title>");
+      expect(html).toContain('<meta name="viewport" content="width=device-width, initial-scale=1">');
+      expect(html).toContain('style="width:100%;height:auto;max-width:626pt" role="img" aria-label="Alur pesanan">');
+      expect(html).toContain('<text text-anchor="middle" x="40" y="-20">Pesanan masuk</text>');
+      expect(html).toContain("<p>Langkah 3 masih dugaan.</p>");
+      // Nothing of the file's prolog in a page, and no fixed size: a phone draws it at its own width.
+      expect(html).not.toMatch(/<\?xml|<!DOCTYPE svg|Generated by graphviz|width="626pt"|<script/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("its renders are refused inside the page's folder, before anything is drawn", () => {
+    const dir = mkdtempSync(join(tmpdir(), "diagrams-page-"));
+    try {
+      writeFileSync(join(dir, "spec.json"), JSON.stringify({ nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }] }));
+      const page = join(dir, "own/artifacts/ab/index.html");
+      const run = spawnSync("python3", [SCRIPT, "render", join(dir, "spec.json"), "--out", join(dir, "own/artifacts/ab/ab"), "--page", page]);
+      expect(run.status).toBe(1);
+      expect(run.stderr.toString()).toContain("is inside the page's folder");
+      expect(run.stderr.toString()).toContain("The page's folder is what a Share serves");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

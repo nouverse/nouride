@@ -9,7 +9,10 @@ asked for is a script you write - start from this one instead of from nothing. A
   four charts  the total by category, the total by month, the share of the largest categories, the running total
 
   python3 dashboard_example.py work/clean.csv --date Date --category City --value Total \\
-      --locale id-ID --currency IDR --out work/dashboard.png
+      --locale id-ID --currency IDR --out work/dashboard.png --page <private>/artifacts/sales-dashboard/index.html
+
+--page writes the dashboard as a page on the dashboard too (an artifact, svgpage.py): the same figure as the PNG,
+inline as SVG. The PNG goes outside the page's folder.
 
 To change it, copy it next to your work (cp DS/dashboard_example.py work/dashboard.py), run the copy with --ds DS (the
 data-sheets scripts folder, where numfmt.py is), and edit the parts marked QUERIES, PANELS and LOOK - the words on
@@ -59,13 +62,15 @@ def stop(code: int, message: str) -> None:
 
 
 def helpers(ds: str | None):
-    """numfmt.py (the reader's way of writing numbers) and chart.py's word for "Others", from the scripts folder."""
+    """numfmt.py (the reader's way of writing numbers), chart.py's word for "Others" and svgpage.py (the page), from the
+    scripts folder."""
     for folder in (ds, os.path.dirname(os.path.abspath(__file__))):
         if folder and os.path.exists(os.path.join(folder, "numfmt.py")):
             sys.path.insert(0, folder)
             from numfmt import Formatter  # noqa: E402
             from chart import OTHERS  # noqa: E402 - chart.py loads matplotlib only when it draws
-            return Formatter, OTHERS
+            import svgpage  # noqa: E402
+            return Formatter, OTHERS, svgpage
     stop(1, "numfmt.py is not beside this script: pass --ds <the data-sheets scripts folder> (where you copied it from)")
 
 
@@ -139,11 +144,14 @@ def main() -> None:
     ap.add_argument("--currency", help="ISO 4217 code of the money: IDR, USD, EUR ... (leave out for counts)")
     ap.add_argument("--theme", choices=list(THEMES), default="light", help="light for documents, dark for a chat or a dark slide")
     ap.add_argument("--top", type=int, default=8, help="categories drawn before the rest become one bar (default 8)")
-    ap.add_argument("--out", required=True, help="the PNG to write")
+    ap.add_argument("--out", required=True, help="the PNG to write, outside the page's folder")
+    ap.add_argument("--page", help="also write it as a page: <private>/artifacts/<name>/index.html")
     ap.add_argument("--ds", help="the data-sheets scripts folder, when this file was copied out of it")
     a = ap.parse_args()
 
-    Formatter, OTHERS = helpers(a.ds)
+    Formatter, OTHERS, svgpage = helpers(a.ds)
+    if a.page and svgpage.outside(a.out, a.page):
+        stop(1, svgpage.outside(a.out, a.page))
     try:
         fmt = Formatter(a.locale, a.currency)
     except ValueError as err:
@@ -288,6 +296,10 @@ def main() -> None:
     os.makedirs(out_dir, exist_ok=True)
     fig.savefig(a.out, dpi=DPI, facecolor=th["bg"])
     print(f"wrote {a.out} ({int(SIZE_IN[0] * DPI)}x{int(SIZE_IN[1] * DPI)} px)")
+    if a.page:
+        # The same figure as the PNG, so the page and the picture a chat app is sent show one thing.
+        svgpage.write_page(a.page, svgpage.figure_svg(fig, th["bg"]), title=title, lang=fmt.tag, source=os.path.basename(a.file), background=th["bg"], color=th["fg"])
+        print(f"wrote the page {a.page}: the dashboard inline as SVG, the same figure as the PNG")
     print("next: `read` the PNG and do the look-check (references/charts.md) before sending it")
 
 
