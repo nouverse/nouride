@@ -10,6 +10,7 @@ import {
   ApplicationCommandOptionType,
   ChannelType,
   Client,
+  DiscordAPIError,
   Events,
   GatewayIntentBits,
   AttachmentBuilder,
@@ -30,12 +31,13 @@ import {
   type Logger,
   type MessageButton,
   type MessageEnvelope,
+  type MessageLink,
   type OutboundMessage,
   type GatewayPresence,
 } from "@nouride/shared";
 import { openDownload } from "../../commons/download.ts";
 import { Pacer } from "../../commons/pace.ts";
-import { chunk, sendsText } from "../../commons/text.ts";
+import { chunk, sendsText, withLinkLines } from "../../commons/text.ts";
 import { voiceMessageUpload } from "../../commons/voice.ts";
 import { discordAlbumMessage, discordAlbumRun } from "./album.ts";
 import { discordEdit, discordEnvelope, discordSenderId, handleAlso } from "./envelope.ts";
@@ -113,6 +115,8 @@ const REFUSED_FOR_GOOD = new Set([10003, 10013, 50001, 50007, 50013]);
 
 /** Discord's Unknown Channel: an id that names no channel this bot can see — perhaps a person's (`resolveChannel`). */
 const UNKNOWN_CHANNEL = 10003;
+/** Discord's answer to a message whose fields it will not take: a link button's address among them. */
+const INVALID_FORM_BODY = 50035;
 
 /** The refusal in Discord's words, or null for a failure worth another try. */
 export function discordRefusal(err: unknown): string | null {
@@ -437,11 +441,12 @@ export class DiscordGateway extends BaseGateway {
     // buffer (`deliverInParts`).
     return await deliverInParts(msg, textParts, {
       text: async (part, index, ids) => {
-        const sent = await channel.send({
+        const last = index === textParts.length - 1;
+        const post = (content: string, links: MessageLink[] | undefined) => channel.send({
           // No conversion: Discord renders the same markdown a model writes, so anything done here would
           // be translating a dialect into itself. What it does *not* do is protect a server from the
           // text — see `allowedMentions` below.
-          content: part,
+          content,
           // Discord suppresses a preview with a flag on the message, not a send option.
           ...(msg.suppressPreview ? { flags: [MessageFlags.SuppressEmbeds] } : {}),
           // The agent's words are a model's output, and a model quoting a page that says `@everyone`
@@ -453,8 +458,18 @@ export class DiscordGateway extends BaseGateway {
             ? { reply: { messageReference: msg.replyTo, failIfNotExists: false } }
             : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.
-          ...(msg.buttons?.length && index === textParts.length - 1 ? { components: buttonRow(msg.buttons, msg.stacked === true) } : {}),
+          ...((msg.buttons?.length || links?.length) && last ? { components: buttonRow(msg.buttons ?? [], msg.stacked === true, links) } : {}),
         });
+        let sent: Awaited<ReturnType<typeof post>>;
+        try {
+          sent = await post(part, msg.links);
+        } catch (err) {
+          // A link Discord will not draw as a button (an address it will not take) refused the answer with it: the
+          // links go as lines of the message, and the answer arrives.
+          if (!(last && msg.links?.length && err instanceof DiscordAPIError && err.code === INVALID_FORM_BODY)) throw err;
+          this.log.warn("discord refused a link button; the links go as lines of the message", { error: err.message });
+          sent = await post(withLinkLines(part, msg.links), undefined);
+        }
         // One id per chunk: a long answer is several messages and a human can reply to any of them.
         ids.push(sent.id);
       },

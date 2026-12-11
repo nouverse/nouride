@@ -493,6 +493,24 @@ describe("connected when WhatsApp opens, not when the bridge is up", () => {
   });
 });
 
+describe("a message with links", () => {
+  test("WhatsApp draws no buttons: each link is a line of the text, under the words", async () => {
+    const { gateway, fake } = build();
+    await gateway.start();
+    await settle();
+    fake.push({ type: "ready", version: BRIDGE_PROTOCOL_VERSION, jid: "me@s.whatsapp.net" });
+    await settle();
+    expect((gateway as { buttons?: boolean }).buttons).toBeUndefined();
+    const sending = gateway.send({ gatewayId: "whatsapp:main", chatId: "628123@s.whatsapp.net", text: "Ini halamannya.", links: [{ label: "Open page", url: "https://agents.example.com/dashboard/artifacts/nova/artifacts/kopi/index.html?from=ses_1" }] });
+    await settle();
+    const sent = fake.written.find((cmd) => cmd.type === "send") as { id: string; text: string };
+    expect(sent.text).toBe("Ini halamannya.\n\nOpen page: https://agents.example.com/dashboard/artifacts/nova/artifacts/kopi/index.html?from=ses_1");
+    fake.push({ type: "ack", id: sent.id });
+    expect(await sending).toHaveLength(1);
+    await gateway.stop();
+  });
+});
+
 describe("sending before the number is linked", () => {
   test("waits for the link instead of firing into an unsigned-in socket", async () => {
     const { gateway, fake } = build();

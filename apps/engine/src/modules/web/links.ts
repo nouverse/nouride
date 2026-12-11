@@ -20,8 +20,8 @@ export type DashboardPage =
   | { kind: "mcp-install"; name: string; agent: string }
   /** A file of the workspace in the Workspace tab that shows it: an agent's own, or the Agents menu's. `path` as a files view writes one. */
   | { kind: "workspace-file"; agentId: string | null; path: string }
-  /** An artifact's own page: an `.html` file in an agent's folder, by its path there. */
-  | { kind: "artifact"; agentId: string; path: string };
+  /** An artifact's own page: an `.html` file in an agent's folder, by its path there; full screen from a conversation. */
+  | { kind: "artifact"; agentId: string; path: string; from?: string };
 
 /** `[dashboard] public_url`, trimmed and without a trailing slash; "" where it is not set. */
 export function publicBase(dashboard: { publicUrl: string }): string {
@@ -60,9 +60,20 @@ function pathOf(page: DashboardPage): string {
     case "mcp-install":
       return `/mcp?install=${at(page.name)}&agent=${at(page.agent)}`;
     case "artifact":
-      return `/artifacts/${at(page.agentId)}/${page.path.split("/").map(at).join("/")}`;
+      return `/artifacts/${at(page.agentId)}/${page.path.split("/").map(at).join("/")}${page.from ? `?from=${at(page.from)}` : ""}`;
     case "workspace-file":
       return `${page.agentId === null ? "/workspace" : `/agents/${at(page.agentId)}/workspace`}?path=${at(page.path)}`;
+  }
+}
+
+/** An artifact's page from its path under the dashboard (`pagePath`, what a step carries), or null for any other page. */
+export function artifactOfPage(path: string): { agentId: string; path: string } | null {
+  const match = /^\/artifacts\/([^/?#]+)\/([^?#]+)$/.exec(path);
+  if (!match) return null;
+  try {
+    return { agentId: decodeURIComponent(match[1]!), path: match[2]!.split("/").map(decodeURIComponent).join("/") };
+  } catch {
+    return null;
   }
 }
 

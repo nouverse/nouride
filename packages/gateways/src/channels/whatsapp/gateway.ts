@@ -24,7 +24,7 @@ import {
   type OutboundMessage,
 } from "@nouride/shared";
 import { parseMarkdown } from "../../commons/markdown.ts";
-import { chunkRendered, sendsText } from "../../commons/text.ts";
+import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
 import { whatsappEnvelope, whatsappSenderId } from "./envelope.ts";
 import { fetchWhatsAppFile } from "./media.ts";
@@ -386,11 +386,12 @@ export class WhatsAppGateway extends BaseGateway {
 
     await this.awaitLink(LINK_WAIT_MS);
 
-
+    // No buttons here: a link under the message is a line of its text (`OutboundMessage.links`).
+    const text = withLinkLines(msg.text, msg.links);
     // Same guard as the other two adapters: `chunk("")` yields the "(empty response)" placeholder,
     // which belongs to a reply that produced no text and not to a message whose content is a file.
-    const textParts = sendsText(msg)
-      ? chunkRendered(msg.text, MAX_MESSAGE_CHARS, (part) => toWhatsAppText(parseMarkdown(part)))
+    const textParts = sendsText({ ...msg, text })
+      ? chunkRendered(text, MAX_MESSAGE_CHARS, (part) => toWhatsAppText(parseMarkdown(part)))
       : [];
 
     // Text in parts, then files — and if a part fails after one landed, only what is left goes into the

@@ -419,6 +419,13 @@ dengan **Open**, dan menu untuk pindah ke halaman lain milik agent itu atau meng
 di setiap pesan, jadi "ganti judulnya" gak perlu menyebut file. Aplikasi chat lain gak punya baris itu: `/status`
 yang menyebutnya. Halaman yang dihapus atau dipindah lepas dari percakapan dengan sendirinya.
 
+Semua yang visual yang dibuat agent buat kamu (mockup, desain, diagram, chart, slide) jadi halaman seperti ini, dengan
+kartu di bawah jawabannya di chat dashboard. Di Telegram, Discord dan WhatsApp, yang gak menggambar kartu, agent
+mengirim gambar halamannya dan link-nya, dan Nouride menambahkan **Open page** di bawah jawaban yang langkahnya menulis
+halaman, apa pun yang dikatakan agent: tombol di Telegram dan Discord, satu baris di WhatsApp. Itu membuka halamannya
+layar penuh, dengan chat itu di sampingnya. Ini cuma ada kalau `[dashboard] public_url` diisi, dan di chat pribadi cuma
+buat yang punya akun dashboard, sama seperti setiap link dashboard yang Nouride kasih di chat.
+
 Admin membuka `.html` mana pun di folder agent dengan cara ini. Orang lain yang masuk membuka dan mengedit isi folder
 `artifacts` agent yang sedang aktif; viewer cuma melihat tanpa mengedit.
 

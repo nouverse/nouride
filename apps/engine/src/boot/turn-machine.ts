@@ -362,6 +362,7 @@ export async function buildTurnMachine(
     grants: stores.grants,
     toolGrants: stores.toolGrants,
     notifier: parts.notifier,
+    linkFor: parts.linkFor,
     pairAsks,
     spendAlerts: parts.spendAlerts,
     attachments: stores.attachments,

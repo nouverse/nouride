@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, jest, spyOn, test } from "bun:test";
-import { ButtonStyle, ChannelType, Client, ComponentType, Events, MessageFlags } from "discord.js";
+import { ButtonStyle, ChannelType, Client, ComponentType, DiscordAPIError, Events, MessageFlags } from "discord.js";
 import { createLogger, type ButtonPress, type MessageButton, type OutboundMessage, type PressAnswer } from "@nouride/shared";
 import { DiscordGateway } from "../src/channels/discord/gateway.ts";
 import { buttonRow, carryOut, discordPress } from "../src/channels/discord/presses.ts";
@@ -78,6 +78,32 @@ function interaction(over: Record<string, unknown> = {}) {
 
 const log = createLogger("test.discord-buttons");
 
+describe("a message with links", () => {
+  const LINK = { label: "Open page", url: "https://agents.example.com/dashboard/artifacts/nova/artifacts/kopi/index.html?from=ses_1" };
+
+  test("draws each as Discord's link button, which opens it and reports no press, in a row below the others", async () => {
+    const { deliver, sent } = withChannel();
+    await deliver({ gatewayId: "discord:main", chatId: "42", text: "approve?", buttons: BUTTONS, links: [LINK] });
+    expect(sent.map((options) => options.components)).toEqual([[...ROW, { type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: ButtonStyle.Link, label: "Open page", url: LINK.url }] }]]);
+    expect(sent[0]!.content).toBe("approve?");
+  });
+
+  test("an address Discord will not take goes as a line of the message, the other buttons kept, and the answer arrives", async () => {
+    const { discord, sent } = withChannel();
+    const channel = (discord as unknown as { client: { channels: { cache: Map<string, { send: (options: Record<string, unknown>) => Promise<{ id: string }> }> } } }).client.channels.cache.get("42")!;
+    const record = channel.send;
+    channel.send = async (options) => {
+      if (JSON.stringify(options.components ?? []).includes('"url"')) throw new DiscordAPIError({ code: 50035, message: "Invalid Form Body" }, 50035, 400, "POST", "/channels/42/messages", {});
+      return await record(options);
+    };
+    const deliver = (msg: OutboundMessage) => (discord as unknown as { deliver(m: OutboundMessage): Promise<string[]> }).deliver(msg);
+    expect(await deliver({ gatewayId: "discord:main", chatId: "42", text: "approve?", buttons: BUTTONS, links: [{ label: "Open page", url: "http://localhost:18490/x" }] })).toEqual(["1"]);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.components).toEqual(ROW);
+    expect(sent[0]!.content).toBe("approve?\n\nOpen page: http://localhost:18490/x");
+  });
+});
+
 describe("a message with buttons", () => {
   test("carries them as one row of components, a yes green and a no red — on its last part only; the adapter says it can", async () => {
     const { discord, deliver, sent } = withChannel();
@@ -96,7 +122,7 @@ describe("a message with buttons", () => {
     const six: MessageButton[] = Array.from({ length: 6 }, (_, i) => ({ label: `Option ${i + 1}`, data: `mission:answer:msn_1:k:${i}` }));
     const rows = buttonRow(six);
     expect(rows.map((row) => row.components.length)).toEqual([5, 1]);
-    expect(rows.flatMap((row) => row.components.map((button) => button.custom_id))).toEqual(six.map((button) => button.data));
+    expect(rows.flatMap((row) => row.components.map((button) => ("custom_id" in button ? button.custom_id : null)))).toEqual(six.map((button) => button.data));
     expect(buttonRow(BUTTONS)).toHaveLength(1);
   });
 

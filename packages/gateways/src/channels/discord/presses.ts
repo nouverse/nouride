@@ -4,7 +4,7 @@
  */
 
 import { ButtonStyle, ChannelType, ComponentType, MessageFlags, type ButtonInteraction } from "discord.js";
-import type { ButtonPress, Logger, MessageButton, PressAnswer } from "@nouride/shared";
+import type { ButtonPress, Logger, MessageButton, MessageLink, PressAnswer } from "@nouride/shared";
 
 /**
  * How long a press may wait for its answer before it is acknowledged first and answered after. Discord fails an
@@ -21,13 +21,15 @@ const PER_ROW = 5;
  * carries up to six answers; as one row of six Discord refused the message, question and all. `stacked`: one to a row
  * (`OutboundMessage.stacked`), and Discord takes five rows under a message, so five such buttons at most.
  */
-export function buttonRow(buttons: readonly MessageButton[], stacked = false) {
+export function buttonRow(buttons: readonly MessageButton[], stacked = false, links: readonly MessageLink[] = []) {
   const style = (button: MessageButton) => (button.style === "positive" ? ButtonStyle.Success : button.style === "negative" ? ButtonStyle.Danger : ButtonStyle.Secondary);
   const perRow = stacked ? 1 : PER_ROW;
   const rows = [];
   for (let at = 0; at < buttons.length; at += perRow) {
     rows.push({ type: ComponentType.ActionRow, components: buttons.slice(at, at + perRow).map((button) => ({ type: ComponentType.Button, style: style(button), label: button.label, custom_id: button.data })) });
   }
+  // A link opens its address and reports no press: Discord's own kind of button, in a row of its own below.
+  if (links.length > 0) rows.push({ type: ComponentType.ActionRow, components: links.slice(0, PER_ROW).map((link) => ({ type: ComponentType.Button, style: ButtonStyle.Link, label: link.label, url: link.url })) });
   return rows;
 }
 

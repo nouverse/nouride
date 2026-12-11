@@ -50,6 +50,7 @@ import type { PairAsks } from "@/modules/access/pair-asks.ts";
 import type { BoxBusy } from "@/commons/box-load.ts";
 import type { Machine } from "@/commons/machine.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
+import type { LinkFor } from "@/modules/web/links.ts";
 import type { ChildEnv } from "@/modules/tools/exec-secrets.ts";
 import type { TransientSecrets } from "@nouride/secrets";
 import type { SecretKeeping } from "@/modules/tools/held-secrets.ts";
@@ -191,6 +192,8 @@ export interface PipelineDeps {
   toolGrants?: ToolGrantsPort;
   /** The daemon's own voice — approval notices and alerts. Absent in tests. */
   notifier?: Notifier;
+  /** The one rule for a dashboard link in a chat (`web/links.ts`): the way to a page a turn made, under its answer. */
+  linkFor?: LinkFor;
   /** Told each request to be let in that the operator was asked about, for its buttons (`access/pair-asks.ts`). */
   pairAsks?: Pick<PairAsks, "asking">;
   /** Told each spend check, it says a day's step toward the cap once (`llm/spend-alerts.ts`). Absent in tests. */

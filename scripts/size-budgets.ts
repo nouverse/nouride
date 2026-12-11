@@ -88,16 +88,16 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' one service (start, dispatcher and who a mission follows, a turn's shape and tier, its end, its model, ask, stop, pause, retries, slots, jobs, a brief, files given and handed back)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
-    lines: 408,
-    why: "one Telegram connection: the bot it starts and what it waits on, its poll and what a failed one becomes, sends in parts at Telegram's pace, files, edits, buttons, the menu; words in files beside",
+    lines: 416,
+    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links a refusal keeps, the menu; words beside",
   },
   "packages/gateways/src/commons/resilience.ts": {
     lines: 457,
     why: "what every gateway inherits: the connect loop and its teardown, backoff, a budget handed back, slow tries once spent, one connect more outside it, health checks, the send buffer and what drops it",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
-    lines: 438,
-    why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit and a written id, files as a set, buttons, presence, reconnect, a login's timeout with why",
+    lines: 450,
+    why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
     lines: 405,
@@ -120,8 +120,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the SQL lint: one reader of the code's SQL and three judges of it (text rules, plans, floors), and its lists of what is let through, one entry a line, which is how it grows; the plan half is the seam",
   },
   "packages/gateways/src/channels/whatsapp/gateway.ts": {
-    lines: 483,
-    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout waited for, one logout signal checked, a number linked again",
+    lines: 484,
+    why: "the WhatsApp adapter's one state machine (bridge up, number linked, sends held) every handler reads and writes, a logout waited for and checked, a number linked again, links as lines",
   },
 };
 

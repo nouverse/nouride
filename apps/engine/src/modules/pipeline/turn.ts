@@ -42,6 +42,7 @@ import { compose, equip, turnRequest } from "./turn-request.ts";
 import { keepSaid } from "./work-done.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
+import { pageLinks } from "./page-links.ts";
 
 const log = createLogger("pipeline.turn");
 
@@ -365,8 +366,10 @@ export class TurnRunner {
       // Summary-style platforms post their one line here, so it precedes the answer. No-op elsewhere.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
       // Already in the chat, word for word, as the opening line — a turn cut off by its clock ends on those words.
+      // The way to each page its steps made, under the answer where the chat draws no card (`page-links.ts`).
+      const links = pageLinks(record?.pages ?? [], this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id);
       if (preamble?.alreadySaid(said)) delivered();
-      else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered })) delivered();
+      else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) delivered();
     } else if (asked) {
       // Its answer was the question a tool sent: delivered then, and owed no more.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");

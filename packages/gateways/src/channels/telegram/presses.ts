@@ -4,7 +4,7 @@
  */
 
 import type { CallbackQuery, InlineKeyboardMarkup } from "grammy/types";
-import type { ButtonPress, MessageButton } from "@nouride/shared";
+import type { ButtonPress, MessageButton, MessageLink } from "@nouride/shared";
 import { chatTypeOf, displayName, foldChatId } from "./envelope.ts";
 
 /** How many buttons stand in one row: past it a button is too narrow for a thumb, a list's numbers above all. */
@@ -12,15 +12,25 @@ const PER_ROW = 8;
 
 /**
  * The buttons as Telegram draws them under a message, eight to a row: an answer's two or three are one row, as before.
- * `stacked`: one to a row, each as wide as the message (`OutboundMessage.stacked`).
+ * `stacked`: one to a row, each as wide as the message (`OutboundMessage.stacked`). `links` below them, a row of their
+ * own, each a button that opens its address (`OutboundMessage.links`).
  */
-export function inlineKeyboard(buttons: readonly MessageButton[], stacked = false): InlineKeyboardMarkup {
+export function inlineKeyboard(buttons: readonly MessageButton[], stacked = false, links: readonly MessageLink[] = []): InlineKeyboardMarkup {
   const perRow = stacked ? 1 : PER_ROW;
-  const rows = [];
+  const rows: InlineKeyboardMarkup["inline_keyboard"][number][] = [];
   for (let at = 0; at < buttons.length; at += perRow) {
     rows.push(buttons.slice(at, at + perRow).map((button) => ({ text: button.label, callback_data: button.data })));
   }
+  if (links.length > 0) rows.push(links.map((link) => ({ text: link.label, url: link.url })));
   return { inline_keyboard: rows };
+}
+
+/**
+ * Whether Telegram refused a message for a link button's address. It refuses some it cannot open from a phone
+ * (`http://localhost:…`, "Wrong HTTP URL") and with it the whole message, which the answer would be lost with.
+ */
+export function refusedLinkButton(description: string): boolean {
+  return /button URL/i.test(description);
 }
 
 /** No buttons: what a settled message is edited with, so its keyboard goes rather than being left as it was. */

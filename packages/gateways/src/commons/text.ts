@@ -18,6 +18,16 @@ export function sendsText(msg: { text: string; attachments?: readonly unknown[] 
 }
 
 /**
+ * A message's links written into its text, a line each under it (`OutboundMessage.links`): how a platform that draws
+ * no buttons carries them, and how one that does carries a link it would not draw as a button.
+ */
+export function withLinkLines(text: string, links: readonly { label: string; url: string }[] | undefined): string {
+  if (!links?.length) return text;
+  const lines = links.map((link) => `${link.label}: ${link.url}`).join("\n");
+  return text.trim() ? `${text}\n\n${lines}` : lines;
+}
+
+/**
  * Split on paragraph, then line, then a hard character boundary.
  *
  * Cutting mid-word is avoidable and looks broken; cutting mid-code-block is worse. Trying

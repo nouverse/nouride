@@ -338,6 +338,18 @@ export interface OutboundMessage {
    * row of them left a few letters of each on a phone. A row is a yes and a no; this is a list.
    */
   stacked?: true;
+  /**
+   * Addresses to open from the message, each under its label: a button that opens it where the gateway draws buttons,
+   * a line of the message's text where it draws none, and nothing where the reader is already on the page (the
+   * dashboard draws its own card). The daemon's way to a page a turn made, whatever the agent's words said of it.
+   */
+  links?: MessageLink[];
+}
+
+/** An address under a message (`OutboundMessage.links`): what it says, and where it goes. */
+export interface MessageLink {
+  label: string;
+  url: string;
 }
 
 /** One button under a message: what it says, and what a press on it reports back — opaque to the gateway. */

@@ -93,6 +93,41 @@ describe("a message with buttons", () => {
   });
 });
 
+/**
+ * A message's links (`OutboundMessage.links`): the daemon's way to a page a turn made, drawn as buttons that open their
+ * address, below any others. Telegram refuses some addresses outright (`http://localhost:…`, "Wrong HTTP URL") and the
+ * whole message with them: the answer then goes with its links as lines, never lost to a button.
+ */
+describe("a message with links", () => {
+  const LINK = { label: "Open page", url: "http://192.168.0.20:18490/dashboard/artifacts/nova/artifacts/kopi/index.html?from=ses_1" };
+
+  test("draws each as a button that opens it, in a row below the message's other buttons, on its last part", async () => {
+    const t = await started();
+    await t.gateway.send({ gatewayId: "telegram:main", chatId: "42", text: "Here is the page.", links: [LINK] });
+    await t.gateway.send({ gatewayId: "telegram:main", chatId: "43", text: "approve?", buttons: BUTTONS, links: [LINK] });
+    expect(t.called("sendMessage").map((call) => call.payload.reply_markup)).toEqual([
+      { inline_keyboard: [[{ text: "Open page", url: LINK.url }]] },
+      { inline_keyboard: [...KEYBOARD.inline_keyboard, [{ text: "Open page", url: LINK.url }]] },
+    ]);
+  });
+
+  test("an address Telegram refuses goes as a line of the message, the other buttons kept, and the answer arrives", async () => {
+    const t = await started((call) =>
+      call.method === "sendMessage" && JSON.stringify(call.payload.reply_markup ?? {}).includes('"url"')
+        ? { refused: { code: 400, description: "Bad Request: inline keyboard button URL 'http://localhost:18490/x' is invalid: Wrong HTTP URL" } }
+        : { result: { message_id: 8, date: 0, chat: { id: 42, type: "private" } } },
+    );
+    const local = { label: "Open page", url: "http://localhost:18490/x" };
+    const ids = await t.gateway.send({ gatewayId: "telegram:main", chatId: "42", text: "approve?", buttons: BUTTONS, links: [local] });
+    expect(ids).toEqual(["8"]);
+    const sent = t.called("sendMessage");
+    expect(sent).toHaveLength(2);
+    expect(sent[1]!.payload.reply_markup).toEqual(KEYBOARD);
+    expect(String(sent[1]!.payload.text)).toContain("Open page: http://localhost:18490/x");
+    expect(String(sent[1]!.payload.text)).toStartWith("approve?");
+  });
+});
+
 describe("a press", () => {
   test("goes to the engine as the press it is, is answered with the engine's notice, and settles the message it says to", async () => {
     const t = await started();

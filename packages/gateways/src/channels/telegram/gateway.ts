@@ -21,12 +21,12 @@ import {
 import { openDownload } from "../../commons/download.ts";
 import { Pacer, type Rate } from "../../commons/pace.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts } from "../../commons/resilience.ts";
-import { chunkRendered, sendsText } from "../../commons/text.ts";
+import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
 import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf } from "./envelope.ts";
-import { inlineKeyboard, NO_BUTTONS, telegramPress } from "./presses.ts";
+import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
 
 /** Telegram rejects anything longer; we split rather than let the send fail. */
@@ -435,7 +435,7 @@ export class TelegramGateway extends BaseGateway {
           ...(threadId ? { message_thread_id: threadId } : {}),
           ...(msg.suppressPreview ? { link_preview_options: { is_disabled: true } } : {}),
           // Buttons under the last part: the one a person reads last, and the one a settled question rewrites.
-          ...(msg.buttons?.length && index === textParts.length - 1 ? { reply_markup: inlineKeyboard(msg.buttons, msg.stacked === true) } : {}),
+          ...((msg.buttons?.length || msg.links?.length) && index === textParts.length - 1 ? { reply_markup: inlineKeyboard(msg.buttons ?? [], msg.stacked === true, msg.links) } : {}),
           // Only the first chunk quotes the triggering message; repeating the quote on every
           // part of a long answer is unreadable.
           ...(index === 0 && msg.replyTo && replyParameters(msg.replyTo)
@@ -463,6 +463,16 @@ export class TelegramGateway extends BaseGateway {
           // Not a 429 still refused after its waits: that is the limit, and the plain text would meet it too. Nor a
           // refusal of the chat: the plain text would be refused the same — it was resent and buffered, three refusals.
           if (!(err instanceof GrammyError) || err.error_code === 429 || telegramRefusal(err) !== null) throw err;
+          // A link it will not draw as a button refused the answer with it: the links go as lines of the message, and
+          // the answer arrives.
+          if (msg.links?.length && options.reply_markup && refusedLinkButton(err.description)) {
+            this.log.warn("telegram refused a link button's address; the links go as lines of the message", { error: err.description });
+            const { reply_markup: _refused, ...rest } = options;
+            const kept = msg.buttons?.length ? { ...rest, reply_markup: inlineKeyboard(msg.buttons, msg.stacked === true) } : rest;
+            const sent = await this.afterRetryAfter(() => bot.api.sendMessage(chatId, toTelegramHtml(parseMarkdown(withLinkLines(part, msg.links))), { ...kept, parse_mode: "HTML" }));
+            ids.push(String(sent.message_id));
+            return;
+          }
           this.log.warn("telegram rejected the formatted message; resending as plain text", {
             error: err.description,
           });
