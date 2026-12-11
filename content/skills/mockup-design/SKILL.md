@@ -86,6 +86,11 @@ never in another folder copied there later. The dashboard puts a card under your
 page beside the chat and full screen at both widths: that is the preview. Nothing has to be sent, run or checked for
 it to be there. `references/artifacts.md` says how such a page is written.
 
+**Each request makes its own page.** A page already in `artifacts/` from an earlier conversation is not this one, and
+is not shown by pointing at it: a card comes only with a step of this turn that writes the page. Give this one a name
+of its own; an earlier page is changed only when they ask for that one, and then the change is what brings its card.
+Never say a card is under your answer for a page no step of this turn wrote.
+
 Pictures, the mockup inside a phone and a laptop, the HTML file, or a link for someone outside are made when they ask
 for one (step 4). In a chat app (Telegram, WhatsApp, Discord), where no card is drawn, step 4 says what goes with it.
 

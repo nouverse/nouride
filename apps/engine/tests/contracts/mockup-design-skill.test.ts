@@ -84,6 +84,10 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("**Every mockup is a page on the dashboard (an artifact) from its first line.** The screens are written in `artifacts/<name>/` in your own folder");
     expect(flat).toContain("never in another folder copied there later");
     expect(flat).toContain("that is the preview. Nothing has to be sent, run or checked for it to be there.");
+    // Seen with a real model the same day: asked again in a new chat, it pointed at the page an earlier chat had made,
+    // wrote nothing, and said a card was under its answer; no step wrote the page, so there was none.
+    expect(flat).toContain("**Each request makes its own page.** A page already in `artifacts/` from an earlier conversation is not this one, and is not shown by pointing at it: a card comes only with a step of this turn that writes the page.");
+    expect(flat).toContain("Never say a card is under your answer for a page no step of this turn wrote.");
     expect(skill).toContain("node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.html --out <work>/mockup/render");
     expect(skill).not.toContain("Ask what form");
     expect(skill).not.toContain("ask_choice");
