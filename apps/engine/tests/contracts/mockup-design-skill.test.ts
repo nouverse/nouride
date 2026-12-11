@@ -111,6 +111,8 @@ describe("what the skill tells an agent", () => {
     // A phone's whole page was sent with its bottom tabs drawn across the middle of it, over the content.
     expect(flat).toContain("A bar fixed to the window (a phone's bottom tabs) is in the whole page once, at the page's own top or foot, and in each window where a person holding the device sees it.");
     expect(flat).toContain("**In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one");
+    // Told only of the card, a model said in Telegram that the page was on a card under its answer.
+    expect(flat).toContain("Never say there that the page is on a card under your answer: there is none.");
     // Seen with a real model: its message was a tour of the screen, and said nothing of what its rounds found.
     expect(flat).toContain("Your message is short, not a tour of the screen, which they can see");
     expect(flat).toContain("what the rounds found and fixed, in two or three lines");

@@ -48,6 +48,7 @@ describe("the skill", () => {
   test("on the dashboard the card is the answer; in a chat app its PNG and its link from the `nouride` tool", () => {
     expect(skill).toContain("**On the dashboard**, the page is shown already: its card is under your answer.");
     expect(skill).toContain("Never its path, the file to download, a server or a tunnel of your own to see it.");
+    expect(skill).toContain("where no card is drawn and none is to be named: `send_file` the PNG");
     expect(skill).toContain("`send_file` the PNG, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool, prints it. Never write a dashboard address yourself");
   });
 });

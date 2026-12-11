@@ -220,7 +220,8 @@ rounds found and fixed, in two or three lines. Never its path, the file to downl
 or a command that failed (`references/artifacts.md`).
 
 **In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one
-(`references/artifacts.md`, "In a chat app").
+(`references/artifacts.md`, "In a chat app"). Never say there that the page is on a card under your answer: there is
+none.
 
 What else is made only when they ask for it:
 

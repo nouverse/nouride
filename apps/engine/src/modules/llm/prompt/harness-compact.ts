@@ -33,7 +33,7 @@ function files({ ctx }: HarnessView): string[] {
     `- You are working in ${dir}: a relative path resolves there${privateDir ? `, and the other agents here share it. ${privateDir} is yours alone, for drafts and scratch work` : ""}.`,
     // A relative `artifacts/...` lands in the shared folder, which is no agent's: the page had no card and no page. In
     // a chat app no card is drawn: its pictures and link go with it.
-    ...(privateDir ? [`- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page, HTML with inline SVG, written in ${privateDir}/artifacts/<name>/index.html from its first line: it opens on the dashboard, with a card under your reply. Ask nothing about how to deliver it. Outside the dashboard, send its pictures and its link too.`] : []),
+    ...(privateDir ? [`- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one: on the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere no card is drawn: send its pictures and its link.`] : []),
     ...(extra.length > 0 ? [`- You may also read and write under: ${extra.join(", ")}. Use an absolute path for those.`] : []),
     "- Anything outside those directories is refused, however the path is spelled. Look for a file here before you reach for another machine.",
     ...(secrets.length > 0 ? [`- These credentials reach your commands as environment variables, by name: ${secrets.map((secret) => `$${variableOf(secret.name)}`).join(", ")}.`] : []),

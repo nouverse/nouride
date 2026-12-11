@@ -61,9 +61,9 @@ const LEFT_RUNNING =
  * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it.
  */
 const cliPages = (nouride: boolean): string =>
-  "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page, HTML with inline SVG, written in `artifacts/<name>/index.html` in your own folder from its first line: " +
-  "the dashboard shows it on a card under your reply, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it. " +
-  `Outside the dashboard (your message's header names the platform), send with it its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`" : ""}.`;
+  "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
+  "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it. " +
+  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`" : ""}.`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only

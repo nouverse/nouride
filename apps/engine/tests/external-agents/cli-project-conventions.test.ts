@@ -117,10 +117,10 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     // A command it left running that ends after it answered, and changes nothing: no new reply in the chat.
     expect(written).toContain('Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), reply with only "." (it is not sent).');
     // A page for a person is an artifact from its first line, with no question first: the card is its preview.
-    expect(written).toContain("Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page, HTML with inline SVG, written in `artifacts/<name>/index.html` in your own folder from its first line: ");
+    expect(written).toContain("Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: ");
     // Where no card is drawn, in a chat app, the page's pictures go with it; its link is the `nouride` tool's, which
     // this agent does not hold (`what-runs.test.ts` has one that does).
-    expect(written).toContain("Outside the dashboard (your message's header names the platform), send with it its pictures, a desktop's and a phone's, with `send_file`.\n");
+    expect(written).toContain("Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with `send_file`.\n");
     expect(written).not.toContain("nouride artifact link");
     expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it.");
   }, 20_000);

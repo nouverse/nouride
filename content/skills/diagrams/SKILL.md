@@ -163,8 +163,8 @@ replaced silently, and the boxes then fit their text badly.
 - **On the dashboard**, the page is shown already: its card is under your answer. Say in one or two lines what it
   shows and which parts are your reading rather than known. Never its path, the file to download, a server or a tunnel
   of your own to see it.
-- **In a chat app** (your message's header names the platform), where no card is drawn: `send_file` the PNG, with
-  those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
+- **In a chat app** (your message's header names the platform), where no card is drawn and none is to be named:
+  `send_file` the PNG, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
   `nouride` tool, prints it. Never write a dashboard address yourself; without the tool, say the page is on the
   dashboard, in your chat there.
 - A change asked for later is an edit of the spec and the same command, written over the same page: keep the spec

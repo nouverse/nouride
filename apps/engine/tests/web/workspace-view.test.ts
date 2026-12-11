@@ -102,10 +102,12 @@ describe("shared and private, as the agent is told them", () => {
     // or a chart drawn as a PNG had no card either; and in a chat app, where none is drawn, the person saw nothing of it.
     const nouride = { name: "nouride", description: "", parameters: { type: "object", properties: {} } };
     expect(promptWith({ dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] }, [nouride] as never)).toContain(
-      `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page,\n  HTML with inline SVG, written in ${OWN}/artifacts/<name>/index.html from its first line: it opens\n  on the dashboard, and your reply carries a card for it. Ask nothing about how to deliver it. Outside the\n  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's,\n  and its link (\`nouride artifact link\`).`,
+      `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in\n  ${OWN}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On\n  the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere (the\n  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, and\n  its link (\`nouride artifact link\`).`,
     );
     // Its link is the `nouride` tool's: an agent without the tool is not told to call it.
-    expect(withBoth()).toContain("  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's.\n");
+    expect(withBoth()).toContain("  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's.\n");
+    // By its skill, and never "HTML with inline SVG": told that, a model drew a diagram's boxes by hand and opened none.
+    expect(withBoth()).not.toContain("inline SVG");
     expect(withBoth()).not.toContain("nouride artifact link");
   });
 

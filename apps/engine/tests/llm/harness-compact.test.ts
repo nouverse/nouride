@@ -72,7 +72,7 @@ describe("the compact harness", () => {
   test("says where its files are, which directory is its own, what else it may reach, and that the rest is refused", () => {
     const said = compact();
     expect(said).toContain("- You are working in /data/workspace/shared: a relative path resolves there, and the other agents here share it. /data/workspace/private/nouva is yours alone, for drafts and scratch work.");
-    expect(said).toContain("- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page, HTML with inline SVG, written in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line: it opens on the dashboard, with a card under your reply. Ask nothing about how to deliver it. Outside the dashboard, send its pictures and its link too.");
+    expect(said).toContain("- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page in /data/workspace/private/nouva/artifacts/<name>/index.html from its first line, made by its skill where you have one: on the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere no card is drawn: send its pictures and its link.");
     expect(said).toContain("- You may also read and write under: /srv/projects. Use an absolute path for those.");
     expect(said).toContain("- Anything outside those directories is refused, however the path is spelled.");
     // A credential by its variable's name, never a value; and the rule about writing one down.

@@ -113,7 +113,7 @@ describe("what an agent is told runs it", () => {
 
   test("an agent that holds the `nouride` tool is told to send a page's link from it in a chat app, with its pictures", async () => {
     const holds = await written(undefined, { nouride: true });
-    expect(holds.text).toContain("send with it its pictures, a desktop's and a phone's, with `send_file`, and its link from `nouride artifact link <its path>`.");
+    expect(holds.text).toContain("no card is drawn: send its pictures, a desktop's and a phone's, with `send_file`, and its link from `nouride artifact link <its path>`.");
     // Switched on or off on its Tools tab, the line follows the tool and the session is kept.
     expect((await written(undefined, {})).fingerprint).toBe(holds.fingerprint);
   });

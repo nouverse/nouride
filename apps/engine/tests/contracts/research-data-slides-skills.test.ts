@@ -93,7 +93,7 @@ f = Formatter("id-ID", "IDR"); print(json.dumps([f.money(1234567.5), f.source]))
     expect(skill).toContain("Ask nothing about how to deliver it.");
     expect(skill).toContain("it goes in a folder of your own **outside the page's folder** (`$TMPDIR/<name>.png`): that folder is what a Share serves, and chart.py refuses to write there.");
     expect(skill).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
-    expect(skill).toContain("`send_file` the PNG with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
+    expect(skill).toContain("where no card is drawn and none is to be named: `send_file` the PNG with that line as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`");
     expect(skill).toContain("never a chart drawn by hand in SVG or a chart library in the page");
   });
 

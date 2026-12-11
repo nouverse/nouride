@@ -27,7 +27,7 @@ sentence or two. Never send the person its
 path, the file to download, or a server or a tunnel of your own to see their own work, and never the words of a command
 that failed (`nouride: command not found`): the page is on the card.
 
-In a chat app, where no card is drawn: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool,
+In a chat app, where no card is drawn, and none is to be named: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool,
 prints the page's link: send that one. Never write a dashboard address yourself. Where the dashboard has no public
 address it says so and prints the page's path: tell the person where it is. Without the `nouride` tool, say the page
 is on the dashboard, in your chat there, and send the pictures your skill drew of it.
