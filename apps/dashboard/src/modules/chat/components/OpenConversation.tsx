@@ -5,7 +5,6 @@
  * goes to its conversation's address, and a message written for the person leaves the address once it is in the box.
  */
 
-import { ActiveArtifactChip } from "./ActiveArtifact";
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
@@ -94,7 +93,6 @@ export function OpenConversation(
             onDelete={open.deleteOnScreen}
             deleting={open.deleting}
           />
-          {sessionId ? <ActiveArtifactChip sessionId={sessionId} agentId={now.agentId} /> : null}
           </>
         )
       }

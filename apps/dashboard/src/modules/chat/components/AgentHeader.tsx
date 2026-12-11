@@ -18,6 +18,7 @@ import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { DELETE_CONVERSATION } from "../lib/history";
+import { ActivePageItems } from "./ActivePage";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 
 /** A header's button: a word beside its icon from a phone's width up, the icon alone on a phone. */
@@ -138,6 +139,7 @@ export function AgentHeader({
         >
           {(close) => (
             <>
+              {sessionId ? <ActivePageItems sessionId={sessionId} agentId={agentId} close={close} /> : null}
               {notes ? (
                 <li>
                   <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); notes.toggle(); }}>

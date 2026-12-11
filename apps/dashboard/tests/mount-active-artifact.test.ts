@@ -1,7 +1,8 @@
 /**
- * The conversation's active artifact under its header (`modules/chat/components/ActiveArtifact.tsx`): its name with
- * Open, which opens the artifact's page; switched to another of the agent's pages and cleared from its menu, each a PUT
- * whose answer is drawn; nothing where the conversation points at none.
+ * The conversation's active page in its header's ⋯ menu (`modules/chat/components/ActivePage.tsx`): its title, which
+ * opens the page, and Let go; nothing where the conversation points at none. It was a bar of its own over every
+ * conversation with a page, its Open the card's again and its switch seldom used: the bar is gone, and nothing is drawn
+ * over the conversation for it.
  */
 
 import { expect, test } from "bun:test";
@@ -15,9 +16,18 @@ const ok = (body: unknown) => ({ status: 200, body });
 const OWN: ChatChoices = { model: { own: "gemini-3.8-flash" }, effort: { own: "low" }, efforts: ["low", "medium", "high"] };
 const CHOICES = [{ path: "artifacts/deck/slides.html", name: "deck" }, { path: "artifacts/menu/index.html", name: "menu" }];
 const MENU: ActiveArtifact = { path: "artifacts/menu/index.html", name: "menu", page: "/dashboard/artifacts/nouva/artifacts/menu/index.html", choices: CHOICES };
-const DECK: ActiveArtifact = { path: "artifacts/deck/slides.html", name: "deck", page: "/dashboard/artifacts/nouva/artifacts/deck/slides.html", choices: CHOICES };
 const NONE: ActiveArtifact = { path: null, name: null, page: null, choices: CHOICES };
-const chip = () => dom.document.querySelector("[data-active-chip]") as HTMLElement | null;
+const ABOUT = { ok: true, title: "Menu Mie Ayam Pak Kumis", sha256: "aaa" };
+const AT_REST = { "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/artifacts/about": ok(ABOUT) };
+
+const more = () => dom.document.querySelector('button[aria-label="More for this conversation"]') as unknown as HTMLButtonElement | null;
+const item = (selector: string) => dom.document.querySelector(selector) as unknown as HTMLElement | null;
+/** The menu opened from the header's ⋯, as a person opens it. */
+async function openMenu(): Promise<void> {
+  await eventually(() => more() !== null, 4_000, "the header's ⋯");
+  more()!.click();
+  await eventually(() => dom.document.body.textContent?.includes("Delete conversation") === true, 2_000, "the menu");
+}
 
 /** Every PUT the page sends, answered in turn from `answers`. */
 function recordPuts(answers: ActiveArtifact[]) {
@@ -31,52 +41,36 @@ function recordPuts(answers: ActiveArtifact[]) {
   return { puts, restore: () => void (globalThis.fetch = spy) };
 }
 
-function pick(value: string) {
-  const select = chip()!.querySelector("[data-active-switch]") as HTMLSelectElement;
-  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(select), "value")!.set!.call(select, value);
-  select.dispatchEvent(new (dom as unknown as { Event: typeof Event }).Event("change", { bubbles: true }));
-}
-
-test("its name and Open under the header; switched and cleared from its menu, each answer drawn", async () => {
-  answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(MENU) });
-  const record = recordPuts([DECK, NONE]);
-  const seen: string[] = [];
-  let menuClass = "";
+test("no bar over the conversation: the page is in the ⋯ menu by its title, and Let go sends the pointer away", async () => {
+  answer({ ...AT_REST, "/sessions/ses_1/artifact": ok(MENU) });
+  const record = recordPuts([NONE]);
+  const seen = { bar: true, title: "", after: true };
   try {
     await renderPage("/chat/ses_1", async () => {
-      await eventually(() => chip() !== null, 4_000, "the chip");
-      menuClass = chip()!.querySelector("[data-active-switch]")!.className;
-      seen.push(chip()!.textContent!.replace(/\s+/g, " "));
-      seen.push(chip()!.querySelector("[data-active-open]")!.tagName);
-      (chip()!.querySelector("[data-active-name]") as HTMLButtonElement).click();
-      await eventually(() => chip()!.querySelector("[data-active-name]")!.textContent!.includes("artifacts/menu/index.html"), 2_000, "the whole path on press");
-      pick("artifacts/deck/slides.html");
-      await eventually(() => chip()?.getAttribute("data-active-artifact") === "artifacts/deck/slides.html", 2_000, "switched");
-      seen.push(chip()!.textContent!.replace(/\s+/g, " "));
-      pick("\u0000clear");
-      await eventually(() => chip() === null, 2_000, "cleared");
+      await openMenu();
+      await eventually(() => item("[data-active-title]")?.textContent === ABOUT.title, 3_000, "the page's title");
+      seen.bar = dom.document.querySelector("[data-active-chip]") !== null;
+      seen.title = item("[data-active-title]")!.textContent ?? "";
+      item("[data-active-let-go]")!.click();
+      await eventually(() => record.puts.length === 1, 2_000, "let go");
+      await openMenu();
+      await eventually(() => dom.document.body.textContent?.includes("Delete conversation") === true, 2_000, "the menu again");
+      seen.after = item("[data-active-open]") !== null;
     });
   } finally {
     record.restore();
   }
-  expect(seen[0]).toContain("Active artifact: menu");
-  // A long name ends in "…" before the menu's arrow, not under it: no customizable select.
-  expect(menuClass.split(" ")).toContain("appearance-none");
-  // On the Chats page Open is a button: the page opens beside the chat (the next case).
-  expect(seen[1]).toBe("BUTTON");
-  expect(seen[2]).toContain("Active artifact: artifacts/deck/slides.html");
-  expect(record.puts).toEqual([
-    { path: "/sessions/ses_1/artifact", body: { path: "artifacts/deck/slides.html" } },
-    { path: "/sessions/ses_1/artifact", body: { path: null } },
-  ]);
+  expect(seen).toEqual({ bar: false, title: ABOUT.title, after: false });
+  expect(record.puts).toEqual([{ path: "/sessions/ses_1/artifact", body: { path: null } }]);
 });
 
-test("Open shows the page beside the chat, on the conversation's own address, so leaving its full screen comes back", async () => {
-  answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(MENU) });
+test("its title opens the page beside the chat, on the conversation's own address, so leaving its full screen comes back", async () => {
+  answer({ ...AT_REST, "/sessions/ses_1/artifact": ok(MENU) });
   const seen = { at: "", panel: "" };
   await renderPage("/chat/ses_1", async (_host, app) => {
-    await eventually(() => chip() !== null, 4_000, "the chip");
-    (chip()!.querySelector("[data-active-open]") as HTMLButtonElement).click();
+    await openMenu();
+    await eventually(() => item("[data-active-open]") !== null, 3_000, "the page in the menu");
+    item("[data-active-open]")!.click();
     await eventually(() => dom.document.querySelector("[data-artifact-view]") !== null, 2_000, "the page beside the chat");
     seen.at = `${app.location()}?artifact=${String(app.search().artifact)}`;
     seen.panel = `${dom.document.querySelector("[data-artifact-view]")!.getAttribute("data-artifact-view")} ${dom.document.querySelector("[data-artifact-view]")!.getAttribute("data-artifact-path")}`;
@@ -84,28 +78,31 @@ test("Open shows the page beside the chat, on the conversation's own address, so
   expect(seen).toEqual({ at: "/chat/ses_1?artifact=nouva/artifacts/menu/index.html", panel: "beside artifacts/menu/index.html" });
 });
 
-test("read again when a turn of the chat ends: the page it made is the chip's with no reload", async () => {
+test("read again when a turn of the chat ends: the page it made is in the menu with no reload", async () => {
   const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
-  answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(NONE), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, id: "turn_page", status: "running" } }) });
-  let shown = "";
+  answer({ ...AT_REST, "/sessions/ses_1/artifact": ok(NONE), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, id: "turn_page", status: "running" } }) });
+  const seen = { before: true, after: "" };
   await renderPage("/chat/ses_1", async () => {
     await eventually(() => dom.document.body.textContent?.includes("Show steps") === true, 4_000, "the turn at work");
-    expect(chip()).toBeNull();
-    // The turn wrote a page and ended: the chat's next read finds it over, and the chip is read again.
-    answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(MENU), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, id: "turn_page", status: "done", endedAt: Date.now() } }) });
-    await eventually(() => chip() !== null, 6_000, "the chip, read again");
-    shown = chip()!.textContent ?? "";
+    await openMenu();
+    seen.before = item("[data-active-open]") !== null;
+    more()!.click();
+    // The turn wrote a page and ended: the chat's next read finds it over, and the page is read again.
+    answer({ ...AT_REST, "/sessions/ses_1/artifact": ok(MENU), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, id: "turn_page", status: "done", endedAt: Date.now() } }) });
+    await eventually(() => dom.document.body.textContent?.includes("Show steps") === true && !dom.document.body.textContent?.includes("Stop"), 6_000, "the turn over");
+    await openMenu();
+    await eventually(() => item("[data-active-title]")?.textContent === ABOUT.title, 6_000, "the page, read again");
+    seen.after = item("[data-active-title]")!.textContent ?? "";
   });
-  expect(shown).toContain("Active artifact: menu");
+  expect(seen).toEqual({ before: false, after: ABOUT.title });
 });
 
 test("nothing where the conversation points at none", async () => {
-  answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(NONE) });
-  let header = false;
-  await renderPage("/chat/ses_1", async (host) => {
-    await eventually(() => host.querySelector("header") !== null, 4_000, "the header");
-    header = true;
+  answer({ ...AT_REST, "/sessions/ses_1/artifact": ok(NONE) });
+  let found = true;
+  await renderPage("/chat/ses_1", async () => {
+    await openMenu();
+    found = item("[data-active-open]") !== null || item("[data-active-let-go]") !== null;
   });
-  expect(header).toBe(true);
-  expect(chip()).toBeNull();
+  expect(found).toBe(false);
 });
