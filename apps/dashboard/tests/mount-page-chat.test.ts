@@ -220,6 +220,28 @@ describe("minimized", () => {
     expect(seen.code).toBe("#e3170a");
   });
 
+  test("on a phone its field says what it is for in words short enough to fit between its buttons", async () => {
+    // The walk at 390 wide: "Ask Claude to change this p", cut mid-word by the send, show and close buttons.
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    keep("nouride-page-chat", "minimized");
+    answer(AT_REST);
+    const seen = { placeholder: "", label: "", ellipsis: false };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => dom.document.querySelector("[data-page-chat-field] input") !== null, 3_000, "the field");
+        const field = dom.document.querySelector("[data-page-chat-field] input") as unknown as HTMLInputElement;
+        seen.placeholder = field.placeholder;
+        seen.label = field.getAttribute("aria-label") ?? "";
+        seen.ellipsis = field.className.split(" ").includes("text-ellipsis");
+      });
+    } finally {
+      dom.happyDOM.setViewport({ width: 1440, height: 900 });
+    }
+    expect(seen).toEqual({ placeholder: "Ask Nouva for a change…", label: "Ask Nouva to change this page", ellipsis: true });
+    // About 206 px of field at 390 wide; the words in the dashboard's 14 px type, about 7.3 px a letter.
+    expect(Math.ceil(seen.placeholder.length * 7.3)).toBeLessThan(206);
+  });
+
   test("a yes its agent waits for is said over the field, and Answer opens the panel on the conversation's card", async () => {
     keep("nouride-page-chat", "minimized");
     const waiting = { id: "apr_page", agentId: "nouva", chatId: "web-1", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };

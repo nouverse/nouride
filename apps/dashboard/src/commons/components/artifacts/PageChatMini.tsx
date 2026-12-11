@@ -81,9 +81,11 @@ export function PageChatMini({ from, agentId, who, box, page, grip, onOpen, onCl
         data-page-chat-field
       >
         {grip ? <span className="-ml-2">{grip}</span> : null}
+        {/* Short enough for a phone's field between its three buttons, where the long one was cut mid-word; an agent's
+            long name ends in an ellipsis. Read whole as the field's name. */}
         <input
-          className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-base-content/65"
-          placeholder={`Ask ${who} to change this page…`}
+          className="min-w-0 flex-1 bg-transparent text-sm text-ellipsis outline-none placeholder:text-base-content/65"
+          placeholder={`Ask ${who} for a change…`}
           aria-label={`Ask ${who} to change this page`}
           value={text}
           onChange={(event) => {
