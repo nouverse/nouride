@@ -64,7 +64,10 @@ can and whether the browser is set up:
 ```sh
 free -m 2>/dev/null | awk '/^Mem:/{print "avail_mb", $7}' || echo "total_mb $(( $(sysctl -n hw.memsize) / 1048576 ))"
 ls <private>/browser/node_modules/playwright-core >/dev/null 2>&1 && echo "browser: set up" || echo "browser: not set up"
+echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\n' ' ')"
 ```
+
+`pages:` names the pages already in your `artifacts/`: the one you make is named apart from them (step 1).
 
 | It says | Then |
 |---|---|
@@ -81,14 +84,15 @@ chose in a line of your answer; they change it by asking, on the page or in the 
 anything is drawn leaves the person with nothing to look at and a form to fill.
 
 **Every mockup is a page on the dashboard (an artifact) from its first line.** The screens are written in
-`artifacts/<name>/` in your own folder, `index.html` the first, `<name>` short and from the request (`kopi-senja`),
-never in another folder copied there later. The dashboard puts a card under your answer with Open, which shows the
+`artifacts/<name>/` in your own folder, `index.html` the first, `<name>` short, from the request (`kopi-senja`) and
+none of the `pages:` above, never in another folder copied there later. The dashboard puts a card under your answer with Open, which shows the
 page beside the chat and full screen at both widths: that is the preview. Nothing has to be sent, run or checked for
 it to be there. `references/artifacts.md` says how such a page is written.
 
 **Each request makes its own page.** A page already in `artifacts/` from an earlier conversation is not this one, and
 is not shown by pointing at it: a card comes only with a step of this turn that writes the page. Give this one a name
-of its own; an earlier page is changed only when they ask for that one, and then the change is what brings its card.
+none of the `pages:` has: writing over an earlier page loses it, and the person's edits in it. An earlier page is
+changed only when they ask for that one, and then the change is what brings its card.
 Never say a card is under your answer for a page no step of this turn wrote.
 
 Pictures, the mockup inside a phone and a laptop, the HTML file, or a link for someone outside are made when they ask

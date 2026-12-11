@@ -88,6 +88,9 @@ describe("what the skill tells an agent", () => {
     // wrote nothing, and said a card was under its answer; no step wrote the page, so there was none.
     expect(flat).toContain("**Each request makes its own page.** A page already in `artifacts/` from an earlier conversation is not this one, and is not shown by pointing at it: a card comes only with a step of this turn that writes the page.");
     expect(flat).toContain("Never say a card is under your answer for a page no step of this turn wrote.");
+    // The same day again: asked a second time, it chose the same name and wrote over the page the person was changing.
+    expect(skill).toContain(`echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\\n' ' ')"`);
+    expect(flat).toContain("none of the `pages:` has: writing over an earlier page loses it, and the person's edits in it.");
     expect(skill).toContain("node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.html --out <work>/mockup/render");
     expect(skill).not.toContain("Ask what form");
     expect(skill).not.toContain("ask_choice");
