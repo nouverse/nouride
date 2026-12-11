@@ -30,7 +30,7 @@ path. Write it out in every command.
 | `references/design.md` | the rules for a slide that reads: words, sizes, contrast, charts, pictures. Read it before step 3 |
 
 `render.mjs` borrows Playwright and its browser from the **`browser-automation` skill's folder**: if this machine
-has not set it up, do that skill's steps 1 and 2 first (`<private>/browser`, by its full path). `to_pptx.py` needs
+has not set it up, do that skill's steps 1 and 2 first (`<private>/browser`, by its full path). `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it. `to_pptx.py` needs
 `pip install python-pptx` (plain `pip install` goes into your Python env on a Nouride host).
 
 ## This machine

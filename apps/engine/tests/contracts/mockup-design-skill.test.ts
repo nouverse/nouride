@@ -91,6 +91,11 @@ describe("what the skill tells an agent", () => {
     // The same day again: asked a second time, it chose the same name and wrote over the page the person was changing.
     expect(skill).toContain(`echo "pages: $(ls <private>/artifacts 2>/dev/null | tr '\\n' ' ')"`);
     expect(flat).toContain("none of the `pages:` has: writing over an earlier page loses it, and the person's edits in it.");
+    // And its first command was run with the folder above its own, so the browser it had set up was "not set up".
+    for (const one of ["mockup-design", "slides", "carousel"]) {
+      const theirs = readFileSync(join(ROOT, `content/skills/${one}/SKILL.md`), "utf8").replace(/\s+/g, " ");
+      expect(theirs, one).toContain("(on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.");
+    }
     expect(skill).toContain("node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.html --out <work>/mockup/render");
     expect(skill).not.toContain("Ask what form");
     expect(skill).not.toContain("ask_choice");

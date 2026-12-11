@@ -48,7 +48,7 @@ full path. Write it out in every command.
 | `scripts/judge.mjs` | the rules `slides.mjs` measures by, each with its number and where the number comes from. Read it only when a finding surprises you |
 
 `slides.mjs` borrows Playwright and its browser from the **`browser-automation` skill's folder**, `<private>/browser`
-by its full path. The next section says whether it is there.
+by its full path. The next section says whether it is there. `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.
 
 **Every step you take is paid for again by every step after it**: what you read, what you write and what a command
 prints all stay in front of you until the turn ends. So this skill is written to be followed in few steps: read only

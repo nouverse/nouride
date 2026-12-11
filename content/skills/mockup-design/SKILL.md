@@ -49,7 +49,7 @@ directory's full path. Write it out in every command.
 | `references/artifacts.md` | screens as a page on the dashboard (an artifact): how they are written, shown and changed again. Every mockup is one: read it with your first screen |
 
 `render.mjs` and `frame.mjs` borrow Playwright and its browser from the **`browser-automation` skill's folder**,
-`<private>/browser` by its full path. The next section says whether it is there.
+`<private>/browser` by its full path. The next section says whether it is there. `<private>` is your own folder, the one your instructions say is yours alone (on a coding CLI, the folder your conversation starts in), the one `artifacts/` is in: its whole path, never the folder above it.
 
 **Every step you take is paid for again by every step after it**: what you read, what you write and what a command
 prints all stay in front of you until the turn ends. So this skill is written to be followed in few steps: read only
