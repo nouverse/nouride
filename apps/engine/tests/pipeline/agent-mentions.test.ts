@@ -257,7 +257,7 @@ describe("OutboundRegistry", () => {
     registry.record({ platform: "telegram", chatId: "c", messageId: "m1", agentId: "nouva" });
     registry.record({ platform: "telegram", chatId: "c", messageId: "m2", agentId: "nox" });
     registry.setHops("telegram", "c", 3);
-    const quiet = { clear() {}, delete: () => true };
+    const quiet = { clear() {}, delete: () => true, setArtifact() {} };
     await endConversation(
       {
         sessions: quiet,

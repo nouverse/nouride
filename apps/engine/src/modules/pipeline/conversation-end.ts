@@ -86,6 +86,12 @@ export type EndEffect =
   /** All this agent's pending approvals, wherever they were asked — `/reset`'s, per §9.4 SPEC. */
   | "expireAgentApprovals"
   /**
+   * The conversation's active page (103), kept on the row `clearContext` keeps, under the id the next conversation in
+   * this chat has: kept, a conversation started over was still told of the page the one before it worked on, and "change
+   * the headline" changed that page. Not a rollover's: to the person the conversation goes on.
+   */
+  | "dropActivePage"
+  /**
    * What this agent asked another for from this conversation, and an answer of its own here kept on work it did for
    * another (`work-done.ts`): both are said in other chats afterwards, and a deleted conversation is said nowhere.
    */
@@ -96,15 +102,15 @@ export type EndEffect =
  * decision about a person, and re-asking for it after every reset is the friction it exists to remove.
  */
 const ENDS: Readonly<Record<EndMode, readonly EndEffect[]>> = {
-  new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "forgetCliSession"],
-  reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireAgentApprovals", "forgetCliSession"],
+  new: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "dropActivePage", "forgetCliSession"],
+  reset: ["cutMemory", "clearContext", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "dropActivePage", "expireAgentApprovals", "forgetCliSession"],
   rollover: ["clearContext", "resetHops", "forgetSpill", "forgetProjects", "dropModelOverride", "forgetCliSession"],
   delete: ["stopTurns", "deleteRecord", "forgetTalk", "resetHops", "clearChatEvents", "forgetSpill", "forgetProjects", "clearNotes", "dropModelOverride", "expireApprovals", "forgetCliSession", "forgetWorkDone"],
 };
 
 /** What ending one reaches — the stores, and the pipeline's own in-memory state. */
 export interface ConversationEndDeps {
-  sessions: Pick<SessionsPort, "clear" | "delete">;
+  sessions: Pick<SessionsPort, "clear" | "delete" | "setArtifact">;
   turns?: Pick<TurnsPort, "deleteForSession">;
   chatEvents?: Pick<ChatEventsPort, "deleteForChat">;
   spill?: Pick<ToolOutputSpill, "forget">;
@@ -205,6 +211,9 @@ export async function endConversation(deps: ConversationEndDeps, conversation: E
         break;
       case "expireApprovals":
         ended.expired = deps.approvals.expireAll(agentId, { gatewayId, chatId });
+        break;
+      case "dropActivePage":
+        deps.sessions.setArtifact(sessionId, null);
         break;
       case "expireAgentApprovals":
         ended.expired = deps.approvals.expireAll(agentId);

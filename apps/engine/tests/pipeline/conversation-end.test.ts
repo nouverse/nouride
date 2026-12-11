@@ -37,6 +37,7 @@ function recording(options: { cutFails?: boolean } = {}) {
     sessions: {
       clear: () => void calls.push("clear the context"),
       delete: (id) => (calls.push(`delete the session ${id}`), true),
+      setArtifact: (id, path) => void calls.push(`let go of the active page of ${id}${path === null ? "" : ` for ${path}`}`),
     },
     turns: { deleteForSession: (id) => (calls.push(`delete the turns of ${id}`), 2) },
     chatEvents: { deleteForChat: (gatewayId, chatId) => (calls.push(`delete the notices of ${gatewayId} ${chatId}`), 1) },
@@ -72,6 +73,7 @@ const DOES: Record<EndMode, string[]> = {
     "set the hop count in telegram -1001 to 0",
     "delete the notices of telegram:main -1001",
     `forget the spill of nouva ${SESSION}`,
+    `let go of the active page of ${SESSION}`,
     "let nouva's CLI session in telegram:main -1001 go",
   ],
   reset: [
@@ -82,6 +84,7 @@ const DOES: Record<EndMode, string[]> = {
     `forget the spill of nouva ${SESSION}`,
     `drop the model override of ${SESSION}`,
     `drop the effort of ${SESSION}`,
+    `let go of the active page of ${SESSION}`,
     "expire nouva's approvals everywhere",
     "let nouva's CLI session in telegram:main -1001 go",
   ],
@@ -308,6 +311,27 @@ describe("a chat's /model and /effort, after each ending and a restart", () => {
       // The next process: a store and overrides of its own over the same database.
       const next = new ModelOverrides(new SessionStore(db));
       expect([next.get(SESSION), next.effortOf(SESSION)]).toEqual(KEEPS[mode] ? ["a-cheaper-model", "high"] : [undefined, undefined]);
+    });
+  }
+});
+
+describe("a conversation's active page, after each ending and a restart", () => {
+  /**
+   * Started over, a conversation points at no page: it was kept under the id the next conversation in the chat has,
+   * and "change the headline" after a `/reset` changed the page the conversation before it had worked on. A rollover is
+   * the same conversation to the person, and keeps it; a delete takes the row and the page's pointer with it.
+   */
+  const KEEPS: Record<EndMode, boolean> = { new: false, reset: false, rollover: true, delete: false };
+
+  for (const mode of Object.keys(KEEPS) as EndMode[]) {
+    test(`${mode}: ${KEEPS[mode] ? "keeps" : "lets go of"} it`, async () => {
+      const sessions = new SessionStore(db);
+      sessions.save(NOUVA, [{ role: "user", content: "bikin landing page" }], 1);
+      sessions.setArtifact(SESSION, "artifacts/kopi-senja/index.html");
+
+      await endConversation({ ...recording().deps, sessions }, NOUVA, mode);
+
+      expect(new SessionStore(db).activeArtifact(SESSION)).toBe(KEEPS[mode] ? "artifacts/kopi-senja/index.html" : null);
     });
   }
 });
