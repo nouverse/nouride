@@ -52,11 +52,13 @@ function standing(width: number, across: number): void {
 describe("beside a page on Chats", () => {
   test("dragged, the chat is as wide as the pointer says, never under 20rem nor leaving the page less than a phone's frame; kept once let go", async () => {
     answer(AT_REST);
-    const seen = { own: "", floors: "", midway: { drawn: "", kept: 0 as number | null }, wider: 0 as number | null, widest: 0 as number | null, narrowest: 0 as number | null };
+    const seen = { own: "", floors: "", line: "", midway: { drawn: "", kept: 0 as number | null }, wider: 0 as number | null, widest: 0 as number | null, narrowest: 0 as number | null };
     await renderPage(BESIDE, async () => {
       await eventually(() => line() !== null && chat() !== null, 3_000, "the line beside the chat");
       seen.own = chat()!.style.width;
       seen.floors = `${chat()!.style.minWidth} ${chat()!.style.maxWidth}`;
+      // A line a pointer finds: 12px, laid over the two by its margins, not one of no width.
+      seen.line = line()!.className.split(" ").filter((one) => ["w-3", "-mx-1.5"].includes(one)).join(" ");
       standing(448, 1300);
       seen.midway = drag(500, 700);
       await eventually(() => kept() !== null, 2_000, "kept");
@@ -73,6 +75,7 @@ describe("beside a page on Chats", () => {
     expect(seen.own).toBe("28rem");
     // Held by the browser too, so a window made narrower after the drag keeps both floors.
     expect(seen.floors).toBe("320px calc(100% - 480px)");
+    expect(seen.line).toBe("-mx-1.5 w-3");
     // Drawn as it moves, and nothing written to the browser until it is let go.
     expect(seen.midway).toEqual({ drawn: "648px", kept: null });
     expect([seen.wider, seen.widest, seen.narrowest]).toEqual([648, 1300 - 480, 320]);
