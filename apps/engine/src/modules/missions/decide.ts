@@ -127,9 +127,19 @@ export function afterRefusal(mission: Pick<Mission, "id" | "parentId">, after: s
   return null;
 }
 
+/** Missions as a notice lists them, each by its name in quotes: "A", "B" and "C". */
+function listed(missions: readonly Pick<Mission, "id" | "title">[]): string {
+  const names = missions.map((one) => `"${named(one)}"`);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+}
+
+/** How many missions at a time, in words: "one mission", "3 missions". */
+const atATime = (count: number): string => (count === 1 ? "one mission" : `${count} missions`);
+
 /**
  * Why a queued mission cannot start yet, said as the queue notice says it — or null when it may, against the missions
- * open. Slots count missions with a turn or a job: one waiting for a person holds none. One repository, one mission at
+ * open. In a person's words: what it waits for by its name, and why in plain words, never a setting's name or an id
+ * (it said "nova already runs msn_62f5d1 (per_agent 1)", which only the daemon's reader could act on). Slots count missions with a turn or a job: one waiting for a person holds none. One repository, one mission at
  * a time: its folder's repository against every one started and not ended — one waiting for a person still has
  * its work there, and counted with the slots, a second was started over it.
  *
@@ -140,7 +150,7 @@ export function afterRefusal(mission: Pick<Mission, "id" | "parentId">, after: s
 export function blockedBy(
   mission: Mission,
   open: readonly Mission[],
-  settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "auto" | "slotsOf">,
+  settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   repoOf: (workdir: string) => string = repositoryOf,
 ): string | null {
   const others = open.filter((other) => other.id !== mission.parentId);
@@ -151,16 +161,14 @@ export function blockedBy(
   // Its own number where its pack names one (0.8.11), the daemon's otherwise.
   const slots = settings.slotsOf?.(mission.agentId) ?? settings.perAgent;
   if (mine.length >= slots) {
-    return `${mission.agentId} already runs ${mine.map((other) => other.id.slice(0, 10)).join(", ")} (per_agent ${slots})`;
+    return `${mission.agentId} works on ${atATime(slots)} at a time and is on ${listed(mine)}`;
   }
   if (busy.length >= settings.maxRunning) {
-    // Where nobody set it, said so: `max_running 2` reads as a setting, and one looked for it in a file that has none.
-    const limit = settings.auto ? `${settings.maxRunning} at once on this machine: max_running is not set` : `max_running ${settings.maxRunning}`;
-    return `the box already runs ${busy.map((other) => other.id.slice(0, 10)).join(", ")} (${limit})`;
+    return `this machine runs ${atATime(settings.maxRunning)} at a time and is running ${listed(busy)}`;
   }
   const repo = repoOf(mission.workdir);
   const same = others.find((other) => other.startedAt !== null && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
-  if (same) return `${same.id.slice(0, 10)} is working in the same folder (${repo})`;
+  if (same) return `${listed([same])} is working in the same folder (${repo})`;
   return null;
 }
 
@@ -171,7 +179,7 @@ export function blockedBy(
 export function heldBack(
   mission: Mission,
   open: readonly Mission[],
-  settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "auto" | "slotsOf">,
+  settings: Pick<MissionsInForce, "perAgent" | "maxRunning" | "slotsOf">,
   get: (id: string) => Mission | null,
 ): string | null {
   return heldByFirst(mission, get)?.waits ?? blockedBy(mission, open, settings);

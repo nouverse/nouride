@@ -33,7 +33,7 @@ describe("starting", () => {
     const second = await h.start("two");
     await h.settle();
     expect(h.store.get(second.id)!.status).toBe("queued");
-    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(first.id.slice(0, 10));
+    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`is on "${first.title}"`);
     h.missions.stop(first.id, "Gading");
     await h.settle();
     expect(h.store.get(second.id)!.status).toBe("running");
@@ -55,7 +55,7 @@ describe("starting", () => {
     expect(h.store.get(first.id)!.waitKind).toBe("approval");
     const second = await h.start("fix the lexer", { workdir: "/srv/repo/src" });
     expect(h.store.get(second.id)!.status).toBe("queued");
-    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`${first.id.slice(0, 10)} is working in the same folder`);
+    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`"fix the parser" is working in the same folder`);
     expect(h.store.get((await h.start("tidy the docs", { workdir: "/srv/docs" })).id)!.status).toBe("running");
     // A proposal has not started: nothing of it is in its folder yet.
     await h.start("tidy the wiki", { workdir: "/srv/wiki", startedBy: SYSTEM_SENDER, byAgent: "nova", proposed: true });
@@ -870,25 +870,30 @@ describe("the tool's answer to a start", () => {
     expect(queued.startedAt).toBeNull();
     expect("refused" in h.missions.accept(queued.id, "Gading")).toBe(false);
     expect(h.store.get(queued.id)!.status).toBe("queued");
-    // The dispatcher's own reason, as the queue notice gives the chat.
-    expect(h.told.filter((one) => one.mission === queued.id).at(-1)!.text).toBe(`⏳ A test mission (${queued.id.slice(0, 10)}) is queued: nova already runs ${first.id.slice(0, 10)} (per_agent 1). It starts by itself.`);
+    // The dispatcher's own reason, as the queue notice gives the chat: in a person's words, by the other's name, no
+    // setting and no id of the other (it said "nova already runs msn_… (per_agent 1)").
+    const said = h.told.filter((one) => one.mission === queued.id).at(-1)!.text;
+    expect(said).toBe(`⏳ A test mission (${queued.id.slice(0, 10)}) is queued: nova works on one mission at a time and is on "one". It starts by itself.`);
+    expect(said).not.toContain(first.id.slice(0, 10));
   });
 
-  test("an agent's own per_agent (0.8.11): nox at three runs three and queues its fourth; nova keeps the daemon's one", async () => {
+  test("an agent's own per_agent (0.8.11): nox at three runs three and queues its fourth, naming the three; nova keeps the daemon's one", async () => {
     // Three or four missions at once were wanted, set per agent; the setting was the box's alone.
     const h = await missionsHarness({ settings: { maxRunning: 8, slotsOf: (agentId) => (agentId === "nox" ? 3 : 1) } });
     const nox = [await h.start("one", { agentId: "nox" }), await h.start("two", { agentId: "nox" }), await h.start("three", { agentId: "nox" })];
     expect(nox.map((one) => h.store.get(one.id)!.status)).toEqual(["running", "running", "running"]);
     const fourth = await h.start("four", { agentId: "nox" });
     expect(h.store.get(fourth.id)!.status).toBe("queued");
-    expect(h.told.find((one) => one.mission === fourth.id)!.text).toContain(`(per_agent 3). It starts by itself.`);
+    const fourthSaid = h.told.find((one) => one.mission === fourth.id)!.text;
+    expect(fourthSaid).toMatch(/is queued: nox works on 3 missions at a time and is on "\w+", "\w+" and "\w+"\. It starts by itself\.$/);
+    for (const name of ["one", "two", "three"]) expect(fourthSaid).toContain(`"${name}"`);
     const first = await h.start("five");
     const second = await h.start("six");
     expect([h.store.get(first.id)!.status, h.store.get(second.id)!.status]).toEqual(["running", "queued"]);
-    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`nova already runs ${first.id.slice(0, 10)} (per_agent 1)`);
+    expect(h.told.find((one) => one.mission === second.id)!.text).toContain(`nova works on one mission at a time and is on "five"`);
   });
 
-  test("queued behind the box's limit once started, the chat is told the missions running and max_running", async () => {
+  test("queued behind the box's limit once started, the chat is told the missions running and how many the machine runs, set or not, never the setting", async () => {
     const started = async (settings: Record<string, unknown>) => {
       const h = await missionsHarness({ settings });
       const first = await h.start("one");
@@ -898,10 +903,10 @@ describe("the tool's answer to a start", () => {
       return { first, said: h.told.filter((one) => one.mission === queued.id).at(-1)!.text };
     };
     const set = await started({ maxRunning: 1 });
-    expect(set.said).toContain(`the box already runs ${set.first.id.slice(0, 10)} (max_running 1)`);
-    // Where nobody set it, it is said as the machine's: no file holds a setting of that value to look up.
+    expect(set.said).toContain(`is queued: this machine runs one mission at a time and is running "one". It starts by itself.`);
     const unset = await started({ maxRunning: 1, auto: true });
-    expect(unset.said).toContain(`the box already runs ${unset.first.id.slice(0, 10)} (1 at once on this machine: max_running is not set)`);
+    expect(unset.said).toContain(`is queued: this machine runs one mission at a time and is running "one". It starts by itself.`);
+    for (const said of [set.said, unset.said]) expect(said.split("is queued: ")[1]).not.toMatch(/max_running|per_agent|msn_/);
   });
 
   test("a draft's answer says nothing about waiting: nothing runs until the person starts it", async () => {

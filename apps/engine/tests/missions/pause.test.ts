@@ -85,7 +85,7 @@ describe("a mission paused in the middle of a turn", () => {
     h.missions.pause(first.id, "Gading");
     const second = await h.start("the second", { workdir: "/repos/site" });
     expect(now(h, second).status).toBe("queued");
-    expect(h.told.at(-1)!.text).toContain(`${short(first)} is working in the same folder (/repos/site)`);
+    expect(h.told.at(-1)!.text).toContain(`"the first" is working in the same folder (/repos/site)`);
     h.missions.stop(first.id, "Gading");
     await h.settle();
     expect(now(h, second).status).toBe("running");

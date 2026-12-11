@@ -67,7 +67,7 @@ describe("D1 — a chat's mission is a draft", () => {
     const { mission } = await draft({ goal: "the room" });
     const id = mission!.id.slice(0, 10);
     expect(h.told.at(-1)!.text).toBe(
-      `📝 Draft ${id} · nova: A test mission\n\nthe room\n\n1 check · signed off by: you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: nova already runs ${first.id.slice(0, 10)} (per_agent 1). It then starts by itself.`,
+      `📝 Draft ${id} · nova: A test mission\n\nthe room\n\n1 check · signed off by: you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: nova works on one mission at a time and is on "${first.title}". It then starts by itself.`,
     );
     // And it does: started, it is queued behind the first, and runs when that one ends.
     h.missions.accept(mission!.id, "Gading");

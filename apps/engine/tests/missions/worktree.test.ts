@@ -72,10 +72,10 @@ describe("a mission's worktree", () => {
 
   test("lets two missions work in one repository side by side, where without it one waits", async () => {
     const { repo, own } = await repository();
-    const busy = { id: "m1", agentId: "coder", workdir: join(repo, "app"), status: "running", startedAt: 1 } as Mission;
+    const busy = { id: "m1", title: "The parser", agentId: "coder", workdir: join(repo, "app"), status: "running", startedAt: 1 } as Mission;
     const next = { id: "m2", agentId: "coder", workdir: join(repo, "app") } as Mission;
     const settings = { perAgent: 2, maxRunning: 4 };
-    expect(blockedBy(next, [busy], settings)).toContain("is working in the same folder");
+    expect(blockedBy(next, [busy], settings)).toContain(`"The parser" is working in the same folder`);
     busy.workdir = (await makeWorktree(input({ mission: busy, own })))!;
     expect(blockedBy(next, [busy], settings)).toBeNull();
   });
