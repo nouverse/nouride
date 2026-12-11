@@ -66,16 +66,19 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * shared folder, where it is no agent's page and its reply had no card. 29,915 with that line made any HTML for a
  * person to look at, written there from its first line with no question first (103 more): asked for a mockup, an agent
  * asked how to deliver it and wrote it elsewhere, and the page reached the dashboard only when the person asked.
+ * 30,119 with that line made anything visual, a diagram and a chart too, and the pictures and the link that go with it
+ * where no card is drawn, in a chat app (204 more).
  */
-const HARNESS = 29_915;
+const HARNESS = 30_119;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
  * to it is paid by the agents with the least room, so it has a ceiling of its own. 6,890 with where a page for the
  * dashboard goes (6,888), which a small model with no skill loaded had put in the shared folder. 6,965 with that line
- * made any HTML for a person, from its first line, with no question first (6,961).
+ * made any HTML for a person, from its first line, with no question first (6,961). 7,067 with anything visual, and
+ * its pictures and link in a chat app (102 more).
  */
-const HARNESS_COMPACT = 6_965;
+const HARNESS_COMPACT = 7_067;
 /** The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. */
 const SENT_COMPACT = 17_300;
 /**

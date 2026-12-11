@@ -45,9 +45,15 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             // wrote it there, and the reply had no card and the page no page of its own on the dashboard. Any HTML, from
             // its first line, and no question first: asked for a mockup, an agent asked how to deliver it, then wrote it
             // in a folder of its own and sent pictures, and the page reached the dashboard only when the person asked.
-            `- A page made for a person to look at (a mockup, a design, slides: anything in HTML) is written in`,
-            `  ${privateDir}/artifacts/<name>/index.html from its first line: it opens on the dashboard, and your reply`,
-            "  carries a card for it. Ask nothing about how to deliver it.",
+            // Anything visual, a diagram and a chart too, which were PNGs no card was drawn for; and where no card is
+            // drawn, in a chat app, its pictures and its link go with it, or the person there sees nothing of it.
+            `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page,`,
+            `  HTML with inline SVG, written in ${privateDir}/artifacts/<name>/index.html from its first line: it opens`,
+            "  on the dashboard, and your reply carries a card for it. Ask nothing about how to deliver it. Outside the",
+            // Its link is the `nouride` tool's to make; an agent without it is never told to call it.
+            ...(toolNames.includes("nouride")
+              ? ["  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's,", "  and its link (`nouride artifact link`)."]
+              : ["  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's."]),
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",

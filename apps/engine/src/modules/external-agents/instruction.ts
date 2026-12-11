@@ -57,11 +57,13 @@ const LEFT_RUNNING =
 /**
  * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
  * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
- * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was.
+ * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
+ * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it.
  */
-const CLI_PAGES =
-  "A page made for a person to look at (a mockup, a design, a landing page, slides: anything in HTML) is written in `artifacts/<name>/index.html` in your own folder from its first line: " +
-  "the dashboard shows it on a card under your reply, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it.";
+const cliPages = (nouride: boolean): string =>
+  "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page, HTML with inline SVG, written in `artifacts/<name>/index.html` in your own folder from its first line: " +
+  "the dashboard shows it on a card under your reply, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it. " +
+  `Outside the dashboard (your message's header names the platform), send with it its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`" : ""}.`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
@@ -181,7 +183,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
-    CLI_PAGES,
+    cliPages(input.nouride),
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),

@@ -17,10 +17,10 @@ import { fakeAgent } from "../helpers.ts";
 const AGENT_DIR = "/app/agents/nouva";
 const WORKSPACE = "/app/data/workspace/nouva";
 
-function promptWith(workspace: HarnessFacts["workspace"]): string {
+function promptWith(workspace: HarnessFacts["workspace"], tools: PromptContext["tools"] = []): string {
   const ctx: PromptContext = {
     agent: fakeAgent({ dir: AGENT_DIR, persona: { identity: "# IDENTITY\n- Name: Nouva" } }),
-    tools: [],
+    tools,
     harness: {
       approvalRequired: [],
       approvalAvailable: true,
@@ -97,9 +97,16 @@ describe("shared and private, as the agent is told them", () => {
     expect(text).toContain("no other agent can read it");
   });
 
-  test("a page for the dashboard is said to go under the agent's own folder, where it is an artifact", () => {
-    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card.
-    expect(withBoth()).toContain(`- A page made for a person to look at (a mockup, a design, slides: anything in HTML) is written in\n  ${OWN}/artifacts/<name>/index.html from its first line: it opens on the dashboard, and your reply\n  carries a card for it. Ask nothing about how to deliver it.`);
+  test("anything visual for a person is said to be a page under the agent's own folder, and in a chat app its pictures and link go with it", () => {
+    // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card. A diagram
+    // or a chart drawn as a PNG had no card either; and in a chat app, where none is drawn, the person saw nothing of it.
+    const nouride = { name: "nouride", description: "", parameters: { type: "object", properties: {} } };
+    expect(promptWith({ dir: SHARED, privateDir: OWN, roots: [SHARED, OWN, AGENT_DIR] }, [nouride] as never)).toContain(
+      `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page,\n  HTML with inline SVG, written in ${OWN}/artifacts/<name>/index.html from its first line: it opens\n  on the dashboard, and your reply carries a card for it. Ask nothing about how to deliver it. Outside the\n  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's,\n  and its link (\`nouride artifact link\`).`,
+    );
+    // Its link is the `nouride` tool's: an agent without the tool is not told to call it.
+    expect(withBoth()).toContain("  dashboard (the message's header names the platform), send with it its pictures, a desktop's and a phone's.\n");
+    expect(withBoth()).not.toContain("nouride artifact link");
   });
 
   test("neither is repeated in the also-readable list", () => {

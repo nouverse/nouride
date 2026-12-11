@@ -111,6 +111,13 @@ describe("what an agent is told runs it", () => {
     expect(holder.fingerprint).toBe((await written(parts("2.1.323", "0.107.0"))).fingerprint);
   });
 
+  test("an agent that holds the `nouride` tool is told to send a page's link from it in a chat app, with its pictures", async () => {
+    const holds = await written(undefined, { nouride: true });
+    expect(holds.text).toContain("send with it its pictures, a desktop's and a phone's, with `send_file`, and its link from `nouride artifact link <its path>`.");
+    // Switched on or off on its Tools tab, the line follows the tool and the session is kept.
+    expect((await written(undefined, {})).fingerprint).toBe(holds.fingerprint);
+  });
+
   test("an update changes the file and not what a session is compared by: no conversation loses its session to it", async () => {
     const before = await written(parts("2.1.316", "0.100.0"));
     const after = await written(parts("2.1.323", "0.107.0"));
