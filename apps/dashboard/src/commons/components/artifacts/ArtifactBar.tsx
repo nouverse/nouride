@@ -2,7 +2,7 @@
  * An artifact's bar, thin, over the page: its name, and what a person does with it. Beside a chat: Desktop/Phone, Edit
  * words, Share, Full screen and Close. Full screen: "← Chat" to the conversation it came from, the same, the way back
  * beside the chat, and, while the page's chat is closed, the button that opens it again (`PageChat`); on a phone what
- * does not fit is behind "⋯". No button changes the page by itself: Share asks the agent, in its chat.
+ * does not fit is behind "⋯". No button changes the page by itself: Share writes its ask in the chat's box, to send.
  */
 
 import { useState, type ReactNode } from "react";

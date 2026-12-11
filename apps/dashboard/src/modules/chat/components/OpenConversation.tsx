@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
+import { useChatDraft } from "@/commons/lib/chat-draft";
 import { canWrite, useMe } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { useOpenChat } from "../hooks/use-open-chat";
@@ -23,6 +24,7 @@ export function OpenConversation(
   { sessionId, roomChatId, agent, draft, data, lastSeen }: { sessionId?: string; roomChatId?: string; agent?: string; draft?: string; data: ChatListData; lastSeen?: number | undefined },
 ) {
   const navigate = useNavigate();
+  const chatDraft = useChatDraft(sessionId);
   const me = useMe();
 
   const open = useOpenChat({
@@ -69,8 +71,9 @@ export function OpenConversation(
       untagged={roomEntry?.untagged}
       lastSeen={lastSeen}
       onSession={(id) => void navigate({ to: "/chat/$sessionId", params: { sessionId: id }, replace: true })}
-      // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
-      draft={{ text: draft, onTaken: () => void navigate({ to: "/chat", search: agent ? { agent } : {}, replace: true }) }}
+      // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays. Else
+      // what a button beside it put there: Share on the page open beside the conversation (`chat-draft.ts`).
+      draft={draft ? { text: draft, onTaken: () => void navigate({ to: "/chat", search: agent ? { agent } : {}, replace: true }) } : chatDraft}
       firstChoice={() => first}
       header={(now) =>
         now.room ? (

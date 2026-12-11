@@ -15,6 +15,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { SearchCheck } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { ArtifactEdit } from "@/commons/lib/api.artifacts";
+import { putInChat } from "@/commons/lib/chat-draft";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { ErrorNote } from "@/commons/components/ui/ui";
 import { useToast } from "@/commons/components/ui/toast";
@@ -26,7 +27,7 @@ import { useEditing } from "./use-editing";
 import { usePageChatState, useUnseen } from "./use-page-chat";
 import { usePageVersion } from "./use-page-version";
 
-/** What Share asks the agent, in the conversation the page came from: its `share-preview` skill does the rest. */
+/** What Share writes in the box of the conversation the page came from, for the person to send: the agent's `share-preview` skill does the rest. */
 const shareAsk = (path: string) => `Share this page with someone outside the dashboard, with a link they can open: ${path}`;
 
 export function ArtifactView({ at, mode, from, agentName, onClose }: { at: ArtifactAt; mode: "beside" | "full"; from?: string; agentName?: string; onClose?: () => void }) {
@@ -48,7 +49,6 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
   const check = useQuery({ queryKey: ["artifact-check", agentId, path], queryFn: () => api.artifactCheck(agentId, path), retry: false, enabled: ready });
   const title = about?.title ?? folderName(path);
   const who = agentName ?? agentId;
-  const share = useMutation({ mutationFn: (text: string) => api.chatSend({ text, sessionId: from! }) });
 
   const save = useMutation({
     mutationFn: (edits: ArtifactEdit[]) => api.artifactEdit({ agent: agentId, path, edits }),
@@ -74,9 +74,10 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
       : {}),
     ...(from && writer
       ? {
+          // In the box, not sent, as an Ask button's: the chat beside the page, or over it full screen, shown to take it.
           share: () => {
-            share.mutate(shareAsk(path));
-            toast.info(`Asked ${who} to share it`, "The link comes back in the chat, said to be public.");
+            putInChat(from, shareAsk(path));
+            if (mode === "full" && chatState !== "expanded") setChatState("floating");
           },
         }
       : {}),

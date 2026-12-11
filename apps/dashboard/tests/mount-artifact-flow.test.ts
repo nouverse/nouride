@@ -31,6 +31,9 @@ const card = () => dom.document.querySelector("[data-artifact-card]") as unknown
 const view = () => dom.document.querySelector("[data-artifact-view]") as unknown as HTMLElement | null;
 const frame = () => (view()?.querySelector("iframe") ?? null) as HTMLIFrameElement | null;
 const press = (root: Element, selector: string) => (root.querySelector(selector) as HTMLElement).click();
+const SHARE_ASK = "Share this page with someone outside the dashboard, with a link they can open: artifacts/pempek/index.html";
+/** The chat's box that holds `text`, wherever the conversation is drawn. */
+const boxHolding = (text: string) => ([...dom.document.querySelectorAll("textarea[data-composer]")] as unknown as HTMLTextAreaElement[]).find((box) => box.value === text) ?? null;
 
 describe("a reply whose step wrote a page", () => {
   test("carries the page's card: its title, made and when, and Open; another page keeps its own link", async () => {
@@ -205,11 +208,11 @@ describe("full screen", () => {
     expect(seen.after).toContain("changed just now");
   });
 
-  test("on a phone, Share from the ⋯ menu asks the agent and puts the menu away, which stood over the page", async () => {
+  test("on a phone, Share from the ⋯ menu writes its ask in the chat's box and puts the menu away, which stood over the page", async () => {
     dom.happyDOM.setViewport({ width: 390, height: 844 });
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_13", agentId: "nouva", text: "" }) });
-    const seen = { open: false, after: true };
+    const record = recordPosts();
+    const seen = { open: false, after: true, box: "" };
     try {
       await renderPage(FULL, async () => {
         await eventually(() => Boolean(view()?.querySelector("[data-more]")), 3_000, "the menu's button");
@@ -217,31 +220,57 @@ describe("full screen", () => {
         await eventually(() => view()!.querySelector("[data-more-menu] [data-share]") !== null, 2_000, "the menu");
         seen.open = true;
         press(view()!.querySelector("[data-more-menu]")!, "[data-share]");
-        await eventually(() => record.posts.some((post) => post.path === "/chat/send"), 2_000, "asked");
+        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the box");
+        seen.box = boxHolding(SHARE_ASK)!.value;
         seen.after = view()!.querySelector("[data-more-menu]") !== null;
       });
     } finally {
       record.restore();
     }
-    expect(seen).toEqual({ open: true, after: false });
+    expect(seen).toEqual({ open: true, after: false, box: SHARE_ASK });
+    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
   });
 
-  test("Share asks the agent in the same conversation, and says the link comes back there", async () => {
+  /**
+   * Share sent its ask the moment it was pressed, and the person had no say in its words: it is written in the chat's
+   * box now, as the dashboard's Ask buttons write theirs, and sent when the person sends it.
+   */
+  test("Share writes its ask in the box of the page's own conversation and sends nothing: full screen, the chat floats again to show it", async () => {
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_10", agentId: "nouva", text: "" }) });
-    let told = "";
+    dom.localStorage.setItem("nouride-page-chat", JSON.stringify("closed"));
+    const record = recordPosts();
+    const seen = { closed: "", shown: "", box: "" };
     try {
       await renderPage(FULL, async () => {
         await eventually(() => Boolean(view()?.querySelector("[data-share]")), 3_000, "Share");
+        seen.closed = dom.document.querySelector("[data-page-chat]") ? "drawn" : "closed";
         press(view()!, "[data-share]");
-        await eventually(() => record.posts.some((post) => post.path === "/chat/send"), 2_000, "asked");
-        await eventually(() => dom.document.body.textContent?.includes("The link comes back in the chat") === true, 2_000, "told");
-        told = dom.document.body.textContent ?? "";
+        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the box");
+        seen.shown = dom.document.querySelector("[data-page-chat]")?.getAttribute("data-page-chat") ?? "";
+        seen.box = boxHolding(SHARE_ASK)!.value;
       });
     } finally {
       record.restore();
     }
-    expect(record.posts.filter((post) => post.path === "/chat/send").map((post) => post.body)).toEqual([{ text: "Share this page with someone outside the dashboard, with a link they can open: artifacts/pempek/index.html", sessionId: "ses_1" }]);
-    expect(told).toContain("Asked");
+    expect(seen).toEqual({ closed: "closed", shown: "floating", box: SHARE_ASK });
+    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
+  });
+
+  test("beside the chat on Chats, Share writes its ask in that conversation's box and sends nothing", async () => {
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
+    const record = recordPosts();
+    let box = "";
+    try {
+      await renderPage("/chat/ses_1?artifact=nouva/artifacts/pempek/index.html", async () => {
+        await eventually(() => Boolean(view()?.querySelector("[data-share]")), 3_000, "Share beside the chat");
+        press(view()!, "[data-share]");
+        await eventually(() => boxHolding(SHARE_ASK) !== null, 3_000, "the ask in the conversation's box");
+        box = boxHolding(SHARE_ASK)!.value;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(box).toBe(SHARE_ASK);
+    expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
   });
 });
