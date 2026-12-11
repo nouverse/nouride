@@ -18,7 +18,7 @@ const COMPONENT = (what: string): string => `${what}: its state, its handlers an
 
 export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/dashboard/src/commons/components/chat/Composer.tsx": { Composer: { lines: 174, why: COMPONENT("everything below the transcript: the box, two menus, files, send") } },
-  "apps/dashboard/src/commons/components/chat/Conversation.tsx": { Conversation: { lines: 264, why: COMPONENT("one conversation, wherever drawn: data, menus, scroll, send, choices") } },
+  "apps/dashboard/src/commons/components/chat/Conversation.tsx": { Conversation: { lines: 159, why: COMPONENT("one conversation, wherever drawn: data, scroll, send, choices") } },
   "apps/dashboard/src/commons/components/mcp/McpServerForm.tsx": { McpServerForm: { lines: 267, why: COMPONENT("the form that adds or edits one MCP server, by hand or from the catalog") } },
   "apps/dashboard/src/commons/components/ui/Combobox.tsx": { Combobox: { lines: 221, why: "a text field that suggests: the typed text, the filtered list, the whole list on a press, the keys and a row picked, over one open state; its list closes when its field scrolls out of sight (0.8.45)" } },
   "apps/dashboard/src/commons/components/ui/NotesModal.tsx": { NotesModal: { lines: 156, why: COMPONENT("the one dialog for notes, to read and to edit") } },

@@ -13,9 +13,9 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { Fragment, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { Fragment, useRef, type ReactNode, type RefObject } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ChatTurn, LiveTurn, OpenPage, Room, SlashCommand } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
 import { DropOverlay, useFileDrop } from "@/commons/components/ui/FileDrop";
@@ -23,7 +23,6 @@ import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useConversation } from "@/commons/hooks/use-conversation";
-import { useDraft } from "@/commons/hooks/use-draft";
 import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
@@ -38,12 +37,10 @@ import { useMe } from "@/commons/lib/session";
 import { startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
-import { Composer } from "./Composer";
+import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
 import { EmptyState } from "./EmptyState";
 import { JobStrip } from "./Jobs";
-import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
 import { PlanStrip } from "./PlanStrip";
-import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 import { ToNewest } from "./ToNewest";
 import { EntryMarks } from "./StreamMarks";
 import { EarlierMessage, UserBubble } from "./Turn";
@@ -95,8 +92,8 @@ export interface ConversationProps {
   lastSeen?: number | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
-  /** The box's text, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
-  box?: [string, Dispatch<SetStateAction<string>>];
+  /** The box's text in a ref, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
+  box?: RefObject<string>;
   /** Drawn in a panel a phone's width at any window's: what lays itself out by the window's width is told. */
   narrow?: boolean;
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
@@ -121,8 +118,6 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const agents = orchestratorFirst(chat.agents, orchestrator);
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
-  const own = useState("");
-  const [input, setInput] = box ?? own;
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
@@ -187,7 +182,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
   const answerApproval = useAnswerApproval();
 
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<ConversationComposerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
 
@@ -200,151 +195,14 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const attachments = useAttachments();
   const drop = useFileDrop({ onFiles: attachments.add, disabled: !writable });
 
-  // A message written for the person to send (`AskAgentButton`): in the box once, in place of what it held, files
-  // attached included, and never sent from here.
-  useDraft({ draft: draft?.text, onTaken: () => draft?.onTaken(), setInput, onPut: attachments.clear, textareaRef });
-
-  /**
-   * The `/` menu.
-   *
-   * The command list is fetched once — it is fixed for the life of a build — and everything else is
-   * about *when* the menu is up. There are two ways in, and they are not the same thing:
-   *
-   * - typing `/`, which opens it as an autocomplete over the word being written, and
-   * - **pressing the button**, which opens it as a list of what there is.
-   *
-   * The second is why the button exists at all. A feature that only appears once you have typed the
-   * character that summons it is a feature for people who already knew about it, and the commands are
-   * most useful to exactly the people who do not.
-   */
-  const commandList = useQuery({
-    queryKey: ["commands"],
-    queryFn: api.commands,
-    staleTime: Infinity,
-    retry: false,
-  });
-  const [slashActive, setSlashActive] = useState(-1);
-  const [slashDismissed, setSlashDismissed] = useState(false);
-  /** Opened by the button rather than by typing, so it survives an empty box. */
-  const [slashBrowsing, setSlashBrowsing] = useState(false);
-  const commands = commandList.data?.commands ?? [];
-  const token = slashToken(input);
-  /**
-   * Which row Enter would pick. **0, not -1** — the opposite of the slash menu, deliberately.
-   *
-   * The slash menu starts with nothing highlighted so that typing `/status` and pressing Enter still
-   * *sends* `/status`: the text is meaningful exactly as typed, and a menu that swallowed it would be
-   * a regression for anybody who already knows the commands.
-   *
-   * A half-typed mention is not meaningful as typed. `@no` is not an address — it reaches nobody —
-   * so there is nothing to protect by leaving it alone, and every chat app completes it on Enter.
-   * Picking rewrites the token and closes the menu, so the next Enter sends.
-   */
-  const [mentionActive, setMentionActive] = useState(0);
-  /**
-   * Escape and clicking away shut it, and the next keystroke opens it again.
-   *
-   * Same shape as the slash menu's dismissal and for the same reason: without it the menu is derived
-   * purely from the text, so clicking elsewhere on the page leaves it hanging over a composer that no
-   * longer has focus.
-   */
-  const [mentionDismissed, setMentionDismissed] = useState(false);
-  /**
-   * Who can be addressed, while `@` is being typed.
-   *
-   * Rooms only. In a one-to-one chat a tag reaches nobody — each bot has its own private
-   * conversation — so offering one would be offering a token the daemon tells the *agents* does
-   * nothing, and it would arrive as plain text in the message.
-   */
-  const mentionAt = room ? mentionToken(input) : null;
-  /**
-   * Who is mid-turn right now, from the room's own live feed.
-   *
-   * The daemon refuses a message addressed to an agent that is already working, so the menu says so
-   * before the message is sent rather than after — and it is the same fact either way, read from the
-   * running turns rather than guessed.
-   */
-  const busyAgents = new Set(
-    conversation.liveTurns.filter((turn) => turn.status === "running").map((turn) => turn.agentId),
-  );
-  const mentionMatches =
-    room && mentionAt !== null && !mentionDismissed
-      ? orderMentions(
-          matchMentions(
-            room,
-            agents.map((agent) => ({
-              agentId: agent.id,
-              displayName: agent.displayName,
-              busy: busyAgents.has(agent.id),
-            })),
-            mentionAt,
-            input,
-          ),
-        )
-      : [];
-
-  // Clamped, because the list shrinks as the token gets longer and an index left pointing past the
-  // end would make Enter do nothing at all.
-  const mentionIndex = Math.min(Math.max(mentionActive, 0), Math.max(mentionMatches.length - 1, 0));
-
-  const pickMention = (agentId: string) => {
-    // The keyboard path needs the same refusal the disabled row gives the mouse.
-    if (busyAgents.has(agentId)) return;
-    setInput((current) => applyMention(current, agentId));
-    setMentionActive(0);
-    setMentionDismissed(false);
-    textareaRef.current?.focus();
-  };
-  const slashOpen = writable && !slashDismissed && (token !== null || slashBrowsing);
-  const slashMatches = slashOpen ? matchCommands(commands, token ?? "") : [];
-
-  const pickCommand = (command: SlashCommand) => {
-    // Whatever is already typed becomes the argument rather than being thrown away — see
-    // `applyCommand`.
-    setInput(applyCommand(input, command.command));
-    setSlashActive(-1);
-    setSlashDismissed(true);
-    setSlashBrowsing(false);
-    textareaRef.current?.focus();
-  };
-
-  const closeSlash = () => {
-    setSlashDismissed(true);
-    setSlashBrowsing(false);
-    setSlashActive(-1);
-  };
-
-  /**
-   * The button's own job: show the list, or put the person in a position to type one.
-   *
-   * An empty box gets a `/` written into it, so that dismissing the menu and carrying on typing
-   * lands somewhere sensible rather than back at nothing. A box that already has a message in it is
-   * left alone — the menu is a reference then, not a composer.
-   */
-  const toggleSlash = () => {
-    if (slashOpen) {
-      closeSlash();
-      return;
-    }
-    if (input.trim() === "") setInput("/");
-    setSlashDismissed(false);
-    setSlashBrowsing(true);
-    setSlashActive(-1);
-    textareaRef.current?.focus();
-  };
-
-  const canSend =
-    writable && !attachments.uploading && (input.trim().length > 0 || attachments.ready.length > 0);
-
   /** A choice pressed under a question: sent as the person's message, as typing it would. */
   const choose = (choice: string) => {
     conversation.send(choice);
     scroll.toEnd();
   };
 
-  const submit = () => {
-    if (!canSend) return;
-    conversation.send(input.trim(), attachments.ready, page?.());
+  const send = (text: string, ready: ReturnType<typeof useAttachments>["ready"]) => {
+    conversation.send(text, ready, page?.());
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -357,9 +215,6 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
      * above then catches it, and by then it is quick because something is running.
      */
     refreshChatLists(queryClient);
-    setInput("");
-    attachments.clear();
-    if (textareaRef.current) textareaRef.current.style.height = "auto";
   };
 
   /*
@@ -429,10 +284,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 room={room}
                 senderName={senderName}
                 narrow={narrow}
-                onPick={(prompt) => {
-                  setInput(prompt);
-                  textareaRef.current?.focus();
-                }}
+                onPick={(prompt) => composerRef.current?.pickPrompt(prompt)}
               />
             ) : (
               <div ref={streamRef} className="max-w-3xl mx-auto w-full space-y-5 py-6 pb-6">
@@ -480,48 +332,20 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
           {gone || elsewhere ? (
             <NothingWritten gone={gone ? selectedAgent : undefined} platform={elsewhere} />
           ) : (
-          <Composer
-            input={input}
-            setInput={setInput}
-            submit={submit}
-            canSend={canSend}
-            writable={writable}
-            busy={busy}
-            textareaRef={textareaRef}
-            room={room}
-            agentName={currentAgent?.displayName}
-            {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
-            attachments={attachments}
-            conversation={conversation}
-            slash={{
-              matches: slashMatches,
-              active: slashActive,
-              setActive: setSlashActive,
-              pick: pickCommand,
-              close: closeSlash,
-              onTyped: () => {
-                setSlashDismissed(false);
-                setSlashActive(-1);
-              },
-              open: slashOpen,
-              toggle: toggleSlash,
-            }}
-            mention={{
-              matches: mentionMatches,
-              active: mentionActive,
-              index: mentionIndex,
-              setActive: setMentionActive,
-              pick: (candidate) => pickMention(candidate.agentId),
-              close: () => {
-                setMentionDismissed(true);
-                setMentionActive(0);
-              },
-              onTyped: () => {
-                setMentionDismissed(false);
-                setMentionActive(0);
-              },
-            }}
-          />
+            <ConversationComposer
+              handleRef={composerRef}
+              box={box}
+              draft={draft}
+              writable={writable}
+              busy={busy}
+              room={room}
+              agents={agents}
+              agentName={currentAgent?.displayName}
+              {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
+              attachments={attachments}
+              conversation={conversation}
+              onSend={send}
+            />
           )}
         </div>
       </div>

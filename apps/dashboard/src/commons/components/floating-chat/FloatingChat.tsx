@@ -48,8 +48,8 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   const state = useFloatingChat();
   const wide = useWide();
   const [last, setLast] = useKept(LAST_AGENT_KEY, "", isString);
-  /** What is written in the box and not sent: kept here, so putting the panel away does not throw it away. */
-  const box = useState("");
+  /** What is written in the box and not sent: kept in a ref, so typing never re-renders the shell and putting the panel away does not throw it away. */
+  const box = useRef("");
   /** The conversations a first message in the panel started, by agent: kept here for the same reason (`FloatingPanel`). */
   const started = useState<Record<string, Started>>({});
   const button = useRef<HTMLButtonElement>(null);
