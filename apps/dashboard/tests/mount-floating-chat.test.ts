@@ -524,7 +524,7 @@ describe("the model and effort its conversation is answered with", () => {
         expect(picker()!.hasAttribute("data-picked")).toBe(false);
         // Between the agent and New chat: the bar's other buttons are where they were.
         const bar = [...card()!.querySelectorAll("header > *")].map((one) => one.getAttribute("aria-label") ?? "");
-        expect(bar.map((label) => label.split(/[:.]| with /)[0])).toEqual(["Chatting", "Model and effort for this conversation", "Start a new conversation", "Open this conversation in Chats", "Minimize the chat"]);
+        expect(bar.map((label) => label.split(/[:.]| with /)[0])).toEqual(["Move the chat sideways", "Chatting", "Model and effort for this conversation", "Start a new conversation", "Open this conversation in Chats", "Minimize the chat"]);
 
         picker()!.click();
         await eventually(() => level("high") !== undefined, 3_000, "the panel's levels");
@@ -625,7 +625,7 @@ describe("the model and effort its conversation is answered with", () => {
       await open(host);
       await eventually(() => newChat() !== null, 3_000, "the bar");
       expect(picker()).toBeNull();
-      expect([...card()!.querySelectorAll("header > *")]).toHaveLength(4);
+      expect([...card()!.querySelectorAll("header > *")]).toHaveLength(5);
     });
   });
 

@@ -1,13 +1,13 @@
 /**
  * An artifact's bar, thin, over the page: its name, and what a person does with it. Beside a chat: Desktop/Phone, Edit
- * words, Share, Full screen and Close. Full screen: "← Chat" to the conversation it came from, the same, and the way
- * back beside the chat; on a phone what does not fit is behind "⋯". No button changes the page by itself: Share asks
- * the agent, in its chat.
+ * words, Share, Full screen and Close. Full screen: "← Chat" to the conversation it came from, the same, the way back
+ * beside the chat, and, while the page's chat is closed, the button that opens it again (`PageChat`); on a phone what
+ * does not fit is behind "⋯". No button changes the page by itself: Share asks the agent, in its chat.
  */
 
 import { useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Maximize2, Minimize2, MoreHorizontal, Pencil, Share2, X } from "lucide-react";
+import { ArrowLeft, Maximize2, MessageCircle, Minimize2, MoreHorizontal, Pencil, Share2, X } from "lucide-react";
 import { cn } from "@/commons/lib/utils";
 import { besideValue, type ArtifactAt } from "./beside";
 
@@ -77,8 +77,27 @@ export function BesideBar({ at, title, actions, from, onClose }: { at: ArtifactA
   );
 }
 
+/**
+ * The page's chat, closed: the button that opens it floating again, with a dot where its agent waits for a yes there
+ * or a turn of it ended since it was closed (`useUnseen`).
+ */
+export interface ClosedChat {
+  who: string;
+  unseen: "waits" | "ended" | null;
+  onOpen: () => void;
+}
+
+function OpenChat({ who, unseen, onOpen }: ClosedChat) {
+  return (
+    <button type="button" className={cn(ROUND, "relative text-secondary")} onClick={onOpen} aria-label={`Open the chat with ${who}`} title="Open the chat" data-page-chat-button={unseen ?? ""}>
+      <MessageCircle size={16} aria-hidden="true" />
+      {unseen ? <span role="img" aria-label={unseen === "waits" ? "Waits for your yes" : "New reply"} className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full bg-accent ring-2 ring-base-200" /> : null}
+    </button>
+  );
+}
+
 /** The bar full screen: back to the chat it came from, the page's name and when it changed, and its buttons. */
-export function FullBar({ at, title, line, actions, from }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string }) {
+export function FullBar({ at, title, line, actions, from, chat }: { at: ArtifactAt; title: string; line: ReactNode; actions: BarActions; from?: string; chat?: ClosedChat }) {
   const [more, setMore] = useState(false);
   const back = from ? (
     <Link to="/chat/$sessionId" params={{ sessionId: from }} className={PILL} data-to-chat>
@@ -107,6 +126,7 @@ export function FullBar({ at, title, line, actions, from }: { at: ArtifactAt; ti
           </Link>
         ) : null}
       </div>
+      {chat ? <OpenChat {...chat} /> : null}
       <button type="button" className={cn(ROUND, "md:hidden")} aria-expanded={more} aria-label="More" title="Width, Edit words, Share" onClick={() => setMore((was) => !was)} data-more>
         <MoreHorizontal size={16} aria-hidden="true" />
       </button>

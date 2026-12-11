@@ -12,7 +12,7 @@
  * is held (`use-event-stream.ts`: a browser has six connections to give).
  */
 
-import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRouter } from "@tanstack/react-router";
 import { ChevronDown, Maximize2, MessageSquarePlus, Minus } from "lucide-react";
@@ -32,7 +32,7 @@ import { SHEET_GRAB } from "@/commons/components/ui/Sheet";
 import { pageOpen } from "./page-open";
 
 /** A button of the bar that is an icon alone: a finger's size on a phone. */
-const ICON_BUTTON = "btn btn-ghost btn-square size-9 shrink-0 rounded-[12px] text-base-content/65 hover:text-base-content max-sm:size-11";
+export const ICON_BUTTON = "btn btn-ghost btn-square size-9 shrink-0 rounded-[12px] text-base-content/65 hover:text-base-content max-sm:size-11";
 const ROW = "flex min-h-12 w-full items-center gap-3 rounded-xl px-2.5 text-left outline-none hover:bg-base-content/[0.05] focus-visible:ring-2 focus-visible:ring-secondary/60";
 
 /** A conversation a first message here started, and the one the list named for its agent then (none, or the one it left). */
@@ -58,6 +58,7 @@ export function FloatingPanel({
   draft,
   focusBox,
   onClose,
+  grip,
 }: {
   agentId: string;
   chat: ReturnType<typeof useChatAgents>;
@@ -77,6 +78,8 @@ export function FloatingPanel({
    */
   focusBox: boolean;
   onClose: () => void;
+  /** What moves the card along the window's foot, from a tablet's width up (`MoveGrip`); none for the phone's sheet. */
+  grip?: ReactNode;
 }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
@@ -121,6 +124,7 @@ export function FloatingPanel({
   // On a phone, where the panel is a sheet, a swipe down on its head puts it away as on the sheet's grab line.
   const bar = (now?: ConversationNow) => (
     <header {...{ [SHEET_GRAB]: "" }} className="flex h-14 shrink-0 touch-none items-center gap-1 border-b border-base-content/[0.08] pr-2 pl-2">
+      {grip}
       <button
         type="button"
         className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-[14px] px-1.5 text-left outline-none hover:bg-base-content/[0.05] focus-visible:ring-2 focus-visible:ring-secondary/60"

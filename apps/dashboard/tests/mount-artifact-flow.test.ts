@@ -2,9 +2,9 @@
  * An agent's page in its chat, as a person meets it: a card under the reply whose step wrote it (the daemon's, from
  * the step's `page`, whatever the agent said), Open showing it beside the chat from a laptop's width up and full screen
  * on a phone, the page opened to be looked at until Edit words, loaded again when its file changes, and full screen
- * with the way back to the chat, a field that asks the same agent in the same conversation, and Share, which asks the
- * agent. The first walk of this flow failed at each: no way from the chat to the page, a page in a framed card with no
- * way back and no chat.
+ * with the way back to the chat and Share, which asks the agent; its chat over the page full screen is
+ * `mount-page-chat.test.ts`'s. The first walk of this flow failed at each: no way from the chat to the page, a page in
+ * a framed card with no way back and no chat.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -154,36 +154,18 @@ describe("Open, beside the chat", () => {
 describe("full screen", () => {
   const FULL = "/artifacts/nouva/artifacts/pempek/index.html?from=ses_1";
 
-  test("edge to edge with no menu: back to its chat, back beside it, and its field asks the same agent in the same conversation", async () => {
+  test("edge to edge with no menu: back to its chat, and back beside it", async () => {
+    // What its chat does over the page is `mount-page-chat.test.ts`'s.
     answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
-    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_9", agentId: "nouva", text: "bikin merahnya lebih berani" }) });
-    const seen = { menu: true, chat: "", leave: "", sent: [] as unknown[], said: "" };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => frame() !== null, 3_000, "the page");
-        seen.menu = dom.document.querySelector('nav[aria-label="Menu"]') !== null;
-        seen.chat = view()!.querySelector("[data-to-chat]")?.getAttribute("href") ?? "";
-        seen.leave = view()!.querySelector("[data-leave-full]")?.getAttribute("href") ?? "";
-        const field = view()!.querySelector<HTMLInputElement>("[data-ask-page] input")!;
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "bikin merahnya lebih berani");
-        field.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
-        await eventually(() => !(view()!.querySelector("[data-ask-page] button[type=submit]") as HTMLButtonElement).disabled, 2_000, "the send");
-        (view()!.querySelector("[data-ask-page]") as HTMLFormElement).requestSubmit();
-        await eventually(() => record.posts.some((post) => post.path === "/chat/send"), 2_000, "sent");
-        await eventually(() => view()!.querySelector("[data-asked]") !== null, 2_000, "said");
-        seen.said = view()!.querySelector("[data-asked]")!.getAttribute("data-asked") ?? "";
-      });
-    } finally {
-      record.restore();
-    }
-    seen.sent = record.posts.filter((post) => post.path === "/chat/send").map((post) => post.body);
-    expect(seen.menu).toBe(false);
-    expect(seen.chat).toBe("/dashboard/chat/ses_1");
-    expect(seen.leave).toBe("/dashboard/chat/ses_1?artifact=nouva%2Fartifacts%2Fpempek%2Findex.html");
-    expect(seen.sent).toEqual([{ text: "bikin merahnya lebih berani", sessionId: "ses_1" }]);
-    expect(seen.said).toBe("working");
+    const seen = { menu: true, chat: "", leave: "" };
+    await renderPage(FULL, async () => {
+      await eventually(() => frame() !== null, 3_000, "the page");
+      seen.menu = dom.document.querySelector('nav[aria-label="Menu"]') !== null;
+      seen.chat = view()!.querySelector("[data-to-chat]")?.getAttribute("href") ?? "";
+      seen.leave = view()!.querySelector("[data-leave-full]")?.getAttribute("href") ?? "";
+    });
+    expect(seen).toEqual({ menu: false, chat: "/dashboard/chat/ses_1", leave: "/dashboard/chat/ses_1?artifact=nouva%2Fartifacts%2Fpempek%2Findex.html" });
   });
-
   test("opened as it is: the ids written on open are no change the agent made, and one it makes is seen once", async () => {
     // The walk: full screen said "changed just now" and loaded once more before anyone asked for a change. The ids POST
     // writes the file, and the hash read while it did is not the page as opened. Each read has a title of its own, so
@@ -221,59 +203,6 @@ describe("full screen", () => {
     expect(seen.line).not.toContain("changed just now");
     expect(seen.changed).toBe("1");
     expect(seen.after).toContain("changed just now");
-  });
-
-  test("a yes the agent waits for in that conversation is its card on the page, answered there", async () => {
-    const waiting = { id: "apr_page", agentId: "nouva", chatId: "dev-1", tool: "exec", params: { command: "python3 edit.py" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
-    const other = { ...waiting, id: "apr_other", chatId: "dev-2", params: { command: "ls" } };
-    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
-    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/approvals": ok({ pending: [waiting, other] }), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, messageId: "msg_11", status: "running" } }) });
-    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_11", agentId: "nouva", text: "merahin" }), "/approvals/apr_page/allow-once": ok({ ok: true, id: "apr_page", decision: "allow-once" }) });
-    const seen = { cards: [] as string[], answered: [] as unknown[] };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => frame() !== null, 3_000, "the page");
-        const field = view()!.querySelector<HTMLInputElement>("[data-ask-page] input")!;
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "merahin");
-        field.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
-        await eventually(() => !(view()!.querySelector("[data-ask-page] button[type=submit]") as HTMLButtonElement).disabled, 2_000, "the send");
-        (view()!.querySelector("[data-ask-page]") as HTMLFormElement).requestSubmit();
-        await eventually(() => view()!.querySelector("[data-page-approval]") !== null, 3_000, "the card");
-        seen.cards = [...view()!.querySelectorAll("[data-page-approval]")].map((card) => `${card.getAttribute("data-page-approval")} ${card.textContent?.includes("python3 edit.py")}`);
-        const allow = [...view()!.querySelectorAll("[data-page-approval] button")].find((button) => button.textContent?.includes("Allow once")) as HTMLButtonElement;
-        allow.click();
-        await eventually(() => record.posts.some((post) => post.path.startsWith("/approvals/")), 2_000, "answered");
-      });
-    } finally {
-      record.restore();
-    }
-    seen.answered = record.posts.filter((post) => post.path.startsWith("/approvals/")).map((post) => `${post.path} ${JSON.stringify(post.body)}`);
-    expect(seen.cards).toEqual(["apr_page true"]);
-    expect(seen.answered).toEqual(["/approvals/apr_page/allow-once null"]);
-  });
-
-  test("its answer, once done, is drawn as the chat draws it: a code span is code, not backticks", async () => {
-    const live = WIRE["/sessions/ses_1/live"] as { turn: Record<string, unknown> } & Record<string, unknown>;
-    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ ...live, turn: { ...live.turn, messageId: "msg_12", status: "done", reply: "Tombolnya sekarang merah cabai (`#e3170a`)." } }) });
-    const record = recordPosts({ "/chat/send": ok({ sessionId: "ses_1", chatId: "dev-1", messageId: "msg_12", agentId: "nouva", text: "merahin" }) });
-    const seen = { text: "", code: "" };
-    try {
-      await renderPage(FULL, async () => {
-        await eventually(() => frame() !== null, 3_000, "the page");
-        const field = view()!.querySelector<HTMLInputElement>("[data-ask-page] input")!;
-        Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, "merahin");
-        field.dispatchEvent(new dom.Event("input", { bubbles: true }) as unknown as Event);
-        await eventually(() => !(view()!.querySelector("[data-ask-page] button[type=submit]") as HTMLButtonElement).disabled, 2_000, "the send");
-        (view()!.querySelector("[data-ask-page]") as HTMLFormElement).requestSubmit();
-        await eventually(() => view()!.querySelector("[data-asked-reply]") !== null, 3_000, "the answer");
-        seen.text = view()!.querySelector("[data-asked-reply]")!.textContent ?? "";
-        seen.code = view()!.querySelector("[data-asked-reply] code")?.textContent ?? "";
-      });
-    } finally {
-      record.restore();
-    }
-    expect(seen.text).toBe("Tombolnya sekarang merah cabai (#e3170a).");
-    expect(seen.code).toBe("#e3170a");
   });
 
   test("on a phone, Share from the ⋯ menu asks the agent and puts the menu away, which stood over the page", async () => {

@@ -24,6 +24,8 @@ import { agentAtOpen, agentOfPage, closeFloatingChat, openFloatingChat, useFloat
 import { canWrite, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import { FloatingPanel, type Started } from "./FloatingPanel";
+import { footLeft, useFootPlace } from "./foot-place";
+import { MoveGrip } from "./MoveGrip";
 
 /** Where this browser keeps the agent the floating chat was last on. */
 const LAST_AGENT_KEY = "nouride-floating-chat-agent";
@@ -38,9 +40,14 @@ const isString = (value: unknown): value is string => typeof value === "string";
  */
 const BUTTON_PLACE = "right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] size-14 lg:bottom-4";
 
-/** The card, from a tablet's width up: over the button, about 400 by 620, and never taller than the window. */
+/**
+ * The card, from a tablet's width up: over the button, about 400 by 620, and never taller than the window. In the
+ * corner until the person moves it along the foot by its grip (`foot-place.ts`); the button stays in the corner.
+ */
 const CARD_PLACE =
   "right-4 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] h-[38.75rem] max-h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] w-[25rem] max-w-[calc(100vw-2rem)] lg:bottom-20 lg:max-h-[calc(100dvh-6rem)]";
+/** The card's width, as CSS, for where its place puts its left edge. */
+const CARD_WIDTH = "min(25rem, 100vw - 2rem)";
 
 export function FloatingChat({ pathname }: { pathname: string }) {
   const me = useMe();
@@ -53,6 +60,7 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   /** The conversations a first message in the panel started, by agent: kept here for the same reason (`FloatingPanel`). */
   const started = useState<Record<string, Started>>({});
   const button = useRef<HTMLButtonElement>(null);
+  const foot = useFootPlace();
 
   // Gone with the shell around it (Chats, a sign-out): closed, so it is not open again on the page after.
   useEffect(() => closeFloatingChat, []);
@@ -73,7 +81,8 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   const name = chat.nameOf(shown);
   const look = chat.looks.get(shown);
   const label = `Chat with ${name}`;
-  const panel = <FloatingPanel agentId={state.agent} chat={chat} box={box} started={started} draft={state.draft} focusBox={wide} onClose={closeFloatingChat} />;
+  const grip = wide ? <MoveGrip grip={foot.grip} moving={foot.moving} /> : undefined;
+  const panel = <FloatingPanel agentId={state.agent} chat={chat} box={box} started={started} draft={state.draft} focusBox={wide} onClose={closeFloatingChat} grip={grip} />;
 
   return (
     <>
@@ -107,7 +116,7 @@ export function FloatingChat({ pathname }: { pathname: string }) {
       {wide ? (
         <Leaving value={state.open}>
           {() => (
-            <FloatingCard open={state.open} label={label} button={button} onClose={closeFloatingChat}>
+            <FloatingCard open={state.open} label={label} button={button} place={foot.place} onClose={closeFloatingChat}>
               {panel}
             </FloatingCard>
           )}
@@ -132,7 +141,7 @@ function dialogOver(card: HTMLElement | null): boolean {
  * what the person is asking about. It takes the focus as it opens and gives it back to whatever had it, the button
  * most often, as it closes.
  */
-function FloatingCard({ open, label, button, onClose, children }: { open: boolean; label: string; button: RefObject<HTMLButtonElement | null>; onClose: () => void; children: ReactNode }) {
+function FloatingCard({ open, label, button, place, onClose, children }: { open: boolean; label: string; button: RefObject<HTMLButtonElement | null>; place: number | null; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -168,7 +177,10 @@ function FloatingCard({ open, label, button, onClose, children }: { open: boolea
       aria-label={label}
       tabIndex={-1}
       data-floating-chat=""
-      className={cn("fixed z-40 flex origin-bottom-right flex-col overflow-hidden rounded-[22px] border border-base-content/[0.08] bg-base-100 shadow-soft outline-none animate-enter", CARD_PLACE)}
+      data-foot-place={place ?? "corner"}
+      // Moved, its left edge is the place's, and the corner's `right-4` gives way.
+      style={place === null ? undefined : { left: footLeft(place, CARD_WIDTH), right: "auto" }}
+      className={cn("fixed z-40 flex flex-col overflow-hidden rounded-[22px] border border-base-content/[0.08] bg-base-100 shadow-soft outline-none animate-enter", CARD_PLACE, place === null ? "origin-bottom-right" : "origin-bottom")}
     >
       {children}
     </div>,
