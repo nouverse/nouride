@@ -1,6 +1,6 @@
 /**
- * A file of credentials read for the secret store: a `.env` as one secret a key, a key file (`id_rsa`, `*.pem`,
- * `.npmrc`, ...) as one secret whole. What a person is shown of it is names, lines and refusals, never a value, its
+ * A file of credentials read for the secret store: a `.env` as one secret a key, a quoted value over several lines (a
+ * PEM key) one secret with its line breaks, a key file (`id_rsa`, `*.pem`, `.npmrc`, ...) as one secret whole. What a person is shown of it is names, lines and refusals, never a value, its
  * length or a part of it: `values` is the store's alone, handed to it and dropped.
  *
  * The kind is told by the file's name with the files listing's own rules (`leftOut`, `credentialKind`): a template
@@ -54,8 +54,11 @@ function nameRefusal(name: string): string | undefined {
   }
 }
 
-/** One `.env` value as written after `=`: its text, or why it is refused. */
-function valueOf(raw: string): { value: string } | { why: string } {
+/**
+ * One `.env` value as written after `=`, over as many lines as `raw` holds: its text, why it is refused, or `open` where
+ * its quote is not closed in `raw` and the value may go on over the next line.
+ */
+function valueOf(raw: string): { value: string } | { why: string } | { open: true } {
   const text = raw.trim();
   const quote = text[0];
   if (quote === "'" || quote === '"') {
@@ -75,7 +78,7 @@ function valueOf(raw: string): { value: string } | { why: string } {
       }
       value += char;
     }
-    return { why: "a value that goes on past its line (its quote is not closed on it)" };
+    return { open: true };
   }
   const cut = text.search(/\s#/);
   return { value: (cut < 0 ? text : text.slice(0, cut)).trim() };
@@ -86,25 +89,52 @@ function readEnv(text: string, prefix: string): Omit<ImportRead, "kind"> {
   const values = new Map<string, string>();
   const refused: ImportRead["refused"] = [];
   const notes = new Set<string>();
-  text.split("\n").forEach((raw, index) => {
+  const lines = text.split("\n").map((raw) => raw.replace(/\r$/, ""));
+  for (let index = 0; index < lines.length; index += 1) {
     const line = index + 1;
-    const trimmed = raw.replace(/\r$/, "").trim();
-    if (!trimmed || trimmed.startsWith("#")) return;
+    const trimmed = lines[index]!.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
     const bare = trimmed.replace(/^export\s+/, "");
     const eq = bare.indexOf("=");
-    if (eq < 0) return void refused.push({ line, why: "not KEY=VALUE" });
+    if (eq < 0) {
+      refused.push({ line, why: "not KEY=VALUE" });
+      continue;
+    }
     const key = bare.slice(0, eq).trim();
-    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return void refused.push({ line, why: "a key that is not a variable's name" });
-    const read = valueOf(bare.slice(eq + 1));
-    if ("why" in read) return void refused.push({ line, why: read.why });
-    if (!read.value) return void refused.push({ line, why: "an empty value (the store keeps none)" });
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
+      refused.push({ line, why: "a key that is not a variable's name" });
+      continue;
+    }
+    // A quoted value goes on over the lines after it until its quote closes, as a `.env` holds a PEM key whole, its line
+    // breaks kept. The lines it takes are its own: none of them is read as a key, refused or not.
+    let raw = bare.slice(eq + 1);
+    let read = valueOf(raw);
+    while ("open" in read && index + 1 < lines.length) {
+      index += 1;
+      raw += `\n${lines[index]}`;
+      read = valueOf(raw);
+    }
+    // Never closed, the rest of the file is its value or a mistake, and either way no line of it is a key: a line of a
+    // key read as `KEY=` would make a piece of the key a secret's name, which a person is shown.
+    if ("open" in read) {
+      refused.push({ line, why: "a quoted value whose quote is never closed: nothing after it is read" });
+      break;
+    }
+    if ("why" in read) {
+      refused.push({ line, why: read.why });
+      continue;
+    }
+    if (!read.value) {
+      refused.push({ line, why: "an empty value (the store keeps none)" });
+      continue;
+    }
     if (read.value.includes("${")) notes.add("A value with ${...} in it is kept as written, not expanded.");
     const name = secretNameOf(key, prefix);
     if (items.has(name)) notes.add(`${key} is given more than once: the last one is kept.`);
     const badName = nameRefusal(name);
     items.set(name, { key, line, name, ...(badName ? { badName } : {}) });
     values.set(name, read.value);
-  });
+  }
   return { items: [...items.values()], refused, notes: [...notes], values };
 }
 

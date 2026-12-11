@@ -328,8 +328,9 @@ juga keluar dari `exec_secrets` semua agent, kecuali environment masih menyeteln
 `--value <v>` ada, begitu juga `--key` dan `--token`, dan CLI menyatakan biayanya: nilainya berakhir di
 riwayat shell kamu dan di audit log.
 
-`secret import <file>` (0.8.64) mengambil satu file kredensial utuh: `.env` jadi satu secret per key, file kunci
-(`id_rsa`, `.pem`, `.npmrc`) jadi satu secret berisi seluruh file. Nama dibuat huruf kecil (`CLOUDFLARE_API_KEY` jadi
+`secret import <file>` (0.8.64) mengambil satu file kredensial utuh: `.env` jadi satu secret per key (nilai berkutip
+yang lebih dari satu baris, misalnya kunci PEM, jadi satu secret lengkap dengan baris-barisnya), file kunci (`id_rsa`,
+`.pem`, `.npmrc`) jadi satu secret berisi seluruh file. Nama dibuat huruf kecil (`CLOUDFLARE_API_KEY` jadi
 `cloudflare_api_key`, yang tetap diterima perintah sebagai `$CLOUDFLARE_API_KEY`), `--prefix` menaruh awalan yang sama
 di tiap nama. Pertama ia menampilkan nama yang akan dibuat, tiap nama dengan barisnya, dan apa yang ditolak beserta
 alasannya (gak pernah nilainya); `--yes` menyimpannya. Nama yang sudah ada di store tetap seperti semula kecuali

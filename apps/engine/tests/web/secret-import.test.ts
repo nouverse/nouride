@@ -34,6 +34,8 @@ const ENV = [
 ].join("\n");
 const VALUES = ["tok-alpha-91f3", "single quoted # not a comment", 'double "quoted"\nsecond line', "plain-value-55", "postgres://user:pw-77@db/app"];
 const PIECES = ["tok-alpha", "91f3", "single quoted", "not a comment", "second line", "plain-value", "pw-77"];
+/** A made-up key in PEM's shape, a line of it ending `==` as base64 does: never a real one. */
+const PEM = ["-----BEGIN PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC", "k3Jx0b7Q9pZr1cW2Yv4uT8nLm5sA0e/x", "QwErTyUiOpAsDfGhJkLzXcVbNm==", "-----END PRIVATE KEY-----"];
 const b64 = (text: string) => btoa(Array.from(new TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join(""));
 
 let dir: string;
@@ -105,18 +107,53 @@ describe("a .env, read and imported", () => {
   });
 
   test("refused lines are named by their number and why, never what they held; the rest is read", () => {
-    const read = readImport(".env", new TextEncoder().encode(["GOOD=fine-1", 'OPEN="no closing quote', "not a line at all", "1BAD=x", "EMPTY=", "LAST=${OTHER}", "GOOD=fine-2"].join("\n")));
+    const read = readImport(".env", new TextEncoder().encode(["GOOD=fine-1", 'SHUT="closed" and more', "not a line at all", "1BAD=x", "EMPTY=", "LAST=${OTHER}", "GOOD=fine-2"].join("\n")));
     if ("notRead" in read) throw new Error(read.notRead);
     expect(read.items.map((item) => [item.key, item.line])).toEqual([["GOOD", 7], ["LAST", 6]]);
     expect(read.refused).toEqual([
-      { line: 2, why: "a value that goes on past its line (its quote is not closed on it)" },
+      { line: 2, why: "something after the closing quote" },
       { line: 3, why: "not KEY=VALUE" },
       { line: 4, why: "a key that is not a variable's name" },
       { line: 5, why: "an empty value (the store keeps none)" },
     ]);
     expect(read.notes).toEqual(["A value with ${...} in it is kept as written, not expanded.", "GOOD is given more than once: the last one is kept."]);
     expect(read.values.get("good")).toBe("fine-2");
-    expect(JSON.stringify(read.refused)).not.toContain("closing quote\"");
+    expect(JSON.stringify(read.refused)).not.toContain("and more");
+  });
+
+  test("a quoted value over several lines, a PEM key, is one secret with its line breaks, and the keys after it read as before", async () => {
+    // Refused before: a `.env` holding a key whole could not be imported at all.
+    const { secrets, said, post } = await app();
+    const text = ["API_TOKEN=tok-alpha-91f3", `SIGNING_KEY="${PEM.join("\n")}"`, `OTHER_KEY='${PEM.join("\r\n")}' # the second`, "PLAIN=plain-value-55"].join("\r\n");
+    const read = await post("/secrets/import/read", { fileName: ".env", content: b64(text) });
+    expect(read.body).toEqual({
+      kind: "env",
+      items: [
+        { key: "API_TOKEN", line: 1, name: "api_token", exists: false },
+        { key: "SIGNING_KEY", line: 2, name: "signing_key", exists: false },
+        { key: "OTHER_KEY", line: 7, name: "other_key", exists: false },
+        { key: "PLAIN", line: 12, name: "plain", exists: false },
+      ],
+      refused: [],
+      notes: [],
+    });
+    const keys = ["API_TOKEN", "SIGNING_KEY", "OTHER_KEY", "PLAIN"];
+    const done = await post("/secrets/import", { fileName: ".env", content: b64(text), keys, keep: keys.map((key) => ({ key, name: key.toLowerCase() })) });
+    expect(done.body).toMatchObject({ ok: true, imported: ["api_token", "signing_key", "other_key", "plain"] });
+    // Byte for byte, its line breaks a newline each, a file written with CRLF as one written with LF.
+    expect([secrets.resolve("signing_key"), secrets.resolve("other_key")]).toEqual([PEM.join("\n"), PEM.join("\n")]);
+    expect([secrets.resolve("api_token"), secrets.resolve("plain")]).toEqual(["tok-alpha-91f3", "plain-value-55"]);
+    const everywhere = said.join("\n");
+    for (const piece of PEM.slice(1, -1)) expect({ piece, found: everywhere.includes(piece) }).toEqual({ piece, found: false });
+  });
+
+  test("a quote never closed refuses the rest of the file from its line, and no line of the key becomes a name", () => {
+    // `QwErTy...==` reads as KEY=VALUE: a key's line made a secret's name, shown to a person, had the rest been read.
+    const read = readImport(".env", new TextEncoder().encode(["BEFORE=fine-1", `SIGNING_KEY="${PEM.join("\n")}`, "AFTER=fine-2"].join("\n")));
+    if ("notRead" in read) throw new Error(read.notRead);
+    expect(read.items.map((item) => [item.key, item.line])).toEqual([["BEFORE", 1]]);
+    expect(read.refused).toEqual([{ line: 2, why: "a quoted value whose quote is never closed: nothing after it is read" }]);
+    expect([...read.values.keys()]).toEqual(["before"]);
   });
 
   test("a name the store has: replaced only on Replace, kept on Skip and on no answer", async () => {

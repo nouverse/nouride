@@ -322,8 +322,9 @@ every agent's `exec_secrets` too, unless the environment still sets it.
 `--value <v>` exists, and so do `--key` and `--token`, and the CLI says what they cost: the value ends
 up in your shell history and in the audit log.
 
-`secret import <file>` (0.8.64) takes a file of credentials whole: a `.env` becomes one secret a key, a key file
-(`id_rsa`, a `.pem`, `.npmrc`) one secret holding the whole file. Names are made lowercase (`CLOUDFLARE_API_KEY` is
+`secret import <file>` (0.8.64) takes a file of credentials whole: a `.env` becomes one secret a key (a quoted value
+over several lines, a PEM key, is one secret with its line breaks), a key file (`id_rsa`, a `.pem`, `.npmrc`) one secret
+holding the whole file. Names are made lowercase (`CLOUDFLARE_API_KEY` is
 `cloudflare_api_key`, which a command still gets as `$CLOUDFLARE_API_KEY`), `--prefix` puts the same start on each.
 It first lists the names it would make, each with its line, and what it refused and why (never a value); `--yes`
 stores them. A name the store has is kept unless `--replace` is given. Each imported secret says where it came from
