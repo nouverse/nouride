@@ -7,8 +7,10 @@
  *
  * Sideways only, never up or down: the person asked for it moved along the foot and nowhere else, where it covers no
  * more of the page than it did. Dragged with pointer events, so a mouse, a finger and a pen alike, the grip holding the
- * pointer while it moves (`setPointerCapture`): a pointer that crossed an artifact's frame went to the frame's own
- * document, and the drag stopped in the middle of the window. The arrow keys move it from the focused grip. It stops
+ * pointer while it moves (`setPointerCapture`), and a cover over the window while it is held (`MoveGrip`): in Chromium
+ * a pointer that strayed over an artifact's frame went to the frame's own document, capture or not, and the drag
+ * stopped there and was never let go. A capture lost all the same ends the drag where it stood. The arrow keys move it
+ * from the focused grip. It stops
  * a margin in from either edge, as the dashboard's card always stood: the drag holds it there, and the browser holds
  * it there as a window is resized (`footLeft`). At a phone's width there is no grip: the panel is a sheet or the
  * window's width.
@@ -53,6 +55,7 @@ export interface FootGrip {
   onPointerMove: (event: PointerEvent<HTMLElement>) => void;
   onPointerUp: (event: PointerEvent<HTMLElement>) => void;
   onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+  onLostPointerCapture: (event: PointerEvent<HTMLElement>) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
@@ -66,6 +69,8 @@ const panelOf = (grip: HTMLElement) => grip.closest<HTMLElement>("[data-foot-pla
 export function useFootPlace(): { place: number | null; moving: boolean; grip: FootGrip } {
   const [kept, keep] = useKept<number | null>(PLACE_KEY, null, isPlace);
   const [moving, setMoving] = useState<number | null>(null);
+  /** The grip held: from the press to the let-go, moved or not. */
+  const [held, setHeld] = useState(false);
   const drag = useRef<{ pointer: number; from: number; middle: number; width: number; now: number | null } | null>(null);
 
   const end = (event: PointerEvent<HTMLElement>) => {
@@ -73,6 +78,7 @@ export function useFootPlace(): { place: number | null; moving: boolean; grip: F
     if (!was || was.pointer !== event.pointerId) return;
     drag.current = null;
     setMoving(null);
+    setHeld(false);
     // A press that did not move is no new place: the panel stays where it stood, kept or not.
     if (was.now !== null) keep(tidy(was.now));
   };
@@ -86,6 +92,7 @@ export function useFootPlace(): { place: number | null; moving: boolean; grip: F
       event.currentTarget.setPointerCapture?.(event.pointerId);
       const box = panel.getBoundingClientRect();
       drag.current = { pointer: event.pointerId, from: event.clientX, middle: box.left + box.width / 2, width: box.width, now: null };
+      setHeld(true);
     },
     onPointerMove: (event) => {
       const was = drag.current;
@@ -95,6 +102,7 @@ export function useFootPlace(): { place: number | null; moving: boolean; grip: F
     },
     onPointerUp: end,
     onPointerCancel: end,
+    onLostPointerCapture: end,
     onKeyDown: (event) => {
       const way = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
       const panel = panelOf(event.currentTarget);
@@ -106,5 +114,5 @@ export function useFootPlace(): { place: number | null; moving: boolean; grip: F
     },
   };
 
-  return { place: moving ?? kept, moving: moving !== null, grip };
+  return { place: moving ?? kept, moving: held, grip };
 }

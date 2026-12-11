@@ -116,6 +116,56 @@ describe("the page's chat", () => {
   });
 });
 
+describe("a drag that strays over the page", () => {
+  // The walk, in Chromium: a pointer that went up over the artifact's frame went to the frame's document, the drag
+  // stopped there, and the let-go never came back: the panel stood mid-way, held, and nothing was kept.
+  const cover = () => dom.document.querySelector("[data-move-cover]") as unknown as HTMLElement | null;
+
+  test("while the grip is held a cover lies over the window, and a move and a let-go on it are the drag's", async () => {
+    dom.happyDOM.setViewport({ width: WIDE, height: 900 });
+    answer(PAGE);
+    const seen = { before: true, held: false, drawn: "", after: true, kept: null as number | null };
+    await renderPage(FULL, async () => {
+      await eventually(() => gripIn(pageChat()) !== null && boxIn(pageChat()) !== null, 3_000, "the grip");
+      measured(pageChat()!, 432, 576);
+      seen.before = cover() !== null;
+      pointer(gripIn(pageChat())!, "pointerdown", 700);
+      await eventually(() => cover() !== null, 2_000, "the cover");
+      seen.held = true;
+      pointer(cover()!, "pointermove", 400);
+      await eventually(() => placeOf(pageChat()!) !== "middle", 2_000, "moved by a move on the cover");
+      seen.drawn = placeOf(pageChat()!)!;
+      pointer(cover()!, "pointerup", 400);
+      await eventually(() => cover() === null, 2_000, "the cover gone");
+      seen.after = false;
+      seen.kept = round(kept());
+    });
+    expect(seen.before).toBe(false);
+    expect(seen.held).toBe(true);
+    expect(round(seen.drawn)).toBe(round(String((720 - 300) / WIDE)));
+    expect(seen.after).toBe(false);
+    expect(seen.kept).toBe(round(String((720 - 300) / WIDE)));
+  });
+
+  test("a capture lost all the same ends the drag where it stood, and keeps it there", async () => {
+    dom.happyDOM.setViewport({ width: WIDE, height: 900 });
+    answer(PAGE);
+    const seen = { kept: null as number | null, grip: "" };
+    await renderPage(FULL, async () => {
+      await eventually(() => gripIn(pageChat()) !== null && boxIn(pageChat()) !== null, 3_000, "the grip");
+      measured(pageChat()!, 432, 576);
+      pointer(gripIn(pageChat())!, "pointerdown", 700);
+      pointer(gripIn(pageChat())!, "pointermove", 900);
+      pointer(gripIn(pageChat())!, "lostpointercapture", 900);
+      await eventually(() => kept() !== null, 2_000, "kept");
+      seen.kept = round(kept());
+      seen.grip = gripIn(pageChat())!.getAttribute("data-move-grip") ?? "";
+    });
+    expect(seen.kept).toBe(round(String((720 + 200) / WIDE)));
+    expect(seen.grip).toBe("");
+  });
+});
+
 describe("the dashboard's own floating chat", () => {
   test("its card has the same grip, moves along the foot and is kept; its button stays in the corner", async () => {
     dom.happyDOM.setViewport({ width: WIDE, height: 900 });
