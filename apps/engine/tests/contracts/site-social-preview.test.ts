@@ -28,7 +28,9 @@ describe("the site's social preview", () => {
 
   test("the root page says what the English page says", async () => {
     const root = readFileSync(join(SITE, "src/pages/index.astro"), "utf8");
-    expect(root).toContain("title={en.meta.title} description={en.meta.description}");
+    // The English landing itself, under the address it names as its own: never a way to another page.
+    expect(root).toContain('<Landing locale="en" t={en} canonical="/en/" />');
+    expect(root).not.toMatch(/location\.replace|http-equiv/);
     const { en } = (await import(join(SITE, "src/i18n/landing.mjs"))) as { en: { meta: { title: string } } };
     expect(en.meta.title).toBe("Nouride: AI agents that live on your box");
     expect(root).not.toContain("Serious Agents");

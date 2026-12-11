@@ -36,6 +36,14 @@ export const INSTALL_COMMAND = `curl -fsSL ${INSTALL_SCRIPT_URL} | sudo sh`;
 /** A Mac installs as the user who will run it: a LaunchAgent, no root, so no `sudo`. */
 export const MAC_INSTALL_COMMAND = `curl -fsSL ${INSTALL_SCRIPT_URL} | sh`;
 
+/**
+ * Nouride Home, the app for a Mac and an Android phone, is its own repository. Each of its releases attaches the
+ * apps under names that never change, so these two addresses always answer with the newest one, as a download.
+ */
+const HOME_DOWNLOAD_BASE_URL = 'https://github.com/nouverse/nouride-home/releases/latest/download';
+export const HOME_MAC_URL = `${HOME_DOWNLOAD_BASE_URL}/nouride-home-macos.dmg`;
+export const HOME_APK_URL = `${HOME_DOWNLOAD_BASE_URL}/nouride-home.apk`;
+
 /** Read it before running it. Printed next to the command everywhere the command appears. */
 export const INSPECT_COMMAND = `curl -fsSL ${INSTALL_SCRIPT_URL} | less`;
 
@@ -104,4 +112,6 @@ export const TOKENS = {
   HEALTH_URL,
   INSTALL_DIR,
   VERSION,
+  HOME_MAC_URL,
+  HOME_APK_URL,
 };

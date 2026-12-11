@@ -32,13 +32,20 @@ export const en = {
     notes: {
       linux: 'A Raspberry Pi, an Orange Pi, a mini PC or any 64-bit Linux. It sets itself up as a service.',
       inspect: 'Read the script first:',
-      macos: 'A Mac, Apple Silicon or Intel. No sudo: it runs as you, while you are logged in.',
+      macos:
+        'Nouride Home is a Mac app that installs Nouride and keeps it running, with no terminal. Apple Silicon or Intel, macOS 13 or later.',
+      macosGet: 'Download for Mac',
+      macosGuide: 'How it works',
+      /** The Mac section of the Nouride Home guide, by its heading; `androidAnchor` is the phone's. */
+      macosAnchor: 'on-a-mac',
+      macosTerminal: 'Or install from a terminal',
       docker: 'Your agents and settings stay in ./nouride, beside where you ran it.',
       dockerGuide: 'Docker guide',
       android:
         'Nouride Home runs Nouride on a 64-bit Android phone, with no terminal and no root. Install the app and press Start.',
-      androidGet: 'Get Nouride Home',
+      androidGet: 'Download APK',
       androidGuide: 'How it works',
+      androidAnchor: 'on-an-android-phone',
     },
     copy: 'Copy',
     copied: 'Copied',
@@ -178,13 +185,19 @@ export const id = {
     notes: {
       linux: 'Raspberry Pi, Orange Pi, mini PC, atau Linux 64-bit apa pun. Dia langsung terpasang sebagai service.',
       inspect: 'Mau baca script-nya dulu?',
-      macos: 'Mac, Apple Silicon maupun Intel. Tanpa sudo: jalan sebagai akunmu, selama kamu login.',
+      macos:
+        'Nouride Home adalah aplikasi Mac yang memasang Nouride dan menjaganya tetap jalan, tanpa terminal. Apple Silicon maupun Intel, macOS 13 ke atas.',
+      macosGet: 'Unduh untuk Mac',
+      macosGuide: 'Cara kerjanya',
+      macosAnchor: 'di-mac',
+      macosTerminal: 'Atau pasang lewat terminal',
       docker: 'Agent dan pengaturanmu tersimpan di ./nouride, di folder tempat kamu menjalankannya.',
       dockerGuide: 'Panduan Docker',
       android:
         'Nouride Home menjalankan Nouride di HP Android 64-bit, tanpa terminal dan tanpa root. Pasang aplikasinya, lalu tekan Start.',
-      androidGet: 'Unduh Nouride Home',
+      androidGet: 'Unduh APK',
       androidGuide: 'Cara kerjanya',
+      androidAnchor: 'di-hp-android',
     },
     copy: 'Salin',
     copied: 'Tersalin',
