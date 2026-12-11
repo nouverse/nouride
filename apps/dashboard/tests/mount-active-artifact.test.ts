@@ -41,9 +41,11 @@ test("its name and Open under the header; switched and cleared from its menu, ea
   answer({ "/chat/choices?session=ses_1": ok(OWN), "/chat/models": ok({ models: [] }), "/sessions/ses_1/artifact": ok(MENU) });
   const record = recordPuts([DECK, NONE]);
   const seen: string[] = [];
+  let menuClass = "";
   try {
     await renderPage("/chat/ses_1", async () => {
       await eventually(() => chip() !== null, 4_000, "the chip");
+      menuClass = chip()!.querySelector("[data-active-switch]")!.className;
       seen.push(chip()!.textContent!.replace(/\s+/g, " "));
       seen.push(chip()!.querySelector("[data-active-open]")!.tagName);
       (chip()!.querySelector("[data-active-name]") as HTMLButtonElement).click();
@@ -58,6 +60,8 @@ test("its name and Open under the header; switched and cleared from its menu, ea
     record.restore();
   }
   expect(seen[0]).toContain("Active artifact: menu");
+  // A long name ends in "…" before the menu's arrow, not under it: no customizable select.
+  expect(menuClass.split(" ")).toContain("appearance-none");
   // On the Chats page Open is a button: the page opens beside the chat (the next case).
   expect(seen[1]).toBe("BUTTON");
   expect(seen[2]).toContain("Active artifact: artifacts/deck/slides.html");

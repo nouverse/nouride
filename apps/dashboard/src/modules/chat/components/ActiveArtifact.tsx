@@ -47,8 +47,10 @@ export function ActiveArtifactChip({ sessionId, agentId }: { sessionId: string; 
         </Link>
       )}
       {writer ? (
+        // `appearance-none`: drawn as a customizable select (`base-select`), a name longer than the menu ran under its
+        // arrow instead of ending in "…".
         <select
-          className="select select-sm ml-auto w-auto max-w-40 shrink rounded-lg"
+          className="select select-sm ml-auto w-auto max-w-40 shrink rounded-lg appearance-none"
           aria-label="Switch the active artifact"
           value={now.path}
           disabled={point.isPending}
