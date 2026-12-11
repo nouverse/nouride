@@ -34,8 +34,9 @@ export function Album({
   const shown = items.slice(0, ALBUM_TILES);
   const more = items.length - shown.length;
   return (
-    // A width of its own, not its parent's: the parent is as wide as what it holds, and a tile holds nothing.
-    <div className={`grid ${shown.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 w-[min(20rem,70vw)] ${align === "end" ? "ml-auto" : ""}`} data-album={items.length}>
+    // A width of its own, since a tile holds nothing to be as wide as, and never wider than the message's column: held
+    // to the window's width instead, it stood wider than a chat beside a page and scrolled the conversation sideways.
+    <div className={`grid ${shown.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-1 w-[min(20rem,100%)] ${align === "end" ? "ml-auto" : ""}`} data-album={items.length}>
       {shown.map((item, index) => {
         const last = more > 0 && index === shown.length - 1;
         return (

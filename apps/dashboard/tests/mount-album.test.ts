@@ -44,6 +44,13 @@ const album = (host: HTMLElement) => host.querySelector<HTMLElement>("[data-albu
 const tiles = (host: HTMLElement) => [...(album(host)?.querySelectorAll<HTMLButtonElement>("button") ?? [])];
 
 describe("a message's pictures and videos", () => {
+  test("the album is as wide as 20rem or its message's column, whichever is narrower, and never a part of the window", async () => {
+    const host = await mount(SEVEN);
+    const width = album(host)!.className.split(" ").filter((one) => one.startsWith("w-"));
+    // Held to the window instead, it stood wider than a chat of 25rem beside a page, and the conversation scrolled sideways.
+    expect(width).toEqual(["w-[min(20rem,100%)]"]);
+  });
+
   test("seven are four tiles, the last saying three more, and the file among them stays below", async () => {
     const host = await mount(SEVEN);
     expect(album(host)!.dataset.album).toBe("7");

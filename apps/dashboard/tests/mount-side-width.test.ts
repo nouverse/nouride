@@ -1,8 +1,9 @@
 /**
  * The line between a chat and the page beside it (`SideDivider`, `side-width.ts`): dragged, it sets how wide the chat
  * stands, on Chats beside a page and over a page full screen with its chat docked, one width for both, kept by this
- * browser. Each case is a way it would let the person down: a chat dragged too narrow to write in, a page squeezed under
- * a phone's width, a width forgotten on reload or kept apart for each place, a line a keyboard cannot move, a chat docked
+ * browser. Each case is a way it would let the person down: a chat dragged too narrow for its name, its event lines and
+ * its header's ⋯ (under 25rem), a page squeezed under a small phone's width, a width kept by an older build under the
+ * chat's floor, a width forgotten on reload or kept apart for each place, a line a keyboard cannot move, a chat docked
  * on the right that narrows as it is dragged toward the page, a line where no page stands beside a chat.
  *
  * happy-dom lays nothing out: the row's and the chat's boxes are given here, as a browser would measure them.
@@ -50,7 +51,7 @@ function standing(width: number, across: number): void {
 }
 
 describe("beside a page on Chats", () => {
-  test("dragged, the chat is as wide as the pointer says, never under 20rem nor leaving the page less than a phone's frame; kept once let go", async () => {
+  test("dragged, the chat is as wide as the pointer says, never under 25rem nor leaving the page less than a phone's width; kept once let go", async () => {
     answer(AT_REST);
     const seen = { own: "", floors: "", line: "", midway: { drawn: "", kept: 0 as number | null }, wider: 0 as number | null, widest: 0 as number | null, narrowest: 0 as number | null };
     await renderPage(BESIDE, async () => {
@@ -74,11 +75,27 @@ describe("beside a page on Chats", () => {
     });
     expect(seen.own).toBe("28rem");
     // Held by the browser too, so a window made narrower after the drag keeps both floors.
-    expect(seen.floors).toBe("320px calc(100% - 480px)");
+    expect(seen.floors).toBe("400px calc(100% - 320px)");
     expect(seen.line).toBe("-mx-1.5 w-3");
     // Drawn as it moves, and nothing written to the browser until it is let go.
     expect(seen.midway).toEqual({ drawn: "648px", kept: null });
-    expect([seen.wider, seen.widest, seen.narrowest]).toEqual([648, 1300 - 480, 320]);
+    expect([seen.wider, seen.widest, seen.narrowest]).toEqual([648, 1300 - 320, 400]);
+  });
+
+  test("a width kept under the chat's floor, by a build whose floor was lower, is drawn at the floor and moved from there", async () => {
+    answer(AT_REST);
+    keep(WIDTH_KEY, 340);
+    const seen: (string | number | null)[] = [];
+    await renderPage(BESIDE, async () => {
+      await eventually(() => line() !== null && chat() !== null, 3_000, "the line beside the chat");
+      seen.push(chat()!.style.width);
+      standing(400, 1100);
+      line()!.focus();
+      pressKey("ArrowRight");
+      await eventually(() => kept() !== 340, 2_000, "a step right");
+      seen.push(kept());
+    });
+    expect(seen).toEqual(["400px", 416]);
   });
 
   test("the arrow keys move it from the focused line, and a double press gives the chat its own width again", async () => {

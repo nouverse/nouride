@@ -5,9 +5,10 @@
  * (`SideDivider`): dragged, or moved by the arrow keys once it has the focus; a double press gives each chat its own
  * width again. Until the person sets one, each stands as wide as it always did.
  *
- * Held between a chat whose box and buttons still fit, and a page beside it with room for a phone's width drawn in its
- * frame: by the drag, and by the browser itself (`sideWidthStyle`), so a window made narrower after the drag keeps
- * both. While it is dragged the chat's width is written on the element alone and kept once it is let go: the page
+ * Held between a chat whose name, box and buttons still fit, and a page beside it a phone's width: by the drag, and by
+ * the browser itself (`sideWidthStyle`), so a window made narrower after the drag keeps both. The chat's floor is the
+ * one that gives: a page under its Phone width is drawn narrower, a chat under 25rem cut its agent's name, broke its
+ * event lines in two and pushed its header's ⋯ outside it (measured in Chromium and WebKit). While it is dragged the chat's width is written on the element alone and kept once it is let go: the page
  * around it is not drawn again at every move of a pointer, nor the browser's storage written sixty times a second.
  */
 
@@ -16,10 +17,10 @@ import { useKept } from "@/commons/hooks/use-kept";
 
 /** Where this browser keeps the width: null until the person sets one. */
 const WIDTH_KEY = "nouride-chat-beside-width";
-/** The narrowest chat: its box to write in and its header's buttons, at 20rem. */
-const CHAT_MIN_PX = 320;
-/** The narrowest page beside it: a phone's 390 px drawn in its frame, with the frame's room around it. */
-const PAGE_MIN_PX = 480;
+/** The narrowest chat, 25rem: its agent's name whole, an event on one line, its header's ⋯ inside it. */
+const CHAT_MIN_PX = 400;
+/** The narrowest page beside it: a small phone's width. Its bar wraps to two rows there and cuts nothing. */
+const PAGE_MIN_PX = 320;
 /** How far an arrow key moves the line. */
 const KEY_STEP_PX = 16;
 
@@ -33,9 +34,13 @@ function heldWidth(width: number, across: number): number {
   return Math.round(Math.max(CHAT_MIN_PX, Math.min(across - PAGE_MIN_PX, width)));
 }
 
-/** The chat's width as CSS: kept, or `own` where none is, and held to both floors by the browser as the window changes. */
+/**
+ * The chat's width as CSS: kept, or `own` where none is, and held to both floors by the browser as the window changes.
+ * A width kept under the chat's floor, by a build whose floor was lower, is drawn at the floor.
+ */
 export function sideWidthStyle(width: number | null, own: string): CSSProperties {
-  return { flex: "none", width: width === null ? own : `${width}px`, minWidth: `${CHAT_MIN_PX}px`, maxWidth: `calc(100% - ${PAGE_MIN_PX}px)` };
+  const drawn = width === null ? own : `${Math.max(CHAT_MIN_PX, width)}px`;
+  return { flex: "none", width: drawn, minWidth: `${CHAT_MIN_PX}px`, maxWidth: `calc(100% - ${PAGE_MIN_PX}px)` };
 }
 
 /** What the line takes: a press that drags, the arrow keys, and a double press. */
@@ -96,8 +101,9 @@ export function useSideWidth(side: ChatSide): { width: number | null; held: bool
       if (step === 0 || !row || !chat) return;
       event.preventDefault();
       const across = row.getBoundingClientRect().width;
-      // From what is kept now, not from the width this line was drawn with: two presses before a draw are two steps.
-      keep((now) => heldWidth((now ?? chat.getBoundingClientRect().width) + step * way * KEY_STEP_PX, across));
+      // From what is kept now, not from the width this line was drawn with: two presses before a draw are two steps. A
+      // width kept under the floor moves from the floor, where it is drawn.
+      keep((now) => heldWidth(Math.max(CHAT_MIN_PX, now ?? chat.getBoundingClientRect().width) + step * way * KEY_STEP_PX, across));
     },
     onDoubleClick: () => keep(null),
   };
