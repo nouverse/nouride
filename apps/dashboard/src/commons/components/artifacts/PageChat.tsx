@@ -31,6 +31,8 @@ import { useLaptop, useWide } from "@/commons/hooks/use-wide";
 import { useChatDraft } from "@/commons/lib/chat-draft";
 import { cn } from "@/commons/lib/utils";
 import { PageChatMini } from "./PageChatMini";
+import { SideDivider } from "./SideDivider";
+import { sideWidthStyle, useSideWidth } from "./side-width";
 import type { PageChatState } from "./use-page-chat";
 
 /** The panel's width floating, and the field's minimized, as CSS: for where the place puts its left edge. */
@@ -42,6 +44,8 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
   const router = useRouter();
   const chat = useChatAgents();
   const foot = useFootPlace();
+  /** Docked, as wide as the line beside it sets: one width with the chat beside a page on Chats (`side-width.ts`). */
+  const sized = useSideWidth(sideOf(foot.place));
   const wide = useWide();
   const laptop = useLaptop();
   const panel = useRef<HTMLElement>(null);
@@ -91,22 +95,28 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
       </Sheet>
     );
   }
+  const left = sideOf(foot.place) === "left";
+  // One shape for floating and docked: the line only joins it docked, and the section stays the same element.
   return (
+    <>
+    {docked ? <SideDivider sized={sized} className={left ? "-order-1" : undefined} /> : null}
     <section
       ref={panel}
       tabIndex={-1}
       aria-label={`Chat with ${who}`}
       data-page-chat={docked ? `expanded-${sideOf(foot.place)}` : shown}
       {...(floating && wide ? place : {})}
+      {...(docked ? { "data-side-chat": "", style: sideWidthStyle(sized.width, "25rem") } : {})}
       className={cn(
         "flex min-h-0 flex-col overflow-hidden bg-base-100 outline-none",
         floating && wide && `${FOOT} h-[min(34rem,calc(100dvh-6rem))] rounded-[22px] border border-base-content/[0.08] shadow-soft animate-enter`,
         floating && !wide && `${PHONE_FOOT} h-[min(28rem,50dvh)] border-t border-base-content/[0.08] shadow-soft animate-enter`,
-        docked && cn("w-[25rem] shrink-0 border-base-content/[0.08]", sideOf(foot.place) === "left" ? "order-first border-r" : "border-l"),
+        docked && cn("shrink-0 border-base-content/[0.08]", left ? "order-first border-r" : "border-l"),
       )}
     >
       {conversation}
     </section>
+    </>
   );
 }
 

@@ -148,7 +148,7 @@ export function ArtifactView({ at, mode, from, agentName, onClose }: { at: Artif
         ) : null}
       </div>
       {/* The page, and the chat docked beside it when expanded from a laptop's width (`PageChat`); over it otherwise. */}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1" data-side-row="">
         <div className={cn("relative flex min-h-0 min-w-0 flex-1 justify-center", phone && "bg-base-200/60 py-3")}>
           {ready ? (
             <iframe

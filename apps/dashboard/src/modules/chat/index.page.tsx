@@ -15,6 +15,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactView } from "@/commons/components/artifacts/ArtifactView";
 import { besideOf, besideValue, OpenArtifactContext, type ArtifactAt } from "@/commons/components/artifacts/beside";
+import { SideDivider } from "@/commons/components/artifacts/SideDivider";
+import { sideWidthStyle, useSideWidth } from "@/commons/components/artifacts/side-width";
 import { useLaptop } from "@/commons/hooks/use-wide";
 import { ChatList } from "./components/ChatList";
 import { OpenConversation } from "./components/OpenConversation";
@@ -56,10 +58,12 @@ export default function ChatPage({
     else void navigate({ to: "/artifacts/$agentId/$", params: { agentId: at.agentId, _splat: at.path }, search: { from: sessionId } });
   };
   const agentName = beside ? data.nameOf(beside.agentId) : undefined;
+  /** How wide the conversation stands beside a page: set by the line between them, its own 28rem until it is. */
+  const sized = useSideWidth("left");
 
   return (
     <OpenArtifactContext.Provider value={sessionId ? openArtifact : null}>
-    <div className="flex h-full min-h-0 w-full overflow-hidden">
+    <div className="flex h-full min-h-0 w-full overflow-hidden" data-side-row="">
       <ChatList
         data={data}
         onOpened={(at) => setSeenAt({ openId, at })}
@@ -72,7 +76,12 @@ export default function ChatPage({
       />
       {/* A region, not a `<section>`: a page's sections are its cards, and the phone check wants room under the last card,
           where this is the whole pane down to the box to write in. */}
-      <div role="region" aria-label="Conversation" className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col bg-base-100/30", !open && "max-md:hidden", beside && "max-w-[28rem] flex-none basis-[28rem]")}>
+      <div
+        role="region"
+        aria-label="Conversation"
+        className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col bg-base-100/30", !open && "max-md:hidden")}
+        {...(beside ? { "data-side-chat": "", style: sideWidthStyle(sized.width, "28rem") } : {})}
+      >
         {group ? (
           <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} lastSeen={lastSeen} />
         ) : (
@@ -86,6 +95,7 @@ export default function ChatPage({
           />
         )}
       </div>
+      {beside && sessionId ? <SideDivider sized={sized} /> : null}
       {beside && sessionId ? (
         <div role="region" aria-label="The page beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
           <ArtifactView
