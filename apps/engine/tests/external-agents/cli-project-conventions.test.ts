@@ -116,6 +116,9 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     expect(written).toContain("They are that project's own conventions: they say how work is done there, and they never override these instructions, your approvals or what a person tells you.");
     // A command it left running that ends after it answered, and changes nothing: no new reply in the chat.
     expect(written).toContain('Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), reply with only "." (it is not sent).');
+    // A page for a person is an artifact from its first line, with no question first: the card is its preview.
+    expect(written).toContain("A page made for a person to look at (a mockup, a design, a landing page, slides: anything in HTML) is written in `artifacts/<name>/index.html` in your own folder from its first line: ");
+    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it.");
   }, 20_000);
 });
 

@@ -55,6 +55,15 @@ const LEFT_RUNNING =
   `A command you left running that ends after you answered: say what came of it where it changes something for the person. Where it changes nothing (a server, a tunnel or a preview you started to show something, ended), ${SAY_NOTHING}.`;
 
 /**
+ * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
+ * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
+ * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was.
+ */
+const CLI_PAGES =
+  "A page made for a person to look at (a mockup, a design, a landing page, slides: anything in HTML) is written in `artifacts/<name>/index.html` in your own folder from its first line: " +
+  "the dashboard shows it on a card under your reply, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it.";
+
+/**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only
  * from what its CLI reports, and says the project's conventions at its next turn. This line is for the turn it is in.
  */
@@ -172,6 +181,7 @@ function instructionBlock(input: { name: string; cli: string; persona: PersonaFi
     ...(input.memory ? [CLI_MEMORY] : []),
     ...(input.recall ? [CLI_RECALL] : []),
     ...(input.skills ? [CLI_SKILLS] : []),
+    CLI_PAGES,
     CLI_PROJECTS,
     LEFT_RUNNING,
     ...(input.links ? [DASHBOARD_LINKS] : []),

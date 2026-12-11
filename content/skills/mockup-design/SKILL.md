@@ -1,6 +1,6 @@
 ---
 name: mockup-design
-description: "Read before designing or mocking up a screen, a page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then delivered the way the person picks: a link to open, pictures, pictures inside a phone and a laptop, or the HTML file. It has no look of its own: colours and fonts come from the person, their brand, or the request."
+description: "Read before designing or mocking up a screen, a page, an app or a site for someone to look at. HTML first, one file per screen that works at a desktop's and a phone's width, drawn in a real browser, measured and looked at in rounds before anything is sent, then shown as a page on the dashboard with no question first; pictures, frames or the file when asked. It has no look of its own: colours and fonts come from the person, their brand, or the request."
 when: Read before designing or mocking up a screen, a page, an app or a site for someone to look at.
 requires: node, npx
 needs_tools: exec, read, write, send_file
@@ -16,8 +16,8 @@ person can open it and press things, and it is the start of the real page if the
 
 What goes wrong is what you cannot see from the code: a page that scrolls sideways on a phone, a button too small for
 a finger, grey text on grey, a desktop layout squeezed into a phone's width. So **every screen is drawn at both
-widths, measured and looked at, round after round, before anything is sent**, and the person says first what form
-they want it in.
+widths, measured and looked at, round after round, before anything is sent**. It is made at once: nothing is asked
+before the first one, and it is a page the person opens from a card under your answer.
 
 ## This skill has no look of its own
 
@@ -46,7 +46,7 @@ directory's full path. Write it out in every command.
 | `scripts/judge.mjs` | the rules `render.mjs` measures by, each with its number and where the number comes from. Read it only when a finding surprises you |
 | `scripts/frame.mjs` | puts pictures drawn earlier inside a phone and a laptop. `render.mjs --frame` does it in the same run; this is for framing again without drawing again |
 | `references/craft.md` | what to look for that no script can measure. Read it once, in the same `read` call as your first round's pictures |
-| `references/artifacts.md` | screens as a page on the dashboard (an artifact): how they are written, sent and changed again. Read it when the person opens the link there |
+| `references/artifacts.md` | screens as a page on the dashboard (an artifact): how they are written, shown and changed again. Every mockup is one: read it with your first screen |
 
 `render.mjs` and `frame.mjs` borrow Playwright and its browser from the **`browser-automation` skill's folder**,
 `<private>/browser` by its full path. The next section says whether it is there.
@@ -73,44 +73,31 @@ ls <private>/browser/node_modules/playwright-core >/dev/null 2>&1 && echo "brows
 | 600 MB to 1 GB available | tight: render with nothing else heavy running, and one width at a time (`--only desktop`, then `--only mobile`) |
 | under 600 MB available: not here, as on a 512 MB board | draw on another of the person's machines (`browser-automation` step 8). With none, say so **before** you start: you can still write the mockup and send it as a link or as the HTML file, but there will be no pictures, and nobody will have looked at it. That is theirs to accept |
 
-## 1. Ask what form, once
+## 1. Make it at once, as a page
 
-Before anything is drawn, know these. Ask only what the request and the conversation do not already say, in **one**
-message, in the person's language, as a list they can answer with a number:
+**Ask nothing before the first one**: not the form, not the screens, not the look. What the request leaves open you
+choose: the screen it names, or the home page; the look by "This skill has no look of its own" above. Say what you
+chose in a line of your answer; they change it by asking, on the page or in the chat. A question sent back before
+anything is drawn leaves the person with nothing to look at and a form to fill.
 
-- **What form they want it in**, more than one if they like:
-  1. a **link** to open and press things in, on their phone too
-  2. **pictures**: each screen at a desktop's width and at a phone's
-  3. pictures **inside a phone and a laptop**, the way a product is shown off
-  4. the **HTML file** itself
-- **What it is of**: which screens (one is fine), who uses it, and the one thing a person must be able to do there.
-- **Their look**: a brand, a site or an app to match, a reference they like, light or dark. "Nothing yet" is an
-  answer: then you choose, and say what you chose.
+**Every mockup is a page on the dashboard (an artifact) from its first line.** The screens are written in
+`artifacts/<name>/` in your own folder, `index.html` the first, `<name>` short and from the request (`kopi-senja`),
+never in another folder copied there later. The dashboard puts a card under your answer with Open, which shows the
+page beside the chat and full screen at both widths: that is the preview. Nothing has to be sent, run or checked for
+it to be there. `references/artifacts.md` says how such a page is written.
 
-```text
-Before I draw it, three things:
-1. How do you want it? (1) a link you can open and click, (2) pictures, desktop and phone,
-   (3) pictures inside a phone and a laptop, (4) the HTML file. More than one is fine.
-2. Which screens? I am thinking the home page and the order page.
-3. Is there a look to match: your site, your brand colours, something you like? Or shall I choose?
-```
-
-When their words already say it ("send me a picture", "send me the link", "just make it"), do not ask: say in one
-line what you took as the answer. With nothing said and nobody to ask, it is pictures (2).
-
-When the form is the one thing left to ask, ask it with `ask_choice`: the question, and the four forms as its choices
-("A link to open and click", "Pictures, desktop and phone", "Inside a phone and a laptop", "The HTML file"). Where
-the chat has buttons they press one, and they can still write "1 and 4". Questions with open answers stay in your
-message.
+Pictures, the mockup inside a phone and a laptop, the HTML file, or a link for someone outside are made when they ask
+for one (step 4). In a chat app (Telegram, WhatsApp, Discord), where no card is drawn, step 4 says what goes with it.
 
 More than about four screens, or screens that need research first, is long work: from a chat, draft it as a mission
-with `mission`, the screens and the form in its brief.
+with `mission`, the screens in its brief.
 
 ## 2. Write the screens, HTML first
 
-`<work>` is a folder in your workspace, or the mission's folder. One file per screen, named for the screen:
-`<work>/mockup/home.html`, `<work>/mockup/order.html`, written with `write`, which makes the folders. Pictures of
-theirs go in `<work>/mockup/assets/`. Each rule here prevents a failure that has happened:
+One file per screen in the page's folder (step 1): `artifacts/<name>/index.html`, `artifacts/<name>/order.html`,
+written with `write`, which makes the folders. Pictures of theirs go beside them in `artifacts/<name>/assets/`.
+`<work>` below is a folder of your own for what is not the page: the round's pictures (`<work>/mockup/render`), the
+earlier versions. Each rule here prevents a failure that has happened:
 
 - **A file opens by itself.** Its CSS is in a `<style>` in the file, or in one `style.css` beside the screens when
   several share it. No build step and nothing to install: the person may open the file with a double click.
@@ -129,28 +116,28 @@ theirs go in `<work>/mockup/assets/`. Each rule here prevents a failure that has
   skill), or a plain box that says what goes there ("product photo, 4:3"). Never a photo
   from the web you have no licence for; the `motion-graphics` skill's `references/assets.md` says where to find
   ones you may use. Icons are inline SVG or words: an icon font from a CDN is an empty square offline.
-- **Fonts**: the ones their brand names, loaded with a `<link>` or `@font-face`, with a fallback in the list.
-  `render.mjs` says when a font was not there and the page was drawn in the next one.
-- **Screens that lead to each other link to each other** (`<a href="order.html">`), so the link form can be
-  clicked through.
+- **Fonts**: the ones their brand names, with a fallback in the list. A page fetches nothing from another host
+  (`references/artifacts.md`), so a font the device does not have is drawn in the next one; `render.mjs` says when.
+- **Screens that lead to each other link to each other** (`<a href="order.html">`), so the page can be clicked
+  through.
 - **The layout is CSS.** A script is for what is pressed (a menu that opens, a tab), never for where things sit.
 - **Light and dark**, when they asked for both: under `prefers-color-scheme`, so `--dark` draws the second one.
-- **On the dashboard, as an artifact**, when the link is for the person who opens the dashboard: the screens go in
-  `artifacts/<name>/` in your own folder (`index.html` the first), one file each, nothing fetched, the content in the
-  file. `references/artifacts.md` says the rules; the person then sees both widths there and changes the words.
+- **Nothing fetched, the content in the file**: the page's own rules, in `references/artifacts.md`. The person
+  sees both widths there and changes the words.
 
 ## 3. Render, measure and look, every round
 
 One command a round. This is all of it: there is nothing to look up in its `--help`.
 
 ```sh
-node MK/scripts/render.mjs <work>/mockup/home.html <work>/mockup/order.html --browser-dir <private>/browser
+node MK/scripts/render.mjs artifacts/<name>/index.html artifacts/<name>/order.html --out <work>/mockup/render --browser-dir <private>/browser
 ```
 
 When they asked for the mockup **inside a phone and a laptop**, the same command draws those too, so no round needs
 a second one: add `--frame --bg "<a colour of the mockup's own>"` (step 4 says what `--bg` is).
 
-It writes `<work>/mockup/render/` (or `--out DIR`). For a screen named `home`: `home-desktop.png` and
+It writes into `--out`, never beside the page: the page's folder is what a Share serves. For a screen named `home`
+(`index` for the first): `home-desktop.png` and
 `home-mobile.png`, the whole page at each width, which is what the person is sent; `home-desktop-1.png`,
 `home-mobile-1.png`, `-2.png` and so on, the same page one window at a time, which is what **you** read; and
 `home-mobile-check.png` where something was found, each finding outlined in red and numbered. A bar fixed to the
@@ -216,11 +203,17 @@ your list and ask what to change. A finding you decide to keep, because it is wh
 message, not left for them to find. If your model cannot see images, say so: fix what is measured, and send the
 pictures for the person to judge.
 
-## 4. Send it, the way they picked
+## 4. Show it
 
-Both widths, always: the desktop and the phone. With it, a short message, not a tour of the screen, which they can
-see: what you took as given, what you chose for the look when nothing was said and why, what is not done, and what
-the rounds found and fixed, in two or three lines.
+**On the dashboard, the page is shown already**: its card is under your answer. Your message is short, not a tour of
+the screen, which they can see: what you chose where the request said nothing and why, what is not done, and what the
+rounds found and fixed, in two or three lines. Never its path, the file to download, a server or a tunnel of your own,
+or a command that failed (`references/artifacts.md`).
+
+**In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one
+(`references/artifacts.md`, "In a chat app").
+
+What else is made only when they ask for it:
 
 - **Pictures**: `send_file` each `<name>-desktop.png` and `<name>-mobile.png` from the render folder, each with a
   caption that says the screen and the width.
@@ -231,21 +224,17 @@ the rounds found and fixed, in two or three lines.
   round's `read` held `home-devices.png`: `send_file` it, and the whole-page pictures too when the page is longer than
   one screen. (Frames for pictures drawn earlier, with nothing drawn again:
   `node MK/scripts/frame.mjs --browser-dir <private>/browser --out <work>/mockup/render --name home --phone <work>/mockup/render/home-mobile-1.png --laptop <work>/mockup/render/home-desktop-1.png`.)
-- **A link**, for the person who opens the dashboard: the artifact's own page. Written into `artifacts/<name>/`, it
-  is on a card under your answer in their chat there, with Open: say what you made. Never send them its path, the file
-  to download, or a server or a tunnel of your own to see it, and never a command that failed for it
-  (`references/artifacts.md`). For a chat app, `nouride artifact check`, then `nouride artifact link
-  artifacts/<name>/index.html`, and send the link it prints, never one you wrote. There they see both widths and
-  change the words themselves.
-- **A link** for anyone else, or for a page that needs a server running: load the `share-preview` skill and follow it, serving the mockup's folder
-  (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `<work>/mockup`). It takes the closest of three
+- **A link** for someone outside the dashboard, or for a page that needs a server running: load the
+  `share-preview` skill and follow it, serving the page's folder alone
+  (`python3 -m http.server 8787 --bind 127.0.0.1` with `cwd` set to `artifacts/<name>`). It takes the closest of three
   ways by who looks: the person at a computer they ssh into this machine from, an ssh tunnel; their phone or another
   device on this machine's tailnet, the tailnet; someone outside, a public link, which you say is public **before**
   you open it. Send the address of the first screen. Say what `share-preview` says to say for the way it went: who
   can open it, and that it lasts while this machine keeps it up.
 - **The HTML file**: `send_file` the screen's `.html`, with one line that it opens in any browser. A screen with
-  pictures beside it is sent as the folder, zipped: `cd <work> && zip -r mockup.zip mockup -x "mockup/render/*"`.
-- In a mission: `mission` done with what they picked in `files`, the round list in the report. The check pictures
+  pictures beside it is sent as the folder, zipped: `cd artifacts && zip -r <work>/<name>.zip <name>`.
+- In a mission: `mission` done with the page named in the report and what they asked for in `files`, the round list
+  in the report. The check pictures
   and the windows are evidence, not what is delivered.
 
 ## 5. When they want a change
@@ -253,12 +242,12 @@ the rounds found and fixed, in two or three lines.
 - **The change is made in the file they saw**, never in a new mockup from nothing: they would lose what they liked.
 - **An artifact**: read its `changes.jsonl` first, say what you took from it, and keep every `data-mid`
   (`references/artifacts.md`).
-- **Keep what they saw first**: `cp -r <work>/mockup <work>/mockup-v1` (then `-v2`, and so on). "The earlier one" is
-  asked for more often than not.
+- **Keep what they saw first**: `cp -r artifacts/<name> <work>/<name>-v1` (then `-v2`, and so on), outside
+  `artifacts/`, where a copy would be a second page. "The earlier one" is asked for more often than not.
 - The change itself is an `edit` or a `multi_edit` of the file, as a fix is.
 - Then step 3 again, every round, the windows read again at both widths: a change in one place moves another. Then
   send what changed, the frames drawn again by the same command where they asked for frames. A before and an after
   side by side when the change is the point.
-- **Two directions, when they ask for options** or the brief leaves the look wide open: two at most, the first
-  screen only, the same words in both, each named by what differs. The rest is built in the one they pick.
+- **Two directions, when they ask for options**: two at most, the first screen only, each a page of its own
+  (`artifacts/<name>-a/`, `artifacts/<name>-b/`), the same words in both, each named by what differs. The rest is built in the one they pick.
 - When they say yes to it, the HTML is where the real page starts. Say so.

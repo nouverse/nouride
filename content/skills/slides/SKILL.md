@@ -44,18 +44,16 @@ outline, run `browser-automation`'s step 1 here:
 | tight | render once, with nothing else heavy running; `--only` for a slide you fixed |
 | not here, as on a 512 MB board | render on another of the person's machines (`browser-automation` step 8), or, with none, say so before the outline: the deck can come as an editable `.pptx` from `to_pptx.py`, which needs no browser, but nobody will have looked at it |
 
-## 1. Ask, briefly, then the outline
+## 1. The outline, with no questions first
 
-Before the outline, know these; ask only what the request and the conversation do not already say, in one message:
+Ask nothing before the outline: what the request and the conversation leave open you choose, and the outline's first
+line says what you chose, so a word from them turns it. What the outline settles:
 
 - **Who is it for and what should they do after it?** (decide, approve, learn, buy); this sets the title of every slide
 - **How long is the talk?** About one slide a minute is a starting guess, not a rule; a 10-minute talk is 8–12 slides
 - **Their material and their look**: a logo, brand colours and font, an old deck, photos, data, a document to build
   from. Theirs beats anything found (pictures: §4)
-- **Language** of the slides, and **PDF or PowerPoint** (PDF unless they say they will edit it)
-
-When PDF or PowerPoint is the one thing left to ask, ask it with `ask_choice` ("PDF", "PowerPoint, to edit it"):
-where the chat has buttons they press one. Questions with open answers stay in your message.
+- **Language** of the slides. A PDF always; a PowerPoint as well when they say they will edit it
 
 Then write the **outline** (the slide titles, one line of content each, and where each fact comes from) and send it:
 
@@ -83,11 +81,14 @@ charts from data: the `data-sheets` skill; diagrams (architecture, a process, an
 ## 2. Set up the deck
 
 ```sh
-mkdir -p <work>/deck/assets && cp SL/templates/deck.html <work>/deck/deck.html
+mkdir -p artifacts/<name>/assets && cp SL/templates/deck.html artifacts/<name>/index.html
 ```
 
-`<work>` is a folder in your workspace, or the mission's folder. Never edit the template where it is installed.
-Pictures go in `assets/` beside the deck and are referenced as `assets/name.png`.
+The deck is a page on the dashboard (an artifact) from its first line: written in `artifacts/<name>/` in your own
+folder, `<name>` short and from the request, it is on a card under your answer with Open, which is the preview, and
+nothing has to be sent or run for it (the `mockup-design` skill's `references/artifacts.md` says how such a page is
+written). Never edit the template where it is installed. Pictures go in `assets/` beside the deck and are referenced
+as `assets/name.png`. `<work>` below is a folder of your own for what is not the page: the renders, the PowerPoint.
 
 ## 3. Write the slides
 
@@ -139,10 +140,10 @@ right subject, not blurred, not cut. Brand logos come from the brand's own press
 ## 5. Render, measure and look, every round
 
 ```sh
-node SL/scripts/render.mjs <work>/deck/deck.html --browser-dir <private>/browser
+node SL/scripts/render.mjs artifacts/<name>/index.html --out <work>/deck-render --browser-dir <private>/browser
 ```
 
-It writes `<work>/deck/deck-render/` (or `--out DIR`): `deck.pdf`, `slide-01.png` …, `sheet.png`, `notes.md`,
+It writes into `--out`, never beside the deck (the page's folder is what a Share serves): `deck.pdf`, `slide-01.png` …, `sheet.png`, `notes.md`,
 `check.json`, and a `check-NN.png` for each slide with findings, each finding outlined in red and numbered. It prints:
 
 ```text
@@ -191,7 +192,7 @@ and ask what to change. If your model cannot see images, say so, and send `sheet
 ## 6. PowerPoint, when asked
 
 ```sh
-python3 SL/scripts/to_pptx.py <work>/deck/deck.html --out <work>/deck/deck.pptx
+python3 SL/scripts/to_pptx.py artifacts/<name>/index.html --out <work>/deck.pptx
 ```
 
 Editable: real titles, bullets, tables, pictures and the speaker notes, in the deck's colours, in Arial. It measures
@@ -199,12 +200,12 @@ every text box with Arial's metrics and shrinks text that does not fit (`fit:` l
 says `warning: ... does not fit`. Shorten that slide in the HTML and run both scripts again. Only the template's
 layouts are carried; anything custom is not.
 
-When the PowerPoint must look exactly like the PDF and nobody will edit it: `--pictures <work>/deck/deck-render`
+When the PowerPoint must look exactly like the PDF and nobody will edit it: `--pictures <work>/deck-render`
 puts each rendered slide in as a picture, with its notes.
 
 To see the `.pptx` as PowerPoint shows it, where LibreOffice with Impress is installed:
-`soffice --headless --convert-to pdf --outdir <work>/deck/pptx-look <work>/deck/deck.pptx`, then
-`pdftoppm -png -r 50 <work>/deck/pptx-look/deck.pdf <work>/deck/pptx-look/p` and `read` the pages. If `soffice`
+`soffice --headless --convert-to pdf --outdir <work>/pptx-look <work>/deck.pptx`, then
+`pdftoppm -png -r 50 <work>/pptx-look/deck.pdf <work>/pptx-look/p` and `read` the pages. If `soffice`
 prints `Error: source file could not be loaded` for the `.pptx`, Impress is not installed (a server often has only
 Writer). Do not retry with another profile or folder; installing it is the person's call. Without Impress, say in the
 message that the PowerPoint was measured but not viewed, and that the PDF is the reference.
@@ -218,11 +219,10 @@ in `.body`, a paragraph) and run it again, or use `--pictures`.
 - `deck.pdf` with `send_file`, always; it opens on a phone. Then the `.pptx` if asked.
 - With it, a short message: how many slides, what you assumed, the last round's list in two or three lines, and the
   notes (`notes.md`) as a file if they will present it.
-- **On the dashboard**: a deck's HTML written in `artifacts/<name>/` in your own folder opens there as an artifact,
-  where they change its words: the `mockup-design` skill's `references/artifacts.md` says how it is written and sent.
-  The chat shows it on a card under your answer: never a path, a download or a tunnel of your own for them to see it.
+- **On the dashboard** the deck is shown already, on its card under your answer, where they open it and change its
+  words: never a path, a download or a tunnel of your own for them to see it.
 - For a link they can open in a browser and present from: the `share-preview` skill serves the deck folder
-  (`python3 -m http.server` in `<work>/deck`, then `deck.html`). The HTML scrolls slide by slide; it is a preview,
+  (`python3 -m http.server` in `artifacts/<name>`, then `index.html`). The HTML scrolls slide by slide; it is a preview,
   not hosting.
 - In a mission: `mission` done with `deck.pdf` (and `deck.pptx`) in `files`, the round list in the report. The
   renders, sheet and check pictures are evidence, not deliverables: name their folder in the report.

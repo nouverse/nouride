@@ -99,7 +99,7 @@ describe("shared and private, as the agent is told them", () => {
 
   test("a page for the dashboard is said to go under the agent's own folder, where it is an artifact", () => {
     // A relative `artifacts/...` resolves in the shared folder, where a page is no agent's and gets no card.
-    expect(withBoth()).toContain(`- A page for the dashboard (an artifact) goes in ${OWN}/artifacts/<name>/index.html: there it opens\n  on the dashboard, and your reply carries a card for it.`);
+    expect(withBoth()).toContain(`- A page made for a person to look at (a mockup, a design, slides: anything in HTML) is written in\n  ${OWN}/artifacts/<name>/index.html from its first line: it opens on the dashboard, and your reply\n  carries a card for it. Ask nothing about how to deliver it.`);
   });
 
   test("neither is repeated in the also-readable list", () => {

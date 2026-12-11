@@ -15,19 +15,22 @@ place there. Slides and carousels written as HTML are artifacts the same way.
   scripts do not run.
 - **A figure a script computed** (Python, say) is written into the file, and its element says where it came from:
   `<td data-computed="scripts/totals.py">Rp 12.400.000</td>`, the script in the artifact's folder.
-- **Check it** before you send it: `nouride artifact check artifacts/<name>/index.html` says what will not work there.
+- **Check it** where you hold the `nouride` tool: `nouride artifact check artifacts/<name>/index.html`, through that
+  tool, says what will not work there. It is not a command in your shell: without the tool, the rules above are the
+  check, and nothing is said of it.
 
-## Send it
+## Shown by itself
 
 **The dashboard shows it for you.** The step that writes the page puts a card for it under your answer in the
-dashboard's chat, with Open, whatever you say: say what you made, in a sentence or two. Never send the person its
+dashboard's chat, with Open, whatever you say: nothing is sent, run or checked for it. Say what you made, in a
+sentence or two. Never send the person its
 path, the file to download, or a server or a tunnel of your own to see their own work, and never the words of a command
 that failed (`nouride: command not found`): the page is on the card.
 
 In a chat app, where no card is drawn: `nouride artifact link artifacts/<name>/index.html`, with your `nouride` tool,
 prints the page's link: send that one. Never write a dashboard address yourself. Where the dashboard has no public
 address it says so and prints the page's path: tell the person where it is. Without the `nouride` tool, say the page
-is on the dashboard, in your chat there.
+is on the dashboard, in your chat there, and send the pictures your skill drew of it.
 
 ## Shared with someone outside the dashboard
 

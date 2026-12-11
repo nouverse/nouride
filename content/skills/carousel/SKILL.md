@@ -1,6 +1,6 @@
 ---
 name: carousel
-description: "Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. The form asked once, an outline with sources for a yes, every slide in one HTML file drawn at the platform's exact size, measured for a phone (small text, cut, off the edge, contrast, a missing glyph) and looked at in rounds, then sent in order as one album, or as a PDF. It has no look of its own: colours and fonts come from the person, their brand, or the request."
+description: "Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat. The form taken, not asked, an outline with sources for a yes, every slide in one HTML file drawn at the platform's exact size, measured for a phone (small text, cut, off the edge, contrast, a missing glyph) and looked at in rounds, then sent in order as one album, or as a PDF. It has no look of its own: colours and fonts come from the person, their brand, or the request."
 when: Read before making a carousel or any set of pictures to swipe through on Instagram, LinkedIn, TikTok or a chat.
 requires: node, npx
 needs_tools: exec, read, write, send_file
@@ -72,34 +72,20 @@ ls <private>/browser/node_modules/playwright-core >/dev/null 2>&1 && echo "brows
 | 600 MB to 1 GB available | tight: render with nothing else heavy running |
 | under 600 MB available: not here, as on a 512 MB board | draw on another of the person's machines (`browser-automation` step 8). With none, say so **before** you start: you can still write the outline and the HTML file, but there will be no pictures from this machine |
 
-## 1. Ask what form, once
+## 1. Take the form, do not ask it
 
-Before anything is written, know these. Ask only what the request and the conversation do not already say, in
-**one** message, in the person's language, as a list they can answer with a number:
+Ask nothing before the outline. What the request and the conversation leave open you choose, and the outline's first
+line says what you chose, so a word from them turns it:
 
-- **Where it is posted**, which decides the shape of every slide:
-  1. Instagram or LinkedIn feed, portrait: **4:5** (1080 by 1350)
-  2. square: **1:1** (1080 by 1080)
-  3. a taller portrait, where the account posts it: **3:4** (1080 by 1440)
-  4. a story, a status, TikTok photos: **9:16** (1080 by 1920), a full phone screen
+- **Where it is posted**, which decides the shape of every slide: Instagram or LinkedIn feed, portrait, **4:5** (1080
+  by 1350) unless they named another: square **1:1** (1080 by 1080), a taller portrait **3:4** (1080 by 1440), a
+  story, a status or TikTok photos **9:16** (1080 by 1920).
 - **What it is about, and from what**: the topic, and the material it is made from (their notes, a page, a document,
   numbers). You write from what they give you or what you can open, not from memory.
-- **How many slides.** With nothing said: as many as it has ideas, most often five to eight.
-- **Their look**: the brand, the logo as a file, the account's name as it should stand on the last slide, a post of
-  theirs to match. "Nothing yet" is an answer: then you choose, and say what you chose.
-- **The caption**: whether they want the words that go under the post too, and hashtags or none.
-
-```text
-Before I make it, four things:
-1. Where is it posted? (1) Instagram or LinkedIn feed, portrait, (2) square, (3) taller portrait,
-   (4) a story or TikTok, full screen.
-2. What is it made from: shall I work from the page you sent, or do you have notes?
-3. Is there a look to match: your brand colours, your logo, a post you like? Or shall I choose?
-4. Do you want the caption for under the post too?
-```
-
-When their words already say it ("a carousel for Instagram", "for LinkedIn", "just make it"), do not ask: say in one line what you
-took as the answer. With nothing said and nobody to ask, it is 4:5, and the caption comes with it.
+- **How many slides**: as many as it has ideas, most often five to eight.
+- **Their look**: theirs where you know it (the brand, the logo, a post of theirs); otherwise you choose, and say what
+  you chose.
+- **The caption**, with hashtags, comes with it unless they said not.
 
 A carousel that needs research first, or more than about ten slides, is long work: from a chat, draft it as a mission
 with `mission`, the form and the outline in its brief.
@@ -144,9 +130,12 @@ The outline they said yes to is what you draw: a slide's words do not grow while
 
 ## 3. Write the slides, one HTML file
 
-This step starts once the outline has its yes. `<work>` is a folder in your workspace, or the mission's folder. Every slide is in **one** file,
-`<work>/carousel/slides.html`, written with `write`, which makes the folders. Pictures of theirs go in
-`<work>/carousel/assets/`. Each rule here prevents a failure that has happened:
+This step starts once the outline has its yes. Every slide is in **one** file, `artifacts/<name>/index.html` in your
+own folder, written with `write`, which makes the folders: a page on the dashboard (an artifact) from its first line,
+on a card under your answer with Open, which is the preview (the `mockup-design` skill's `references/artifacts.md`
+says how such a page is written). Pictures of theirs go in `artifacts/<name>/assets/`. `<work>` below is a folder of
+your own for what is not the page: the pictures drawn, the earlier versions. Each rule here prevents a failure that
+has happened:
 
 - **A slide is an element with the class `slide`**, one after another in the order they are posted:
   `<section class="slide">`. `slides.mjs` draws each one as a picture of its own.
@@ -180,13 +169,13 @@ This step starts once the outline has its yes. `<work>` is a folder in your work
 One command a round. This is all of it: there is nothing to look up in its `--help`.
 
 ```sh
-node CR/scripts/slides.mjs <work>/carousel/slides.html --browser-dir <private>/browser --size 4:5
+node CR/scripts/slides.mjs artifacts/<name>/index.html --out <work>/carousel/out --browser-dir <private>/browser --size 4:5
 ```
 
 `--size` is the shape from step 1 (`4:5`, `1:1`, `3:4`, `9:16`, or a size of their own as `1200x1500`). Add `--pdf`
 when it is posted as a document (LinkedIn), for `carousel.pdf`, a page a slide.
 
-It writes `<work>/carousel/out/` (or `--out DIR`): `slide-01.png`, `slide-02.png` and so on, each slide at its exact
+It writes into `--out`, never beside the page (the page's folder is what a Share serves): `slide-01.png`, `slide-02.png` and so on, each slide at its exact
 size, which is what the person is sent; `sheet.png`, every slide in one picture, numbered, which is what **you**
 read; and `check-03.png` for a slide where something was found, each finding outlined in red and numbered. It prints:
 
@@ -261,11 +250,10 @@ purpose.
 - **The caption**, when they wanted it: in your message, as text they can copy, not on a picture and not as the
   album's caption. The hashtags on a line of their own.
 - **A document** (LinkedIn): the round's command with `--pdf`, then `send_file` `carousel.pdf`.
-- **On the dashboard**: the slides' HTML written in `artifacts/<name>/` in your own folder opens there as an
-  artifact, where they change its words: the `mockup-design` skill's `references/artifacts.md` says how it is written
-  and sent. The chat shows it on a card under your answer: never a path, a download or a tunnel of your own for them
-  to see it.
-- **A link** to look at it first: load the `share-preview` skill and follow it, serving `<work>/carousel`.
+- **On the dashboard** the slides are shown already, on their card under your answer, where they open them and
+  change the words: never a path, a download or a tunnel of your own for them to see them.
+- **A link** for someone outside the dashboard: load the `share-preview` skill and follow it, serving
+  `artifacts/<name>`.
 - In a mission: `mission` done with the slides in `files`, the round list in the report. The sheet and the check
   pictures are evidence, not what is delivered.
 
@@ -275,7 +263,8 @@ You do not post it: where it goes is theirs to do, unless they gave you a way to
 
 - **The change is made in the file they saw**, never in a new carousel from nothing: they would lose what they
   liked.
-- **Keep what they saw first**: `cp -r <work>/carousel <work>/carousel-v1` (then `-v2`, and so on).
+- **Keep what they saw first**: `cp -r artifacts/<name> <work>/<name>-v1` (then `-v2`, and so on), outside
+  `artifacts/`, where a copy would be a second page.
 - A change of words is a change of the outline first: say the new line back in your message when it is not theirs
   word for word.
 - The change itself is an `edit` or a `multi_edit` of the file, as a fix is. Then step 4 again, the sheet read
