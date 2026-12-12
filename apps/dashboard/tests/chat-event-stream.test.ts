@@ -269,7 +269,10 @@ describe("a page left for another", () => {
 describe("what the stream is news for", () => {
   test("an approval about to be asked, and a turn ended — refetched at once, where they were polled every second", () => {
     expect(rowEffects(JSON.stringify({ kind: "waiting", data: { step: 3, text: "waiting for approval" } })).refresh).toEqual([["approvals"]]);
-    expect(rowEffects(JSON.stringify({ kind: "turn", data: { phase: "end", status: "done" } })).refresh).toEqual([["sessions"], ["rooms"]]);
+    // A turn's end is news of its agent too: the bar over the chat said "Working" from a state read while it ran.
+    expect(rowEffects(JSON.stringify({ kind: "turn", data: { phase: "end", status: "done" } })).refresh).toEqual([["sessions"], ["rooms"], ["status"]]);
+    // A note (a command's reply, done without a model) ends no work of the agent's.
+    expect(rowEffects(JSON.stringify({ kind: "turn", data: { phase: "note" } })).refresh).toEqual([["sessions"], ["rooms"]]);
     expect(rowEffects(JSON.stringify({ kind: "turn", data: { phase: "start" } })).refresh).toEqual([]);
     expect(rowEffects(JSON.stringify({ kind: "tool", data: { step: 1 } })).refresh).toEqual([]);
   });

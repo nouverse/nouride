@@ -9,6 +9,10 @@
  * And what it says is news for more than the live view: a `waiting` step comes before an approval is asked, and a
  * turn ending changes the list of conversations. The page polled both every second or two in case; the stream says
  * when, and the polls are a slow net under it.
+ *
+ * A turn ending is news of its agent too: the bar over a conversation says what the agent is doing from the agents'
+ * own state once the conversation's turn is over, and that state was read again only when something else asked for
+ * it. Read while the turn ran, it went on saying "Working" over an answer that had come half a minute before.
  */
 
 // `context` (1.4) too: what a model request carried changes nothing drawn; the turn's record reads it when opened.
@@ -37,6 +41,7 @@ export function rowEffects(frame: string): RowEffects {
   if (kind === null) return { wakes: true, refresh: [] };
   if (kind === "waiting") return { wakes: true, refresh: [["approvals"]] };
   const phase = row?.data?.phase;
-  if (kind === "turn" && (phase === "end" || phase === "note")) return { wakes: true, refresh: [["sessions"], ["rooms"]] };
+  if (kind === "turn" && phase === "end") return { wakes: true, refresh: [["sessions"], ["rooms"], ["status"]] };
+  if (kind === "turn" && phase === "note") return { wakes: true, refresh: [["sessions"], ["rooms"]] };
   return { wakes: !QUIET.has(kind), refresh: [] };
 }
