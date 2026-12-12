@@ -467,8 +467,8 @@ export class ToolCaller {
     // The intent committed right before the tool runs — after the gate and any wait for a person — so a
     // crash can tell a call cut off while it ran from one that never began (`modules/turns/close.ts`).
     req.journal?.started([call.id]);
-    Object.assign(seen, { call, ctx });
     const startedAt = Date.now();
+    Object.assign(seen, { call, ctx, startedAt });
     try {
       // Raced against the turn's stop: a tool that ignores its signal no longer holds the chat (`stopped-call.ts`).
       const result = await untilStopped(

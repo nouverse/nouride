@@ -37,6 +37,8 @@ const WRITES = new Set(["write", "edit", "multi_edit"]);
 export interface CallRan {
   call?: ToolCall;
   ctx?: ToolContext;
+  /** When it began to run: a command names no file it writes, so its page is the artifact changed since. */
+  startedAt?: number;
 }
 
 interface Told {
@@ -125,7 +127,7 @@ export class ProjectNotes {
     let made = result;
     try {
       const path = workedAt(ran.call, ran.ctx);
-      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : null;
+      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : ran.call.name === "exec" && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
       if (page && !result.page) made = { ...result, page };
       const at = path === null ? null : this.projectAt(req.agent, ran.ctx.ownFolders ?? [], path);
       if (!at || !this.tell(req.sessionId, at.project)) return made;
@@ -155,7 +157,7 @@ export class ProjectNotes {
     return page;
   }
 
-  /** A coding CLI's own step that named no artifact ended: the page of the one changed while it ran, if any. */
+  /** A step that named no artifact ended (a coding CLI's own, a command): the page of the one changed while it ran, if any. */
   madeSince(req: TurnRequest, since: number): string | null {
     try {
       return this.changedSince?.(req, since) ?? null;
