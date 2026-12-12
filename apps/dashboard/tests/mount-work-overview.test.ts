@@ -18,7 +18,7 @@ import { boxIn, card } from "./floating-chat-harness.ts";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { closeFloatingChat } from "@/commons/lib/floating-chat";
 import { eventually } from "./wait.ts";
-import { roadRowLine } from "@/modules/work/lib/overview-missions";
+import { finishedLine, roadRowLine } from "@/modules/work/lib/overview-missions";
 
 useMountHarness();
 
@@ -268,6 +268,10 @@ describe("the missions, by state", () => {
       { id: "msn_held", opens: "/dashboard/missions/msn_held", line: `Held upNero · its model did not answer, it tries again at ${new Date(NOW + 20 * MIN).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · 3 of 10 steps`, held: true, buttons: 0 },
     ]);
     expect(seen.finished).toEqual([{ id: "msn_done", opens: "/dashboard/missions/msn_done", line: `Nix · done at ${new Date(today(5)).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · checks passed, reviewed`, held: false, buttons: 0 }]);
+    // One a person closed while its check kept failing says so, and never that its checks passed.
+    const asItStood = finishedLine({ ...mission("msn_stood", { status: "done", seen: "done", checks: ["test -f out.txt"], endedAt: today(5), reason: "accepted by gading as it stood, without its checks passing" }) }, "Nix");
+    expect(asItStood).toEndWith("· accepted by gading as it stood, without its checks passing");
+    expect(asItStood).not.toContain("checks passed");
     // The newest drafts first, two of them, and the rest a press away.
     expect(seen.backlog).toEqual([
       { id: "d3", opens: "/dashboard/missions/d3", line: "Nix · drafted 1 day ago · waits for you to start it", held: false, buttons: 0 },

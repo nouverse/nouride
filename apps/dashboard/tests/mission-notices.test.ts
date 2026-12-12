@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { MissionView } from "@nouride/wire";
-import { announcedAs, newNotices, noticeWords } from "@/commons/lib/mission-notices";
+import { announcedAs, doneHow, newNotices, noticeWords } from "@/commons/lib/mission-notices";
 import { WIRE } from "./mount-harness.ts";
 
 const listed = (WIRE["/missions"] as { missions: MissionView[] }).missions[0]!;
@@ -56,6 +56,11 @@ describe("which change is new", () => {
 
 test("its words: a done one how it passed, a question in the agent's words, an ended one why", () => {
   expect(noticeWords(DONE, "done", "Nix")).toEqual({ label: "Mission done", pose: "trophy", tone: "success", line: "Nix · checks passed, reviewed" });
+  // Closed by a person while its check kept failing: its reason is the line, and "checks passed" is never said of it.
+  const asItStood = { ...DONE, reviewed: false, reason: "accepted by gading as it stood,\nwithout its checks passing" };
+  expect(noticeWords(asItStood, "done", "Nix").line).toBe("Nix · accepted by gading as it stood, without its checks passing");
+  expect(doneHow(asItStood)).not.toContain("checks passed");
+  expect(doneHow({ checks: [], reviewed: false, reason: null })).toBe("");
   expect(noticeWords(ASKING, "needs you", "Nero")).toMatchObject({ label: "Mission needs you", pose: "waiting", tone: "accent", line: "Nero asks: “Singapore or Jakarta?”" });
   expect(noticeWords({ ...AT_WORK, status: "failed", reason: "its checks failed" }, "failed", "Nix")).toEqual({ label: "Mission failed", pose: "stuck", tone: "plain", line: "Nix · its checks failed" });
 });

@@ -38,10 +38,21 @@ export function newNotices(missions: readonly MissionView[], kept: Kept | null):
   return { announce, kept: next };
 }
 
+/**
+ * How a done mission ended, for a line under its name: "checks passed, reviewed". A done mission has a reason only
+ * where a person closed it without its checks passing (accepted as it stood, or done outside them): then the reason
+ * is the line, since "checks passed" is the one thing that cannot be said of it. A mission a person had accepted
+ * while its check kept failing was announced as "checks passed".
+ */
+export function doneHow(mission: Pick<MissionView, "checks" | "reviewed" | "reason">): string {
+  if (mission.reason) return mission.reason.replace(/\s+/g, " ").trim();
+  return [mission.checks.length > 0 ? "checks passed" : "", mission.reviewed ? "reviewed" : ""].filter(Boolean).join(", ");
+}
+
 /** A notice's words: the word over it, the cat's pose, and the line under its name. */
 export function noticeWords(mission: MissionView, as: Announced, agent: string): { label: string; pose: "trophy" | "stuck" | "waiting"; tone: "success" | "accent" | "plain"; line: string } {
   if (as === "done") {
-    const how = [mission.checks.length > 0 ? "checks passed" : "", mission.reviewed ? "reviewed" : ""].filter(Boolean).join(", ");
+    const how = doneHow(mission);
     return { label: "Mission done", pose: "trophy", tone: "success", line: [agent, ...(how ? [how] : [])].join(" · ") };
   }
   if (as === "needs you") {
