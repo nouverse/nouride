@@ -107,7 +107,9 @@ export function MissionResult({ missionId, report, files, workdir, endedAt }: { 
 
 /**
  * Every file it handed back but the pictures its report draws: each to open on the preview page where the daemon shows
- * its kind, else to download; marked where its chat was sent it. One whose name may hold credentials is named and
+ * its kind, else to download; marked where its chat was sent it. A picture among them is drawn under its name, small,
+ * and opens the same way: a mission asked to keep a picture on its page handed it back unnamed in its report, and the
+ * page showed a file's name where the person looked for the picture. One whose name may hold credentials is named and
  * never opened. Once its folder is removed, a week after it ended, they are names, and the page says since when.
  */
 function FileList({ missionId, files, workdir, drawn, goneOn }: { missionId: string; files: MissionFile[]; workdir: string; drawn: Set<string>; goneOn: number | null }) {
@@ -142,6 +144,11 @@ function FileList({ missionId, files, workdir, drawn, goneOn }: { missionId: str
                 </span>
               )}
               {file.held && <span className="text-[10px] text-base-content/65">its name says it may hold credentials, so it is not opened here</span>}
+              {opens && PICTURE.test(file.path) && (
+                <ToView src={address} name={name} className="block w-full pt-1">
+                  <img src={address} alt={name} loading="lazy" className="max-h-48 max-w-full rounded-xl border border-base-content/10" data-listed-picture />
+                </ToView>
+              )}
             </li>
           );
         })}

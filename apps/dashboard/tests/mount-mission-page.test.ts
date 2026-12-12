@@ -590,10 +590,11 @@ test("a picture its report names among its own result files is drawn in place; a
         { path: `${folder}/flow.png`, send: false },
         { path: `${folder}/charts/before it.png`, send: false },
         { path: `${folder}/drawing.svg`, send: false },
+        { path: `${folder}/own.png`, send: false },
       ],
     }),
   });
-  const seen = { own: [] as (string | null)[][], words: false, web: [] as unknown[], listed: [] as string[], opened: [] as boolean[], sent: [] as boolean[] };
+  const seen = { own: [] as (string | null)[][], words: false, web: [] as unknown[], listed: [] as string[], opened: [] as boolean[], sent: [] as boolean[], pictured: [] as (string | null)[] };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("img[data-own-picture]") !== null, 2_000, "the report's picture");
     seen.own = [...host.querySelectorAll<HTMLImageElement>("img[data-own-picture]")].map((img) => [img.getAttribute("src"), img.getAttribute("alt")]);
@@ -606,10 +607,14 @@ test("a picture its report names among its own result files is drawn in place; a
     seen.listed = rows.map((row) => row.getAttribute("data-file") ?? "");
     seen.opened = rows.map((row) => row.querySelector("a[data-view]") !== null);
     seen.sent = rows.map((row) => row.querySelector("[data-sent]") !== null);
+    // A picture the report does not name is listed, and drawn under its name: asked to keep its picture on the page,
+    // a mission handed it back unnamed, and the page showed a file's name where the person looked for the picture.
+    seen.pictured = rows.map((row) => row.querySelector("img[data-listed-picture]")?.getAttribute("src") ?? null);
   });
-  expect(seen.listed).toEqual(["notes.md", "drawing.svg"]);
-  expect(seen.opened).toEqual([true, false]);
-  expect(seen.sent).toEqual([true, false]);
+  expect(seen.listed).toEqual(["notes.md", "drawing.svg", "own.png"]);
+  expect(seen.opened).toEqual([true, false, true]);
+  expect(seen.sent).toEqual([true, false, false]);
+  expect(seen.pictured).toEqual([null, null, "/api/control/missions/msn_1/files/4"]);
   // By its place among the files, the second and the third: the daemon serves nothing by a path.
   expect(seen.own).toEqual([
     ["/api/control/missions/msn_1/files/1", "How a message travels"],
@@ -873,7 +878,7 @@ test("a draft's Starts after offers the reader's open missions, and sends only t
 
 test("a file whose name may hold credentials is named and never opened; once its folder is removed, they are names, since that day", async () => {
   const folder = "/srv/nouride/workspace/shared/report";
-  const files = [{ path: `${folder}/.env`, send: true, held: true }, { path: `${folder}/out.csv`, send: false }];
+  const files = [{ path: `${folder}/.env`, send: true, held: true }, { path: `${folder}/out.csv`, send: false }, { path: `${folder}/shot.png`, send: false }];
   answer({ "/missions/msn_1": detailOf({ status: "done", seen: "done", workdir: folder, report: "Done.", files, endedAt: Date.now() - 60_000 }) });
   const open = { links: -1, held: "", gone: true };
   await renderPage("/missions/msn_1", async (host) => {
@@ -886,12 +891,15 @@ test("a file whose name may hold credentials is named and never opened; once its
   expect(open).toEqual({ links: 0, held: ".envits name says it may hold credentials, so it is not opened here", gone: false });
 
   answer({ "/missions/msn_1": detailOf({ status: "done", seen: "done", workdir: folder, report: "Done.", files, endedAt: Date.now() - 8 * 24 * 60 * 60_000 }) });
-  const after = { links: -1, said: "" };
+  const after = { links: -1, said: "", pictures: -1 };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("[data-files]") !== null, 2_000, "the files");
     after.links = host.querySelectorAll("[data-files] a").length;
     after.said = host.querySelector("[data-files] p")?.textContent ?? "";
+    // A picture whose file is gone is a name too: nothing is asked for that is no longer there.
+    after.pictures = host.querySelectorAll("[data-files] img").length;
   });
   expect(after.links).toBe(0);
+  expect(after.pictures).toBe(0);
   expect(after.said).toStartWith("Its folder was removed on ");
 });
