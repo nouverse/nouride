@@ -70,9 +70,11 @@ import { pipelineBench } from "../pipeline-bench.ts";
  * where no card is drawn, in a chat app (204 more). 30,109 with it said by its skill and with no card claimed in a chat
  * app (10 fewer): told "HTML with inline SVG", a model drew a diagram by hand, and said a card was under its answer.
  * 30,180 with what the answer about such a page says, what it shows and never how it was made or checked (30,174, 72
- * more): agents ended theirs with a report of their own checks, a diagram's after its skill had said not to.
+ * more): agents ended theirs with a report of their own checks, a diagram's after its skill had said not to. 30,190
+ * with "that you checked it" said outright (30,186, 12 more): told only "never how you checked it", an agent on a
+ * coding CLI still wrote that it had checked the page at both widths.
  */
-const HARNESS = 30_180;
+const HARNESS = 30_190;
 /**
  * The compact harness, which an agent is given on a window the whole one leaves no room in (`prompt/
  * harness-compact.ts`): 6,7xx characters measured for the same agent, a little over a fifth of the whole. A line added
@@ -80,9 +82,9 @@ const HARNESS = 30_180;
  * dashboard goes (6,888), which a small model with no skill loaded had put in the shared folder. 6,965 with that line
  * made any HTML for a person, from its first line, with no question first (6,961). 7,067 with anything visual, and
  * its pictures and link in a chat app (102 more). 7,069 with it said by its skill and with no card in a chat app (2 more).
- * 7,140 with what the answer about such a page says (7,137, 72 more).
+ * 7,140 with what the answer about such a page says (7,137, 72 more). 7,150 with "that you checked it" (7,149).
  */
-const HARNESS_COMPACT = 7_140;
+const HARNESS_COMPACT = 7_150;
 /** The tool schemas that profile sends: the core tools whole and one entry for every other. 17,2xx measured. */
 const SENT_COMPACT = 17_300;
 /**

@@ -125,7 +125,7 @@ describe("a coding CLI's turn, its CLI a real process", () => {
     );
     expect(written).not.toContain("nouride artifact link");
     // And its answer says what the page shows: agents ended theirs with how they had checked it.
-    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; in your answer say what it shows, never how you made or checked it. Elsewhere (");
+    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; in your answer say what it shows, never how you made it or that you checked it. Elsewhere (");
   }, 20_000);
 });
 
