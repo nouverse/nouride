@@ -56,14 +56,18 @@ export function waitsElsewhere(mission: Pick<MissionView, "seen" | "changeable">
  * The model a mission works on, in a sentence or two for its page: its agent's stronger model, with that it costs
  * more, or the agent's own, with why. Said of one still open, before it starts ("Will work on") and while it works.
  * Null for one that ended, whose turns each name the model they ran on, and where the server does not say.
+ *
+ * `named`: a coding app's name for a model it offers, by the value it is picked with: the picker lists "Haiku 5.5",
+ * and the line said "haiku", the value, after it was picked.
  */
-export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">): string | null {
+export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">, named: (value: string) => string | undefined = () => undefined): string | null {
   const on = mission.worksOn;
   if (!on) return null;
   const verb = mission.startedAt === null ? "Will work on" : "Works on";
   // A coding app's own default it has not named yet is said as that app's.
-  const model = on.model ?? (on.cli ? `${on.cli}'s default` : "its own model");
-  if (on.kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${on.kept}, chosen for it` : `its stronger model, ${on.kept}`}.`;
+  const model = on.model ? (named(on.model) ?? on.model) : on.cli ? `${on.cli}'s default` : "its own model";
+  const kept = on.kept ? (named(on.kept) ?? on.kept) : undefined;
+  if (kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${kept}, chosen for it` : `its stronger model, ${kept}`}.`;
   if (on.chosen) return `${verb} ${model}, chosen for this mission.`;
 
   if (on.stronger) return `${verb} ${model}, ${mission.agentId}'s stronger model. A stronger model costs more.`;

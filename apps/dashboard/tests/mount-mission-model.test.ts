@@ -70,7 +70,8 @@ test("on a coding CLI with a pick: said as chosen, its CLI's models offered, and
     record.restore();
     seen.sent = record.posts;
   });
-  expect(seen.line).toBe("Works on haiku, chosen for this mission.");
+  // Named as the CLI offers it, as the picker lists it: the line said "haiku", the value it is picked with.
+  expect(seen.line).toBe("Works on Haiku 5.5, chosen for this mission.");
   // Each by the name its CLI gives it, over the name it takes.
   expect(seen.rows).toEqual(["Sonnet 5.5sonnet", "Opus 5.5opus", "Haiku 5.5haiku"]);
   expect(seen.back).toBe("Back to what it takes by itself (Opus 5.5)");

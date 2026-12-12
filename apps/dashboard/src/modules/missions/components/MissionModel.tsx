@@ -23,7 +23,6 @@ import { worksOnSaid } from "../lib/mission";
 const ENDED: readonly MissionView["status"][] = ["done", "failed", "stopped"];
 
 export function MissionModel({ mission, writable }: { mission: Pick<MissionView, "id" | "agentId" | "status" | "startedAt" | "worksOn">; writable: boolean }) {
-  const said = worksOnSaid(mission);
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState<string | null>(null);
@@ -32,8 +31,11 @@ export function MissionModel({ mission, writable }: { mission: Pick<MissionView,
   const wide = useWide();
   const on = mission.worksOn;
   // A coding CLI's offered models are its chats' (`/chat/choices`); a provider's list is asked for once it is open.
-  const choices = useQuery({ queryKey: ["chat-choices", `agent:${mission.agentId}`], queryFn: () => api.chatChoices({ agent: mission.agentId }), enabled: open, retry: false, staleTime: 30_000 });
+  // Asked at once for one a coding CLI answers: its line names the model as the CLI does, as the picker lists it.
+  const choices = useQuery({ queryKey: ["chat-choices", `agent:${mission.agentId}`], queryFn: () => api.chatChoices({ agent: mission.agentId }), enabled: open || Boolean(on?.cli), retry: false, staleTime: 30_000 });
   const cli = choices.data?.cli;
+  const named = (value: string) => cli?.models.find((entry) => entry.value === value)?.name;
+  const said = worksOnSaid(mission, named);
   const listed = useQuery({ queryKey: ["chat-models", mission.agentId], queryFn: () => api.chatModels(mission.agentId), enabled: open && choices.data !== undefined && !cli, staleTime: 5 * 60 * 1000, retry: false });
   const pick = useMutation({
     mutationFn: (model: string | null) => api.pickMissionModel(mission.id, model),
@@ -53,7 +55,6 @@ export function MissionModel({ mission, writable }: { mission: Pick<MissionView,
     const name = value.trim();
     pick.mutate(name === "" || name === own ? null : name);
   };
-  const named = (value: string) => cli?.models.find((entry) => entry.value === value)?.name;
   const noList = cli !== undefined && cli.models.length === 0;
 
   return (

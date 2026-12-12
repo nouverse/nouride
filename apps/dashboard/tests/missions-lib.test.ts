@@ -481,6 +481,14 @@ describe("the model a mission works on, as its page says it", () => {
     );
   });
 
+  test("a coding app's model is said by the name it offers it under, as the picker lists it, not the value it is picked with", () => {
+    const named = (value: string) => ({ haiku: "Haiku 5.5", opus: "Opus 5.5" })[value];
+    expect(worksOnSaid({ ...open, worksOn: { model: "haiku", cli: "Claude Code", stronger: false, chosen: true } }, named)).toBe("Works on Haiku 5.5, chosen for this mission.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, chosen: true, kept: "opus" } }, named)).toBe(
+      "Works on sonnet, nova's own model. Claude Code could not switch this mission to Opus 5.5, chosen for it.",
+    );
+  });
+
   test("a coding app's default it has not named yet is said as that app's", () => {
     expect(worksOnSaid({ ...open, worksOn: { cli: "Claude Code", stronger: false } })).toBe("Works on Claude Code's default, nova's own model. No stronger model is set for it.");
   });
