@@ -78,7 +78,9 @@ export function roadRowLine(mission: MissionView, name: string): string {
     const when = mission.retryAt !== undefined ? `, it tries again at ${clockOf(mission.retryAt)}` : ", it tries again by itself";
     return [`${name} · its model did not answer${when}`, ...(counted ? [`${list.done} of ${list.total} steps`] : [])].join(" · ");
   }
-  if (mission.status === "queued") return `${name} · starts soon`;
+  // What it waits for, in the words its page and its chat say it by: "starts soon" alone named nothing, and a mission
+  // queued behind another read on Work as if it were about to start.
+  if (mission.status === "queued") return mission.queuedFor ? `${name} · queued: ${mission.queuedFor}` : `${name} · starts soon`;
   if (mission.status === "checking") return `${name} · ${howLong(mission.workedMs ?? 0)} so far · checking the work`;
   const active = list?.active ? oneLine(list.active) : "";
   const at = counted ? `at step ${Math.min(list.done + 1, list.total)} of ${list.total}${active ? `: ${active}` : ""}` : active ? `at ${active}` : "";

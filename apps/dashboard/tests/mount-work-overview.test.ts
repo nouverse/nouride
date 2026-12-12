@@ -18,6 +18,7 @@ import { boxIn, card } from "./floating-chat-harness.ts";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { closeFloatingChat } from "@/commons/lib/floating-chat";
 import { eventually } from "./wait.ts";
+import { roadRowLine } from "@/modules/work/lib/overview-missions";
 
 useMountHarness();
 
@@ -350,7 +351,8 @@ describe("on the road", () => {
 
   test("the ones at work in the order they came, then the queued; three at most, the rest a press away", async () => {
     const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "running", seen: "working", workedMs: 0, checklist: null });
-    const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null });
+    // Queued behind the one at work, and told why: the row says it, as the mission's page and its chat do.
+    const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null, queuedFor: 'nero works on one mission at a time and is on "Tidy the notes"' });
     const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", workedMs: 0, checklist: null });
     answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD, fourth] }) });
     let seen = { ids: [] as string[], bare: {} as ReturnType<typeof read>, queued: {} as ReturnType<typeof read>, more: "" };
@@ -366,7 +368,9 @@ describe("on the road", () => {
     expect(seen.ids).toEqual(["msn_bare", "msn_road", "msn_queued"]);
     // No checklist: at the start of an empty road, and the words say what it is doing.
     expect(seen.bare).toMatchObject({ line: "Nero · less than a minute so far", rider: "0", bar: "0 of 0", flag: true });
-    expect(seen.queued).toMatchObject({ line: "Nero · starts soon", rider: "0" });
+    expect(seen.queued).toMatchObject({ line: 'Nero · queued: nero works on one mission at a time and is on "Tidy the notes"', rider: "0" });
+    // One nothing holds back yet (the daemon has said no reason) keeps its short word.
+    expect(roadRowLine(fourth, "Nero")).toBe("Nero · starts soon");
     expect(seen.more).toBe("and 1 more on the road: /dashboard/missions?tab=working");
   });
 });
