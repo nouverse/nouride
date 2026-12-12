@@ -167,6 +167,10 @@ replaced silently, and the boxes then fit their text badly.
   `send_file` the PNG, with those lines as its caption, and the page's link: `nouride artifact link artifacts/<name>/index.html`, with your
   `nouride` tool, prints it. Never write a dashboard address yourself; without the tool, say the page is on the
   dashboard, in your chat there.
+- **Your checks are yours, never part of the answer.** That you rendered it, looked at it, counted its crossings or
+  cleared a finding is how the picture got right: say none of it ("I checked its shape", "no arrows cross"). The
+  person sees the picture. Only what they would otherwise misread is said: a part that is your reading, a crossing
+  the shape forces.
 - A change asked for later is an edit of the spec and the same command, written over the same page: keep the spec
   where the work lives (`$TMPDIR/<name>` for a turn; a repository's `docs/` when the diagram belongs to one). The page
   is the person's to change words in: read its `changes.jsonl` first and carry them into the spec.

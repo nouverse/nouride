@@ -53,6 +53,19 @@ describe("the skill", () => {
   });
 });
 
+/**
+ * Asked for a diagram in a group, an agent ended its answer by saying it had checked the picture's shape and that no
+ * arrows crossed: the skill's own render-look-fix loop, read back to the person as if it were a finding.
+ */
+test("its checks are the agent's own, never said in the answer: only a reading of its own and a forced crossing are", () => {
+  const answer = skill.slice(skill.indexOf("## 5. Answer"), skill.indexOf("## 6. Steps"));
+  expect(answer).toContain("**Your checks are yours, never part of the answer.**");
+  expect(answer).toContain('That you rendered it, looked at it, counted its crossings or cleared a finding is how the picture got right: say none of it ("I checked its shape", "no arrows cross").');
+  expect(answer).toContain("Only what they would otherwise misread is said: a part that is your reading, a crossing the shape forces.");
+  // The one crossing that is said, where the crossings are counted, agrees with it.
+  expect(skill).toContain("A crossing the shape forces (each of three things wired to each of three others) stays: say so when you answer.");
+});
+
 describe("what lays it out: Graphviz for what branches, HTML and CSS for what runs one way, and the machine for the rest", () => {
   test("a browser already set up draws steps as HTML; none means Graphviz for all of it, and never a browser set up for a diagram", () => {
     expect(skill).toContain("## This machine: run this before anything else");
