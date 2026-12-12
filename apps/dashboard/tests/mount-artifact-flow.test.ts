@@ -231,6 +231,31 @@ describe("full screen", () => {
     expect(record.posts.filter((post) => post.path === "/chat/send")).toEqual([]);
   });
 
+  test("on a phone, Edit words from the ⋯ menu puts the menu away too: it stood over the words to edit", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    answer({ "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED), "/sessions/ses_1/live": ok({ turn: null, jobs: [] }) });
+    const record = recordPosts();
+    const seen = { open: false, after: true, editing: false };
+    try {
+      await renderPage(FULL, async () => {
+        await eventually(() => Boolean(view()?.querySelector("[data-more]")), 3_000, "the menu's button");
+        press(view()!, "[data-more]");
+        await eventually(() => view()!.querySelector("[data-more-menu] [data-edit]") !== null, 2_000, "the menu");
+        seen.open = true;
+        press(view()!.querySelector("[data-more-menu]")!, "[data-edit]");
+        await eventually(() => view()!.querySelector("[data-more-menu]") === null, 2_000, "the menu put away");
+        seen.after = view()!.querySelector("[data-more-menu]") !== null;
+        // The press was Edit words' own: opened again, the menu offers the way out of editing.
+        press(view()!, "[data-more]");
+        await eventually(() => view()!.querySelector("[data-more-menu] [data-edit-done]") !== null, 2_000, "editing");
+        seen.editing = true;
+      });
+    } finally {
+      record.restore();
+    }
+    expect(seen).toEqual({ open: true, after: false, editing: true });
+  });
+
   /**
    * Share sent its ask the moment it was pressed, and the person had no say in its words: it is written in the chat's
    * box now, as the dashboard's Ask buttons write theirs, and sent when the person sends it.
