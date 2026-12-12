@@ -12,6 +12,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { UserPlus, X } from "lucide-react";
 import type { SecretEntry } from "@nouride/wire";
 import { api } from "@/commons/lib/api";
+import { failureWords } from "@/commons/lib/api.client";
 import { orchestratorFirst } from "@/commons/lib/agents";
 import type { Confirmation } from "@/commons/components/ui/confirm";
 
@@ -45,14 +46,16 @@ export function GivenTo({
   agents: readonly string[];
   admin: boolean;
   busy: boolean;
-  /** True when it was given. */
-  onGive: (agent: string, commands: string[]) => Promise<boolean>;
+  /** Null when it was given; else why not, in the person's words, said in the form beside its button. */
+  onGive: (agent: string, commands: string[]) => Promise<string | null>;
   onTake: (agent: string) => void;
 }) {
   const given = entry.givenTo ?? [];
   const [agent, setAgent] = useState<string | null>(null);
   const [some, setSome] = useState(false);
   const [text, setText] = useState("");
+  // Why the last Give was refused, in the form: at the page's top, out of sight on a phone, it was never read.
+  const [refused, setRefused] = useState<string | null>(null);
   // A secret nothing sets has nothing to give: the daemon refuses it, so the page does not offer it.
   const canGive = admin && entry.origin !== "missing" && agents.length > 0;
   const has = given.find((one) => one.agent === agent);
@@ -63,6 +66,7 @@ export function GivenTo({
     setAgent(first);
     setSome(false);
     setText("");
+    setRefused(null);
   };
 
   if (given.length === 0 && !canGive) return null;
@@ -122,7 +126,10 @@ export function GivenTo({
                   placeholder="curl, gh"
                   aria-label="Programs, by the name you type them with"
                   value={text}
-                  onChange={(e) => setText(e.target.value)}
+                  onChange={(e) => {
+                    setText(e.target.value);
+                    setRefused(null);
+                  }}
                   disabled={busy}
                 />
               ) : null}
@@ -132,6 +139,11 @@ export function GivenTo({
             {has ? `${agent} has it now for ${commandsWords(has.commands)}; this replaces that. ` : ""}
             {agent} can use it from its next message on, by its name; the value is not shown to it.
           </p>
+          {refused ? (
+            <p role="alert" className="text-xs text-error" data-give-refused>
+              {refused}
+            </p>
+          ) : null}
           <div className="flex items-center justify-end gap-2">
             <button type="button" className="btn btn-ghost btn-xs rounded-lg" disabled={busy} onClick={() => setAgent(null)}>
               Cancel
@@ -141,7 +153,9 @@ export function GivenTo({
               className="btn btn-primary btn-xs rounded-lg"
               disabled={busy || (some && commands.length === 0)}
               onClick={async () => {
-                if (await onGive(agent, commands)) setAgent(null);
+                const why = await onGive(agent, commands);
+                if (why === null) setAgent(null);
+                setRefused(why);
               }}
             >
               {has ? "Change" : "Give"}
@@ -170,15 +184,16 @@ export function useSecretGiving(ask: Confirmation["ask"], refresh: () => Promise
   });
   return {
     busy: give.isPending || take.isPending,
-    error: give.error ?? take.error,
+    // A refused Give is said in its row's form; a failed take back here.
+    error: take.error,
     row: (name: string) => ({
       agents,
       onGive: async (agent: string, commands: string[]) => {
         try {
           await give.mutateAsync({ name, agent, commands });
-          return true;
-        } catch {
-          return false;
+          return null;
+        } catch (error) {
+          return failureWords(error).said;
         }
       },
       onTake: async (agent: string) => {

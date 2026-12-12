@@ -29,7 +29,7 @@ const TECHNICAL = /daemon|config|exec_secrets|toml|environment|nouride secret|\*
 
 const base = { name: "nougate_nix", origin: "store", shadowed: false, fields: {} };
 
-async function row(entry: object, admin = true) {
+async function row(entry: object, admin = true, refusal: string | null = null) {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { SecretRow } = await import("@/modules/secrets/components/SecretRow");
@@ -47,7 +47,7 @@ async function row(entry: object, admin = true) {
       onDelete: () => {},
       onSaveFields: async () => true,
       agents: ["nouva", "nix", "nexa"],
-      onGive: async (agent: string, commands: string[]) => (given.push({ agent, commands }), true),
+      onGive: async (agent: string, commands: string[]) => (given.push({ agent, commands }), refusal),
       onTake: (agent: string) => void taken.push(agent),
     }),
   );
@@ -133,6 +133,25 @@ describe("a secret's agents, in its row", () => {
     button(host, "Change")!.click();
     await eventually(() => given.length === 1);
     expect(given).toEqual([{ agent: "nouva", commands: [] }]);
+  });
+
+  test("a refused Give is said in the form, beside its button, and the form stays; typing again clears it", async () => {
+    const why = "That program runs whatever it is given, so it is the same as every command. Choose every command, or name the program that needs it.";
+    const { host, given } = await row({ ...base, usedBy: [] }, true, why);
+    button(host, "Give to an agent")!.click();
+    await eventually(() => host.querySelector("[data-give-form]") !== null);
+    const form = host.querySelector("[data-give-form]")!;
+    (form.querySelectorAll('input[type="radio"]')[1] as unknown as HTMLInputElement).click();
+    await eventually(() => form.querySelector("input.input") !== null);
+    type(form.querySelector("input.input") as unknown as HTMLInputElement, "bash");
+    await eventually(() => !button(host, "Give")!.disabled);
+    button(host, "Give")!.click();
+    await eventually(() => form.querySelector("[data-give-refused]") !== null);
+    expect(given).toEqual([{ agent: "nouva", commands: ["bash"] }]);
+    expect(form.querySelector("[data-give-refused]")?.textContent).toBe(why);
+    expect(host.querySelector("[data-give-form]")).not.toBeNull();
+    type(form.querySelector("input.input") as unknown as HTMLInputElement, "gh");
+    await eventually(() => form.querySelector("[data-give-refused]") === null);
   });
 
   test("taken back from its chip; a secret that is not set offers no giving, and somebody who is no admin changes nothing", async () => {

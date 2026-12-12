@@ -63,7 +63,7 @@ export function SecretRow({
   onSaveFields: (change: FieldChange) => Promise<boolean>;
   /** Every agent, the orchestrator first: who it can be given to. */
   agents: readonly string[];
-  onGive: (agent: string, commands: string[]) => Promise<boolean>;
+  onGive: (agent: string, commands: string[]) => Promise<string | null>;
   onTake: (agent: string) => void;
 }) {
   const origin = ORIGIN[entry.origin];
