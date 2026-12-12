@@ -113,19 +113,25 @@ test("a credential's name is said with the way to Secrets; a folder files may no
     const row = host.querySelector('[data-upload-row=".env"]')!;
     seen.said = row.textContent ?? "";
     seen.link = row.querySelector("a")?.getAttribute("href") ?? "";
+    // A folder that takes files says no reason why not.
+    expect(host.querySelector("[data-upload-why]")).toBeNull();
   });
   expect(seen.said).toContain("Keep it in the secret store.");
   expect(seen.link).toEndWith("/secrets");
+  // Its two ways on stand apart: side by side they read as one run of underlined words.
+  expect(seen.said).toContain("Import to Secrets · Open Secrets");
 
   dom.happyDOM.setViewport({ width: 390, height: 844 });
   const why = "Files go into shared/ or an agent's own folder in private/, or a folder in either.";
   answer({ "/system/files?path=workspace": { status: 200, body: { ...SHARED, path: "workspace", upload: { ok: false, why } } } });
-  const closed = { disabled: false, title: "", tall: false };
+  const closed = { disabled: false, title: "", tall: false, said: "" };
   await renderPage("/files?path=workspace", async (host) => {
     await eventually(() => button(host) !== null, 3_000, "the Upload button");
     closed.disabled = button(host)!.disabled;
     closed.title = button(host)!.title;
     closed.tall = button(host)!.className.includes("min-h-11");
+    // Said in words on the page too: a hint on the button is never read on a phone, and a person met a dead button.
+    closed.said = host.querySelector("[data-upload-why]")?.textContent ?? "";
   });
-  expect(closed).toEqual({ disabled: true, title: why, tall: true });
+  expect(closed).toEqual({ disabled: true, title: why, tall: true, said: why });
 });

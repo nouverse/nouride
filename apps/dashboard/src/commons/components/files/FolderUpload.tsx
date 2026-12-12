@@ -5,7 +5,9 @@
  * without asking: the page asks once for all of them, a choice each (Replace, Keep both, Skip), and sends those again.
  * A file whose name looks like a credential is refused by the daemon, and its row points to the secret store.
  *
- * Only where the folder's listing says files may go in (`upload`); elsewhere the button stays, disabled, with why.
+ * Only where the folder's listing says files may go in (`upload`); elsewhere the button stays, disabled, with why
+ * said under it in words: as the button's hint alone it was never read on a phone, and only on a hover elsewhere, so a
+ * person at the top of the workspace met a dead button and a drop that did nothing.
  */
 
 import { useRef, useState, type ReactNode } from "react";
@@ -145,13 +147,15 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
     onDone(done);
   };
 
+  /** Why files may not go into the folder open, where they may not: the daemon's own words. */
+  const why = listing?.upload && !listing.upload.ok ? listing.upload.why : null;
   const button = (
     <>
       <button
         type="button"
         className="btn btn-ghost btn-sm min-h-11 gap-1.5 rounded-xl border border-base-content/10 sm:min-h-8"
         disabled={!open}
-        title={listing?.upload && !listing.upload.ok ? listing.upload.why : "Put files from this device into this folder"}
+        title={why ?? "Put files from this device into this folder"}
         onClick={() => input.current?.click()}
         data-upload
       >
@@ -171,8 +175,9 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
   );
 
   const progress =
-    rows.length > 0 || note ? (
+    rows.length > 0 || note || why ? (
       <div className="space-y-1" data-upload-rows>
+        {why ? <p className="text-xs text-base-content/70" data-upload-why>{why}</p> : null}
         {note ? <p className="text-xs text-base-content/70">{note}</p> : null}
         {rows.map((row) => (
           <div key={row.name} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-upload-row={row.name} data-state={row.state}>
@@ -188,7 +193,9 @@ export function useFolderUpload(listing: SystemFolderListing | undefined, onDone
                   <button type="button" className="link link-primary" onClick={() => void importing.start(held.current.get(row.name)!, folder)} data-import-to-secrets>
                     Import to Secrets
                   </button>
-                ) : null}{" "}
+                ) : null}
+                {/* Two links in a row read as one run of underlined words: a dot stands between them. */}
+                {held.current.has(row.name) ? <span aria-hidden="true"> · </span> : " "}
                 <Link to="/secrets" className="link link-primary">
                   Open Secrets
                 </Link>
