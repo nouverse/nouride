@@ -30,6 +30,13 @@ export const HEADER_BUTTON = "btn btn-ghost h-11 min-h-11 gap-1.5 rounded-[14px]
  */
 const NARROW_HIDDEN = "max-sm:hidden @max-2xl/head:hidden";
 const NARROW_SQUARE = "@max-2xl/head:w-11 @max-2xl/head:px-0";
+/**
+ * The pills beside the name (the chat's app, Read-only) by the same rule, and the words that stand for them under
+ * the name where they are put away. They went by the window's width: beside a page, in a header 400 px wide, the
+ * pills stayed, kept their width, and took the agent's name out of a read-only chat's header.
+ */
+const WIDE_ONLY = "hidden shrink-0 items-center gap-1.5 @2xl/head:flex";
+const NARROW_ONLY = "@2xl/head:hidden";
 
 export function AgentHeader({
   agentId,
@@ -99,19 +106,19 @@ export function AgentHeader({
             )}
           </h2>
           {gone ? (
-            <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            <span className={WIDE_ONLY} data-header-tags="">
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : readOnly ? (
-            <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            <span className={WIDE_ONLY} data-header-tags="">
               <PlatformTag platform={readOnly.platform}>{`${platformName(readOnly.platform)} chat`}</PlatformTag>
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : null}
         </div>
         <p className={cn("truncate text-xs font-semibold", STATUS_TONES[status.tone])} title={`${status.words}${status.more ?? ""}`}>
-          {gone ? <span className="sm:hidden">Read-only · </span> : readOnly ? <span className="sm:hidden">Read-only · {platformName(readOnly.platform)}</span> : null}
-          <span className={readOnly && !gone ? "max-sm:hidden" : undefined}>
+          {gone ? <span className={NARROW_ONLY}>Read-only · </span> : readOnly ? <span className={NARROW_ONLY} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
+          <span className={readOnly && !gone ? "@max-2xl/head:hidden" : undefined}>
             {status.words}
             {status.more ? <span className="max-sm:hidden">{status.more}</span> : null}
           </span>

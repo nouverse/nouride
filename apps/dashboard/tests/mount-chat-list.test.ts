@@ -202,6 +202,23 @@ describe("a conversation from a chat app", () => {
     expect(seen.tags).toEqual([["Telegram chat", platformTint("telegram")], ["Read-only", ""]]);
   });
 
+  test("its pills go by the header's own width, as its buttons do: beside a page they are put away and the name stays", async () => {
+    // Beside a page the chat is 400 px wide in a wide window. Sized by the window, the pills stayed, kept their width
+    // and took the agent's name out of the header. happy-dom lays nothing out: what is read is the rule each goes by.
+    const transcript = { session: { id: "ses_dm", agentId: "nouva", chatId: "555", gatewayId: "telegram:nouva", updatedAt: NOW, writable: false }, earlier: [], turns: [], events: [], messages: [] };
+    answer({ ...list, "/sessions/ses_dm/turns": { status: 200, body: transcript }, "/sessions/ses_dm/notes": { status: 404, body: { error: "no notes" } } });
+    const seen: Record<string, unknown> = {};
+    await renderPage("/chat/ses_dm", async (host) => {
+      await eventually(() => host.querySelector("[data-header-tags]") !== null, 3_000, "the pills");
+      const classes = (selector: string) => (host.querySelector(selector)?.className ?? "").split(" ");
+      seen.container = (host.querySelector("header h2")?.closest("header")?.className ?? "").split(" ").includes("@container/head");
+      seen.tags = ["hidden", "@2xl/head:flex", "sm:flex"].map((name) => classes("[data-header-tags]").includes(name));
+      seen.said = ["@2xl/head:hidden", "sm:hidden"].map((name) => classes("[data-header-said]").includes(name));
+      seen.name = classes("header h2").includes("truncate") && host.querySelector("header h2")?.textContent;
+    });
+    expect(seen).toEqual({ container: true, tags: [true, true, false], said: [true, false], name: "Nouva" });
+  });
+
   // Live on the box, a channel with more than a screen of history opened at its oldest line: the transcript's element
   // was drawn only once its words came, after the sticky scroll had looked for it at mount and found nothing to follow.
   test("a group's transcript is in the element the view follows from the first paint, while its words are on their way", async () => {
