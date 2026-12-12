@@ -27,7 +27,8 @@ function listed(words: readonly string[]): string {
 
 /**
  * The sentence for `argv` (the CLI's words after `nouride`, as it dispatches them) asked by `asker`; null for any
- * other command, or one missing the agent it names, which the CLI refuses before anything is asked.
+ * other command, or one missing the agent it names, which the CLI refuses before anything is asked. With no full stop
+ * of its own: the approval puts one after a reason, and the person read "..".
  */
 export function secretGiveAsked(argv: readonly string[], asker: string, facts: GiveFacts): string | null {
   const [verb, action, ...rest] = argv;
@@ -44,7 +45,7 @@ export function secretGiveAsked(argv: readonly string[], asker: string, facts: G
   if (action === "take") {
     const from = flags.get("--from");
     if (!from) return null;
-    return `${from === asker ? "" : `${asker} asks: `}${from}'s commands no longer get \`${name}\`.`;
+    return `${from === asker ? "" : `${asker} asks: `}${from}'s commands no longer get \`${name}\``;
   }
   const to = flags.get("--to");
   if (!to) return null;
@@ -58,6 +59,6 @@ export function secretGiveAsked(argv: readonly string[], asker: string, facts: G
         ? `only through Nouride's terminal, for ${listed(only)}; ${whose} own shell does not get it`
         : `only ${listed(only)} ${only.length === 1 ? "gets" : "get"} it, as \`${variable}\``;
   const others = facts.holders(name).filter((agent) => agent !== to);
-  const theirs = others.length === 0 ? "" : ` It is ${listed(others)}'s now; ${others.length === 1 ? `${others[0]} keeps` : "they keep"} it too.`;
-  return `${asker} asks for \`${name}\` in ${whose} commands: ${reach}.${theirs}`;
+  const theirs = others.length === 0 ? "" : `. It is ${listed(others)}'s now; ${others.length === 1 ? `${others[0]} keeps` : "they keep"} it too`;
+  return `${asker} asks for \`${name}\` in ${whose} commands: ${reach}${theirs}`;
 }

@@ -20,33 +20,39 @@ const asked = (argv: string[], asker = "nouva") => secretGiveAsked(argv, asker, 
 
 describe("the sentence a person answers", () => {
   test("every command of an agent on a model: its own shell gets it, by its variable", () => {
-    expect(asked(["secret", "give", "nougate_sandbox", "--to", "nouva"])).toBe("nouva asks for `nougate_sandbox` in its commands: every command in its own shell gets it as `$NOUGATE_SANDBOX`.");
+    expect(asked(["secret", "give", "nougate_sandbox", "--to", "nouva"])).toBe("nouva asks for `nougate_sandbox` in its commands: every command in its own shell gets it as `$NOUGATE_SANDBOX`");
   });
 
   test("some programs of an agent on a model: only those get it", () => {
-    expect(asked(["secrets", "give", "--to", "nouva", "gh_token", "--only", "gh, git,gh"])).toBe("nouva asks for `gh_token` in its commands: only gh and git get it, as `$GH_TOKEN`.");
+    expect(asked(["secrets", "give", "--to", "nouva", "gh_token", "--only", "gh, git,gh"])).toBe("nouva asks for `gh_token` in its commands: only gh and git get it, as `$GH_TOKEN`");
   });
 
   test("some programs of an agent on a coding CLI: through Nouride's terminal only, never its own shell", () => {
     expect(asked(["secret", "give", "pypi_token", "--to", "nix", "--only", "twine"])).toBe(
-      "nouva asks for `pypi_token` in nix's commands: only through Nouride's terminal, for twine; nix's own shell does not get it.",
+      "nouva asks for `pypi_token` in nix's commands: only through Nouride's terminal, for twine; nix's own shell does not get it",
     );
   });
 
   test("every command of an agent on a coding CLI: its own shell, as for any agent", () => {
-    expect(asked(["secret", "give", "pypi_token", "--to", "nix"], "nix")).toBe("nix asks for `pypi_token` in its commands: every command in its own shell gets it as `$PYPI_TOKEN`.");
+    expect(asked(["secret", "give", "pypi_token", "--to", "nix"], "nix")).toBe("nix asks for `pypi_token` in its commands: every command in its own shell gets it as `$PYPI_TOKEN`");
   });
 
   test("a secret other agents' commands hold is named as theirs", () => {
     expect(asked(["secret", "give", "nougate_nix", "--to", "nouva"])).toBe(
-      "nouva asks for `nougate_nix` in its commands: every command in its own shell gets it as `$NOUGATE_NIX`. It is nix's now; nix keeps it too.",
+      "nouva asks for `nougate_nix` in its commands: every command in its own shell gets it as `$NOUGATE_NIX`. It is nix's now; nix keeps it too",
     );
-    expect(secretGiveAsked(["secret", "give", "k", "--to", "nouva"], "nouva", { ...facts, holders: () => ["nix", "nero", "nouva"] })).toEndWith("It is nix and nero's now; they keep it too.");
+    expect(secretGiveAsked(["secret", "give", "k", "--to", "nouva"], "nouva", { ...facts, holders: () => ["nix", "nero", "nouva"] })).toEndWith("It is nix and nero's now; they keep it too");
   });
 
   test("taken: whose commands no longer get it, and who asked where it is another's", () => {
-    expect(asked(["secret", "take", "nougate_nix", "--from", "nouva"])).toBe("nouva's commands no longer get `nougate_nix`.");
-    expect(asked(["secret", "take", "nougate_nix", "--from", "nix"])).toBe("nouva asks: nix's commands no longer get `nougate_nix`.");
+    expect(asked(["secret", "take", "nougate_nix", "--from", "nouva"])).toBe("nouva's commands no longer get `nougate_nix`");
+    expect(asked(["secret", "take", "nougate_nix", "--from", "nix"])).toBe("nouva asks: nix's commands no longer get `nougate_nix`");
+  });
+
+  test("with no full stop of its own, which the approval adds after a reason", () => {
+    for (const argv of [["secret", "give", "nougate_nix", "--to", "nouva"], ["secret", "give", "x", "--to", "nix", "--only", "gh"], ["secret", "take", "x", "--from", "nouva"]]) {
+      expect({ argv, ends: asked(argv)!.endsWith(".") }).toEqual({ argv, ends: false });
+    }
   });
 
   test("none for any other command, or one that names no agent or no secret", () => {
@@ -75,7 +81,7 @@ describe("in the `nouride` tool's gate", () => {
   test("asked on the config.toml row, never granted for good, in the call's own sentence", () => {
     const decision = tool.gate!({ args: ["secret", "give", "nougate_nix", "--to", "nouva", "--only", "curl"] }, ctx) as { action: string; reason: string; grantable: boolean; hardlineClass: string };
     expect({ action: decision.action, grantable: decision.grantable, cls: decision.hardlineClass }).toEqual({ action: "ask", grantable: false, cls: "config" });
-    expect(decision.reason).toBe("nouva asks for `nougate_nix` in its commands: only curl gets it, as `$NOUGATE_NIX`. It is nix's now; nix keeps it too.");
+    expect(decision.reason).toBe("nouva asks for `nougate_nix` in its commands: only curl gets it, as `$NOUGATE_NIX`. It is nix's now; nix keeps it too");
   });
 
   test("another command keeps the fixed list's own reason", () => {
