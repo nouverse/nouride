@@ -5,7 +5,7 @@
  */
 
 import { dayLines, readerTimeZone } from "./day-lines";
-import { unreadFrom, type Unread } from "./unread-line";
+import { unreadFrom, type Opening, type Unread } from "./unread-line";
 
 /** An entry as the marks read it: when it began, whether an agent said it, and when what it said came. */
 export interface Marked {
@@ -14,9 +14,9 @@ export interface Marked {
   saidAt: number;
 }
 
-export function streamMarks(entries: readonly Marked[], lastSeen: number | undefined, now = Date.now()): { days: (string | null)[]; unread: Unread | null } {
+export function streamMarks(entries: readonly Marked[], lastSeen: number | undefined, now = Date.now(), opening?: Pick<Opening, "newest">): { days: (string | null)[]; unread: Unread | null } {
   return {
     days: dayLines(entries.map((entry) => entry.at), { now, timeZone: readerTimeZone() }),
-    unread: unreadFrom(entries.map((entry) => ({ fromAgent: entry.fromAgent, at: entry.saidAt })), lastSeen),
+    unread: unreadFrom(entries.map((entry) => ({ fromAgent: entry.fromAgent, at: entry.saidAt, began: entry.at })), lastSeen, opening),
   };
 }

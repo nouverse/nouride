@@ -79,6 +79,30 @@ describe("a line where the unread messages begin", () => {
     expect(seen.lines).toBe(0);
   });
 
+  test("an answer that comes while the conversation is open draws none: a message sent in one opened again is not under \"1 new message\"", async () => {
+    // Read to its end when it was last open. The reader sends a message, and its turn comes into the conversation.
+    dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": NOW - 60_000 }, groups: 0 }));
+    const read = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 60_000, "read too")];
+    const routes = (turns: ChatTurn[]) => ({
+      "/chat-list": { status: 200, body: LIST },
+      "/sessions/ses_1/turns": { status: 200, body: { ...transcript, turns, events: [], messages: [] } },
+      "/sessions/ses_1/live": { status: 200, body: { turn: null, jobs: [] } },
+    });
+    answer(routes(read));
+    const seen = { before: -1, after: -1, there: false };
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await eventually(() => host.textContent?.includes("read too") === true, 3_000, "the conversation");
+      seen.before = unreadLines(host).length;
+      // Its answer ends a moment from now: after everything this browser had seen.
+      answer(routes([...read, { ...turn("t3", 0, "answered just now"), startedAt: NOW + 1_000, endedAt: NOW + 4_000 }]));
+      await app.queryClient.invalidateQueries();
+      await eventually(() => host.textContent?.includes("answered just now") === true, 3_000, "the new answer");
+      seen.there = true;
+      seen.after = unreadLines(host).length;
+    });
+    expect(seen).toEqual({ before: 0, after: 0, there: true });
+  });
+
   test("scrolled up from the end of a conversation read there, the way back to the newest counts nothing", async () => {
     dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": LAST_SEEN }, groups: 0 }));
     const turns = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 20 * 60_000, "new, twenty minutes ago"), turn("t3", 60_000, "the newest")];

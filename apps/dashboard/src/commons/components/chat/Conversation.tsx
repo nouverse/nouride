@@ -230,7 +230,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
-  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "" });
+  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading });
 
   const empty =
     conversation.turns.length === 0 &&

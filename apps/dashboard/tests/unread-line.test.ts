@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { newBelow, newWords, nextReadMark, unreadFrom } from "../src/commons/lib/unread-line.ts";
+import { newBelow, newWords, nextReadMark, openingOf, unreadFrom } from "../src/commons/lib/unread-line.ts";
 import { ToNewest } from "../src/commons/components/chat/ToNewest.tsx";
 
 const agent = (at: number) => ({ fromAgent: true, at });
@@ -30,6 +30,39 @@ describe("where the unread part of a conversation begins", () => {
     expect(unreadFrom([person(30), agent(40)], 25)).toEqual({ index: null, count: 1 });
     // The same notice in a conversation read before: the line is drawn, over the first answer after it.
     expect(unreadFrom([agent(10), person(30), agent(40)], 25)).toEqual({ index: 2, count: 1 });
+  });
+});
+
+describe("what comes while a conversation is open is read as it comes", () => {
+  /** A turn: begun when the person sent it, said when its answer ended. */
+  const turn = (began: number, said: number) => ({ fromAgent: true, at: said, began });
+
+  test("a message sent in a conversation opened again draws no line over it, while it is answered or after", () => {
+    // Read to its end (last seen 25), opened with its two turns there; then the reader sends one at 60.
+    const opening = openingOf(null, { scope: "ses_1", loaded: true, entries: [turn(5, 10), turn(15, 20)] });
+    expect(opening).toEqual({ scope: "ses_1", newest: 15 });
+    expect(unreadFrom([turn(5, 10), turn(15, 20), turn(60, 60)], 25, opening!)).toBeNull();
+    expect(unreadFrom([turn(5, 10), turn(15, 20), turn(60, 95)], 25, opening!)).toBeNull();
+    // Without the opening, which is how it was read: a line over the reader's own message.
+    expect(unreadFrom([turn(5, 10), turn(15, 20), turn(60, 95)], 25)).toEqual({ index: 2, count: 1 });
+  });
+
+  test("what came while the reader was away is still unread, counted without what comes after the opening", () => {
+    const entries = [turn(5, 10), turn(30, 40), turn(45, 50)];
+    const opening = openingOf(null, { scope: "ses_1", loaded: true, entries });
+    expect(unreadFrom([...entries, turn(60, 95)], 25, opening!)).toEqual({ index: 1, count: 2 });
+    // A turn still running when it was opened was there: its answer, ending after, is part of what is unread.
+    expect(unreadFrom([turn(5, 10), turn(30, 70)], 25, { newest: 30 })).toEqual({ index: 1, count: 1 });
+  });
+
+  test("the opening is taken once the entries are loaded, kept while the same conversation is open, and taken again for another", () => {
+    expect(openingOf(null, { scope: "ses_1", loaded: false, entries: [] })).toBeNull();
+    const first = openingOf(null, { scope: "ses_1", loaded: true, entries: [turn(5, 10)] })!;
+    expect(openingOf(first, { scope: "ses_1", loaded: true, entries: [turn(5, 10), turn(60, 95)] })).toBe(first);
+    expect(openingOf(first, { scope: "ses_2", loaded: true, entries: [turn(70, 80)] })).toEqual({ scope: "ses_2", newest: 70 });
+    // Opened empty: nothing was there, so nothing that comes is unread.
+    const empty = openingOf(null, { scope: "ses_3", loaded: true, entries: [] })!;
+    expect(unreadFrom([turn(60, 95)], 25, empty)).toBeNull();
   });
 });
 

@@ -9,12 +9,31 @@
  * only sit over the first message. "Nothing read before it" is nothing that was there when the reader last looked,
  * not "nothing above it": a new conversation whose first message held a credential opens with the daemon's notice of
  * what it took out, and the line sat under that notice, over the message the person had only just sent.
+ *
+ * And the unread part is what came while the reader was away: what was there when the conversation was opened. What
+ * comes while it is open is read as it comes. Without that, every message sent in a conversation opened again drew
+ * "1 new message" over the person's own words the moment the agent began to answer.
  */
 
-/** One entry, as far as reading goes: whether an agent said it, and when what it said came. */
+/** One entry, as far as reading goes: whether an agent said it, when what it said came, and when it began. */
 export interface ReadEntry {
   fromAgent: boolean;
   at: number;
+  /** When the entry began (a turn's start, where `at` is its answer's end). Its `at` where unsaid. */
+  began?: number;
+}
+
+/** What was there when a conversation was opened: which one, and when its newest entry began. */
+export interface Opening {
+  scope: string;
+  newest: number;
+}
+
+/** The opening once more: kept while the same conversation is open, taken from its entries once they are loaded. */
+export function openingOf(was: Opening | null, now: { scope: string; loaded: boolean; entries: readonly ReadEntry[] }): Opening | null {
+  if (was?.scope === now.scope) return was;
+  if (!now.loaded) return null;
+  return { scope: now.scope, newest: now.entries.reduce((latest, entry) => Math.max(latest, entry.began ?? entry.at), 0) };
 }
 
 /** The unread part: where it begins (null when no line is drawn) and how many entries of agents it holds. */
@@ -23,11 +42,12 @@ export interface Unread {
   count: number;
 }
 
-export function unreadFrom(entries: readonly ReadEntry[], lastSeen: number | undefined): Unread | null {
+export function unreadFrom(entries: readonly ReadEntry[], lastSeen: number | undefined, opening?: Pick<Opening, "newest">): Unread | null {
   if (lastSeen === undefined) return null;
-  const index = entries.findIndex((entry) => entry.fromAgent && entry.at > lastSeen);
+  const unread = (entry: ReadEntry) => entry.fromAgent && entry.at > lastSeen && (!opening || (entry.began ?? entry.at) <= opening.newest);
+  const index = entries.findIndex(unread);
   if (index < 0) return null;
-  const count = entries.slice(index).filter((entry) => entry.fromAgent).length;
+  const count = entries.slice(index).filter(unread).length;
   const readBefore = entries.slice(0, index).some((entry) => entry.at <= lastSeen);
   return { index: readBefore ? index : null, count };
 }
