@@ -114,6 +114,9 @@ describe("what an agent is told runs it", () => {
   test("an agent that holds the `nouride` tool is told to send a page's link from it in a chat app, with its pictures", async () => {
     const holds = await written(undefined, { nouride: true });
     expect(holds.text).toContain("no card is drawn: send its pictures, a desktop's and a phone's, with `send_file`, and its link from `nouride artifact link <its path>`.");
+    // The daemon's own link under a reply is said only to an agent that can make none.
+    expect(holds.text).not.toContain("not yours to make");
+    expect((await written(undefined, {})).text).toContain("with `send_file`. Its link is not yours to make: the daemon adds it under your reply");
     // Switched on or off on its Tools tab, the line follows the tool and the session is kept.
     expect((await written(undefined, {})).fingerprint).toBe(holds.fingerprint);
   });

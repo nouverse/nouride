@@ -17,7 +17,7 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
@@ -58,12 +58,13 @@ const LEFT_RUNNING =
  * Where a page for a person goes, said to every agent on a CLI: a model's harness has it (`harness-files.ts`). Asked
  * for a mockup, a Claude Code agent asked how it should be delivered, then wrote it in a folder of its own and sent
  * pictures and the file; the page reached the dashboard, with its card, only when the person asked where it was. A
- * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it.
+ * diagram or a chart is one too, and in a chat app, where no card is drawn, its pictures and its link go with it: the
+ * link its own with the `nouride` tool, the daemon's under its reply without (`DAEMON_LINKS_PAGE`).
  */
 const cliPages = (nouride: boolean): string =>
   "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
   "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it. " +
-  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`" : ""}.`;
+  `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
 
 /**
  * A project's own rules, said to every agent on a CLI: its tools are its own, so Nouride learns where it worked only

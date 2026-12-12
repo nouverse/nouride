@@ -17,6 +17,14 @@ export const DASHBOARD_LINKS =
   "When the person asks about a mission, a schedule, an approval or anything else with a page on the dashboard, give the link your tool's result carries. Never write a dashboard address yourself; when a result has no link, there is none.";
 
 /**
+ * Whose a page's link is in a chat app, said to an agent that cannot make one (no `nouride` tool): the daemon's, under
+ * the reply (`pipeline/page-links.ts`). Told nothing, an agent wrote that it could not get the page's link from there,
+ * right over the daemon's own button for it. One wording for a model's harness, whole and compact, and a coding CLI's
+ * instruction.
+ */
+export const DAEMON_LINKS_PAGE = "the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.";
+
+/**
  * The language an agent works in, said once, in CONVERSATION and in a coding CLI's instructions (`external-agents/
  * instruction.ts`). Only memory, a helper's brief and a mission's goal had asked for English, so the rest followed the
  * person: on mission msn_53b16d, 32 of 37 blocks of text between steps and 13 of 13 thinking blocks were in the

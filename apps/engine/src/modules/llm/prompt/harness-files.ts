@@ -8,6 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
+import { DAEMON_LINKS_PAGE } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -52,10 +53,14 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in`,
             `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On`,
             "  the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere (the",
-            // Its link is the `nouride` tool's to make; an agent without it is never told to call it.
+            // Its link is the `nouride` tool's to make; an agent without it is never told to call it, and is told whose
+            // the link is (`DAEMON_LINKS_PAGE`).
             ...(toolNames.includes("nouride")
               ? ["  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, and", "  its link (`nouride artifact link`)."]
-              : ["  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's."]),
+              : [
+                  "  message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's. Its",
+                  `  link is not yours to make: ${DAEMON_LINKS_PAGE}`,
+                ]),
             `- ${scratchpadFor(privateDir)} is the disposable corner of that directory, and $TMPDIR`,
             "  already points at it. Anything you need for a turn or two and nobody needs after (a",
             "  screenshot you are about to send, a download being converted) goes there, and is swept for you.",
