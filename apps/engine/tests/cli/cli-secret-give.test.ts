@@ -27,9 +27,9 @@ async function run(args: string[], answer: unknown) {
 }
 
 test("give: the agent and the commands named reach the daemon as a list; the answer says whose, which, the variable and the undo", async () => {
-  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva", "--commands", "curl, bun"], { commands: ["curl", "bun"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
-  expect(sent).toEqual([{ method: "POST", path: "/secrets/nougate_nix/give", body: { agent: "nouva", commands: ["curl", "bun"] } }]);
-  expect(text).toContain("nouva's commands are handed nougate_nix (curl, bun)");
+  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva", "--commands", "curl, gh"], { commands: ["curl", "gh"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
+  expect(sent).toEqual([{ method: "POST", path: "/secrets/nougate_nix/give", body: { agent: "nouva", commands: ["curl", "gh"] } }]);
+  expect(text).toContain("nouva's commands are handed nougate_nix (curl, gh)");
   expect(text).toContain("Also handed to the commands of: nix");
   expect(text).toContain("A command reads it as $NOUGATE_NIX, from nouva's next turn. To take it back: nouride secret take nougate_nix --from nouva");
 });

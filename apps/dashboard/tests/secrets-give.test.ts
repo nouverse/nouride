@@ -68,7 +68,7 @@ describe("which commands, in words", () => {
   test("every command or the programs named; a typed list split on commas and spaces, each once", async () => {
     const { commandsFrom, commandsWords, usesBesideAgents } = await import("@/modules/secrets/components/GivenTo");
     expect(commandsWords(["*"])).toBe("every command");
-    expect(commandsWords(["curl", "bun"])).toBe("only curl, bun");
+    expect(commandsWords(["curl", "gh"])).toBe("only curl, gh");
     expect(commandsFrom(" curl, bun  curl,,gh ")).toEqual(["curl", "bun", "gh"]);
     expect(usesBesideAgents({ usedBy: ["provider nougate", "agent nix's commands", "agent nouva's commands"], givenTo: [{ agent: "nix", commands: ["*"] }] })).toEqual([
       "provider nougate",
@@ -79,9 +79,9 @@ describe("which commands, in words", () => {
 
 describe("a secret's agents, in its row", () => {
   test("each agent it is given to, with which commands, said once: not again under Needed by", async () => {
-    const { host } = await row({ ...base, usedBy: ["provider nougate", "agent nix's commands", "agent nouva's commands"], givenTo: [{ agent: "nix", commands: ["*"] }, { agent: "nouva", commands: ["curl", "bun"] }] });
+    const { host } = await row({ ...base, usedBy: ["provider nougate", "agent nix's commands", "agent nouva's commands"], givenTo: [{ agent: "nix", commands: ["*"] }, { agent: "nouva", commands: ["curl", "gh"] }] });
     expect(host.querySelector('[data-given-agent="nix"]')?.textContent).toContain("nix· every command");
-    expect(host.querySelector('[data-given-agent="nouva"]')?.textContent).toContain("nouva· only curl, bun");
+    expect(host.querySelector('[data-given-agent="nouva"]')?.textContent).toContain("nouva· only curl, gh");
     const needed = [...host.querySelectorAll("p")].find((p) => (p.textContent ?? "").startsWith("Needed by"))?.textContent;
     expect(needed).toBe("Needed by AI provider nougate");
     expect(host.querySelector("[data-given]")?.textContent ?? "").not.toMatch(TECHNICAL);
@@ -103,11 +103,11 @@ describe("a secret's agents, in its row", () => {
     await eventually(() => form.querySelector("input.input") !== null);
     // Nothing typed yet: nothing to give.
     expect(button(host, "Give")!.disabled).toBe(true);
-    type(form.querySelector("input.input") as unknown as HTMLInputElement, "curl, bun");
+    type(form.querySelector("input.input") as unknown as HTMLInputElement, "curl, gh");
     await eventually(() => !button(host, "Give")!.disabled);
     button(host, "Give")!.click();
     await eventually(() => given.length === 1);
-    expect(given).toEqual([{ agent: "nix", commands: ["curl", "bun"] }]);
+    expect(given).toEqual([{ agent: "nix", commands: ["curl", "gh"] }]);
     await eventually(() => host.querySelector("[data-give-form]") === null);
   });
 

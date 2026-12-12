@@ -61,14 +61,14 @@ async function install(role: "admin" | "operator" = "admin") {
 describe("a stored secret given to an agent's commands", () => {
   test("the commands named are handed it, the agent reloads, and the answer says whose it also is; never a value", async () => {
     const h = await install();
-    const given = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["curl", " bun ", "curl"] });
+    const given = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["curl", " gh ", "curl"] });
     expect(given.status).toBe(200);
-    expect(given.body).toEqual({ ok: true, name: "nougate_nix", agent: "nouva", commands: ["curl", "bun"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
-    expect(bound(h.pathOf("nouva"))).toEqual({ nougate_nix: ["curl", "bun"] });
+    expect(given.body).toEqual({ ok: true, name: "nougate_nix", agent: "nouva", commands: ["curl", "gh"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
+    expect(bound(h.pathOf("nouva"))).toEqual({ nougate_nix: ["curl", "gh"] });
     // The other agent's binding is its own, untouched.
     expect(bound(h.pathOf("nix"))).toEqual({ nougate_nix: ["*"] });
     expect(h.reloaded).toEqual(["nouva"]);
-    expect(h.audited).toEqual([{ action: "secret_given", actor: "gading", details: { name: "nougate_nix", agent: "nouva", commands: ["curl", "bun"] } }]);
+    expect(h.audited).toEqual([{ action: "secret_given", actor: "gading", details: { name: "nougate_nix", agent: "nouva", commands: ["curl", "gh"] } }]);
     expect(given.text).not.toContain(VALUE);
     expect(JSON.stringify(h.audited)).not.toContain(VALUE);
   });
@@ -108,8 +108,13 @@ describe("a stored secret given to an agent's commands", () => {
     const nobody = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "rex" });
     expect([nobody.status, nobody.body.error]).toEqual([400, 'no agent "rex"']);
     for (const command of ["curl -s", "/usr/bin/curl", "curl;id", "$(id)", "-rf"]) {
-      const bad = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["bun", command] });
+      const bad = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["gh", command] });
       expect({ command, status: bad.status, plain: bad.body.plain }).toEqual({ command, status: 400, plain: "A command is the program's own name, such as curl: no spaces, and nothing after it." });
+    }
+    // A shell or an interpreter runs whatever it is handed: every command by another name, said so, never taken as narrow.
+    for (const command of ["bash", "python3", "env"]) {
+      const wide = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["curl", command] });
+      expect({ command, status: wide.status, plain: wide.body.plain }).toEqual({ command, status: 400, plain: "That program runs whatever it is given, so it is the same as every command. Choose every command, or name the program that needs it." });
     }
     expect((await h.ask("POST", "/secrets/nougate_nix/give", { commands: ["curl"] })).status).toBe(400);
     expect((await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: "curl" })).status).toBe(400);

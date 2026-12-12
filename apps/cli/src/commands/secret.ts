@@ -123,7 +123,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
 
   if (action === "give") {
     const to = flag("to");
-    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--commands curl,bun]");
+    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--commands curl,gh]");
     const commands = (flag("commands") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
     const given = await client.post<{ commands: string[]; variable: string; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
     const which = given.commands.includes("*") ? "every command" : given.commands.join(", ");

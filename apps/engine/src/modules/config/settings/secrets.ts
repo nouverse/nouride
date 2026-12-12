@@ -8,6 +8,7 @@
  * whether it resolves.
  */
 
+import { secretBindingWarnings } from "@nouride/policy";
 import { createLogger } from "@nouride/shared";
 import { envNamesFor, type FieldChange, SecretError, type SecretPart, type StoreLock } from "@nouride/secrets";
 import { givePackSecret, unnamePackSecret } from "./agents.ts";
@@ -280,8 +281,8 @@ export async function deleteSecret(deps: SettingsDeps, params: {
 /** A command a secret is given to: a program's own name as it is typed, with no path, flag or space. */
 const COMMAND_NAME = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/;
 
-/** Why a secret was not given or taken, for whoever says it: the secret, the agent, a command's name, or the pack's file. */
-export type GiveRefusal = { ok: false; why: "secret" | "agent" | "command" | "pack"; error: string };
+/** Why a secret was not given or taken, for whoever says it: the secret, the agent, a command's name, a shell named, or the pack's file. */
+export type GiveRefusal = { ok: false; why: "secret" | "agent" | "command" | "runs-anything" | "pack"; error: string };
 
 /**
  * A stored secret given to an agent's commands, by somebody who may (an admin on the Secrets page, or an agent's
@@ -311,6 +312,10 @@ export async function giveSecret(deps: SettingsDeps, params: {
   const every = asked.length === 0 || asked.includes("*");
   const bad = every ? undefined : asked.find((command) => !COMMAND_NAME.test(command));
   if (bad !== undefined) return { ok: false, why: "command", error: `"${bad}" is not a command's name: give the program as it is typed, such as curl` };
+  // A shell or an interpreter runs whatever it is handed: given to `bash` it read as narrowed, and a `bash -c` line,
+  // read for the commands inside it, got nothing.
+  const anything = every ? undefined : asked.find((command) => secretBindingWarnings([{ name, commands: [command] }]).length > 0);
+  if (anything !== undefined) return { ok: false, why: "runs-anything", error: `"${anything}" runs whatever it is handed, so it is every command by another name: give it to every command, or name the program that needs it` };
   const commands = every ? ["*"] : asked;
   const saved = await givePackSecret({ agentConfigPath: pack.configPath, reload: pack.reload, name, commands });
   if (!saved.ok) return { ok: false, why: "pack", error: saved.error };

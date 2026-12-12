@@ -18,6 +18,7 @@ const PLAIN: Record<GiveRefusal["why"], string> = {
   secret: "That secret is not set, so there is nothing to give. Add it first.",
   agent: "That agent is not there any more. Reload the page.",
   command: "A command is the program's own name, such as curl: no spaces, and nothing after it.",
+  "runs-anything": "That program runs whatever it is given, so it is the same as every command. Choose every command, or name the program that needs it.",
   pack: "That agent's settings could not be saved. Nothing was changed.",
 };
 

@@ -119,7 +119,7 @@ export function GivenTo({
               {some ? (
                 <input
                   className="input input-xs rounded-lg font-mono w-44"
-                  placeholder="curl, bun"
+                  placeholder="curl, gh"
                   aria-label="Programs, by the name you type them with"
                   value={text}
                   onChange={(e) => setText(e.target.value)}

@@ -28,7 +28,7 @@ describe("the CLI's own verbs, run by an agent", () => {
   test("whose commands a stored secret is handed to is a person's to say: giving and taking are asked, listing is not", () => {
     // An agent that needs a key already in the store asks for it with the command, and a person answers: without the
     // command it asked its person, in a paragraph, to press a menu that did not exist.
-    for (const args of [["secret", "give", "nougate_nix", "--to", "nouva", "--commands", "curl,bun"], ["secrets", "give", "x", "--to=nix"], ["secret", "take", "nougate_nix", "--from", "nouva"], ["--json", "secret", "take", "x", "--from", "nix"]]) {
+    for (const args of [["secret", "give", "nougate_nix", "--to", "nouva", "--commands", "curl,gh"], ["secrets", "give", "x", "--to=nix"], ["secret", "take", "nougate_nix", "--from", "nouva"], ["--json", "secret", "take", "x", "--from", "nix"]]) {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "secret" });
     }
     expect(classifyHardline(["nouride", "secret", "give", "x", "--to", "nix"])?.reason).toBe("changes which agent's commands are handed a stored credential");
