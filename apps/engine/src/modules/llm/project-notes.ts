@@ -32,6 +32,11 @@ const MAX_FILE_BYTES = 256 * 1024;
 
 /** The file tools that write the file at their path. */
 const WRITES = new Set(["write", "edit", "multi_edit"]);
+/**
+ * The tool that runs a command. It names no file it writes, so its page is looked for on disk (`madeSince`), and is
+ * the one page a failed call still carries: found by the daemon there, never said by the tool.
+ */
+export const COMMAND = "exec";
 
 /** A call as it ran, once its checks and its gate were passed: what `ToolCaller` hands over of it. */
 export interface CallRan {
@@ -122,12 +127,13 @@ export class ProjectNotes {
    * After the result's cap, which would cut the note or write it to a file with the output.
    */
   async noted(req: TurnRequest, ran: CallRan, result: ToolResult): Promise<ToolResult> {
-    if (result.isError || result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
+    if (result.turnOnly !== undefined || !ran.call || !ran.ctx) return result;
+    if (result.isError) return this.madeAllTheSame(req, ran, result);
     // The page it made holds whatever the project's note does: a note that could not be read takes nothing from it.
     let made = result;
     try {
       const path = workedAt(ran.call, ran.ctx);
-      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : ran.call.name === "exec" && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
+      const page = path !== null && WRITES.has(ran.call.name) ? (this.wrote?.(req, path) ?? null) : ran.call.name === COMMAND && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
       if (page && !result.page) made = { ...result, page };
       const at = path === null ? null : this.projectAt(req.agent, ran.ctx.ownFolders ?? [], path);
       if (!at || !this.tell(req.sessionId, at.project)) return made;
@@ -155,6 +161,16 @@ export class ProjectNotes {
       log.warn("could not keep where a CLI's step worked", { agent_id: req.agent.config.id, error: String(err) });
     }
     return page;
+  }
+
+  /**
+   * A command that failed is still looked for the page it wrote: its failure is its last part's (`cat > page &&
+   * render`, the render failing), and the page is on disk. One that never ran (refused, not allowed) began at no time
+   * and is not looked for. No note of a project is told on a failure, as before.
+   */
+  private madeAllTheSame(req: TurnRequest, ran: CallRan, result: ToolResult): ToolResult {
+    const page = ran.call?.name === COMMAND && ran.startedAt !== undefined ? this.madeSince(req, ran.startedAt) : null;
+    return page ? { ...result, page } : result;
   }
 
   /** A step that named no artifact ended (a coding CLI's own, a command): the page of the one changed while it ran, if any. */

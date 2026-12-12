@@ -106,6 +106,23 @@ test("a command names no file it writes: it carries the page of the artifact cha
   expect(asked[0]!.since).toBeLessThanOrEqual(wroteAt);
 });
 
+test("a command that failed after it wrote its page carries the page; one that never ran is not looked for", async () => {
+  // `cat > page && render`, the render failing: the command's result is an error and the page is on disk.
+  const asked: number[] = [];
+  const projects = new ProjectNotes({ ofRoot: async () => [] } as never, undefined, undefined, (_req, since) => (asked.push(since), "/artifacts/nova/artifacts/kopi/index.html"));
+  const failed = await turnCalling({ exec: tool("exec", async () => ({ content: "render: no browser here", isError: true })) }, ["exec"], projects);
+  expect(failed.map((detail) => [detail.name, detail.error, detail.page])).toEqual([["exec", true, "/artifacts/nova/artifacts/kopi/index.html"]]);
+  expect(asked).toHaveLength(1);
+  // A call to a tool the agent does not hold is answered before anything runs: it began at no time.
+  const never = await turnCalling({ read: tool("read", async () => ({ content: "a file", isError: false })) }, ["exec"], projects);
+  expect(never.map((detail) => [detail.name, detail.error, detail.page])).toEqual([["exec", true, undefined]]);
+  expect(asked).toHaveLength(1);
+  // And one its gate refused: it passed its checks and never began, so nothing on disk is its own.
+  const refused = { content: "Refused: asks first.", isError: true };
+  expect(await projects.noted({ agent: { config: { id: "nova" } } } as never, { call: { id: "c1", name: "exec", arguments: {} }, ctx: {} as never }, refused)).toBe(refused);
+  expect(asked).toHaveLength(1);
+});
+
 test("a command that changed no artifact carries no page", async () => {
   const projects = new ProjectNotes({ ofRoot: async () => [] } as never, undefined, undefined, () => null);
   const done = await turnCalling({ exec: tool("exec", async () => ({ content: "graphviz: here", isError: false })) }, ["exec"], projects);

@@ -54,6 +54,7 @@ import { roomInTurn, type RoomInTurn } from "./room-in-turn.ts";
 import { beforeRound, capDial, SAME_ANSWER, SETTLE_RULES, wrapUpPrompt } from "./settle.ts";
 import { longTurnHelperNote, longWorkNotesNote, nudgeRead, repeatedEditNote, roundShape, SAME_ANSWER_END_AT, SameAnswers, sameAnswerNote, singleCallChainNote, type RoundShape } from "./nudges.ts";
 import { ToolCaller, readToolControl, spilledOf } from "./tool-caller.ts";
+import { COMMAND } from "../project-notes.ts";
 import { ProviderCaller } from "./provider-caller.ts";
 import { requestLines } from "./context-line.ts";
 
@@ -429,7 +430,7 @@ export class TurnExecutor {
               waited > 1000
                 ? `${call.name} ${describeToolResult(result)} · ${ran}ms · ${Math.round(waited / 1000)}s waiting for you${auto}`
                 : `${call.name} ${describeToolResult(result)} · ${ran}ms${auto}`,
-              { callId: call.id, name: call.name, error: result.isError === true, outcome: toolOutcome(result), ...(result.page && !result.isError ? { page: result.page } : {}), ...(result.liveEdit && !result.isError ? { liveEdit: result.liveEdit } : {}), ...(audit && typeof audit === "object" ? { audit } : {}) },
+              { callId: call.id, name: call.name, error: result.isError === true, outcome: toolOutcome(result), ...(result.page && (!result.isError || call.name === COMMAND) ? { page: result.page } : {}), ...(result.liveEdit && !result.isError ? { liveEdit: result.liveEdit } : {}), ...(audit && typeof audit === "object" ? { audit } : {}) },
             );
             working.push(resultMessage(result, call.id, nudge));
             // What the conversation will keep of it: a result that is this turn's alone is not journaled whole.

@@ -179,7 +179,7 @@ describe("which of a CLI's steps say where it works", () => {
     expect(steps("failed")).toEqual([null]);
   });
 
-  test("a command that names no file carries the page of the artifact changed while it ran; a read and a failed one do not look", () => {
+  test("a command that names no file carries the page of the artifact changed while it ran, a failed one too; a read does not look", () => {
     // Claude Code wrote a landing page with `mkdir -p … && cat > …/index.html`: its step named no file, and the reply
     // had no card for the page.
     const steps = (kind: string, status: string) => {
@@ -196,7 +196,10 @@ describe("which of a CLI's steps say where it works", () => {
     };
     expect(steps("execute", "completed")).toEqual({ pages: ["/artifacts/coder/artifacts/kopi/index.html"], asked: [5_000] });
     expect(steps("read", "completed")).toEqual({ pages: [null], asked: [] });
-    expect(steps("execute", "failed")).toEqual({ pages: [null], asked: [] });
+    // A command's failure is its last part's (`cat > page && render`, the render failing; or a CLI whose own sandbox
+    // could not start, saying so of the command it then ran another way): the page it wrote is looked for all the same.
+    // Codex's mockup in a group had its page on disk, and the reply no card and no "Open page".
+    expect(steps("execute", "failed")).toEqual({ pages: ["/artifacts/coder/artifacts/kopi/index.html"], asked: [5_000] });
   });
 
   test("a helper's step is not the agent's own, and a tool of Nouride's it was lent says its own: neither is told", () => {

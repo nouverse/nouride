@@ -351,9 +351,14 @@ export class UpdateReader {
   /**
    * The page a call of the agent's own made: the one where it said it works (`place`), else, for a call that is no read,
    * the artifact changed while it ran (`madeSince`), since a command names no file it writes.
+   *
+   * A call that failed made nothing where it named its file: the write did not happen. A command that failed is
+   * looked for all the same: its failure is its last part's (`cat > page && render`, the render failing, or a CLI
+   * whose own sandbox could not start reporting the command it then ran another way), and the page it wrote is on
+   * disk. A coding CLI's mockup had its page there, and the reply no card and no way to it in a chat app.
    */
-  private pageOf(open: OpenCall): { page?: string; liveEdit?: string } | null {
-    if (open.page) return { page: open.page };
+  private pageOf(open: OpenCall, failed: boolean): { page?: string; liveEdit?: string } | null {
+    if (open.page) return failed ? null : { page: open.page };
     if (open.outside || open.like === "read" || open.like === "search" || !this.says.madeSince) return null;
     const page = this.says.madeSince(open.startedAt);
     return page ? { page } : null;
@@ -390,7 +395,7 @@ export class UpdateReader {
     const ms = this.now() - open.startedAt;
     // What a call of Nouride's made goes on the agent's own step that ends next: the call's own, which the CLI says
     // has ended once its answer is back. Never on a helper's step or a failed one, where it waits for the next.
-    const made = open.own && !failed ? (this.says.made?.() ?? this.pageOf(open)) : null;
+    const made = open.own ? ((failed ? null : this.says.made?.()) ?? this.pageOf(open, failed)) : null;
     this.sink.activity("tool_done", `${open.name} ${failed ? "failed" : "ok"}${said ? `: ${said}` : ""} · ${ms}ms`, {
       callId: call.toolCallId,
       name: open.name,
