@@ -113,9 +113,14 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("**In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one");
     // Told only of the card, a model said in Telegram that the page was on a card under its answer.
     expect(flat).toContain("Never say there that the page is on a card under your answer: there is none.");
-    // Seen with a real model: its message was a tour of the screen, and said nothing of what its rounds found.
+    // Seen with a real model: its message was a tour of the screen.
     expect(flat).toContain("Your message is short, not a tour of the screen, which they can see");
-    expect(flat).toContain("what the rounds found and fixed, in two or three lines");
+    // And, told to say what its rounds found and fixed, a report of its own checks to a person who asked for a page
+    // ("two contrast findings fixed, the render found nothing measurable"): the rounds are its own work.
+    expect(flat).toContain("what you chose where the request said nothing and why, and what is not done, in two or three lines.");
+    expect(flat).toContain("**The rounds are yours, never part of the message**: what they measured, found and fixed is how the page got right");
+    expect(flat).toContain("Only a finding you kept on purpose is named.");
+    expect(flat).not.toContain("what the rounds found and fixed, in two or three lines");
   });
 
   test("each form is sent its own way, and a link by the skill that exists for it", () => {

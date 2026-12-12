@@ -17,6 +17,15 @@ export const DASHBOARD_LINKS =
   "When the person asks about a mission, a schedule, an approval or anything else with a page on the dashboard, give the link your tool's result carries. Never write a dashboard address yourself; when a result has no link, there is none.";
 
 /**
+ * What the answer about something visual says: what it shows. Agents ended theirs with how the page got right ("two
+ * contrast findings fixed, the render found nothing measurable", "I checked the picture: no arrows cross"), in a
+ * diagram's answer after its skill said not to: the checks are their skills' way of working, and a person who asked
+ * for a picture reads a report of it. Said to every agent, in a model's harness, whole and compact, and a coding
+ * CLI's instruction.
+ */
+export const SAY_WHAT_IT_SHOWS = "in your answer say what it shows, never how you made or checked it";
+
+/**
  * Whose a page's link is in a chat app, said to an agent that cannot make one (no `nouride` tool): the daemon's, under
  * the reply (`pipeline/page-links.ts`). Told nothing, an agent wrote that it could not get the page's link from there,
  * right over the daemon's own button for it. One wording for a model's harness, whole and compact, and a coding CLI's

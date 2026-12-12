@@ -124,7 +124,8 @@ describe("a coding CLI's turn, its CLI a real process", () => {
       "Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with `send_file`. Its link is not yours to make: the daemon adds it under your reply, a button or a line, where it can. Never say you cannot link the page.\n",
     );
     expect(written).not.toContain("nouride artifact link");
-    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it.");
+    // And its answer says what the page shows: agents ended theirs with how they had checked it.
+    expect(written).toContain("Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; in your answer say what it shows, never how you made or checked it. Elsewhere (");
   }, 20_000);
 });
 

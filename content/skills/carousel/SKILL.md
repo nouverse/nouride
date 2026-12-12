@@ -240,8 +240,8 @@ images, say so: fix what is measured, and send the pictures for the person to ju
 ## 5. Send it
 
 With it, a short message, not a tour of the slides, which they can see: what you took as given, what you chose for
-the look when nothing was said and why, what the rounds found and fixed in a line or two, and anything you kept on
-purpose.
+the look when nothing was said and why, and anything you kept on purpose. The rounds are yours, never part of the
+message: what they measured, found and fixed is how the slides got right, not something to report.
 
 - **The slides, as one set**: ONE `send_file` call with every slide in `paths`, in order
   (`<work>/carousel/out/slide-01.png`, `slide-02.png`, ...). They arrive together and in order, as one album where

@@ -17,7 +17,7 @@ import { partsNamed } from "@nouride/acp";
 import { cliTierModel, type LoadedAgent, type PersonaFiles } from "@nouride/shared";
 import { underHeading } from "@nouride/persona";
 import { WHEN_TO_START, WHO_SIGNS } from "@/modules/tools/builtins/mission.ts";
-import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
+import { DAEMON_LINKS_PAGE, DASHBOARD_LINKS, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "@/modules/llm/prompt/harness-limits.ts";
 import { manual } from "@/modules/llm/prompt/harness-verify.ts";
 import { tiersSaid } from "@/modules/llm/prompt/harness-tiers.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
@@ -63,7 +63,8 @@ const LEFT_RUNNING =
  */
 const cliPages = (nouride: boolean): string =>
   "Anything visual made for a person to look at (a mockup, a design, a landing page, a diagram, a chart, slides) is a page in `artifacts/<name>/index.html` in your own folder from its first line, made by its skill where you have one: " +
-  "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it. " +
+  "on the dashboard your reply carries a card for it, with Open. Ask nothing about how to deliver it, and never send its path, the file or a tunnel of your own for it; " +
+  `${SAY_WHAT_IT_SHOWS}. ` +
   `Elsewhere (your message's header names the platform) no card is drawn: send its pictures, a desktop's and a phone's, with \`send_file\`${nouride ? ", and its link from `nouride artifact link <its path>`." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`;
 
 /**

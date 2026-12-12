@@ -215,9 +215,11 @@ pictures for the person to judge.
 ## 4. Show it
 
 **On the dashboard, the page is shown already**: its card is under your answer. Your message is short, not a tour of
-the screen, which they can see: what you chose where the request said nothing and why, what is not done, and what the
-rounds found and fixed, in two or three lines. Never its path, the file to download, a server or a tunnel of your own,
-or a command that failed (`references/artifacts.md`).
+the screen, which they can see: what you chose where the request said nothing and why, and what is not done, in two
+or three lines. **The rounds are yours, never part of the message**: what they measured, found and fixed is how the
+page got right, and a person who asked for a mockup is not given a report of it ("two contrast findings fixed, the
+render found nothing measurable"). Only a finding you kept on purpose is named. Never its path, the file to download,
+a server or a tunnel of your own, or a command that failed (`references/artifacts.md`).
 
 **In a chat app**, where no card is drawn: the pictures below, both widths, and the page's link where you can make one
 (`references/artifacts.md`, "In a chat app"). Never say there that the page is on a card under your answer: there is

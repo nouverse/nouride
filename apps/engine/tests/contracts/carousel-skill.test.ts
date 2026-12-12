@@ -102,6 +102,12 @@ describe("what the skill tells an agent", () => {
     expect(flat).toContain("**The rounds are the plan.** Drawing a carousel is one turn's work");
   });
 
+  test("the message with it is short and says nothing of the rounds: they are the agent's own work", () => {
+    // Told to say what its rounds found and fixed, an agent's message read as a report of its own checks.
+    expect(flat).toContain("With it, a short message, not a tour of the slides, which they can see: what you took as given, what you chose for the look when nothing was said and why, and anything you kept on purpose.");
+    expect(flat).toContain("The rounds are yours, never part of the message: what they measured, found and fixed is how the slides got right, not something to report.");
+  });
+
   test("the set is sent in ONE call, in order, and the caption as text to copy", () => {
     expect(flat).toContain("- **The slides, as one set**: ONE `send_file` call with every slide in `paths`, in order");
     expect(flat).toContain("Never a call a slide: that is eight messages, and no album.");

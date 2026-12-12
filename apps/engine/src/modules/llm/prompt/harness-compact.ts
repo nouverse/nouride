@@ -17,7 +17,7 @@ import { variableOf } from "@/modules/tools/exec-secrets.ts";
 import { asCalled } from "@/modules/tools/fold.ts";
 import { approvalLines } from "./harness-tools.ts";
 import { NO_DECOMPILING } from "./harness-reach.ts";
-import { DAEMON_LINKS_PAGE, WORKING_LANGUAGE } from "./harness-limits.ts";
+import { DAEMON_LINKS_PAGE, SAY_WHAT_IT_SHOWS, WORKING_LANGUAGE } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 
 /** Where an agent's files are, and what is outside them. */
@@ -33,7 +33,7 @@ function files({ ctx, toolNames }: HarnessView): string[] {
     `- You are working in ${dir}: a relative path resolves there${privateDir ? `, and the other agents here share it. ${privateDir} is yours alone, for drafts and scratch work` : ""}.`,
     // A relative `artifacts/...` lands in the shared folder, which is no agent's: the page had no card and no page. In
     // a chat app no card is drawn: its pictures and link go with it, the link the daemon's where the agent can make none.
-    ...(privateDir ? [`- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one: on the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere no card is drawn: send its pictures${toolNames.includes("nouride") ? " and its link." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`] : []),
+    ...(privateDir ? [`- Anything visual for a person (a mockup, a diagram, a chart, slides) is a page in ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one: on the dashboard your reply carries a card for it. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. Elsewhere no card is drawn: send its pictures${toolNames.includes("nouride") ? " and its link." : `. Its link is not yours to make: ${DAEMON_LINKS_PAGE}`}`] : []),
     ...(extra.length > 0 ? [`- You may also read and write under: ${extra.join(", ")}. Use an absolute path for those.`] : []),
     "- Anything outside those directories is refused, however the path is spelled. Look for a file here before you reach for another machine.",
     ...(secrets.length > 0 ? [`- These credentials reach your commands as environment variables, by name: ${secrets.map((secret) => `$${variableOf(secret.name)}`).join(", ")}.`] : []),

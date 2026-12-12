@@ -8,7 +8,7 @@
 
 import { scratchpadFor } from "@nouride/persona";
 import { busConventionLines, mentionConventionLines } from "@/modules/router/agent-mentions.ts";
-import { DAEMON_LINKS_PAGE } from "./harness-limits.ts";
+import { DAEMON_LINKS_PAGE, SAY_WHAT_IT_SHOWS } from "./harness-limits.ts";
 import type { HarnessView } from "./types.ts";
 import { secretFieldsLine, variableOf } from "@/modules/tools/exec-secrets.ts";
 
@@ -52,7 +52,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
             // only of the card, it said in Telegram that the page was on a card under its answer (a live walk).
             `- Anything visual made for a person to look at (a mockup, a design, a diagram, a chart, slides) is a page in`,
             `  ${privateDir}/artifacts/<name>/index.html from its first line, made by its skill where you have one. On`,
-            "  the dashboard your reply carries a card for it. Ask nothing about how to deliver it. Elsewhere (the",
+            `  the dashboard your reply carries a card for it. Ask nothing about how to deliver it, and ${SAY_WHAT_IT_SHOWS}. Elsewhere (the`,
             // Its link is the `nouride` tool's to make; an agent without it is never told to call it, and is told whose
             // the link is (`DAEMON_LINKS_PAGE`).
             ...(toolNames.includes("nouride")
