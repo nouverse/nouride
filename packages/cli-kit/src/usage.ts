@@ -185,9 +185,9 @@ ${BOLD}Talking to a running daemon${RESET}
                                    from stdin. A person's: refused to an agent
   nouride secret field <name> name=text… [--remove name]…
                                    Change what is said about a secret; its value stays as it is
-  nouride secret give <name> --to <agent> [--commands curl,gh]
-                                   Hand a stored secret to that agent's commands: the ones named, or every one.
-                                   From an agent, a person answers it first, except at trusted
+  nouride secret give <name> --to <agent> [--only curl,gh]
+                                   Hand a stored secret to that agent's commands: every one, or only the programs
+                                   named. From an agent, a person answers it first, except at trusted
   nouride secret take <name> --from <agent>
                                    That agent's commands are handed it no more
   nouride secret rm <name>

@@ -383,7 +383,7 @@ export type HardlineClass =
   | "access"
   /** The daemon stopped, killed or uninstalled. A restart is not. */
   | "stop"
-  /** A stored secret replaced or deleted, or given to an agent's commands. */
+  /** A stored secret replaced or deleted. */
   | "secret"
   /**
    * A credential leaving: a credential file sent off the machine, a command handed a secret it is bound to, a

@@ -57,7 +57,7 @@ export const secretsApi = {
 
   /** A stored secret given to an agent's commands: those named, or every one with none. Admin. */
   secretGive: (name: string, agent: string, commands: string[]) =>
-    request<{ ok: true; name: string; agent: string; commands: string[]; variable: string; changed: boolean; others: string[] }>(`${control}/secrets/${encodeURIComponent(name)}/give`, {
+    request<{ ok: true; name: string; agent: string; commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] }>(`${control}/secrets/${encodeURIComponent(name)}/give`, {
       method: "POST",
       body: JSON.stringify({ agent, commands }),
     }),

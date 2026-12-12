@@ -79,9 +79,10 @@ async function keep(ctx: HookContext, replace: boolean, rest: string[]): Promise
       const done = outcome.status === "kept" ? `Kept as \`${name}\`.` : `Replaced the value of \`${name}\`.`;
       const agent = ctx.agent.config.id;
       if (!("variable" in outcome.handed)) return `${done} Not handed to ${agent}'s commands: ${outcome.handed.error}`;
+      // Narrowed on the Secrets page: it said "under `[security.exec_secrets]` in its config.toml", a file nobody in a chat edits.
       return outcome.handed.already
-        ? `${done} ${agent}'s config.toml already says which commands get it, as ${outcome.handed.variable}.`
-        : `${done} Every command of ${agent}'s gets it as ${outcome.handed.variable}; narrow that under \`[security.exec_secrets]\` in its config.toml.`;
+        ? `${done} ${agent} already had it for the programs it was given, as ${outcome.handed.variable}: the Secrets page shows which.`
+        : `${done} Every command of ${agent}'s gets it as ${outcome.handed.variable}. On the Secrets page, Give to an agent narrows it to some programs, or gives it to another agent.`;
     }
     case "exists":
       return `\`${name}\` is already set. \`/secret replace ${name} <value>\` replaces it.`;

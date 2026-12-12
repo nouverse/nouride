@@ -40,7 +40,7 @@ async function install(role: "admin" | "operator" = "admin") {
   writeFileSync(pathOf("nix"), '[agent]\nname = "Nix"\n\n[security.exec_secrets]\nnougate_nix = ["*"]\n');
   writeFileSync(pathOf("nouva"), '[agent]\nname = "Nouva"\n');
   const packs = (): PackSecrets[] =>
-    ["nix", "nouva"].map((agentId) => ({ agentId, configPath: pathOf(agentId), reload: async () => void reloaded.push(agentId), secrets: Object.keys(bound(pathOf(agentId))), commands: bound(pathOf(agentId)) }));
+    ["nix", "nouva"].map((agentId) => ({ agentId, configPath: pathOf(agentId), reload: async () => void reloaded.push(agentId), secrets: Object.keys(bound(pathOf(agentId))), commands: bound(pathOf(agentId)), onCli: agentId === "nix" }));
   const audited: { action: string; actor?: string; details?: unknown }[] = [];
   const deps = { secrets, config: structuredClone(DEFAULT_CONFIG), audit: { record: (row: { action: string; actor?: string; details?: unknown }) => void audited.push(row) }, packs } as unknown as SettingsDeps;
   const control = new Hono<{ Variables: { principal: unknown } }>();
@@ -63,7 +63,7 @@ describe("a stored secret given to an agent's commands", () => {
     const h = await install();
     const given = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nouva", commands: ["curl", " gh ", "curl"] });
     expect(given.status).toBe(200);
-    expect(given.body).toEqual({ ok: true, name: "nougate_nix", agent: "nouva", commands: ["curl", "gh"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
+    expect(given.body).toEqual({ ok: true, name: "nougate_nix", agent: "nouva", commands: ["curl", "gh"], variable: "NOUGATE_NIX", reaches: "command", changed: true, others: ["nix"] });
     expect(bound(h.pathOf("nouva"))).toEqual({ nougate_nix: ["curl", "gh"] });
     // The other agent's binding is its own, untouched.
     expect(bound(h.pathOf("nix"))).toEqual({ nougate_nix: ["*"] });
@@ -96,7 +96,8 @@ describe("a stored secret given to an agent's commands", () => {
 
   test("it says the binding whole: given to one command, one that was every command's is narrowed", async () => {
     const h = await install();
-    expect((await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nix", commands: ["curl"] })).body).toMatchObject({ commands: ["curl"], changed: true, others: [] });
+    // A coding CLI's own shell gets it when the CLI starts again: its next turn, said so.
+    expect((await h.ask("POST", "/secrets/nougate_nix/give", { agent: "nix", commands: ["curl"] })).body).toMatchObject({ commands: ["curl"], reaches: "turn", changed: true, others: [] });
     expect(bound(h.pathOf("nix"))).toEqual({ nougate_nix: ["curl"] });
   });
 
@@ -104,7 +105,7 @@ describe("a stored secret given to an agent's commands", () => {
     const h = await install();
     const before = readFileSync(h.pathOf("nouva"), "utf8");
     const unset = await h.ask("POST", "/secrets/no_such_key/give", { agent: "nouva" });
-    expect([unset.status, unset.body.error, unset.body.plain]).toEqual([400, 'no secret "no_such_key" is set', "That secret is not set, so there is nothing to give. Add it first."]);
+    expect([unset.status, unset.body.error, unset.body.plain]).toEqual([400, '"no_such_key" is not saved: the person sends it in a chat and secret_save keeps it, or adds it on the Secrets page', "That secret is not set, so there is nothing to give. Add it first."]);
     const nobody = await h.ask("POST", "/secrets/nougate_nix/give", { agent: "rex" });
     expect([nobody.status, nobody.body.error]).toEqual([400, 'no agent "rex"']);
     for (const command of ["curl -s", "/usr/bin/curl", "curl;id", "$(id)", "-rf"]) {

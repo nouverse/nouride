@@ -1190,7 +1190,7 @@ describe("what the agent is told about the CLI it can run", () => {
       expect(prompt).not.toContain("exec_secrets");
       expect(prompt).not.toMatch(/narrow[^.]*config\.toml/);
     }
-    expect(holding).toContain("A kept one goes to an agent's commands with `nouride secret give <name>\n  --to <agent> [--commands curl]`, not asked for.");
+    expect(holding).toContain("A kept one goes to an agent's commands with `nouride secret give <name>\n  --to <agent> [--only curl]`, not asked for.");
     expect(without).not.toContain("nouride secret give");
     expect(without).toContain("A kept one is given to your commands by an admin on the Secrets page:\n  ask for that, not the key again.");
   });

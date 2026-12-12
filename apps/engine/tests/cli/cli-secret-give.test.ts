@@ -27,18 +27,19 @@ async function run(args: string[], answer: unknown) {
 }
 
 test("give: the agent and the commands named reach the daemon as a list; the answer says whose, which, the variable and the undo", async () => {
-  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva", "--commands", "curl, gh"], { commands: ["curl", "gh"], variable: "NOUGATE_NIX", changed: true, others: ["nix"] });
+  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva", "--only", "curl, gh"], { commands: ["curl", "gh"], variable: "NOUGATE_NIX", reaches: "command", changed: true, others: ["nix"] });
   expect(sent).toEqual([{ method: "POST", path: "/secrets/nougate_nix/give", body: { agent: "nouva", commands: ["curl", "gh"] } }]);
   expect(text).toContain("nouva's commands are handed nougate_nix (curl, gh)");
   expect(text).toContain("Also handed to the commands of: nix");
-  expect(text).toContain("A command reads it as $NOUGATE_NIX, from nouva's next turn. To take it back: nouride secret take nougate_nix --from nouva");
+  expect(text).toContain("A command reads it as $NOUGATE_NIX, from nouva's next command. To take it back: nouride secret take nougate_nix --from nouva");
 });
 
 test("give with no commands is every command; said again as it stands, the answer says nothing changed", async () => {
-  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva"], { commands: ["*"], variable: "NOUGATE_NIX", changed: false, others: [] });
+  const { sent, text } = await run(["give", "nougate_nix", "--to", "nouva"], { commands: ["*"], variable: "NOUGATE_NIX", reaches: "turn", changed: false, others: [] });
   expect(sent[0]!.body).toEqual({ agent: "nouva", commands: [] });
   expect(text).toContain("nouva's commands are handed nougate_nix (every command, as before)");
   expect(text).not.toContain("Also handed");
+  expect(text).toContain("A command reads it as $NOUGATE_NIX, from nouva's next turn, when its coding CLI starts again with it.");
 });
 
 test("take: the agent reaches the daemon by name; one it was not handed is said so", async () => {

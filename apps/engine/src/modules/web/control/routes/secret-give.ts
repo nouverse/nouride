@@ -4,7 +4,7 @@
  * changes is a name in the agent's pack.
  *
  * `POST /secrets/:name/give` `{ agent, commands? }`: that agent's commands are handed the secret, the ones named or,
- * with none, every one; the answer says the variable a command reads it as. `DELETE /secrets/:name/give?agent=`: they are handed it no more.
+ * with none, every one; the answer says the variable a command reads it as, and from when. `DELETE /secrets/:name/give?agent=`: they are handed it no more.
  */
 
 import { atLeast } from "@/modules/users/auth.ts";
@@ -34,8 +34,8 @@ export function registerSecretGiveRoutes(control: ControlApp, deps: ControlDeps)
     const name = c.req.param("name");
     const result = await deps.settings.giveSecret({ name, agentId: agent, commands, actor: principal.user?.username ?? principal.kind });
     if (!result.ok) return c.json({ error: result.error, plain: PLAIN[result.why] }, result.why === "pack" ? 500 : 400);
-    const { commands: given, variable, changed, others } = result;
-    return c.json({ ok: true, name, agent, commands: given, variable, changed, others } satisfies { ok: true; name: string; agent: string; commands: string[]; variable: string; changed: boolean; others: string[] });
+    const { commands: given, variable, reaches, changed, others } = result;
+    return c.json({ ok: true, name, agent, commands: given, variable, reaches, changed, others } satisfies { ok: true; name: string; agent: string; commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] });
   });
 
   control.delete("/secrets/:name/give", async (c) => {

@@ -127,7 +127,7 @@ describe("a credential kept for the program its CLI is started as", () => {
   test("is not said at a start, and not on the Secrets page's list", async () => {
     pack("nouva", OWN);
     expect(await said()).toEqual([]);
-    expect(packSecrets(await loaded(), config)[0]).toMatchObject({ secrets: ["xai_api_key"], outOfReach: [] });
+    expect(packSecrets(await loaded(), config)[0]).toMatchObject({ secrets: ["xai_api_key"], outOfReach: [], onCli: true });
   });
 });
 
@@ -149,7 +149,7 @@ describe("the Secrets page's list, from the packs as they are loaded", () => {
   test("each pack is listed with its file and its secrets, as deleting one reads them", async () => {
     pack("nova", `[agent]\ndisplay_name = "Nova"\n\n[tools]\nenabled = ["read"]\n${BOUND}`);
     const [only] = packSecrets(await loaded(), config);
-    expect(only).toMatchObject({ agentId: "nova", configPath: join(config.daemon.agentsDir, "nova", "config.toml"), secrets: ["cloudflare_api_key", "github_token"], outOfReach: [] });
+    expect(only).toMatchObject({ agentId: "nova", configPath: join(config.daemon.agentsDir, "nova", "config.toml"), secrets: ["cloudflare_api_key", "github_token"], outOfReach: [], onCli: false });
   });
 
   test("each secret says the agents it is given to and their commands, as the page gives and takes them", async () => {

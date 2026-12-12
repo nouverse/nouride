@@ -38,6 +38,7 @@ import type { Tool, ToolContext } from "@nouride/shared";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
+import { secretGiveAsked } from "./secret-give-asked.ts";
 
 export interface NourideCliOptions {
   /** The real `exec` tool. Its gate and sandbox are used verbatim. */
@@ -70,6 +71,8 @@ export interface NourideCliOptions {
    * it, and what would stop that CLI under the turn that asked is held to the turn's end. Absent: no agent is on one.
    */
   ownCli?: (agentId: string) => string | undefined;
+  /** The agents whose commands are handed a saved secret now: named in what `secret give` asks the person. */
+  secretHolders?: (name: string) => readonly string[];
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -310,7 +313,11 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
       ? {
           gate: (args: Record<string, unknown>, ctx: ToolContext) => {
             const reason = refused(args, ctx);
-            return reason ? { action: "refuse" as const, reason } : options.exec.gate!(asExecArgs(args, ctx), withInstallRoot(ctx));
+            if (reason) return { action: "refuse" as const, reason };
+            const decision = options.exec.gate!(asExecArgs(args, ctx), withInstallRoot(ctx));
+            // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where.
+            const said = decision.action === "ask" ? secretGiveAsked(cliArgv(args) ?? [], ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) : null;
+            return said ? { ...decision, reason: said } : decision;
           },
         }
       : {}),

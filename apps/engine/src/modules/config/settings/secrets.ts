@@ -294,17 +294,18 @@ export type GiveRefusal = { ok: false; why: "secret" | "agent" | "command" | "ru
  * that needed a key already in the store asked its person, in a paragraph, to press a menu that did not exist.
  *
  * Refused for a name nothing resolves (a binding to no value is a command that asks for nothing), for an agent that is
- * not there, and for a command that is not a program's plain name. `variable`: what a command reads it as. `others`:
- * the other agents whose commands are handed it too, for the answer to say whose it also is.
+ * not there, and for a command that is not a program's plain name. `variable`: what a command reads it as. `reaches`:
+ * when: an agent's next command, or a coding CLI's next turn, when the CLI starts again with it. `others`: the other
+ * agents whose commands are handed it too, for the answer to say whose it also is.
  */
 export async function giveSecret(deps: SettingsDeps, params: {
   name: string;
   agentId: string;
   commands?: readonly string[];
   actor?: string;
-}): Promise<{ ok: true; commands: string[]; variable: string; changed: boolean; others: string[] } | GiveRefusal> {
+}): Promise<{ ok: true; commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] } | GiveRefusal> {
   const name = params.name.trim();
-  if (!name || deps.secrets.resolve(name) === undefined) return { ok: false, why: "secret", error: `no secret "${name}" is set` };
+  if (!name || deps.secrets.resolve(name) === undefined) return { ok: false, why: "secret", error: `"${name}" is not saved: the person sends it in a chat and secret_save keeps it, or adds it on the Secrets page` };
   const packs = deps.packs?.() ?? [];
   const pack = packs.find((one) => one.agentId === params.agentId);
   if (!pack) return { ok: false, why: "agent", error: `no agent "${params.agentId}"` };
@@ -323,7 +324,7 @@ export async function giveSecret(deps: SettingsDeps, params: {
     log.info("a secret given to an agent's commands", { name, agent: pack.agentId, commands, actor: params.actor });
     deps.audit?.record({ action: "secret_given", actor: params.actor, details: { name, agent: pack.agentId, commands } });
   }
-  return { ok: true, commands, variable: envNamesFor(name)[0]!, changed: saved.changed, others: packs.filter((one) => one.agentId !== pack.agentId && one.secrets.includes(name)).map((one) => one.agentId) };
+  return { ok: true, commands, variable: envNamesFor(name)[0]!, reaches: pack.onCli ? "turn" : "command", changed: saved.changed, others: packs.filter((one) => one.agentId !== pack.agentId && one.secrets.includes(name)).map((one) => one.agentId) };
 }
 
 /** A secret taken from an agent's commands: its pack names it no more. `taken` false where it did not. */

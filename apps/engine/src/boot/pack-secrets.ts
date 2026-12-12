@@ -22,6 +22,7 @@ export function packSecrets(registry: Pick<AgentRegistry, "all" | "reload">, con
       configPath: join(agent.dir, "config.toml"),
       reload: () => registry.reload(agent.config.id),
       secrets: agent.config.execSecrets.map((secret) => secret.name),
+      onCli: Boolean(agent.config.external),
       commands: Object.fromEntries(agent.config.execSecrets.map((secret) => [secret.name, secret.commands])),
       outOfReach: outOfReach(agent, row ? [row.command, ...row.args] : null).map((secret) => secret.name),
     };

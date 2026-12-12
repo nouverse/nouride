@@ -101,6 +101,9 @@ describe("/secret", () => {
     const kept = await b.send("operator", `/secret set deploy_token ${TOKEN}`);
     expect(kept).toContain("Kept as `deploy_token`");
     expect(kept).toContain("gets it as $DEPLOY_TOKEN");
+    // Narrowed where a person can: never a file to edit.
+    expect(kept).toContain("On the Secrets page, Give to an agent narrows it to some programs");
+    expect(kept).not.toContain("config.toml");
     expect(b.store().resolve("deploy_token")).toBe(TOKEN);
     // Handed to every command of the chat's agent, in its pack — and the agent reloaded with it.
     expect(b.pack()).toMatch(/\[security\.exec_secrets\][^[]*deploy_token = \[\s*"\*"\s*\]/);

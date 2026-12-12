@@ -159,7 +159,7 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
       ...(toolNames.includes("nouride")
         ? [
             "  gets it as $<NAME> from then on. A kept one goes to an agent's commands with `nouride secret give <name>",
-            "  --to <agent> [--commands curl]`, not asked for. A credential file goes in the credentials directory instead.",
+            "  --to <agent> [--only curl]`, not asked for. A credential file goes in the credentials directory instead.",
           ]
         : [
             "  gets it as $<NAME> from then on. A kept one is given to your commands by an admin on the Secrets page:",

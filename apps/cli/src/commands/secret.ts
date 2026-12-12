@@ -123,13 +123,14 @@ export async function secret(client: Client, args: string[]): Promise<void> {
 
   if (action === "give") {
     const to = flag("to");
-    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--commands curl,gh]");
-    const commands = (flag("commands") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
-    const given = await client.post<{ commands: string[]; variable: string; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
+    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--only curl,gh]");
+    const commands = (flag("only") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+    const given = await client.post<{ commands: string[]; variable: string; reaches: "command" | "turn"; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
     const which = given.commands.includes("*") ? "every command" : given.commands.join(", ");
     say(`${GREEN}✓${RESET} ${BOLD}${to}${RESET}'s commands are handed ${BOLD}${name}${RESET} ${DIM}(${which}${given.changed ? "" : ", as before"})${RESET}`);
     if (given.others.length > 0) say(`${DIM}  Also handed to the commands of: ${given.others.join(", ")}${RESET}`);
-    return say(`${DIM}  A command reads it as $${given.variable}, from ${to}'s next turn. To take it back: nouride secret take ${name} --from ${to}${RESET}`);
+    const when = given.reaches === "turn" ? `from ${to}'s next turn, when its coding CLI starts again with it` : `from ${to}'s next command`;
+    return say(`${DIM}  A command reads it as $${given.variable}, ${when}. To take it back: nouride secret take ${name} --from ${to}${RESET}`);
   }
 
   if (action === "take") {
@@ -169,7 +170,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     return;
   }
 
-  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, import <file>, field <name>, give <name> --to <agent>, take <name> --from <agent>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
+  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, import <file>, field <name>, give <name> --to <agent> [--only curl,gh], take <name> --from <agent>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
 }
 
 /**

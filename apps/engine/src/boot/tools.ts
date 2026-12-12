@@ -211,7 +211,12 @@ export function buildTools(deps: {
      * tool follow.
      */
     ...(attachmentRead ? { attachmentRead } : {}),
-    ...(nourideCli(dirname(dirname(config.daemon.dataDir)), (agentId) => changesSharedTools(config, registry.get(agentId)), (agentId) => registry.get(agentId)?.config.external?.cli) ?? {}),
+    ...(nourideCli(
+      dirname(dirname(config.daemon.dataDir)),
+      (agentId) => changesSharedTools(config, registry.get(agentId)),
+      (agentId) => registry.get(agentId)?.config.external?.cli,
+      (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
+    ) ?? {}),
     ...(update ? { update } : {}),
     sessionStatus: (toolCtx) => pipeline.sessionStatus(toolCtx),
     runSubagent: pipeline.subagentRunner(),
@@ -271,11 +276,12 @@ function nourideCli(
   installDir: string,
   sharedTools: (agentId: string) => boolean,
   ownCli: (agentId: string) => string | undefined,
-): { nourideCli: { installDir: string; command: string; changesSharedTools: (agentId: string) => boolean; ownCli: (agentId: string) => string | undefined } } | null {
+  secretHolders: (name: string) => readonly string[],
+): { nourideCli: { installDir: string; command: string; changesSharedTools: (agentId: string) => boolean; ownCli: (agentId: string) => string | undefined; secretHolders: (name: string) => readonly string[] } } | null {
   const binary = join(installDir, "nouride");
   if (!statFile(binary)) {
     log.info("the `nouride` tool is not offered", { reason: "no binary in the install directory", looked_for: binary });
     return null;
   }
-  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli } };
+  return { nourideCli: { installDir, command: binary, changesSharedTools: sharedTools, ownCli, secretHolders } };
 }

@@ -57,6 +57,9 @@ function bare(rest: readonly string[]): readonly string[] {
 
 const ROWS: readonly Row[] = [
   // 1. A config.toml changed. A pack's `skills.toml` and `mcp.toml` are not: `skills on|off` and `mcp …` stay off.
+  // Whose commands a saved secret is handed to is the pack's `[security.exec_secrets]`, whoever asks and for whichever
+  // agent. The `nouride` tool says it to the person in a sentence of the call's own (`secret-give-asked.ts`).
+  { verb: "secret", acts: actions("give", "take"), class: "config", reason: "changes which of an agent's commands get a saved secret, in its config.toml" },
   { verb: "gateway", acts: (rest) => ["add", "set", "rm", "delete"].includes(rest[0] ?? "") || (rest[0] === "rename" && rest.includes("--apply")), class: "config", reason: "changes the daemon's config.toml: which chats it answers in, and with which token" },
   { verb: "provider", acts: actions("add", "set", "rm", "delete"), class: "config", reason: "changes the daemon's config.toml: which model provider is called, with which key" },
   { verb: "agent", acts: actions("enable", "disable"), class: "config", reason: "changes the daemon's config.toml: which agents run" },
@@ -117,8 +120,6 @@ const ROWS: readonly Row[] = [
 
   // 4. A stored secret replaced or deleted. The CLI cannot tell a new name from a kept one, so `set` is asked.
   { verb: "secret", acts: actions("set", "rm", "delete", "import"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
-  // Whose commands a stored secret is handed to: asked as replacing one is, whoever asks and for whichever agent.
-  { verb: "secret", acts: actions("give", "take"), class: "secret", reason: "changes which agent's commands are handed a stored credential" },
 
   // 5. The database, written.
   { verb: "db", acts: (rest) => ["restore", "adopt"].includes(bare(rest)[0] ?? ""), class: "database", reason: "replaces the daemon's database, which holds every agent's conversations" },
