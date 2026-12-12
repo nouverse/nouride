@@ -43,6 +43,8 @@ import { keepSaid } from "./work-done.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
 import { pageLinks } from "./page-links.ts";
+import { pageOfJobWake } from "./pages-owed.ts";
+import { pageMadeSince } from "./active-artifact.ts";
 
 const log = createLogger("pipeline.turn");
 
@@ -81,6 +83,7 @@ export class TurnRunner {
     await this.announce(turn);
     this.openSurfaces(turn);
     const brain = turnBrain(this.ctx, turn, { hearing: this.attachments.hearing, modelOverrides: this.modelOverrides, hooks: this.hooks });
+    let linked = false;
 
     try {
       const kit = equip(this.ctx, turn, this.modelOverrides);
@@ -96,11 +99,13 @@ export class TurnRunner {
       if (result.paused) return await this.endPaused(turn, result);
       const answer = this.settle(turn, result, kit.override);
       if (answer.stoppedByPerson) return await this.endStopped(turn, result);
-      await this.reply(turn, result, answer);
+      linked = await this.reply(turn, result, answer);
       await this.afterReply(turn, result, { stored: answer.stored, summarize: brain.summarize, override: kit.override });
     } catch (err) {
       await this.fail(turn, err);
     } finally {
+      // Its pages went under no answer (it failed, was stopped, or said nothing): owed to the conversation's next one.
+      if (!linked) this.ctx.pagesOwed.keep(turn.session.id, turn.record?.pages ?? []);
       this.release(turn);
     }
   }
@@ -355,8 +360,11 @@ export class TurnRunner {
     tell(turn, outcomeOf(result, true));
   }
 
-  /** The answer into the chat — or, when the turn said nothing a person can use, the notice that says so. */
-  private async reply(turn: TurnState, result: TurnResult, answer: Settled): Promise<void> {
+  /**
+   * The answer into the chat — or, when the turn said nothing a person can use, the notice that says so. True when
+   * it said its answer: the pages the conversation was owed went under it.
+   */
+  private async reply(turn: TurnState, result: TurnResult, answer: Settled): Promise<boolean> {
     const { agent, envelope, controller, progress, preamble, record } = turn;
     const { said, notice, withRefusal, asked } = answer;
     // Marks the reply as landed — now, or when a buffered copy is flushed (`TurnContext.markDelivered`).
@@ -366,10 +374,17 @@ export class TurnRunner {
       // Summary-style platforms post their one line here, so it precedes the answer. No-op elsewhere.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
       // Already in the chat, word for word, as the opening line — a turn cut off by its clock ends on those words.
-      // The way to each page its steps made, under the answer where the chat draws no card (`page-links.ts`).
-      const links = pageLinks(record?.pages ?? [], this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id);
-      if (preamble?.alreadySaid(said)) delivered();
-      else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) delivered();
+      // The way to each page its steps made, under the answer where the chat draws no card (`page-links.ts`): with
+      // the pages an earlier turn here left owed, and the one a background command wrote where its end woke this turn.
+      const ofJob = pageOfJobWake(envelope, (id) => this.ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, since));
+      const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob ? [ofJob] : [])]);
+      const links = pageLinks(pages, this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id);
+      if (preamble?.alreadySaid(said)) {
+        // No message of its own to go under: still owed.
+        this.ctx.pagesOwed.keep(turn.session.id, pages);
+        delivered();
+      } else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) delivered();
+      return true;
     } else if (asked) {
       // Its answer was the question a tool sent: delivered then, and owed no more.
       await progress?.beforeAnswer(turn.failed ? "failed" : "ok");
@@ -401,6 +416,7 @@ export class TurnRunner {
         progress?.drop();
       }
     }
+    return false;
   }
 
   /** Once the answer is out: the work notes settled, the mission told, the turn logged, reflected on and compacted. */

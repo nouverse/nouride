@@ -54,6 +54,7 @@ import { WaysOn } from "./way-on.ts";
 import { OpenChoices } from "./choices.ts";
 import { FallbackOutages } from "./fallback-alert.ts";
 import { FallbackHolds } from "@/modules/llm/executor/fallback-holds.ts";
+import { PagesOwed } from "./pages-owed.ts";
 import type { AskUpdate } from "./ask-update.ts";
 
 export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
@@ -119,6 +120,8 @@ export class TurnContext extends ActiveTurns {
   readonly choices = new OpenChoices();
   /** Which models are falling back now, so the operator hears of each outage once (`fallback-alert.ts`). */
   readonly outages = new FallbackOutages();
+  /** The pages a conversation's work made that no answer there has carried a way to yet (`pages-owed.ts`). */
+  readonly pagesOwed = new PagesOwed();
   /** Which agents' models are passed over for their fallback a while, so the next turns start there (`fallback-holds.ts`). */
   readonly fallbackHolds = new FallbackHolds();
   /** The smaller copies of pictures too large on a side, made once and kept for the requests after (`shrink-image.ts`). */

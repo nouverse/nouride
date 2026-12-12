@@ -11,6 +11,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Tool } from "@nouride/shared";
 import { pageLinks } from "@/modules/pipeline/page-links.ts";
+import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -78,6 +79,78 @@ describe("a turn that made a page, answered in a chat app", () => {
     bench!.dispose();
     bench = null;
     expect((await turnIn({ page: pagePath({ kind: "mission", id: "msn_1" }) })).answer.links).toBeUndefined();
+  });
+});
+
+/**
+ * A page is not always made by the turn that answers. Asked for a diagram in a Telegram group and in a direct chat, an
+ * agent wrote the page in a turn that then failed on its provider, or with a command left in the background, and the
+ * turn that sent the picture carried no way to the page.
+ */
+describe("a page made by work the answering turn did not do", () => {
+  /** Three messages in one chat: the first turn makes the page and then loses its provider, the next two answer. */
+  async function failedThenAnswered(tool = "make_page", result: Awaited<ReturnType<Tool["execute"]>> = { content: "written", isError: false, page: PAGE }) {
+    const gateway = new FakeGateway("telegram:main");
+    gateway.buttons = true;
+    let requests = 0;
+    bench = await pipelineBench({
+      gateways: [gateway],
+      maxAttempts: 1,
+      turns: [{ toolCalls: [{ id: "c1", name: tool, args: {} }] }, { text: "Here is the picture of it." }, { text: "Anything else?" }],
+      // The second request of the first turn, the one after its call, is answered by a provider that is down.
+      fetch: (scripted) => (async (url: string | URL | Request, init?: RequestInit) => (++requests === 2 ? new Response("down", { status: 503 }) : await scripted(url, init))) as typeof fetch,
+      agentToml: `[llm]\nprovider = "test"\n\n[tools]\nenabled = ["${tool}"]\napproval_required = []\n`,
+      config: { dashboard: { public_url: PUBLIC } },
+      deps: ({ config }) => ({ linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }) }),
+    });
+    bench.pipeline.setTools(new Map([[tool, { requiresApproval: false, definition: { name: tool, description: "", parameters: { type: "object", properties: {} } }, execute: async () => result }]]));
+    bench.pipeline.attach();
+    const say = async (text: string) => {
+      const before = gateway.sent.length;
+      gateway.receive(envelope({ id: `m-${text}`, timestamp: Date.now(), gatewayId: "telegram:main", chatId: "814", chatType: "dm", senderId: "8142", text }));
+      await bench!.pipeline.idle();
+      return gateway.sent.slice(before);
+    };
+    const first = await say("draw me the flow");
+    const second = await say("continue");
+    const third = await say("thanks");
+    return { first, second, third };
+  }
+  const linked = (sent: { links?: unknown }[]) => sent.flatMap((msg) => (msg.links ? [msg.links] : []));
+
+  test("a turn that made the page and then failed leaves it owed: the next answer in the chat carries it, once", async () => {
+    const { first, second, third } = await failedThenAnswered();
+    // The failed turn's own words (the daemon's notice of the failure) carry no link: there was no answer.
+    expect(linked(first)).toEqual([]);
+    expect(second.find((msg) => msg.text.includes("Here is the picture"))!.links).toEqual([{ label: "Open page", url: expect.stringContaining("/dashboard/artifacts/nouva/artifacts/kopi-senja/index.html?from=") }]);
+    expect(linked(third)).toEqual([]);
+  });
+
+  test("a command that failed after it wrote its page: its step's page counts as any other", async () => {
+    // `exec` is the one call whose failed step still carries a page, the one found on disk (`tool-page.test.ts`).
+    const { second } = await failedThenAnswered("exec", { content: "render: no browser here", isError: true, page: PAGE });
+    expect(second.find((msg) => msg.text.includes("Here is the picture"))!.links).toHaveLength(1);
+  });
+
+  test("owed pages: kept in the order made, each once, the newest three, and taken with the turn's own", () => {
+    const owed = new PagesOwed();
+    owed.keep("a", ["/p1", "/p2"]);
+    owed.keep("a", ["/p2", "/p3", "/p4"]);
+    owed.keep("b", []);
+    expect(owed.take("b", ["/q"])).toEqual(["/q"]);
+    expect(owed.take("a", ["/p4", "/p5"])).toEqual(["/p2", "/p3", "/p4", "/p5"]);
+    expect(owed.take("a", [])).toEqual([]);
+  });
+
+  test("the turn a background command's end woke is looked for the page that command wrote, from when it began", () => {
+    const jobs = new Map([["job_cmd", { kind: "command" as const, startedAt: 4_000 }], ["job_helper", { kind: "helper" as const, startedAt: 5_000 }], ["job_ask", { kind: "ask" as const, startedAt: 6_000 }]]);
+    const asked: number[] = [];
+    const look = (raw: unknown) => pageOfJobWake({ raw }, (id) => jobs.get(id) ?? null, (since) => (asked.push(since), PAGE));
+    expect(look({ via: "job", job: "job_cmd" })).toBe(PAGE);
+    expect(asked).toEqual([4_000]);
+    // A helper's and an asked agent's work is theirs; a person's message and a job no longer kept name none.
+    expect([look({ job: "job_helper" }), look({ job: "job_ask" }), look({ job: "job_gone" }), look({}), look(null)]).toEqual([null, null, null, null, null]);
+    expect(asked).toEqual([4_000]);
   });
 });
 
