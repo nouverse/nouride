@@ -9,6 +9,8 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Tool } from "@nouride/shared";
 import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
@@ -158,6 +160,50 @@ describe("a page made by work the answering turn did not do", () => {
     expect(gateway.sent.length).toBe(before + 1);
   });
 
+  /** A chat where a turn answers, then the end of a background command that wrote the page wakes a turn that says nothing. */
+  async function answeredThenWoken(firstMakes: boolean) {
+    const gateway = new FakeGateway("telegram:main");
+    gateway.buttons = true;
+    bench = await pipelineBench({
+      gateways: [gateway],
+      turns: [{ toolCalls: [{ id: "c1", name: "make_page", args: {} }] }, { text: "It is being drawn in the background." }, { text: "." }],
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["make_page"]\n',
+      config: { dashboard: { public_url: PUBLIC } },
+      deps: ({ config }) => {
+        // The page the command wrote, on disk in the agent's own folder, where it is looked for.
+        const folder = join(config.daemon.workspaceDir, "private/nouva/artifacts/kopi-senja");
+        mkdirSync(folder, { recursive: true });
+        writeFileSync(join(folder, "index.html"), "<!doctype html><title>Kopi Senja</title><h1>Kopi Senja</h1>");
+        return {
+          linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }),
+          // The job store as the turn reads it: this one command's record, and nothing running or owed otherwise.
+          jobs: new Proxy({}, { get: (_target, name) => (name === "get" ? (id: string) => (id === "job_1" ? { kind: "command", startedAt: Date.now() - 60_000 } : null) : () => []) }) as never,
+        };
+      },
+    });
+    bench.pipeline.setTools(new Map([["make_page", maker(firstMakes ? PAGE : null)]]));
+    bench.pipeline.attach();
+    const chat = { gatewayId: "telegram:main", chatId: "-100814", chatType: "group" as const };
+    gateway.receive(envelope({ id: "m-1", timestamp: Date.now(), ...chat, senderId: "8142", text: "draw me the flow", mentions: ["nouva"] }));
+    await bench.pipeline.idle();
+    const before = gateway.sent.length;
+    bench.pipeline.queueTurn(envelope({ id: "wake-1", timestamp: Date.now(), ...chat, senderId: SYSTEM_SENDER, text: "[system] Background job job_1 finished.", mentions: ["nouva"], raw: { via: "job completion", job: "job_1", outcome: "finished" } }));
+    await bench.pipeline.idle();
+    return { first: gateway.sent.slice(0, before), woken: gateway.sent.slice(before) };
+  }
+
+  test("the turn a background command's end woke gives the way to the page that command wrote, though it says nothing", async () => {
+    const { first, woken } = await answeredThenWoken(false);
+    expect(linked(first)).toEqual([]);
+    expect(woken.map((msg) => [msg.text, msg.links])).toEqual([["kopi-senja", [{ label: "Open page", url: expect.stringContaining("/dashboard/artifacts/nouva/artifacts/kopi-senja/index.html?from=") }]]]);
+  });
+
+  test("not a second time where the turn that started the command wrote the page and answered with its link", async () => {
+    const { first, woken } = await answeredThenWoken(true);
+    expect(linked(first)).toHaveLength(1);
+    expect(woken).toEqual([]);
+  });
+
   test("a command that failed after it wrote its page: its step's page counts as any other", async () => {
     // `exec` is the one call whose failed step still carries a page, the one found on disk (`tool-page.test.ts`).
     const { second } = await failedThenAnswered("exec", { content: "render: no browser here", isError: true, page: PAGE });
@@ -172,6 +218,19 @@ describe("a page made by work the answering turn did not do", () => {
     expect(owed.take("b", ["/q"])).toEqual(["/q"]);
     expect(owed.take("a", ["/p4", "/p5"])).toEqual(["/p2", "/p3", "/p4", "/p5"]);
     expect(owed.take("a", [])).toEqual([]);
+  });
+
+  test("a page the conversation was given a way to lately is known as given, there and nowhere else", () => {
+    // The turn that started a background command wrote the page and answered with its link; the turn the command's
+    // end woke found the same page on disk, and sent it a second time under its name.
+    const owed = new PagesOwed();
+    expect(owed.isGiven("a", "/p1")).toBe(false);
+    owed.given("a", ["/p1"]);
+    owed.given("a", []);
+    expect([owed.isGiven("a", "/p1"), owed.isGiven("b", "/p1"), owed.isGiven("a", "/p2")]).toEqual([true, false, false]);
+    // The newest three are remembered.
+    owed.given("a", ["/p2", "/p3", "/p4"]);
+    expect([owed.isGiven("a", "/p1"), owed.isGiven("a", "/p4")]).toEqual([false, true]);
   });
 
   test("the turn a background command's end woke is looked for the page that command wrote, from when it began", () => {

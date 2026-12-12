@@ -367,7 +367,8 @@ export class TurnRunner {
   private pagesFor(turn: TurnState): { pages: string[]; links: MessageLink[] } {
     const { agent, envelope, record } = turn;
     const ofJob = pageOfJobWake(envelope, (id) => this.ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, since));
-    const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob ? [ofJob] : [])]);
+    // The command's page only where no answer here gave a way to it yet: the turn that started it may have.
+    const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob && !this.ctx.pagesOwed.isGiven(turn.session.id, ofJob) ? [ofJob] : [])]);
     return { pages, links: pageLinks(pages, this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id) };
   }
 
@@ -392,7 +393,10 @@ export class TurnRunner {
         // No message of its own to go under: still owed.
         this.ctx.pagesOwed.keep(turn.session.id, pages);
         delivered();
-      } else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) delivered();
+      } else if (await this.ctx.voice.reply(envelope, withRefusal(said), agent.config.id, { onDelivered: delivered, ...(links.length > 0 ? { links } : {}) })) {
+        delivered();
+        if (links.length > 0) this.ctx.pagesOwed.given(turn.session.id, pages);
+      }
       return true;
     } else if (asked) {
       // Its answer was the question a tool sent: delivered then, and owed no more.
@@ -426,7 +430,10 @@ export class TurnRunner {
         // But a page it has a way to give goes all the same, under the page's own name: the turn a background
         // command's end woke sent a diagram's picture and no words, and the picture stood with no way to its page.
         const { pages, links } = this.pagesFor(turn);
-        if (links.length > 0 && (await this.ctx.voice.reply(envelope, pageNames(pages), agent.config.id, { onDelivered: delivered, links }))) return true;
+        if (links.length > 0 && (await this.ctx.voice.reply(envelope, pageNames(pages), agent.config.id, { onDelivered: delivered, links }))) {
+          this.ctx.pagesOwed.given(turn.session.id, pages);
+          return true;
+        }
         this.ctx.pagesOwed.keep(turn.session.id, pages);
         return true;
       }

@@ -24,6 +24,8 @@ const together = (before: readonly string[], after: readonly string[]): string[]
 
 export class PagesOwed {
   private readonly owed = new Map<string, string[]>();
+  /** The pages each conversation's last answers carried a way to, the newest kept (`given`, `isGiven`). */
+  private readonly lately = new Map<string, string[]>();
 
   /** A turn of the conversation ended with no answer its pages could go under: they wait for the next one. */
   keep(conversation: string, pages: readonly string[]): void {
@@ -32,6 +34,24 @@ export class PagesOwed {
     this.owed.delete(conversation);
     this.owed.set(conversation, all);
     if (this.owed.size > MOST_CONVERSATIONS) this.owed.delete(this.owed.keys().next().value!);
+  }
+
+  /** A message went out with a way to these pages. */
+  given(conversation: string, pages: readonly string[]): void {
+    if (pages.length === 0) return;
+    const all = together(this.lately.get(conversation) ?? [], pages).slice(-MOST_PAGES);
+    this.lately.delete(conversation);
+    this.lately.set(conversation, all);
+    if (this.lately.size > MOST_CONVERSATIONS) this.lately.delete(this.lately.keys().next().value!);
+  }
+
+  /**
+   * Whether the conversation was given a way to the page lately. A background command's page is looked for on disk
+   * when its end wakes a turn: where the turn that started the command wrote the page itself and answered with its
+   * link, the same page came a second time, alone under its name, a minute later.
+   */
+  isGiven(conversation: string, page: string): boolean {
+    return this.lately.get(conversation)?.includes(page) === true;
   }
 
   /** What an answer in the conversation carries: the pages left owed, then the turn's own, each once. Owed no more. */
