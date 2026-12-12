@@ -12,6 +12,8 @@
 
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { api } from "@/commons/lib/api";
 import { cn } from "@/commons/lib/utils";
 import { ArtifactView } from "@/commons/components/artifacts/ArtifactView";
 import { besideOf, besideValue, OpenArtifactContext, type ArtifactAt } from "@/commons/components/artifacts/beside";
@@ -49,11 +51,19 @@ export default function ChatPage({
   const [seenAt, setSeenAt] = useState<{ openId: string; at: number } | null>(null);
   const lastSeen = seenAt?.openId === openId ? seenAt.at : undefined;
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const laptop = useLaptop();
   const beside = sessionId && laptop ? besideOf(artifact) : null;
   /** Open beside the conversation from a laptop's width up; on a phone, full screen with the way back here. */
   const openArtifact = (at: ArtifactAt) => {
     if (!sessionId) return;
+    // The page a person opens from the conversation is the one it is about from here on. Let go of, a page opened
+    // again from its card stayed let go: "add a line under its title" then had no page to mean, and the agent went
+    // looking for one. Refused quietly where it cannot be (a reader's account, another agent's page).
+    void api.pointArtifact(sessionId, at.path, at.agentId).then(
+      () => queryClient.invalidateQueries({ queryKey: ["active-artifact", sessionId] }),
+      () => undefined,
+    );
     if (laptop) void navigate({ to: "/chat/$sessionId", params: { sessionId }, search: { artifact: besideValue(at) } });
     else void navigate({ to: "/artifacts/$agentId/$", params: { agentId: at.agentId, _splat: at.path }, search: { from: sessionId } });
   };

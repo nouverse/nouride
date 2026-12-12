@@ -107,6 +107,30 @@ describe("Open, beside the chat", () => {
     expect(seen.full).toBe("/dashboard/artifacts/nouva/artifacts/pempek/index.html?from=ses_1");
   });
 
+  test("Open on a page's card makes it the conversation's page again: one let go of is the one meant once it is opened", async () => {
+    // Let go of, then opened again from its card, the page stayed let go: "add a line under its title" had no page to
+    // mean, and the agent went looking for one and handed the change to another agent.
+    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
+    const puts: { path: string; body: unknown }[] = [];
+    const spy = globalThis.fetch;
+    globalThis.fetch = ((input: unknown, init?: RequestInit) => {
+      if (init?.method !== "PUT") return (spy as typeof fetch)(input as RequestInfo, init);
+      puts.push({ path: new URL(String(input), "http://localhost").pathname.replace(/^\/api\/control/, ""), body: JSON.parse(String(init.body)) });
+      return Promise.resolve(new Response(JSON.stringify({ path: "artifacts/pempek/index.html", name: "pempek", page: "/dashboard/artifacts/nouva/artifacts/pempek/index.html", choices: [] }), { status: 200, headers: { "content-type": "application/json" } }));
+    }) as typeof fetch;
+    try {
+      await renderPage("/chat/ses_1", async () => {
+        await eventually(() => card() !== null, 3_000, "the card");
+        press(card()!, "[data-artifact-open]");
+        await eventually(() => frame() !== null, 3_000, "the page beside the chat");
+        await eventually(() => puts.length > 0, 2_000, "the conversation pointed at it");
+      });
+    } finally {
+      globalThis.fetch = spy;
+    }
+    expect(puts).toEqual([{ path: "/sessions/ses_1/artifact", body: { path: "artifacts/pempek/index.html", agent: "nouva" } }]);
+  });
+
   test("the chat's header beside it is sized by its own width: its buttons' words go, the agent's name stays", async () => {
     // Beside a page on a laptop the chat is a phone's width in a wide window: sized by the window, the header kept
     // "History" and "New chat", pushed the agent's name out and ran off its edge. happy-dom lays nothing out, so what

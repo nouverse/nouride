@@ -52,6 +52,9 @@ export function registerActiveArtifactRoutes(control: ControlApp, deps: ControlD
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const asked = body.path === null ? null : typeof body.path === "string" ? body.path : undefined;
     if (asked === undefined) return c.json({ error: "path: a page, or null", plain: "Pick a page, or clear it." }, 400);
+    // Whose page it is, where the page says (a card's Open): two agents may each hold a page at the same path, and a
+    // conversation points only at its own agent's.
+    if (typeof body.agent === "string" && body.agent !== session.agentId) return c.json({ error: "another agent's artifact", plain: "That page is another agent's: this conversation keeps to its own agent's pages." }, 400);
     if (asked !== null && (!mayOpenOf(principal, session.agentId) || artifactIn(workspaceDir(), session.agentId, asked) !== asked)) {
       return c.json({ error: "not one of the agent's artifacts", plain: "That is not one of this agent's pages in its artifacts folder." }, 400);
     }

@@ -16,7 +16,9 @@ export interface ArtifactEdit {
 export const artifactsApi = {
   artifactIds: (input: { agent: string; path: string }) => request<ArtifactIds>(`${control}/artifacts/ids`, { method: "POST", body: JSON.stringify(input) }),
   activeArtifact: (sessionId: string) => request<ActiveArtifact>(`${control}/sessions/${encodeURIComponent(sessionId)}/artifact`),
-  pointArtifact: (sessionId: string, path: string | null) => request<ActiveArtifact>(`${control}/sessions/${encodeURIComponent(sessionId)}/artifact`, { method: "PUT", body: JSON.stringify({ path }) }),
+  /** `agent`: whose page it is, where the caller knows (a card's Open): refused where it is not the conversation's agent's. */
+  pointArtifact: (sessionId: string, path: string | null, agent?: string) =>
+    request<ActiveArtifact>(`${control}/sessions/${encodeURIComponent(sessionId)}/artifact`, { method: "PUT", body: JSON.stringify({ path, ...(agent ? { agent } : {}) }) }),
   artifactCheck: (agent: string, path: string) => request<ArtifactChecked>(`${control}/artifacts/check?${new URLSearchParams({ agent, path })}`),
   /** Its title and a hash of its bytes: the chat's card names it, and an open page loads again when it changes. */
   artifactAbout: (agent: string, path: string) => request<ArtifactAbout>(`${control}/artifacts/about?${new URLSearchParams({ agent, path })}`),

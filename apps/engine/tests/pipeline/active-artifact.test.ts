@@ -207,6 +207,13 @@ describe("set by the command, switched and cleared by the person", () => {
     expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/deck/slides.html");
     expect((await put(null)).status).toBe(200);
     expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    // Named with whose page it is, as a card's Open names it: the conversation's own agent's is taken, another's is not,
+    // though a page stands at the same path in this agent's folder.
+    const from = (agent: string) => app.request(`/sessions/${encodeURIComponent(idOf(A))}/artifact`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: "artifacts/menu/index.html", agent }) });
+    expect((await from("rex")).status).toBe(400);
+    expect(sessions.activeArtifact(idOf(A))).toBeNull();
+    expect((await from("nova")).status).toBe(200);
+    expect(sessions.activeArtifact(idOf(A))).toBe("artifacts/menu/index.html");
   });
 
   test("someone who is not an admin, in a conversation of their own: an agent that is on, yes; one that is off, no pages and none set", async () => {
