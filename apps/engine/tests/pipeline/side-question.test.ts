@@ -31,7 +31,7 @@ const fakeTool = (name: string, run: () => Promise<string>, parallelSafe = false
 });
 
 /** The main conversation on `main`, side questions on `side`; `sideGate` holds each side request until it opens. */
-async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<string>; sideGate?: Promise<void> }) {
+async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<string>; sideGate?: Promise<void>; people?: Record<string, unknown>[] }) {
   const side = scriptedOpenAI(options.side);
   const sideBodies: Body[] = [];
   const mainBodies: Body[] = [];
@@ -39,6 +39,7 @@ async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<
   const made = await pipelineBench({
     turns: options.main,
     agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["read", "exec", "probe"]\n',
+    ...(options.people ? { config: { people: options.people } } : {}),
     fetch: (scripted) =>
       (async (url: string | URL | Request, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body ?? "{}")) as Body;
@@ -62,9 +63,10 @@ async function bench(options: { main: Turns; side: Turns; probe?: () => Promise<
   );
   made.pipeline.attach();
   let n = 0;
-  const send = (text: string) => made.gateway.receive(envelope({ id: `m${++n}`, timestamp: Date.now() + n, text, chatType: "dm", senderId: "operator", gatewayId: made.gateway.id }));
-  const say = async (text: string) => {
-    send(text);
+  const send = (text: string, from: Partial<Parameters<typeof envelope>[0]> = {}) =>
+    made.gateway.receive(envelope({ id: `m${++n}`, timestamp: Date.now() + n, text, chatType: "dm", senderId: "operator", gatewayId: made.gateway.id, ...from }));
+  const say = async (text: string, from: Partial<Parameters<typeof envelope>[0]> = {}) => {
+    send(text, from);
     await made.pipeline.idle();
     return made.gateway.lastText();
   };
@@ -121,6 +123,35 @@ describe("/btw", () => {
     expect(h.stored()).toContain("probe done");
     expect(h.stored()).not.toContain("which document");
     expect(h.stored()).not.toContain("Document 7.");
+  });
+
+  // The whole request: who it talks to is written at its end, by the daemon alone.
+  const told = (body: Body) => JSON.stringify(body.messages ?? []);
+
+  test("it knows who asks, as a turn of the same chat does: the matched person and their notes, and a stranger as one", async () => {
+    const people = [{ key: "gading", ids: ["telegram:operator"], name: "Gading", notes: "Call him Ding." }];
+    const h = await bench({ main: [{ text: "first answer" }], side: [{ text: "Port 18390, Ding." }, { text: "I do not know who asks." }], people });
+    await h.say("what are we doing");
+    await h.say("/btw what port was that?");
+    // The turn's own identity line, and the side question's: one helper builds both (`sender-fields.ts`).
+    expect(told(h.mainBodies[0]!)).toContain("You are talking to Gading.");
+    expect(told(h.sideBodies[0]!)).toContain("You are talking to Gading.");
+    expect(told(h.sideBodies[0]!)).toContain("Call him Ding.");
+    // Somebody the install does not name: told so, and never by the name they chose for themselves.
+    await h.say("/btw and who am I?", { senderId: "stranger", senderName: "Mallory" });
+    expect(told(h.sideBodies[1]!)).not.toContain("You are talking to");
+    expect(told(h.sideBodies[1]!)).not.toContain("Mallory");
+    expect(told(h.sideBodies[1]!)).toContain("You do not know who is speaking.");
+  });
+
+  test("a name the sender chose is told in a room and withheld one-to-one; one this daemon checked is told there too", async () => {
+    const h = await bench({ main: [], side: [{ text: "one" }, { text: "two" }, { text: "three" }] });
+    await h.say("/btw who am I?", { senderName: "Mallory" });
+    expect(told(h.sideBodies[0]!)).not.toContain("Mallory");
+    await h.say("nouva: /btw and me?", { senderId: "rina-1", senderName: "Rina", chatType: "group", chatId: "-100200", mentions: ["nouva"] });
+    expect(told(h.sideBodies[1]!)).toContain('The sender calls themselves \\"Rina\\".');
+    await h.say("/btw and now?", { senderName: "gading", senderVerified: true });
+    expect(told(h.sideBodies[2]!)).toContain("You are talking to gading, signed in to this daemon's dashboard.");
   });
 
   test("one at a time per chat: a second while one is answered is refused", async () => {

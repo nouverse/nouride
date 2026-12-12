@@ -32,6 +32,7 @@ import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
 import { composeContent } from "./messages.ts";
+import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { providerOf } from "@/modules/llm/providers.ts";
@@ -185,6 +186,8 @@ export class SideQuestions {
         chatId: envelope.chatId,
         chatType: envelope.chatType,
         senderId: envelope.senderId,
+        // Who asks, as a turn of this chat is told: an aside in the agent's own voice calls the person what it calls them.
+        ...senderFields(this.ctx, envelope),
         sessionId,
       }), controller.signal);
       const answer = result.text.trim();
