@@ -90,6 +90,8 @@ export interface ConversationProps {
   untagged?: string | undefined;
   /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
   lastSeen?: number | undefined;
+  /** The Chats list's row it is, where it is shown elsewhere: read here, the row is marked read (`use-stream-marks.ts`). */
+  readAs?: string | undefined;
   /** The page each message is written from, read as it is sent: the floating chat's, so the agent is told (`OpenPage`). */
   page?: () => OpenPage;
   /** The box's text in a ref, where its caller keeps it past the conversation's own life: the floating chat, while it is closed. */
@@ -102,7 +104,7 @@ export interface ConversationProps {
 
 const NO_TURNS: readonly LiveTurn[] = [];
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, untagged, page, box, narrow = false, firstChoice, lastSeen }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, untagged, page, box, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -230,7 +232,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
-  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading });
+  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading, readAs });
 
   const empty =
     conversation.turns.length === 0 &&

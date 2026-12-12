@@ -11,7 +11,7 @@ import { FilterChips } from "@/commons/components/ui/FilterChips";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { platformName } from "@/commons/lib/platform";
 import type { ChatListData } from "../hooks/use-chat-list";
-import type { SeenMarks } from "../hooks/use-seen";
+import type { SeenMarks } from "@/commons/hooks/use-seen";
 import { DASHBOARD, groupsView, type GroupsRow } from "../lib/chat-list";
 import { ChatsRow, groupName } from "./ListRows";
 

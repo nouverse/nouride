@@ -57,6 +57,23 @@ describe("its states", () => {
     expect(seen).toEqual(["floating", "minimized", "floating", "expanded-right", "floating", "none +button", "floating", "minimized", "none +button"]);
   });
 
+  test("read in the page's chat, the conversation is read: its row on the Chats list is marked up to its newest answer", async () => {
+    // An answer read here stood under "1 new message" once the reader went back to the conversation: only the Chats
+    // page marked what it had open.
+    const transcript = WIRE["/sessions/ses_1/turns"] as { turns: { endedAt?: number }[] } & Record<string, unknown>;
+    const newest = Math.max(...transcript.turns.map((turn) => turn.endedAt ?? 0));
+    keep("nouride-chat-seen", { since: 1, rows: {}, groups: 1 });
+    answer(AT_REST);
+    let marked = 0;
+    await renderPage(FULL, async () => {
+      await floating();
+      await eventually(() => (JSON.parse(dom.localStorage.getItem("nouride-chat-seen") ?? "{}").rows?.["agent:nouva"] ?? 0) > 0, 2_000, "marked read");
+      marked = JSON.parse(dom.localStorage.getItem("nouride-chat-seen") ?? "{}").rows["agent:nouva"];
+    });
+    expect(newest).toBeGreaterThan(0);
+    expect(marked).toBe(newest);
+  });
+
   test("the state is this browser's: a reload opens it as it was left", async () => {
     answer(AT_REST);
     await renderPage(FULL, async () => {

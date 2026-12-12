@@ -78,6 +78,7 @@ export function PageChat({ from, agentId, who, title, shown, onState }: { from: 
       sessionId={from}
       agent={agentId}
       agents={chat}
+      readAs={`agent:${agentId}`}
       narrow
       box={box}
       draft={draft}

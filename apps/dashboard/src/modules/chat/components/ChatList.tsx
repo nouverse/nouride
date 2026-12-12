@@ -18,7 +18,7 @@ import { EmptyState } from "@/commons/components/ui/ui";
 import { useWhose } from "@/commons/hooks/use-whose";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
-import { useSeen } from "../hooks/use-seen";
+import { useSeen } from "@/commons/hooks/use-seen";
 import { chatsView, groupKey, type ChatRow } from "../lib/chat-list";
 import { EveryoneList } from "./EveryoneList";
 import { ChatsRow } from "./ListRows";

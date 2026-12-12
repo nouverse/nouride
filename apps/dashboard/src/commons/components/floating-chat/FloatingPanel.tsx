@@ -184,6 +184,7 @@ export function FloatingPanel({
           {...(sessionId ? { sessionId } : {})}
           agent={agentId}
           agents={chat}
+          readAs={`agent:${agentId}`}
           narrow
           box={box}
           onSession={(id, agent) => {

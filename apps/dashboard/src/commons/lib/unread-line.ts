@@ -1,6 +1,6 @@
 /**
  * Where the unread part of a conversation begins, and how much of it there is: read from what this browser last saw of
- * it (`modules/chat/hooks/use-seen.ts`), as the list's own unread mark is.
+ * it (`commons/hooks/use-seen.ts`), as the list's own unread mark is.
  *
  * A chat that went on in Telegram while the dashboard was closed opened at its newest message with nothing to say where
  * the reader had left it. The line goes over the first thing an agent said after that, with the count of what agents
