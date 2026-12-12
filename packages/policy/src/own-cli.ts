@@ -117,6 +117,8 @@ const ROWS: readonly Row[] = [
 
   // 4. A stored secret replaced or deleted. The CLI cannot tell a new name from a kept one, so `set` is asked.
   { verb: "secret", acts: actions("set", "rm", "delete", "import"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
+  // Whose commands a stored secret is handed to: asked as replacing one is, whoever asks and for whichever agent.
+  { verb: "secret", acts: actions("give", "take"), class: "secret", reason: "changes which agent's commands are handed a stored credential" },
 
   // 5. The database, written.
   { verb: "db", acts: (rest) => ["restore", "adopt"].includes(bare(rest)[0] ?? ""), class: "database", reason: "replaces the daemon's database, which holds every agent's conversations" },

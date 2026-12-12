@@ -55,6 +55,17 @@ export const secretsApi = {
   secretImport: (input: { fileName: string; content: string; keys: string[]; keep: { key: string; name: string; replace?: boolean }[] }) =>
     request<SecretImportDone>(`${control}/secrets/import`, { method: "POST", body: JSON.stringify(input) }),
 
+  /** A stored secret given to an agent's commands: those named, or every one with none. Admin. */
+  secretGive: (name: string, agent: string, commands: string[]) =>
+    request<{ ok: true; name: string; agent: string; commands: string[]; variable: string; changed: boolean; others: string[] }>(`${control}/secrets/${encodeURIComponent(name)}/give`, {
+      method: "POST",
+      body: JSON.stringify({ agent, commands }),
+    }),
+
+  /** That agent's commands are handed it no more; the secret stays saved. Admin. */
+  secretTake: (name: string, agent: string) =>
+    request<{ ok: true; taken: boolean }>(`${control}/secrets/${encodeURIComponent(name)}/give?agent=${encodeURIComponent(agent)}`, { method: "DELETE" }),
+
   secretDelete: (name: string) =>
     request<{ deleted: boolean }>(`${control}/secrets/${encodeURIComponent(name)}`, {
       method: "DELETE",

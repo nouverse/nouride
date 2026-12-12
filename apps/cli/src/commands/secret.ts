@@ -1,5 +1,6 @@
 /**
- * `nouride secret` — put a credential in the store, list what is there, remove one.
+ * `nouride secret` — put a credential in the store, list what is there, remove one, and say which agent's commands
+ * are handed one (`give`, `take`).
  *
  * **There is no read verb, and there never will be.** The store exists so a config file can name a
  * credential instead of holding one; a command that printed a value back would hand every caller of
@@ -120,6 +121,24 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     return;
   }
 
+  if (action === "give") {
+    const to = flag("to");
+    if (!name || !to) return usageError("Which secret, and to which agent?", "nouride secret give <name> --to <agent> [--commands curl,bun]");
+    const commands = (flag("commands") ?? "").split(",").map((one) => one.trim()).filter(Boolean);
+    const given = await client.post<{ commands: string[]; variable: string; changed: boolean; others: string[] }>(`/secrets/${encodeURIComponent(name)}/give`, { agent: to, commands });
+    const which = given.commands.includes("*") ? "every command" : given.commands.join(", ");
+    say(`${GREEN}✓${RESET} ${BOLD}${to}${RESET}'s commands are handed ${BOLD}${name}${RESET} ${DIM}(${which}${given.changed ? "" : ", as before"})${RESET}`);
+    if (given.others.length > 0) say(`${DIM}  Also handed to the commands of: ${given.others.join(", ")}${RESET}`);
+    return say(`${DIM}  A command reads it as $${given.variable}, from ${to}'s next turn. To take it back: nouride secret take ${name} --from ${to}${RESET}`);
+  }
+
+  if (action === "take") {
+    const from = flag("from");
+    if (!name || !from) return usageError("Which secret, and from which agent?", "nouride secret take <name> --from <agent>");
+    const { taken } = await client.del<{ taken: boolean }>(`/secrets/${encodeURIComponent(name)}/give?agent=${encodeURIComponent(from)}`);
+    return taken ? say(`${GREEN}✓${RESET} ${BOLD}${from}${RESET}'s commands are handed ${BOLD}${name}${RESET} no more`) : say(`${DIM}${from}'s commands were not handed ${name}${RESET}`);
+  }
+
   if (action === "rm" || action === "delete") {
     if (!name) return usageError("Which secret?", "nouride secret rm <name>");
     const { deleted } = await client.del<{ deleted: boolean }>(
@@ -150,7 +169,7 @@ export async function secret(client: Client, args: string[]): Promise<void> {
     return;
   }
 
-  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, import <file>, field <name>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
+  usageError(`Unknown secret action "${action}".`, "Use: list, set <name>, import <file>, field <name>, give <name> --to <agent>, take <name> --from <agent>, rm <name>, seal --stdin|--off, unseal <file>, decrypt --out <path>, restore [<file>]");
 }
 
 /**

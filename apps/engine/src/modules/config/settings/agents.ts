@@ -337,6 +337,16 @@ export function bindPackSecret(input: PackWrite & { name: string }): ReturnType<
   return editPackFile({ path: input.agentConfigPath, reload: input.reload, edit: (source) => withExecSecret(source, input.name) });
 }
 
+/**
+ * A stored secret given to an agent's commands as said: `[security.exec_secrets] <name> = [<commands>]`, every command
+ * where none is named. It says the binding whole, so one the pack already has is replaced: giving it to `curl` alone
+ * narrows one that was every command's. `bindPackSecret` is for a secret just kept, and leaves a binding as it is.
+ */
+export function givePackSecret(input: PackWrite & { name: string; commands: readonly string[] }): ReturnType<typeof editPackFile> {
+  const commands = input.commands.length > 0 ? [...input.commands] : ["*"];
+  return editPackFile({ path: input.agentConfigPath, reload: input.reload, edit: (source) => upsertTomlTable(source, "security.exec_secrets", { [input.name]: commands }) });
+}
+
 function withExecSecret(source: string, name: string): string {
   const named = parseToml<{ security?: { exec_secrets?: unknown } }>(source).security?.exec_secrets;
   if (named && typeof named === "object" && name in named) return source;

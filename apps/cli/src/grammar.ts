@@ -101,6 +101,8 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
       import: ["--stdin", "--as <kind>", "--name <file>", "--prefix <p>", "--replace", "--yes"],
       field: ["--remove <name>"],
       fields: ["--remove <name>"],
+      give: ["--to <agent>", "--commands <names>"],
+      take: ["--from <agent>"],
       rm: NONE,
       delete: NONE,
       seal: ["--stdin", "--off"],

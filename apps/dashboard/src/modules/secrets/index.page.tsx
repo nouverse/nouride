@@ -39,6 +39,7 @@ import { BackupPasswordCard } from "./components/BackupPasswordCard";
 import { LockNote } from "./components/LockNote";
 import { SecretForm } from "./components/SecretForm";
 import { plainUse, SecretRow } from "./components/SecretRow";
+import { useSecretGiving } from "./components/GivenTo";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { ListLoading } from "@/commons/components/ui/Spinner";
 
@@ -87,6 +88,8 @@ export default function SecretsPage() {
 
   // A delete asks first (`confirm.tsx`): a stored value is write-only, so one deleted by a stray click is gone.
   const { ask, dialog } = useConfirm();
+  // Which agents a secret is given to, changed in its row: the menu an agent asked its person to press.
+  const giving = useSecretGiving(ask, refresh);
   const remove = useMutation({
     mutationFn: (name: string) => api.secretDelete(name),
     onSuccess: () => {
@@ -144,7 +147,7 @@ export default function SecretsPage() {
         }
       />
 
-      <ErrorNote error={secrets.error ?? save.error ?? remove.error ?? details.error} />
+      <ErrorNote error={secrets.error ?? save.error ?? remove.error ?? details.error ?? giving.error} />
 
       {notice ? (
         <div className="alert alert-warning bg-warning/10 text-warning border border-warning/20 rounded-xl p-3 text-xs flex items-center gap-2">
@@ -237,9 +240,10 @@ export default function SecretsPage() {
                 key={entry.name}
                 entry={entry}
                 admin={admin}
-                busy={remove.isPending || save.isPending || details.isPending}
+                busy={remove.isPending || save.isPending || details.isPending || giving.busy}
                 onReplace={() => setEditing(entry.name)}
                 onSaveFields={(change) => saveDetails(entry.name, change)}
+                {...giving.row(entry.name)}
                 onDelete={async () => {
                   if (await ask({ title: `Delete ${entry.name}?`, body: deleteConsequence(entry), confirmLabel: "Delete" })) remove.mutate(entry.name);
                 }}

@@ -146,14 +146,25 @@ export function renderFiles({ ctx, toolNames }: HarnessView): string[] {
        *
        * Without it an agent that needs a token has no way to know the mechanism exists, and improvises the worst one.
        * Since 0.7.17 a value sent in chat is taken out of the message before the agent or any record has it, so the
-       * chat is a way now — for the hour; one kept for good from the chat is handed to every command of the agent, which the
- * owner can narrow.
+       * chat is a way now — for the hour; one kept for good from the chat is handed to every command of the agent.
+       *
+       * One already kept, for another agent or a connection, is given to this agent's commands, not sent again. It said
+       * "the person can narrow that in this agent's config.toml", a file an agent cannot write since agents run as their
+       * own users: an orchestrator that needed a kept key asked its person to press a Secrets page menu that did not
+       * exist. `nouride secret give` and the page's Give to an agent are that way now.
        */
       "- Need an API token or password you do not have? The person can send it here: the daemon takes it out",
       "  of the message before you see it and hands you a $TMP_SECRET_… handle for an hour. Kept under a name",
       "  (secret_save when they ask you to, or their `/secret set <name> <value>` here), every command of yours",
-      "  gets it as $<NAME> from then on. The person can narrow that to some commands in this agent's config.toml:",
-      "  `[security.exec_secrets]` <name> = [\"<command>\"]. A credential file goes in the credentials directory instead.",
+      ...(toolNames.includes("nouride")
+        ? [
+            "  gets it as $<NAME> from then on. A kept one goes to an agent's commands with `nouride secret give <name>",
+            "  --to <agent> [--commands curl]`, not asked for. A credential file goes in the credentials directory instead.",
+          ]
+        : [
+            "  gets it as $<NAME> from then on. A kept one is given to your commands by an admin on the Secrets page:",
+            "  ask for that, not the key again. A credential file goes in the credentials directory instead.",
+          ]),
       // What happens to a credential file, said once so a step is not spent finding out (0.7.17). A command that prints
       // one — here or over ssh — or prints an environment gives its values as handles (`tools/credential-output.ts`).
       ...(toolNames.includes("exec")

@@ -81,6 +81,14 @@ export class SettingsService {
     return secrets.secretLock(this.deps);
   }
 
+  async giveSecret(...args: Rest<typeof secrets.giveSecret>): ReturnType<typeof secrets.giveSecret> {
+    return await secrets.giveSecret(this.deps, ...args);
+  }
+
+  async takeSecret(...args: Rest<typeof secrets.takeSecret>): ReturnType<typeof secrets.takeSecret> {
+    return await secrets.takeSecret(this.deps, ...args);
+  }
+
   async deleteSecret(...args: Rest<typeof secrets.deleteSecret>): Promise<boolean> {
     return await secrets.deleteSecret(this.deps, ...args);
   }

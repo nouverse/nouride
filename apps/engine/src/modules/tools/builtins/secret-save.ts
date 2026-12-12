@@ -7,7 +7,8 @@
  * and `/secret set` make, audited by name and length, never the value.
  *
  * Kept, it is handed to every command of the agent that kept it — `[security.exec_secrets] <name> = ["*"]` in its pack,
- * unless the pack already names it — so it works at once; narrowing it to some commands is an edit of that line.
+ * unless the pack already names it — so it works at once; `nouride secret give` and the Secrets page narrow it to some
+ * commands, or give it to another agent's.
  *
  * A new name asks as any tool that changes something does, at the agent's approval level. Replacing a stored value
  * always asks a person, whatever the level — it is the credential a provider, a bot or another agent's commands use

@@ -26,6 +26,8 @@ export interface SecretEntry {
   fields?: Record<string, string>;
   /** The agents that cannot use it as they are set up, though it is saved for them: one on a coding CLI with Nouride's terminal off. */
   notHandedTo?: string[];
+  /** The agents whose commands are handed it, and which commands: `*` for every one. */
+  givenTo?: { agent: string; commands: string[] }[];
   addedBy?: string;
   addedAt?: string;
   changedAt?: string;

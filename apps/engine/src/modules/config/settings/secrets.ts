@@ -10,7 +10,7 @@
 
 import { createLogger } from "@nouride/shared";
 import { envNamesFor, type FieldChange, SecretError, type SecretPart, type StoreLock } from "@nouride/secrets";
-import { unnamePackSecret } from "./agents.ts";
+import { givePackSecret, unnamePackSecret } from "./agents.ts";
 import type { SaveResult, SettingsDeps } from "./types.ts";
 
 const log = createLogger("settings");
@@ -52,6 +52,8 @@ export interface SecretEntry {
    * a coding CLI with Nouride's `exec` off. "Needed by" alone read as working.
    */
   notHandedTo?: string[];
+  /** The agents whose commands are handed it, and which commands: `*` for every one. Given and taken on the Secrets page. */
+  givenTo?: { agent: string; commands: string[] }[];
   addedBy?: string;
   addedAt?: string;
   changedAt?: string;
@@ -97,8 +99,13 @@ export function secretInventory(
   }
   note(deps.config.dashboard.oauth?.secretName, "dashboard sign-in");
   const notHanded = new Map<string, string[]>();
+  const given = new Map<string, { agent: string; commands: string[] }[]>();
   for (const pack of deps.packs?.() ?? []) {
     for (const name of pack.secrets) note(name, `agent ${pack.agentId}'s commands`);
+    for (const name of pack.secrets) {
+      const commands = pack.commands?.[name];
+      if (commands) given.set(name, [...(given.get(name) ?? []), { agent: pack.agentId, commands: [...commands] }]);
+    }
     for (const name of pack.outOfReach ?? []) notHanded.set(name, [...(notHanded.get(name) ?? []), pack.agentId]);
   }
   // Only when something would use it: the stock config names `brave_search_api_key` whether or not
@@ -123,6 +130,7 @@ export function secretInventory(
       shadowed: origin === "env" && stored.has(name),
       fields: said?.fields ?? {},
       ...(notHanded.has(name) ? { notHandedTo: notHanded.get(name)! } : {}),
+      ...(given.has(name) ? { givenTo: given.get(name)! } : {}),
       ...(said?.addedBy ? { addedBy: said.addedBy } : {}),
       ...(said?.addedAt ? { addedAt: said.addedAt } : {}),
       ...(said?.changedAt ? { changedAt: said.changedAt } : {}),
@@ -267,4 +275,61 @@ export async function deleteSecret(deps: SettingsDeps, params: {
     deps.audit?.record({ action: "secret_removed", actor: params.actor, details: { name, ...(unnamed.length > 0 ? { agents: unnamed } : {}) } });
   }
   return deleted || unnamed.length > 0;
+}
+
+/** A command a secret is given to: a program's own name as it is typed, with no path, flag or space. */
+const COMMAND_NAME = /^[A-Za-z0-9_][A-Za-z0-9._+-]*$/;
+
+/** Why a secret was not given or taken, for whoever says it: the secret, the agent, a command's name, or the pack's file. */
+export type GiveRefusal = { ok: false; why: "secret" | "agent" | "command" | "pack"; error: string };
+
+/**
+ * A stored secret given to an agent's commands, by somebody who may (an admin on the Secrets page, or an agent's
+ * `nouride secret give`, asked at its approval level as replacing a secret is): the agent's pack names it from then on,
+ * for the commands said or for every one, and the agent is reloaded with it.
+ *
+ * An agent could not do this for itself. Its pack is not its own to write since agents run as their own users, the
+ * file tools refuse a pack's `config.toml`, and neither the dashboard nor the command line had a way: an orchestrator
+ * that needed a key already in the store asked its person, in a paragraph, to press a menu that did not exist.
+ *
+ * Refused for a name nothing resolves (a binding to no value is a command that asks for nothing), for an agent that is
+ * not there, and for a command that is not a program's plain name. `variable`: what a command reads it as. `others`:
+ * the other agents whose commands are handed it too, for the answer to say whose it also is.
+ */
+export async function giveSecret(deps: SettingsDeps, params: {
+  name: string;
+  agentId: string;
+  commands?: readonly string[];
+  actor?: string;
+}): Promise<{ ok: true; commands: string[]; variable: string; changed: boolean; others: string[] } | GiveRefusal> {
+  const name = params.name.trim();
+  if (!name || deps.secrets.resolve(name) === undefined) return { ok: false, why: "secret", error: `no secret "${name}" is set` };
+  const packs = deps.packs?.() ?? [];
+  const pack = packs.find((one) => one.agentId === params.agentId);
+  if (!pack) return { ok: false, why: "agent", error: `no agent "${params.agentId}"` };
+  const asked = [...new Set((params.commands ?? []).map((command) => command.trim()).filter(Boolean))];
+  const every = asked.length === 0 || asked.includes("*");
+  const bad = every ? undefined : asked.find((command) => !COMMAND_NAME.test(command));
+  if (bad !== undefined) return { ok: false, why: "command", error: `"${bad}" is not a command's name: give the program as it is typed, such as curl` };
+  const commands = every ? ["*"] : asked;
+  const saved = await givePackSecret({ agentConfigPath: pack.configPath, reload: pack.reload, name, commands });
+  if (!saved.ok) return { ok: false, why: "pack", error: saved.error };
+  if (saved.changed) {
+    log.info("a secret given to an agent's commands", { name, agent: pack.agentId, commands, actor: params.actor });
+    deps.audit?.record({ action: "secret_given", actor: params.actor, details: { name, agent: pack.agentId, commands } });
+  }
+  return { ok: true, commands, variable: envNamesFor(name)[0]!, changed: saved.changed, others: packs.filter((one) => one.agentId !== pack.agentId && one.secrets.includes(name)).map((one) => one.agentId) };
+}
+
+/** A secret taken from an agent's commands: its pack names it no more. `taken` false where it did not. */
+export async function takeSecret(deps: SettingsDeps, params: { name: string; agentId: string; actor?: string }): Promise<{ ok: true; taken: boolean } | GiveRefusal> {
+  const name = params.name.trim();
+  const pack = (deps.packs?.() ?? []).find((one) => one.agentId === params.agentId);
+  if (!pack) return { ok: false, why: "agent", error: `no agent "${params.agentId}"` };
+  const taken = name !== "" && pack.secrets.includes(name) && (await unnamePackSecret({ agentConfigPath: pack.configPath, reload: pack.reload, name }));
+  if (taken) {
+    log.info("a secret taken from an agent's commands", { name, agent: pack.agentId, actor: params.actor });
+    deps.audit?.record({ action: "secret_taken", actor: params.actor, details: { name, agent: pack.agentId } });
+  }
+  return { ok: true, taken };
 }

@@ -151,4 +151,15 @@ describe("the Secrets page's list, from the packs as they are loaded", () => {
     const [only] = packSecrets(await loaded(), config);
     expect(only).toMatchObject({ agentId: "nova", configPath: join(config.daemon.agentsDir, "nova", "config.toml"), secrets: ["cloudflare_api_key", "github_token"], outOfReach: [] });
   });
+
+  test("each secret says the agents it is given to and their commands, as the page gives and takes them", async () => {
+    pack("nouva", `[agent]\ndisplay_name = "Nouva"\n\n[tools]\nenabled = ["read"]\n${BOUND}`);
+    pack("nix", `[agent]\ndisplay_name = "Nix"\n\n[tools]\nenabled = ["read", "exec"]\n\n[security.exec_secrets]\ngithub_token = ["gh", "git"]\n`);
+    const entries = await listed();
+    expect(entries.find((entry) => entry.name === "cloudflare_api_key")?.givenTo).toEqual([{ agent: "nouva", commands: ["curl", "wrangler"] }]);
+    expect(entries.find((entry) => entry.name === "github_token")?.givenTo).toEqual(
+      expect.arrayContaining([{ agent: "nouva", commands: ["*"] }, { agent: "nix", commands: ["gh", "git"] }]),
+    );
+    expect(entries.find((entry) => entry.name === "github_token")?.givenTo).toHaveLength(2);
+  });
 });
