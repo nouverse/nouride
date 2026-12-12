@@ -10,7 +10,8 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Tool } from "@nouride/shared";
-import { pageLinks } from "@/modules/pipeline/page-links.ts";
+import { pageLinks, pageNames } from "@/modules/pipeline/page-links.ts";
+import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { pageOfJobWake, PagesOwed } from "@/modules/pipeline/pages-owed.ts";
 import { artifactOfPage, linksFor, pagePath } from "@/modules/web/links.ts";
 import { envelope, eventually, FakeGateway } from "../helpers.ts";
@@ -126,6 +127,37 @@ describe("a page made by work the answering turn did not do", () => {
     expect(linked(third)).toEqual([]);
   });
 
+  test("a turn that ends with no words still gives the way to a page it is owed: the page's name, with Open page under it", async () => {
+    // The turn a background command's end woke sent the diagram's picture and said nothing: the picture stood alone.
+    const gateway = new FakeGateway("telegram:main");
+    gateway.buttons = true;
+    let requests = 0;
+    bench = await pipelineBench({
+      gateways: [gateway],
+      maxAttempts: 1,
+      turns: [{ toolCalls: [{ id: "c1", name: "make_page", args: {} }] }, { text: "." }, { text: "." }],
+      fetch: (scripted) => (async (url: string | URL | Request, init?: RequestInit) => (++requests === 2 ? new Response("down", { status: 503 }) : await scripted(url, init))) as typeof fetch,
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["make_page"]\n',
+      config: { dashboard: { public_url: PUBLIC } },
+      deps: ({ config }) => ({ linkFor: linksFor({ dashboard: () => config.dashboard, hasAccount: () => true }) }),
+    });
+    bench.pipeline.setTools(new Map([["make_page", maker(PAGE)]]));
+    bench.pipeline.attach();
+    const person = { gatewayId: "telegram:main", chatId: "-100814", chatType: "group" as const };
+    gateway.receive(envelope({ id: "m-1", timestamp: Date.now(), ...person, senderId: "8142", text: "draw me the flow", mentions: ["nouva"] }));
+    await bench.pipeline.idle();
+    const before = gateway.sent.length;
+    const wake = (id: string) => bench!.pipeline.queueTurn(envelope({ id, timestamp: Date.now(), ...person, senderId: SYSTEM_SENDER, text: "[system] Background job job_1 finished.", mentions: ["nouva"] }));
+    wake("wake-1");
+    await bench.pipeline.idle();
+    const sent = gateway.sent.slice(before);
+    expect(sent.map((msg) => [msg.text, msg.links])).toEqual([["kopi-senja", [{ label: "Open page", url: expect.stringContaining("/dashboard/artifacts/nouva/artifacts/kopi-senja/index.html?from=") }]]]);
+    // Owed no more: the next silent turn sends nothing at all.
+    wake("wake-2");
+    await bench.pipeline.idle();
+    expect(gateway.sent.length).toBe(before + 1);
+  });
+
   test("a command that failed after it wrote its page: its step's page counts as any other", async () => {
     // `exec` is the one call whose failed step still carries a page, the one found on disk (`tool-page.test.ts`).
     const { second } = await failedThenAnswered("exec", { content: "render: no browser here", isError: true, page: PAGE });
@@ -152,6 +184,13 @@ describe("a page made by work the answering turn did not do", () => {
     expect([look({ job: "job_helper" }), look({ job: "job_ask" }), look({ job: "job_gone" }), look({}), look(null)]).toEqual([null, null, null, null, null]);
     expect(asked).toEqual([4_000]);
   });
+});
+
+test("the pages' names for a message with no words of the agent's: each artifact's folder once, three at most, no other page", () => {
+  const page = (path: string) => pagePath({ kind: "artifact", agentId: "nouva", path });
+  expect(pageNames([page("artifacts/kopi-senja/index.html")])).toBe("kopi-senja");
+  expect(pageNames([page("artifacts/a/index.html"), page("artifacts/a/order.html"), pagePath({ kind: "mission", id: "msn_1" }), page("artifacts/b/index.html"), page("artifacts/c/index.html"), page("artifacts/d/index.html")])).toBe("a, b, c");
+  expect(pageNames([])).toBe("");
 });
 
 describe("the links themselves", () => {

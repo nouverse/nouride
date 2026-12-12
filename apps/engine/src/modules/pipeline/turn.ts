@@ -16,7 +16,7 @@
  */
 
 import { capStoredTurns } from "@/modules/llm/context.ts";
-import { createLogger, isOpenAgent, LLMError, NourideError, toUserMessage, type LoadedAgent, type MessageEnvelope, type SessionKey, type ChatMessage } from "@nouride/shared";
+import { createLogger, isOpenAgent, LLMError, NourideError, toUserMessage, type LoadedAgent, type MessageEnvelope, type MessageLink, type SessionKey, type ChatMessage } from "@nouride/shared";
 import type { TurnResult } from "@/modules/llm/executor/types.ts";
 import { settleNotes } from "@/modules/tools/builtins/plan.ts";
 import { HookRegistry, ModelOverrides } from "@/modules/hooks/registry.ts";
@@ -42,7 +42,7 @@ import { compose, equip, turnRequest } from "./turn-request.ts";
 import { keepSaid } from "./work-done.ts";
 import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-import { pageLinks } from "./page-links.ts";
+import { pageLinks, pageNames } from "./page-links.ts";
 import { pageOfJobWake } from "./pages-owed.ts";
 import { pageMadeSince } from "./active-artifact.ts";
 
@@ -361,6 +361,17 @@ export class TurnRunner {
   }
 
   /**
+   * The pages an answer of this turn carries a way to, taken from what the conversation is owed: the pages an earlier
+   * turn here left owed, its own steps', and the one a background command wrote where its end woke this turn.
+   */
+  private pagesFor(turn: TurnState): { pages: string[]; links: MessageLink[] } {
+    const { agent, envelope, record } = turn;
+    const ofJob = pageOfJobWake(envelope, (id) => this.ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, since));
+    const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob ? [ofJob] : [])]);
+    return { pages, links: pageLinks(pages, this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id) };
+  }
+
+  /**
    * The answer into the chat — or, when the turn said nothing a person can use, the notice that says so. True when
    * it said its answer: the pages the conversation was owed went under it.
    */
@@ -376,9 +387,7 @@ export class TurnRunner {
       // Already in the chat, word for word, as the opening line — a turn cut off by its clock ends on those words.
       // The way to each page its steps made, under the answer where the chat draws no card (`page-links.ts`): with
       // the pages an earlier turn here left owed, and the one a background command wrote where its end woke this turn.
-      const ofJob = pageOfJobWake(envelope, (id) => this.ctx.deps.jobs?.get(id) ?? null, (since) => pageMadeSince(this.ctx.deps.sessions, this.ctx.deps.config.daemon.workspaceDir, { agentId: agent.config.id, sessionId: turn.session.id }, since));
-      const pages = this.ctx.pagesOwed.take(turn.session.id, [...(record?.pages ?? []), ...(ofJob ? [ofJob] : [])]);
-      const links = pageLinks(pages, this.ctx.deps.linkFor, { gatewayId: envelope.gatewayId, chatId: envelope.chatId, senderId: envelope.senderId, ...(envelope.chatType ? { chatType: envelope.chatType } : {}) }, turn.session.id);
+      const { pages, links } = this.pagesFor(turn);
       if (preamble?.alreadySaid(said)) {
         // No message of its own to go under: still owed.
         this.ctx.pagesOwed.keep(turn.session.id, pages);
@@ -414,6 +423,12 @@ export class TurnRunner {
       } else {
         // Nothing said, so nothing of its steps either: a line of them alone reads as a message with nothing in it.
         progress?.drop();
+        // But a page it has a way to give goes all the same, under the page's own name: the turn a background
+        // command's end woke sent a diagram's picture and no words, and the picture stood with no way to its page.
+        const { pages, links } = this.pagesFor(turn);
+        if (links.length > 0 && (await this.ctx.voice.reply(envelope, pageNames(pages), agent.config.id, { onDelivered: delivered, links }))) return true;
+        this.ctx.pagesOwed.keep(turn.session.id, pages);
+        return true;
       }
     }
     return false;

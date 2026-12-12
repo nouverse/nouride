@@ -20,6 +20,18 @@ function nameOf(path: string): string {
   return parts.length > 2 ? parts[1]! : (parts.at(-1) ?? path);
 }
 
+/**
+ * The pages' own names, for a message that carries their links with no words of the agent's over them: a turn that
+ * sent the picture and said nothing. A name and not a sentence: it is read in any language.
+ */
+export function pageNames(pages: readonly string[]): string {
+  const names = pages.flatMap((page) => {
+    const artifact = artifactOfPage(page);
+    return artifact ? [nameOf(artifact.path)] : [];
+  });
+  return [...new Set(names)].slice(0, MOST).join(", ");
+}
+
 export function pageLinks(pages: readonly string[], linkFor: LinkFor | undefined, reader: LinkReader, conversation: string): MessageLink[] {
   if (!linkFor) return [];
   const artifacts = pages.flatMap((page) => {
