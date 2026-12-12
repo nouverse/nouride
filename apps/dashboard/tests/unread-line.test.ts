@@ -24,6 +24,13 @@ describe("where the unread part of a conversation begins", () => {
   test("nothing read before it: no line over the first message, and still the count", () => {
     expect(unreadFrom([agent(30), agent(40)], 25)).toEqual({ index: null, count: 2 });
   });
+
+  test("a new conversation that opens with a notice, not an agent's words: still nothing read before it, so no line over the person's first message", () => {
+    // The daemon's notice of a credential taken out of the first message comes before the turn it belongs to.
+    expect(unreadFrom([person(30), agent(40)], 25)).toEqual({ index: null, count: 1 });
+    // The same notice in a conversation read before: the line is drawn, over the first answer after it.
+    expect(unreadFrom([agent(10), person(30), agent(40)], 25)).toEqual({ index: 2, count: 1 });
+  });
 });
 
 describe("the count on the way to the newest", () => {

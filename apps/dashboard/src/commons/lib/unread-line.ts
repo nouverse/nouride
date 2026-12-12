@@ -6,7 +6,9 @@
  * the reader had left it. The line goes over the first thing an agent said after that, with the count of what agents
  * said from there. What a person typed is not something to read: it does not open
  * the unread part, and it is not counted. Nothing read before it, the whole conversation is new: no line, which would
- * only sit over the first message.
+ * only sit over the first message. "Nothing read before it" is nothing that was there when the reader last looked,
+ * not "nothing above it": a new conversation whose first message held a credential opens with the daemon's notice of
+ * what it took out, and the line sat under that notice, over the message the person had only just sent.
  */
 
 /** One entry, as far as reading goes: whether an agent said it, and when what it said came. */
@@ -26,7 +28,8 @@ export function unreadFrom(entries: readonly ReadEntry[], lastSeen: number | und
   const index = entries.findIndex((entry) => entry.fromAgent && entry.at > lastSeen);
   if (index < 0) return null;
   const count = entries.slice(index).filter((entry) => entry.fromAgent).length;
-  return { index: index > 0 ? index : null, count };
+  const readBefore = entries.slice(0, index).some((entry) => entry.at <= lastSeen);
+  return { index: readBefore ? index : null, count };
 }
 
 /** The words on the line and the button: "1 new message", "3 new messages". */
