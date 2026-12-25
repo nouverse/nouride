@@ -20,6 +20,7 @@ import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { connectorAsked, connectorUsersIn, type ConnectorUsers } from "@/modules/tools/builtins/connector-asked.ts";
 import { createExecTool } from "@/modules/tools/builtins/exec.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
+import { GRAMMAR } from "../../../cli/src/grammar.ts";
 import { fakeAgent } from "../helpers.ts";
 
 let dir: string;
@@ -138,6 +139,35 @@ describe("asked at every level, of an admin", () => {
       const text = approvalPrompt({ request: { ...asks[0]!, id: "apr_1" }, grantable: false, adminOnly: true, reason: asks[0]!.reason });
       expect({ args, shown: text.includes(`\`\`\`\nnouride ${args.join(" ").replace("not an address", "'not an address'")}\n\`\`\``) }).toEqual({ args, shown: true });
     }
+  });
+
+  test("so does every command an admin alone answers, from the CLI's own list of what it takes, with each of its words", async () => {
+    const shown: string[] = [];
+    const refused: string[] = [];
+    for (const [verb, { forms }] of Object.entries(GRAMMAR)) {
+      for (const form of new Set(["", ...Object.keys(forms)])) {
+        // A word memory takes, one to be quoted, and the flags by which `mcp tools`, `mcp disable` and `update` act.
+        const args = [verb, ...(form === "*" ? ["x"] : form.split(" ").filter(Boolean)), "semantic", "it's `one` $K", "--all", "--token", "--track"];
+        if (classifyHardline(["nouride", ...args])?.class !== "admin-setting") continue;
+        const { asks, ran } = await novaRuns(args, "trusted");
+        expect({ args, ran }).toEqual({ args, ran: null });
+        const called = `${verb} ${form}`.trim();
+        if (asks.length === 0) {
+          refused.push(called);
+          continue;
+        }
+        const text = approvalPrompt({ request: { ...asks[0]!, id: "apr_1" }, grantable: false, adminOnly: true, reason: asks[0]!.reason });
+        const typed = ["nouride", ...args].map((word) => (word.includes("'") ? `'it'\\''s \`one\` $K'` : word)).join(" ");
+        expect({ args, text, shown: text.includes(typed) }).toEqual({ args, text, shown: true });
+        shown.push(called);
+      }
+    }
+    expect(shown.sort()).toEqual([
+      "access allow", "access approve", "access mode", "knowledge in-groups", "mcp add", "mcp disable", "mcp enable", "mcp header", "mcp tools",
+      "mcp-server off", "mcp-server on", "mcp-server token create", "memory set", "provider add", "provider set", "secret give", "secret take", "setup",
+    ]);
+    // Nobody is asked these: a setting by its key, which this tool is given none of here, those it sends to their key, and a person's own.
+    expect(refused.sort()).toEqual(["config reset", "config set", "secret seal", "tool-budget", "tool-budget *", "turn-budget", "turn-budget *", "update"]);
   });
 
   test("approved by a person, it runs as it was asked", async () => {

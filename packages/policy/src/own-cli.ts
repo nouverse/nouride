@@ -115,6 +115,8 @@ const ROWS: readonly Row[] = [
   // asked as the key would be. `access mode` alone says which mode is on.
   { verb: "access", acts: (rest) => rest[0] === "mode" && rest[1] !== undefined, class: "admin-setting", reason: "changes whether somebody new who writes to the agents here may ask to be let in, which an admin alone answers" },
   { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
+  // The key to that server, printed to whoever ran it: with one an agent read any person's memory from outside this daemon.
+  { verb: "mcp-server", acts: (rest) => rest[0] === "token" && rest[1] === "create", class: "admin-setting", reason: "makes a token that opens this daemon's MCP server: whoever holds it reads what is remembered of a person, and the agents it names, which an admin alone answers" },
   // How memory is kept and which model reads it, which the key sends here too, and the first setup.
   { verb: "memory", acts: actions("set"), class: "admin-setting", reason: "changes how memory is kept, or which model reads it, which an admin alone answers" },
   { verb: "setup", acts: () => true, class: "admin-setting", reason: "writes the daemon's config.toml, which an admin alone answers" },
@@ -182,8 +184,7 @@ const ROWS: readonly Row[] = [
   { verb: "access", acts: actions("approve", "allow"), class: "admin-setting", reason: "lets somebody write to the agents on this daemon, which an admin alone answers" },
   { verb: "access", acts: (rest) => ACCESS_CHANGES.has(rest[0] ?? ""), class: "access", reason: "changes who may talk to the agents on this daemon" },
   { verb: "users", acts: (rest) => bare(rest)[0] === "reset", class: "access", reason: "resets a dashboard login" },
-  // A bearer token for this daemon's MCP server is a credential for memory and personas that outlives the turn.
-  { verb: "mcp-server", acts: (rest) => rest[0] === "token" && (rest[1] === "create" || rest[1] === "revoke"), class: "access", reason: "changes who can reach this daemon's MCP server" },
+  { verb: "mcp-server", acts: (rest) => rest[0] === "token" && rest[1] === "revoke", class: "access", reason: "takes a program's way to this daemon's MCP server" },
   // A login is the person's to give: it is their account at Notion or Linear the agent then acts as.
   { verb: "mcp", acts: actions("login", "logout"), class: "access", reason: "logs an MCP server in or out on a person's account: theirs to do, not an agent's" },
 

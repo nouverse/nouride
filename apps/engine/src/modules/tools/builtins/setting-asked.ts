@@ -71,8 +71,15 @@ export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, 
 
 /** What stands between two of a command's words in a program's text that is no shell's, with `--json` where the CLI takes it. */
 const NEXT = "[\"'`\\s,]+(?:--json[\"'`\\s,]+)?";
-/** The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their words one after another. */
-const CHANGES = [["config", "(?:set|reset)"], ["mcp", "(?:add|enable|header)"], ["mcp-server", "(?:on|off)"], ["secrets?", "(?:give|take)"], ["providers?", "(?:add|set)"], ["access", "(?:approve|allow)"], ["access", "mode", "(?:pair|allowlist)"], ["memory", "set"]];
+/**
+ * The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their
+ * words one after another. Two of `mcp`'s do so by a flag alone.
+ */
+const CHANGES = [
+  ["config", "(?:set|reset)"], ["memory", "set"], ["setup"], ["gateway", "(?:add|set|rm|delete)"], ["providers?", "(?:add|set|rm|delete)"], ["agent", "(?:enable|disable|external|internal)"],
+  ["mcp", "(?:add|enable|header)"], ["mcp", "(?:tools|disable)\\b[^\\n;]*--(?:only|all|env-secret|token|stdin|own-login|library-credential)"], ["mcp-server", "(?:on|off)"], ["mcp-server", "token", "create"],
+  ["secrets?", "(?:give|take)"], ["access", "(?:approve|allow)"], ["access", "mode", "(?:pair|allowlist)"],
+];
 const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride${NEXT}${words.join(NEXT)}\\b`).join("|"));
 
 /**
@@ -81,7 +88,9 @@ const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride${NEXT}${words.jo
  */
 export function changesSettingLater(text: string): string | null {
   const told = classifyHardline(["sh", "-c", text]);
-  if (told?.class !== "admin-setting" && !told?.also?.includes("admin-setting") && !IN_A_PROGRAM.test(text)) return null;
+  // `config` too: what a command of its own writes into config.toml is as much a setting as what a key does.
+  const changes = [told?.class, ...(told?.also ?? [])].some((one) => one === "admin-setting" || one === "config");
+  if (!changes && !IN_A_PROGRAM.test(text)) return null;
   return "A job does not change a setting, nor hand on a connector, a saved secret or access: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
 }
 

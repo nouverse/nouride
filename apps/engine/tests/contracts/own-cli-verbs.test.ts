@@ -83,13 +83,13 @@ describe("the CLI's own verbs, run by an agent", () => {
     for (const action of ACCESS_CHANGES) expect({ action, cls: classifyHardline(["nouride", "access", action, "telegram:bot:1"])?.class }).toEqual({ action, cls: letsIn.includes(action) ? "admin-setting" : "access" });
   });
 
-  test("the pairing mode and the MCP server's switch are settings, asked as one changed by its key is; a token of that server is access given", () => {
-    for (const args of [["access", "mode", "pair"], ["--json", "access", "mode", "allowlist"], ["access", "--json", "mode", "pair"], ["mcp-server", "on"], ["mcp-server", "off"], ["mcp-server", "--json", "on"]]) {
+  test("the pairing mode, the MCP server's switch and a new token of it are settings, asked as one changed by its key is; a token taken back is access taken", () => {
+    for (const args of [["access", "mode", "pair"], ["--json", "access", "mode", "allowlist"], ["access", "--json", "mode", "pair"], ["mcp-server", "on"], ["mcp-server", "off"], ["mcp-server", "--json", "on"], ["mcp-server", "token", "create", "--person", "sam"], ["mcp-server", "token", "--json", "create"]]) {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
     }
     // For the whole of memory it is a setting an admin answers for; for one collection it was a command nobody was asked about.
     for (const value of ["on", "off", "default"]) expect({ value, cls: classifyHardline(["nouride", "knowledge", "in-groups", "house", value])?.class }).toEqual({ value, cls: "admin-setting" });
-    for (const action of ["create", "revoke"]) expect({ action, cls: classifyHardline(["nouride", "mcp-server", "token", action, "t_1"])?.class }).toEqual({ action, cls: "access" });
+    expect(classifyHardline(["nouride", "mcp-server", "token", "revoke", "t_1"])?.class).toBe("access");
     for (const args of [["access", "mode"], ["mcp-server"], ["mcp-server", "token", "list"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
 

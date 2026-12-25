@@ -492,7 +492,7 @@ describe("this daemon's own CLI", () => {
     ["pairing a sender as somebody known", ["nouride", "access", "approve", "ABC123", "--as", "gading"], "people"],
     ["pairing a sender as the approver", ["nouride", "access", "approve", "ABC123", "--me"], "people"],
     ["pairing a sender as somebody new", ["nouride", "access", "approve", "ABC123", "--new", "Sam"], "people"],
-    ["minting an MCP token", ["nouride", "mcp-server", "token", "create", "--person", "me"], "access"],
+    ["minting an MCP token", ["nouride", "mcp-server", "token", "create", "--person", "me"], "admin-setting"],
     ["logging an MCP server in", ["nouride", "mcp", "login", "--agent", "nouva", "--server", "notion"], "access"],
     ["adding a gateway", ["nouride", "gateway", "add", "--platform", "telegram"], "config"],
     ["changing a provider", ["nouride", "providers", "set", "main", "--url", "https://x"], "admin-setting"],

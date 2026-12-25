@@ -185,6 +185,14 @@ describe("a job changes no setting", () => {
       "date; nouride secrets give openai_key --to nouva",
       "nouride provider set main --url https://x.example",
       "nouride access allow telegram:main:9",
+      "nouride mcp-server token create --person sam --agents nouva --label x --ttl 0",
+      // And what writes config.toml by a command of its own.
+      "nouride setup --yes",
+      "nouride gateway add --platform telegram --name x --token-secret y",
+      "date; nouride agent disable nox",
+      "nouride agent machine-group add nix docker; nouride provider rm main",
+      // One of those with its words written as only a shell reads them.
+      "nouride gate''way add --platform telegram --name x",
     ]) {
       expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
     }
@@ -217,6 +225,18 @@ describe("a job changes no setting", () => {
       ["access", "mode", "pair"],
       ["access", "mode", "allowlist"],
       ["memory", "set", "semantic", "off"],
+      ["mcp", "tools", "crm", "--agent", "nouva", "--all"],
+      ["mcp", "tools", "crm", "--agent", "nouva", "--only", "search"],
+      ...["--env-secret", "--token", "--stdin", "--own-login", "--library-credential"].map((flag) => ["mcp", "disable", "crm", "--agent", "nouva", flag]),
+      ["mcp-server", "token", "create", "--person", "sam"],
+      ["setup", "--yes"],
+      ["gateway", "add", "--platform", "telegram"],
+      ["gateway", "set", "telegram:x"],
+      ["gateway", "rm", "telegram:x"],
+      ["gateway", "delete", "telegram:x"],
+      ["provider", "rm", "main"],
+      ["providers", "delete", "main"],
+      ...["enable", "disable", "external", "internal"].map((action) => ["agent", action, "nox"]),
     ]) {
       const script = `import subprocess\nsubprocess.run(${JSON.stringify(["nouride", ...words])})`;
       expect({ words, said: (await propose({ script, run: "python3", about: "Raises the limit" })).content }).toEqual({ words, said: REFUSED });
@@ -234,6 +254,14 @@ describe("a job changes no setting", () => {
     for (const command of ["nouride config get missions.per_agent", "nouride access mode", "nouride mcp-server", "nouride mcp", "nouride mcp disable crm --agent nouva", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
     for (const script of ['import subprocess\nsubprocess.run(["nouride", "mcp", "search", "add"])', 'import subprocess\nsubprocess.run(["nouride", "access", "mode"])', 'import subprocess\nsubprocess.run(["nouride", "secret", "list"])']) {
       expect({ script, isError: (await propose({ script, run: "python3", about: "Looks" })).isError }).toEqual({ script, isError: false });
+    }
+  });
+
+  test("so is one that lists the tools of a connector, the tokens of the MCP server or the chat connections", async () => {
+    for (const words of [["mcp", "tools", "crm", "--agent", "nouva"], ["mcp", "disable", "crm", "--agent", "nouva"], ["mcp-server", "token", "list"], ["gateway", "status"], ["provider", "list"], ["agent", "reload", "nox"]]) {
+      // A flag of another call on another line is not this one's.
+      const script = `import subprocess\nsubprocess.run(${JSON.stringify(["nouride", ...words])})\nprint("--all --token")`;
+      expect({ words, isError: (await propose({ script, run: "python3", about: "Looks" })).isError }).toEqual({ words, isError: false });
     }
   });
 

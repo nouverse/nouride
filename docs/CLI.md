@@ -1357,8 +1357,8 @@ A token belongs to a person (their `[[people]] key`): memory is what they would 
 agents it names. Its scopes say what of those agents it reaches: `memory` (search, read, count),
 `memory:write` (save a conversation, condensed, as a transcript filed tonight), `personas` (who each agent is). Without `--scopes` a
 token reads memory and personas and writes nothing. Its value is printed once. All of it is an
-admin's. Run by an agent, `on` and `off` ask at every approval level, `trusted` too (0.8.73), and a token made or
-revoked asks at `careful` and `balanced`.
+admin's. Run by an agent, `on`, `off` and `token create` ask an admin at every approval level, `trusted` too (0.8.73),
+and `token revoke` asks at `careful` and `balanced`.
 
 What a client is offered — each tool's name, description and parameters, for each scope — is a contract
 with the tools that call it, pinned in [contracts/mcp-surface.json](./contracts/mcp-surface.json): it

@@ -314,8 +314,8 @@ describe("a command that changes one setting without its key", () => {
     for (const args of [["access", "mode"], ["mcp-server"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
   });
 
-  test("so are somebody let in, a saved secret given or taken, a provider's address and how memory is kept", async () => {
-    for (const args of [["access", "allow", "telegram:nouva:555"], ["access", "approve", "ABC123"], ["secret", "give", "github", "--to", "nouva"], ["secret", "take", "github", "--from", "nix"], ["provider", "set", "main", "--url", "https://x.example"], ["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"], ["setup"]]) {
+  test("so are somebody let in, a saved secret given or taken, a provider's address, a token of the MCP server and how memory is kept", async () => {
+    for (const args of [["access", "allow", "telegram:nouva:555"], ["access", "approve", "ABC123"], ["secret", "give", "github", "--to", "nouva"], ["secret", "take", "github", "--from", "nix"], ["provider", "set", "main", "--url", "https://x.example"], ["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"], ["setup"], ["mcp-server", "token", "create", "--person", "sam", "--agents", "nix", "--label", "x", "--ttl", "0"]]) {
       const { asks, ran } = await runs(args);
       expect({ args, asked: asks.map((ask) => [ask.hardlineClass, ask.grantable, adminOnly(ask)]), ran }).toEqual({ args, asked: [["admin-setting", false, true]], ran: null });
     }
@@ -332,8 +332,8 @@ describe("a command that changes one setting without its key", () => {
     expect(asksLess.map((line) => line.split(" ").slice(0, 2).join(" ")).sort()).toEqual(["agent disable", "agent enable", "agent external", "agent internal", "gateway add", "gateway rm", "provider rm"]);
   });
 
-  test("a token of the MCP server asks as it did: at balanced, and not at trusted", async () => {
-    const args = ["mcp-server", "token", "create", "--person", "sam"];
+  test("a token of the MCP server taken back asks as it did: at balanced, and not at trusted", async () => {
+    const args = ["mcp-server", "token", "revoke", "tok_1"];
     expect({ balanced: (await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass), trusted: (await runs(args)).asks }).toEqual({ balanced: ["access"], trusted: [] });
   });
 
