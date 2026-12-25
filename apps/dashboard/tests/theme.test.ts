@@ -63,6 +63,20 @@ describe("the themes", () => {
     for (const name of OWN) expect(css).toContain(`var(${name})`);
   });
 
+  test("the main button's glow is for one that can be pressed: greyed out, it glowed in peach under a word nobody could read", () => {
+    const rule = /^(\.btn-primary[^{]*?)\s*\{[^}]*--btn-shadow:/m.exec(css)?.[1] ?? "";
+    const page = new Window().document;
+    const glows = (html: string) => {
+      page.body.innerHTML = html;
+      return page.body.firstElementChild!.matches(rule);
+    };
+    expect(glows(`<button class="btn btn-primary">Answer</button>`)).toBe(true);
+    expect(glows(`<button class="btn btn-primary" disabled>Answer</button>`)).toBe(false);
+    expect(glows(`<a class="btn btn-primary btn-disabled">Answer</a>`)).toBe(false);
+    expect(glows(`<a class="btn btn-primary" aria-disabled="true">Answer</a>`)).toBe(false);
+    expect(glows(`<button class="btn btn-primary btn-outline">Answer</button>`)).toBe(false);
+  });
+
   test("daisyUI's stock themes are not compiled in", () => {
     expect(css).toMatch(/@plugin\s+"daisyui"\s*\{[^}]*\bthemes:\s*false;/);
   });

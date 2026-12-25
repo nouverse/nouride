@@ -256,12 +256,13 @@
 
 /* ── The soft look's few rules of its own ─────────────────────────────────────────────────────────
    A button is a pill, and the main one is the peach pastel with ink on it and a faint glow of its own colour (the
-   design rules: the main action may glow, nothing else does). By custom property rather than `border-radius`, so a
-   `join` still squares the inner ends of its buttons and a page's own `rounded-*` still wins. */
+   design rules: the main action may glow, nothing else does, one that cannot be pressed yet included). By custom
+   property rather than `border-radius`, so a `join` still squares the inner ends of its buttons and a page's own
+   `rounded-*` still wins. */
 .btn {
   --radius-field: 9999px;
 }
-.btn-primary:not(.btn-outline, .btn-ghost, .btn-link, .btn-soft, .btn-dash) {
+.btn-primary:not(.btn-outline, .btn-ghost, .btn-link, .btn-soft, .btn-dash, .btn-disabled, :disabled, [aria-disabled="true"]) {
   --btn-color: var(--fill-primary);
   --btn-fg: var(--fill-ink);
   --btn-shadow: 0 6px 16px color-mix(in srgb, var(--fill-primary) 30%, transparent);
