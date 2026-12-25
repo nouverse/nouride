@@ -65,6 +65,11 @@ function refusal(name: MissionSetting, value: unknown, bounds: NumberBounds): st
   return withinBounds(value, bounds) ? null : `[missions] ${KEYS[name]} must be ${boundsText(bounds)}, got ${JSON.stringify(value)}`;
 }
 
+/** Why the box may not run this many missions at once, or null: more than its agents could, each at its own `per_agent`. */
+export function maxRunningRefusal(value: number, agents: AgentSlots, perAgent: number): string | null {
+  return refusal("maxRunning", value, boundsFor("maxRunning", agents, perAgent));
+}
+
 /**
  * Change some of `[missions]`; `null` takes a key out, back to its default. Every value is checked before anything is
  * written: one out of bounds saves none. The slots on the box are held to the agents that are on now, at the `per_agent`

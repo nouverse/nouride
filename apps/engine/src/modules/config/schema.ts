@@ -23,7 +23,19 @@
  * repeating the literals. A schema that advertises a value the loader rejects is worse than no schema.
  */
 
-import { LLM_EFFORTS, MAX_BACKGROUND_HELPERS, MISSION_LIMIT_BOUNDS, MOST_MISSIONS_PER_AGENT, UPDATE_TRACKS, type GlobalConfig } from "@nouride/shared";
+import {
+  GROUP_CONTEXT_MAX,
+  LLM_EFFORTS,
+  MAX_BACKGROUND_HELPERS,
+  MISSION_LIMIT_BOUNDS,
+  MOST_MISSIONS_PER_AGENT,
+  TOOL_ITERATIONS_MAX,
+  TOOL_ITERATIONS_MIN,
+  TURN_SECONDS_MAX,
+  TURN_SECONDS_MIN,
+  UPDATE_TRACKS,
+  type GlobalConfig,
+} from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { ADVANCED_KEYS } from "@/modules/config/advanced.ts";
 import { fallbackKeyNames, isSearchKind, resolveSearch, SEARCH_KINDS } from "@/modules/tools/builtins/search-backends.ts";
@@ -152,10 +164,28 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
   "missions.limit_hours": MISSION_LIMIT_BOUNDS.hours,
   "missions.limit_turns": MISSION_LIMIT_BOUNDS.turns,
   "missions.limit_tokens": MISSION_LIMIT_BOUNDS.tokens,
-  "queue.max_concurrent_per_agent": { min: 1 },
+  "queue.max_concurrent_per_agent": { min: 1, max: 1 },
   "queue.max_queue_depth": { min: 1 },
   "rollover.at_hour": { max: 23 },
-  "memory.semantic.dimensions": { min: 1 },
+  // Refused at load in words of their own (`validate.ts`, `validate-memory.ts`), at the ends said here.
+  "agents.group_context_messages": { max: GROUP_CONTEXT_MAX },
+  "llm.limits.max_tool_iterations": { min: TOOL_ITERATIONS_MIN, max: TOOL_ITERATIONS_MAX },
+  "llm.limits.max_turn_duration_ms": { min: TURN_SECONDS_MIN * 1000, max: TURN_SECONDS_MAX * 1000 },
+  "security.tool_timeout_ms": { min: 1 },
+  "security.approval_timeout_ms": { min: 1 },
+  "security.job_max_ms": { max: 2_147_483_647 },
+  "queue.queue_timeout_ms": { min: 1 },
+  "queue.steer_reply_timeout_ms": { min: 1 },
+  "daemon.shutdown_timeout_ms": { min: 1 },
+  "cron.min_interval_ms": { min: 1 },
+  "cron.max_jobs": { min: 1 },
+  "cron.fail_streak_limit": { min: 1 },
+  "cron.command_timeout_ms": { min: 1 },
+  "memory.prompt_recent": { max: 20 },
+  "memory.transcript_days": { max: 3650 },
+  "memory.pass_per_night": { min: 1, max: 500 },
+  "memory.max_attempts": { min: 1, max: 10 },
+  "memory.semantic.dimensions": { min: 32, max: 4096 },
 };
 
 /**

@@ -93,15 +93,16 @@ export interface Asked {
 }
 
 /**
- * An agent asking for a folder, or for a copy of what is another's: its question is the whole of it ("Nouva asks to
- * read and write /home/peb/projects."), not a tool's use with the question under it. A command that names another
- * agent's private folder is asked as a copy is, and is shown as the command it is.
+ * An agent asking for a folder, for a copy of what is another's or for a setting to be changed: its question is the
+ * whole of it ("Nouva asks to read and write /home/peb/projects."), not a tool's use with the question under it. A
+ * command that names another agent's private folder is asked as a copy is, and is shown as the command it is.
  *
  * Its first sentence is the question, then what a yes would allow. A name in quotes is read past whole, since a file may
  * be called what reads as the end of one.
  */
 export function askedAs({ reason, hardlineClass, tool }: { reason?: string; hardlineClass?: string; tool: string }): Asked {
-  const whole = (hardlineClass === "agent-copy" && tool === "agent_copy") || (hardlineClass === "folder" && tool === "folder");
+  const setting = tool === "nouride" && (hardlineClass === "setting" || hardlineClass === "admin-setting");
+  const whole = setting || (hardlineClass === "agent-copy" && tool === "agent_copy") || (hardlineClass === "folder" && tool === "folder");
   if (!reason || !(whole || hardlineClass === "folder")) return { ...(reason ? { more: reason } : {}), whole };
   const question = /^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(reason)?.[0] ?? reason;
   const more = reason.slice(question.length).trim();

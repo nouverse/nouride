@@ -15,7 +15,7 @@ import {
 } from "@nouride/shared";
 import { join, readTextFileSync, statFile } from "@nouride/runtime";
 import { inOrder, OFFICE_SEATS, pinsRefused, type AgentPins } from "./agent-order.ts";
-import { discoverAgents, loadAgent, MEMORY_FILE, reloadSkills } from "./loader.ts";
+import { discoverAgents, loadAgent, MEMORY_FILE, parsePackText, reloadSkills } from "./loader.ts";
 
 const log = createLogger("agents.registry");
 
@@ -226,6 +226,20 @@ export class AgentRegistry {
     log.info("agent reloaded", { agent_id: id });
     this.announce(agent);
     return agent;
+  }
+
+  /**
+   * Why this agent would not load with `text` for its `config.toml`, as a reload would say it, or null: for a change
+   * somebody is about to be asked about, which must not be one the pack then refuses. Nothing is written or loaded.
+   */
+  problemWith(id: string, text: string): string | null {
+    const agent = this.agents.get(id);
+    if (!agent) return `no agent "${id}"`;
+    try {
+      return this.options.refuse?.({ ...agent, config: { ...agent.config, ...parsePackText(id, text, this.loadOptions()) } }) ?? null;
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
   }
 
   get(id: string): LoadedAgent | undefined {

@@ -10,7 +10,9 @@
  */
 
 import { PACK_FIELDS, type PackField } from "@nouride/persona";
+import { JOB_QUIET_MINUTES_MAX } from "@nouride/shared";
 import { boundsText, describeConfig, type ConfigField } from "@/modules/config/schema.ts";
+import { RETENTION_SCOPES } from "@/modules/config/settings/memory.ts";
 
 export interface SettingField extends Omit<ConfigField, "type"> {
   type: ConfigField["type"] | PackField["type"];
@@ -18,12 +20,23 @@ export interface SettingField extends Omit<ConfigField, "type"> {
   follows?: string;
 }
 
+/**
+ * Where a save is held closer than the file: the ends the dashboard's own setters keep, which a hand-written file may
+ * pass and still load. A number changed by its key is a save.
+ */
+const SAVED_WITHIN: Readonly<Record<string, { minimum?: number; maximum: number }>> = {
+  "agents.mention_max_hops": { minimum: 1, maximum: 20 },
+  "jobs.quiet_after_minutes": { maximum: JOB_QUIET_MINUTES_MAX },
+  "llm.limits.max_daily_cost_usd": { maximum: 10_000 },
+  ...Object.fromEntries(Object.values(RETENTION_SCOPES).map((scope) => [`${scope.table}.${scope.key}`, { maximum: scope.max }])),
+};
+
 /** Whose settings: the install's, or an agent's own. */
 export type SettingScope = "install" | "agent";
 
 /** Every setting of the install, or of an agent's pack. A pack is read again as it is saved, so its settings are all live. */
 function settingFields(scope: SettingScope): SettingField[] {
-  return scope === "install" ? describeConfig() : PACK_FIELDS.map((field) => ({ ...field, default: field.default, live: true }));
+  return scope === "install" ? describeConfig().map((field) => ({ ...field, ...SAVED_WITHIN[field.path] })) : PACK_FIELDS.map((field) => ({ ...field, default: field.default, live: true }));
 }
 
 export function settingField(key: string, scope: SettingScope): SettingField | null {

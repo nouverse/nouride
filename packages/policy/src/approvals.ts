@@ -14,7 +14,7 @@
  *   daemon's own state and a recursive delete outside the workspace where agents run as it, and what `trusted`
  *   asks too. The default in the code, and the owner's everyday level.
  * - **`trusted`** — only `NEVER_SKIPPED`: what the second look held in work nobody watches, a program installed for
- *   every agent, an agent's own persona, and who People says a person is.
+ *   every agent, an agent's own persona, a setting changed by its key, and who People says a person is.
  *
  * ## Who decides, and why the order is this way round
  *
@@ -33,12 +33,11 @@
  * username is not proof of anything. So a `/approvals trusted` typed in Discord would hand every member
  * of that server one command to disarm the daemon.
  *
- * The CLI is not a safe home for it either, and that is not a theoretical worry — the agent holds the
- * `nouride` tool, and this repo's own notes record that `classifyHardline` returns nothing for
- * `nouride config set security.exec.ask off` (exit 2 now, a verb gone). An agent at `balanced` could therefore be talked into
- * loosening its own gate with no approval. So there is **no CLI verb that writes this**, only ones that
- * read it: the write paths are the dashboard, which requires a login, and editing `config.toml` by
- * hand, which is on the fixed list (`config`) and asked at `balanced` too.
+ * The CLI writes it as it writes any setting, by its key, and the agent holds the `nouride` tool: talked into
+ * loosening its own gate, it would run that command. So for an agent the command asks at every level, `trusted` too,
+ * and an admin alone answers (`admin-setting`), with the level now and the new one in the question. What is left is
+ * the dashboard, which requires a login, and `config.toml` edited by hand, on the fixed list (`config`) and asked at
+ * `balanced` too.
  */
 
 // The vocabulary — the levels and their guards — lives in `shared`: `AgentConfig` needs the types and `shared` imports
@@ -75,7 +74,7 @@ export function resolveApprovalLevel(input: {
 }
 
 /** Asked at every level, `trusted` too. */
-const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "folder", "machine-group", "agent-copy", "people", "orchestrator-cli"]);
+const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "folder", "machine-group", "agent-copy", "people", "setting", "admin-setting", "orchestrator-cli"]);
 
 /** Whether a question of this class is asked at every level, `trusted` too: one no agent answers in a person's place. */
 export function askedAtEveryLevel(hardlineClass: HardlineClass | undefined): boolean {
@@ -96,6 +95,8 @@ export function skipsApproval(level: ApprovalLevel, hardlineClass: HardlineClass
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under `trusted` too, for the same reason.
   // An agent's own persona (0.8.8): it holds the rules that ask, and a level is not the owner reading the change.
   // Who People says a person is (0.8.9): an admin is a person there, and a chat id linked to one answers as an admin.
+  // A setting by its key: a level is a person's word on what an agent runs, not on what it makes of the settings, its own
+  // level among them; and a yes to one value says nothing of the next.
   // What the orchestrator's coding CLI asks: its CLI's mode asks it, and no level of Nouride's answers for an admin.
   if (NEVER_SKIPPED.has(hardlineClass)) return false;
   if (level === "trusted") return true;
@@ -120,7 +121,7 @@ export function describeApprovalLevel(resolution: ApprovalResolution): string {
   const what: Record<ApprovalLevel, string> = {
     careful: "a new command or change asks once, and deletes, teardowns, force-pushes and the rest of the fixed list every time",
     balanced: "only a config.toml changed, someone given access, the daemon stopped, a secret replaced, a credential leaving and this machine's packages changed ask, besides the few every level asks; where the agents share this machine's user, a recursive delete outside the workspace asks too",
-    trusted: "nothing asks, but a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, and a change to who People says a person is still do",
+    trusted: "nothing asks, but a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting changed, and a change to who People says a person is still do",
   };
   const who: Record<ApprovalResolution["source"], string> = {
     agent: "set on this agent, so it applies to everyone talking to it",

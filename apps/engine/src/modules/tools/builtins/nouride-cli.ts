@@ -34,13 +34,15 @@
  * stale: the wizard now derives its list from the live registry, and `exec` is in it.)
  */
 
-import { adminOnly, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
+import { adminOnly, approvedByPerson, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
 import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
-import { dispatchedArgv, settingCommand, type SettingCommand } from "@nouride/cli-kit";
+import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
 import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
+import { askedInstead, notSaidYesTo, recordedWords, settingVerdict, type SettingsAsked } from "./setting-asked.ts";
+import { auditableArgs } from "@/modules/tools/audited.ts";
 import { noteGiven } from "@/modules/tools/given-once.ts";
 
 export interface NourideCliOptions {
@@ -88,8 +90,8 @@ export interface NourideCliOptions {
    * said before an admin is asked about it. Absent: the command says it, after the answer.
    */
   machineGroupRefused?: (agentId: string, group: string, change: "add" | "rm") => string | null;
-  /** The settings by their key (`config get`): why this agent may not have one, said before anything runs. Absent: the tool reads none. */
-  settings?: { refused(agentId: string, command: SettingCommand): string | null };
+  /** The settings by their key (`config get|set|reset`): what an agent may, and what a person is asked. Absent: the tool reads and changes none. */
+  settings?: SettingsAsked;
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -195,17 +197,6 @@ const A_PERSONS_WORD =
   "What is said to a mission is its person's: they accept it, answer it or let it go on with the buttons under its notice, on its page or with /mission. " +
   'What they ask you to pass on goes through your `mission` tool: action "run" for your own draft, "answer" or "tell"';
 
-/**
- * `config get`: why this agent may not have it, or the command is not whole. Refused here and not left to the CLI, which
- * runs with the operator's own token and cannot tell whose setting the agent that called it may read.
- */
-function settingRefused(argv: readonly string[], agentId: string, settings: NourideCliOptions["settings"]): string | null {
-  const command = settingCommand(argv);
-  if (!command) return null;
-  if ("refused" in command) return `${command.refused}. ${command.usage}`;
-  return settings ? settings.refused(agentId, command) : "Settings are not read by their key on this daemon";
-}
-
 /** `cron add|update|enable` and `webhook add|rotate` — what would make or widen scheduled work without a card. */
 function schedulesDirectly(argv: readonly string[]): boolean {
   const [verb, action] = argv;
@@ -238,8 +229,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);
     if (answer) return answer;
-    const setting = settingRefused(argv, ctx.agentId, options.settings);
-    if (setting) return setting;
+    const setting = settingVerdict(argv, ctx.agentId, options.settings);
+    if (setting?.action === "refuse") return setting.reason;
     const group = machineGroupWords(argv);
     const ungiven = group ? options.machineGroupRefused?.(group.agent, group.group, group.change) : null;
     // The gate puts the full stop.
@@ -337,6 +328,9 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     // command needs an approval.
     requiresApproval: options.exec.requiresApproval,
 
+    // A secret typed where its name belongs is refused, and is not kept by the refusal's row either.
+    auditArgs: (args) => auditableArgs(Array.isArray(args.args) ? { ...args, args: recordedWords(args.args.map(String), options.settings) } : args),
+
     definition: {
       name: "nouride",
       description:
@@ -401,8 +395,10 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             const reason = refused(args, ctx);
             if (reason) return { action: "refuse" as const, reason };
             const decision = options.exec.gate!(asExecArgs(args, ctx), withInstallRoot(ctx));
-            if (decision.action !== "ask") return decision;
             const argv = cliArgv(args) ?? [];
+            const setting = settingVerdict(argv, ctx.agentId, options.settings);
+            if (setting) return askedInstead(decision, setting);
+            if (decision.action !== "ask") return decision;
             // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
             // group of this machine's: which agent gets or loses it, and what it may do with it.
             const said = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ?? machineGroupAsked(argv, ctx.agentId);
@@ -416,7 +412,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
         // Not silently turned into bare `nouride`, which prints usage and looks like it worked.
         return { content: '`args` must be a non-empty array, e.g. ["help"].', isError: true };
       }
-      const reason = refused(args, ctx);
+      const reason = refused(args, ctx) ?? notSaidYesTo(settingVerdict(cliArgv(args) ?? [], ctx.agentId, options.settings), ctx, options.settings, options.approval);
       if (reason) return { content: `${reason}.`, isError: true };
       const result = await options.exec.execute(asExecArgs(args, ctx), withInstallRoot(ctx));
       // A person's yes to giving a secret to this agent's own commands covers its first run (`given-once.ts`).
@@ -452,10 +448,6 @@ function givenByYes(argv: readonly string[], ctx: ToolContext, options: NourideC
   if (!gave || gave.to !== ctx.agentId || !ctx.approved) return null;
   const answered = options.approval?.(ctx.approved.id);
   const asked = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => (options.secretHolders?.(name) ?? []).filter((agent) => agent !== ctx.agentId) });
-  const byPerson = answered?.resolvedBy !== undefined && !NOT_A_PERSON.has(answered.resolvedBy);
-  const theirs = answered?.status === "approved" && answered.agentId === ctx.agentId && answered.tool === "nouride" && answered.reason === asked && byPerson;
+  const theirs = answered && approvedByPerson(answered) && answered.agentId === ctx.agentId && answered.tool === "nouride" && answered.reason === asked;
   return theirs && (options.secretHolders?.(gave.name) ?? []).includes(ctx.agentId) ? gave.name : null;
 }
-
-/** Who resolves an approval that no person answered. */
-const NOT_A_PERSON = new Set(["system", "timeout", "level", "auto"]);

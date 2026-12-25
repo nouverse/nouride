@@ -75,7 +75,7 @@ export function modelTiers(deps: Pick<SettingsDeps, "config">): ModelTiersView {
 /** The install's tiers and each helper's, from a patch; absent fields are left alone, and nothing is written past a refusal. */
 export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTiersPatch; actor?: string }): Promise<SaveResult<TierField>> {
   const patch = Object.fromEntries(Object.entries(params.patch).filter(([, value]) => value !== undefined).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value])) as ModelTiersPatch;
-  const refused = refusal(patch, deps.config.memory.passProvider);
+  const refused = tiersRefusal(patch, deps.config.memory.passProvider);
   if (refused) return { ok: false, ...refused };
   if (Object.keys(patch).length === 0) return { ok: true, restartRequired: false };
 
@@ -108,7 +108,7 @@ export async function setModelTiers(deps: SettingsDeps, params: { patch: ModelTi
 }
 
 /** Why a patch cannot be saved, and the field it is about where it is one the form has. */
-function refusal(patch: ModelTiersPatch, passProvider: string): { error: string; field?: TierField } | null {
+export function tiersRefusal(patch: ModelTiersPatch, passProvider: string): { error: string; field?: TierField } | null {
   for (const [field, value] of Object.entries(patch)) {
     if (field !== "model" && field !== "smallModel" && field !== "highModel" && !(field in HELPERS) && !(field in EFFORTS)) return { error: `unknown setting "${field}"` };
     if (typeof value !== "string") return { field: field as TierField, error: `${field} must be text: a model, ${MODEL_TIERS.join(", ")}, or empty` };

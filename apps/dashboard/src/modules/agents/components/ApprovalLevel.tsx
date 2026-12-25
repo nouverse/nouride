@@ -54,7 +54,7 @@ const OPTIONS: {
     value: "trusted",
     label: "Trusted: never ask",
     detail:
-      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, and a change to who People says a person is. Anyone who can message this agent can have it run anything else it is able to run.",
+      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting an agent asks to change, and a change to who People says a person is. Anyone who can message this agent can have it run anything else it is able to run.",
     icon: ShieldOff,
     danger: true,
   },

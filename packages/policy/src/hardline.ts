@@ -37,8 +37,8 @@ import { programName } from "./shell-segments.ts";
  * deleted — and two more that are older than it and stay: a credential leaving (the secret guard, "off only under
  * `trusted`"), and the daemon's own state on an install where nothing else stands in front of it. Since then: what
  * every level asks, `trusted` too (`unwatched`, `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy`,
- * `people`), and this machine's packages changed as root (`system-packages`, 0.8.15). Everything else on the list is
- * `careful`'s alone.
+ * `people`, `setting`, `admin-setting`), and this machine's packages changed as root (`system-packages`, 0.8.15).
+ * Everything else on the list is `careful`'s alone.
  *
  * A class added here is a line in every text that names what `balanced` asks: the prompt's, `/approvals`, the
  * dashboard's and the docs' — `tests/llm/harness-levels.test.ts` fails until the prompt's names it.
@@ -59,6 +59,8 @@ export const BALANCED_ASKS: ReadonlySet<HardlineVerdict["class"]> = new Set([
   "machine-group",
   "agent-copy",
   "people",
+  "setting",
+  "admin-setting",
 ]);
 
 /** Whether `balanced` answers a question of this class by itself — a question with no class it always does. */
@@ -1136,6 +1138,16 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     class: "people",
     what: "Who People says a person is, changed (an admin is one); asked under trusted too, and answered in a chat by an admin only",
     examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me"],
+  },
+  {
+    class: "setting",
+    what: "An everyday setting changed by its key: a model, a limit, an agent's look; asked under trusted too, each time",
+    examples: ["nouride config set|reset missions.per_agent …"],
+  },
+  {
+    class: "admin-setting",
+    what: "Any other setting changed by its key: who may write, what an agent may do or reach, what is asked first; asked under trusted too, each time, and answered in a chat by an admin only",
+    examples: ["nouride config set|reset security.approvals …"],
   },
 ];
 

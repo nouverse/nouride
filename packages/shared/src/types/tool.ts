@@ -496,6 +496,19 @@ export type HardlineClass =
    */
   | "people"
   /**
+   * A setting changed by its key, the install's or an agent's (`config set|reset`), where it is one of the few whoever
+   * may answer in the chat says yes to: which model, how much, how fast, how the agent looks. Asked at every level,
+   * `trusted` too, and each time: a yes to one value is no yes to the next. Only the `nouride` tool asks under it, since
+   * only it knows the setting (`config/by-key/asked.ts`).
+   */
+  | "setting"
+  /**
+   * The same for every other setting: who may write, what an agent may do or reach, what is asked first, how the
+   * install runs, and any setting nobody has sorted yet. Asked at every level, and answered in a chat by an admin only.
+   * The policy puts the command here whichever setting it names, so one it is not sure of is never asked of less.
+   */
+  | "admin-setting"
+  /**
    * What the orchestrator's coding CLI asks before it does it: its own shell, its own edits outside its
    * folder. An orchestrator on a coding CLI is the agent anyone in a room reaches, and Nouride's fixed list does not read
    * its CLI's own commands, so its CLI always runs in a mode that asks and an admin answers, in a one-to-one chat too.

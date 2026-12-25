@@ -51,7 +51,7 @@ import { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import { buildAgentCopies } from "@/boot/agent-copies.ts";
 import { buildFolders } from "@/boot/agent-folders.ts";
 import { buildMachineGroups } from "@/boot/agent-machine-groups.ts";
-import { SettingKeys } from "@/modules/config/by-key/index.ts";
+import { buildSettingKeys } from "@/boot/setting-keys.ts";
 import { createFolderTool } from "@/modules/tools/builtins/folder.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import { keptApprovalsFile } from "@/modules/tools/approvals-kept.ts";
@@ -352,8 +352,8 @@ export async function buildTurnMachine(
 
   // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
   const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
-  // The install's settings and each agent's own, by their key: `nouride config get`.
-  const settingKeys = new SettingKeys({ config, configPath: input.configPath, registry });
+  // The install's settings and each agent's own, by their key: read, and what a person is asked before one changes.
+  const settingKeys = buildSettingKeys({ config, configPath: input.configPath, registry, secrets, tools: () => tools.keys() });
 
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });

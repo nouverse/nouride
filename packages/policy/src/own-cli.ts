@@ -73,6 +73,10 @@ const ROWS: readonly Row[] = [
   // One of this machine's groups given to an agent's user or taken away, by root: asked at every level, of an admin, for
   // the asker itself as for another (`machine-group-asked.ts` says which in the question).
   { verb: "agent", acts: (rest) => rest[0] === "machine-group" && (rest[1] === "add" || rest[1] === "rm"), class: "machine-group", reason: "puts an agent's user in one of this machine's groups, or takes it out, which an admin alone answers" },
+  // One setting by its key, the install's or an agent's: asked at every level, of an admin whichever setting it is, since
+  // nothing here knows the settings. The `nouride` tool does, and asks the everyday few of whoever may answer in the
+  // chat, in a sentence that says the value now and the new one (`config/by-key/asked.ts` in the engine).
+  { verb: "config", acts: actions("set", "reset"), class: "admin-setting", reason: "changes a setting of this install or of an agent, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by

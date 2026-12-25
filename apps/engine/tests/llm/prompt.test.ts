@@ -553,7 +553,7 @@ describe("the harness block explains the exec posture", () => {
   test("trusted says so plainly rather than implying a gate", () => {
     const text = render({ grantsHeld: 0 }, "trusted");
     expect(text).toContain(
-      "runs without asking, except installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, copying one agent's sign-in or file to another, and changing who People says a person is, which a human answers at every level. Be correspondingly careful.",
+      "runs without asking, except installing a program for every agent, changing a setting, your own persona or who People says a person is, giving yourself a folder outside your own, giving an agent one of this machine's groups, and copying one agent's sign-in or file to another, which a human answers at every level. Be correspondingly careful.",
     );
     expect(text).not.toMatch(/first time you run/);
     expect(text).not.toMatch(/never get standing permission/);
@@ -562,7 +562,7 @@ describe("the harness block explains the exec posture", () => {
   test("balanced names exactly what a human still answers — the words that carry the rule", () => {
     const text = render({ grantsHeld: 0 }, "balanced");
     expect(text).toContain(
-      "except changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing your own persona, giving yourself a folder outside your own, putting an agent in one of this machine's groups, copying one agent's sign-in or file to another, and changing who People says a person is, which a human answers every time",
+      "except changing a config.toml, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, changing this machine's system packages, installing a program for every agent, changing a setting, your own persona or who People says a person is, giving yourself a folder outside your own, giving an agent one of this machine's groups, and copying one agent's sign-in or file to another, which a human answers every time",
     );
     expect(text).not.toMatch(/first time you run/);
   });

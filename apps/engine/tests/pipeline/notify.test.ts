@@ -310,6 +310,31 @@ describe("a command that names another agent's private folder, asked under the c
   });
 });
 
+describe("a question that says all of it itself: a setting an agent asks to change", () => {
+  const reason = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now. What it sets: What stands under its name. It applies once Nouride is restarted.';
+  const request = { id: "apr_3", agentId: "nouva", tool: "nouride", params: { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] } } as const;
+
+  test("is asked in those words, first, with no command line under them, whichever of the two classes it is", () => {
+    for (const hardlineClass of ["setting", "admin-setting"] as const) {
+      const text = approvalPrompt({ request: { ...request, hardlineClass }, grantable: false, adminOnly: hardlineClass === "admin-setting", reason });
+      expect(text.split("\n")[0]).toBe('⏸ nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now. What it sets: What stands under its name. It applies once Nouride is restarted.');
+      expect(text).not.toMatch(/"args"|config set|Why I am asking/);
+      expect(text.includes("Only an admin can answer this one.")).toBe(hardlineClass === "admin-setting");
+      expect(text).toContain("`/approve` · `/deny`");
+    }
+  });
+
+  test("settled, it says how, by whom, and what was asked, past a full stop inside a value", () => {
+    const settled = approvalSettledLine({ ...request, hardlineClass: "setting", reason, grantable: false, status: "approved", decision: "allow-once" }, "Mira");
+    expect(settled).toBe('✅ Approved by Mira\nnouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now.');
+  });
+
+  test("a command that changes one past that tool is asked as the command it is", () => {
+    const text = approvalPrompt({ request: { ...request, tool: "exec", params: { command: ["/srv/app/nouride", "config", "set", "look.title", "Builder"] }, hardlineClass: "admin-setting" }, grantable: false, adminOnly: true, reason: "changes a setting of this install or of an agent" });
+    expect(text).toContain("/srv/app/nouride config set look.title Builder");
+  });
+});
+
 describe("a question that says all of it itself: a copy of another agent's sign-in or file", () => {
   const reason = "Nestor asks for a copy of Nouva's sign-in to x.com (@nouride_ai). With it Nestor can do all that account can there.";
   const params = { action: "copy", site: "x.com", account: "@nouride_ai" };

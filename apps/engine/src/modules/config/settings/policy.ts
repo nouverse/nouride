@@ -194,6 +194,23 @@ export async function setToolIterations(deps: SettingsDeps, params: {
 }
 
 /**
+ * Why a turn may not run this long, or null. Refused rather than saved with a warning.
+ *
+ * The queue is per chat and drops anything that waits longer than `queue_timeout_ms`. A clock set
+ * above it means the second message in a busy chat is discarded before it ever runs — silently,
+ * and only while a long turn happens to be in flight, which is the hardest kind of bug to see.
+ */
+export function outlastsQueue(seconds: number, queueTimeoutMs: number): string | null {
+  if (seconds * 1000 <= queueTimeoutMs) return null;
+  return (
+    `a turn may not outlast the queue it waits in: ${seconds}s is above ` +
+    `[queue] queue_timeout_ms (${Math.round(queueTimeoutMs / 1000)}s), so a ` +
+    `message arriving behind a full-length turn would be dropped before it ran. Raise the queue ` +
+    `timeout first.`
+  );
+}
+
+/**
  * The daemon-wide wall clock, taken and stored in the units each side reads best.
  *
  * Seconds in, milliseconds on disk: `max_turn_duration_ms` sits beside other `_ms` timeouts in a
@@ -210,23 +227,8 @@ export async function setTurnSeconds(deps: SettingsDeps, params: {
   const previous = deps.config.llm.limits.maxTurnDurationMs;
   if (ms === previous) return { ok: true, restartRequired: false };
 
-  /**
-   * Refused rather than saved with a warning.
-   *
-   * The queue is per chat and drops anything that waits longer than `queue_timeout_ms`. A clock set
-   * above it means the second message in a busy chat is discarded before it ever runs — silently,
-   * and only while a long turn happens to be in flight, which is the hardest kind of bug to see.
-   */
-  if (ms > deps.config.queue.queueTimeoutMs) {
-    return {
-      ok: false,
-      error:
-        `a turn may not outlast the queue it waits in: ${params.seconds}s is above ` +
-        `[queue] queue_timeout_ms (${Math.round(deps.config.queue.queueTimeoutMs / 1000)}s), so a ` +
-        `message arriving behind a full-length turn would be dropped before it ran. Raise the queue ` +
-        `timeout first.`,
-    };
-  }
+  const outlasts = outlastsQueue(params.seconds, deps.config.queue.queueTimeoutMs);
+  if (outlasts) return { ok: false, error: outlasts };
 
   const saved = await editConfigFile(deps, (source) => upsertTomlTable(source, "llm.limits", { max_turn_duration_ms: ms }));
   if (!saved.ok) return saved;
@@ -241,6 +243,27 @@ export async function setTurnSeconds(deps: SettingsDeps, params: {
 }
 
 // ── Spend ──────────────────────────────────────────────────────────────────
+
+/** Why a day's spend may not be capped at this, or null. */
+export function dailyCostRefusal(usd: number): string | null {
+  if (!Number.isFinite(usd) || usd < 0) return "max_daily_cost_usd must be a number of dollars, or 0 for no cap";
+  /**
+   * Two decimals, checked rather than rounded.
+   *
+   * Rounding silently would accept `0.005` and save `0.01` — twice what was typed, in the one
+   * setting where the number *is* the point. Refusing says which part was not understood.
+   */
+  if (Math.round(usd * 100) !== usd * 100) return "max_daily_cost_usd takes at most two decimal places";
+  /**
+   * An upper bound, because the failure this guards is a typo and not an intention.
+   *
+   * `500` typed as `50000` is not a cap anyone meant, and it is indistinguishable from `0` in
+   * effect — so the mistake produces exactly the unbounded daemon the operator was trying to avoid,
+   * while the dashboard shows a number that looks like protection.
+   */
+  if (usd > 10_000) return "max_daily_cost_usd above 10000 is almost certainly a typo: use 0 for no cap";
+  return null;
+}
 
 /**
  * The most this daemon may spend on models in a day.
@@ -263,29 +286,8 @@ export async function setDailyCostCap(deps: SettingsDeps, params: {
   actor?: string;
 }): Promise<SaveResult> {
   const { usd } = params;
-
-  if (!Number.isFinite(usd) || usd < 0) {
-    return { ok: false, error: "max_daily_cost_usd must be a number of dollars, or 0 for no cap" };
-  }
-  /**
-   * Two decimals, checked rather than rounded.
-   *
-   * Rounding silently would accept `0.005` and save `0.01` — twice what was typed, in the one
-   * setting where the number *is* the point. Refusing says which part was not understood.
-   */
-  if (Math.round(usd * 100) !== usd * 100) {
-    return { ok: false, error: "max_daily_cost_usd takes at most two decimal places" };
-  }
-  /**
-   * An upper bound, because the failure this guards is a typo and not an intention.
-   *
-   * `500` typed as `50000` is not a cap anyone meant, and it is indistinguishable from `0` in
-   * effect — so the mistake produces exactly the unbounded daemon the operator was trying to avoid,
-   * while the dashboard shows a number that looks like protection.
-   */
-  if (usd > 10_000) {
-    return { ok: false, error: "max_daily_cost_usd above 10000 is almost certainly a typo: use 0 for no cap" };
-  }
+  const refused = dailyCostRefusal(usd);
+  if (refused) return { ok: false, error: refused };
 
   const previous = deps.config.llm.limits.maxDailyCostUsd;
   if (usd === previous) return { ok: true, restartRequired: false };
@@ -303,6 +305,32 @@ export async function setDailyCostCap(deps: SettingsDeps, params: {
 }
 
 // ── Sign-in ────────────────────────────────────────────────────────────────
+
+/** Why password sign-in may not be turned off, or null: nobody could sign in another way. */
+export function noOtherSignIn(dashboard: SettingsDeps["config"]["dashboard"], secretSet: (name: string) => boolean): string | null {
+  const { oauth, publicUrl } = dashboard;
+  const missing: string[] = [];
+  if (!oauth.issuer.trim()) missing.push("issuer");
+  if (!oauth.clientId.trim()) missing.push("client_id");
+  if (!oauth.secretName.trim()) missing.push("secret_name");
+  if (!publicUrl.trim()) missing.push("public_url");
+  if (missing.length > 0) {
+    return `external sign-in is not configured (${missing.join(", ")} missing), so turning off password sign-in would leave no way to sign in at all`;
+  }
+  /**
+   * The check `validate()` cannot make.
+   *
+   * It runs before the secret store is open, so a `secret_name` that resolves
+   * to nothing satisfies it — and the failure surfaces at the token exchange,
+   * after the person has already authenticated at the provider. Here the
+   * store is available, so the one thing that turns a configured provider
+   * into a working one is verifiable before the door is shut.
+   */
+  if (!secretSet(oauth.secretName)) {
+    return `the client secret "${oauth.secretName}" resolves to nothing, so external sign-in cannot complete: set it before turning off password sign-in`;
+  }
+  return null;
+}
 
 /**
  * Whether a username and password may be used to sign in to the dashboard.
@@ -334,41 +362,8 @@ export async function setPasswordLogin(deps: SettingsDeps, params: {
   const previous = deps.config.dashboard.passwordLogin;
   if (params.enabled === previous) return { ok: true, restartRequired: false };
 
-  if (!params.enabled) {
-    const { oauth, publicUrl } = deps.config.dashboard;
-    const missing: string[] = [];
-    if (!oauth.issuer.trim()) missing.push("issuer");
-    if (!oauth.clientId.trim()) missing.push("client_id");
-    if (!oauth.secretName.trim()) missing.push("secret_name");
-    if (!publicUrl.trim()) missing.push("public_url");
-
-    if (missing.length > 0) {
-      return {
-        ok: false,
-        error:
-          `external sign-in is not configured (${missing.join(", ")} missing), so turning off ` +
-          `password sign-in would leave no way to sign in at all`,
-      };
-    }
-
-    /**
-     * The check `validate()` cannot make.
-     *
-     * It runs before the secret store is open, so a `secret_name` that resolves
-     * to nothing satisfies it — and the failure surfaces at the token exchange,
-     * after the person has already authenticated at the provider. Here the
-     * store is available, so the one thing that turns a configured provider
-     * into a working one is verifiable before the door is shut.
-     */
-    if (!deps.secrets.has(oauth.secretName)) {
-      return {
-        ok: false,
-        error:
-          `the client secret "${oauth.secretName}" resolves to nothing, so external sign-in ` +
-          `cannot complete: set it before turning off password sign-in`,
-      };
-    }
-  }
+  const refused = params.enabled ? null : noOtherSignIn(deps.config.dashboard, (name) => deps.secrets.has(name));
+  if (refused) return { ok: false, error: refused };
 
   const saved = await editConfigFile(deps, (source) => upsertTomlTable(source, "dashboard", { password_login: params.enabled }));
   if (!saved.ok) return saved;

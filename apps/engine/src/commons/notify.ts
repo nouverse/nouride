@@ -307,12 +307,14 @@ const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "ne
 
 /**
  * The questions that say all of it themselves: who asks, for what of whose, and what a yes allows ("Nestor asks for a
- * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"). Asked in those words alone: the tool's name and its
- * arguments beside them tell a person nothing more. A command that names another agent's private folder is asked under
- * the same class, and is answered by reading the command.
+ * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"), and a setting, with whose it is, its value now and the
+ * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
+ * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
+ * same class, and is answered by reading the command.
  */
 function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass">): boolean {
-  return request.tool === "agent_copy" && request.hardlineClass === "agent-copy";
+  const { tool, hardlineClass } = request;
+  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (tool === "nouride" && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
 }
 
 /** Such a question, and where it was asked when that is not here and now. */
@@ -442,8 +444,8 @@ export function approvalSettledLine(
   const by = who ? ` by ${who}` : "";
   if (saysItself(request) && request.reason) {
     const how = request.status === "approved" ? `✅ Approved${by}` : request.status === "denied" ? `🚫 Denied${by}` : request.resolvedBy === "timeout" ? "⌛ Nobody answered in time" : "⌛ No longer waiting";
-    // What was asked, by its first sentence: the rest said what a yes would allow.
-    return `${how}\n${escapeMarkdown(/^.*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
+    // What was asked, by its first sentence: the rest said what a yes would allow. A value in quotes is read past whole.
+    return `${how}\n${escapeMarkdown(/^(?:"[^"]*"|[^"])*?[.!?](?=\s+\p{Lu}|$)/su.exec(request.reason)?.[0] ?? request.reason)}`;
   }
   const agent = `**${request.agentId}**`;
   const tool = `**${request.tool}**`;

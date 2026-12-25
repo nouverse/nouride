@@ -57,6 +57,12 @@ describe("a setting read by its key", () => {
     expect(one(bench, "missions.limit_hours")).toMatchObject({ set: false, value: bench.config.missions.limitHours });
   });
 
+  test("how long an agent's turn may take is said in its own unit, seconds, where it follows the install's milliseconds", async () => {
+    const bench = await settingsBench();
+    expect(bench.config.llm.limits.maxTurnDurationMs).toBe(3_600_000);
+    expect(one(bench, "llm.max_turn_seconds", "nix")).toMatchObject({ value: 3_600, follows: "llm.limits.max_turn_duration_ms" });
+  });
+
   test("a table's name reads every setting in it", async () => {
     const bench = await settingsBench();
     const read = bench.keys.read({ key: "missions" });

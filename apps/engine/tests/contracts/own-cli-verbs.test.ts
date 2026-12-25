@@ -62,6 +62,21 @@ describe("the CLI's own verbs, run by an agent", () => {
     expect(gated(["agent", "machine-group", "list", "nix"])).toBe(false);
   });
 
+  test("a setting changed by its key is a class only an admin answers, however the command is wrapped; reading one is on no list", () => {
+    const change = "nouride config set missions.per_agent 9 --agent nix";
+    const cls = (argv: string[]) => classifyHardline(argv)?.class;
+    for (const args of [["config", "set", "a.b", "1"], ["config", "reset", "a.b"], ["--json", "config", "set", "a.b", "1"], ["config", "--json", "reset", "a.b"], ["config", "set", "--agent=nix", "a.b", "1"], ["config", "set", "--", "a.b", "-1"]]) {
+      expect({ args, cls: cls(["nouride", ...args]) }).toEqual({ args, cls: "admin-setting" });
+    }
+    for (const line of [change, `/srv/nouride/${change}`, `true; ${change}`, `cd /srv && ${change}`, `cat values | xargs -n1 echo; ${change}`, `echo 9 | ${change}`, `env A=b ${change}`, `sudo ${change}`, `nohup ${change} &`]) {
+      expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: "admin-setting" });
+    }
+    // Run for the agent by the CLI itself: as the daemon's user, or later with nobody asked.
+    expect(cls(["nouride", "tools", "run", "--", "nouride", "config", "set", "a.b", "1"])).toBe("admin-setting");
+    expect(cls(["nouride", "cron", "add", "--command", change])).toBe("admin-setting");
+    for (const args of [["config"], ["config", "get", "missions"], ["config", "schema"], ["config", "explain", "missions.per_agent"], ["config", "check"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
   test("installing for every agent asks under trusted too, and turning an agent external or back changes its config (0.8.1)", () => {
     expect(classifyHardline(["nouride", "tools", "run", "--", "npm", "i", "-g", "x"])?.class).toBe("shared-tools");
     // A coding CLI updated (0.8.24) installs for every agent on it the same way; the way back too.

@@ -26,7 +26,7 @@ import { readToml, samePath, valueOf, type TomlDocument, type TomlEntry, type To
 export type TomlScalar = string | number | boolean | string[];
 
 /** And a flat table of strings, for an MCP server's `env` and `headers` — or a list of them, an agent's `fallbacks`. */
-type TomlValue = TomlScalar | Record<string, string> | Record<string, string>[];
+export type TomlValue = TomlScalar | Record<string, string> | Record<string, string>[];
 
 // ── Rendering ───────────────────────────────────────────────────────────────
 

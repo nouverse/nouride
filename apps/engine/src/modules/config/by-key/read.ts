@@ -14,7 +14,7 @@
 import { join, parseToml, readTextFileSync, statFile } from "@nouride/runtime";
 import type { AgentRegistry } from "@nouride/persona";
 import { assertSecretName, redact } from "@nouride/secrets";
-import type { GlobalConfig } from "@nouride/shared";
+import type { GlobalConfig, LoadedAgent } from "@nouride/shared";
 import type { SettingRead, SettingValue } from "@nouride/wire";
 import { sameValue } from "@/modules/config/edit-check.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
@@ -57,18 +57,30 @@ export function readSettings(deps: SettingsReadDeps, of: SettingOf): SettingsRea
   const fields = one ? [one] : settingsUnder(of.key, scope);
   if (fields.length === 0) return { ok: false, refused: "key", ...noSuchSetting(of.key, scope) };
   try {
-    const text = textOf(agent ? join(agent.dir, "config.toml") : deps.configPath);
-    const raw = parseToml<Record<string, unknown>>(text);
-    if (agent) return { ok: true, settings: fields.map((field) => ofPack(field, agent.config.id, raw, deps.config)) };
-    const filed = readConfigText(text, deps.configPath);
-    return { ok: true, settings: fields.map((field) => ofInstall(field, raw, filed, deps.config)) };
+    return { ok: true, settings: fields.map(readerOf(deps, textOf(settingsFile(deps, agent)), agent)) };
   } catch (err) {
     return { ok: false, refused: "file", error: `${agent ? `${agent.config.id}'s config.toml` : "config.toml"} does not load as it is: ${err instanceof Error ? err.message : String(err)}` };
   }
 }
 
+/** The file a setting is in: the install's, or the agent's own. */
+export function settingsFile(deps: Pick<SettingsReadDeps, "configPath">, agent: LoadedAgent | undefined): string {
+  return agent ? join(agent.dir, "config.toml") : deps.configPath;
+}
+
+/**
+ * What reads one setting after another from `text`, the file's or the file's with a change made: the install's as the
+ * daemon would load it, so it throws where the text would not load; an agent's as its pack says it.
+ */
+export function readerOf(deps: SettingsReadDeps, text: string, agent: LoadedAgent | undefined): (field: SettingField) => SettingRead {
+  const raw = parseToml<Record<string, unknown>>(text);
+  if (agent) return (field) => ofPack(field, agent.config.id, raw, deps.config);
+  const filed = readConfigText(text, deps.configPath);
+  return (field) => ofInstall(field, raw, filed, deps.config);
+}
+
 /** A settings file's text, empty where there is none yet: an install on its defaults, a pack that says nothing. */
-function textOf(path: string): string {
+export function textOf(path: string): string {
   return statFile(path) ? readTextFileSync(path) : "";
 }
 
@@ -89,10 +101,15 @@ function ofPack(field: SettingField, agent: string, raw: Record<string, unknown>
   return {
     ...described(field),
     agent,
-    value: shown(field, own ?? (follows ? valueAtPath(install, follows) : field.default)),
+    value: shown(field, own ?? (follows ? inOwnUnit(field, valueAtPath(install, follows)) : field.default)),
     set: own !== undefined,
     ...(follows ? { follows } : {}),
   };
+}
+
+/** The install's number as the agent's own is written: how long a turn may take is in milliseconds there and in seconds here. */
+function inOwnUnit(field: SettingField, value: unknown): unknown {
+  return field.path === "llm.max_turn_seconds" && typeof value === "number" ? Math.round(value / 1000) : value;
 }
 
 /**
@@ -112,7 +129,7 @@ function installValue(field: SettingField, config: GlobalConfig): unknown {
 }
 
 /** The value a file writes at a key's path, before any default. */
-function writtenAt(raw: Record<string, unknown>, key: string): unknown {
+export function writtenAt(raw: Record<string, unknown>, key: string): unknown {
   let cursor: unknown = raw;
   for (const segment of key.split(".")) {
     if (typeof cursor !== "object" || cursor === null || Array.isArray(cursor)) return undefined;

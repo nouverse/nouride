@@ -7,13 +7,18 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
-import { SettingKeys } from "@/modules/config/by-key/index.ts";
+import { buildSettingKeys } from "@/boot/setting-keys.ts";
+import { refusedByThisInstall } from "@/boot/preflight.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { tempDir } from "../helpers.ts";
 
 /** Made up, and shaped like the real thing, so a test can see that it is not read back. */
 export const HEADER_VALUE = "team-header-value-0001";
 export const ACCOUNT = "telegram:5550001111";
+
+/** The names of the secrets that are saved, and the daemon's tools. */
+const SAVED_SECRETS = ["local_key", "search_key"];
+const TOOLS = ["read", "write", "exec", "nouride", "web_search"];
 
 export const INSTALL = `# Kept by hand.
 
@@ -60,8 +65,8 @@ export async function settingsBench(options: { install?: string; nix?: string } 
     writeFileSync(packPath(id), pack);
   }
   const config: GlobalConfig = readConfigText(options.install ?? INSTALL, configPath);
-  const registry = await AgentRegistry.create({ agentsDir, llmDefaults: config.llm.defaults, knownProviders: Object.keys(config.providers) });
-  const keys = new SettingKeys({ config, configPath, registry });
+  const registry = await AgentRegistry.create({ agentsDir, llmDefaults: config.llm.defaults, knownProviders: Object.keys(config.providers), refuse: refusedByThisInstall(config) });
+  const keys = buildSettingKeys({ config, configPath, registry, secrets: { has: (name) => SAVED_SECRETS.includes(name) }, tools: () => TOOLS });
   return { dir, configPath, config, registry, keys, packPath, file: () => readFileSync(configPath, "utf8"), pack: (id = "nix") => readFileSync(packPath(id), "utf8") };
 }
 

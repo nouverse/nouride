@@ -41,6 +41,7 @@ describe("what balanced answers by itself", () => {
     ["nouride gateway rm …", ["nouride", "gateway", "rm", "telegram:nox"]],
     ["nouride secret rm …", ["nouride", "secret", "rm", "github"]],
     ["nouride approvals allow-always", ["nouride", "approvals", "allow-always"]],
+    ["nouride config set …", ["nouride", "config", "set", "missions.per_agent", "4"]],
   ])("%s — still asks", (_label, argv) => {
     expect(coverable(argv)).toBe(false);
   });
@@ -62,7 +63,7 @@ describe("the guarantee the design rests on", () => {
     expect(coverable(["su", "-c", "systemctl stop nouride"])).toBe(false);
   });
 
-  test("the set is the RFC's four, the two older guards, work nobody watches (0.8.0), an install every agent runs (0.8.1), a persona (0.8.8), People (0.8.9), a folder or a group of the machine's, and what is another agent's", () => {
-    expect([...BALANCED_ASKS].sort()).toEqual(["access", "agent-copy", "config", "credential-out", "folder", "machine-group", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
+  test("the set is the RFC's four, the two older guards, work nobody watches (0.8.0), an install every agent runs (0.8.1), a persona (0.8.8), People (0.8.9), a folder or a group of the machine's, what is another agent's, and a setting by its key", () => {
+    expect([...BALANCED_ASKS].sort()).toEqual(["access", "admin-setting", "agent-copy", "config", "credential-out", "folder", "machine-group", "own-state", "people", "persona", "secret", "setting", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
   });
 });

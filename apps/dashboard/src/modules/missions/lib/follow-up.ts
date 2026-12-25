@@ -131,6 +131,7 @@ export function wantsSaid(wants: { tool: string; hardlineClass?: string | undefi
   const want = `${agent} ${past ? "wanted" : "wants"}`;
   if (wants.hardlineClass === "folder") return `${want} to open a folder`;
   if (wants.hardlineClass === "agent-copy" && wants.tool === "agent_copy") return `${want} a copy of another agent's sign-in`;
+  if (wants.tool === "nouride" && (wants.hardlineClass === "setting" || wants.hardlineClass === "admin-setting")) return `${want} to change a setting`;
   const does = wants.kind && DOES[wants.kind];
   if (does) return `${want} to ${does}`;
   return `${want} to use ${wants.tool.split(":").at(-1)?.trim() || wants.tool}`;

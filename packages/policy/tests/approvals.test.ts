@@ -9,7 +9,7 @@
 import { describe, expect, test } from "bun:test";
 import { isAgentApprovalLevel } from "@nouride/shared";
 import type { HardlineClass } from "@nouride/shared";
-import { describeApprovalLevel, resolveApprovalLevel, skipsApproval } from "../src/approvals.ts";
+import { askedAtEveryLevel, describeApprovalLevel, resolveApprovalLevel, skipsApproval } from "../src/approvals.ts";
 import { BALANCED_ASKS, HARDLINE_SUMMARY } from "../src/hardline.ts";
 
 /** Every entry of the fixed list, from the summary a person reads — so a class added there is one this table covers. */
@@ -66,7 +66,7 @@ describe("what each level lets through", () => {
     // The four: changing a config.toml, giving someone access, stopping the daemon, a stored secret replaced
     // or deleted. And the secret guard, "off only under trusted"; and the daemon's state where nothing else guards it.
     // And work nobody watches sending where its job did not name, or what the second look held (0.8.0).
-    expect([...BALANCED_ASKS].sort()).toEqual(["access", "agent-copy", "config", "credential-out", "folder", "machine-group", "own-state", "people", "persona", "secret", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
+    expect([...BALANCED_ASKS].sort()).toEqual(["access", "admin-setting", "agent-copy", "config", "credential-out", "folder", "machine-group", "own-state", "people", "persona", "secret", "setting", "shared-delete", "shared-tools", "stop", "system-packages", "unwatched"]);
     expect(skipsApproval("balanced", undefined)).toBe(true);
     for (const cls of EVERY) {
       expect({ cls, skipped: skipsApproval("balanced", cls) }).toEqual({ cls, skipped: !BALANCED_ASKS.has(cls) });
@@ -75,7 +75,7 @@ describe("what each level lets through", () => {
 
   test("the summary a person reads names every entry once", () => {
     expect(new Set(EVERY).size).toBe(EVERY.length);
-    expect(EVERY.length).toBe(22);
+    expect(EVERY.length).toBe(24);
   });
 
   test("a level that is none of the three lands on the strict side, not the loose one", () => {
@@ -96,7 +96,7 @@ describe("what each level lets through", () => {
   });
 
   test("`trusted` ignores the fixed list — which is why it is dashboard-only", () => {
-    for (const cls of [undefined, ...EVERY.filter((one) => !["unwatched", "shared-tools", "persona", "folder", "machine-group", "agent-copy", "people"].includes(one))]) expect(skipsApproval("trusted", cls)).toBe(true);
+    for (const cls of [undefined, ...EVERY.filter((one) => !["unwatched", "shared-tools", "persona", "folder", "machine-group", "agent-copy", "people", "setting", "admin-setting"].includes(one))]) expect(skipsApproval("trusted", cls)).toBe(true);
   });
 
   test("…all but work nobody watches: a person who chose not to be asked is not there to see it happen (0.8.0)", () => {
@@ -129,6 +129,13 @@ describe("what each level lets through", () => {
     for (const cls of ["folder", "machine-group", "agent-copy"] as const) expect({ cls, skipped: [skipsApproval("careful", cls), skipsApproval("balanced", cls), skipsApproval("trusted", cls)] }).toEqual({ cls, skipped: [false, false, false] });
   });
 
+  test("…and a setting changed by its key: an agent's own level is one of them, and a yes to one value says nothing of the next", () => {
+    for (const cls of ["setting", "admin-setting"] as const) {
+      expect({ cls, skipped: [skipsApproval("careful", cls), skipsApproval("balanced", cls), skipsApproval("trusted", cls)] }).toEqual({ cls, skipped: [false, false, false] });
+      expect({ cls, every: askedAtEveryLevel(cls) }).toEqual({ cls, every: true });
+    }
+  });
+
   test("a recursive delete outside the workspace, where agents share the daemon's user, asks at `balanced` too; a delete is `careful`'s (0.8.59)", () => {
     expect([skipsApproval("careful", "shared-delete"), skipsApproval("balanced", "shared-delete"), skipsApproval("trusted", "shared-delete")]).toEqual([false, false, true]);
     expect([skipsApproval("careful", "delete"), skipsApproval("balanced", "delete")]).toEqual([false, true]);
@@ -152,7 +159,7 @@ describe("what a person is told", () => {
     // A line each: what is set, what it means, who set it. One sentence held all three, the last in brackets.
     expect(agentSet.split("\n")).toEqual([
       "`trusted`",
-      "Nothing asks, but a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, and a change to who People says a person is still do.",
+      "Nothing asks, but a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting changed, and a change to who People says a person is still do.",
       "Set on this agent, so it applies to everyone talking to it.",
     ]);
 

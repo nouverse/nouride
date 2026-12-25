@@ -109,6 +109,21 @@ async function readPackConfig(path: string, packText: LoadAgentOptions["packText
   return source === null ? null : parseToml<RawAgentConfig>(packText(source));
 }
 
+/** What a pack's `config.toml` is read against: the install's defaults, and the names it may use. */
+function readAgainst(opts: LoadAgentOptions): ParseAgentOptions {
+  return {
+    defaults: opts.llmDefaults,
+    ...(opts.knownProviders ? { knownProviders: opts.knownProviders } : {}),
+    ...(opts.knownGateways ? { knownGateways: opts.knownGateways } : {}),
+    ...(opts.knownClis ? { knownClis: opts.knownClis } : {}),
+  };
+}
+
+/** A pack's settings as `text` would leave them, read as a load reads its `config.toml`: it throws what the load would. */
+export function parsePackText(id: string, text: string, opts: LoadAgentOptions): AgentConfig {
+  return parseAgentConfig(id, text.trim() === "" ? null : parseToml<RawAgentConfig>(text), readAgainst(opts));
+}
+
 export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<LoadedAgent> {
   const dir = join(opts.agentsDir, id);
   if (statFile(dir)?.isDirectory !== true) {
@@ -125,13 +140,7 @@ export async function loadAgent(id: string, opts: LoadAgentOptions): Promise<Loa
   const raw = await readPackConfig(join(dir, "config.toml"), opts.packText);
   // Said as the daemon's config says its own, and the agent still loads: a word nothing reads changes nothing.
   for (const key of unknownPackKeys(raw)) log.warn("unknown pack config key ignored", { key: `agents/${id}/config.toml ${key}` });
-  const parseOptions: ParseAgentOptions = {
-    defaults: opts.llmDefaults,
-    ...(opts.knownProviders ? { knownProviders: opts.knownProviders } : {}),
-    ...(opts.knownGateways ? { knownGateways: opts.knownGateways } : {}),
-    ...(opts.knownClis ? { knownClis: opts.knownClis } : {}),
-  };
-  const config = parseAgentConfig(id, raw, parseOptions);
+  const config = parseAgentConfig(id, raw, readAgainst(opts));
 
   // Which skills this agent carries, from its own `skills.toml`. Absent file, or a name absent from
   // it, means on — see `AgentConfig.skills`.

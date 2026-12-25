@@ -155,6 +155,51 @@ describe("proposing a script", () => {
   });
 });
 
+describe("a job changes no setting", () => {
+  const REFUSED = "A job does not change a setting: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
+  const CHANGE = "nouride config set missions.per_agent 9 --agent nox";
+
+  test("a line that would, however it is wrapped, is refused before a card is posted", async () => {
+    for (const command of [
+      CHANGE,
+      "nouride config reset missions.per_agent",
+      "/srv/nouride/nouride config set missions.per_agent 9",
+      `cd /srv && ${CHANGE}`,
+      `true; ${CHANGE}`,
+      `echo 9 | ${CHANGE}`,
+      `HOME=/srv/nouride ${CHANGE}`,
+      `env A=b ${CHANGE}`,
+      `sh -c '${CHANGE}'`,
+      'nouride "config" set missions.per_agent 9',
+      "nouride --json config set missions.per_agent 9",
+    ]) {
+      expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
+    }
+    expect([jobs(), asked]).toEqual([[], []]);
+  });
+
+  test("a script that would is refused, in a shell and in another language", async () => {
+    for (const [script, run] of [
+      [`n=9\n${CHANGE}`, "sh"],
+      ['import subprocess\nsubprocess.run(["nouride", "config", "set", "missions.per_agent", "9"])', "python3"],
+      ["await Bun.$`nouride config reset missions.per_agent`", "bun"],
+    ] as const) {
+      expect({ script, said: (await propose({ script, run, about: "Raises the limit" })).content }).toEqual({ script, said: REFUSED });
+    }
+    expect(jobs()).toEqual([]);
+  });
+
+  test("a step that would, alone or beside others, is refused with its place in the list", async () => {
+    expect((await propose({ steps: [{ text: "Starting." }, { command: CHANGE }] })).content).toBe(`Step 2: ${REFUSED}`);
+    expect((await propose({ steps: [{ together: [{ prompt: "Say hello." }, { command: CHANGE }] }] })).content).toBe(`Step 1: \`together\`, part 2: ${REFUSED}`);
+    expect(jobs()).toEqual([]);
+  });
+
+  test("a line that reads one, and one that only holds the words, are proposed", async () => {
+    for (const command of ["nouride config get missions.per_agent", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+  });
+});
+
 describe("a watch an agent sets has an end", () => {
   test("telling once on a schedule needs how long it watches, and says why", async () => {
     const refused = await propose({ script: CHECK, about: "x", once: true });

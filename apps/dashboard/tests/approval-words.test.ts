@@ -29,6 +29,20 @@ test("a command that names another agent's private folder is shown as the comman
   expect(text(drawn({ ...asked, tool: "agent_copy" }))).not.toContain(command);
 });
 
+test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
+  const why = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder". What it sets: What stands under its name.';
+  const asked: ApprovalRequest = { ...request, tool: "nouride", params: { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] }, preview: { kind: "command", command: "config set look.title Builder --agent nix", clipped: false }, hardlineClass: "setting", reason: why };
+  for (const hardlineClass of ["setting", "admin-setting"]) {
+    const card = text(drawn({ ...asked, hardlineClass })).replace(/&#x27;/g, "'");
+    expect(card).toContain('nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder".');
+    expect(card).toContain("What it sets: What stands under its name.");
+    expect(card).not.toContain("config set");
+    expect(card).not.toContain("asks to use nouride");
+  }
+  // Past that tool it is a command, and is read as one.
+  expect(text(drawn({ ...asked, tool: "exec", hardlineClass: "admin-setting" }))).toContain("config set look.title Builder");
+});
+
 describe("the words of what an agent asks to do", () => {
   test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
     const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));
