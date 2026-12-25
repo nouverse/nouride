@@ -192,7 +192,8 @@ describe("an update", () => {
     const { body } = await update({ name: "Another", bio: "Second", picture: { jpeg: JPEG, drawn: "cat-1" } });
     expect(body.fields).toEqual({ name: { state: "refused", reason: "Bad Request: name is taken" }, bio: TAKEN, picture: { state: "wait", seconds: 720 } });
     expect(body.profile).toMatchObject({ now: { name: "Nix", bio: "Second" }, last: { at: 2_000, name: "Nix", bio: "Second" } });
-    expect(body.profile?.last).not.toHaveProperty("cat");
+    // Refused, and not said to be there: still the picture chosen.
+    expect(body.profile?.last?.cat).toEqual({});
   });
 
   test("where nothing was taken nothing is kept, and where nothing was answered nothing is said to be so", async () => {
@@ -271,6 +272,21 @@ describe("the picture", () => {
     await update({ name: "Nix 2", keepPicture: true });
     expect((await read()).body.last).toEqual({ at: 1_000, name: "Nix 2" });
   });
+
+  // The first update's picture was refused, and the card opened the next time as if the bot's own had been chosen.
+  test("that was refused, or that a browser could not give, is still the one chosen: only a person keeps the bot's own", async () => {
+    telegram.answers = { picture: { state: "refused", reason: "too small" } };
+    await update({ name: "Nix", ...sent(Buffer.from(JPEG, "base64")) });
+    expect((await read()).body.last).toEqual({ at: 1_000, name: "Nix", cat: {} });
+    expect(new BotProfiles(rows, gateways).card("telegram:nix")).toEqual({ updatedAt: 1_000 });
+    await update({ name: "Nix" }, "discord:nix");
+    expect((await read("discord:nix")).body.last).toEqual({ at: 1_000, name: "Nix", cat: {} });
+    // Kept once, then the cat again, which the bot's app refuses: the choice is the later one.
+    await update({ name: "Nix 2", keepPicture: true }, "discord:nix");
+    discord.answers = telegram.answers;
+    await update({ name: "Nix 3", ...sent(Buffer.from(JPEG, "base64")) }, "discord:nix");
+    expect((await read("discord:nix")).body.last).toEqual({ at: 1_000, name: "Nix 3", cat: {} });
+  });
 });
 
 describe("what is kept", () => {
@@ -290,7 +306,7 @@ describe("what is kept", () => {
     expect((await read()).body).not.toHaveProperty("last");
     expect(await cards()).toMatchObject({ "telegram:nix": {} });
     now = 3_000;
-    expect((await update({ bio: "Another bot" })).body.profile?.last).toEqual({ at: 3_000, bio: "Another bot" });
+    expect((await update({ bio: "Another bot" })).body.profile?.last).toEqual({ at: 3_000, bio: "Another bot", cat: {} });
   });
 
   test("is nothing for a connection removed while the platform was answering", async () => {

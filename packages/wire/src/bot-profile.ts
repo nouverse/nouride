@@ -20,8 +20,9 @@ export interface ConnectionProfile {
     name?: string;
     bio?: string;
     /**
-     * The picture was the agent's cat, rather than the bot's own kept. `drawn` says what that cat was drawn from, only
-     * while it is the picture there: absent once somebody changed it on the platform, and where the platform cannot tell.
+     * The agent's cat was the picture chosen, rather than the bot's own. `drawn` says what that cat was drawn from, only
+     * while it is the picture there: absent where the platform did not take it, once somebody changed it there, and where
+     * the platform cannot tell.
      */
     cat?: { drawn?: string };
   };

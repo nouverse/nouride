@@ -92,7 +92,7 @@ export function botProfilesState(rows: StateRows): { load(): Record<string, Kept
     const text = (one: unknown) => one === undefined || typeof one === "string";
     const kept = (entry: unknown): entry is KeptProfile => {
       const { bot, at, name, bio, cat } = (entry ?? {}) as Partial<KeptProfile>;
-      return typeof bot === "string" && typeof at === "number" && text(name) && text(bio) && (cat === undefined || (typeof cat?.drawn === "string" && text(cat.id)));
+      return typeof bot === "string" && typeof at === "number" && text(name) && text(bio) && (cat === undefined || (typeof cat === "object" && cat !== null && text(cat.drawn) && text(cat.id)));
     };
     return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, KeptProfile] => kept(entry[1])));
   });

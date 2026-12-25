@@ -64,7 +64,7 @@ test("a bot updated from its card says so there, and what was set goes when its 
     };
     expect(await asked("POST", "/gateways/telegram%3Anix/profile", { name: "Nix" })).toMatchObject({ status: 200, body: { fields: { name: { state: "taken" } } } });
     expect(await asked("GET", "/gateways")).toMatchObject({ body: { gateways: [{ id: "telegram:nix", profile: { updatedAt: expect.any(Number) } }] } });
-    expect(JSON.parse(state.get("bot-profiles")!)).toEqual({ "telegram:nix": { bot: "111", at: expect.any(Number), name: "Nix" } });
+    expect(JSON.parse(state.get("bot-profiles")!)).toMatchObject({ "telegram:nix": { bot: "111", at: expect.any(Number), name: "Nix" } });
     expect(await asked("DELETE", "/gateways/telegram%3Anix")).toMatchObject({ status: 200 });
     expect([bot.status, gateways.size, JSON.parse(state.get("bot-profiles")!)]).toEqual(["disconnected", 0, {}]);
   } finally {

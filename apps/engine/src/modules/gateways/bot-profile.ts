@@ -16,8 +16,11 @@ export interface KeptProfile {
   at: number;
   name?: string;
   bio?: string;
-  /** The cat put there: what it was drawn from, and the picture's id on the platform where it tells one. */
-  cat?: { drawn: string; id?: string };
+  /**
+   * The agent's cat was the picture chosen, rather than the bot's own. Once the platform took it: what it was drawn from,
+   * and the picture's id there where it tells one.
+   */
+  cat?: { drawn?: string; id?: string };
 }
 
 /** Why there is no profile to read or change: the connection is gone, has none (a person's own number), or is not up. */
@@ -102,7 +105,8 @@ export class BotProfiles {
     const next: KeptProfile = { ...last, bot, at: this.now() };
     if (taken(written, "name")) next.name = change.name!;
     if (taken(written, "bio")) next.bio = change.bio!;
-    const cat = taken(written, "picture") ? { drawn: drawn!, ...(written.pictureId ? { id: written.pictureId } : {}) } : keepPicture ? undefined : before;
+    // Chosen whether it was taken or not: refused once, it is still what the person wants there.
+    const cat = taken(written, "picture") ? { drawn: drawn!, ...(written.pictureId ? { id: written.pictureId } : {}) } : keepPicture ? undefined : (before ?? {});
     if (cat) next.cat = cat;
     if (Object.values(written.fields).some((field) => field.state === "taken")) this.state.save({ ...this.state.load(), [gateway.id]: next });
   }
@@ -128,10 +132,10 @@ export class BotProfiles {
     const last = this.lastOn(gateway);
     if (!last) return answer;
     const { at, name, bio, cat } = last;
-    const there = cat?.id !== undefined && cat.id === profile.pictureId;
+    const drawn = cat?.id !== undefined && cat.id === profile.pictureId ? cat.drawn : undefined;
     return {
       ...answer,
-      last: { at, ...(name === undefined ? {} : { name }), ...(bio === undefined ? {} : { bio }), ...(cat ? { cat: there ? { drawn: cat.drawn } : {} } : {}) },
+      last: { at, ...(name === undefined ? {} : { name }), ...(bio === undefined ? {} : { bio }), ...(cat ? { cat: drawn === undefined ? {} : { drawn } } : {}) },
     };
   }
 }
