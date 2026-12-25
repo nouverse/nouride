@@ -1,6 +1,6 @@
 /** Gateway contract and resilience settings — §5.3–5.5 SPEC. */
 
-import type { Attachment, ChatType, GatewayName, MessageButton, MessageEnvelope, OutboundMessage } from "./envelope.ts";
+import type { Attachment, ChatType, GatewayName, MessageButton, MessageEnvelope, MessageLink, OutboundMessage } from "./envelope.ts";
 
 /** Somebody pressed a button under a message this gateway sent (`OutboundMessage.buttons`). */
 export interface ButtonPress {
@@ -26,6 +26,8 @@ export interface PressAnswer {
   notice?: string;
   /** The message rewritten to this, its buttons gone: what it asked is settled. Markdown, as `send` takes it. */
   settled?: string;
+  /** What the settled message goes on opening (`OutboundMessage.links`): its links otherwise go with its buttons. */
+  links?: readonly MessageLink[];
 }
 
 /**
@@ -384,9 +386,10 @@ export interface Gateway {
    * however it was answered. `false` when it could not be done. Markdown, as `send` takes it.
    *
    * `keep`, the buttons it goes on carrying: a question still open, said again — how many more wait behind it (0.8.7).
-   * A plain `editMessage` cannot do that: Telegram drops a message's keyboard from any edit that does not repeat it.
+   * `links`, the addresses it goes on opening. A plain `editMessage` cannot do that: Telegram drops a message's keyboard
+   * from any edit that does not repeat it.
    */
-  settleButtons?(chatId: string, messageId: string, text: string, keep?: readonly MessageButton[]): Promise<boolean>;
+  settleButtons?(chatId: string, messageId: string, text: string, keep?: readonly MessageButton[], links?: readonly MessageLink[]): Promise<boolean>;
 
   /**
    * The platform's own name for a room (0.7.24): a WhatsApp group's subject, a Telegram group's title, a Discord

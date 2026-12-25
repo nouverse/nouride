@@ -28,8 +28,17 @@ const ROW = [
   },
 ];
 
+/** A page a message goes on opening once it is settled, and the row it is drawn as. */
+const OPEN = { label: "Open", url: "https://agents.example.com/dashboard/missions/msn_1" };
+const OPEN_ROW = { type: ComponentType.ActionRow, components: [{ type: ComponentType.Button, style: ButtonStyle.Link, label: "Open", url: OPEN.url }] };
+
+/** Discord's own answer to a message with a link button whose address it will not take. */
+function refuseLinks(options: { components?: unknown }): void {
+  if (JSON.stringify(options.components ?? []).includes('"url"')) throw new DiscordAPIError({ code: 50035, message: "Invalid Form Body" }, 50035, 400, "POST", "/channels/42/messages", {});
+}
+
 /** A Discord gateway whose channel `42` records what is sent to it and what its messages are edited to. */
-function withChannel(o: { editFails?: boolean } = {}) {
+function withChannel(o: { editFails?: boolean; refusesLinks?: boolean } = {}) {
   const discord = new DiscordGateway({ id: "discord:main", platform: "discord", token: "t" });
   const sent: Record<string, unknown>[] = [];
   const edits: Record<string, unknown>[] = [];
@@ -40,6 +49,7 @@ function withChannel(o: { editFails?: boolean } = {}) {
       fetch: async () => ({
         edit: async (options: Record<string, unknown>) => {
           if (o.editFails) throw new Error("Unknown Message");
+          if (o.refusesLinks) refuseLinks(options);
           edits.push(options);
         },
       }),
@@ -93,7 +103,7 @@ describe("a message with links", () => {
     const channel = (discord as unknown as { client: { channels: { cache: Map<string, { send: (options: Record<string, unknown>) => Promise<{ id: string }> }> } } }).client.channels.cache.get("42")!;
     const record = channel.send;
     channel.send = async (options) => {
-      if (JSON.stringify(options.components ?? []).includes('"url"')) throw new DiscordAPIError({ code: 50035, message: "Invalid Form Body" }, 50035, 400, "POST", "/channels/42/messages", {});
+      refuseLinks(options);
       return await record(options);
     };
     const deliver = (msg: OutboundMessage) => (discord as unknown as { deliver(m: OutboundMessage): Promise<string[]> }).deliver(msg);
@@ -141,6 +151,16 @@ describe("a message with buttons", () => {
     expect(await withChannel({ editFails: true }).discord.settleButtons("42", "7", "x")).toBe(false);
   });
 
+  test("settled, it goes on opening what it opened: its link under it, or a line of it where Discord will not draw one", async () => {
+    const { discord, edits } = withChannel();
+    expect(await discord.settleButtons("42", "7", "✏️ changed", BUTTONS, [OPEN])).toBe(true);
+    expect(edits).toEqual([{ content: "✏️ changed", components: [...ROW, OPEN_ROW], allowedMentions: { parse: [] } }]);
+
+    const refusing = withChannel({ refusesLinks: true });
+    expect(await refusing.discord.settleButtons("42", "7", "✏️ changed", BUTTONS, [{ label: "Open", url: "http://localhost:18490/x" }])).toBe(true);
+    expect(refusing.edits).toEqual([{ content: "✏️ changed\n\nOpen: http://localhost:18490/x", components: ROW, allowedMentions: { parse: [] } }]);
+  });
+
   test("said again with its buttons kept, for a question still open (0.8.7: how many wait behind it)", async () => {
     const { discord, edits } = withChannel();
     expect(await discord.settleButtons("42", "7", "⏸ waiting\n_One more question is waiting behind this one._", BUTTONS)).toBe(true);
@@ -171,6 +191,18 @@ describe("a press", () => {
     ]);
   });
 
+  test("settled with a link: it goes on opening it, or says it in a line where Discord will not draw it", async () => {
+    const kept = interaction();
+    await carryOut(kept.interaction as never, Promise.resolve({ settled: "Answered by Ann", links: [OPEN] }), log);
+    expect(kept.answered).toEqual([["update", { content: "Answered by Ann", components: [OPEN_ROW], allowedMentions: { parse: [] } }]]);
+
+    const lines = { content: "Answered by Ann\n\nOpen: http://localhost:18490/x", components: [], allowedMentions: { parse: [] } };
+    const answered: [string, unknown][] = [];
+    const refusing = (how: string) => async (options: { components?: unknown }) => (refuseLinks(options), void answered.push([how, options]));
+    await carryOut(interaction({ update: refusing("update") }).interaction as never, Promise.resolve({ settled: "Answered by Ann", links: [{ label: "Open", url: "http://localhost:18490/x" }] }), log);
+    expect(answered).toEqual([["update", lines]]);
+  });
+
   test("refused: the notice to the presser alone, and the message as it was; with nothing to say, acknowledged", async () => {
     const refused = interaction();
     await carryOut(refused.interaction as never, Promise.resolve({ notice: "Only the person who asked, or an admin, can answer this one." }), log);
@@ -191,11 +223,11 @@ describe("a press", () => {
       await Promise.resolve();
       await Promise.resolve();
       expect(answered.map(([how]) => how)).toEqual(["deferUpdate"]);
-      answer({ notice: "Approved.", settled: "✅ Approved by Ann" });
+      answer({ notice: "Approved.", settled: "✅ Approved by Ann", links: [OPEN] });
       await done;
       expect(answered).toEqual([
         ["deferUpdate", undefined],
-        ["editReply", { content: "✅ Approved by Ann", components: [], allowedMentions: { parse: [] } }],
+        ["editReply", { content: "✅ Approved by Ann", components: [OPEN_ROW], allowedMentions: { parse: [] } }],
         ["followUp", { content: "Approved.", flags: MessageFlags.Ephemeral }],
       ]);
     } finally {

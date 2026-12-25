@@ -10,7 +10,6 @@ import {
   ApplicationCommandOptionType,
   ChannelType,
   Client,
-  DiscordAPIError,
   Events,
   GatewayIntentBits,
   AttachmentBuilder,
@@ -43,7 +42,7 @@ import { discordAlbumMessage, discordAlbumRun } from "./album.ts";
 import { discordEdit, discordEnvelope, discordSenderId, handleAlso } from "./envelope.ts";
 import { discordRoomTitle, ThreadOpeners, type RoomChannel } from "./rooms.ts";
 import { heartbeatAlive } from "./heartbeat.ts";
-import { buttonRow, carryOut, discordPress } from "./presses.ts";
+import { buttonRow, carryOut, discordPress, refusedLinks } from "./presses.ts";
 import { BaseGateway, type GatewayIdentity, deliverInParts, UndeliverableError } from "../../commons/resilience.ts";
 import { sayWhatLoginWaitsOn } from "./waits.ts";
 
@@ -115,8 +114,6 @@ const REFUSED_FOR_GOOD = new Set([10003, 10013, 50001, 50007, 50013]);
 
 /** Discord's Unknown Channel: an id that names no channel this bot can see — perhaps a person's (`resolveChannel`). */
 const UNKNOWN_CHANNEL = 10003;
-/** Discord's answer to a message whose fields it will not take: a link button's address among them. */
-const INVALID_FORM_BODY = 50035;
 
 /** The refusal in Discord's words, or null for a failure worth another try. */
 export function discordRefusal(err: unknown): string | null {
@@ -410,16 +407,17 @@ export class DiscordGateway extends BaseGateway {
   }
 
   /**
-   * A message we sent with buttons, settled: rewritten, its components gone — or `keep` for a question still open.
-   * Mentions parsed from nothing, as every edit of ours is — the text is ours, and an edit applies its own `allowedMentions`.
+   * A message we sent with buttons, settled: rewritten, its components gone — or `keep` for a question still open, and
+   * `links` for what it goes on opening. Mentions parsed from nothing, as every edit of ours is — the text is ours, and
+   * an edit applies its own `allowedMentions`.
    */
-  override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = []): Promise<boolean> {
+  override async settleButtons(chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     try {
       const message = await (await this.resolveChannel(chatId)).messages.fetch(messageId);
-      const components = keep.length > 0 ? buttonRow(keep) : [];
-      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components, allowedMentions: { parse: [] } });
+      await message.edit({ content: text.slice(0, MAX_MESSAGE_CHARS), components: buttonRow(keep, false, links), allowedMentions: { parse: [] } });
       return true;
     } catch (err) {
+      if (links.length > 0 && refusedLinks(err)) return await this.settleButtons(chatId, messageId, withLinkLines(text, links), keep);
       this.log.debug("could not settle a message's buttons", { chat_id: chatId, error: String(err) });
       return false;
     }
@@ -466,7 +464,7 @@ export class DiscordGateway extends BaseGateway {
         } catch (err) {
           // A link Discord will not draw as a button (an address it will not take) refused the answer with it: the
           // links go as lines of the message, and the answer arrives.
-          if (!(last && msg.links?.length && err instanceof DiscordAPIError && err.code === INVALID_FORM_BODY)) throw err;
+          if (!(last && msg.links?.length && refusedLinks(err))) throw err;
           this.log.warn("discord refused a link button; the links go as lines of the message", { error: err.message });
           sent = await post(withLinkLines(part, msg.links), undefined);
         }

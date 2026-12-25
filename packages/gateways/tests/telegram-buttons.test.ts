@@ -207,6 +207,34 @@ describe("settling a message", () => {
     expect(await t.gateway.settleButtons("42", "7", "done")).toBe(false);
   });
 
+  test("goes on opening what it opened: its link under it, alone or below the buttons it keeps", async () => {
+    const t = await started();
+    const open = { label: "Open", url: "https://agents.example.com/dashboard/missions/msn_1" };
+    expect(await t.gateway.settleButtons("42", "7", "✏️ **The menu** changed", [], [open])).toBe(true);
+    expect(await t.gateway.settleButtons("42", "7", "⏸ still open", BUTTONS, [open])).toBe(true);
+    expect(t.called("editMessageText").map((call) => call.payload.reply_markup)).toEqual([
+      { inline_keyboard: [[{ text: "Open", url: open.url }]] },
+      { inline_keyboard: [...KEYBOARD.inline_keyboard, [{ text: "Open", url: open.url }]] },
+    ]);
+  });
+
+  test("a link Telegram will not draw as a button goes as a line of the settled message, the buttons it keeps still under it", async () => {
+    const t = await started((call) => (call.method === "editMessageText" && JSON.stringify(call.payload.reply_markup).includes('"url"') ? { refused: { code: 400, description: "Bad Request: inline keyboard button URL 'http://localhost:18490/x' is invalid: Wrong HTTP URL" } } : { result: true }));
+    expect(await t.gateway.settleButtons("42", "7", "✏️ changed", BUTTONS, [{ label: "Open", url: "http://localhost:18490/x" }])).toBe(true);
+    const edits = t.called("editMessageText");
+    expect(edits).toHaveLength(2);
+    expect(edits[1]!.payload).toMatchObject({ text: "✏️ changed\n\nOpen: http://localhost:18490/x", reply_markup: KEYBOARD });
+  });
+
+  test("a press that settles a message keeps the link its answer names", async () => {
+    const t = await started();
+    const open = { label: "Open", url: "https://agents.example.com/dashboard/missions/msn_1" };
+    t.gateway.onPress(async () => ({ settled: "Answered by Ann", links: [open] }));
+    await t.update(pressing());
+    await answered(t, 1, 1);
+    expect(t.called("editMessageText")[0]?.payload).toMatchObject({ text: "Answered by Ann", reply_markup: { inline_keyboard: [[{ text: "Open", url: open.url }]] } });
+  });
+
   test("said again with its keyboard, for a question still open — an edit without one takes it away (0.8.7)", async () => {
     const t = await started();
     expect(await t.gateway.settleButtons("42", "7", "⏸ **nix** is waiting", BUTTONS)).toBe(true);

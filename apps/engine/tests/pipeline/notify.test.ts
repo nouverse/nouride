@@ -63,6 +63,30 @@ describe("toChat", () => {
     expect(await n.toChat({ gatewayId: "telegram:gone", chatId: "c1" }, "hello")).toBe(false);
   });
 
+  test("what a message opens goes with it, said or asked, and no card of the page it opens is drawn beside it", async () => {
+    const { n, sent } = notifier();
+    const open = { label: "Open", url: "https://agents.example.com/dashboard/missions/msn_1" };
+    const to = { gatewayId: "telegram:nouva", chatId: "c1" };
+    await n.toChat(to, "started", [open]);
+    await n.ask(to, () => "which one?", [], { links: [open] });
+    await n.ask(to, () => "which one?", []);
+    expect(sent).toEqual([
+      { ...to, text: "started", links: [open], suppressPreview: true },
+      { ...to, text: "which one?", links: [open], suppressPreview: true },
+      { ...to, text: "which one?" },
+    ]);
+  });
+
+  test("a message rewritten in place is given the buttons it keeps and what it goes on opening", async () => {
+    const rewritten: unknown[][] = [];
+    const gateway = { settleButtons: async (...said: unknown[]) => (rewritten.push(said), true) } as unknown as Gateway;
+    const n = new Notifier({ gateways: new Map([["telegram:nouva", gateway]]) });
+    const open = { label: "Open", url: "https://agents.example.com/dashboard/missions/msn_1" };
+    const keep = [{ label: "Stop", data: "mission:do:msn_1:stop:paused" }];
+    expect(await n.settle({ gatewayId: "telegram:nouva", chatId: "c1" }, "7", "changed", keep, [open])).toBe(true);
+    expect(rewritten).toEqual([["c1", "7", "changed", keep, [open]]]);
+  });
+
   test("a failing send is a false, not a throw", async () => {
     // This is used to say "I am waiting on you". If it cannot be delivered, the turn it describes
     // still has to carry on.

@@ -16,6 +16,7 @@ import {
   type AttachmentStream,
   type GatewayResilienceConfig,
   type MessageButton,
+  type MessageLink,
   type OutboundMessage,
 } from "@nouride/shared";
 import { openDownload } from "../../commons/download.ts";
@@ -228,7 +229,7 @@ export class TelegramGateway extends BaseGateway {
         await ctx
           .answerCallbackQuery(answer.notice ? { text: answer.notice.slice(0, MAX_PRESS_NOTICE_CHARS) } : undefined)
           .catch((err: unknown) => this.log.debug("could not answer a press", { error: String(err) }));
-        if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled);
+        if (press && answer.settled) await this.settleButtons(press.chatId, press.messageId, answer.settled, [], answer.links);
       }),
     );
 
@@ -390,19 +391,21 @@ export class TelegramGateway extends BaseGateway {
 
   /**
    * A message we sent with buttons, settled: rewritten — rendered as `deliver` renders, plain when Telegram refuses
-   * the formatting — and given an empty keyboard, so its buttons go, or `keep` for a question still open: an edit
-   * without a keyboard takes it away. `false` when Telegram would not have it.
+   * the formatting — and given an empty keyboard, so its buttons go, or `keep` for a question still open and `links` for
+   * what it goes on opening: an edit without a keyboard takes it away. `false` when Telegram would not have it.
    */
-  override async settleButtons(rawChatId: string, messageId: string, text: string, keep: readonly MessageButton[] = []): Promise<boolean> {
+  override async settleButtons(rawChatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     const bot = this.bot;
     if (!bot) return false;
     const { chatId } = splitChatId(rawChatId);
     const nodes = parseMarkdown(text.slice(0, MAX_MESSAGE_CHARS));
-    const options = { reply_markup: keep.length > 0 ? inlineKeyboard(keep) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
+    const options = { reply_markup: keep.length + links.length > 0 ? inlineKeyboard(keep, false, links) : NO_BUTTONS, link_preview_options: { is_disabled: true } };
     try {
       await bot.api.editMessageText(chatId, Number(messageId), toTelegramHtml(nodes), { ...options, parse_mode: "HTML" });
       return true;
     } catch (err) {
+      // A link it will not draw as a button is refused with the whole edit: the links go as lines, as `deliver` sends them.
+      if (links.length > 0 && err instanceof GrammyError && refusedLinkButton(err.description)) return await this.settleButtons(rawChatId, messageId, withLinkLines(text, links), keep);
       this.log.debug("a settled message's formatting was refused; rewriting it plain", { error: String(err) });
     }
     try {

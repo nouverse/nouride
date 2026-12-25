@@ -3,8 +3,9 @@
  * as the engine reads it, its answer carried out inside the three seconds Discord gives an interaction.
  */
 
-import { ButtonStyle, ChannelType, ComponentType, MessageFlags, type ButtonInteraction } from "discord.js";
+import { ButtonStyle, ChannelType, ComponentType, DiscordAPIError, MessageFlags, type ButtonInteraction } from "discord.js";
 import type { ButtonPress, Logger, MessageButton, MessageLink, PressAnswer } from "@nouride/shared";
+import { withLinkLines } from "../../commons/text.ts";
 
 /**
  * How long a press may wait for its answer before it is acknowledged first and answered after. Discord fails an
@@ -33,6 +34,26 @@ export function buttonRow(buttons: readonly MessageButton[], stacked = false, li
   return rows;
 }
 
+/** Discord's answer to a message whose fields it will not take: a link button's address among them. */
+const INVALID_FORM_BODY = 50035;
+
+/** Whether Discord refused a message for a field of it, which a message with links may owe to an address of theirs. */
+export function refusedLinks(err: unknown): err is DiscordAPIError {
+  return err instanceof DiscordAPIError && err.code === INVALID_FORM_BODY;
+}
+
+/** The message a press settles, rewritten: what it goes on opening under it, or in its words where Discord will not draw that. */
+async function settle(answer: { settled: string; links?: readonly MessageLink[] }, rewrite: (message: { content: string; components: ReturnType<typeof buttonRow>; allowedMentions: { parse: [] } }) => Promise<unknown>): Promise<void> {
+  const message = (content: string, links: readonly MessageLink[]) => ({ content: content.slice(0, 2_000), components: buttonRow([], false, links), allowedMentions: { parse: [] as [] } });
+  const links = answer.links ?? [];
+  try {
+    await rewrite(message(answer.settled, links));
+  } catch (err) {
+    if (links.length === 0 || !refusedLinks(err)) throw err;
+    await rewrite(message(withLinkLines(answer.settled, links), []));
+  }
+}
+
 /** A press, as the engine reads one: where the message is, who pressed, and what the button carries. */
 export function discordPress(interaction: ButtonInteraction, gatewayId: string): ButtonPress {
   return {
@@ -58,18 +79,17 @@ export async function carryOut(interaction: ButtonInteraction, answering: Promis
   const late = new Promise<null>((resolve) => (timer = setTimeout(resolve, ACK_WITHIN_MS, null)));
   const answer = await Promise.race([answering, late]);
   clearTimeout(timer);
-  const settled = (content: string) => ({ content: content.slice(0, 2_000), components: [], allowedMentions: { parse: [] } });
   const notice = (content: string) => ({ content: content.slice(0, 2_000), flags: MessageFlags.Ephemeral as const });
   try {
     if (answer === null) {
       await interaction.deferUpdate();
       const after = await answering;
-      if (after.settled) await interaction.editReply(settled(after.settled));
+      if (after.settled) await settle({ ...after, settled: after.settled }, (message) => interaction.editReply(message));
       if (after.notice) await interaction.followUp(notice(after.notice));
       return;
     }
     if (answer.settled) {
-      await interaction.update(settled(answer.settled));
+      await settle({ ...answer, settled: answer.settled }, (message) => interaction.update(message));
       if (answer.notice) await interaction.followUp(notice(answer.notice));
     } else if (answer.notice) {
       await interaction.reply(notice(answer.notice));

@@ -12,6 +12,7 @@ import type {
   GatewayStatus,
   LoadedAgent,
   MessageButton,
+  MessageLink,
   MessageEnvelope,
   OutboundMessage,
   PressAnswer,
@@ -253,19 +254,21 @@ export class FakeGateway implements Gateway {
   async press(press: Omit<ButtonPress, "gatewayId"> & { gatewayId?: string }): Promise<PressAnswer> {
     const pressed = { gatewayId: this.id, ...press };
     const answer = (await this.pressHandler?.(pressed)) ?? {};
-    if (answer.settled) await this.settleButtons(pressed.chatId, pressed.messageId, answer.settled);
+    if (answer.settled) await this.settleButtons(pressed.chatId, pressed.messageId, answer.settled, [], answer.links);
     return answer;
   }
 
   /** Messages rewritten as settled, in order — see `Gateway.settleButtons`. */
   readonly settled: { messageId: string; text: string }[] = [];
 
-  async settleButtons(_chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = []): Promise<boolean> {
+  async settleButtons(_chatId: string, messageId: string, text: string, keep: readonly MessageButton[] = [], links: readonly MessageLink[] = []): Promise<boolean> {
     const target = this.sent[Number(messageId.slice(messageId.lastIndexOf("#") + 1)) - 1];
     if (!target) return false;
     target.text = text;
     if (keep.length > 0) target.buttons = [...keep];
     else delete target.buttons;
+    if (links.length > 0) target.links = [...links];
+    else delete target.links;
     this.settled.push({ messageId, text });
     return true;
   }

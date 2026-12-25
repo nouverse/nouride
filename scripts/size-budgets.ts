@@ -88,8 +88,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the missions' one service (start, dispatcher and who it follows, a turn's shape, tier and pictures, its end, its model and effort, ask, stop, pause, retry, slots, jobs, a brief, files, a note's too)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
-    lines: 416,
-    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links a refusal keeps, the menu; words beside",
+    lines: 418,
+    why: "one Telegram connection: the bot it starts and waits on, its poll and a failed one, sends in parts at Telegram's pace, files, edits, buttons and links an edit or a refusal keeps, the menu",
   },
   "packages/gateways/src/commons/resilience.ts": {
     lines: 457,

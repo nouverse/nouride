@@ -106,7 +106,7 @@ export class ApprovalPrompts {
    * anybody has said yes to it, and under a sign-in's question it stood as big as the question.
    */
   private ask(target: { gatewayId: string; chatId: string }, notice: ApprovalNoticeLike, buttons: MessageButton[]) {
-    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried }), buttons, false);
+    return this.deps.notifier.ask(target, (carried) => approvalPrompt(notice, { buttons: carried }), buttons, { preview: false });
   }
 
   /** A press is this one's when its data is an approval's (`approval:…`) — `gateways/presses.ts` routes it here. */

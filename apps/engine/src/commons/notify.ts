@@ -23,6 +23,7 @@ import {
   type Gateway,
   type HardlineClass,
   type MessageButton,
+  type MessageLink,
   previewHeadline,
 } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
@@ -89,9 +90,10 @@ export class Notifier {
    * Send into a specific conversation.
    *
    * Best-effort by design: this is used to say "I am waiting on you" and "still working". If that
-   * message cannot be delivered, the turn it describes must carry on regardless.
+   * message cannot be delivered, the turn it describes must carry on regardless. `links`: what the message opens
+   * (`OutboundMessage.links`).
    */
-  async toChat(target: ChatTarget, text: string): Promise<boolean> {
+  async toChat(target: ChatTarget, text: string, links: readonly MessageLink[] = []): Promise<boolean> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cannot notify: unknown gateway", { gateway_id: target.gatewayId });
@@ -99,7 +101,7 @@ export class Notifier {
     }
 
     try {
-      await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(this.options.previewOff?.(text) ? { suppressPreview: true } : {}) });
+      await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text, ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(text, links) });
       return true;
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
@@ -108,12 +110,20 @@ export class Notifier {
   }
 
   /**
+   * What a message opens, as it is sent: its links, and no preview where it has any, or where its words hold one of the
+   * dashboard's. A preview would be a card of the login page.
+   */
+  private opening(text: string, links: readonly MessageLink[]): { links?: MessageLink[]; suppressPreview?: true } {
+    return { ...(links.length > 0 ? { links: [...links] } : {}), ...(links.length > 0 || this.options.previewOff?.(text) ? { suppressPreview: true } : {}) };
+  }
+
+  /**
    * Ask the person in this conversation something: as `toChat`, and the message carries `buttons` where the connection
    * can (`Gateway.buttons`). `text` is told whether they go, so it says how to answer without them. `preview` false:
    * no card is drawn of an address in it. The ids of what was posted and whether it has its buttons — or null when
    * nothing was.
    */
-  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[], preview = true): Promise<{ ids: string[]; buttons: boolean } | null> {
+  async ask(target: ChatTarget, text: (buttons: boolean) => string, buttons: MessageButton[], more: { preview?: boolean; links?: readonly MessageLink[] } = {}): Promise<{ ids: string[]; buttons: boolean } | null> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cannot ask: unknown gateway", { gateway_id: target.gatewayId });
@@ -122,7 +132,7 @@ export class Notifier {
     const carried = gateway.buttons === true && buttons.length > 0;
     try {
       const said = text(carried);
-      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...(!preview || this.options.previewOff?.(said) ? { suppressPreview: true } : {}) });
+      const ids = await gateway.send({ gatewayId: target.gatewayId, chatId: target.chatId, text: said, ...(carried ? { buttons } : {}), ...(target.replyTo ? { replyTo: target.replyTo } : {}), ...this.opening(said, more.links ?? []), ...(more.preview === false ? { suppressPreview: true } : {}) });
       return { ids, buttons: carried };
     } catch (err) {
       log.warn("notification failed", { gateway_id: target.gatewayId, error: String(err) });
@@ -153,13 +163,14 @@ export class Notifier {
 
   /**
    * A question asked with buttons, settled: the message says how, and its buttons go. Best-effort, like every notice.
-   * With `keep`, a question still open said again, its buttons under it (`Gateway.settleButtons`).
+   * With `keep`, a question still open said again, its buttons under it; `links`, what it goes on opening
+   * (`Gateway.settleButtons`).
    */
-  async settle(target: ChatTarget, messageId: string, text: string, keep?: readonly MessageButton[]): Promise<boolean> {
+  async settle(target: ChatTarget, messageId: string, text: string, keep?: readonly MessageButton[], links?: readonly MessageLink[]): Promise<boolean> {
     const gateway = this.options.gateways.get(target.gatewayId);
     if (!gateway?.settleButtons) return false;
     try {
-      return await gateway.settleButtons(target.chatId, messageId, text, ...(keep ? [keep] : []));
+      return await gateway.settleButtons(target.chatId, messageId, text, keep, links);
     } catch (err) {
       log.warn("could not settle a question's buttons", { gateway_id: target.gatewayId, error: String(err) });
       return false;
