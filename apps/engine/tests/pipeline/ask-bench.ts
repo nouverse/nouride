@@ -9,6 +9,7 @@ import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { JobWakeStore } from "@/modules/jobs/wakes.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
+import { createAskChoiceTool } from "@/modules/tools/builtins/ask-choice.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
@@ -175,6 +176,9 @@ export async function daemon(options: {
     audit: new AuditLog(bench.db),
   });
   tools.set("probe", probe(ran, askers));
+  // Each question with choices put to the person, by the agent that put it, for a pack that holds the tool.
+  const put: string[] = [];
+  tools.set("ask_choice", createAskChoiceTool({ ask: async (ctx, question) => (put.push(`${ctx.agentId}: ${question}`), { buttons: true }) }));
   bench.pipeline.setTools(tools);
   bench.pipeline.attach();
   // As boot joins them (`boot/jobs.ts`): a job's end wakes the pipeline.
@@ -184,7 +188,7 @@ export async function daemon(options: {
     bench.pipeline.wakeForJob(completion);
     ended.push(completion.job.id);
   });
-  return { bench, gateway, asked, jobs, ran, askers, notices, ended };
+  return { bench, gateway, asked, jobs, ran, askers, notices, ended, put };
 }
 
 export type Daemon = Awaited<ReturnType<typeof daemon>>;
