@@ -818,11 +818,14 @@ describe("approval_required, for the tools without a gate of their own", () => {
     }
   });
 
-  test("a write to a config.toml that decides what agents may do is on the fixed list, whatever the list says", () => {
+  test("a write to another agent's config.toml or its connectors is on the fixed list, whatever the list says", () => {
     const pack = join(root, ".nouride", "agents", "nouva");
     ensureDir(pack);
-    const gated = toolsetFor([], POLICY).gate("write", { path: join(pack, "config.toml"), content: "x" }, ctx([pack]));
-    expect(gated).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
+    const packs = join(root, ".nouride", "agents");
+    for (const path of [join(pack, "config.toml"), join(pack, "Config.toml"), join(pack, "mcp.toml"), join(packs, "mcp.toml")]) {
+      const gated = toolsetFor([], POLICY).gate("write", { path, content: "x" }, ctx([packs]));
+      expect(gated).toMatchObject({ action: "ask", grantable: false, hardline: true, hardlineClass: "config" });
+    }
     // Any other file under the same roots is the list's to decide.
     expect(toolsetFor([], POLICY).gate("write", { path: join(pack, "notes.md"), content: "x" }, ctx([pack])).action).toBe("run");
   });

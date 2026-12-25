@@ -7,14 +7,14 @@
  */
 
 import { given } from "@/modules/tools/arguments.ts";
-import { agentCommandsHaveOwnUsers, basename, closeBeneath, dirname, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, realPath, resolveWithin, type Beneath } from "@nouride/runtime";
+import { agentCommandsHaveOwnUsers, basename, closeBeneath, expandHome, fileExists, join, movedWhileRead, openBeneath, readBeneath, resolveWithin, type Beneath } from "@nouride/runtime";
 import { binaryReadMessage, documentKindFor, documentReadMessage, looksBinary } from "./document-kind.ts";
 import { lookAt, viewableImage, type ReadImages } from "./read-image.ts";
 import { BEFORE_WINDOW_BYTES, CREDENTIAL_FILE_BYTES, readWindow, windowOfText } from "./read-window.ts";
 import { ToolError, toUserMessage, type Tool, type ToolContext, type ToolResult } from "@nouride/shared";
 import { withFileLock } from "@/commons/file-lock.ts";
 import { writeAgentFile } from "@/modules/tools/agent-files.ts";
-import { isOwnPersona, OWN_PERSONA_REFUSAL } from "@/modules/tools/persona-files.ts";
+import { notByHand } from "@/modules/tools/not-by-hand.ts";
 import { diagnoseEditMiss } from "@/modules/tools/builtins/edit-diagnostics.ts";
 import { editsAsked, type ParsedEdit } from "@/modules/tools/builtins/edit-list.ts";
 import { credentialKind, maskCredentials, ownSecretRefusal } from "@/modules/tools/credential-files.ts";
@@ -126,12 +126,8 @@ function resolve(ctx: ToolContext, given: unknown, field: string, mode: "read" |
     } catch {
       continue; // Not under this root — try the next.
     }
-    if (mode === "write" && governsAgents(ctx, path)) {
-      throw new ToolError("files", `config write refused: ${raw}`, OWN_CONFIG_REFUSAL);
-    }
-    if (mode === "write" && isOwnPersona(ctx.agentDir, path)) {
-      throw new ToolError("files", `persona write refused: ${raw}`, OWN_PERSONA_REFUSAL);
-    }
+    const kept = mode === "write" ? notByHand(ctx, path) : null;
+    if (kept) throw new ToolError("files", `${kept.what} write refused: ${raw}`, kept.refusal);
     return path;
   }
 
@@ -162,29 +158,6 @@ export function expandAgentHome(ctx: Pick<ToolContext, "privateDir">, path: stri
   if (!path.startsWith("~/")) return path;
   return agentCommandsHaveOwnUsers() && ctx.privateDir ? join(ctx.privateDir, path.slice(2)) : expandHome(path);
 }
-
-/**
- * Whether `path` is a config that decides what agents may do: this agent's own pack `config.toml`, or
- * the daemon's.
- *
- * The pack is a workspace root so the agent can keep `MEMORY.md`, and that made its `config.toml`
- * writable too — found live: an agent rewrote its own to widen its workspace roots, with no prompt at
- * all. Tools, roots, approvals and credentials are the operator's to change. Refused at every approval
- * level, because "nothing asks" is a setting the same file holds.
- */
-function governsAgents(ctx: ToolContext, path: string): boolean {
-  // Compared resolved, because `path` is: a pack reached through a symlink is the same pack.
-  const own = realPath(join(ctx.agentDir, "config.toml"));
-  const daemon = process.env.NOURIDE_BIN ? realPath(join(dirname(process.env.NOURIDE_BIN), "config.toml")) : null;
-  return path === own || path === daemon;
-}
-
-const OWN_CONFIG_REFUSAL =
-  "That config decides what agents may do (tools, roots, approvals, credentials), and you do not write it by hand." +
-  // The way that asks a person, named where an agent goes to the file first, or it takes a setting for one it may not ask for.
-  " A setting is changed by its key: `nouride config set <key> <value> --agent <your id>` (without `--agent`, the install's), which asks a person. Without the `nouride` tool, say what should change and why. Do not change it another way." +
-  // The way to a saved key, named where an agent looking for one is refused: it wrote the person a paragraph instead.
-  " A saved credential your commands lack: `nouride secret give <name> --to <your id> [--only <program>]`, which a person answers, or ask the person to give it to you on the Secrets page.";
 
 /**
  * A file of the agent's read whole through what was opened (`openBeneath`), for an edit or an append: what it was
@@ -491,8 +464,8 @@ async function readMany(
 /** What a writing tool's `path` takes — `resolve` accepts an absolute path inside any workspace root. */
 const PATH_IN_WORKSPACE = "Path relative to your workspace, or absolute inside one of your workspace roots";
 
-/** The daemon's `config.toml`, or an agent pack's — what decides what agents may do. */
-const CONFIG_FILE = /(^|\/)\.nouride\/(agents\/[^/]+\/)?config\.toml$/;
+/** The daemon's `config.toml` or an agent pack's, and the connectors' `mcp.toml` of either — what decides what agents may do. */
+const CONFIG_FILE = /(^|\/)\.nouride\/(agents\/([^/]+\/)?)?(config|mcp)\.toml$/i;
 
 /**
  * A write to a `config.toml` that decides what agents may do is on the fixed list (`config`), whichever tool makes it.

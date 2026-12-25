@@ -8,14 +8,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { toUserMessage, type Attachment, type ToolContext } from "@nouride/shared";
+import { toUserMessage, type Attachment, type Tool, type ToolContext } from "@nouride/shared";
 import { execHint } from "@/modules/tools/builtins/exec-hints.ts";
 import { writesOwnInstall } from "@/modules/tools/builtins/exec-own-install.ts";
 import { credentialKind, maskCredentials, setCredentialsDir } from "@/modules/tools/credential-files.ts";
-import { writeTool, createReadTool } from "@/modules/tools/builtins/files.ts";
+import { writeTool, createReadTool, editTool } from "@/modules/tools/builtins/files.ts";
 import { grepTool } from "@/modules/tools/builtins/search.ts";
 import { createSendTool } from "@/modules/tools/builtins/send.ts";
 import { shouldAutoBackground } from "@/modules/tools/builtins/exec-background.ts";
@@ -198,24 +198,87 @@ describe("credential files", () => {
   });
 });
 
+/** What a call is refused with, or null where it went through. */
+async function refusalOf(tool: Tool, args: Record<string, unknown>, context: ToolContext): Promise<string | null> {
+  try {
+    const result = await tool.execute(args, context);
+    return result.isError ? result.content : null;
+  } catch (err) {
+    return toUserMessage(err);
+  }
+}
+
 describe("the config that decides what an agent may do", () => {
   test("its own pack config.toml is not the agent's to write", async () => {
     writeFileSync(join(pack, "config.toml"), "[tools]\n");
-    let refused = "";
-    try {
-      await writeTool.execute({ path: join(pack, "config.toml"), content: "[tools]\nenabled=['exec']\n" }, ctx());
-    } catch (err) {
-      refused = toUserMessage(err);
-    }
+    const refused = await refusalOf(writeTool, { path: join(pack, "config.toml"), content: "[tools]\nenabled=['exec']\n" }, ctx());
     expect(refused).toContain("you do not write it by hand");
     expect(refused).toContain("`nouride config set <key> <value> --agent <your id>`");
     // A key it was after is asked for with the command, or on the Secrets page: it wrote its person a paragraph instead.
-    expect(refused).toContain("`nouride secret give <name> --to <your id> [--only <program>]`, which a person answers");
+    expect(refused).toContain("`nouride secret give <name> --to <your id> [--only <program>]`, which an admin answers");
   });
 
-  test("its MEMORY.md still is", async () => {
-    const result = await writeTool.execute({ path: join(pack, "MEMORY.md"), content: "- a fact\n" }, ctx());
-    expect(result.isError).toBe(false);
+  /** On a disk that takes `CONFIG.toml` for `config.toml` (a Mac's), another case is the same file. */
+  test("nor by its name in another case", async () => {
+    for (const name of ["CONFIG.toml", "Config.TOML", "MCP.toml"]) {
+      expect(await refusalOf(writeTool, { path: join(pack, name), content: "x" }, ctx())).toContain("you do not write it by hand");
+      expect(existsSync(join(pack, name))).toBe(false);
+    }
+  });
+
+  test("nor the daemon's own, where an operator made its folder one the agent works in", async () => {
+    const home = join(root, ".nouride");
+    mkdirSync(home);
+    const before = process.env.NOURIDE_BIN;
+    process.env.NOURIDE_BIN = join(home, "bin");
+    try {
+      const wide = { ...ctx(), workspaceRoots: [home] } as ToolContext;
+      for (const name of ["config.toml", "CONFIG.toml"]) expect(await refusalOf(writeTool, { path: join(home, name), content: "x" }, wide)).toContain("That config decides what agents may do");
+      expect(await refusalOf(writeTool, { path: join(home, "notes.md"), content: "x" }, wide)).toBeNull();
+    } finally {
+      if (before === undefined) delete process.env.NOURIDE_BIN;
+      else process.env.NOURIDE_BIN = before;
+    }
+  });
+
+  /**
+   * Which connectors an agent has and the saved secrets that go with them stand in `mcp.toml`, its own and the library
+   * beside the packs. Asked of an admin through the `nouride` tool, the same change written by hand asked nobody.
+   */
+  test("nor the files that give it its connectors, its own and the library, however they are reached", async () => {
+    const own = join(pack, "mcp.toml");
+    const library = join(root, "agents", "mcp.toml");
+    writeFileSync(library, "# the library\n");
+    const link = join(pack, "notes.toml");
+    symlinkSync(library, link);
+    const wide = { ...ctx(), workspaceRoots: [workspace, join(root, "agents")] } as ToolContext;
+
+    // Its own is not there yet: writing it for the first time is the change that gives the connector.
+    for (const path of [own, library, link]) {
+      const refused = await refusalOf(writeTool, { path, content: "[servers.crm]\non = true\n" }, wide);
+      expect(refused).toContain("which connectors an agent has and which saved secrets go with them");
+      expect(refused).toContain("`nouride mcp enable <name> --agent <your id>`");
+    }
+    writeFileSync(own, "[servers.crm]\non = false\n");
+    const edited = await refusalOf(editTool, { path: own, old_string: "false", new_string: "true" }, wide);
+    expect(edited).toContain("you do not write it by hand");
+    expect(readFileSync(own, "utf8")).toBe("[servers.crm]\non = false\n");
+    expect(readFileSync(library, "utf8")).toBe("# the library\n");
+    // What it has is no secret of the agent's: reading its own word on them is as it was.
+    expect((await readTool.execute({ path: own }, wide)).content).toContain("on = false");
+  });
+
+  test("a file an operator linked the pack's to is that file", async () => {
+    const kept = join(workspace, "connectors.toml");
+    writeFileSync(kept, "# kept\n");
+    symlinkSync(kept, join(pack, "mcp.toml"));
+    expect(await refusalOf(writeTool, { path: kept, content: "x" }, ctx())).toContain("you do not write it by hand");
+    expect(readFileSync(kept, "utf8")).toBe("# kept\n");
+  });
+
+  test("its MEMORY.md still is, and an mcp.toml of its own work", async () => {
+    expect(await refusalOf(writeTool, { path: join(pack, "MEMORY.md"), content: "- a fact\n" }, ctx())).toBeNull();
+    expect(await refusalOf(writeTool, { path: "project/mcp.toml", content: "x" }, ctx())).toBeNull();
   });
 });
 

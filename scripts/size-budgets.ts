@@ -23,7 +23,7 @@ export interface Budget {
 /** Source files over `MAX_CODE_LINES`. */
 export const BUDGET: Record<string, Budget> = {
   "packages/policy/src/hardline.ts": {
-    lines: 554,
+    lines: 559,
     why: "a security classifier: what an agent may never do without a human, the list as the host has it, and credential paths read word by word, asked of a path too. It grows by a rule",
   },
   "apps/engine/src/modules/config/schema.docs.ts": {
@@ -70,10 +70,6 @@ export const BUDGET: Record<string, Budget> = {
   "apps/engine/src/modules/tools/builtins/exec.ts": {
     lines: 436,
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
-  },
-  "apps/engine/src/modules/tools/builtins/files.ts": {
-    lines: 410,
-    why: "the file tools (`read`, `write`, `edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
     lines: 538,
