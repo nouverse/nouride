@@ -74,6 +74,11 @@ const ROWS: readonly Row[] = [
   // A skill root (0.8.24): a folder whose skills become an agent's instructions, asked as `skill_root` is — at every
   // level, of an admin. The CLI reads the control token, so through the `nouride` tool it was the same change unasked.
   { verb: "agent", acts: actions("skill-root"), class: "persona", reason: "adds or removes a folder whose skills become an agent's instructions, which an admin alone answers" },
+  // An agent deleted for good. The terminal asks for its id to be typed, and an agent types that as well: through the
+  // `nouride` tool one deleted another with nobody asked.
+  { verb: "agent", acts: actions("delete"), class: "persona", reason: "deletes an agent for good: its persona, its own folder with its sign-ins, its open missions and its automations, which an admin alone answers" },
+  // A skill that waits for a yes. The agent that wrote it, or fetched it, said yes to it itself.
+  { verb: "skills", acts: actions("approve", "deny"), class: "persona", reason: "answers for a person whether a skill that waits becomes part of every agent's instructions, which an admin alone answers" },
   // A folder of this machine's given to an agent or taken away: its user let in by root, asked as `folder` is.
   { verb: "agent", acts: (rest) => rest[0] === "folder" && (rest[1] === "add" || rest[1] === "rm"), class: "folder", reason: "gives an agent a folder on this machine outside its own, or takes one away, which an admin alone answers" },
   // One of this machine's groups given to an agent's user or taken away, by root: asked at every level, of an admin, for
@@ -93,6 +98,8 @@ const ROWS: readonly Row[] = [
   // asked as the key would be. Letting one person in is `access`, below. `access mode` alone says which mode is on.
   { verb: "access", acts: (rest) => rest[0] === "mode" && rest[1] !== undefined, class: "admin-setting", reason: "changes whether somebody new who writes to the agents here may ask to be let in, which an admin alone answers" },
   { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
+  // Whether what a collection keeps to some people is used in a group: for the whole of memory it is a setting, an admin's.
+  { verb: "knowledge", acts: (rest) => rest[0] === "in-groups" && rest[2] !== undefined, class: "admin-setting", reason: "changes whether a collection kept to some people is used in a group, which an admin alone answers" },
   // What Nouride keeps, written to a file by the daemon's user, who reads every agent's chats and files whichever of them
   // asked: what was each one's own is then in the hands of the one that ran it. So it is asked as a copy of another
   // agent's file is. And what opens all of it: a sign-in (`auth device`), and the terminal's own word, for which the daemon
@@ -129,6 +136,8 @@ const ROWS: readonly Row[] = [
   // What a person says to a mission. The CLI says it as the operator, so through it an agent started its own draft, took
   // its own result and raised its own limit. Stopping and pausing one lose no decision of anybody's, and stay off.
   { verb: "mission", acts: actions("accept", "answer", "continue", "tell"), class: "access", reason: "accepts, answers or goes on with a mission as its person: a decision that is theirs, not an agent's" },
+  // And one deleted: what it did, was told and handed back goes with it, its folder too.
+  { verb: "mission", acts: actions("delete"), class: "access", reason: "deletes a mission for good, with its conversation, its checklist and its folder: its person's decision, not an agent's" },
   // A standing permission a person granted, taken back. Rarely harmful, and still theirs to take.
   { verb: "grants", acts: actions("revoke"), class: "access", reason: "revokes standing permissions a person granted" },
   /**
@@ -140,6 +149,10 @@ const ROWS: readonly Row[] = [
    */
   { verb: "access", acts: (rest) => rest[0] === "approve" && ["--as", "--me", "--new"].some((flag) => rest.includes(flag)), class: "people", reason: "links whoever sent this code to a person in People; linked to an admin, that chat answers what only an admin may" },
   { verb: "people", acts: actions("set", "remove"), class: "people", reason: "changes who the agents know a person to be, and an admin is one" },
+  // What is remembered of a person: a fact that waits for a yes, and all of it deleted, which the route keeps to an admin
+  // as well, since it cannot be undone.
+  { verb: "memory", acts: actions("approve", "deny"), class: "people", reason: "answers for a person what is to be remembered of somebody, which an admin alone answers" },
+  { verb: "memory", acts: actions("forget"), class: "people", reason: "forgets a person: the conversations with them and what is remembered of them are deleted or stripped of their name, which cannot be undone and an admin alone answers" },
   { verb: "access", acts: (rest) => ACCESS_CHANGES.has(rest[0] ?? ""), class: "access", reason: "changes who may talk to the agents on this daemon" },
   { verb: "users", acts: (rest) => bare(rest)[0] === "reset", class: "access", reason: "resets a dashboard login" },
   // A bearer token for this daemon's MCP server is a credential for memory and personas that outlives the turn.
@@ -156,12 +169,20 @@ const ROWS: readonly Row[] = [
    * is never gated — an agent that has to interrupt somebody to answer "are we current?" is one nobody asks.
    */
   { verb: "update", acts: (rest) => rest.includes("--start"), class: "replace", reason: "replaces this daemon's own binary with one downloaded from the release channel, and restarts it" },
+  // The way back, and the build put aside put in again: without `--apply` each only says what it would do. Both are refused
+  // while the daemon runs, as the database's own commands and an import are; a job an agent leaves behind may outlive it.
+  { verb: "update", acts: (rest) => flagged(rest, "--rollback") && flagged(rest, "--apply"), class: "replace", reason: "puts back the version of this daemon before this one, and the database as it was then" },
+  { verb: "update", acts: (rest) => flagged(rest, "--retry") && flagged(rest, "--apply"), class: "replace", reason: "puts in place of this daemon's binary the one an update set aside" },
 
   // 4. A stored secret replaced or deleted. The CLI cannot tell a new name from a kept one, so `set` is asked.
-  { verb: "secret", acts: actions("set", "rm", "delete", "import"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
+  { verb: "secret", acts: actions("set", "rm", "delete", "import", "restore"), class: "secret", reason: "changes a credential this daemon resolves its keys from" },
 
   // 5. The database, written.
   { verb: "db", acts: (rest) => ["restore", "adopt"].includes(bare(rest)[0] ?? ""), class: "database", reason: "replaces the daemon's database, which holds every agent's conversations" },
+  { verb: "import", acts: (rest) => bare(rest).length > 0, class: "database", reason: "puts an export in place of everything this install holds: its agents, chats, memory, accounts and secrets" },
+
+  // 6. Deleted for good: a document somebody put in a collection, its file with it.
+  { verb: "knowledge", acts: actions("rm"), class: "delete", reason: "removes a document from the knowledge kept here, its file too" },
 
   // 9. Work that later runs with nobody asked.
   { verb: "cron", acts: actions("add", "update", "enable"), class: "unattended", reason: "schedules work that runs later with nobody asked" },

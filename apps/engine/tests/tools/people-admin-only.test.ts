@@ -191,9 +191,9 @@ describe("only an admin answers it", () => {
 
   test("in a one-to-one chat the person in it is told so — their own request too — and an admin answers it", async () => {
     const request = await asked();
-    expect((await answerApproval(said("alice"), "allow-once")).reply).toBe("Only an admin can answer this one: it changes who People says a person is, and an admin is one.");
+    expect((await answerApproval(said("alice"), "allow-once")).reply).toBe("Only an admin can answer this one: it changes who People says a person is, an admin among them, or what is remembered of one.");
     expect((await answerAllApprovals(said("alice"), "allow-once")).reply).toBe(
-      "The request waiting is an admin's alone to answer: it changes who People says a person is, and an admin is one.",
+      "The request waiting is an admin's alone to answer: it changes who People says a person is, an admin among them, or what is remembered of one.",
     );
     expect(gate.get(request.id)?.status).toBe("pending");
     expect((await answerApproval(said("alice", true), "deny")).reply).toBe(`Denied \`${request.id}\`.`);

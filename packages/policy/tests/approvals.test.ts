@@ -160,7 +160,7 @@ describe("what a person is told", () => {
     // A line each: what is set, what it means, who set it. One sentence held all three, the last in brackets.
     expect(agentSet.split("\n")).toEqual([
       "`trusted`",
-      "Nothing asks, but a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting changed, and a change to who People says a person is still do.",
+      "Nothing asks, but a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting changed, and a change to who People says a person is still do.",
       "Set on this agent, so it applies to everyone talking to it.",
     ]);
 

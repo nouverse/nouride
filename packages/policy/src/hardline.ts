@@ -1009,10 +1009,10 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "access",
     what: "Someone given access, or a person's answer given for them",
-    examples: ["nouride access approve|allow|block …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell", "nouride mcp-server token create|revoke, mcp login|logout"],
+    examples: ["nouride access approve|allow|block …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell|delete", "nouride mcp-server token create|revoke, mcp login|logout"],
   },
   { class: "stop", what: "This daemon stopped, killed or uninstalled (a restart is not)", examples: ["nouride stop, service install|uninstall", "systemctl stop|disable nouride, pkill nouride", "shutdown, halt, poweroff"] },
-  { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm", "secret_save over a name already kept"] },
+  { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm|restore", "secret_save over a name already kept"] },
   {
     class: "credential-out",
     what: "A credential leaving: sent off the machine, handed to a command bound to it, or used after outside content (the secret guard)",
@@ -1024,16 +1024,16 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     what: "A recursive delete outside the workspace, where agents run as the daemon's user (Docker, macOS, no helper)",
     examples: ["rm -rf /srv/data, rm -r ~/old, sudo rm -rf /opt/x (over ssh it is a delete)"],
   },
-  { class: "replace", what: "This daemon replaced", examples: ["nouride update --start, --rollback"] },
-  { class: "database", what: "The daemon's database read or written (it holds every agent's conversations)", examples: ["sqlite3 …/nouride.db", "nouride db restore|adopt"] },
+  { class: "replace", what: "This daemon replaced", examples: ["nouride update --start, update --rollback --apply, update --retry --apply"] },
+  { class: "database", what: "The daemon's database read or written (it holds every agent's conversations)", examples: ["sqlite3 …/nouride.db", "nouride db restore|adopt, import <file>"] },
   {
     class: "delete",
     what: "Deleted for good outside the workspace",
     examples: [
       "rm by absolute path, ~, glob or .. (rm -rf build/ in the workspace is not), anything rm'd over ssh",
-      "dd, mkfs, shred, fdisk, parted",
       "docker volume rm, system prune, compose down -v; dropdb, redis-cli FLUSHALL",
-      "find … -delete, crontab -r, apt purge, pacman -R",
+      "dd, mkfs, shred, fdisk, parted, find … -delete, crontab -r, apt purge, pacman -R",
+      "nouride knowledge rm <document>",
     ],
   },
   { class: "teardown", what: "Infrastructure torn down (creating and changing are not)", examples: ["terraform|tofu|pulumi destroy", "kubectl delete, helm uninstall", "pct|qm destroy, lxc|incus delete"] },
@@ -1057,8 +1057,8 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   },
   {
     class: "persona",
-    what: "An agent's own SOUL.md, IDENTITY.md or AGENTS.md changed, or the folders it takes skills from; asked under trusted too, and answered in a chat by an admin only",
-    examples: ["persona, the one way an agent changes them", "skill_root, its request for a project's skills", "nouride agent skill-root add|rm"],
+    what: "An agent's own SOUL.md, IDENTITY.md or AGENTS.md changed, or the folders it takes skills from, a skill that waits answered for a person, or an agent deleted; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["persona, the one way an agent changes them", "skill_root, its request for a project's skills", "nouride agent skill-root add|rm, skills approve|deny, agent delete"],
   },
   {
     class: "folder",
@@ -1077,8 +1077,8 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   },
   {
     class: "people",
-    what: "Who People says a person is, changed (an admin is one); asked under trusted too, and answered in a chat by an admin only",
-    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me"],
+    what: "Who People says a person is, changed (an admin is one), or what is remembered of one answered for or forgotten; asked under trusted too, and answered in a chat by an admin only",
+    examples: ["nouride people set|remove", "nouride access approve <code> --as <key>|--me", "nouride memory approve|deny|forget"],
   },
   {
     class: "setting",
@@ -1088,7 +1088,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "admin-setting",
     what: "Any other setting changed, by its key or by a command of its own: who may write, what an agent may do or reach, what is asked first; asked under trusted too, each time, and answered in a chat by an admin only",
-    examples: ["nouride config set|reset security.approvals …", "nouride access mode pair|allowlist, mcp-server on|off"],
+    examples: ["nouride config set|reset security.approvals …", "nouride access mode pair|allowlist, mcp-server on|off, knowledge in-groups <collection> on|off"],
   },
 ];
 

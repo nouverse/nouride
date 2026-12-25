@@ -6,12 +6,68 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { classifyHardline, HARDLINE_SUMMARY } from "@nouride/policy";
+import { askedAtEveryLevel, classifyHardline, HARDLINE_SUMMARY } from "@nouride/policy";
+import { adminOnly, type HardlineClass } from "@nouride/shared";
 import { dispatchedArgv, hasFlag } from "@nouride/cli-kit";
 import { ACCESS_CHANGES } from "../../../cli/src/commands/access.ts";
 import { APPROVAL_ACTIONS } from "../../../cli/src/commands/approvals.ts";
+import { flagName, GRAMMAR } from "../../../cli/src/grammar.ts";
 
 const gated = (args: string[]) => classifyHardline(["nouride", ...args]) !== null;
+
+/**
+ * What an agent may run with nobody asked, below `careful`: what only shows, and what acts and is made good with a
+ * press, a word or another try. A form of the CLI's that is neither here nor on the list fails the test under it.
+ */
+const ORDINARY: Readonly<Record<string, readonly string[]>> = {
+  help: ["", "*"],
+  version: ["", "*"],
+  // Refused where one runs, and an agent is run by one.
+  start: [""],
+  service: ["", "status", "diff"],
+  doctor: ["", "--fix", "--heap"],
+  pkg: ["", "status", "refresh", "check"],
+  tools: [""],
+  status: [""],
+  agents: ["", "scan", "login"],
+  agent: ["", "reload", "folder list", "machine-group list"],
+  gateway: ["", "list", "status", "restart", "rename"],
+  db: ["", "backup", "list", "verify"],
+  users: [""],
+  import: [""],
+  provider: ["", "list"],
+  // What is said about a secret is shown to everyone: its fields hold no value.
+  secret: ["", "list", "field", "fields"],
+  approvals: ["", "list", "show"],
+  grants: ["", "list"],
+  people: ["", "list"],
+  memory: ["", "settings", "episodes", "show", "pass", "proposals", "changes", "failed", "retry", "undo", "reindex", "embed", "tags", "tags tidy", "tags suggest", "tags merge", "tags undo"],
+  access: ["", "list", "pending", "approved", "denied", "blocked", "mode"],
+  jobs: ["", "list", "log", "kill"],
+  mission: ["", "list", "show", "stop", "pause"],
+  // The `nouride` tool refuses an agent the removal of one a person turned on (`tools/nouride-cli-cron-rm.test.ts`).
+  cron: ["", "list", "rm", "remove", "disable", "run", "runs", "continue", "stop"],
+  webhook: ["", "ls", "list", "test"],
+  skills: ["", "*", "on", "off", "drafts", "draft", "search", "install"],
+  policy: ["", "check"],
+  audit: ["", "*"],
+  logs: [""],
+  mcp: ["", "ls", "list", "add", "enable", "disable", "search", "rm", "remove", "tools", "header"],
+  auth: [""],
+  "mcp-server": ["", "token", "token list"],
+  sessions: ["", "*"],
+  turns: ["", "list", "show"],
+  knowledge: ["", "list", "search", "add", "reindex", "archive", "unarchive", "title"],
+  events: [""],
+  config: ["", "check", "schema", "explain", "get"],
+  "tool-budget": [""],
+  "turn-budget": [""],
+  artifact: ["", "link", "check"],
+  update: ["", "--check"],
+  restart: [""],
+};
+/** Flags that change nothing by themselves: read beside `--start`, `--rollback`, `--retry` or `--track`, which do. */
+const BESIDE: Readonly<Record<string, readonly string[]>> = { update: ["--now", "--wait", "--apply", "--then", "--in", "--gateway", "--chat", "--agent", "--no-then"] };
 
 describe("the CLI's own verbs, run by an agent", () => {
   test("every answer `nouride approvals` takes reaches a person — with an id and without", () => {
@@ -28,6 +84,8 @@ describe("the CLI's own verbs, run by an agent", () => {
     for (const args of [["access", "mode", "pair"], ["--json", "access", "mode", "allowlist"], ["access", "--json", "mode", "pair"], ["mcp-server", "on"], ["mcp-server", "off"], ["mcp-server", "--json", "on"]]) {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
     }
+    // For the whole of memory it is a setting an admin answers for; for one collection it was a command nobody was asked about.
+    for (const value of ["on", "off", "default"]) expect({ value, cls: classifyHardline(["nouride", "knowledge", "in-groups", "house", value])?.class }).toEqual({ value, cls: "admin-setting" });
     for (const action of ["create", "revoke"]) expect({ action, cls: classifyHardline(["nouride", "mcp-server", "token", action, "t_1"])?.class }).toEqual({ action, cls: "access" });
     for (const args of [["access", "mode"], ["mcp-server"], ["mcp-server", "token", "list"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
@@ -171,6 +229,67 @@ describe("the CLI's own verbs, run by an agent", () => {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "access" });
     }
     for (const args of [["mission"], ["mission", "list"], ["mission", "show", "msn_1"], ["mission", "stop", "msn_1"], ["mission", "pause", "msn_1"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
+  test("every form the CLI has is on the list or named ordinary here, never both, so that a new one is decided on", () => {
+    const words = (form: string) => (form === "" ? [] : form === "*" ? ["x"] : form.split(" "));
+    const undecided: string[] = [];
+    const both: string[] = [];
+    for (const [verb, { forms }] of Object.entries(GRAMMAR)) {
+      for (const [form, flags] of Object.entries(forms)) {
+        const ordinary = ORDINARY[verb]?.includes(form) === true;
+        // With a word after it too: `access mode` shows the mode, and `access mode pair` sets it.
+        const listed = gated([verb, ...words(form)]);
+        const given = gated([verb, ...words(form), "x"]) || gated([verb, ...words(form), "x", "y"]);
+        if (listed && ordinary) both.push(`${verb} ${form}`);
+        if (!listed && !given && !ordinary) undecided.push(`${verb} ${form}`);
+        if (!["doctor", "update"].includes(verb)) continue;
+        // These two act by their flags alone.
+        for (const flag of flags.map(flagName)) {
+          const said = ORDINARY[verb]!.includes(flag) || BESIDE[verb]?.includes(flag) === true;
+          const acts = gated([verb, flag, "x"]) || gated([verb, flag, "--apply"]);
+          if (acts === said) (acts ? both : undecided).push(`${verb} ${flag}`);
+        }
+      }
+    }
+    expect({ undecided, both }).toEqual({ undecided: [], both: [] });
+    // And nothing is named here that the CLI does not have.
+    const gone = Object.entries(ORDINARY).flatMap(([verb, forms]) => forms.filter((form) => !(form in (GRAMMAR[verb]?.forms ?? {})) && !(GRAMMAR[verb]?.forms[""] ?? []).map(flagName).includes(form)).map((form) => `${verb} ${form}`));
+    expect(gone).toEqual([]);
+  });
+
+  test("what a person alone decides is asked at every level, of an admin where the terminal asks for one: an agent deleted, a skill or a fact that waits answered, a person forgotten", () => {
+    // Read from the code: the terminal's own confirmation is the agent's id typed, which an agent types as well, and
+    // `skills install` and `skill_write` leave a draft for a person that the same agent could then approve.
+    for (const [args, cls] of [
+      [["agent", "delete", "nox"], "persona"],
+      [["--json", "agent", "delete", "nox"], "persona"],
+      [["skills", "approve", "d_1"], "persona"],
+      [["skills", "deny", "d_1"], "persona"],
+      [["memory", "approve", "p_1"], "people"],
+      [["memory", "deny", "p_1"], "people"],
+      [["memory", "forget", "sam"], "people"],
+      [["memory", "forget", "sam", "--anonymize"], "people"],
+    ] as [string[], HardlineClass][]) {
+      const verdict = classifyHardline(["nouride", ...args]);
+      expect({ args, cls: verdict?.class, every: askedAtEveryLevel(verdict?.class), admin: adminOnly({ hardlineClass: verdict!.class }) }).toEqual({ args, cls, every: true, admin: true });
+    }
+    expect(classifyHardline(["nouride", "mission", "delete", "msn_1", "--force"])?.class).toBe("access");
+    expect(classifyHardline(["nouride", "knowledge", "rm", "house/deed.pdf"])?.class).toBe("delete");
+    // Named in what waits, a draft or a proposal is only read.
+    for (const args of [["skills", "drafts"], ["skills", "draft", "d_1"], ["memory", "proposals"], ["agent", "reload", "nox"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
+  test("what replaces this install, its secrets or its build is on the list with the update and the database, and what only says what it would do is not", () => {
+    for (const [args, cls] of [
+      [["import", "nouride.zip"], "database"],
+      [["import", "--stdin", "nouride.zip"], "database"],
+      [["secret", "restore", "--stdin"], "secret"],
+      [["update", "--rollback", "--apply"], "replace"],
+      [["update", "--apply", "--rollback"], "replace"],
+      [["update", "--retry", "--apply"], "replace"],
+    ] as [string[], HardlineClass][]) expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls });
+    for (const args of [["import"], ["update", "--rollback"], ["update", "--retry"], ["update", "--", "--rollback", "--apply"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
 
   test("and the verbs that only read stay ordinary — a gate on reading is one an operator switches off", () => {

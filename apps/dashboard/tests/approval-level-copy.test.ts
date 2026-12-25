@@ -19,7 +19,7 @@ describe("the Access tab's approval levels", () => {
 
   test("trusted names what it still asks", () => {
     expect(source).toContain(
-      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting an agent asks to change, and a change to who People says a person is.",
+      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting an agent asks to change, and a change to who People says a person is.",
     );
     // And the question before it is turned on does not say that a change to the settings goes unasked.
     expect(source).toContain("Nothing but those few will ask again: not giving someone access, not replacing a stored secret, not");

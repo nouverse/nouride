@@ -113,6 +113,14 @@ describe("it is an adapter, not a second implementation", () => {
     }
   });
 
+  test("an agent deleted, a skill or a fact that waits answered, and a person forgotten are asked of an admin through it, whatever it types for the terminal's own question", () => {
+    // `agent delete` asks for the id to be typed, and the tool's `stdin` types it: nobody was asked.
+    for (const [args, cls] of [[["agent", "delete", "nox"], "persona"], [["skills", "approve", "d_1"], "persona"], [["memory", "approve", "p_1"], "people"], [["memory", "forget", "sam"], "people"]] as [string[], string][]) {
+      const gate = build().gate!({ args, stdin: "nox\n" }, ctx);
+      expect({ args, gate }).toMatchObject({ args, gate: { action: "ask", grantable: false, hardline: true, hardlineClass: cls } });
+    }
+  });
+
   test("a system package change asks every time, and is never remembered (0.8.15)", () => {
     // On the fixed list: `allow-always` writes no grant, and `balanced` asks it too. The 0.8.0 list had left it out.
     const install = build().gate!({ args: ["pkg", "install", "poppler-utils"] }, ctx);

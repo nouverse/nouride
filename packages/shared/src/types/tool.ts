@@ -467,7 +467,9 @@ export type HardlineClass =
    * An agent's own `SOUL.md`, `IDENTITY.md` or `AGENTS.md` changed (0.8.8, the `persona` tool): who it is, its
    * confirmation rules and its boundaries. Asked at every level, `trusted` too, and answered in a chat by an admin only:
    * a turn talked into loosening its own rules would otherwise leave no one to see it. And a folder added to or taken
-   * from its skill roots (0.8.24, `skill_root`): the skills it brings are instructions in the agent's prompt too.
+   * from its skill roots (0.8.24, `skill_root`): the skills it brings are instructions in the agent's prompt too. A skill
+   * that waits for a yes, answered through this daemon's own CLI (`nouride skills approve|deny`), for the same reason;
+   * and an agent deleted there for good (`nouride agent delete`).
    */
   | "persona"
   /**
@@ -495,6 +497,8 @@ export type HardlineClass =
    * Who People says a person is changed through this daemon's own CLI (0.8.9): `nouride people set|remove`, and
    * `nouride access approve <code> --as <key>|--me`, which links the sender to that person. An admin is a person in
    * People holding an admin's dashboard account, so a chat id linked to their entry answers what only an admin may.
+   * And what is remembered of a person: a fact that waits, answered for whoever it waits for, and all of it forgotten,
+   * which cannot be undone (`nouride memory approve|deny|forget`).
    * Asked at every level, `trusted` too, and answered in a chat by an admin only.
    */
   | "people"
@@ -508,7 +512,7 @@ export type HardlineClass =
   /**
    * The same for every other setting: who may write, what an agent may do or reach, what is asked first, how the
    * install runs, and any setting nobody has sorted yet. And the few changed by a command of their own (`access mode`,
-   * `mcp-server on|off`). Asked at every level, and answered in a chat by an admin only.
+   * `mcp-server on|off`, `knowledge in-groups`). Asked at every level, and answered in a chat by an admin only.
    * The policy puts the command here whichever setting it names, so one it is not sure of is never asked of less.
    */
   | "admin-setting"
