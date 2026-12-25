@@ -39,7 +39,8 @@ function startedWith(argv: readonly string[]): { words: readonly string[]; as: "
     }
     if (arg.startsWith("--")) i += arg === "--rcfile" || arg === "--init-file" ? 1 : 0;
     else {
-      if (arg.startsWith("-") && arg.includes("c")) as = "line";
+      // `+c` too: bash, dash and zsh all take it for `-c`.
+      if (arg.includes("c")) as = "line";
       else if (arg.startsWith("-") && arg.includes("s") && as === "file") as = "input";
       i += arg.replace(/[^oO]/g, "").length;
     }

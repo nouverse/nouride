@@ -341,6 +341,8 @@ describe("the script a shell is started with", () => {
     [["bash", "-euo", "pipefail", "-c", stop]],
     [["bash", "-o", "pipefail", "-o", "errexit", "-c", stop]],
     [["bash", "+O", "extglob", "-c", stop]],
+    [["bash", "+c", stop]],
+    [["dash", "+ec", stop]],
     [["bash", "--norc", "--rcfile", "/dev/null", "-c", stop]],
     [["bash", "-c", "-x", stop]],
     [["bash", "-c", "--", stop]],

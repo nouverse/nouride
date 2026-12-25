@@ -135,7 +135,7 @@ describe("the file a shell is started with", () => {
   });
 
   test("a line's own words are none, nor are words for what comes on its input, another program's, or nothing", () => {
-    for (const argv of [["bash", "-c", "true", "bin/one", "a"], ["bash", "-ec", "--", "true", "bin/one"], ["bash", "-s", "bin/one", "a"], ["bash", "-es", "--", "bin/one"], ["cat", "bin/one"], ["bash"], ["bash", "-x"], ["bash", "--"]]) {
+    for (const argv of [["bash", "-c", "true", "bin/one", "a"], ["sh", "+c", "true", "bin/one", "a"], ["bash", "-ec", "--", "true", "bin/one"], ["bash", "-s", "bin/one", "a"], ["bash", "-es", "--", "bin/one"], ["cat", "bin/one"], ["bash"], ["bash", "-x"], ["bash", "--"]]) {
       expect({ argv, ran: started(argv), file: shellFile(argv) }).toEqual({ argv, ran: [], file: null });
     }
   });
