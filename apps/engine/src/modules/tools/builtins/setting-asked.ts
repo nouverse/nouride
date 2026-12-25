@@ -16,6 +16,8 @@ import { NOT_RECORDED } from "@/modules/tools/audited.ts";
 /** The settings by their key, as this tool asks of them. */
 export type SettingsAsked = Pick<SettingKeys, "verdict" | "notThisYes" | "unrecordable">;
 
+/** `secret seal`: a passphrase an agent chose would be one its person does not hold, and nothing here opens a backup without it. */
+const SEAL_IS_A_PERSONS = "The passphrase of the backups is a person's to set, to take off and to keep: `nouride secret seal` in a terminal";
 /** What `memory set` does by rules of its own: a model is asked once before it is kept, and one for the nightly pass goes with its provider. */
 const MEMORY_OWN: ReadonlySet<string> = new Set(["semantic", "semantic_dimensions", "pass_model"]);
 /** What one reply may spend: the install's key, and an agent's own. */
@@ -39,6 +41,7 @@ function byItsKey([verb, ...rest]: readonly string[]): string | null {
 
 /** What becomes of the command in `argv`, the CLI's words as it dispatches them; null for any other command. */
 export function settingVerdict(argv: readonly string[], agentId: string, settings: SettingsAsked | undefined): SettingVerdict | null {
+  if ((argv[0] === "secret" || argv[0] === "secrets") && argv[1] === "seal") return { action: "refuse", reason: SEAL_IS_A_PERSONS };
   const instead = byItsKey(argv);
   if (instead) return { action: "refuse", reason: `An agent changes this one by its key, with \`${instead}\`: a person is asked, with the value now and the new one` };
   const command = settingCommand(argv);

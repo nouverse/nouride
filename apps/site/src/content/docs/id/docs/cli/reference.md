@@ -360,7 +360,7 @@ dashboard, dan para agent menampilkannya di samping namanya, dan teks yang bentu
 `secret seal` (0.8.18) membaca passphrase minimal dua belas karakter dari stdin dan cuma menyimpan apa yang dipakai
 untuk menyegel, lalu langsung mengambil snapshot config supaya kamu bisa mengecek bahwa ia terbuka; halaman Secrets di
 dashboard mengatur password backup yang sama. Simpan passphrase-nya di tempat lain selain box: gak ada apa pun di box
-yang bisa membuka snapshot itu. `secret unseal` membuka `secrets.sealed` dari sebuah snapshot ke file dengan mode 0600.
+yang bisa membuka snapshot itu. Agent gak bisa mengaturnya buat kamu (0.8.73). `secret unseal` membuka `secrets.sealed` dari sebuah snapshot ke file dengan mode 0600.
 Ia gak butuh daemon, gak pernah mencetak nilai, dan gak pernah menimpa file yang sudah ada.
 
 `secret restore` (0.8.19) mengembalikan secret dari salinan yang disegel dengan passphrase itu, `data/secrets.sealed`

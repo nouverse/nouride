@@ -284,6 +284,13 @@ describe("a command that changes one setting without its key", () => {
     }
   });
 
+  test("the passphrase of the backups is a person's: refused, set or taken off", async () => {
+    for (const args of [["secret", "seal", "--stdin"], ["secrets", "seal", "--off"], ["--json", "secret", "seal", "--off"]]) {
+      const { result, asks, ran } = await runs(args, { answer: "approved" });
+      expect({ args, asked: asks.length, ran, said: result.content }).toEqual({ args, asked: 0, ran: null, said: "Refused: The passphrase of the backups is a person's to set, to take off and to keep: `nouride secret seal` in a terminal." });
+    }
+  });
+
   test("and each key it is sent to is one that is changed by its key", () => {
     const keys: [string, string?][] = [["llm.limits.max_tool_iterations"], ["llm.limits.max_turn_duration_ms"], ["llm.max_tool_iterations", "nix"], ["llm.max_turn_seconds", "nix"], ["update.track"], ...MEMORY.map((name): [string] => [`memory.${name}`])];
     for (const [key, agent] of keys) {

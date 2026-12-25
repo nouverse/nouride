@@ -713,7 +713,7 @@ beside the secret's name, and refused when a text has the shape of a key or a pa
 can read the store's key (root, where `install.sh` kept it in `/etc/nouride/nouride.env`); both write at `0600` and
 never over a file that is there.
 `secret rm` deletes one everywhere: it goes from every agent's `exec_secrets` too, unless the environment still sets it.
-`secret seal` (0.8.18) keeps the public half of a key the passphrase derives as `[daemon] backup_seal` and takes a config snapshot at once; `secret seal --off` stops it. `secret unseal` is local, needs no daemon, writes the store to a new file at 0600 and refuses one that is there.
+`secret seal` (0.8.18) keeps the public half of a key the passphrase derives as `[daemon] backup_seal` and takes a config snapshot at once; `secret seal --off` stops it. Both are a person's: an agent is refused before anybody is asked. `secret unseal` is local, needs no daemon, writes the store to a new file at 0600 and refuses one that is there.
 
 ### `nouride gateway`
 

@@ -351,8 +351,8 @@ show it beside the name, and a text shaped like a key or a password is refused.
 
 `secret seal` (0.8.18) reads a passphrase of twelve characters or more on stdin and keeps only what seals to it, then
 takes a config snapshot at once so you can check that it opens; the dashboard's Secrets page sets the same backup
-password. Keep the passphrase somewhere other than the box: nothing on it can open the snapshots. `secret unseal` opens
-a snapshot's `secrets.sealed` into a file at 0600. It needs no daemon, never prints a value, and never writes over a
+password. Keep the passphrase somewhere other than the box: nothing on it can open the snapshots. An agent cannot set
+it for you (0.8.73). `secret unseal` opens a snapshot's `secrets.sealed` into a file at 0600. It needs no daemon, never prints a value, and never writes over a
 file that is there.
 
 `secret restore` (0.8.19) puts the secrets back from a copy sealed to that passphrase, `data/secrets.sealed` unless you
