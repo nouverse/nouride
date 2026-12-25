@@ -7,9 +7,10 @@ import type { ProfileChange, ProfileField, ProfileLimits, ProfileOutcome } from 
 
 /**
  * How long a platform has to answer a whole read, and a whole write. Somebody is looking at the card meanwhile, so it is
- * the sum of the calls that is held to it: a connection that is down says so once, not once a field.
+ * the sum of the calls that is held to it: a connection that is down says so once, not once a field. A read is over
+ * before the dashboard gives up on its own request (15 s), or the card would say that Nouride itself does not answer.
  */
-export const PROFILE_READ_MS = 15_000;
+export const PROFILE_READ_MS = 10_000;
 export const PROFILE_WRITE_MS = 30_000;
 
 type Outcomes = Partial<Record<ProfileField, ProfileOutcome>>;

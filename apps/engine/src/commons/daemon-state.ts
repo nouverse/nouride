@@ -16,6 +16,7 @@
 import { createLogger } from "@nouride/shared";
 import type { StateName, StateRows } from "@/commons/daemon-state.store.ts";
 import type { NewestRead } from "@/modules/external-agents/newest.ts";
+import type { KeptProfile } from "@/modules/gateways/bot-profile.ts";
 import type { KeptPublicModels } from "@/modules/llm/public-models.ts";
 import type { FirstCopiesKept, FirstCopy } from "@/modules/setup/first-copies.ts";
 
@@ -82,6 +83,20 @@ export function pausedAgentsState(rows: StateRows): { load(): string[]; save(ids
 export function groupsToldPeopleState(rows: StateRows): { load(): string[]; save(rooms: readonly string[]): void } {
   const row = new StateRow<string[]>(rows, "groups-told-people", "the groups told who comes and goes", (value) => (Array.isArray(value) ? value.filter((room): room is string => typeof room === "string") : null));
   return { load: () => row.load() ?? [], save: (rooms) => row.save([...rooms]) };
+}
+
+/** What was last set on each connection's bot from its card (`gateways/bot-profile.ts`), by connection. */
+export function botProfilesState(rows: StateRows): { load(): Record<string, KeptProfile>; save(profiles: Record<string, KeptProfile>): void } {
+  const row = new StateRow<Record<string, KeptProfile>>(rows, "bot-profiles", "the bots' profiles last set from here", (value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const text = (one: unknown) => one === undefined || typeof one === "string";
+    const kept = (entry: unknown): entry is KeptProfile => {
+      const { bot, at, name, bio, cat } = (entry ?? {}) as Partial<KeptProfile>;
+      return typeof bot === "string" && typeof at === "number" && text(name) && text(bio) && (cat === undefined || (typeof cat?.drawn === "string" && text(cat.id)));
+    };
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, KeptProfile] => kept(entry[1])));
+  });
+  return { load: () => row.load() ?? {}, save: (profiles) => row.save(profiles) };
 }
 
 /** The first copies of a sign-in allowed and not made yet (`setup/first-copies.ts`), each with what it takes the place of. */

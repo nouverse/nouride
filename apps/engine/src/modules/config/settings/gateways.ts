@@ -234,6 +234,7 @@ export async function removeGateway(deps: SettingsDeps, id: string, actor: strin
 
   const saved = await editConfigFile(deps, (source) => removeTomlTable(source, `gateways.${existing.platform}.${existing.name}`));
   if (!saved.ok) return saved;
+  deps.forgetGateway?.(id);
 
   // Read off the running config, which is the file's list now: a second connection a hand edit pointed at the same
   // secret is in it, restarted or not, and keeps its credential.

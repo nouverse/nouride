@@ -15,6 +15,7 @@ import type { McpCatalog } from "@/modules/mcp-registry/index.ts";
 import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import type { Licenses } from "@/modules/license/index.ts";
 import { packSecrets } from "@/boot/pack-secrets.ts";
+import { retireGateway } from "@/boot/retire-gateway.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { proHere } from "@/boot/license.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
@@ -22,7 +23,6 @@ import { tryCommand } from "@/modules/cron/try-step.ts";
 import { TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
 import { heldBack } from "@/modules/transfer/held.ts";
 import { createLogger, type GlobalConfig } from "@nouride/shared";
-import { WhatsAppGateway } from "@nouride/gateways";
 import type { Memory } from "@/modules/memory/index.ts";
 import type { MemoryPass } from "@/boot/memory-pass.ts";
 import type { SecretStore } from "@nouride/secrets";
@@ -41,6 +41,7 @@ import type { AccessPort } from "@/modules/access/access.store.ts";
 import type { OpenDoorStore } from "@/modules/access/open-door.store.ts";
 import type { CronScheduler } from "@/modules/cron/scheduler.ts";
 import type { CronPort } from "@/modules/cron/cron.store.ts";
+import { BotProfiles } from "@/modules/gateways/bot-profile.ts";
 import type { LocalGateway } from "@/modules/gateways/local.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
@@ -325,6 +326,7 @@ export async function startControlPlane(deps: {
    */
   // The event streams open on the control API, which the shutdown ends before it stops the server.
   const streams = new OpenStreams();
+  const profiles = deps.state ? new BotProfiles(deps.state, ctx.gateways) : undefined;
   const settings = new SettingsService({
     config,
     configPath,
@@ -333,41 +335,8 @@ export async function startControlPlane(deps: {
     gatewayStatus: () => ctx.gateways,
     // What names a secret besides this config, and what deleting one takes it out of: each pack's `exec_secrets`.
     packs: () => packSecrets(registry, config),
-    /**
-     * Take a connection down for real, so removing it does not need a restart.
-     *
-     * WhatsApp gets the full treatment: unlink the device from the phone and stop the bridge, both
-     * *before* `removeGateway` deletes the session. The other platforms have no session on disk and
-     * nothing to log out of, so stopping is the whole job.
-     *
-     * Dropped from `ctx.gateways` last. While it is still in there the pipeline can route to it, the
-     * dashboard reports it, and the health check counts it — all describing something that no longer
-     * has a config entry.
-     */
-    retireGateway: async (id: string) => {
-      const gateway = ctx.gateways.get(id);
-      if (!gateway) return { stopped: false, loggedOut: false, reason: "it was not running" };
-
-      let loggedOut = false;
-      let reason: string | undefined;
-      try {
-        if (gateway instanceof WhatsAppGateway) {
-          const outcome = await gateway.logoutAndStop();
-          loggedOut = outcome.loggedOut;
-          reason = outcome.reason;
-        } else {
-          await gateway.stop();
-        }
-      } catch (err) {
-        // Still dropped below. A gateway that refused to stop cleanly is worse to keep than to
-        // forget: it holds a socket and a token for a connection the operator has deleted.
-        reason = String(err);
-        log.warn("gateway did not stop cleanly while being removed", { gateway: id, error: reason });
-      }
-
-      ctx.gateways.delete(id);
-      return { stopped: true, loggedOut, ...(reason ? { reason } : {}) };
-    },
+    retireGateway: (id) => retireGateway(ctx.gateways, id),
+    forgetGateway: (id) => profiles?.forget(id),
     // A key someone removed from People left memory or a live MCP token under: not handed to somebody new unasked.
     keyHeld: (key: string) => memory.keyHeld(key) ?? (mcpTokens.list().some((token) => token.person === key) ? "a live MCP token is still theirs" : null),
     audit,
@@ -438,6 +407,7 @@ export async function startControlPlane(deps: {
               ...(deps.missions ? { missions: deps.missions } : {}),
               ...(deps.externalAgents ? { externalAgents: deps.externalAgents } : {}),
               ...(deps.state ? { state: deps.state } : {}),
+              ...(profiles ? { profiles } : {}),
               turns,
               turnInspector: new TurnInspector(db),
               backgroundTurns: new BackgroundTurns(db),

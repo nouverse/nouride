@@ -9,7 +9,7 @@ import { Bot } from "grammy";
 import type { Gateway } from "@nouride/shared";
 import { DiscordGateway } from "../src/channels/discord/gateway.ts";
 import { TelegramGateway } from "../src/channels/telegram/gateway.ts";
-import { writeTelegramProfile } from "../src/channels/telegram/profile.ts";
+import { readTelegramProfile, writeTelegramProfile } from "../src/channels/telegram/profile.ts";
 import { WhatsAppGateway } from "../src/channels/whatsapp/gateway.ts";
 import { serveHttp } from "../../runtime/tests/fixtures/proxy-rig.ts";
 import { ME, startedTelegram, type ApiAnswer } from "./telegram-harness.ts";
@@ -147,6 +147,16 @@ describe("on the wire", () => {
     const bot = new Bot("1:a", { botInfo: ME, client: { apiRoot: `http://localhost:${server.port}` } });
     expect(await writeTelegramProfile(bot, { picture: JPEG })).toEqual({ fields: { picture: TAKEN } });
     expect(uploads).toEqual([{ route: "/bot1:a/setMyProfilePhoto", photo: { type: "static", photo: expect.stringMatching(/^attach:\/\//) }, file: JPEG, name: "picture.jpg" }]);
+  });
+
+  test("what is said of a failure never holds the bot's token, which is in every call's address", async () => {
+    const bot = new Bot("3:made-up", { botInfo: ME, client: { apiRoot: "http://localhost:1" } });
+    const failure: unknown = await readTelegramProfile(bot).catch((err: unknown) => err);
+    // grammY keeps the failed request inside its own error, address and all: what is said is that error's message alone.
+    expect(String((failure as { error: unknown }).error)).toContain("bot3:made-up/getMy");
+    const written = await writeTelegramProfile(bot, { name: "Nix", bio: "Software engineer", picture: JPEG });
+    expect(written.fields).toMatchObject({ name: { state: "unanswered" }, bio: { state: "unanswered" }, picture: { state: "unanswered" } });
+    expect(`${String(failure)} ${JSON.stringify(written)}`).not.toContain("made-up");
   });
 
   test("a Telegram that does not answer is given up on once for the whole update, and what was not sent yet is not sent after", async () => {

@@ -18,6 +18,11 @@ export interface GatewayInstance {
   sessionDir?: string;
   /** Per-connection override for `[agents] group_context_messages`. Absent means it inherits. */
   groupContextMessages?: number;
+  /**
+   * There is a bot's profile to change here, and when it was last changed from here (ms). Absent for a connection that
+   * has none (a person's own number), for one that is not up, and for whoever may not change it.
+   */
+  profile?: { updatedAt?: number };
 }
 
 export interface ProviderProfileView {

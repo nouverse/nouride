@@ -98,6 +98,8 @@ export interface SettingsDeps {
    * deleted — the operator sees a connection they removed still holding a login.
    */
   retireGateway?: (id: string) => Promise<{ stopped: boolean; loggedOut: boolean; reason?: string }>;
+  /** What the daemon keeps for this connection alone goes with it (`gateways/bot-profile.ts`): told once it is out of the file. */
+  forgetGateway?: (id: string) => void;
   /**
    * What still holds a key nobody in `[[people]]` has — memory, an MCP token (`people/entry.ts`). Supplied
    * by the daemon; absent, a key is free once nobody in the file has it, as before.

@@ -41,6 +41,7 @@ import type { LogsPort } from "@/commons/logs.store.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
 import type { DaemonContext } from "@/commons/context.ts";
 import type { GatewayPort } from "@/boot/gateway-switch.ts";
+import type { BotProfiles } from "@/modules/gateways/bot-profile.ts";
 import type { LocalGateway } from "@/modules/gateways/local.ts";
 import type { ProviderRegistry } from "@/modules/llm/providers.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
@@ -175,6 +176,8 @@ export interface ControlDeps {
   requestRestart?: (reason: string) => void;
   /** The daemon's own state rows (`daemon_state`, 0.8.18): what the last boot advised, for `/advisories`. Absent: none. */
   state?: Pick<StateRows, "get">;
+  /** The bots' own profiles, read and updated from their connections' cards. Absent: those routes answer 501, and no card offers one. */
+  profiles?: Pick<BotProfiles, "card" | "read" | "update">;
   /** Who, if anyone, will respawn this process — so `/restart` can refuse to be a stop button. */
   supervisor?: () => { kind: string; restartsOnExit: boolean };
   /** `POST /restart`: waits for idle, and arms whatever follow-up was asked for — `modules/update/restart.ts`. */

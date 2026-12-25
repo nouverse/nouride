@@ -37,6 +37,7 @@ import { registerRoomRoutes } from "./routes/rooms.ts";
 import { registerAuthRoutes, signInLimits } from "./routes/auth.ts";
 import { registerDeviceRoutes } from "./routes/devices.ts";
 import { registerGatewayRoutes } from "./routes/gateways.ts";
+import { registerGatewayProfileRoutes } from "./routes/gateway-profile.ts";
 import { registerProviderRoutes } from "./routes/providers.ts";
 import { registerSecretRoutes } from "./routes/secrets.ts";
 import { registerUserRoutes } from "./routes/users.ts";
@@ -138,6 +139,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerAuthRoutes(control, deps, limits);
   registerDeviceRoutes(control, deps, limits);
   registerGatewayRoutes(control, deps);
+  registerGatewayProfileRoutes(control, deps);
   registerProviderRoutes(control, deps);
   registerSecretRoutes(control, deps);
   registerSignInRoutes(control, deps);

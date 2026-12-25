@@ -35,9 +35,11 @@
  * daemon once, and they settle.
  */
 
+import { DaemonStateStore } from "@/commons/daemon-state.store.ts";
 import { escapeRegex, likeLiteral } from "@/commons/text.ts";
 import type { SqliteDb } from "@nouride/runtime";
 import { IN_FLIGHT, KEY_COLUMNS } from "@/db/keys.ts";
+import { renameKeptProfile } from "./bot-profile.ts";
 
 /**
  * A gateway id: `<platform>:<instance>`, and the instance is the half being renamed. The platforms a person configures:
@@ -328,6 +330,8 @@ export function applyRename(db: SqliteDb, plan: RenamePlan): void {
       const where = naming(spot, plan.from);
       db.prepare(`UPDATE ${table} SET ${set.sql} WHERE ${where.sql}`).run(...set.params, ...where.params);
     }
+    // Kept by connection inside one document, a key no column path reaches: moved by whoever writes it.
+    renameKeptProfile(new DaemonStateStore(db), plan.from, plan.to);
   });
 }
 
