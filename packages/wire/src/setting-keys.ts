@@ -1,5 +1,6 @@
 /**
- * A setting read by its key (`routes/setting-keys.ts`): `nouride config get`, for the install and for one agent.
+ * A setting read and changed by its key (`routes/setting-keys.ts`): `nouride config get`, `set` and `reset`, for the
+ * install and for one agent.
  */
 
 /** A setting's value as JSON carries it. */
@@ -33,4 +34,24 @@ export interface SettingRead {
 export interface SettingsReadAnswer {
   /** The one setting of a key, or every one under a table. */
   settings: SettingRead[];
+}
+
+/** One setting's change, as the command sends it. */
+export interface SettingChangeRequest {
+  action: "set" | "reset";
+  key: string;
+  /** For `set`: the value as it was typed. */
+  value?: string;
+  /** The agent whose setting it is; absent for the install's. */
+  agent?: string;
+  /** The agent that runs the command through its `nouride` tool, and the approval a person said yes to. Neither, from a person's terminal. */
+  asker?: string;
+  approval?: string;
+}
+
+export interface SettingChangedAnswer {
+  /** The setting as it reads now that it is saved. */
+  setting: SettingRead;
+  /** What it was: what the file said, where that was still waiting for a restart. */
+  was: SettingValue | null;
 }

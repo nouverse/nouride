@@ -235,11 +235,9 @@ export async function setAgentEnabled(deps: SettingsDeps, input: {
  * Written to the pack's `config.toml`, because it is that agent's posture — not a daemon-wide one, and
  * not a property of whoever happens to be chatting.
  *
- * **This is the only write path for `trusted`.** A chat command cannot set it (a chat sender is not
- * authenticated, which is why pairing exists) and no CLI verb writes it (the agent holds the `nouride`
- * tool, and this repo's notes record that `classifyHardline` says nothing about
- * `nouride config set security.exec.ask off` (exit 2 now, a verb gone) — so a CLI verb would be a way for an agent to be talked
- * into loosening its own gate). What is left is a dashboard behind a login, and this function.
+ * **A chat command cannot write `trusted`**: a chat sender is not authenticated, which is why pairing exists. This is
+ * the dashboard's save, behind a login. The other is the setting by its key (`by-key/write.ts`): the agent holds the
+ * `nouride` tool and could be talked into loosening its own gate, so its change waits for an admin's yes at every level.
  */
 export async function setAgentApprovals(deps: SettingsDeps, input: {
   agentConfigPath: string;

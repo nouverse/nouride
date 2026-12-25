@@ -33,6 +33,7 @@ export * from "./types/look.ts";
 export * from "./types/model-guard.ts";
 export * from "./types/tool.ts";
 export * from "./local-gateway.ts";
+export * from "./agent-command.ts";
 export * from "./agent-status.ts";
 export * from "./approval-admin.ts";
 export * from "./machine-groups.ts";

@@ -215,7 +215,7 @@ export class SettingsService {
     return await policy.setToolIterations(this.deps, ...args);
   }
 
-  /** How much one agent asks. The dashboard is the only surface that reaches this — see `agents.ts`. */
+  /** How much one agent asks, from the dashboard: see `agents.ts`. */
   async setAgentApprovals(...args: Rest<typeof agents.setAgentApprovals>): Promise<SaveResult> {
     return await agents.setAgentApprovals(this.deps, ...args);
   }

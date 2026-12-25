@@ -41,7 +41,7 @@ import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
 import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
-import { askedInstead, notSaidYesTo, recordedWords, settingVerdict, type SettingsAsked } from "./setting-asked.ts";
+import { approvalBrought, askedInstead, notSaidYesTo, recordedWords, settingVerdict, type SettingsAsked } from "./setting-asked.ts";
 import { auditableArgs } from "@/modules/tools/audited.ts";
 import { noteGiven } from "@/modules/tools/given-once.ts";
 
@@ -281,7 +281,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
    *
    * The daemon knows all three without being told: they are on the `ToolContext` this tool is
    * called with. Passed as an object rather than spread into the environment here, so `exec` can
-   * filter it to these three names — a tool that could set arbitrary environment variables on a
+   * filter it to the names it knows — a tool that could set arbitrary environment variables on a
    * child process is a different thing entirely.
    */
   const callerEnv = (ctx: ToolContext): Record<string, string> => ({
@@ -302,7 +302,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
 
   /** One place that turns this tool's arguments into `exec`'s, used by both gate and execute. */
   const asExecArgs = (args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown> => ({
-    caller_env: callerEnv(ctx),
+    caller_env: { ...callerEnv(ctx), ...approvalBrought(cliArgv(args) ?? [], ctx) },
     command: [options.command, ...(Array.isArray(args.args) ? args.args.map(String) : [])],
     cwd: options.installDir,
     // An install takes longer than a command's 30 seconds: `npm i -g` of a coding CLI was cut off at them on the live

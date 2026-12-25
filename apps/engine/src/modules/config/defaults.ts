@@ -151,9 +151,9 @@ export const DEFAULT_CONFIG: GlobalConfig = {
      * access, the daemon stopped, a secret replaced, a credential leaving, this machine's packages changed, and what
      * every level asks — is `BALANCED_ASKS`.
      *
-     * `trusted` is a valid value here and is deliberately hard to reach: no CLI verb writes it, and a chat
-     * command cannot set it. The dashboard, which requires a login, and this file, which is a hardline
-     * path for an agent, are the two ways in.
+     * `trusted` is a valid value here and is deliberately hard to reach: a chat command cannot set it. The
+     * dashboard requires a login, this file is a hardline path for an agent, and an agent that asks for it by its
+     * key waits for an admin's yes at every level.
      */
     approvals: "balanced" as const,
     // Empty is by the approval level: on at careful and balanced, off at trusted (0.8.0, `types/model-guard.ts`).

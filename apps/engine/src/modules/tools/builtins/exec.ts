@@ -6,7 +6,7 @@
  * not inherited, a hard timeout, and a capped output buffer.
  */
 
-import type { ExecPolicySection, GateAsk, GateDecision, LeftRunning, SandboxOptions, Tool, ToolContext } from "@nouride/shared";
+import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
 import { autoApprovable, decideExec, sendDestinations, sendsOverNetwork, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
@@ -673,7 +673,7 @@ export function normalizeCommand(raw: unknown): { argv: string[] } | { error: st
 /**
  * The caller's own identity, as the CLI's fallback variables expect to find them.
  *
- * Filtered to exactly three names rather than spread: this value is handed over by a tool, and a
+ * Filtered to these names rather than spread: this value is handed over by a tool, and a
  * passthrough that took any key would be a way to set `PATH` or `LD_PRELOAD` on a child process
  * from inside a tool call. And taken only from the `nouride` tool, which sets it from its own
  * context: from a model's own `exec` call it would be the model saying which chat it calls from.
@@ -682,7 +682,7 @@ function callerEnv(value: unknown, ctx: Pick<ToolContext, "ownCliTool">): Record
   if (!ctx.ownCliTool || typeof value !== "object" || value === null) return {};
   const source = value as Record<string, unknown>;
   const out: Record<string, string> = {};
-  for (const key of ["NOURIDE_AGENT_ID", "NOURIDE_GATEWAY_ID", "NOURIDE_CHAT_ID"]) {
+  for (const key of ["NOURIDE_AGENT_ID", "NOURIDE_GATEWAY_ID", "NOURIDE_CHAT_ID", "NOURIDE_APPROVAL_ID"]) {
     const found = source[key];
     if (typeof found === "string" && found !== "") out[key] = found;
   }
@@ -702,6 +702,8 @@ function callerEnv(value: unknown, ctx: Pick<ToolContext, "ownCliTool">): Record
  * comment that said this: an `exec_secrets` entry named
  * `path` arrives upper-cased as `PATH`, and would have replaced the PATH of every command that agent
  * ran — or `HOME`, or an installer's prefix. Boot warns about such a name (`childEnv` in `index.ts`).
+ *
+ * After both, the mark that says an agent runs it (`AGENT_COMMAND`), which nothing here takes off.
  */
 export function buildEnv(extra: Record<string, string> = {}): Record<string, string> {
   const env: Record<string, string> = {};
@@ -712,7 +714,7 @@ export function buildEnv(extra: Record<string, string> = {}): Record<string, str
     const value = process.env[key];
     if (value) env[key] = value;
   }
-  return env;
+  return { ...env, [AGENT_COMMAND]: "1" };
 }
 
 /**

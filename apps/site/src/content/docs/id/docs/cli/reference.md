@@ -539,12 +539,22 @@ Token yang dibuat sebelum 0.7.10 gak punya akhir: cabut lalu buat yang baru untu
 nouride config check [file]       # apakah konfigurasi ini akan start? Tidak ada yang dijalankan
 nouride config schema [bagian]    # setiap kunci yang valid, sebagai JSON Schema
 nouride config explain <path>     # mis. nouride config explain security.web.search_endpoint
-nouride config get <key> [--agent <id>]   # nilainya sekarang, bawaannya, dan gunanya (0.8.73)
+nouride config get <key> [--agent <id>]           # nilainya sekarang, bawaannya, dan gunanya (0.8.73)
+nouride config set <key> <value> [--agent <id>]   # ubah nilainya (0.8.73)
+nouride config reset <key> [--agent <id>]         # kembali ke bawaannya (0.8.73)
 ```
 
-`get` bertanya ke daemon yang sedang jalan; tiga lainnya bisa tanpa daemon. Dengan `--agent`, yang dibaca setelan
-agent itu sendiri, dan kalau dia gak punya, disebut setelan install mana yang dia ikuti. Nama tabel, `nouride config
-get missions`, menampilkan semua setelan di dalamnya. Kredensial gak pernah ditampilkan, cuma nama penyimpanannya.
+`get`, `set`, dan `reset` bertanya ke daemon yang sedang jalan; tiga lainnya bisa tanpa daemon. Dengan `--agent`,
+yang dimaksud setelan agent itu sendiri, dan kalau dia gak punya, `get` menyebut setelan install mana yang dia ikuti.
+Nama tabel, `nouride config get missions`, menampilkan semua setelan di dalamnya. Kredensial gak pernah ditampilkan,
+cuma nama penyimpanannya.
+
+`set` mengubah satu setelan sekali jalan, memeriksa nilainya sebelum disimpan, lalu menyebut nilai sebelumnya. Daftar
+ditulis sebagai JSON, `'["satu", "dua"]'`, dan setelan yang berisi kredensial diisi nama penyimpanannya. `reset`
+menghapus barisnya dari file, jadi agent kembali mengikuti setelan install. Kebanyakan perubahan langsung berlaku; yang
+menunggu restart akan bilang begitu. Setelan yang punya perintah sendiri, seperti koneksi atau folder agent, ditolak
+sambil menyebut perintahnya. `set` atau `reset` dari agent bertanya dulu ke orang,
+setiap kali.
 
 `check` keluar dengan 1 kalau pack agent yang aktif gak bisa dimuat (sejak 0.7.11): daemon tetap bisa
 start, tapi tanpa agent itu, jadi tiap pack disebut beserta alasannya. Pack yang dinonaktifkan dan gak bisa

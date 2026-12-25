@@ -2,7 +2,7 @@
  * `[missions]` as the dashboard's Missions page sets it (0.8.0): how many run at once, for one agent and on the box, and
  * the three limits a mission stops at to ask whether to go on.
  *
- * A person's, never an agent's: the limits are what keeps work nobody watches bounded. Read live by the missions
+ * A person's to set, and an agent's to ask a person for: the limits keep work nobody watches bounded. Read live by the missions
  * service (`boot/missions.ts` reads `config.missions` at every decision), so a save is in force at once — the slots at
  * the next start, the limits for each mission started after it, since a mission takes its limits when it starts.
  *

@@ -14,7 +14,7 @@
  *   POST /missions/:id/model            { model } — the model it works on, picked by a person (`mission-model.ts`)
  *   DELETE /missions/:id[?force=1]      an ended mission gone: its record, its conversation, its own folder (0.8.13)
  *
- * Limits are not set here: they are `[missions]`, a person's from the settings, never an agent's.
+ * Limits are not set here: they are `[missions]`, a person's to set, and an agent's to ask a person for by their key.
  */
 
 import type { MissionDetail, MissionVerb, MissionView } from "@nouride/wire";

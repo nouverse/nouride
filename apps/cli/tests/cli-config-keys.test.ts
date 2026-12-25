@@ -1,11 +1,13 @@
 /**
- * `nouride config get`: what it asks the daemon for, and what a person or an agent reads: the value in force, where it
- * comes from when an agent has none of its own, and what the file says that waits for a restart.
+ * `nouride config get`, `set` and `reset`: what each asks the daemon for, and what a person or an agent reads: the value
+ * in force, where it comes from when an agent has none of its own, what a change made of it, and what the file says that
+ * waits for a restart. What an agent runs says which agent, or is not sent.
  */
 
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { Client } from "@nouride/cli-kit";
-import type { SettingRead } from "@nouride/wire";
+import { AGENT_COMMAND } from "@nouride/shared";
+import type { SettingChangedAnswer, SettingRead } from "@nouride/wire";
 import { configKeys } from "../src/commands/config-keys.ts";
 
 const SLOTS: SettingRead = {
@@ -13,9 +15,10 @@ const SLOTS: SettingRead = {
   description: "How many missions this agent may have running at once. More of them share the box.", live: true,
 };
 
-function fakeClient(settings: SettingRead[]): Client & { sent: unknown[] } {
+function fakeClient(settings: SettingRead[], changed?: SettingChangedAnswer): Client & { sent: unknown[] } {
   const sent: unknown[] = [];
-  return { sent, get: async <T>(path: string) => (sent.push(["GET", path]), { settings } as T) } as unknown as Client & { sent: unknown[] };
+  const get = async (path: string) => (sent.push(["GET", path]), { settings });
+  return { sent, get, post: async (path: string, body: unknown) => (sent.push(["POST", path, body]), changed) } as unknown as Client & { sent: unknown[] };
 }
 
 /** What the command printed, and what it was refused with instead. */
@@ -31,7 +34,7 @@ async function run(client: Client, args: string[]): Promise<{ said: string; refu
   try {
     await configKeys(client, args);
   } catch (err) {
-    if (!String(err).includes("exit 2")) throw err;
+    if (!/exit [12]$/.test(String(err))) throw err;
   } finally {
     Object.assign(console, { log: kept.log, error: kept.error });
     process.exit = kept.exit;
@@ -70,6 +73,62 @@ describe("nouride config get", () => {
     const client = fakeClient([SLOTS]);
     expect((await run(client, ["get"])).refused).toContain("Usage: nouride config get <key> [--agent <id>]");
     expect((await run(client, ["get", "missions.per_agent", "missions.max_running"])).refused).toContain("one setting at a time");
+    expect(client.sent).toEqual([]);
+  });
+});
+
+describe("nouride config set and reset", () => {
+  const { agent: _agent, ...INSTALLS } = SLOTS;
+  const HANDED = ["NOURIDE_AGENT_ID", "NOURIDE_APPROVAL_ID", AGENT_COMMAND];
+  const before = Object.fromEntries(HANDED.map((name) => [name, process.env[name]]));
+  const runBy = (env: Record<string, string>) => {
+    for (const name of HANDED) delete process.env[name];
+    Object.assign(process.env, env);
+  };
+  afterEach(() => {
+    runBy({});
+    for (const [name, value] of Object.entries(before)) if (value !== undefined) process.env[name] = value;
+  });
+
+  test("one changed: what is sent, and what it is now and was", async () => {
+    runBy({});
+    const client = fakeClient([], { setting: { ...SLOTS, value: 4 }, was: 2 });
+    const { said } = await run(client, ["set", "missions.per_agent", "4", "--agent", "nix"]);
+    expect(client.sent).toEqual([["POST", "/config/settings", { action: "set", key: "missions.per_agent", value: "4", agent: "nix" }]]);
+    expect(said).toBe("missions.per_agent of nix is 4 now. It was 2.");
+  });
+
+  test("one put back: to the install's or to its default, and one that waits for a restart says how to", async () => {
+    runBy({});
+    expect((await run(fakeClient([], { setting: { ...SLOTS, value: 1, set: false, follows: "missions.per_agent" }, was: 2 }), ["reset", "missions.per_agent", "--agent", "nix"])).said).toBe("missions.per_agent of nix is back to the install's: 1. It was 2.");
+    expect((await run(fakeClient([], { setting: { ...INSTALLS, value: null, set: false }, was: 2 }), ["reset", "missions.per_agent"])).said).toBe("missions.per_agent is back to its default: not set. It was 2.");
+    const waiting = { setting: { ...INSTALLS, key: "cron.max_jobs", value: 50, waiting: { value: 7 }, live: false }, was: 50 };
+    expect((await run(fakeClient([], waiting), ["set", "cron.max_jobs", "7"])).said).toBe("cron.max_jobs is saved as 7, and waits for a restart: it is 50 until then. `nouride restart` restarts Nouride.");
+  });
+
+  test("run by an agent's `nouride` tool: which agent and on which yes go with it", async () => {
+    runBy({ [AGENT_COMMAND]: "1", NOURIDE_AGENT_ID: "nouva", NOURIDE_APPROVAL_ID: "apr_1" });
+    const client = fakeClient([], { setting: { ...SLOTS, value: 4 }, was: 2 });
+    await run(client, ["set", "missions.per_agent", "4", "--agent", "nix"]);
+    expect(client.sent).toEqual([["POST", "/config/settings", { action: "set", key: "missions.per_agent", value: "4", agent: "nix", asker: "nouva", approval: "apr_1" }]]);
+  });
+
+  test("run by an agent any other way: refused, and nothing is sent", async () => {
+    runBy({ [AGENT_COMMAND]: "1" });
+    const client = fakeClient([SLOTS], { setting: SLOTS, was: 2 });
+    for (const args of [["set", "missions.per_agent", "4"], ["reset", "missions.per_agent"]]) expect((await run(client, args)).refused).toContain("An agent changes a setting with its `nouride` tool, which asks a person first");
+    expect(client.sent).toEqual([]);
+    // Reading one asks nobody.
+    await run(client, ["get", "missions.per_agent"]);
+    expect(client.sent).toHaveLength(1);
+  });
+
+  test("a word too many or too few, or a flag it does not take: how to write it, and nothing is sent", async () => {
+    runBy({});
+    const client = fakeClient([]);
+    for (const args of [["set", "missions.per_agent"], ["set", "missions.per_agent", "4", "missions.max_running", "9"], ["set", "missions.per_agent", "4", "--yes"], ["reset"], ["reset", "missions.per_agent", "4"]]) {
+      expect((await run(client, args)).refused).toContain(`Usage: nouride config ${args[0]} <key>`);
+    }
     expect(client.sent).toEqual([]);
   });
 });

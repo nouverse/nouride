@@ -36,6 +36,13 @@ export function notSaidYesTo(verdict: SettingVerdict | null, ctx: ToolContext, s
   return settings.notThisYes(ctx.agentId, verdict, ctx.approved ? (approval?.(ctx.approved.id) ?? null) : null);
 }
 
+/** The yes a change of a setting is made on, for its command to bring to the daemon; nothing for any other command. */
+export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, "approved">): Record<string, string> {
+  const command = settingCommand(argv);
+  const changes = command !== null && !("refused" in command) && command.action !== "get";
+  return changes && ctx.approved ? { NOURIDE_APPROVAL_ID: ctx.approved.id } : {};
+}
+
 /** The settings command in a program's text that is no shell's: its words one after another, whatever stands between them. */
 const IN_A_PROGRAM = /nouride["'`\s,]+(?:--json["'`\s,]+)?config["'`\s,]+(?:--json["'`\s,]+)?(?:set|reset)\b/;
 

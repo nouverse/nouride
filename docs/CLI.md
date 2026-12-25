@@ -23,7 +23,7 @@ The harness tells it to run `help` before a command it does not know, which is w
 
 The tool is gated like `exec`: it is on the default `approval_required` list, it meets the exec policy, and the commands that change the daemon are on the fixed list (`SPEC.md` §17.4) — `nouride update --start` and `nouride cron add … --command` ask under `careful`; a `config.toml` changed, someone given access or the daemon stopped ask under `balanced` too; and `nouride tools run`, an install for every agent, asks at every level, `trusted` included.
 Some commands notice where they run: `memory episodes` and `memory show` refuse inside an agent's turn and point at `memory`, which answers only what that chat may see; `update --start` and `restart` from an agent take `--then`.
-No CLI verb writes the `trusted` approval level — that is the dashboard's, or `config.toml`'s.
+An agent's own approval level is a setting like any other here, `config set agent.approvals`: from an agent it asks an admin at every level, so none is talked into loosening its own gate.
 
 ---
 
@@ -373,14 +373,16 @@ Who installed what is in `nouride audit`; this is the state, not the history.
 ### `nouride config`
 
 Three subcommands that do not talk to the daemon — they have to work on a box where the config is
-broken enough that nothing is running, which is exactly when they are wanted — and one that does, since
-only a running daemon knows what is in force.
+broken enough that nothing is running, which is exactly when they are wanted — and three that do, since
+only a running daemon knows what is in force, and a change it saves is one it can follow at once.
 
 ```
 nouride config check [file]      would this configuration start?
 nouride config schema [section]  every valid key, as JSON Schema
 nouride config explain <path>    what one key is, and what it needs
-nouride config get <key> [--agent <id>]   its value now, its default and what it does (0.8.73)
+nouride config get <key> [--agent <id>]           its value now, its default and what it does (0.8.73)
+nouride config set <key> <value> [--agent <id>]   change it (0.8.73)
+nouride config reset <key> [--agent <id>]         back to its default, or an agent's to the install's (0.8.73)
 ```
 
 A bare `nouride config` is its help: these lines, exit 0, and `{ help }` under `--json` (since 0.7.11).
@@ -447,6 +449,20 @@ agent, from the list its pack is read by (`packages/persona/src/pack-schema.ts`)
 A credential is never shown: a key that names a secret shows the name, `providers`, `gateways` and `people` show
 the names in them, and text passes the redactor. An agent reads the install's settings and its own; the
 orchestrator reads every agent's.
+
+`set` changes one and `reset` takes its line out of the file, so the default is followed again, and an agent goes by
+the install's. One setting a call: a list is JSON (`'["a", "b"]'`), `--` stands before a value that starts with a dash,
+and a key that names a secret takes the name. The value is checked as the dashboard's save checks it and the file
+loaded before it is kept; a refusal names the key and what it takes. The answer says what it was, and where the change
+waits for a restart, what to run. A setting with a command of its own (a connection, a folder, a machine group, who
+may write) is refused with that command's name. Each change is a `setting_changed` row in the audit log: the key,
+whose, from what to what, and who.
+
+From an agent, through its `nouride` tool, a change is asked of a person at every approval level, `trusted` too, each
+time (`SPEC.md` §17.4). The orchestrator may ask for any of them, another agent for its own only. The question says
+whose setting it is, its value now, the new one and what it does. The yes counts for that change once: where the value
+has moved since, or the yes was used, the agent is told to ask again. Run by an agent any other way, from its shell or
+a job, the command refuses, because nobody was asked.
 
 `applies` (`x-live` in the schema, `live` under `--json`) says when a change takes effect: at once when
 the dashboard or a `nouride` command saves it, or after a restart for a key the daemon reads at boot. A

@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import type { SettingCommand } from "@nouride/cli-kit";
 import { PACK_FIELDS } from "@nouride/persona";
 import { describeConfig, type ConfigField } from "@/modules/config/schema.ts";
-import { INSTALL, NIX, settingsBench, type SettingsBench } from "./settings-bench.ts";
+import { INSTALL, NIX, sampleFor, settingsBench, WHOLE_INSTALL, type SettingsBench } from "./settings-bench.ts";
 
 let bench: SettingsBench;
 beforeEach(async () => {
@@ -257,58 +257,14 @@ describe("a secret", () => {
 });
 
 describe("every setting there is", () => {
-  /** Values where the kind alone does not give one that is taken. */
-  const SAMPLES: Readonly<Record<string, string>> = {
-    "memory.pass_at": "02:30",
-    "cron.quiet_hours": "22:00-07:00",
-    "daemon.timezone": "Asia/Jakarta",
-    "daemon.orchestrator": "nix",
-    "dashboard.public_url": "https://nouride.example.com",
-    "dashboard.trusted_proxies": '["10.0.0.5"]',
-    "dashboard.oauth.issuer": "https://other.example.com",
-    "llm.defaults.provider": "second",
-    "llm.provider": "second",
-    "llm.defaults.fallbacks": '[{"provider":"second","model":"m-9"}]',
-    "llm.fallbacks": '[{"provider":"second","model":"m-9"}]',
-    "llm.defaults.small_effort": "low",
-    "llm.defaults.high_effort": "high",
-    "llm.small_effort": "low",
-    "llm.high_effort": "high",
-    "llm.effort": "high",
-    "llm.limits.max_turn_duration_ms": "1800000",
-    "llm.context.compact_at_ratio": "0.5",
-    "llm.context.max_context_ratio": "0.5",
-    "missions.max_running": "2",
-    "media.transcribe_provider": "second",
-    "security.model_guard": "small",
-    "security.web.search_endpoint": "https://search.example.com",
-    "tools.enabled": '["exec"]',
-    "queue.max_concurrent_per_agent": "1",
-  };
   /** Said by the setting itself when nothing else may be saved: it is at its only value. */
   const ONE_VALUE = ["queue.max_concurrent_per_agent"];
-  const WHOLE = `${INSTALL}\n[providers.second]\nkind = "openai"\nbase_url = "http://127.0.0.1:11435/v1"\napi_key = "local_key"\n
-[dashboard]\npublic_url = "https://box.example.com"\n\n[dashboard.oauth]\nissuer = "https://login.example.com"\nclient_id = "box"\nsecret_name = "local_key"\n`;
-
-  function sampleFor(field: Pick<ConfigField, "path" | "enum" | "minimum" | "maximum"> & { type: string; default?: unknown; secretRef?: boolean }, now: unknown): string {
-    const own = SAMPLES[field.path];
-    if (own) return own;
-    if (field.secretRef) return "search_key";
-    if (field.enum) return field.enum.find((one) => one !== now && one !== "open" && one !== "per-person")!;
-    if (field.type === "boolean") return String(now !== true);
-    if (field.type === "number") {
-      const min = field.minimum ?? 0;
-      const at = typeof now === "number" ? now : min;
-      return String(field.maximum === undefined || at + 1 <= field.maximum ? at + 1 : at - 1);
-    }
-    return field.type === "string[]" ? '["something"]' : "something";
-  }
 
   const scopes: ["install" | "agent", readonly (Pick<ConfigField, "path"> & { type: string })[]][] = [["install", describeConfig()], ["agent", PACK_FIELDS]];
   test.each(scopes)("of %s: changed by its key with a question that says it, or refused naming what changes it", async (scope, fields) => {
-    const onAModel = await settingsBench({ install: WHOLE });
+    const onAModel = await settingsBench({ install: WHOLE_INSTALL });
     // What a coding CLI's agent has of its own means nothing on an agent that answers on a model.
-    const onACli = await settingsBench({ install: WHOLE, nix: `${NIX}\n[external]\ncli = "claude-code"\n` });
+    const onACli = await settingsBench({ install: WHOLE_INSTALL, nix: `${NIX}\n[external]\ncli = "claude-code"\n` });
     const who = scope === "agent" ? { agent: "nix" } : {};
     const wrong: string[] = [];
     let changed = 0;
