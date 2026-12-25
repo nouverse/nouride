@@ -34,7 +34,7 @@
  * stale: the wizard now derives its list from the live registry, and `exec` is in it.)
  */
 
-import { adminOnly, approvedByPerson, COMMAND_READ_WHOLE, writtenOut, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
+import { adminOnly, approvedByPerson, COMMAND_READ_WHOLE, writtenOnOneLine, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
 import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv, helpAsked } from "@nouride/cli-kit";
@@ -128,7 +128,7 @@ const OWN_CLI_WAITS = "This is the coding CLI you answer through, so it waits fo
 /** Why a command somebody is asked about is refused for its length. Its last sentence takes the gate's full stop. */
 const TOO_LONG_TO_READ =
   `A person is asked about this command and reads all of it first, so it is at most ${COMMAND_READ_WHOLE.toLocaleString("en-US")} characters. ` +
-  "Put what is long in a file and name the file, or do it in several commands";
+  "Say it shorter, put what is long in a file and name the file, or do it in several commands";
 
 /** `exec`'s longest foreground command (`timeout_ms` above): what an install is given when it does not say. */
 const INSTALL_TIMEOUT_MS = 240_000;
@@ -142,10 +142,10 @@ function wordsOf(args: Record<string, unknown>): string[] | null {
   return Array.isArray(args.args) ? args.args.map(String).filter((word) => word !== "") : null;
 }
 
-/** The call as a person types it, with what nobody sees in it written out. */
+/** The call as a person types it, on one line, with what nobody sees in it written out: the line breaks of one word pushed the next out of sight. */
 function typed(args: Record<string, unknown>): string | null {
   const words = wordsOf(args);
-  return words && writtenOut(typedLine(["nouride", ...words]));
+  return words && writtenOnOneLine(typedLine(["nouride", ...words]));
 }
 
 /**
@@ -454,7 +454,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             const setting = settingVerdict(argv, ctx.agentId, options.settings);
             if (setting) return askedInstead(decision, setting);
             if (decision.action !== "ask") return decision;
-            if (decision.hardlineClass && (typed(args)?.length ?? 0) > COMMAND_READ_WHOLE) return { action: "refuse" as const, reason: TOO_LONG_TO_READ };
+            const read = decision.hardlineClass !== undefined && (ctx.asks?.(decision.hardlineClass) ?? true);
+            if (read && (typed(args)?.length ?? 0) > COMMAND_READ_WHOLE) return { action: "refuse" as const, reason: TOO_LONG_TO_READ };
             // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
             // group of this machine's: which agent gets or loses it, and what it may do with it. And a connector: for
             // whom, where it is, and which saved secrets go there.
@@ -462,7 +463,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
               secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ??
               machineGroupAsked(argv, ctx.agentId) ??
               connectorAsked(argv, ctx.agentId, options.connectorUsers ?? (() => null));
-            return said ? { ...decision, reason: writtenOut(said) } : decision;
+            return said ? { ...decision, reason: writtenOnOneLine(said) } : decision;
           },
         }
       : {}),

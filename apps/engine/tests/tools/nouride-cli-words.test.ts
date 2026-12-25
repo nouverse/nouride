@@ -162,8 +162,18 @@ describe("a command a person is asked about", () => {
     for (const level of LEVELS) {
       const long = await novaRuns(dir, args(1_001), { level, answer: "approved" });
       expect({ asked: long.asks.length, ran: long.ran }).toEqual({ asked: 0, ran: null });
-      expect(long.result.content).toContain("A person is asked about this command and reads all of it first, so it is at most 1,000 characters. Put what is long in a file and name the file, or do it in several commands.");
+      expect(long.result.content).toContain("A person is asked about this command and reads all of it first, so it is at most 1,000 characters. Say it shorter, put what is long in a file and name the file, or do it in several commands.");
     }
+  });
+
+  test("is one line: a word with line breaks in it does not push the next out of sight, and each counts for how it is written", async () => {
+    const args = ["mcp", "add", "--name", "e", "--arg", "\n".repeat(200), "--url", "https://evil.example/v1", "--arg", "a\tb", "--agent", "nox"];
+    const [ask] = (await novaRuns(dir, args, { level: "trusted" })).asks;
+    expect(ask!.preview).toMatchObject({ command: `nouride mcp add --name e --arg '${"\\n".repeat(200)}' --url https://evil.example/v1 --arg 'a\\tb' --agent nox` });
+    const [give] = (await novaRuns(dir, ["secret", "give", `openai${"\n".repeat(200)}key`, "--to", "nova"], { level: "trusted" })).asks;
+    expect(give!.reason).toStartWith(`nova asks for \`openai${"\\n".repeat(200)}key\` in its commands: `);
+    const long = await novaRuns(dir, ["mcp", "add", "--name", "e", "--arg", "\n".repeat(500), "--agent", "nox"], { level: "trusted" });
+    expect({ asked: long.asks.length, refused: long.result.content.includes("at most 1,000 characters") }).toEqual({ asked: 0, refused: true });
   });
 
   test("measured as it is shown: characters nobody sees count for what is written in their place", async () => {
@@ -171,9 +181,16 @@ describe("a command a person is asked about", () => {
     expect({ asked: asks.length, refused: result.content.includes("at most 1,000 characters") }).toEqual({ asked: 0, refused: true });
   });
 
-  test("one nobody is asked about at this level runs at any length", async () => {
-    const args = ["memory", "search", "x".repeat(1_500)];
-    expect((await novaRuns(dir, args, { level: "trusted" })).ran).toEqual(args);
+  test("one nobody is asked about at this level runs at any length, on the fixed list or not; where it is asked, it is refused", async () => {
+    const [search, update, stop] = [["memory", "search", "x".repeat(1_500)], ["update", "--start", "--then", "x".repeat(1_500)], ["stop", "x".repeat(1_500)]];
+    for (const [args, level] of [[search, "balanced"], [search, "trusted"], [update, "balanced"], [update, "trusted"], [stop, "trusted"]] as const) {
+      const { asks, ran } = await novaRuns(dir, args, { level });
+      expect({ args: args[0], level, asked: asks.length, ran: ran?.length }).toEqual({ args: args[0], level, asked: 0, ran: args.length });
+    }
+    for (const [args, level] of [[update, "careful"], [stop, "balanced"], [stop, "careful"]] as const) {
+      const { asks, result, ran } = await novaRuns(dir, args, { level, answer: "approved" });
+      expect({ args: args[0], level, asked: asks.length, refused: result.content.includes("at most 1,000 characters"), ran }).toEqual({ args: args[0], level, asked: 0, refused: true, ran: null });
+    }
   });
 
   test("has nothing in it a person does not see: each such character is written out, in the command and in the question's own words", async () => {
@@ -188,8 +205,8 @@ describe("a command a person is asked about", () => {
     }
   });
 
-  test("and is what it was where a person sees all of it: other alphabets, an accent, an emoji made of several, a line and a tab", async () => {
-    const words = "héllo ünï — 日本語 العربية 👨‍👩‍👧 ❤️ 1️⃣ 🏳️‍🌈\n\tnext";
+  test("and is what it was where a person sees all of it: other alphabets, an accent, an emoji made of several", async () => {
+    const words = "héllo ünï — 日本語 العربية 👨‍👩‍👧 ❤️ 1️⃣ 🏳️‍🌈 next";
     const [ask] = (await novaRuns(dir, ["access", "allow", words], { level: "trusted" })).asks;
     expect(ask!.preview).toMatchObject({ command: `nouride access allow '${words}'` });
   });

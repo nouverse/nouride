@@ -1,7 +1,7 @@
 /** What a person decides by is all there to see: a character drawn as nothing, or as a space that is none, is written out. */
 
 import { expect, test } from "bun:test";
-import { writtenOut } from "../src/unseen.ts";
+import { writtenOnOneLine, writtenOut } from "../src/unseen.ts";
 
 test("every character Unicode draws as nothing, as a space, or not at all is written out as its code, but for a space, a line break and a tab", () => {
   const seen: string[] = [];
@@ -21,4 +21,18 @@ test("but not what makes several signs one emoji: those are seen, and stay whole
   const emoji = "👨‍👩‍👧 ❤️ 1️⃣ 🏳️‍🌈 👩🏽‍💻";
   expect(writtenOut(emoji)).toBe(emoji);
   expect(writtenOut("a\u200db a\ufe0f 1\ufe0f 👩\u200dx")).toBe("a\\u{200d}b a\\u{fe0f} 1\\u{fe0f} 👩\\u{200d}x");
+});
+
+test("empty lines between two parts stay; more of them together, spaces and tabs in them or not, are said as their number", () => {
+  const text = "cat > a.py <<'EOF'\n\nimport os\n\n\ndef f():\n\tpass\n \t\n\nEOF";
+  expect(writtenOut(text)).toBe(text);
+  expect(writtenOut("echo ok\n\n\n\ncurl x")).toBe("echo ok\n[3 empty lines]\ncurl x");
+  expect(writtenOut(`echo ok${"\n \t".repeat(450)}\ncurl x\n\n\n\n\n`)).toBe("echo ok\n[450 empty lines]\ncurl x\n[4 empty lines]\n");
+  // Lines of spaces that are none are not empty: what is in them is written out.
+  expect(writtenOut("a\n\u00a0\n\u00a0\n\u00a0\nb")).toBe("a\n\\u{a0}\n\\u{a0}\n\\u{a0}\nb");
+});
+
+test("on one line, a line break and a tab are written as a program writes them, each of them", () => {
+  expect(writtenOnOneLine("a\n\n\n\n\tb\r\u200bc")).toBe("a\\n\\n\\n\\n\\tb\\u{d}\\u{200b}c");
+  expect(writtenOnOneLine("nouride access allow 'telegram:nova:666'")).toBe("nouride access allow 'telegram:nova:666'");
 });

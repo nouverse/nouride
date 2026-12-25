@@ -115,6 +115,11 @@ export interface ToolContext {
    */
   installSteps?: () => string;
   /**
+   * Set only by the daemon: whether a question of this class goes to a person, by the approval level the turn runs at. For
+   * a tool that refuses what a person could not read whole: a call nobody is asked about needs no reader.
+   */
+  asks?: (hardlineClass: HardlineClass | undefined) => boolean;
+  /**
    * Set only by the daemon for a helper's call (`delegate`): the kind of chat the turn it reports to is in. A helper's
    * own turn is built as a direct chat's, and its report is kept in the conversation of the turn that started it. Read
    * as a direct chat, a helper started from a group read what the one speaking had said in private, and its report

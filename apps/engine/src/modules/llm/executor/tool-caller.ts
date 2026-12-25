@@ -293,7 +293,7 @@ export class ToolCaller {
       // Derived from the private directory rather than passed alongside it, so the path `exec` sets
       // as `TMPDIR` and the path the prompt names cannot drift apart.
       ...(req.privateDir ? { privateDir: req.privateDir, scratchpadDir: scratchpadFor(req.privateDir) } : {}),
-      installSteps: installStepsFor(this.deps, agent.config.id, req.privateDir),
+      ...byLevel(this.deps, agent.config.id, req.privateDir),
       // Not for an agent open to everyone: nothing of its conversations is written to a file (`keepsNothing`).
       ...(this.deps.spill && !keepsNothing(agent) ? keptFor(this.deps.spill, { agentId: agent.config.id, sessionId: req.sessionId, callId: call.id }) : {}),
       ...(this.deps.spill ? { resultChars: resultCharsFor(maxResultTokens) } : {}),
@@ -582,6 +582,12 @@ function jobGrantFor(req: TurnRequest, decision: GateDecision, out: SendsOut | n
  */
 function keptFor(spill: NonNullable<ExecutorDeps["spill"]>, scope: { agentId: string; sessionId: string; callId: string }): Pick<ToolContext, "spoolPath" | "keepPicture"> {
   return { spoolPath: spill.pathFor(scope), keepPicture: (bytes, extension) => spill.keepPicture(scope, bytes, extension) };
+}
+
+/** What a tool is told of the approval level the turn runs at: how this agent installs a program, and whether a question of a class goes to a person. */
+function byLevel(deps: ExecutorDeps, agentId: string, privateDir: string | undefined): Pick<ToolContext, "installSteps" | "asks"> {
+  const level = () => deps.approvalLevel?.() ?? "careful";
+  return { installSteps: installStepsFor(deps, agentId, privateDir), asks: (hardlineClass) => !skipsApproval(level(), hardlineClass) };
 }
 
 /** The outside content a call is handed (`ToolContext.untrustedRead`): absent while there is none. */

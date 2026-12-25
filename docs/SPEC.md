@@ -2608,10 +2608,10 @@ the verb's own class. The words judged are the words run: `exec` leaves out an e
 it reads the command (0.8.73; read with it, `["", "cron", "add", …]` was no command the tool knew, was refused nothing
 and, at `balanced`, asked nobody). Nor is a `--` before the command a word of it, to the CLI and to this list alike: Bun
 takes one for its own where it runs the CLI from a file, and the two would read different commands. What the person is
-asked about stands under the question whole, as it would be typed, each character nobody sees written as its code
-(`\u{202e}`), and a command of this list longer than 1,000 characters is refused before anyone is asked
-(`COMMAND_READ_WHOLE`): a chat's question was cut at 300, and an address behind thirty flags that do nothing was past
-the cut.
+asked about stands under the question whole, on one line as it would be typed, a line break written `\n` and each
+character nobody sees as its code (`\u{202e}`). A command of this list longer than 1,000 characters is refused before
+anyone is asked, where the level would ask (`COMMAND_READ_WHOLE`): a chat's question was cut at 300, and an address
+behind thirty flags that do nothing was past the cut.
 
 An elevation is on no list of its own: `sudo`, `su -c`, `doas`, `runuser`, `chroot`, `pkexec` are looked through,
 and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg/`, the credentials directory,
