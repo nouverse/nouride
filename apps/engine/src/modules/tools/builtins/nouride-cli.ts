@@ -39,6 +39,7 @@ import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
+import { takesSecretsOut } from "./copies-out.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
 import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
 import { approvalBrought, askedInstead, notSaidYesTo, recordedWords, settingVerdict, type SettingsAsked } from "./setting-asked.ts";
@@ -223,6 +224,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     const argv = cliArgv(args);
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
+    const taken = takesSecretsOut(argv);
+    if (taken) return taken;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
     if (argv[0] === "mission" && SAID_TO_A_MISSION.has(argv[1] ?? "")) return A_PERSONS_WORD;
     const removes = removesAutomation(argv, ctx, options.cronJob);

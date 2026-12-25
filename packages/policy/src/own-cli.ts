@@ -55,6 +55,12 @@ function bare(rest: readonly string[]): readonly string[] {
   return [...head.filter((word) => !word.startsWith("-")), ...rest.slice(head.length + 1)];
 }
 
+/** Whether the CLI reads `flag` in `rest`: before `--`, as `hasFlag` in `cli/args.ts` does. */
+function flagged(rest: readonly string[], flag: string): boolean {
+  const end = rest.indexOf("--");
+  return (end === -1 ? rest : rest.slice(0, end)).includes(flag);
+}
+
 const ROWS: readonly Row[] = [
   // 1. A config.toml changed. A pack's `skills.toml` and `mcp.toml` are not: `skills on|off` and `mcp …` stay off.
   // Whose commands a saved secret is handed to is the pack's `[security.exec_secrets]`, whoever asks and for whichever
@@ -87,6 +93,14 @@ const ROWS: readonly Row[] = [
   // asked as the key would be. Letting one person in is `access`, below. `access mode` alone says which mode is on.
   { verb: "access", acts: (rest) => rest[0] === "mode" && rest[1] !== undefined, class: "admin-setting", reason: "changes whether somebody new who writes to the agents here may ask to be let in, which an admin alone answers" },
   { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
+  // What Nouride keeps, written to a file by the daemon's user, who reads every agent's chats and files whichever of them
+  // asked: what was each one's own is then in the hands of the one that ran it. So it is asked as a copy of another
+  // agent's file is. The `nouride` tool refuses an agent the ones that take the saved secrets out
+  // (`tools/builtins/copies-out.ts`).
+  { verb: "secret", acts: actions("decrypt", "unseal"), class: "agent-copy", reason: "writes every saved secret to a file in the clear, which an admin alone answers" },
+  { verb: "export", acts: (rest) => !flagged(rest, "--no-secrets"), class: "agent-copy", reason: "copies every agent's chats, memory and files to one file, every saved secret with them, which an admin alone answers" },
+  { verb: "export", acts: () => true, class: "agent-copy", reason: "copies every agent's chats, memory and files to one file, without the saved secrets, which an admin alone answers" },
+  { verb: "doctor", acts: (rest) => flagged(rest, "--snapshot"), class: "agent-copy", reason: "writes all that is in this daemon's memory to a file, conversations and saved secrets among it, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by

@@ -26,6 +26,7 @@ import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { briefFilesOf } from "@/modules/missions/start.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
+import { copiesOutLater } from "./copies-out.ts";
 import { describeAddress, resolveSendTarget, type SendTargets } from "./send-message.ts";
 import { changesSettingLater } from "./setting-asked.ts";
 
@@ -127,7 +128,7 @@ function doesOf(args: Record<string, unknown>): OneKind | string {
   const refused = notInEnglish(args);
   if (refused) return refused;
   const value = String(args[given[0]!]).trim();
-  const standing = given[0] === "command" || given[0] === "script" ? changesSettingLater(value) : null;
+  const standing = given[0] === "command" || given[0] === "script" ? (changesSettingLater(value) ?? copiesOutLater(value)) : null;
   if (standing) return standing;
   switch (given[0]!) {
     case "text":

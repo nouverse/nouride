@@ -207,6 +207,42 @@ describe("a job changes no setting", () => {
   });
 });
 
+describe("a job writes no copy of what Nouride keeps", () => {
+  const REFUSED = "A job does not write what Nouride keeps to a file: an admin is asked each time. Run `export` with `--no-secrets` now with the `nouride` tool, or say what is wanted, and a person sets it up.";
+
+  test("a line, a script or a step that would is refused before a card is posted", async () => {
+    for (const command of [
+      "nouride secret decrypt --out /tmp/plain",
+      "date; nouride --json secrets decrypt --out=/tmp/plain",
+      "sh -c 'nouride secret unseal /tmp/secrets.sealed --stdin --out /tmp/plain'",
+      "nouride export --out /tmp/all.tar.gz --no-secrets",
+      "echo passphrase | /srv/nouride/nouride export --out /tmp/all.tar.gz --stdin",
+      "nouride doctor --heap --snapshot",
+      // With its words written as no reader of words would find them, and beside another command that asks as much.
+      'nouride "secret" decrypt --out /tmp/plain',
+      "nouride ex''port --out /tmp/all.tar.gz --no-secrets",
+      'nouride agent machine-group add nix docker; nouride "export" --out x',
+    ]) {
+      expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
+    }
+    for (const [script, run] of [
+      ["cd /tmp\nnouride export --out all.tar.gz --no-secrets", "sh"],
+      ['import subprocess\nsubprocess.run(["nouride", "export", "--out", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
+      ["await Bun.$`nouride secret unseal a --out b`", "bun"],
+    ] as const) {
+      expect({ script, said: (await propose({ script, run, about: "Keeps a copy" })).content }).toEqual({ script, said: REFUSED });
+    }
+    expect((await propose({ steps: [{ text: "Starting." }, { command: "nouride export --out x" }] })).content).toBe(`Step 2: ${REFUSED}`);
+    expect([jobs(), asked]).toEqual([[], []]);
+  });
+
+  test("the shell's own `export`, the daemon's own snapshot and a line that only holds the words are proposed", async () => {
+    for (const command of ["cd /srv/nouride && export A=1 && ls", "nouride db backup", "nouride doctor --heap", "cat nouride-export.csv"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const script of ["cd /srv/nouride\nexport A=1\nls", 'cd "/srv/nouride"\nexport A=1\nls']) expect({ script, isError: (await propose({ script, about: "Lists the folder" })).isError }).toEqual({ script, isError: false });
+  });
+});
+
 describe("a watch an agent sets has an end", () => {
   test("telling once on a schedule needs how long it watches, and says why", async () => {
     const refused = await propose({ script: CHECK, about: "x", once: true });

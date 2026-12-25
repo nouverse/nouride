@@ -104,7 +104,8 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
                                    own check, file modes, then whatever the daemon reports if it is up.
                                    --fix narrows a secret's file mode the daemon would have set anyway.
                                    --heap (admin, daemon up) shows what its memory holds by kind of object;
-                                   with --snapshot also writes a private file of the whole heap
+                                   with --snapshot also writes a private file of the whole heap (from an agent
+                                   it asks an admin first)
   nouride db backup                Snapshot the database now, verified before it is kept
   nouride db list                  Snapshots, newest first
   nouride db verify [file]         Integrity-check a snapshot, or the live database
@@ -117,7 +118,8 @@ ${BOLD}Without a running daemon${RESET} ${DIM}(these read the install's own file
                                    This install as one file, to take it to another machine: the database,
                                    the config and people, the agents, the memory, the documents, and the
                                    secrets sealed to a passphrase (asked for; --stdin reads it). --folders
-                                   adds the agents' own folders. Works whether Nouride runs or not.
+                                   adds the agents' own folders. Works whether Nouride runs or not. From an
+                                   agent, with --no-secrets alone, and it asks an admin first
   nouride import <file> [--stdin]  Replace everything this install holds with an export, after the word
                                    "replace" is typed; what was here is kept in a folder beside it. Then
                                    connections and automations wait for Go live. Daemon must be stopped.
@@ -214,7 +216,8 @@ ${BOLD}Talking to a running daemon${RESET}
                                    install's key: for a lost key or a moved install (Nouride stopped)
   nouride secret decrypt --out <path>
                                    The store as a version before 0.8.19 reads it (secrets.json), for the way
-                                   back; run as the user who can read the key (root, with install.sh)
+                                   back; run as the user who can read the key (root, with install.sh).
+                                   This and unseal are a person's: refused to an agent
   nouride approvals [list] [--all] Pending tool approvals; --all adds the answered ones
   nouride approvals show <id>      One approval, pending or answered
   nouride approvals <allow-once|allow-always|deny> [id]

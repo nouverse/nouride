@@ -7,7 +7,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { classifyHardline, HARDLINE_SUMMARY } from "@nouride/policy";
-import { dispatchedArgv } from "@nouride/cli-kit";
+import { dispatchedArgv, hasFlag } from "@nouride/cli-kit";
 import { ACCESS_CHANGES } from "../../../cli/src/commands/access.ts";
 import { APPROVAL_ACTIONS } from "../../../cli/src/commands/approvals.ts";
 
@@ -100,6 +100,26 @@ describe("the CLI's own verbs, run by an agent", () => {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
     }
     for (const args of [["tool-budget"], ["turn-budget"], ["--json", "tool-budget"], ["update"], ["update", "--check"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
+  test("what writes the saved secrets, or every agent's chats, to a file is a copy of another agent's, with the secrets in it or without, and the question says which", () => {
+    const verdict = (args: string[]) => classifyHardline(["nouride", ...args]);
+    for (const args of [["secret", "decrypt", "--out", "x"], ["secrets", "decrypt", "--out=x"], ["--json", "secret", "unseal", "x", "--stdin", "--out", "y"]]) {
+      expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: "writes every saved secret to a file in the clear, which an admin alone answers" } });
+    }
+    for (const [args, secrets] of [
+      [["export", "--out", "x"], "every saved secret with them"],
+      [["--json", "export", "--out=x", "--stdin", "--folders"], "every saved secret with them"],
+      // Read as the CLI reads it: after `--` nothing is a flag.
+      [["export", "--out", "x", "--", "--no-secrets"], "every saved secret with them"],
+      [["export", "--out", "x", "--no-secrets"], "without the saved secrets"],
+      [["--json", "export", "--no-secrets", "--out=x"], "without the saved secrets"],
+    ] as [string[], string][]) {
+      expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: `copies every agent's chats, memory and files to one file, ${secrets}, which an admin alone answers` } });
+      expect({ args, without: hasFlag(dispatchedArgv(args).argv, "--no-secrets") }).toEqual({ args, without: secrets === "without the saved secrets" });
+    }
+    expect(verdict(["doctor", "--heap", "--snapshot"])?.class).toBe("agent-copy");
+    for (const args of [["doctor"], ["doctor", "--heap"], ["doctor", "--fix"], ["db", "backup"], ["db", "list"], ["db", "verify"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
 
   test("each command of this CLI that the printed list names is on the list as it says", () => {

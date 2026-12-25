@@ -274,6 +274,7 @@ nouride import <file>                    # menggantikan semua isi di sini; daemo
 Sejak 0.8.41. `export` menyebut apa isi file-nya, lalu menulis `.tar.gz` berisi database (snapshot yang sudah
 diperiksa), config dan people, pack agent dan skill, memory, dokumen, file yang dikirim di chat, dan secret yang
 disegel dengan passphrase. Ia jalan baik daemon hidup atau gak, dan gak pernah menimpa file yang sudah ada.
+Dari agent ia menanyakan admin dulu, dan cuma dengan `--no-secrets` (0.8.73).
 `import` membuka dan memeriksa file-nya dulu (bukan hasil ekspor, rusak, dari Nouride yang lebih baru, passphrase
 yang gak membukanya: ditolak tanpa ada yang berubah), menyebut isinya di samping apa yang digantikannya, lalu
 meminta kata `replace`. Isi instalasi sebelumnya disimpan di `before-import-<tanggal>` di samping datanya, dan
@@ -369,6 +370,7 @@ instalasi yang dipindah tanpa kuncinya. Jalankan dengan Nouride dihentikan; peny
 terpisah, gak pernah ditimpa. `secret decrypt` (0.8.19) menulis penyimpanan dalam bentuk yang dibaca versi sebelum
 0.8.19, untuk jalan kembali ke versi itu. Keduanya jalan di mesin itu tanpa daemon. Di Linux, jalankan sebagai root
 (`sudo nouride …`): kunci penyimpanan adalah file milik root, dan launcher-nya menyerahkan kunci itu ke CLI.
+`secret decrypt` dan `secret unseal` menulis semua secret apa adanya, jadi agent ditolak untuk keduanya (0.8.73).
 [Backup →](/id/docs/manual/maintenance/#backup)
 
 ## Approval, grant dan policy

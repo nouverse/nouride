@@ -49,6 +49,9 @@ nouride export --out /var/tmp/nouride-export.tar.gz --no-secrets
 Script memberi passphrase lewat stdin dengan `--stdin`. Perintah ini jalan baik Nouride sedang hidup atau gak, dan
 gak pernah menimpa file yang sudah ada.
 
+Agent bisa membuatkan file tanpa secret, setelah admin bilang ya. File yang berisi secret cuma bisa dibuat orang
+(0.8.73).
+
 Di install server perintah ini jalan sebagai akun Nouride sendiri, siapa pun yang mengetiknya, termasuk root. Akun
 itu gak bisa menulis di folder milik root, jadi `--out ~/…` yang diketik root ditolak: sebut folder yang bisa
 ditulisinya, misalnya `/var/tmp`. File-nya hanya milik akun itu; salin keluar dari mesin sebagai root.

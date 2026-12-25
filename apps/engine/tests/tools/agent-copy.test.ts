@@ -157,7 +157,7 @@ describe("a sign-in", () => {
     expect(askedAtEveryLevel("agent-copy")).toBe(true);
     expect(skipsApproval("trusted", "agent-copy")).toBe(false);
     expect(adminOnly({ hardlineClass: "agent-copy" })).toBe(true);
-    expect(adminOnlyNotice({ hardlineClass: "agent-copy" })).toBe("Only an admin can answer this one: it changes what one agent holds of another's: its sign-in at a site, or a file of its private folder.");
+    expect(adminOnlyNotice({ hardlineClass: "agent-copy" })).toBe("Only an admin can answer this one: it changes what one agent holds of another's: its sign-in at a site, a file of its private folder, or a copy of all that Nouride keeps.");
   });
 
   test("case 3: given ahead to two with one question, which says whose own is replaced", async () => {

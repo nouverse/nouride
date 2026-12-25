@@ -356,7 +356,8 @@ is safe to repeat and the daemon would set the same bits on its next write.
 `--heap` asks the running daemon (admin only) what its memory is made of, in place of the checks: resident size, the
 JavaScript heap in use and its capacity, and the 25 kinds of object holding the most objects, as names and counts. With
 `--snapshot` it also writes a heap snapshot to `heap/` in the data folder, mode 0600, and prints its path and size; the
-file holds what was in memory, conversations among it.
+file holds what was in memory, conversations and saved secrets among it. From an agent, `--snapshot` asks an admin at
+every approval level (0.8.73).
 
 **0.8.0 starts only on data 0.7.28 has run on**, and refuses every form 0.7.x rewrote on disk where it is read (`DEPLOY.md` § The upgrade window), so the section that listed them before an upgrade (0.7.11–0.7.28) is gone: what it named stops the daemon or that agent now, saying what to write instead.
 
@@ -711,7 +712,8 @@ What is said about a secret, its fields (0.8.19), is not secret: shown by `nouri
 beside the secret's name, and refused when a text has the shape of a key or a password.
 `restore` and `decrypt` run on the machine, with no daemon: `restore` with Nouride stopped, `decrypt` as the user who
 can read the store's key (root, where `install.sh` kept it in `/etc/nouride/nouride.env`); both write at `0600` and
-never over a file that is there.
+never over a file that is there. `decrypt` and `unseal` write every secret in the clear, so they are a person's: an agent
+is refused before anybody is asked (0.8.73).
 `secret rm` deletes one everywhere: it goes from every agent's `exec_secrets` too, unless the environment still sets it.
 `secret seal` (0.8.18) keeps the public half of a key the passphrase derives as `[daemon] backup_seal` and takes a config snapshot at once; `secret seal --off` stops it. Both are a person's: an agent is refused before anybody is asked. `secret unseal` is local, needs no daemon, writes the store to a new file at 0600 and refuses one that is there.
 
@@ -1492,6 +1494,7 @@ printf '%s\nreplace\n' "$PASSPHRASE" | nouride import nouride-export.tar.gz --st
 
 `export` says what the file will hold and how large, then writes a `.tar.gz`: `manifest.json` first, `data/nouride.db` (a snapshot taken and verified as `nouride db backup` takes one), `config/`, `agents/`, `memory/`, `knowledge/`, `uploads/`, `notes/`, `attachments/`, and `secrets.sealed` when a passphrase was given (at least 12 characters).
 It runs beside a running daemon, refuses to write over a file that is there, and exits 2 when neither a passphrase nor `--no-secrets` was given and there is no terminal to ask on.
+From an agent (0.8.73) it is refused without `--no-secrets`: whoever types the passphrase is who can open the secrets. With it an admin is asked at every approval level, `trusted` too, since the file still holds every agent's chats and memory.
 Never in the file: a coding CLI's sign-ins, the snapshots, logs kept as files, installed tools and caches, a chat app's own session, the control token and the store's key. In the agents' folders, links and files that hold a sign-in or a key are passed over, and the manifest counts them.
 
 `import` refuses while a daemon runs on this data directory. It unpacks and checks the file first, and refuses with nothing changed: a file that is not an export or is cut short, a database that does not check out, a file from a newer Nouride ("Update Nouride first"), a passphrase that does not open the secrets, and the word `replace` not typed.

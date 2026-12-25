@@ -267,7 +267,7 @@ nouride import <file>                    # replaces everything here; daemon must
 Since 0.8.41. `export` says what the file will hold, then writes a `.tar.gz` with the database (a verified
 snapshot), the config and people, the agents' packs and skills, the memory, the documents, files sent in chats,
 and the secrets sealed to the passphrase. It works whether the daemon runs or not, and never over a file that is
-there. `import` opens and checks the file first (not an export, damaged, from a newer Nouride, a passphrase that
+there. From an agent it asks an admin first, and only with `--no-secrets` (0.8.73). `import` opens and checks the file first (not an export, damaged, from a newer Nouride, a passphrase that
 does not open it: refused with nothing changed), says what it holds beside what it replaces, and asks for the word
 `replace`. What the install held is kept in `before-import-<date>` beside its data, and a failed import moves it
 all back. `--stdin` reads the passphrase from stdin for `export`, and the passphrase then the word, a line each,
@@ -359,7 +359,8 @@ file that is there.
 name a snapshot's, encrypted under this install's key: for a lost key, or an install moved without it. Run it with
 Nouride stopped; a store it could not open is kept aside, never written over. `secret decrypt` (0.8.19) writes the
 store as a version before 0.8.19 reads it, for the way back to one. Both run on the machine with no daemon. On Linux
-run them as root (`sudo nouride …`): the store's key is root's file, and the launcher hands it to the CLI.
+run them as root (`sudo nouride …`): the store's key is root's file, and the launcher hands it to the CLI. `secret decrypt`
+and `secret unseal` write every secret in the clear, so an agent is refused both (0.8.73).
 [Backup →](/en/docs/manual/maintenance/#backup)
 
 ## Approvals, grants and policy
