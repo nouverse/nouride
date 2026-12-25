@@ -21,8 +21,7 @@ export const NO_SUMMARY =
 /** A new goal or brief with the summary left as it was, said with that one so it can be given again where it still holds. */
 export const summaryAgain = (mission: Pick<Mission, "gist">): string =>
   "A changed goal or brief needs its `summary` with it: the brief told to the person, two to four sentences in their language. " +
-  (mission.gist ? `Its notice says now: "${mission.gist}" Give that again if it still holds. ` : "") +
-  "Nothing was changed.";
+  (mission.gist ? `Its notice says now: "${mission.gist}" Give that again if it still holds.` : "Give one.");
 
 /** The brief of a draft, and how its person has it. */
 function briefOfDraft(missions: Missions, mission: Mission, failed: string | null, onPage: boolean): string {

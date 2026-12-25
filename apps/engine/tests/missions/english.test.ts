@@ -4,8 +4,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import type { Tool, ToolContext } from "@nouride/shared";
 import { startRefusal, type StartRequest } from "@/modules/missions/start.ts";
 import { missionPage } from "@/modules/missions/page.ts";
+import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
 
 const deps = { exists: () => true, store: { get: () => null, startedByAgentSince: () => 0 }, now: 0, judges: {} };
@@ -42,6 +44,30 @@ describe("an agent's mission is written in English", () => {
   test("what a person types is theirs: /mission and the dashboard are not judged", () => {
     const { byAgent: _, ...typed } = request({ goal: "rapikan folder download dan hapus file yang sudah tidak dipakai" });
     expect(startRefusal(typed, deps)).toBeNull();
+  });
+
+  test("a refused call says first what did not come of it, in a chat and in a mission's turn: a model is handed the words, with no mark that it failed", async () => {
+    const h = await missionsHarness();
+    const { chat, inside } = createMissionTools(h.missions);
+    const parent = await h.start("the parent");
+    const there = { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext;
+    const goal = "tiga baris tentang hujan sore ada di berkas yang diminta";
+    const none = "msn_nothere";
+    const first = async (tool: Tool, args: Record<string, unknown>, ctx = there) => {
+      const answer = await tool.execute(args, ctx);
+      expect([args.action, answer.isError]).toEqual([args.action, true]);
+      return answer.content;
+    };
+    for (const said of [await first(chat, { action: "start", title: "Rain", goal }), await first(inside, { action: "start", title: "Rain", goal, agent: "nox" }, { ...there, gatewayId: "web:mission", chatId: parent.id })]) {
+      expect(said).toStartWith("No mission was drafted or started. A mission's goal and review criteria are written in English");
+    }
+    expect(await first(chat, { action: "edit", id: none, title: "Rain" })).toBe(`Nothing was changed. No draft ${none} of yours.`);
+    expect(await first(chat, { action: "run", id: none, text: "go" })).toBe(`Nothing was started. No mission ${none} of yours.`);
+    expect(await first(chat, { action: "tell", id: none, text: "Blue" })).toBe(`Nothing was sent. No mission ${none} of yours.`);
+    expect(await first(chat, { action: "answer", id: none, text: "Blue" })).toBe(`Nothing was answered. No mission ${none} of yours.`);
+    // One a person is told nothing of keeps its own words.
+    expect(await first(chat, { action: "show", id: none })).toBe(`No mission ${none} of yours.`);
+    expect(h.store.recent(5)).toHaveLength(1);
   });
 
   test("the refusal reaches the agent through the service, and nothing is started", async () => {

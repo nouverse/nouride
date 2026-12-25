@@ -141,8 +141,8 @@ describe("who may tell a mission something", () => {
   test("a refusal says which it is, and nothing is kept", async () => {
     const { h, rinas, call } = await house();
     const told = async (senderId: string) => (await call({ action: "tell", id: rinas.id, text: "stop at step two" }, { gatewayId: DASHBOARD, senderId })).content;
-    expect(await told("usr_tamu")).toBe(`Tamu's account may not act on missions here, so nothing of theirs is passed on. Somebody who may act on mission ${rinas.id.slice(0, 10)} can tell it something on its page.`);
-    expect(await told("usr_dodi")).toBe(`Only the person mission ${rinas.id.slice(0, 10)} is for, or an admin, can tell it something, and usr_dodi is neither.`);
+    expect(await told("usr_tamu")).toBe(`Nothing was sent. Tamu's account may not act on missions here, so nothing of theirs is passed on. Somebody who may act on mission ${rinas.id.slice(0, 10)} can tell it something on its page.`);
+    expect(await told("usr_dodi")).toBe(`Nothing was sent. Only the person mission ${rinas.id.slice(0, 10)} is for, or an admin, can tell it something, and usr_dodi is neither.`);
     expect(h.store.get(rinas.id)!.told).toEqual([]);
   });
 });

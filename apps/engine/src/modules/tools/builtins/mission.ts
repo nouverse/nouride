@@ -111,22 +111,37 @@ function ok(content: string): ToolResult {
 }
 
 /**
+ * What did not come of a refused call that a person is told of, said to the agent before why. It is handed a tool's words
+ * with no mark that the call failed: a refusal that opened with the rule it broke ("... are written in English ... Write
+ * them again") was told to the person as a draft that had been made.
+ */
+const CAME_TO_NOTHING: Readonly<Record<string, string>> = {
+  start: "No mission was drafted or started.",
+  edit: "Nothing was changed.",
+  run: "Nothing was started.",
+  tell: "Nothing was sent.",
+  answer: "Nothing was answered.",
+};
+
+/**
  * A refused call, said in the log with the tool's own words. The agent reads them and tries again; nobody else did:
  * two of an agent's starts failed in a millisecond on a live box, the third went through, and why the first two did
  * was kept only in a turn journal that was gone by the time anyone asked. The words are the tool's own sentences,
  * an id or a path in the mission's folder at most, and the logger masks a credential besides.
  */
 function said(answer: ToolResult, args: Record<string, unknown>, ctx: ToolContext): ToolResult {
-  if (answer.isError) {
-    log.info("mission call refused", {
-      agent_id: ctx.agentId,
-      chat_id: ctx.chatId,
-      ...(ctx.turnId ? { turn_id: ctx.turnId } : {}),
-      action: typeof args.action === "string" ? args.action : null,
-      why: answer.content.length > 400 ? `${answer.content.slice(0, 399)}…` : answer.content,
-    });
-  }
-  return answer;
+  if (!answer.isError) return answer;
+  const action = text(args.action);
+  const nothing = CAME_TO_NOTHING[action];
+  const content = nothing ? `${nothing} ${answer.content}` : answer.content;
+  log.info("mission call refused", {
+    agent_id: ctx.agentId,
+    chat_id: ctx.chatId,
+    ...(ctx.turnId ? { turn_id: ctx.turnId } : {}),
+    action: action || null,
+    why: content.length > 400 ? `${content.slice(0, 399)}…` : content,
+  });
+  return { ...answer, content };
 }
 
 function strings(value: unknown): string[] | undefined {

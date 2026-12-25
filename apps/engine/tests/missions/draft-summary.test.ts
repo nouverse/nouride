@@ -39,7 +39,7 @@ describe("where the draft is a card", () => {
     for (const summary of [undefined, "", "   "]) {
       const refused = await start({ brief: BRIEF, summary });
       expect(refused.isError).toBe(true);
-      expect(refused.content).toStartWith("A draft needs a `summary`: its brief told to the person, two to four sentences in their language");
+      expect(refused.content).toStartWith("No mission was drafted or started. A draft needs a `summary`: its brief told to the person, two to four sentences in their language");
     }
     expect([h.store.open(), h.told]).toEqual([[], []]);
     // Asked of the chat the draft would report to, and of who speaks there: a room and a person's DM differ.
@@ -69,8 +69,8 @@ describe("where the draft is a card", () => {
     for (const change of [{ goal: "Both products are on the shop" }, { brief: "Read both catalogues first." }]) {
       const refused = await call({ action: "edit", id, ...change });
       expect(refused.isError).toBe(true);
-      expect(refused.content).toContain("A changed goal or brief needs its `summary` with it");
-      expect(refused.content).toContain(`Its notice says now: "${GIST}" Give that again if it still holds. Nothing was changed.`);
+      expect(refused.content).toStartWith("Nothing was changed. A changed goal or brief needs its `summary` with it");
+      expect(refused.content).toEndWith(`Its notice says now: "${GIST}" Give that again if it still holds.`);
     }
     expect(drafted()).toMatchObject({ goal: GOAL, gist: GIST });
     expect(h.briefs.get(id)).toBe(BRIEF);
@@ -86,7 +86,7 @@ describe("where the draft is a card", () => {
     await start({ summary: GIST });
     await h.missions.edit(drafted().id, { goal: "One product is on the shop" }, {});
     const refused = await call({ action: "edit", id: drafted().id, brief: BRIEF });
-    expect(refused.content).toBe("A changed goal or brief needs its `summary` with it: the brief told to the person, two to four sentences in their language. Nothing was changed.");
+    expect(refused.content).toBe("Nothing was changed. A changed goal or brief needs its `summary` with it: the brief told to the person, two to four sentences in their language. Give one.");
   });
 });
 

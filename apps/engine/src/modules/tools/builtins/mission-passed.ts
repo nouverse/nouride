@@ -83,7 +83,7 @@ export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: 
   const open = openQuestion(mission);
   // Its checks are what "done" means, so a new one is agreed to by the person's own press: never by the agent that
   // proposed it, and never as words an agent says they said.
-  if (open?.check) return refused(`Mission ${shortId(mission.id)} asks its person to replace a check, and only they can agree to that or refuse it. ${theirOwnWord(mission)} Nothing was answered.`);
+  if (open?.check) return refused(`Mission ${shortId(mission.id)} asks its person to replace a check, and only they can agree to that or refuse it. ${theirOwnWord(mission)}`);
   if (open && (!named || !WHOSE.some((one) => one === whose))) {
     return refused(
       `Mission ${shortId(mission.id)} asks: ${questionShown(open)}. Call "answer" again with that \`question_id\`` +

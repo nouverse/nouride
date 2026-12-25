@@ -997,7 +997,7 @@ describe("the tool's answer to a start", () => {
     const h = await missionsHarness({ branchRefusal: async ({ branch }) => (asked.push(branch), branch === "main" ? "main already exists in /srv/repo" : null) });
     const tool = createMissionTools(h.missions).chat;
     const refused = await tool.execute({ action: "start", title: "A test mission", goal: "one", workdir: "/srv/repo", branch: "main" }, ctx);
-    expect(refused).toEqual({ content: "main already exists in /srv/repo", isError: true });
+    expect(refused).toEqual({ content: "No mission was drafted or started. main already exists in /srv/repo", isError: true });
     expect(h.store.recent(5)).toHaveLength(0);
     const taken = await tool.execute({ action: "start", title: "A test mission", goal: "one", workdir: "/srv/repo", branch: "feat/x" }, ctx);
     expect(taken.isError).toBe(false);

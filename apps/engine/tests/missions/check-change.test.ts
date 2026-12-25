@@ -298,7 +298,7 @@ describe("no agent gives the word", () => {
     const asked = now().answers.at(-1)!;
     const before = now();
     const { chat } = insideOf(h, mission);
-    const where = `Mission ${short(mission)} asks its person to replace a check, and only they can agree to that or refuse it. They say so themselves: the buttons under its notice, the mission's page, or /mission answer ${short(mission)} agree (or refuse). Nothing was answered.`;
+    const where = `Nothing was answered. Mission ${short(mission)} asks its person to replace a check, and only they can agree to that or refuse it. They say so themselves: the buttons under its notice, the mission's page, or /mission answer ${short(mission)} agree (or refuse).`;
     for (const whose of ["person", "own", undefined]) {
       const said = await chat.execute({ action: "answer", id: mission.id, text: "Agree", question_id: questionId(asked), ...(whose ? { whose } : {}) }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
       expect([whose, said]).toEqual([whose, { isError: true, content: where }]);

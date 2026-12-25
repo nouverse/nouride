@@ -60,15 +60,17 @@ function show(mission: Mission, limits: string): string {
 
 /**
  * What the agent's turn is asked for `/mission <goal>`: the goal as the person wrote it, and a draft made of it, never
- * a mission started. The words that carry the rule are asserted by a test. The language is said here: these words stand
- * where a person's message does, and a model answered an Indonesian goal in the language of the words around it.
+ * a mission started. The words that carry the rule are asserted by a test. Both languages are said here: these words
+ * stand where a person's message does, and a model answered an Indonesian goal in the language of the words around it;
+ * told only that what it writes to them is in theirs, it wrote the goal in Indonesian, which is refused.
  */
 export function draftAsked(goal: string): string {
   return (
     `The person sent /mission with this goal: "${goal}"\n\n` +
     "Draft a mission for it with the `mission` tool, action \"start\": read what you need first, then write its title, " +
-    "goal, brief and checks. If the goal is unclear, ask in this chat first and draft once it is clear. The draft runs " +
-    "only when the person starts it. What you write to them is in the language they wrote the goal in."
+    "goal, brief and checks in English, and its summary in the language they wrote the goal in. If the goal is unclear, " +
+    "ask in this chat first and draft once it is clear. The draft runs only when the person starts it. What you write to " +
+    "them here is in their language too."
   );
 }
 

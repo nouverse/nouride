@@ -295,9 +295,9 @@ describe("an effort picked for a mission, on a model", () => {
     expect(d.works(id)).toMatchObject({ model: "strong-model", stronger: true, effort: "medium" });
 
     const refused = await d.tool({ action: "edit", id, effort: "ultra" });
-    expect(refused).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    expect(refused).toMatchObject({ isError: true, content: "Nothing was changed. `ultra` is not a level: low, medium, high, xhigh, max" });
     const none = d.missions.stillOpen().length;
-    expect(await d.tool({ action: "start", title: "Another", goal: "look again", effort: "ultra" })).toMatchObject({ isError: true, content: "`ultra` is not a level: low, medium, high, xhigh, max" });
+    expect(await d.tool({ action: "start", title: "Another", goal: "look again", effort: "ultra" })).toMatchObject({ isError: true, content: "No mission was drafted or started. `ultra` is not a level: low, medium, high, xhigh, max" });
     expect(d.missions.stillOpen().length).toBe(none);
   });
 

@@ -59,7 +59,7 @@ describe("given by ref, with a draft the agent makes", () => {
     const { h, draft } = await setup();
     const { said, mission } = await draft(["att_shot"], ELSEWHERE);
     expect(said.isError).toBe(true);
-    expect(said.content).toBe("`att_shot` does not exist. A file of this conversation is named by its ref, as `attachment_read` lists it.");
+    expect(said.content).toBe("No mission was drafted or started. `att_shot` does not exist. A file of this conversation is named by its ref, as `attachment_read` lists it.");
     expect(mission).toBeNull();
     expect(h.given.size).toBe(0);
   });
@@ -67,7 +67,7 @@ describe("given by ref, with a draft the agent makes", () => {
   test("a folder is not a draft's to copy: refused with where it is named instead, and nothing is drafted", async () => {
     const { h, draft } = await setup();
     const { said, mission } = await draft(["att_shot", "/work/site"]);
-    expect(said).toMatchObject({ isError: true, content: "/work/site is a folder, and a draft is given files: name the folder in its `brief`, with what is in it." });
+    expect(said).toMatchObject({ isError: true, content: "No mission was drafted or started. /work/site is a folder, and a draft is given files: name the folder in its `brief`, with what is in it." });
     expect(mission).toBeNull();
     expect(h.given.size).toBe(0);
   });

@@ -55,7 +55,7 @@ describe("the person's answer, passed on", () => {
     const { mission, asked } = await asks();
     for (const [which, extra] of NOBODYS) {
       const refused = await call({ action: "answer", id: mission.id, text: "June", question_id: questionId(asked), whose: "person" }, extra);
-      expect([which, refused.isError, refused.content]).toEqual([which, true, "A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run."]);
+      expect([which, refused.isError, refused.content]).toEqual([which, true, "Nothing was answered. A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run."]);
     }
     expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBeUndefined();
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
@@ -74,7 +74,7 @@ describe("the person's answer, passed on", () => {
     const bare = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: true }) }).chat;
     const ctx = { agentId: "nova", ...DM } as ToolContext;
     for (const args of [{ action: "answer", question_id: questionId(asked), whose: "person" }, { action: "tell" }]) {
-      expect(await bare.execute({ ...args, id: mission.id, text: "June" }, ctx)).toMatchObject({ isError: true, content: expect.stringMatching(/^Who is speaking cannot be told here\./) });
+      expect(await bare.execute({ ...args, id: mission.id, text: "June" }, ctx)).toMatchObject({ isError: true, content: expect.stringMatching(/^Nothing was (answered|sent)\. Who is speaking cannot be told here\./) });
     }
     expect(h.store.get(mission.id)!).toMatchObject({ told: [], waitKind: "input" });
   });
@@ -99,7 +99,7 @@ describe("the agent's own answer", () => {
     const parent = await h.start("the parent");
     const { mission, asked } = await asks();
     const turn = { chatId: parent.id };
-    expect(await inside({ action: "answer", id: mission.id, text: "June" }, turn)).toEqual({ isError: true, content: `Mission ${mission.id.slice(0, 10)} asks: "May or June?" (question_id \`${questionId(asked)}\`). Call "answer" again with that \`question_id\`.` });
+    expect(await inside({ action: "answer", id: mission.id, text: "June" }, turn)).toEqual({ isError: true, content: `Nothing was answered. Mission ${mission.id.slice(0, 10)} asks: "May or June?" (question_id \`${questionId(asked)}\`). Call "answer" again with that \`question_id\`.` });
     expect((await inside({ action: "answer", id: mission.id, text: "June", question_id: questionId(asked) }, turn)).isError).toBe(false);
     expect(h.store.get(mission.id)!.answers.at(-1)).toMatchObject({ answer: "June", by: "agent nova" });
     const properties = (tool: typeof tools.chat) => Object.keys((tool.definition.parameters as { properties: object }).properties);
@@ -114,7 +114,7 @@ describe("the question an answer is for", () => {
     const { h, call, asks } = await chat();
     const { mission, asked } = await asks("May or June?", ["May", "June"]);
     const id = questionId(asked);
-    const said = `Mission ${mission.id.slice(0, 10)} asks: "May or June?\n\nA) May\nB) June" (question_id \`${id}\`). Call "answer" again with that \`question_id\`, and \`whose\`: "person" where the person you are talking to gave this answer in this turn, "own" where it is yours.`;
+    const said = `Nothing was answered. Mission ${mission.id.slice(0, 10)} asks: "May or June?\n\nA) May\nB) June" (question_id \`${id}\`). Call "answer" again with that \`question_id\`, and \`whose\`: "person" where the person you are talking to gave this answer in this turn, "own" where it is yours.`;
     for (const args of [{}, { question_id: id }, { whose: "person" }, { question_id: id, whose: "gading" }]) {
       expect(await call({ action: "answer", id: mission.id, text: "June", ...args })).toEqual({ isError: true, content: said });
     }
@@ -128,7 +128,7 @@ describe("the question an answer is for", () => {
     const { mission, asked: first } = await asks();
     h.missions.answer(mission.id, "May", { name: "Gading" });
     const again = { action: "answer", id: mission.id, text: "June", question_id: questionId(first), whose: "person" };
-    expect(await call(again)).toEqual({ isError: true, content: `That question of mission ${mission.id.slice(0, 10)} is already answered.` });
+    expect(await call(again)).toEqual({ isError: true, content: `Nothing was answered. That question of mission ${mission.id.slice(0, 10)} is already answered.` });
     // One it never answered: the mission moved on, and asks another.
     const { mission: other, asked: unanswered } = await asks();
     h.missions.accept(other.id, "Gading");
@@ -136,11 +136,11 @@ describe("the question an answer is for", () => {
     h.tick(1000);
     expect(await call({ ...again, id: third.mission.id, question_id: questionId({ at: unanswered.at - 1 }) })).toEqual({
       isError: true,
-      content: `That question of mission ${third.mission.id.slice(0, 10)} no longer waits. It asks now: "Which folder?" (question_id \`${questionId(third.asked)}\`). These words were for the question before it, so put this one to whoever answers.`,
+      content: `Nothing was answered. That question of mission ${third.mission.id.slice(0, 10)} no longer waits. It asks now: "Which folder?" (question_id \`${questionId(third.asked)}\`). These words were for the question before it, so put this one to whoever answers.`,
     });
     expect(h.store.get(third.mission.id)!.answers.at(-1)!.answer).toBeUndefined();
     // Nothing open, and an id that is none.
-    expect(await call({ ...again, question_id: "???" })).toEqual({ isError: true, content: `Mission ${mission.id.slice(0, 10)} has no question waiting.` });
+    expect(await call({ ...again, question_id: "???" })).toEqual({ isError: true, content: `Nothing was answered. Mission ${mission.id.slice(0, 10)} has no question waiting.` });
   });
 
   test("has its id where the agent reads it: `show`, and the chat's own line of a mission that waits", async () => {

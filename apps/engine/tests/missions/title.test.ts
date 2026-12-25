@@ -134,7 +134,7 @@ describe("a draft's title", () => {
     expect(field.description).toBe('Its name for the person, in English, at most 60 characters: what the work is called ("The viewers for 0.8.39"), not what to do.');
     const without = await start({});
     expect(without.isError).toBe(true);
-    expect(without.content).toStartWith("A mission needs a `title`");
+    expect(without.content).toStartWith("No mission was drafted or started. A mission needs a `title`");
     expect(h.store.recent(5)).toEqual([]);
     const made = await start({ title: "The viewers for 0.8.39" });
     await h.settle();

@@ -126,7 +126,7 @@ describe("one it cannot give: why is said, and the mission is told nothing", () 
     const c = await chat();
     const mission = await c.h.start();
     c.put("a.txt", "a\n");
-    expect(await c.call({ action: "tell", id: mission.id, text: "All.", attachments: Array.from({ length: 11 }, () => "a.txt") })).toEqual({ isError: true, content: "One call gives 10 files and folders at most, and this names 11. Put the rest in one archive." });
+    expect(await c.call({ action: "tell", id: mission.id, text: "All.", attachments: Array.from({ length: 11 }, () => "a.txt") })).toEqual({ isError: true, content: "Nothing was sent. One call gives 10 files and folders at most, and this names 11. Put the rest in one archive." });
     expect(await c.call({ action: "tell", id: mission.id, attachments: ["a.txt"] })).toMatchObject({ isError: true, content: expect.stringContaining("Tell it what?") });
     expect(c.h.store.get(mission.id)!.told).toEqual([]);
     expect(c.kept()).toEqual([]);

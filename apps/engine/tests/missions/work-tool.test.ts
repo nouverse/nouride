@@ -286,8 +286,8 @@ describe("what was `work`'s and is `mission`'s", () => {
     expect((await inside("nova", { action: "show", id: piece.id }, turn)).content).toContain("Goal: a piece of it");
     expect((await inside("nova", { action: "stop", id: piece.id }, turn)).isError).toBe(false);
     expect(h.store.get(piece.id)!.status).toBe("stopped");
-    expect((await inside("nova", { action: "run", id: piece.id, text: "go" }, turn)).content).toStartWith("A draft starts on a person's word");
-    expect((await inside("nova", { action: "tell", id: piece.id, text: "go" }, turn)).content).toStartWith("Only a person's note is told to a mission");
+    expect((await inside("nova", { action: "run", id: piece.id, text: "go" }, turn)).content).toStartWith("Nothing was started. A draft starts on a person's word");
+    expect((await inside("nova", { action: "tell", id: piece.id, text: "go" }, turn)).content).toStartWith("Nothing was sent. Only a person's note is told to a mission");
   });
 });
 

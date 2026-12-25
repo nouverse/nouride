@@ -97,15 +97,15 @@ describe("D1 — a chat's mission is a draft", () => {
     const { h, tools, draft } = await setup();
     const why = "A mission with no checks needs the reviewer: nothing else would judge its result. Add a check, or keep the reviewer.";
     const { answer, mission } = await draft({ checks: [], no_review: true });
-    expect(answer).toMatchObject({ isError: true, content: why });
+    expect(answer).toMatchObject({ isError: true, content: `No mission was drafted or started. ${why}` });
     expect(mission).toBeNull();
     // A line with nothing on it is no check.
-    expect((await draft({ checks: ["  "], no_review: true })).answer).toMatchObject({ isError: true, content: why });
+    expect((await draft({ checks: ["  "], no_review: true })).answer).toMatchObject({ isError: true, content: `No mission was drafted or started. ${why}` });
     // Its checks taken away from one that has no reviewer, and its reviewer from one that has no checks.
     const checked = (await draft({ no_review: true })).mission!;
-    expect(await tools.chat.execute({ action: "edit", id: checked.id, checks: [] }, person())).toMatchObject({ isError: true, content: why });
+    expect(await tools.chat.execute({ action: "edit", id: checked.id, checks: [] }, person())).toMatchObject({ isError: true, content: `Nothing was changed. ${why}` });
     const judged = (await draft({ checks: [] })).mission!;
-    expect(await tools.chat.execute({ action: "edit", id: judged.id, no_review: true }, person())).toMatchObject({ isError: true, content: why });
+    expect(await tools.chat.execute({ action: "edit", id: judged.id, no_review: true }, person())).toMatchObject({ isError: true, content: `Nothing was changed. ${why}` });
     expect([h.store.get(checked.id), h.store.get(judged.id)]).toMatchObject([{ checks: ["test -s RFC.md"], reviewOn: false }, { checks: [], reviewOn: true }]);
     // Both at once is a change that leaves it judged.
     expect((await tools.chat.execute({ action: "edit", id: checked.id, checks: [], no_review: false }, person())).isError).toBe(false);
@@ -179,8 +179,8 @@ describe("D4 — a draft changed before it runs", () => {
   test("refused once it has started, for another agent's draft, and for a change that is no change", async () => {
     const { h, tools, draft } = await setup();
     const { mission } = await draft();
-    expect((await tools.chat.execute({ action: "edit", id: mission!.id, goal: "x" }, person({ agentId: "nox" }))).content).toBe(`No draft ${mission!.id} of yours.`);
-    expect((await tools.chat.execute({ action: "edit", id: mission!.id, checks: ["test -s RFC.md"] }, person())).content).toBe("Nothing in the draft changes.");
+    expect((await tools.chat.execute({ action: "edit", id: mission!.id, goal: "x" }, person({ agentId: "nox" }))).content).toBe(`Nothing was changed. No draft ${mission!.id} of yours.`);
+    expect((await tools.chat.execute({ action: "edit", id: mission!.id, checks: ["test -s RFC.md"] }, person())).content).toBe("Nothing was changed. Nothing in the draft changes.");
     h.missions.accept(mission!.id, "Gading");
     await h.settle();
     const late = await tools.chat.execute({ action: "edit", id: mission!.id, checks: ["true"] }, person());
@@ -286,10 +286,10 @@ describe("a draft's own limits", () => {
       expect(answer.isError).toBe(true);
       return answer.content;
     };
-    expect(await refused({ limit_tokens: 250 })).toBe("`limit_tokens` must be a whole number from 100000 up, got 250. It is in tokens, written whole: 250 million is 250000000.");
-    expect(await refused({ limit_hours: 169 })).toBe("`limit_hours` must be a number from 0.25 to 168, got 169. It is in hours of work: 12, or 0.5 for half an hour.");
+    expect(await refused({ limit_tokens: 250 })).toBe("No mission was drafted or started. `limit_tokens` must be a whole number from 100000 up, got 250. It is in tokens, written whole: 250 million is 250000000.");
+    expect(await refused({ limit_hours: 169 })).toBe("No mission was drafted or started. `limit_hours` must be a number from 0.25 to 168, got 169. It is in hours of work: 12, or 0.5 for half an hour.");
     expect(await refused({ limit_hours: 0.1 })).toContain("`limit_hours` must be a number from 0.25 to 168, got 0.1.");
-    expect(await refused({ limit_turns: 1001 })).toBe("`limit_turns` must be a whole number from 1 to 1000, got 1001.");
+    expect(await refused({ limit_turns: 1001 })).toBe("No mission was drafted or started. `limit_turns` must be a whole number from 1 to 1000, got 1001.");
     expect(await refused({ limit_turns: 2.5 })).toContain("`limit_turns` must be a whole number from 1 to 1000, got 2.5.");
     expect(await refused({ limit_turns: "many" })).toContain('`limit_turns` must be a whole number from 1 to 1000, got "many".');
     expect(h.store.open()).toHaveLength(0);
@@ -310,7 +310,7 @@ describe("a draft's own limits", () => {
     expect(h.told.at(-1)!.text).toContain("Its own limits before it asks you whether to go on: 200 turns (usually 50)");
     // Out of bounds, the draft stays as it was.
     const refused = await tools.chat.execute({ action: "edit", id: mission!.id, limit_hours: 500 }, person());
-    expect(refused).toMatchObject({ isError: true, content: "Its hours limit must be a number from 0.25 to 168, got 500. It is in hours of work: 12, or 0.5 for half an hour." });
+    expect(refused).toMatchObject({ isError: true, content: "Nothing was changed. Its hours limit must be a number from 0.25 to 168, got 500. It is in hours of work: 12, or 0.5 for half an hour." });
     expect(h.store.get(mission!.id)!.limits).toEqual({ ...usual, turns: 200 });
   });
 
@@ -328,7 +328,7 @@ describe("a draft's own limits", () => {
     const parent = await h.start("the parent", { byAgent: "nova" });
     const inside = { agentId: "nova", gatewayId: MISSION_GATEWAY_ID, chatId: parent.id, senderId: "8142" } as ToolContext;
     const refused = await tools.inside.execute({ action: "start", title: "A piece", goal: "a piece of it", agent: "nox", limit_tokens: 900_000_000 }, inside);
-    expect(refused).toMatchObject({ isError: true, content: "`limit_tokens`: a mission's own limits are a draft's, which the person starts with them in front of them. This one starts without that, so it keeps the limits in the settings: call it again without them." });
+    expect(refused).toMatchObject({ isError: true, content: "No mission was drafted or started. `limit_tokens`: a mission's own limits are a draft's, which the person starts with them in front of them. This one starts without that, so it keeps the limits in the settings: call it again without them." });
     expect(h.store.recent(5).some((one) => one.goal === "a piece of it")).toBe(false);
     // And the tool does not offer them there.
     const offered = (tool: "chat" | "inside") => Object.keys((createMissionTools({} as never)[tool].definition.parameters as { properties: Record<string, unknown> }).properties);
@@ -362,9 +362,9 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     const { mission } = await draft();
     for (const ctx of [person({ gatewayId: MISSION_GATEWAY_ID }), person({ askedBy: "nox" }), person({ unattended: { goal: "x", level: "balanced" } as never }), person({ senderId: SYSTEM_SENDER })]) {
       const answer = await work.execute({ action: "run", id: mission!.id, text: "go" }, ctx);
-      expect(answer.content).toStartWith("A draft starts on a person's word");
+      expect(answer.content).toStartWith("Nothing was started. A draft starts on a person's word");
     }
-    expect((await work.execute({ action: "run", id: mission!.id }, person())).content).toStartWith("`run` needs `text`");
+    expect((await work.execute({ action: "run", id: mission!.id }, person())).content).toStartWith("Nothing was started. `run` needs `text`");
     expect(h.store.get(mission!.id)!.status).toBe("waiting");
   });
 
@@ -372,7 +372,7 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     const { h, work, draft } = await setup();
     const room = (senderId: string) => person({ chatId: "-100team", chatType: "group", senderId });
     const { mission } = await draft({}, room("8142"));
-    expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, room("555"))).content).toBe("Only the person who started this mission, or an admin, can answer it.");
+    expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, room("555"))).content).toBe("Nothing was started. Only the person who started this mission, or an admin, can answer it.");
     expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, room("777"))).isError).toBe(false);
     expect(h.store.get(mission!.id)!.status).toBe("running");
   });
@@ -380,7 +380,7 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
   test("a mission already started is not a draft", async () => {
     const { h, work } = await setup();
     const running = await h.start("already going", { byAgent: "nova" });
-    expect((await work.execute({ action: "run", id: running.id, text: "go" }, person())).content).toBe(`Mission ${running.id.slice(0, 10)} is not a draft waiting to start: it is running.`);
+    expect((await work.execute({ action: "run", id: running.id, text: "go" }, person())).content).toBe(`Nothing was started. Mission ${running.id.slice(0, 10)} is not a draft waiting to start: it is running.`);
   });
 });
 
@@ -417,7 +417,7 @@ describe("D6 — its brief", () => {
     const { h, draft } = await setup();
     const { answer, mission } = await draft({ brief: "Baca semua dokumen RFC terlebih dahulu, lalu perbaiki setiap bagian yang belum menjawab pertanyaan pemilik." });
     expect(answer.isError).toBe(true);
-    expect(answer.content).toStartWith("The brief");
+    expect(answer.content).toStartWith("No mission was drafted or started. The brief");
     expect(mission).toBeNull();
     expect(h.folders).toEqual([]);
   });

@@ -50,7 +50,7 @@ describe("the mission tool's `after`", () => {
     const { h, tools } = await setup();
     const answer = await tools.chat.execute({ action: "start", title: "The release", goal: "ship the release", after: "msn_nothere" }, CHAT);
     expect(answer.isError).toBe(true);
-    expect(answer.content).toBe("No mission msn_nothere to start after: name it by the id its notice or `mission` (action \"list\") gives.");
+    expect(answer.content).toBe("No mission was drafted or started. No mission msn_nothere to start after: name it by the id its notice or `mission` (action \"list\") gives.");
     expect(h.missions.recent(10).some((one) => one.title === "The release")).toBe(false);
   });
 
