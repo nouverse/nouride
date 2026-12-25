@@ -181,6 +181,18 @@ function answersFor(argv: readonly string[], ctx: ToolContext, approval: Nouride
   return null;
 }
 
+/** `mission accept|answer|continue|tell`: what a person says to a mission, which the CLI says as the operator. */
+const SAID_TO_A_MISSION = new Set(["accept", "answer", "continue", "tell"]);
+
+/**
+ * Why an agent says none of it from here. Its own `mission` tool starts a draft, or passes an answer or a note on, only
+ * for the person whose message it is answering; through the CLI the same agent started its own draft, took its own
+ * result and raised its own limit, with nobody asked and the operator's name on it.
+ */
+const A_PERSONS_WORD =
+  "What is said to a mission is its person's: they accept it, answer it or let it go on with the buttons under its notice, on its page or with /mission. " +
+  'What they ask you to pass on goes through your `mission` tool: action "run" for your own draft, "answer" or "tell"';
+
 /** `cron add|update|enable` and `webhook add|rotate` — what would make or widen scheduled work without a card. */
 function schedulesDirectly(argv: readonly string[]): boolean {
   const [verb, action] = argv;
@@ -208,6 +220,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     if (!argv) return null;
     if (schedulesDirectly(argv)) return PROPOSE_INSTEAD;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
+    if (argv[0] === "mission" && SAID_TO_A_MISSION.has(argv[1] ?? "")) return A_PERSONS_WORD;
     const removes = removesAutomation(argv, ctx, options.cronJob);
     if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);

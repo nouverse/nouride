@@ -94,6 +94,9 @@ const ROWS: readonly Row[] = [
    * one can ask while another answers. `deny` as well: refusing on somebody's behalf is still answering for them.
    */
   { verb: "approvals", acts: (rest) => APPROVAL_ANSWERS.has(rest[0] ?? ""), class: "access", reason: "answers an approval request: a decision that was put to a person, not to an agent" },
+  // What a person says to a mission. The CLI says it as the operator, so through it an agent started its own draft, took
+  // its own result and raised its own limit. Stopping and pausing one lose no decision of anybody's, and stay off.
+  { verb: "mission", acts: actions("accept", "answer", "continue", "tell"), class: "access", reason: "accepts, answers or goes on with a mission as its person: a decision that is theirs, not an agent's" },
   // A standing permission a person granted, taken back. Rarely harmful, and still theirs to take.
   { verb: "grants", acts: actions("revoke"), class: "access", reason: "revokes standing permissions a person granted" },
   /**

@@ -1067,7 +1067,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "access",
     what: "Someone given access, or a person's answer given for them",
-    examples: ["nouride access approve|allow|mode …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mcp-server on|off|token, mcp login|logout"],
+    examples: ["nouride access approve|allow|mode …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell", "nouride mcp-server on|off|token, mcp login|logout"],
   },
   { class: "stop", what: "This daemon stopped, killed or uninstalled (a restart is not)", examples: ["nouride stop, service install|uninstall", "systemctl stop|disable nouride, pkill nouride", "shutdown, halt, poweroff"] },
   { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm", "secret_save over a name already kept"] },

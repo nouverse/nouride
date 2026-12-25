@@ -95,6 +95,13 @@ describe("the CLI's own verbs, run by an agent", () => {
     }
   });
 
+  test("accepting, answering, telling or going on with a mission is its person's: on the list as answering an approval is; reading, pausing or stopping one is not", () => {
+    for (const args of [["mission", "accept", "msn_1"], ["mission", "answer", "msn_1", "agree"], ["mission", "continue", "msn_1"], ["mission", "tell", "msn_1", "go on"], ["--json", "mission", "accept", "msn_1"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "access" });
+    }
+    for (const args of [["mission"], ["mission", "list"], ["mission", "show", "msn_1"], ["mission", "stop", "msn_1"], ["mission", "pause", "msn_1"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
   test("and the verbs that only read stay ordinary — a gate on reading is one an operator switches off", () => {
     for (const args of [["approvals"], ["approvals", "list"], ["access"], ["access", "pending"], ["access", "mode"], ["access", "list"], ["artifact", "link", "a/index.html"], ["artifact", "check", "a/index.html"], ["artifacts", "link", "a/index.html"]]) {
       expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
