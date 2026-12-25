@@ -9,10 +9,17 @@ import { DiffCounts, DiffView } from "@/commons/components/ui/DiffView";
 import { formatBytes } from "@/commons/lib/format";
 import { cn } from "@/commons/lib/utils";
 
+/** The command whole, from the call: its summary holds what a chat has room for. Antigravity calls it `CommandLine`. */
+function wholeCommand(params: Record<string, unknown>, summary: string): string {
+  const asked = params["command"] ?? params["CommandLine"];
+  return Array.isArray(asked) ? asked.map(String).join(" ") : typeof asked === "string" ? asked : summary;
+}
+
 export function Preview({ preview, params }: { preview?: ApprovalPreview; params: Record<string, unknown> }) {
-  if (!preview) {
+  // A call with no shape of its own is decided on by all it says, and a page has room for that.
+  if (!preview || preview.kind === "params") {
     return (
-      <pre className="bg-base-200/80 border border-base-content/10 max-h-40 overflow-auto rounded-xl p-3 font-mono text-xs text-base-content/85">
+      <pre className="bg-base-200/80 border border-base-content/10 max-h-40 overflow-y-auto rounded-xl p-3 font-mono text-xs whitespace-pre-wrap text-base-content/85 [overflow-wrap:anywhere]">
         {JSON.stringify(params, null, 2)}
       </pre>
     );
@@ -61,15 +68,16 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
     case "command":
       return (
         <div className="space-y-1.5">
-          <div className="bg-base-200/90 border border-base-content/10 overflow-x-auto rounded-xl p-3 font-mono text-xs text-base-content/95 font-semibold">
-            {preview.command}
-          </div>
+          {/* Its lines as they are, and wrapped: read on a phone without moving it sideways, and a line that is a comment never runs into the next. */}
+          <pre className="bg-base-200/90 border border-base-content/10 max-h-60 overflow-y-auto rounded-xl p-3 font-mono text-xs whitespace-pre-wrap text-base-content/95 font-semibold [overflow-wrap:anywhere]">
+            {wholeCommand(params, preview.command)}
+          </pre>
           {preview.shell && (
             <p className="text-[11px] font-medium text-warning flex items-center gap-1">
               <span>⚠️ Careful: this runs a whole script, not one command. Read all of it.</span>
             </p>
           )}
-          {preview.cwd && <p className="text-base-content/65 font-mono text-xs">in {preview.cwd}</p>}
+          {preview.cwd && <p className="text-base-content/65 font-mono text-xs [overflow-wrap:anywhere]">in {preview.cwd}</p>}
         </div>
       );
 
@@ -83,14 +91,6 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
           ))}
           {preview.clipped && <li className="text-base-content/65 font-normal italic">… clipped</li>}
         </ul>
-      );
-
-    case "params":
-      return (
-        <pre className="bg-base-200/80 border border-base-content/10 max-h-40 overflow-auto rounded-xl p-3 font-mono text-xs text-base-content/85">
-          {preview.json}
-          {preview.clipped && <span className="text-base-content/65 italic"> … clipped</span>}
-        </pre>
       );
   }
 }

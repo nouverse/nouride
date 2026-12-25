@@ -43,6 +43,28 @@ test("a setting an agent asks to change is its question and what it sets, with n
   expect(text(drawn({ ...asked, tool: "exec", hardlineClass: "admin-setting" }))).toContain("config set look.title Builder");
 });
 
+test("a command is shown whole, past what a chat has room for, with its own line breaks and nothing beside it", () => {
+  const command = `# clean up first\nrm -rf build\n${"bun run build && ".repeat(30)}echo done`;
+  const asked: ApprovalRequest = { ...request, tool: "claude-code:Bash", params: { command, description: "Build it again" }, preview: { kind: "command", command: command.slice(0, 300), cwd: "/srv/app", clipped: true }, reason: "Claude Code asks to run this command" };
+  const block = (one: ApprovalRequest) => /<pre class="([^"]*)">([\s\S]*?)<\/pre>/.exec(drawn(one));
+  const plain = (words = "") => words.replace(/&amp;/g, "&").replace(/&quot;/g, '"');
+  expect(plain(block(asked)?.[2])).toBe(command);
+  // Its lines stay lines, and a long one is read without moving it sideways.
+  expect(block(asked)?.[1]).toContain("whitespace-pre-wrap");
+  expect(block(asked)?.[1]).toContain("[overflow-wrap:anywhere]");
+  expect(text(drawn(asked))).toContain("in /srv/app");
+  // By another CLI's name for it, and as its words.
+  expect(plain(block({ ...asked, params: { CommandLine: command } })?.[2])).toBe(command);
+  expect(plain(block({ ...asked, params: { command: ["ls", "-la"] } })?.[2])).toBe("ls -la");
+});
+
+test("a call of no known shape shows all it says, however long", () => {
+  const params = { url: "https://example.com", prompt: "Its title. ".repeat(60).trim() };
+  const card = drawn({ ...request, tool: "claude-code:WebFetch", params, preview: { kind: "params", json: JSON.stringify(params).slice(0, 300), clipped: true } });
+  expect(text(card)).toContain(params.prompt);
+  expect(text(card)).not.toContain("clipped");
+});
+
 test("the files an agent asks to read are lines under its question, not the call's JSON, and more than are shown is said", () => {
   const paths = ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt"];
   const asked: ApprovalRequest = { ...request, tool: "read", params: { paths }, preview: { kind: "files", paths, clipped: false }, hardlineClass: "folder", reason: "Nova asks to read /srv/notes and /srv/notes/kit." };
