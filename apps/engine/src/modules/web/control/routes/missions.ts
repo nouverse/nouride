@@ -35,7 +35,7 @@ import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { asksOf } from "../ask-chat.ts";
 import { jsonBody } from "../payloads.ts";
-import { alsoPlain, answeredPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
+import { alsoPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
 import { choicePlain } from "../plain.ts";
 import { leftOut } from "../system-files.ts";
@@ -386,7 +386,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(change ? { check: change } : {}), ...(ended ? { ended } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
     // Where words to one that was not waiting for them went, which the dashboard says as the toast; and what about them
     // or what came with them changes what the person does next. The CLI prints the mission's own sentence of the same.
-    const went = acted.where ? (verb === "tell" ? toldPlain(acted.where) : answeredPlain(acted.where)) : "";
+    const went = acted.where ? toldPlain(acted.where) : "";
     const also = alsoPlain(files, acted.masked === true);
     const plain = went && also ? `${went} ${also}` : went || also;
     return c.json({ mission: view(missions, acted.mission, thingsFor(deps, principal), deps.turns), ...(plain ? { said: acted.said ?? "", plain } : {}) } satisfies { mission: MissionView; said?: string; plain?: string });

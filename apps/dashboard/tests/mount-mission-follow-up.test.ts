@@ -135,7 +135,7 @@ describe("what waits is on top of Follow-up", () => {
       await eventually(() => first.getAttribute("aria-pressed") === "true", 2_000, "the other picked");
       seen.picked = [second.getAttribute("aria-pressed"), go().disabled];
       type(one<HTMLTextAreaElement>(host, "[data-ask] textarea")!, "after ten, please");
-      const posts = recordPosts({ [`${PAGE}/answer`]: ok({ mission: shown.mission, plain: "Answered. It reads this before its next step." }) });
+      const posts = recordPosts({ [`${PAGE}/answer`]: ok({ mission: shown.mission, plain: "It reads this before its next step." }) });
       answer(record({ answers: [{ ...QUESTION, answer: "A) Turn it on. after ten, please", answeredAt: T + 60, by: "Gading", mine: true }] }));
       go().click();
       await eventually(() => one(host, "[data-ask]") === null && entries(host).length === 1, 3_000, "the answer in the list");
@@ -377,7 +377,7 @@ describe("a note", () => {
       const box = () => one<HTMLTextAreaElement>(host, "[data-tell] textarea")!;
       type(box(), "  use the second tab  ");
       await enabled(host, "Tell");
-      const posts = recordPosts({ [`${PAGE}/tell`]: ok({ mission: { ...shown.mission, told: [NOTES[0]] }, plain: "Told. It reads this before its next step." }) });
+      const posts = recordPosts({ [`${PAGE}/tell`]: ok({ mission: { ...shown.mission, told: [NOTES[0]] }, plain: "It reads this before its next step." }) });
       answer(record({ told: [NOTES[0]] }));
       press(host, "Tell");
       await eventually(() => entries(host).length === 1, 3_000, "the note");
@@ -440,7 +440,7 @@ describe("a note", () => {
         if (init?.method !== "POST") return (spy as typeof fetch)(input as RequestInfo, init);
         const form = init.body as FormData;
         seen.form = { text: form.get("text"), files: form.getAll("files").map((file) => (file as File).name), paths: form.getAll("paths") };
-        return Promise.resolve(new Response(JSON.stringify({ mission: { ...shown.mission, told: [] }, plain: "Told." }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(new Response(JSON.stringify({ mission: { ...shown.mission, told: [] }, plain: "It reads this before its next step." }), { status: 200, headers: { "content-type": "application/json" } }));
       }) as typeof fetch;
       press(host, "Tell");
       await eventually(() => seen.form !== null && chips().length === 0, 3_000, "sent, and let go");

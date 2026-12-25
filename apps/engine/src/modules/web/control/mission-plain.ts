@@ -107,31 +107,17 @@ export function alsoPlain(files: readonly NoteFile[] | undefined, masked: boolea
 }
 
 /**
- * Where a person's answer went, for a mission that asked and went on working: handed to the turn at work, or kept for
- * the next, as words told to it are.
+ * Where a person's words to a mission went, a note or the answer to what it asked while it worked, and which button moves
+ * it on where it waits. The page says these under its own "Told" or "Answer sent", so none of them says that again.
  */
-export function answeredPlain(where: TellWhere): string {
-  switch (where) {
-    case "next_step":
-      return "Answered. It reads this before its next step.";
-    case "into_cli":
-      return "Answered. Its coding CLI is given this in the turn it is working on.";
-    case "after_prompt":
-      return "Answered. Its coding CLI reads this once the prompt it is working on ends.";
-    default:
-      return `Answered. ${toldPlain(where)}`;
-  }
-}
-
-/** Where a person's words to a mission went, and which button moves it on where it waits. */
 export function toldPlain(where: TellWhere): string {
   switch (where) {
     case "next_step":
-      return "Told. It reads this before its next step.";
+      return "It reads this before its next step.";
     case "into_cli":
-      return "Told. Its coding CLI is given this in the turn it is working on.";
+      return "It is given this while it works: at once, or when the command it is running ends.";
     case "after_prompt":
-      return "Told. Its coding CLI reads this once the prompt it is working on ends.";
+      return "It reads this when it is done with what it is working on now.";
     case "turn_full":
       return "Kept for its next turn: the turn at work has read all it can in one turn.";
     case "next_turn":

@@ -63,7 +63,7 @@ describe("a check its agent wants replaced", () => {
       await renderPage(PAGE, async (host) => {
         await drawn(host);
         await eventually(() => one(host, "[data-ask]") !== null, 3_000, "its card");
-        const posts = recordPosts({ [`${PAGE}/answer`]: ok({ mission: shown.mission, plain: "Answered. It reads this before its next step." }) });
+        const posts = recordPosts({ [`${PAGE}/answer`]: ok({ mission: shown.mission, plain: "It reads this before its next step." }) });
         answer(record({ checks: [press === "Agree" ? NEW : OLD], answers: [after] }));
         const go = all(host, "[data-ask] button").find((button) => button.textContent?.trim() === press)!;
         go.click();

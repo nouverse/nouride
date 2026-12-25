@@ -99,7 +99,7 @@ describe("a mission at work that asked a question, on its page", () => {
       await eventually(() => buttons(host).includes("Answer"), 2_000, "the answer box");
       said = host.querySelector("main [data-ask]")?.textContent ?? "";
       badge = headers(host);
-      const record = recordPosts({ "/missions/msn_1/answer": ok({ mission: { ...shown.mission, status: "running", seen: "working", answers: [{ question: QUESTION, at: 1, asked: "meanwhile", answer: "ya" }] }, said: "Answered. It reads this before its next step.", plain: "Answered. It reads this before its next step." }) });
+      const record = recordPosts({ "/missions/msn_1/answer": ok({ mission: { ...shown.mission, status: "running", seen: "working", answers: [{ question: QUESTION, at: 1, asked: "meanwhile", answer: "ya" }] }, said: "Answered. It reads this before its next step.", plain: "It reads this before its next step." }) });
       type(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Your answer"]')!, "  ya, masukin  ");
       await enabled(host, "Answer");
       press(host, "Answer");
@@ -114,7 +114,7 @@ describe("a mission at work that asked a question, on its page", () => {
     expect(said).toContain("Mermaid adds 735 KB for one flowchart. Take it?");
     expect(badge).toContain("Working · asked a question");
     expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "ya, masukin", question: 1 } }]);
-    expect(toast).toContain("Answered. It reads this before its next step.");
+    expect(toast).toContain("Answer sentIt reads this before its next step.");
   });
 
   test("one at work that asked nothing, or whose question is answered, has no such box", async () => {

@@ -83,6 +83,25 @@ describe("an ended mission", () => {
     expect(seen.toast).toContain("Mission goes on");
   });
 
+  test("what to know about what went along is said with it: a folder its agent may not open yet", async () => {
+    answer(record(DONE, { reopens: true }));
+    let said = "";
+    await renderPage(PAGE, async (host) => {
+      await drawn(host);
+      action(host, "Continue")!.click();
+      await eventually(() => words(host) !== null, 3_000, "the box");
+      type(words(host)!, "The letters are missing");
+      const go = all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Continue") as HTMLButtonElement;
+      await eventually(() => !go.disabled, 2_000, "something to send");
+      const posts = recordPosts({ [`${PAGE}/continue`]: ok({ mission: shown.mission, said: "", plain: "Its agent cannot open /srv/letters yet, and asks for it if the work needs it." }) });
+      go.click();
+      await eventually(() => (host.ownerDocument.body.textContent ?? "").includes("Mission goes on"), 3_000, "the toast");
+      posts.restore();
+      said = host.ownerDocument.body.textContent ?? "";
+    });
+    expect(said).toContain("Mission goes onIts agent cannot open /srv/letters yet, and asks for it if the work needs it.");
+  });
+
   test("refused, what was written stays, and why is said", async () => {
     answer(record(DONE, { reopens: true }));
     const seen = { words: "", said: "" };

@@ -522,7 +522,7 @@ describe("the ways an answer comes in, to a mission at work", () => {
     registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const answered = await control.request(`/missions/${mission.id}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ya" }) });
     expect(answered.status).toBe(200);
-    expect(await answered.json()).toMatchObject({ plain: "Answered. It reads this before its next step.", mission: { status: "running", answers: [{ question: QUESTION, answer: "ya", asked: "meanwhile" }] } });
+    expect(await answered.json()).toMatchObject({ plain: "It reads this before its next step.", mission: { status: "running", answers: [{ question: QUESTION, answer: "ya", asked: "meanwhile" }] } });
     // Nothing is open any more: a second answer is refused as it always was.
     const again = await control.request(`/missions/${mission.id}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ya" }) });
     expect(again.status).toBe(409);
