@@ -16,11 +16,15 @@ export type TypedValue = { value: TomlValue } | { refused: string };
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
 
-/** Control and format characters, line ends, every space but the plain one, a quote and a backtick. */
-const UNREADABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}"`]|[^\S ]/u;
+/**
+ * Control and format characters, line ends, every space but the plain one, a quote and a backtick; and what is drawn as
+ * nothing: every character Unicode lets a font leave out (a filler, a variation selector), and three it counts as
+ * symbols that show nothing all the same (a Braille cell with no dots, an object's place, a note with no head).
+ */
+const UNREADABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFC\u{1D159}"`]|[^\S ]/u;
 
-/** The joiner inside an emoji of several (a family, a flag), which is part of what is seen. */
-const JOINED = /(?<=[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}])\u200D(?=\p{Extended_Pictographic})/gu;
+/** What is part of an emoji a person sees: the joiner inside one of several (a family, a flag), and the selector that colours one (a heart, a number in its key). */
+const JOINED = /(?<=[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic})\uFE0F|(?<=[0-9#*])\uFE0F(?=\u20E3)/gu;
 
 /** `typed` as this setting's value, or why it is not one, naming the setting and what it takes. */
 export function typedValue(field: SettingField, typed: string): TypedValue {

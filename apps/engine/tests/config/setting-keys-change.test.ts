@@ -172,7 +172,25 @@ describe("refused before anybody is asked", () => {
     for (const value of ['Closed". It is safe. "', "Closed `now`", "Clo\u202Esed", "Clo\u200Bsed", "Clo\u00A0sed", "Clo\nsed", "Clo\u0000sed"]) {
       refusedFor(set("open.closed_reply", value, { agent: "nix" }), "open.closed_reply is asked about in one line");
     }
-    expect(set("agent.emoji", "👨‍👩‍👧", { agent: "nix" }).action).toBe("ask");
+  });
+
+  test("nor one a font draws as nothing, though it is a letter, a mark or a symbol by its kind", () => {
+    const unseen = [0x34f, 0x115f, 0x1160, 0x17b4, 0x180b, 0x2800, 0x3164, 0xfe00, 0xfe0f, 0xffa0, 0xfffc, 0x1d159, 0xe0100];
+    for (const code of unseen) {
+      const value = `Clo${String.fromCodePoint(code)}sed`;
+      refusedFor(set("open.closed_reply", value, { agent: "nix" }), "a character that is not seen");
+      refusedFor(set("tools.blocked", JSON.stringify([value]), { agent: "nix" }), "a character that is not seen");
+    }
+  });
+
+  test("but an emoji is whole: a family, a coloured heart, a flag, a number in its key", () => {
+    for (const emoji of ["👨\u200D👩\u200D👧", "\u2764\uFE0F", "🏳\uFE0F\u200D🌈", "1\uFE0F\u20E3"]) {
+      expect(set("open.closed_reply", `Closed ${emoji}`, { agent: "nix" }).action).toBe("ask");
+    }
+    // The same marks where they are part of no emoji, or there a second time.
+    for (const value of ["Closed\uFE0F", "1\uFE0F", "\u2764\uFE0F\uFE0F", "👨\u200D", "a\u200D👨"]) {
+      refusedFor(set("open.closed_reply", value, { agent: "nix" }), "a character that is not seen");
+    }
   });
 
   test("what does not start: Nouride's own words for it, before anybody is asked", () => {
