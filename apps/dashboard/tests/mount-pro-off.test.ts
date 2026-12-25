@@ -92,6 +92,14 @@ describe("the admin who still comes in", () => {
     });
   });
 
+  test("on Users, nothing is said about more accounts while the accounts are on their way", async () => {
+    answer({ "/users": { status: 200, body: {}, hold: true } });
+    await renderPage("/users", async (host) => {
+      await eventually(() => text(host.querySelector("main")).includes("Accounts"), 3_000, "the page");
+      expect(text(host.querySelector("main"))).not.toContain("comes with Pro");
+    });
+  });
+
   test("a license that comes takes the line away at once, with nothing loaded again", async () => {
     answer({ ...off("moved"), "/license": ok({ ...LICENSE, edition: "pro", proOff: "moved" }) });
     await renderPage("/license", async (host, app) => {

@@ -38,7 +38,8 @@ const ROLES = [
 
 /**
  * Why there is one account here. Community has one, and says what more takes. A Pro that is off had others, and what
- * became of them comes first; the line above the page has said why, and has the way to a license.
+ * became of them comes first; the line above the page has said why, and has the way to a license. Drawn once the
+ * accounts are known: until then a Pro looks like a Community.
  */
 function OneAccount({ proOff }: { proOff: ProOff | undefined }) {
   if (proOff) {
@@ -115,7 +116,7 @@ export default function UsersPage() {
         }
       />
 
-      {!multiUser && <OneAccount proOff={users.data?.proOff} />}
+      {users.data && !multiUser && <OneAccount proOff={users.data.proOff} />}
 
       <SignInMethods />
       <DeviceTokens />
