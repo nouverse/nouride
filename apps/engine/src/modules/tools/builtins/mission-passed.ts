@@ -1,8 +1,8 @@
 /**
- * What an agent hands one of its missions for the person it is talking to: a note (`tell`), and the answer to the
- * question the mission asked (`answer`).
+ * What an agent hands one of its missions for the person it is talking to: a note (`tell`), the answer to the
+ * question the mission asked (`answer`), and the word that starts a draft (`run`, in `mission-own.ts`).
  *
- * Both are the person's own, kept under their name with the agent that sent them on the record alone. So each is taken
+ * Each is the person's own, kept under their name with the agent that sent them on the record alone. So each is taken
  * only in the turn that person's own message started, and only from somebody who may do the same on the mission's page:
  * `mayNot` is that page's rule, handed in (`web/control/whose.ts` `mayNotAct`), never a second one written here.
  *
@@ -43,15 +43,22 @@ export function startedByAPerson(ctx: ToolContext): boolean {
   return !isMissionChat(ctx) && !ctx.askedBy && !ctx.unattended && ctx.senderId !== SYSTEM_SENDER;
 }
 
+/** What an agent does for the person it is talking to, as a refusal names it, and the command they have for it themselves. */
+const FOR_THEM = {
+  tell: { what: "tell it something", command: "/mission tell where the mission reports" },
+  answer: { what: "answer it", command: "/mission answer where the mission reports" },
+  run: { what: "start it", command: "Start it on its page, or /mission accept where the draft is" },
+} as const;
+
 /** The person whose words these are, as the mission's record keeps them, or why they may not be passed on to it. */
-function speaking(deps: OwnMissionsDeps, mission: Mission, ctx: ToolContext, verb: "tell" | "answer"): SaidBy | ToolResult {
+export function speaking(deps: OwnMissionsDeps, mission: Mission, ctx: ToolContext, verb: keyof typeof FOR_THEM): SaidBy | ToolResult {
   const who = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
   const known = deps.speaker?.(who);
-  if (!known || !deps.mayNot) return refused(`Who is speaking cannot be told here. The person can use /mission ${verb} where the mission reports.`);
+  if (!known || !deps.mayNot) return refused(`Who is speaking cannot be told here. The person can use ${FOR_THEM[verb].command}.`);
   // As People names them, else as the chat does, as `/mission tell` writes it; and the id last.
   const name = known.name ?? ctx.senderName?.trim() ?? ctx.senderId;
   const why: MayNot | null = deps.mayNot(who, mission);
-  const what = verb === "tell" ? "tell it something" : "answer it";
+  const { what } = FOR_THEM[verb];
   if (why === "reads-only") return refused(`${name}'s account may not act on missions here, so nothing of theirs is passed on. Somebody who may act on mission ${shortId(mission.id)} can ${what} on its page.`);
   if (why) return refused(`Only the person mission ${shortId(mission.id)} is for, or an admin, can ${what}, and ${name} is neither.`);
   return { ...inChat(name, who), via: ctx.agentId };

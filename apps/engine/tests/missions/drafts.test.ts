@@ -377,6 +377,16 @@ describe("D5 — `work` start: a draft started on the person's word", () => {
     expect(h.store.get(mission!.id)!.status).toBe("running");
   });
 
+  test("where nobody can say whose it is, only its own chat starts it", async () => {
+    const { h, work, draft } = await setup();
+    const { mission } = await draft();
+    // No rule of its page here: a word from another chat starts nothing, the drafter's own included.
+    const away = await work.execute({ action: "run", id: mission!.id, text: "go" }, person({ chatId: "web-1" }));
+    expect(away.content).toBe("Nothing was started. Who is speaking cannot be told here. The person can use Start it on its page, or /mission accept where the draft is.");
+    expect(h.store.get(mission!.id)!.status).toBe("waiting");
+    expect((await work.execute({ action: "run", id: mission!.id, text: "go" }, person())).isError).toBe(false);
+  });
+
   test("a mission already started is not a draft", async () => {
     const { h, work } = await setup();
     const running = await h.start("already going", { byAgent: "nova" });

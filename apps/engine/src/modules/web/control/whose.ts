@@ -315,7 +315,8 @@ export function actorInChat(deps: Pick<ControlDeps, "users" | "ctx">, who: { gat
 /**
  * Why somebody may not act on this mission, or null where they may: the one rule for telling, answering, stopping and
  * accepting it on its page, and for an agent that passes on what a person said to it in a chat (`mission`'s `tell` and
- * `answer`). It is its owner's person's and an admin's; and a draft nobody owns yet, whoever's chat it waits in.
+ * `answer`, and `run` from another chat than the draft's). It is its owner's person's and an admin's; and a draft nobody
+ * owns yet, whoever's chat it waits in.
  */
 export function mayNotAct(deps: KindSources & Pick<ControlDeps, "ctx">, actor: Actor, mission: Mission): MayNot | null {
   if (!actor.acts) return "reads-only";

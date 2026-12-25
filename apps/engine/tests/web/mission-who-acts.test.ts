@@ -1,7 +1,7 @@
 /**
- * Who may tell a mission something or answer it, asked twice for the same person: on the mission's page, and through an
- * agent they speak to in a chat. One rule (`web/control/whose.ts` `mayNotAct`), so the two answers are the same; a
- * person's agent is no way past what their account may do.
+ * Who may tell a mission something, answer it or start a draft, asked twice for the same person: on the mission's page,
+ * and through an agent they speak to in a chat. One rule (`web/control/whose.ts` `mayNotAct`), so the two answers are
+ * the same; a person's agent is no way past what their account may do.
  */
 
 import { describe, expect, test } from "bun:test";
@@ -144,6 +144,57 @@ describe("who may tell a mission something", () => {
     expect(await told("usr_tamu")).toBe(`Nothing was sent. Tamu's account may not act on missions here, so nothing of theirs is passed on. Somebody who may act on mission ${rinas.id.slice(0, 10)} can tell it something on its page.`);
     expect(await told("usr_dodi")).toBe(`Nothing was sent. Only the person mission ${rinas.id.slice(0, 10)} is for, or an admin, can tell it something, and usr_dodi is neither.`);
     expect(h.store.get(rinas.id)!.told).toEqual([]);
+  });
+});
+
+describe("who may start a draft", () => {
+  test("from another chat of theirs, as from its page beside which they ask: the same people as may press Start it there", async () => {
+    const { h, audited, send, call } = await house();
+    /** Hers, drafted in her Telegram; an admin's, in his; and one an agent proposed in hers, which is nobody's yet. */
+    const drafts = {
+      hers: { startedBy: "555", chatId: "555" },
+      his: { startedBy: "814", chatId: "814" },
+      nobodys: { startedBy: "nouride:system", chatId: "555" },
+    } as const;
+    const fresh = (whose: keyof typeof drafts) => h.start(`a draft, ${whose}`, { ...drafts[whose], byAgent: "nova", proposed: true });
+    const may: Record<string, Record<keyof typeof drafts, boolean>> = {
+      usr_rina: { hers: true, his: false, nobodys: true },
+      usr_gading: { hers: true, his: true, nobodys: true },
+      // May only read, here; and somebody no person in People is.
+      usr_tamu: { hers: false, his: false, nobodys: false },
+      usr_dodi: { hers: false, his: false, nobodys: false },
+    };
+    for (const [account, answers] of Object.entries(may)) {
+      // An agent drafts at most twenty in a day.
+      h.tick(25 * 3_600_000);
+      for (const whose of Object.keys(drafts) as (keyof typeof drafts)[]) {
+        const pressed = await fresh(whose);
+        const said = await fresh(whose);
+        const onPage = (await send(account, `/missions/${pressed.id}/accept`, {})).status === 200;
+        const answer = await call({ action: "run", id: said.id, text: "gas, mulai" }, { gatewayId: DASHBOARD, senderId: account });
+        expect([account, whose, onPage, !answer.isError]).toEqual([account, whose, answers[whose], answers[whose]]);
+        // Started is out of the Backlog, and refused is still in it.
+        expect([account, whose, h.store.get(said.id)!.status !== "waiting"]).toEqual([account, whose, answers[whose]]);
+      }
+    }
+    expect(audited.filter((one) => one.action === "mission_started").map(({ actor, details }) => [actor, details?.via, details?.said])).toEqual([
+      ["Rina", "agent nova", "gas, mulai"],
+      ["Rina", "agent nova", "gas, mulai"],
+      ["Gading", "agent nova", "gas, mulai"],
+      ["Gading", "agent nova", "gas, mulai"],
+      ["Gading", "agent nova", "gas, mulai"],
+    ]);
+  });
+
+  test("it says where the mission reports, which is not the chat the word came from, and a refusal says why", async () => {
+    const { h, call } = await house();
+    const draft = await h.start("sort the photos", { startedBy: "555", chatId: "555", byAgent: "nova", proposed: true });
+    const id = draft.id.slice(0, 10);
+    const said = async (senderId: string) => (await call({ action: "run", id: draft.id, text: "go" }, { gatewayId: DASHBOARD, senderId })).content;
+    expect(await said("usr_tamu")).toBe(`Nothing was started. Tamu's account may not act on missions here, so nothing of theirs is passed on. Somebody who may act on mission ${id} can start it on its page.`);
+    expect(await said("usr_dodi")).toBe(`Nothing was started. Only the person mission ${id} is for, or an admin, can start it, and usr_dodi is neither.`);
+    expect(h.store.get(draft.id)!.status).toBe("waiting");
+    expect(await said("usr_rina")).toBe(`Mission ${id} started on Rina's word: "go". It runs on its own and reports to the chat it was drafted for, not to this one; do not do the work here as well.`);
   });
 });
 

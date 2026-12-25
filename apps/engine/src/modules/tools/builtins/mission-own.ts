@@ -23,7 +23,7 @@ import { checklist } from "@/modules/missions/standing.ts";
 import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
-import { passAnswer, passNote, questionShown, startedByAPerson, theirOwnWord, WHOSE } from "./mission-passed.ts";
+import { passAnswer, passNote, questionShown, speaking, startedByAPerson, theirOwnWord, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
   missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept"> & { words: Pick<Missions["words"], "saidIn"> };
@@ -160,6 +160,18 @@ function pauseOrResume(deps: OwnMissionsDeps, action: "pause" | "resume", id: st
   return "refused" in acted ? refused(acted.refused) : ok(`Mission ${shortId(found.id)} goes on from its checklist.`);
 }
 
+/**
+ * Who says to start a draft in the chat it waits in: whoever may tap Start it under its notice there, in a room the
+ * person who drafted it or an admin. From another chat of theirs, and beside its page (Ask), it is whoever may press
+ * Start it on that page (`speaking`): it was refused there, right after the agent had offered to start it.
+ */
+function starterThere(deps: OwnMissionsDeps, mission: Mission, ctx: ToolContext): { name: string } | ToolResult {
+  const known = deps.speaker?.({ gatewayId: ctx.gatewayId, senderId: ctx.senderId });
+  if (!known) return refused("Who is speaking cannot be told here. The person can tap Start it, or use /mission accept where the draft is.");
+  const refusal = pressRefusal(mission, { gatewayId: ctx.gatewayId, chatId: ctx.chatId, chatType: ctx.chatType, senderId: ctx.senderId }, () => known.admin);
+  return refusal ? refused(refusal) : { name: known.name ?? ctx.senderName?.trim() ?? ctx.senderId };
+}
+
 /** The agent's own missions, by action: what `mission` hands a call that names one of `OWN_ACTIONS`. */
 export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult> {
   /** The caller's mission by id, or the refusal that says there is none — another agent's reads the same. */
@@ -210,8 +222,8 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         return ok(`Mission ${shortId(mission.id)} closed as done outside its checks.`);
       }
       case "run": {
-        // A draft started on the person's "go": their words, passed on in the turn their
-        // own message started, under `tell`'s guards — never the agent's own decision, which is what a draft waits out.
+        // A draft started on the person's "go": their words, passed on in the turn their own message started, under
+        // `tell`'s guards, and never the agent's own decision, which is what a draft waits out.
         if (!startedByAPerson(ctx)) {
           return refused("A draft starts on a person's word, passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
         }
@@ -220,16 +232,14 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         if (!isDraft(mission)) return refused(`Mission ${shortId(mission.id)} is not a draft waiting to start: it is ${missionState(mission)}.`);
         const words = text(args.text);
         if (!words) return refused("`run` needs `text`: the person's own words that said to start it, as they wrote them.");
-        const known = deps.speaker?.({ gatewayId: ctx.gatewayId, senderId: ctx.senderId });
-        if (!known) return refused("Who is speaking cannot be told here. The person can tap Start it, or use /mission accept where the draft is.");
-        const speaker = { ...known, name: known.name ?? ctx.senderName?.trim() ?? ctx.senderId };
-        // Who may start it is who may tap its Start it: its own chat, and in a room the person who drafted it or an admin.
-        const refusal = pressRefusal(mission, { gatewayId: ctx.gatewayId, chatId: ctx.chatId, chatType: ctx.chatType, senderId: ctx.senderId }, () => speaker.admin);
-        if (refusal) return refused(refusal);
-        const acted = deps.missions.accept(mission.id, speaker.name, { gatewayId: ctx.gatewayId, senderId: ctx.senderId });
+        const inItsChat = mission.chatId === ctx.chatId;
+        const who = inItsChat ? starterThere(deps, mission, ctx) : speaking(deps, mission, ctx, "run");
+        if ("isError" in who) return who;
+        const acted = deps.missions.accept(mission.id, who.name, { gatewayId: ctx.gatewayId, senderId: ctx.senderId });
         if ("refused" in acted) return refused(acted.refused);
-        deps.audit?.record({ action: "mission_started", actor: speaker.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, said: words } });
-        return ok(`Mission ${shortId(mission.id)} started on ${speaker.name}'s word: "${words}". It runs on its own and reports to this chat; do not do the work here as well.`);
+        deps.audit?.record({ action: "mission_started", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, said: words } });
+        const reports = inItsChat ? "reports to this chat" : "reports to the chat it was drafted for, not to this one";
+        return ok(`Mission ${shortId(mission.id)} started on ${who.name}'s word: "${words}". It runs on its own and ${reports}; do not do the work here as well.`);
       }
       case "tell": {
         if (!startedByAPerson(ctx)) {
