@@ -41,6 +41,10 @@ export const codex: CliRow = {
   // The folder must exist before it starts, or the handshake itself fails.
   profileEnv: "CODEX_HOME",
   profileFiles: { "config.toml": 'check_for_update_on_startup = false\ncli_auth_credentials_store = "file"\n' },
+  // How long its command tool waits before it tells its model that a command still runs: past what a person is given to
+  // answer. After its own thirty seconds a yes came too late for the model: the command ran, and half the time Codex
+  // answered that it still waited for permission. Merged into each session's settings, known to every version since 2.3.0.
+  env: { CODEX_CONFIG: JSON.stringify({ features: { code_mode: { default_exec_yield_time_ms: 330_000 } } }) },
   // On the two that ask, a mode in which Codex asks the person. Its `agent` mode ("Auto review") is not one: a model of
   // Codex's own answers there, and it let a delete outside the agent's folder run with nobody asked.
   modes: { folder: "agent-full-access", risky: "workspace-write", all: "read-only" },
