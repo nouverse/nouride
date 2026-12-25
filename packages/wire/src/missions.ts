@@ -40,6 +40,21 @@ export interface MissionCame {
   gone?: true;
 }
 
+/** How a mission stands in a notice of it, for the mark that notice wears: `held`, waiting for nothing its person does. */
+export type MissionMark = "draft" | "working" | "needs_you" | "held" | "done" | "failed" | "stopped";
+
+/**
+ * What a mission told its chat, as a card: its name, how it stands, and what it says under that (its question, its
+ * result, what a draft is about), in markdown. Kept with the event it is told by (`ChatEventView.details.card`), which
+ * names the mission (`details.mission`), so the card opens its page.
+ */
+export interface MissionCard {
+  mark: MissionMark;
+  title: string;
+  state: string;
+  words?: string;
+}
+
 /** One of its checks and the one its agent proposes in its place; `agreed` once a person has said. */
 export interface MissionCheckChange {
   old: string;

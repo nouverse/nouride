@@ -64,6 +64,8 @@ export const TELL_MAX = 4000;
 export const WARN_AT = 0.8;
 /** What a mission is asked for with, at most — by a person, an agent, or a scheduled job (`cron/validate.ts`). */
 export const GOAL_MAX = 2000;
+/** How much of a draft's summary for its person is kept, for its notice to say whole: a few sentences. */
+export const GIST_MAX = 800;
 export const CHECKS_MAX = 10;
 export const CHECK_MAX = 500;
 export const REVIEW_MAX = 1000;

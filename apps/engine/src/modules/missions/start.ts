@@ -4,9 +4,9 @@
  */
 
 import { basename } from "@nouride/runtime";
-import { MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, type MissionLimitKey, type MissionsSection } from "@nouride/shared";
+import { cutAtWord, MISSION_TITLE_MAX, missionLimitRefusal, ownerIdentity, titleFromGoal, type MissionLimitKey, type MissionsSection } from "@nouride/shared";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
-import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
+import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GIST_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import { afterRefusal } from "./decide.ts";
 import type { MissionsDeps } from "./deps.ts";
@@ -18,6 +18,8 @@ export interface StartRequest {
   /** Its name for a person (`Mission.title`). An agent's start gives one; without one it is named from its goal. */
   title?: string;
   goal: string;
+  /** What the work is, for its person and in their language (`Mission.gist`): what a draft's notice says. */
+  gist?: string;
   checks?: readonly string[];
   /** The reviewer's criteria in words, or false for no reviewer, which only a mission with checks may go without. */
   review?: string | false;
@@ -249,6 +251,11 @@ export function startRefusal(
   return null;
 }
 
+/** A draft's summary for its person, as it is kept: up to what its notice says whole, cut at a word past that. */
+export function gistOf(text: string | undefined): string | null {
+  return cutAtWord(text?.trim() ?? "", GIST_MAX) || null;
+}
+
 /**
  * The row a request becomes: queued — or, proposed, waiting for the person's yes. Its limits are its own where the
  * request names them, and the settings now for the rest.
@@ -270,6 +277,7 @@ export function newMission(
     chatId: request.chatId,
     title: request.title?.trim() || titleFromGoal(request.goal),
     goal: request.goal.trim(),
+    gist: gistOf(request.gist),
     checks,
     review: typeof request.review === "string" && request.review.trim() ? request.review.trim() : null,
     reviewOn: request.review !== false || checks.length === 0,

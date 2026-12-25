@@ -101,6 +101,6 @@ export async function changeInputs(missions: Missions, deps: MissionsDeps, id: s
   const inputs = deps.inputsOf(mission);
   const brief = missions.brief(mission);
   const said = [...(add.length > 0 ? [`given ${names.join(", ")}`] : []), ...(change.drop !== undefined ? [`${change.drop} taken away`] : [])];
-  await announceDraft(deps, mission, briefWithInputs(brief?.text ?? "", inputs), said, change.quiet !== true);
+  await announceDraft(deps, mission, { brief: briefWithInputs(brief?.text ?? "", inputs), changed: said, rewritten: change.quiet !== true });
   return { inputs };
 }

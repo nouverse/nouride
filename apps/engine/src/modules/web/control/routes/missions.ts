@@ -64,7 +64,7 @@ const LISTED_DAYS = { usual: 7, most: 30 } as const;
 function view(missions: Missions, mission: Mission, things: Things, turns?: ControlDeps["turns"], said: (mission: Mission, reader: Things["reader"]) => Pick<MissionView, "answers" | "told"> = saidOf) {
   // Its owner goes out as the person, never as the id it is kept under.
   // Who paused it goes out as the name alone, while it is paused.
-  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, again: _again, ...shown } = mission;
+  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, again: _again, gist: _gist, ...shown } = mission;
   const active = activeAt(turns, mission);
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
   // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.

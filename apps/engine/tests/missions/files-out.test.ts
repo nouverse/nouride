@@ -22,11 +22,11 @@ afterAll(() => {
 const PAGE = "https://box.example/dashboard/missions/m";
 const inside = (missionId: string): ToolContext => ({ agentId: "nova", sessionId: "s", chatId: missionId, gateway: "web", gatewayId: "web:mission", senderId: "8142", chatType: "dm", workspaceDir: dir, agentDir: dir, workspaceRoots: [dir], signal: new AbortController().signal }) as ToolContext;
 
-/** A mission working in `folder`, with these files in it, and its tool's `done` and `fail`. */
-async function mission(folder: string, names: string[]) {
+/** A mission working in `folder`, with these files in it, and its tool's `done` and `fail`; `opens`, its page opens from its chat. */
+async function mission(folder: string, names: string[], opens = true) {
   mkdirSync(folder, { recursive: true });
   for (const name of names) writeFileSync(join(folder, name), name);
-  const h = await missionsHarness({ pageOf: () => PAGE });
+  const h = await missionsHarness({ pageOf: () => (opens ? { link: PAGE } : null) });
   const started = await h.start("fix the login page", { workdir: folder, checks: ["true"] });
   const { inside: tool } = createMissionTools(h.missions);
   const done = async (files: unknown, report = "Fixed it.") => {
@@ -63,11 +63,16 @@ describe("done", () => {
     expect(m.h.delivered).toEqual([m.at("result.pdf")]);
   });
 
-  test("nothing marked: none is sent, and one line says how many are on its page, with its link", async () => {
-    const m = await mission(join(dir, "none"), ["a.png", "b.png", "c.png"]);
-    await m.done([{ path: "a.png" }, { path: "b.png" }, { path: "c.png" }]);
-    expect(m.h.delivered).toEqual([]);
-    expect(m.h.told.at(-1)!.text).toBe(`3 files on the mission's page: ${PAGE}`);
+  test("nothing marked: none is sent, and one line says how many are on its page, where the notice does not open it", async () => {
+    const typed = await mission(join(dir, "none"), ["a.png", "b.png", "c.png"], false);
+    await typed.done([{ path: "a.png" }, { path: "b.png" }, { path: "c.png" }]);
+    expect(typed.h.delivered).toEqual([]);
+    expect(typed.h.told.at(-1)!.text).toBe("3 files on the mission's page");
+    // Under a notice that opens the page, that line sends nobody anywhere they are not one press from.
+    const opens = await mission(join(dir, "none-opens"), ["a.png"]);
+    await opens.done([{ path: "a.png" }]);
+    expect(opens.h.told.map((one) => one.text).join("\n")).not.toContain("on the mission's page");
+    expect(opens.h.told.at(-1)).toMatchObject({ link: PAGE, card: { mark: "done" } });
   });
 
   test("each sent with the words its report draws it with, else its name", async () => {
@@ -77,12 +82,12 @@ describe("done", () => {
     expect(m.h.captions).toEqual(["Before: the button cut off", "After: phone, dark", "table.csv"]);
   });
 
-  test(`past ${SENT_MAX} marked, the rest are named with its page's link`, async () => {
+  test(`past ${SENT_MAX} marked, the rest are named, and said to be on its page`, async () => {
     const names = Array.from({ length: SENT_MAX + 2 }, (_, at) => `shot-${String(at + 1).padStart(2, "0")}.png`);
     const m = await mission(join(dir, "many"), names);
     await m.done(names.map((path) => ({ path, send: true })));
     expect(m.h.delivered).toHaveLength(SENT_MAX);
-    expect(m.h.told.at(-1)!.text).toBe(`Not sent as files: shot-11.png, shot-12.png. They are on the mission's page: ${PAGE}`);
+    expect(m.h.told.at(-1)!.text).toBe("Not sent as files: shot-11.png, shot-12.png. They are on the mission's page.");
   });
 
   test("a name that may hold credentials is never sent, marked or not, and is kept for the page by name", async () => {

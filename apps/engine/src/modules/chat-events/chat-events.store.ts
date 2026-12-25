@@ -28,7 +28,7 @@
 
 import { createLogger, newId, type Port} from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
-import type { ChatEventKind } from "@nouride/wire";
+import type { ChatEventKind, MissionCard } from "@nouride/wire";
 
 const log = createLogger("chat-events");
 
@@ -87,12 +87,12 @@ interface Row {
 }
 
 /**
- * A mission's notice as it is kept: for the dashboard's transcript, and for its agent to read back
- * (`ChatEventStore.toldByMissions`). Written here, beside the query that asks for this shape, so the two cannot drift:
- * the `note` kind, the mission's agent, and the mission in `details`. A progress line says it is one, since only a
- * mission's newest is read back.
+ * A mission's notice as it is kept: for the dashboard's transcript, which draws its `card` where it has one, and for its
+ * agent to read back in words (`ChatEventStore.toldByMissions`). Written here, beside the query that asks for this
+ * shape, so the two cannot drift: the `note` kind, the mission's agent, and the mission in `details`. A progress line
+ * says it is one, since only a mission's newest is read back.
  */
-export function missionNotice(mission: { id: string; agentId: string; gatewayId: string; chatId: string }, text: string, progress = false): RecordEvent {
+export function missionNotice(mission: { id: string; agentId: string; gatewayId: string; chatId: string }, text: string, more: { progress?: boolean; card?: MissionCard | undefined } = {}): RecordEvent {
   return {
     gatewayId: mission.gatewayId,
     chatId: mission.chatId,
@@ -100,7 +100,7 @@ export function missionNotice(mission: { id: string; agentId: string; gatewayId:
     kind: "note",
     text,
     agentId: mission.agentId,
-    details: { mission: mission.id, ...(progress ? { progress: true } : {}) },
+    details: { mission: mission.id, ...(more.progress ? { progress: true } : {}), ...(more.card ? { card: more.card } : {}) },
   };
 }
 

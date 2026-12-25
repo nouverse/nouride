@@ -5,7 +5,7 @@
  */
 
 import type { ApprovalStatus, Attachment, ImageRefPart, MessageButton, MessageEnvelope } from "@nouride/shared";
-import type { MissionWorksOn } from "@nouride/wire";
+import type { MissionCard, MissionWorksOn } from "@nouride/wire";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { Review } from "./checking.ts";
 import type { CheckResult } from "./checks.ts";
@@ -27,6 +27,25 @@ export interface MissionJob {
   service?: boolean;
   /** What it runs, for telling the agent which job is meant. */
   command?: string;
+}
+
+/** What goes with a mission's words into its chat. */
+export interface Telling {
+  /** Under them, where the chat draws buttons: a question's options, or what can be done about a wait. */
+  buttons?: MessageButton[];
+  /** The words where it draws them: how the mission is answered reads differently then. */
+  buttoned?: string;
+  /** The mission's page, which they open. */
+  link?: string;
+  /** The words as the conversation keeps them, for the agent to read back; the ones sent, where this is unsaid. */
+  kept?: string;
+  /** The notice as the dashboard draws it in that conversation. */
+  card?: MissionCard;
+}
+
+/** A mission's words for its chat, with what goes with them. */
+export interface Said extends Telling {
+  text: string;
 }
 
 export interface MissionsDeps {
@@ -65,16 +84,13 @@ export interface MissionsDeps {
    * throws.
    */
   endLeft?: (mission: Mission) => void;
-  /**
-   * Say something in the chat a mission reports to, as its agent — with buttons under it where the chat carries them
-   * (a question's options, 0.8.7). Never throws.
-   */
-  tell: (mission: Mission, text: string, buttons?: MessageButton[]) => Promise<void>;
+  /** Say something in the chat a mission reports to, as its agent. A notice of it goes through `telling.ts`. Never throws. */
+  tell: (mission: Mission, text: string, how?: Telling) => Promise<void>;
   /**
    * A draft's notice: `whole` sent when it is made (`line` null), and when it changes that message rewritten in place
    * where the chat can, `line` said where it cannot (`draft-notices.ts`). Absent, `tell` says it whole each time.
    */
-  tellDraft?: (mission: Mission, whole: string, line: string | null, buttons: MessageButton[]) => Promise<void>;
+  tellDraft?: (mission: Mission, whole: Said, line: Said | null) => Promise<void>;
   /**
    * A progress line (0.8.7): where the chat can edit what it was sent, the mission's one progress message is rewritten
    * rather than a new one sent each time. Absent: `tell`.
@@ -232,8 +248,11 @@ export interface MissionsDeps {
   briefOf?: (mission: Mission) => string | null;
   /** A brief its goal names, inside its agent's own folder — the dashboard's, where it has no `BRIEF.md` (`goalBrief`). */
   goalBriefOf?: (mission: Mission) => string | null;
-  /** Its page's link for the chat it reports to, or null where none goes there (`web/links.ts`, 0.8.11). */
-  pageOf?: (mission: Mission) => string | null;
+  /**
+   * Its page, where it opens from the chat the mission reports to: with its address for a chat app a link may go into
+   * (`web/links.ts`), and without need of one in the dashboard's own chat. Null where it does not open from there.
+   */
+  pageOf?: (mission: Pick<Mission, "id" | "gatewayId" | "chatId" | "startedBy">) => { link?: string } | null;
   /** Its report sent to its chat as `report.md` (0.8.11): null once sent, else why it was not. */
   sendReport?: (mission: Mission) => Promise<string | null>;
   /** Its brief sent to its chat as `BRIEF.md`, the way its report goes (`brief-sent.ts`): null once sent, else why not. */

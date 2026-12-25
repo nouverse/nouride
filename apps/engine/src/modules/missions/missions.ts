@@ -15,7 +15,6 @@ import { describeToolCall } from "@/commons/activity.ts";
 import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { TurnOutcome, TurnShape, TurnShaper } from "@/modules/pipeline/turn-shape.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
-import { buttonsFor } from "./actions.ts";
 import { Asking, openQuestion, type Asked, type Question } from "./asking.ts";
 import { beginMission } from "./begin.ts";
 import { briefOf, StartBriefs } from "./brief-sent.ts";
@@ -31,14 +30,14 @@ import { acceptMission, acceptOutside, answerMission, continueMission, deleteMis
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
 import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
-import { goesOnNotice, needsYouNotice, paged, queuedNotice } from "./notices.ts";
+import { pageOpens } from "./telling.ts";
 import { announceDraft, editDraft, type DraftEdited } from "./draft-edit.ts";
 import { briefPath, isDraft, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
-import { sendReport, tellEnded } from "./results.ts";
+import { tellEnded, tellGoesOn, tellQueued, tellWait } from "./results.ts";
 import { limitsLine, missionPage, type LimitsShown } from "./page.ts";
 import { MissionCounts } from "./counts.ts";
 import { afterEnd } from "./after-end.ts";
-import { carryInto, carryWait } from "./carry.ts";
+import { carryTask, carryWait } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
 import { isFinal, seenAs, type Answered, type Mission, type SaidBy } from "./types.ts";
 import { MISSION_TIER } from "./works-on.ts";
@@ -254,14 +253,10 @@ export class Missions implements TurnShaper {
     this.deps.store.save(mission);
     chosen.keep(mission);
     log.info("mission created", { mission: id, agent_id: mission.agentId, by: request.byAgent ?? request.startedBy, proposed: request.proposed === true });
-    // The chat's task goes with the work, when the same agent's chat started it.
-    if (request.from && request.from.agentId === mission.agentId && this.deps.notes) {
-      const { turnId, ...from } = request.from;
-      void carryInto(this.deps.notes, mission, from, turnId ? (this.deps.turnStartedAt?.(turnId) ?? null) : null).catch((err: unknown) => log.warn("a chat's task could not move into its mission", { mission: id, error: String(err) }));
-    }
+    carryTask(this.deps, mission, request.from);
     this.deps.changed?.(mission);
     if (request.proposed) {
-      const drafted = announceDraft(this.deps, mission, request.brief);
+      const drafted = announceDraft(this.deps, mission, { brief: request.brief });
       return { mission, drafted };
     }
     const written = this.startBriefs.started(this.deps, mission, request.brief, request.byAgent !== undefined);
@@ -289,7 +284,7 @@ export class Missions implements TurnShaper {
       if (blocked) {
         if (!this.toldQueued.has(mission.id)) {
           this.toldQueued.set(mission.id, blocked);
-          if (!mission.jobId || mission.again) void this.deps.tell(mission, queuedNotice(mission, blocked));
+          if (!mission.jobId || mission.again) void tellQueued(this.deps, mission, blocked);
         }
         continue;
       }
@@ -636,6 +631,11 @@ export class Missions implements TurnShaper {
     return this.deps.inputsOf?.(mission) ?? [];
   }
 
+  /** Whether a mission's page opens from a chat (`telling.ts`): its notices there are cards, and a draft's says its summary. */
+  opensFrom(chat: Pick<Mission, "gatewayId" | "chatId" | "startedBy">): boolean {
+    return pageOpens(this.deps, { id: "", ...chat });
+  }
+
   /** A draft changed before it starts (`draft-edit.ts`): by its agent from its chat, or a person on the dashboard. */
   edit(id: string, change: DraftChange, editor: DraftEditor): Promise<DraftEdited> {
     return editDraft(this, this.deps, id, change, editor);
@@ -692,7 +692,7 @@ export class Missions implements TurnShaper {
   goesOn(mission: Mission): void {
     const state = this.turnState(mission.id);
     if (state.retried === 0) return;
-    void this.deps.tell(mission, goesOnNotice(mission, state.retried));
+    void tellGoesOn(this.deps, mission, state.retried);
     state.retried = 0;
   }
 
@@ -721,10 +721,7 @@ export class Missions implements TurnShaper {
     this.deps.changed?.(mission);
     log.info("a mission waits for a person", { mission: mission.id, wait: kind });
     if (kind === "input") this.carryWait(mission, openQuestion(mission));
-    // A question that names its options gets a button for each (0.8.7, `options.ts`), a free answer still working; the
-    // other waits, what a person can do about them (`actions.ts`).
-    // A result waiting for the person's accept has its whole report after it (0.8.11): read before they decide.
-    const say = () => this.deps.tell(mission, paged(needsYouNotice(mission, kind, kind === "approval" ? `approval ${detail}` : detail, gives), this.deps.pageOf?.(mission)), buttonsFor(mission)).then(() => (kind === "accept" ? sendReport(this.deps, mission) : undefined));
+    const say = () => tellWait(this.deps, mission, kind, detail, gives);
     // Asked because the one it followed ended: after that one's own notice, which waits on its folder being read first.
     const after = kind === "after" && mission.after ? this.endsTold.get(mission.after) : undefined;
     if (tellPerson) void (after ? after.then(say, say) : say());

@@ -9,8 +9,10 @@
 import { clip, createLogger } from "@nouride/shared";
 import { sameTitle } from "@/modules/notes/format.ts";
 import type { NotesKey, NotesPort } from "@/modules/notes/store.ts";
+import type { MissionsDeps } from "./deps.ts";
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import { shortId } from "./page.ts";
+import type { StartRequest } from "./start.ts";
 import { questionId, type Answered, type Mission } from "./types.ts";
 
 const log = createLogger("missions.carry");
@@ -37,6 +39,13 @@ export async function carryInto(notes: NotesPort, mission: Mission, from: NotesK
   }
   await notes.write(from, task.title, `${marker(mission)}, running`);
   log.info("a chat's task moved into a mission", { mission: mission.id, task: task.title, plan: plan?.steps.length ?? 0 });
+}
+
+/** The chat's task goes with the work, when the same agent's chat started it: `from`, that chat and the turn there. */
+export function carryTask(deps: Pick<MissionsDeps, "notes" | "turnStartedAt">, mission: Mission, from: StartRequest["from"]): void {
+  if (!from || from.agentId !== mission.agentId || !deps.notes) return;
+  const { turnId, ...chat } = from;
+  void carryInto(deps.notes, mission, chat, turnId ? (deps.turnStartedAt?.(turnId) ?? null) : null).catch((err: unknown) => log.warn("a chat's task could not move into its mission", { mission: mission.id, error: String(err) }));
 }
 
 /** The chat's line for the mission becomes how it ended. */

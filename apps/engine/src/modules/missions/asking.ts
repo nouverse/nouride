@@ -20,8 +20,10 @@ import { AGREE, REFUSE, withChange } from "./check-change.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { ANSWERS_KEPT, SAME_QUESTION } from "./limits.ts";
 import type { Missions } from "./missions.ts";
-import { asksMeanwhileNotice, changeNotice, finishedWaitsNotice, needsYouNotice, nowWaitsNotice, paged } from "./notices.ts";
+import { askCard, changeCard, waitsOnCard } from "./cards.ts";
+import { asksMeanwhileNotice, changeNotice, finishedWaitsNotice, needsYouNotice, nowWaitsNotice } from "./notices.ts";
 import { buttonsOf, withOptions } from "./options.ts";
+import { tellNotice, type Notice } from "./telling.ts";
 import { isFinal, type Answered, type CheckChange, type Mission } from "./types.ts";
 
 const log = createLogger("missions");
@@ -115,14 +117,16 @@ export class Asking {
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     log.info("a mission asked its person", { mission: mission.id, meanwhile, options: options.length, ...(check ? { check: check.old } : {}) });
-    const notice = check
-      ? changeNotice(mission, this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId, question, meanwhile)
-      : meanwhile
-        ? asksMeanwhileNotice(mission, question)
-        : needsYouNotice(mission, "input", question);
-    void this.deps.tell(mission, paged(notice, this.deps.pageOf?.(mission)), buttonsOf(mission.id, entry));
+    void tellNotice(this.deps, mission, this.asks(mission, question, meanwhile, check), buttonsOf(mission.id, entry));
     this.carry(mission, entry);
     return { asked: question, meanwhile, reach: this.deps.answerReach?.(mission) ?? null };
+  }
+
+  /** The question as its person is asked it, or the change of a check as they are asked for their yes. */
+  private asks(mission: Mission, question: string, meanwhile: boolean, check: CheckChange | undefined): Notice {
+    if (!check) return { typed: meanwhile ? asksMeanwhileNotice(mission, question) : needsYouNotice(mission, "input", question), card: askCard(mission, question, meanwhile) };
+    const agent = this.deps.agents.nameOf?.(mission.agentId) ?? mission.agentId;
+    return { typed: changeNotice(mission, agent, question, meanwhile), card: changeCard(mission, agent, question, meanwhile) };
   }
 
   /**
@@ -141,8 +145,8 @@ export class Asking {
     if (!open) return false;
     if (finished) open.finished = true;
     this.missions.wait(mission, "input", open.question, false);
-    const notice = finished ? finishedWaitsNotice(mission, open) : open.asked === "meanwhile" ? nowWaitsNotice(mission, open) : null;
-    if (notice) void this.deps.tell(mission, paged(notice, this.deps.pageOf?.(mission)), buttonsOf(mission.id, open));
+    const typed = finished ? finishedWaitsNotice(mission, open) : open.asked === "meanwhile" ? nowWaitsNotice(mission, open) : null;
+    if (typed) void tellNotice(this.deps, mission, { typed, card: waitsOnCard(mission, open, finished) }, buttonsOf(mission.id, open));
     return true;
   }
 

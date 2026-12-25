@@ -429,6 +429,9 @@ describe("a turn", () => {
   });
 });
 
+/** How a done notice in words says it is opened again. */
+const missing = (mission: { id: string }): string => `Something still missing? /mission continue ${mission.id.slice(0, 10)} <what is missing>`;
+
 describe("done means checked", () => {
   test("it is said as what decides it: its checks, the reviewer or both, and a person only of one that ended while their accept did", () => {
     expect(doneWhen({ checks: ["test -s a"], reviewOn: false, review: null })).toBe("the commands pass (`test -s a`)");
@@ -444,7 +447,7 @@ describe("done means checked", () => {
     await h.settle();
     const done = h.store.get(mission.id)!;
     expect(done.status).toBe("done");
-    expect(h.told.at(-1)!.text).toBe(`✓ ${mission.title} (${mission.id.slice(0, 10)}) done (checks passed, reviewed).\n\nThe text is written.`);
+    expect(h.told.at(-1)!.text).toBe(`✓ ${mission.title} (${mission.id.slice(0, 10)}) done (checks passed, reviewed).\n\nThe text is written.\n\n${missing(mission)}`);
     expect(h.reports).toEqual([{ mission: mission.id, report: "Wrote it, all of it." }]);
     expect(h.delivered).toEqual([`${mission.workdir}/out.md`]);
     expect(h.sent.slice(-3)).toEqual(["notice", "report.md", "files"]);
@@ -459,7 +462,7 @@ describe("done means checked", () => {
     await h.settle();
     // Its own `report.md` is not sent beside the daemon's.
     expect(h.delivered).toEqual([`${mission.workdir}/big.zip`]);
-    expect(h.told.at(-1)!.text).toBe("Not sent as files: big.zip. They are on the mission's page");
+    expect(h.told.at(-1)!.text).toBe("Not sent as files: big.zip. They are on the mission's page.");
   });
 
   test("a failed check is the next turn, its output on the page; the same failure three times and a person decides", async () => {
@@ -487,7 +490,7 @@ describe("done means checked", () => {
     await h.settle();
     expect(reviewed).toBe(0);
     expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: false });
-    expect(h.told.at(-1)!.text).toBe(`✓ write it (${mission.id.slice(0, 10)}) done (checks passed).\n\nIt is written.`);
+    expect(h.told.at(-1)!.text).toBe(`✓ write it (${mission.id.slice(0, 10)}) done (checks passed).\n\nIt is written.\n\n${missing(mission)}`);
     expect(h.told.at(-1)!.buttons).toBeUndefined();
   });
 
@@ -504,7 +507,7 @@ describe("done means checked", () => {
     done("Blue, #1d4ed8.");
     await h.settle();
     expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: true });
-    expect(h.told.at(-1)!.text).toBe(`✓ decide the colours (${mission.id.slice(0, 10)}) done (reviewed).\n\nThe colours are blue.`);
+    expect(h.told.at(-1)!.text).toBe(`✓ decide the colours (${mission.id.slice(0, 10)}) done (reviewed).\n\nThe colours are blue.\n\n${missing(mission)}`);
   });
 
   test("no commands and a reviewer that cannot run: nothing judged it, so a person accepts", async () => {

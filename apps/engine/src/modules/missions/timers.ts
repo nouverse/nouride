@@ -16,7 +16,10 @@ import { heldByJobText, limitReached, limitsNear, retryAt, stepsDone } from "./d
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import { FOLLOW_UP_MS, KEEP_MS, KEEP_WHEN_DISK_LOW_MS, LIMIT_WAIT_MS, PROGRESS_EVERY_MS, STALL_AFTER_MS } from "./limits.ts";
 import { buttonsFor } from "./actions.ts";
+import { openQuestion } from "./asking.ts";
+import { followUpCard } from "./cards.ts";
 import { followUpNotice, keptUntilNotice, progressNotice } from "./notices.ts";
+import { tellNotice } from "./telling.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions.timers");
@@ -273,7 +276,9 @@ export class MissionTimers {
       mission.followedUpAt = now;
       this.deps.store.save(mission);
       // An accept's wait holds no reason of its own since its result left the notice for `report.md` (0.8.11).
-      void this.deps.tell(mission, followUpNotice(mission, mission.reason, mission.waitKind === "accept" ? "you to accept its result" : "your answer"), buttonsFor(mission));
+      const typed = followUpNotice(mission, mission.reason, mission.waitKind === "accept" ? "you to accept its result" : "your answer");
+      const card = followUpCard(mission, mission.waitKind ?? "input", openQuestion(mission), this.deps.parked(mission).map((call) => call.what));
+      void tellNotice(this.deps, mission, { typed, card }, buttonsFor(mission));
     }
   }
 

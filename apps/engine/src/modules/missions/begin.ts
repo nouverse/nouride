@@ -10,7 +10,9 @@ import { sendBrief, type StartBriefs } from "./brief-sent.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { givenPictures } from "./inputs.ts";
 import type { Missions } from "./missions.ts";
-import { againNotice, paged, startedNotice } from "./notices.ts";
+import { goesOnCard, startedCard } from "./cards.ts";
+import { againNotice, startedNotice } from "./notices.ts";
+import { pageOpens, tellNotice } from "./telling.ts";
 import type { Mission, OpenedAgain } from "./types.ts";
 
 const log = createLogger("missions");
@@ -23,7 +25,7 @@ function goOnAgain(missions: Missions, deps: MissionsDeps, mission: Mission, aga
   mission.again = null;
   deps.store.save(mission);
   deps.changed?.(mission);
-  void deps.tell(mission, paged(againNotice(mission, again.by), deps.pageOf?.(mission)));
+  void tellNotice(deps, mission, { typed: againNotice(mission, again.by), card: goesOnCard(mission, `${again.by} opened it again`) });
   missions.queueTurn(mission, againWhy(again, mission), false, [], true);
 }
 
@@ -53,9 +55,11 @@ export async function beginMission(missions: Missions, deps: MissionsDeps, brief
   log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
   // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
   if (!mission.jobId) {
-    const said = deps.tell(mission, paged(startedNotice(mission, missions.worksOn(mission), mission.after ? deps.store.get(mission.after) : null), deps.pageOf?.(mission)));
-    // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
-    if (briefs.owes(mission.id)) void said.then(() => sendBrief(deps, mission));
+    const [on, first, unseen] = [missions.worksOn(mission), mission.after ? deps.store.get(mission.after) : null, briefs.owes(mission.id)];
+    const said = tellNotice(deps, mission, { typed: startedNotice(mission, on, first), card: startedCard(mission, on, first, unseen) });
+    // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started,
+    // where it is not read on the page.
+    if (unseen && !pageOpens(deps, mission)) void said.then(() => sendBrief(deps, mission));
   }
   missions.queueTurn(mission, "the mission starts. Write the checklist with `notes` (`steps`) first, then begin.", false, givenPictures(deps, mission));
 }

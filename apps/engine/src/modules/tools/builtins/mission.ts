@@ -14,17 +14,18 @@ import { createLogger, type Tool, type ToolContext, type ToolResult } from "@nou
 import { pagePath } from "@/modules/web/links.ts";
 import { choiceRefused } from "@/modules/missions/choice.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
-import { BRIEF_FILE, isDraft, signedOffBy, type DraftChange } from "@/modules/missions/drafts.ts";
+import type { DraftChange } from "@/modules/missions/drafts.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { LIMIT_FIELDS, LIMIT_KEYS, type StartRequest } from "@/modules/missions/start.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { MAX_OPTIONS } from "@/modules/missions/options.ts";
-import { doneWhen, shortId } from "@/modules/missions/page.ts";
+import { shortId } from "@/modules/missions/page.ts";
 import { SENT_MAX } from "@/modules/missions/results.ts";
 import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
 import { askToReplace, keepsWorking } from "./mission-check.ts";
+import { NO_SUMMARY, started, summaryAgain } from "./mission-drafted.ts";
 import { givenToDraft, givenWith, type GivenFiles } from "./mission-given.ts";
 import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
 
@@ -98,7 +99,7 @@ export const WHO_SIGNS =
 export const OWN_LIMITS =
   "A draft may carry its own limits (`limit_hours`, `limit_turns`, `limit_tokens`), where it stops to ask the person " +
   "whether to go on. Leave them out to follow the person's setting, right for most work; name one when they asked, or " +
-  "the work is known to need more or less. The draft's notice shows them to the person.";
+  "the work is known to need more or less. The person sees them before they start it.";
 
 /** The agent's own missions as a mission's turn is offered them: all but what passes a person's words on. */
 const INSIDE_OWN = OWN_ACTIONS.filter((one) => !FROM_A_CHAT.includes(one));
@@ -170,6 +171,7 @@ function startFields(args: Record<string, unknown>, ctx: ToolContext): Omit<Star
     ...(branch ? { branch } : {}),
     ...(limits ? { limits } : {}),
     ...(text(args.brief) ? { brief: text(args.brief) } : {}),
+    ...(text(args.summary) ? { gist: text(args.summary) } : {}),
     ...(text(args.model) ? { model: text(args.model) } : {}),
     ...(text(args.effort) ? { effort: text(args.effort) } : {}),
     byAgent: ctx.agentId,
@@ -184,6 +186,10 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
   if (!mission || (mission.byAgent ?? mission.agentId) !== ctx.agentId) return refused(id ? `No draft ${id} of yours.` : "Name your draft: `id`.");
   const checks = strings(args.checks);
   const limits = limitsOf(args);
+  const gist = text(args.summary);
+  // Where the draft's card is made of its summary, one that says the old goal or the old brief is what they would press Open on.
+  const retells = typeof args.brief === "string" || (typeof args.goal === "string" && args.goal.trim() !== mission.goal);
+  if (retells && !gist && missions.opensFrom(mission)) return refused(summaryAgain(mission));
   const change: DraftChange = {
     ...(typeof args.title === "string" ? { title: args.title } : {}),
     ...(typeof args.goal === "string" ? { goal: args.goal } : {}),
@@ -192,6 +198,7 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
     ...(typeof args.workdir === "string" ? { workdir: args.workdir } : {}),
     ...(typeof args.branch === "string" ? { branch: args.branch } : {}),
     ...(typeof args.brief === "string" ? { brief: args.brief.trim() } : {}),
+    ...(gist ? { gist } : {}),
     ...(limits ? { limits } : {}),
   };
   // Its model and its effort are its conversation's, not the draft's own fields: kept first, so one its agent's coding
@@ -241,42 +248,6 @@ async function startChecked(missions: Missions, request: StartRequest, pageOf?: 
   return { answer: started(missions, result, pageOf, briefFailed), mission: "mission" in result ? result.mission : null };
 }
 
-/** What the agent says it started or drafted — with the mission's page, where a link goes into its chat (0.8.11). */
-function started(missions: Missions, result: ReturnType<Missions["start"]>, pageOf?: (id: string) => string | null, briefFailed: string | null = null): ToolResult {
-  if ("refused" in result) return refused(result.refused);
-  const { mission } = result;
-  // Another of its missions in the same repository (0.8.7): two missions that each merge into one branch were how a
-  // joint piece of work ended with two owners. Starting it separately is still the agent's call.
-  const beside = missions.sameRepository(mission);
-  const reminder = beside.length > 0 ? `\n${beside.map((one) => shortId(one.id)).join(", ")} ${beside.length === 1 ? "is" : "are"} still running in this repo; make it a sub-mission, or start separately? If it belongs to that work, stop this one (action "stop") and hand it out from there.` : "";
-  const id = shortId(mission.id);
-  const page = pageOf?.(mission.id);
-  const pageLine = page ? `\nPage: ${page}` : "";
-  // The brief the person was sent, and where it is: its own, or a file its goal names, named by that file's own path.
-  const sent = missions.brief(mission);
-  if (isDraft(mission)) {
-    const briefLine = briefFailed
-      ? `\nIts brief could not be written: ${briefFailed}. Write it again with \`edit\`.`
-      : sent
-        ? `\nIts brief: ${sent.path}. The person was sent it as ${BRIEF_FILE} under the notice: do not paste it into the chat as well. Change it before it starts with \`edit\`, and they are sent it again.`
-        : `\nIt has no brief. One given with \`edit\` is kept as ${missions.briefPath(mission)} and sent to the person.`;
-    // What was taken of the limits it named, as the person reads them in the notice.
-    const own = missions.ownLimits(mission);
-    const limitsLine = own ? `\n${own}. The person sees this in its notice.` : "";
-    return ok(
-      `Drafted mission ${id}, "${mission.title}": ${mission.goal}\nDone when ${doneWhen(mission)}; signed off by ${signedOffBy(mission)}.${briefLine}${limitsLine}${pageLine}\n` +
-        `Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: their tap, /mission accept ${id}, the dashboard, ` +
-        `or their "go" passed on with action "run". Change it before then with action "edit". ` +
-        `Tell the person what you drafted and how it will be judged done; do not do the work here as well.${reminder}`,
-    );
-  }
-  const state = mission.status === "queued" ? "queued" : "started";
-  // Why it waits is the dispatcher's own decision (`blockedBy`), not guessed again here.
-  const waits = result.queued ? `\nIt waits because ${result.queued}; it starts by itself once that clears.` : "";
-  const briefLine = briefFailed ? `\nIts brief could not be written (${briefFailed}): it starts from its goal alone.` : sent ? `\nIts brief is in its folder as ${BRIEF_FILE}, and the person is sent it under the notice that it started.` : "";
-  return ok(`Mission ${id} ${state}, "${mission.title}": ${mission.goal}${waits}\nDone when ${doneWhen(mission)}.${briefLine}${pageLine}\nIt runs on its own and reports to this chat. Tell the person you started it; do not do the work here as well.${reminder}`);
-}
-
 /** The files given to a draft, kept: said to the agent, or why they were not. */
 async function keptGiven(missions: Missions, id: string, given: readonly GivenFile[], drafted = false): Promise<string> {
   if (given.length === 0) return "";
@@ -295,7 +266,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     requiresApproval: false,
     definition: {
       name: "mission",
-      description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts. ${OWN_SAID}`,
+      description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} "start" drafts one; "edit" changes it before it starts. ${OWN_SAID}`,
       parameters: {
         type: "object",
         properties: { action: { type: "string", enum: ["start", "edit", ...OWN_ACTIONS] }, ...START_FIELDS, ...CHAT_FIELDS, text: OWN_TEXT, question_id: QUESTION_ID, whose: ANSWER_WHOSE },
@@ -321,6 +292,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     if (args.now !== undefined || args.said !== undefined) {
       return refused("A mission you start is always a draft, which runs once the person starts it: call it again without `now` and `said`. If they asked for it to run now, say so: they press Start, or tell you in the chat and you start your draft with action `run`.");
     }
+    if (!text(args.summary) && missions.opensFrom({ gatewayId: ctx.gatewayId, chatId: ctx.chatId, startedBy: ctx.senderId })) return refused(NO_SUMMARY);
     // The chat's task goes with it — its notes and its plan, the ones this turn wrote (`missions/carry.ts`).
     const from = { agentId: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) };
     // A draft whose call names nobody to sign it off is signed off by its checks, where it has any (`WHO_SIGNS`'s own
@@ -369,12 +341,12 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         properties: {
           action: { type: "string", enum: ["done", "ask", "replace_check", "fail", "start", ...INSIDE_OWN] },
           summary: { type: "string", description: "done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally." },
-          report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person receives it whole as `report.md`. In English, formally, as the brief is." },
+          report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person reads it whole. In English, formally, as the brief is." },
           files: {
             type: "array",
             items: { type: "object", properties: { path: { type: "string" }, send: { type: "boolean" } }, required: ["path"] },
             description:
-              `done, fail: what you hand back, each a \`path\` inside the mission's folder. Every one is on the mission's page, where the report draws a picture by naming it. \`send: true\` also sends it to the person's chat: what they asked to receive ("send me screenshots", "a PDF report") and what the work was for (a document, an export, a finished picture). What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it. Not the report, sent as \`report.md\` already. What git tracks in its worktree stays on its branch and is not sent. At most ${FILES_MAX}, ${SENT_MAX} sent.`,
+              `done, fail: what you hand back, each a \`path\` inside the mission's folder. Every one is on the mission's page, where the report draws a picture by naming it. \`send: true\` also sends it to the person's chat: what they asked to receive ("send me screenshots", "a PDF report") and what the work was for (a document, an export, a finished picture). What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it. Not the report, which they have already. What git tracks in its worktree stays on its branch and is not sent. At most ${FILES_MAX}, ${SENT_MAX} sent.`,
           },
           question: { type: "string", description: "ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line. replace_check: why no work can pass the old check, and what the new one proves." },
           options: {

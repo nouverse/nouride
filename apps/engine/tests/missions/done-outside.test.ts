@@ -45,7 +45,7 @@ describe("closing a mission as done outside its checks", () => {
     expect(h.stopped).toContain(mission.id);
     const notice = h.told.at(-1)!.text;
     // Who closed it in the first line, and the note saying where as a paragraph of its own, said once.
-    expect(notice).toBe(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Gading, done outside its checks).\n\nmerged by hand in #31`);
+    expect(notice).toBe(`✓ ship it (${mission.id.slice(0, 10)}) done (accepted by Gading, done outside its checks).\n\nmerged by hand in #31\n\nSomething still missing? /mission continue ${mission.id.slice(0, 10)} <what is missing>`);
     expect(notice).not.toContain("checks passed");
   });
 

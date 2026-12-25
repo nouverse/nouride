@@ -8,9 +8,11 @@
 
 import type { TurnOutcome } from "@/modules/pipeline/turn-shape.ts";
 import { nearLimit, type LimitsInForce, type Unsettled } from "./decide.ts";
+import { warnCard } from "./cards.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { warnNotice } from "./notices.ts";
 import type { LimitsShown } from "./page.ts";
+import { tellNotice } from "./telling.ts";
 import type { Mission } from "./types.ts";
 
 export class MissionCounts {
@@ -54,7 +56,7 @@ export class MissionCounts {
     if (!near) return;
     mission.warnedAt = now;
     if (unsettled) this.deps.store.save(mission);
-    void this.deps.tell(mission, warnNotice(mission, near));
+    void tellNotice(this.deps, mission, { typed: warnNotice(mission, near), card: warnCard(mission, near) });
   }
 
   /** Its helpers' tokens are in its count up to `now` — the reviewer's, which `Checking` added itself. */

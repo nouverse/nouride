@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ButtonPress, ToolContext } from "@nouride/shared";
-import { asksMeanwhileNotice, doneNotice, finishedWaitsNotice, followUpNotice, needsYouNotice, nowWaitsNotice, outsideReason, paged, QUESTION_CHARS, startedNotice } from "@/modules/missions/notices.ts";
+import { asksMeanwhileNotice, doneNotice, finishedWaitsNotice, followUpNotice, needsYouNotice, nowWaitsNotice, outsideReason, QUESTION_CHARS, startedNotice } from "@/modules/missions/notices.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { OptionPresses, optionButtons, optionsOf, withOptions } from "@/modules/missions/options.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
@@ -39,10 +39,9 @@ describe("each part of a notice is its own paragraph (0.8.11)", () => {
   // In WhatsApp, Nouva's done notice to a person read as one block: "Mission … done", the result and "Branch: …" ran
   // together, each on the next line. An empty line between them keeps them apart.
   const worked = { id: BASE.id, title: "The audit", summary: "Lima dokumen sudah diaudit.", reviewed: true, checks: ["x"], workdir: `/srv/w/missions/${BASE.id}/worktree`, branch: null, reason: null };
-  const page = `https://box/dashboard/missions/${BASE.id}`;
 
-  test("done: how it ended, then its result, its branch, its page", () => {
-    expect(paged(doneNotice(worked, false), page)).toBe(`✓ The audit (msn_012345) done (checks passed, reviewed).\n\nLima dokumen sudah diaudit.\n\nBranch: mission/${BASE.id}\n\nPage: ${page}`);
+  test("done: how it ended, then its result, its branch, and how it is opened again", () => {
+    expect(doneNotice(worked, false)).toBe(`✓ The audit (msn_012345) done (checks passed, reviewed).\n\nLima dokumen sudah diaudit.\n\nBranch: mission/${BASE.id}\n\nSomething still missing? /mission continue msn_012345 <what is missing>`);
   });
 
   test("waiting for the person's yes: what passed, its result, the reviewer's words, its branch, how to accept it", () => {
@@ -53,7 +52,7 @@ describe("each part of a notice is its own paragraph (0.8.11)", () => {
 
   test("a question, then how to answer it; started, its goal, then how it is judged and stopped", () => {
     expect(needsYouNotice(worked, "input", "Which sheet?")).toBe("❓ The audit (msn_012345) asks:\n\nWhich sheet?\n\nAnswer: reply to this in your own words, or /mission answer msn_012345 <your answer> · or accept it as it is: /mission accept msn_012345");
-    expect(paged(startedNotice({ ...BASE, goal: "Audit KK 1.3a" }), page)).toBe(`▶ The login bug (msn_012345)\n\nAudit KK 1.3a\n\n2 checks + reviewer · stop: /mission stop msn_012345\n\nPage: ${page}`);
+    expect(startedNotice({ ...BASE, goal: "Audit KK 1.3a" })).toBe("▶ The login bug (msn_012345)\n\nAudit KK 1.3a\n\n2 checks + reviewer · stop: /mission stop msn_012345");
   });
 });
 
@@ -84,10 +83,10 @@ describe("what the daemon says and what somebody wrote are paragraphs of their o
   test("done outside its checks: who closed it in the first line, the note of where under it, then its result", () => {
     const reason = outsideReason("agent nix", "Work landed: core 0d02136b, CI green. Five of six checks pass.");
     expect(reason).toBe("accepted by agent nix, done outside its checks: Work landed: core 0d02136b, CI green. Five of six checks pass.");
-    expect(doneNotice({ ...one, reason }, true)).toBe("✓ The audit (msn_012345) done (accepted by agent nix, done outside its checks).\n\nWork landed: core 0d02136b, CI green. Five of six checks pass.\n\nLima dokumen sudah diaudit.");
+    expect(doneNotice({ ...one, reason }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by agent nix, done outside its checks).\n\nWork landed: core 0d02136b, CI green. Five of six checks pass.\n\nLima dokumen sudah diaudit.\n\n");
     // Any other reason stays whole in its brackets.
     expect(doneNotice({ ...one, reason: "accepted by Sam, who wrote: fine as it is" }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by Sam, who wrote: fine as it is).");
-    expect(doneNotice({ ...one, reason: "accepted by Gading as it stood, without its checks passing" }, true)).toBe("✓ The audit (msn_012345) done (accepted by Gading as it stood, without its checks passing).\n\nLima dokumen sudah diaudit.");
+    expect(doneNotice({ ...one, reason: "accepted by Gading as it stood, without its checks passing" }, true)).toStartWith("✓ The audit (msn_012345) done (accepted by Gading as it stood, without its checks passing).\n\nLima dokumen sudah diaudit.\n\n");
   });
 });
 

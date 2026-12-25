@@ -13,6 +13,7 @@
  */
 
 import { oneLine } from "@nouride/shared";
+import type { MissionCard } from "@nouride/wire";
 import type { ChatEvent } from "./chat-events.store.ts";
 
 /**
@@ -77,8 +78,8 @@ const NOTICE_MAX_CHARS = 700;
  * newest is said: the chat shows one, rewritten.
  *
  * What a notice asked of the person ("Accept: /mission accept …") is said only while no later one says how that
- * mission stands. Told in one block that it was done and to be accepted, and then that it was accepted, an agent went
- * on telling the person it waited for them.
+ * mission stands, and a card that asked them for something is said to be from before then. Told in one block that it was
+ * done and to be accepted, and then that it was accepted, an agent went on telling the person it waited for them.
  *
  * `clock` writes a notice's time as the daemon's own zone has it. Newest first within the budget, as `formatRoomEvents`.
  */
@@ -93,7 +94,7 @@ export function formatMissionNotices(events: ChatEvent[], clock: (at: number) =>
   let spent = 0;
   for (let index = kept.length - 1; index >= 0; index -= 1) {
     const event = kept[index]!;
-    const said = oneLine(saysHowItStands(event) && stands.get(event.details!.mission) !== event.id ? withoutAsk(event.text) : event.text);
+    const said = oneLine(saysHowItStands(event) && stands.get(event.details!.mission) !== event.id ? overtaken(event) : event.text);
     const line = `- ${clock(event.at)} ${said.length > NOTICE_MAX_CHARS ? `${said.slice(0, NOTICE_MAX_CHARS)}…` : said}`;
     if (lines.length > 0 && spent + line.length + 1 > budget) break;
     spent += line.length + 1;
@@ -111,10 +112,11 @@ function saysHowItStands(event: ChatEvent): boolean {
   return typeof mission === "string" && event.details?.progress !== true && event.text.includes(`(${mission.slice(0, 10)})`);
 }
 
-/** A notice without the lines that tell the person what to type about it. */
-function withoutAsk(text: string): string {
-  return text
+/** A notice a later one of its mission has overtaken: without the lines that tell the person what to type about it, and a card that asked them for something said to be from earlier. */
+function overtaken(event: ChatEvent): string {
+  const text = event.text
     .split("\n")
     .filter((line) => !line.includes("/mission "))
     .join("\n");
+  return (event.details?.card as Partial<MissionCard> | undefined)?.mark === "needs_you" ? `Earlier: ${text}` : text;
 }

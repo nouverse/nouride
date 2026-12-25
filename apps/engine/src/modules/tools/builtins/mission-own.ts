@@ -62,7 +62,7 @@ export const FROM_A_CHAT: readonly OwnAction[] = ["run", "tell"];
 /** The actions as a chat's `mission` says them, after how one is drafted. */
 export const OWN_SAID =
   `${BACKLOG_MEANS} ` +
-  '"list" lists yours, your drafts in Backlog too; "show" shows one; "run" starts your draft when the person you ' +
+  '"list" lists yours; "show" shows one; "run" starts your draft when the person you ' +
   'are talking to says to; "stop" ends one; "pause" holds one where it is, its work kept, and ' +
   '"resume" goes on with one you paused yourself (the orchestrator may pause any agent\'s mission by its id; a pause a ' +
   'person made is theirs to end); "answer" answers its question; "accept_outside" closes one as done outside ' +

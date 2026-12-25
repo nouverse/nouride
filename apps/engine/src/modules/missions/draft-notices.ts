@@ -1,6 +1,6 @@
 /**
- * A draft's one notice in its chat. Sent when the draft is made, with Start it and Drop it; when the draft changes,
- * that message is rewritten where it stands, its buttons kept, on a connection that can rewrite one. Where it cannot,
+ * A draft's one notice in its chat. Sent when the draft is made, with Start it and Drop it, or with Open; when the draft
+ * changes, that message is rewritten where it stands, what is under it kept, on a connection that can rewrite one. Where it cannot,
  * or the message is not known any more (a restart, a notice that went out in parts), the chat gets one line saying
  * what changed, and the draft whole is on its page.
  *
@@ -9,22 +9,20 @@
  * weeks on the live box, beside fourteen drafts.
  */
 
-import type { MessageButton } from "@nouride/shared";
+import type { Said } from "./deps.ts";
 
 interface Where {
   gatewayId: string;
   chatId: string;
 }
 
-/** The chat as these notices reach it: what was posted, by its message ids; a message rewritten with its buttons. */
+/** The chat as these notices reach it: what was posted, by its message ids; a message rewritten with what is under it. */
 export interface DraftChat {
-  ask(to: Where, text: (buttons: boolean) => string, buttons: MessageButton[]): Promise<{ ids: string[]; buttons: boolean } | null>;
-  rewrite(to: Where, messageId: string, text: string, buttons: readonly MessageButton[]): Promise<boolean>;
-  say(to: Where, text: string): Promise<unknown>;
+  ask(to: Where, said: Said): Promise<{ ids: string[]; buttons: boolean } | null>;
+  /** `carried`: whether the message has its buttons, as it was posted. */
+  rewrite(to: Where, messageId: string, said: Said, carried: boolean): Promise<boolean>;
+  say(to: Where, said: Said): Promise<unknown>;
 }
-
-/** With buttons under it, the notice says so; without, its own commands stand in for them. */
-const withButtons = (text: string, carried: boolean): string => (carried ? `${text}\nOr tap a button below.` : text);
 
 export class DraftNotices {
   private readonly sent = new Map<string, Where & { messageId: string; buttons: boolean }>();
@@ -32,16 +30,16 @@ export class DraftNotices {
   constructor(private readonly chat: DraftChat) {}
 
   /** The draft made: its notice, remembered when it is one message. */
-  async made(missionId: string, to: Where, whole: string, buttons: MessageButton[]): Promise<void> {
-    const posted = await this.chat.ask(to, (carried) => withButtons(whole, carried), buttons);
+  async made(missionId: string, to: Where, whole: Said): Promise<void> {
+    const posted = await this.chat.ask(to, whole);
     if (posted && posted.ids.length === 1) this.sent.set(missionId, { ...to, messageId: posted.ids[0]!, buttons: posted.buttons });
     else this.sent.delete(missionId);
   }
 
   /** The draft changed: its notice rewritten in place, or one line where it cannot be. Which of the two, for the record. */
-  async changed(missionId: string, to: Where, whole: string, line: string, buttons: MessageButton[]): Promise<"rewritten" | "said"> {
+  async changed(missionId: string, to: Where, whole: Said, line: Said): Promise<"rewritten" | "said"> {
     const known = this.sent.get(missionId);
-    if (known && known.gatewayId === to.gatewayId && known.chatId === to.chatId && (await this.chat.rewrite(to, known.messageId, withButtons(whole, known.buttons), buttons))) return "rewritten";
+    if (known && known.gatewayId === to.gatewayId && known.chatId === to.chatId && (await this.chat.rewrite(to, known.messageId, whole, known.buttons))) return "rewritten";
     await this.chat.say(to, line);
     return "said";
   }

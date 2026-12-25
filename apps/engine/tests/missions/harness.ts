@@ -4,11 +4,11 @@
  */
 
 import { join } from "node:path";
-import { titleFromGoal, type ApprovalStatus, type MessageButton, type MessageEnvelope } from "@nouride/shared";
+import { titleFromGoal, type ApprovalStatus, type MessageEnvelope } from "@nouride/shared";
 import { openAndMigrate } from "@/db/index.ts";
 import type { CheckResult } from "@/modules/missions/checks.ts";
 import type { Review } from "@/modules/missions/checking.ts";
-import type { MissionsDeps } from "@/modules/missions/deps.ts";
+import type { MissionsDeps, Said } from "@/modules/missions/deps.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { MissionsInForce } from "@/modules/missions/slots.ts";
@@ -84,10 +84,11 @@ async function noReviewer(): Promise<Review> {
   throw new Error("the model is down");
 }
 
-export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: MissionsDeps["steerTurn"]; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Ports as a test has them, in place of the ones faked here. */ ports?: Partial<MissionsDeps>; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
+export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: MissionsDeps["steerTurn"]; /** Whether a mission's page opens from its chat, which makes its notices cards: absent, they are typed. */ pageOf?: MissionsDeps["pageOf"]; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Ports as a test has them, in place of the ones faked here. */ ports?: Partial<MissionsDeps>; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
   const db = await openAndMigrate(join(tempDir("missions"), "nouride.db"));
   const store = new MissionStore(db);
-  const told: { mission: string; text: string; buttons?: MessageButton[] }[] = [];
+  /** Each thing said in a mission's chat, whole: its words, and what went with them. */
+  const told: ({ mission: string } & Said)[] = [];
   const queued: MessageEnvelope[] = [];
   const killed: string[] = [];
   /** The missions whose CLI session was let go. */
@@ -149,7 +150,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     withdraw: (mission) => void parked.delete(mission.id),
     letGoCli: (mission) => void letGo.push(mission.id),
     endLeft: (mission) => void endedLeft.push(`${mission.id} ${mission.status}`),
-    tell: async (mission, text, buttons) => void (told.push({ mission: mission.id, text, ...(buttons ? { buttons } : {}) }), sent.push("notice")),
+    tell: async (mission, text, how) => void (told.push({ ...how, mission: mission.id, text }), sent.push("notice")),
     queueTurn: (envelope) => (queued.push(envelope), true),
     stopTurn: (mission) => {
       stopped.push(mission.id);

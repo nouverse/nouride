@@ -9,9 +9,12 @@
 
 import type { ButtonPress, MessageButton, PressAnswer } from "@nouride/shared";
 import type { MissionWaitKind } from "@nouride/wire";
+import { pressedCard } from "./cards.ts";
+import type { MissionsDeps } from "./deps.ts";
 import type { Missions } from "./missions.ts";
 import { optionButtons, optionsOf } from "./options.ts";
 import { called } from "./notices.ts";
+import { settledIn } from "./telling.ts";
 import { inChat, type Mission } from "./types.ts";
 
 type Verb = "accept" | "continue" | "stop";
@@ -73,9 +76,16 @@ export function pressRefusal(mission: Pick<Mission, "chatId" | "startedBy">, pre
 export interface ActionPressDeps {
   missions: Pick<Missions, "get" | "accept" | "continueMission" | "stop">;
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
+  /** Whether the mission's page opens from its chat: the settled notice goes on opening it (`MissionsDeps.pageOf`). */
+  pageOf?: MissionsDeps["pageOf"];
 }
 
 const DONE: Record<Verb, string> = { accept: "accepted", continue: "told to go on", stop: "stopped" };
+/** The sign its title wears once pressed, as the notice of the same news has it. */
+const SIGNS: Record<Verb, string> = { accept: "✓", continue: "▶", stop: "✗" };
+
+/** A mission's words after a press, as a card's state starts: with a capital. */
+const stated = (words: string): string => `${words[0]!.toUpperCase()}${words.slice(1)}`;
 
 /** A press on a mission's action button — `gateways/presses.ts` routes `mission:do:…` here. */
 export class ActionPresses {
@@ -94,15 +104,17 @@ export class ActionPresses {
     const verb = match[2] as Verb;
     // By its title, as its notices name it: the line takes the place of the notice the button was under.
     const name = called(mission);
+    const page = this.deps.pageOf?.(mission) ?? null;
     if (mission.status !== "waiting" || mission.waitKind !== match[3]) {
       const now = mission.status === "waiting" ? `waiting for ${mission.waitKind}` : mission.status;
-      return { notice: `${name} has moved on (${now}), so this button no longer applies.`, settled: `${name}: moved on before this was answered (${now}).` };
+      const moved = `moved on before this was answered (${now})`;
+      return { notice: `${name} has moved on (${now}), so this button no longer applies.`, ...settledIn(page, `${name}: ${moved}.`, pressedCard(mission, "▶", stated(moved))) };
     }
     const who = press.senderName || press.senderId;
     const as = { gatewayId: press.gatewayId, senderId: press.senderId };
     const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who);
     if ("refused" in acted) return { notice: acted.refused };
     const what = verb === "accept" && mission.startedAt === null ? "started" : DONE[verb];
-    return { notice: `${name} ${what}.`, settled: `${name}: ${what} by ${who}.` };
+    return { notice: `${name} ${what}.`, ...settledIn(page, `${name}: ${what} by ${who}.`, pressedCard(mission, what === "started" ? "▶" : SIGNS[verb], `${stated(what)} by ${who}`)) };
   }
 }

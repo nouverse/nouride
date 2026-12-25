@@ -12,13 +12,12 @@ import { sessionIdFor, type SessionKey } from "@nouride/shared";
 import { deliveryPorts } from "./mission-delivery.ts";
 import { givenFilePorts, noteFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import type { Notifier } from "@/commons/notify.ts";
-import { missionNotice, type ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
+import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import { checkRefusal, proseCheck, runChecks } from "@/modules/missions/checks.ts";
 import { ownUserEnv } from "@/modules/toolchain/env.ts";
 import { MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
-import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import { jobMissionEnd, startJobRun } from "@/modules/missions/job-runs.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import { SimilarAllowed } from "@/modules/missions/similar.ts";
@@ -26,11 +25,10 @@ import { missionOffFor } from "@/modules/missions/start.ts";
 import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
-import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { missionLeft } from "./mission-left.ts";
+import { missionTelling } from "./mission-telling.ts";
 import { missionTools } from "./mission-tools.ts";
 import { wordsIntoTurn } from "./mission-words.ts";
-import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
 import type { MissionChoice, Offered } from "@/modules/missions/choice.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
@@ -112,28 +110,6 @@ function gitFile(path: string): string | null {
   }
 }
 
-/**
- * Each draft's one notice (`draft-notices.ts`): sent when the draft is made, rewritten in place when it changes where
- * its chat can and the text is still one message, one line otherwise.
- */
-function draftTelling(notifier: Pick<Notifier, "toChat" | "ask" | "settle" | "fitsOne">, reportsTo: (mission: Mission) => { gatewayId: string; chatId: string }, noted: (mission: Mission, text: string) => void): { tell: NonNullable<MissionsDeps["tellDraft"]>; forget: (missionId: string) => void } {
-  const notices = new DraftNotices({
-    ask: (to, text, buttons) => notifier.ask(to, text, buttons),
-    // Not one grown past a single message: an edit cuts what does not fit, where a send parts it.
-    rewrite: async (to, messageId, text, buttons) => notifier.fitsOne(to, text) && (await notifier.settle(to, messageId, text, buttons)),
-    say: (to, text) => notifier.toChat(to, text),
-  });
-  return {
-    tell: async (mission, whole, line, buttons) => {
-      if (line === null) await notices.made(mission.id, reportsTo(mission), whole, buttons);
-      else await notices.changed(mission.id, reportsTo(mission), whole, line, buttons);
-      // The dashboard's conversation keeps the draft whole once, and each change as its line.
-      noted(mission, line ?? whole);
-    },
-    forget: (missionId) => notices.forget(missionId),
-  };
-}
-
 /** What the missions reach once the pipeline and the tools exist. */
 export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
@@ -180,7 +156,7 @@ export function buildMissions(params: {
   notes: NotesPort;
   jobs: JobsPort;
   approvals: () => Pick<ApprovalGate, "pending" | "expireAll"> & Pick<SqliteApprovalGate, "recentlySettledForChat" | "settled" | "get">;
-  notifier: Pick<Notifier, "toChat" | "ask" | "edit" | "settle" | "fitsOne">;
+  notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne">;
   chatEvents: Pick<ChatEventsPort, "record">;
   /** Where an ended mission is remembered — one episode, from its report. */
   memory?: Pick<Memory, "saveConversation">;
@@ -216,20 +192,9 @@ export function buildMissions(params: {
   const store = new MissionStore(params.db);
   /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar.ts`). */
   const similar = new SimilarAllowed();
-  /** Each open mission's progress message, rewritten in place where its chat can edit (0.8.7). */
-  const progressed = new ProgressLines({
-    send: async (to, text) => (await params.notifier.ask(to, () => text, []))?.ids.at(-1),
-    edit: (to, messageId, text) => params.notifier.edit(to, messageId, text),
-  });
   /** The chat a mission reports to, on the connection its agent speaks on there. */
   const reportsTo = (mission: Mission) => ({ gatewayId: late ? late.voice(mission.agentId, mission.gatewayId, mission.chatId) : mission.gatewayId, chatId: mission.chatId });
-  /** What a mission said, as the dashboard's conversation shows it. */
-  // Kept with its mission and its agent: the dashboard's transcript shows it, and the agent reads it back with the next
-  // message in that chat (`ChatEventStore.toldByMissions`). A progress line says so: only a mission's newest is read back.
-  const noted = (mission: Mission, text: string, progress = false): void => {
-    params.chatEvents.record(missionNotice(mission, text, progress));
-  };
-  const drafted = draftTelling(params.notifier, reportsTo, noted);
+  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
 
@@ -239,10 +204,7 @@ export function buildMissions(params: {
   const left = missionLeft({
     asAgent: asTheAgent,
     cliLeft: async (mission) => (await params.cliLeft?.(mission.agentId, MISSION_GATEWAY_ID, mission.id)) ?? null,
-    tell: async (mission, text) => {
-      await params.notifier.toChat(reportsTo(mission), text);
-      noted(mission, text);
-    },
+    tell: telling.tell,
   });
 
   /**
@@ -302,25 +264,11 @@ export function buildMissions(params: {
     withdraw: (mission) => {
       params.approvals().expireAll(mission.agentId, { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id });
       similar.forget(mission.id);
-      progressed.forget(mission.id);
-      drafted.forget(mission.id);
+      forget(mission.id);
     },
     letGoCli: (mission) => params.forgetCliSession?.(mission.agentId, MISSION_GATEWAY_ID, mission.id),
     endLeft: left.endLeft,
-    tell: async (mission, text, buttons) => {
-      const to = reportsTo(mission);
-      // With buttons — a question's options, or what can be done about a wait — where the chat carries them, saying so;
-      // plain where it does not, the commands in the text standing in for them.
-      if (buttons && buttons.length > 0) await params.notifier.ask(to, (carried) => (carried ? `${text}\nOr tap a button below.` : text), buttons);
-      else await params.notifier.toChat(to, text);
-      // Where the chat is the dashboard's, nothing waits on what is sent: the conversation's events are what it shows.
-      noted(mission, text);
-    },
-    tellDraft: drafted.tell,
-    progress: async (mission, text) => {
-      await progressed.say(mission.id, reportsTo(mission), text);
-      noted(mission, text, true);
-    },
+    ...telling,
     queueTurn: (envelope) => late?.queueTurn(envelope) ?? false,
     worksOn: worksOnPort({ agent: (agentId) => params.registry.get(agentId), install: () => params.config().llm.defaults, cli: (agentId, missionId) => params.cliWorksOn?.(agentId, MISSION_GATEWAY_ID, missionId) ?? null, chosen: (agentId, missionId) => late?.chosen(sessionIdFor({ agentId, gatewayId: MISSION_GATEWAY_ID, chatId: missionId }), params.registry.get(agentId)?.config.external !== undefined) ?? {} }),
     choose: (mission, choice) => late?.choose({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }, choice),
@@ -407,8 +355,6 @@ export function buildMissions(params: {
       return fileExistsSync(path) ? path : null;
     },
     goalBriefOf: (mission) => goalBrief(mission.goal, privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), realPathStrict),
-    // Its starter is who a DM's link is for: the person it reports to (0.8.11).
-    pageOf: (mission) => params.linkFor?.({ gatewayId: mission.gatewayId, chatId: mission.chatId, senderId: mission.startedBy }, { kind: "mission", id: mission.id }) ?? null,
     // Its first word looked for where the agent's own commands look: its own programs, then every agent's.
     checkProse: (request, command) => proseCheck(command, (word) => whichBinary(word, ownUserEnv(privateWorkspace(params.config().daemon.workspaceDir, request.agentId), process.env.NOURIDE_PATH ?? process.env.PATH ?? "").PATH!) !== null),
     checkRefusal: (request, command) => {
@@ -468,7 +414,7 @@ export function buildMissions(params: {
     /** Presses on a mission's buttons (0.8.7): a question's options (`missions/options.ts`), Accept/Continue/Stop (`actions.ts`). */
     presses: (pipeline: Pick<Pipeline, "isAdmin">) => {
       const isAdmin = (who: { gatewayId: string; senderId: string }) => pipeline.isAdmin(who);
-      return [new OptionPresses({ missions, isAdmin }), new ActionPresses({ missions, isAdmin })];
+      return [new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })];
     },
     // What the approval gate and its prompts ask of a mission's turn (`missions/gate-side.ts`).
     ...gateSide(store, similar),

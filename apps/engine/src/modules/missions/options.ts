@@ -12,10 +12,13 @@
 import { type ButtonPress, clip, type MessageButton, type PressAnswer } from "@nouride/shared";
 import { pressRefusal } from "./actions.ts";
 import { openQuestion } from "./asking.ts";
+import { pressedCard } from "./cards.ts";
 import { AGREE, withoutChange } from "./check-change.ts";
+import type { MissionsDeps } from "./deps.ts";
 import type { Missions } from "./missions.ts";
 import { called } from "./notices.ts";
-import { inChat, questionId, type Answered } from "./types.ts";
+import { settledIn } from "./telling.ts";
+import { inChat, questionId, type Answered, type Mission } from "./types.ts";
 
 export interface AnswerOption {
   key: string;
@@ -83,7 +86,12 @@ export interface OptionPressDeps {
   missions: Pick<Missions, "get" | "answer">;
   /** An admin by People: in a room, who besides the person who started it may answer. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
+  /** Whether the mission's page opens from its chat: the answered question goes on opening it (`MissionsDeps.pageOf`). */
+  pageOf?: MissionsDeps["pageOf"];
 }
+
+/** How much of an answered question stays above its answer in the chat: enough to know which it was. */
+const ASKED_CHARS = 300;
 
 /** A press on an option's button — `gateways/presses.ts` routes `mission:answer:…` here. */
 export class OptionPresses {
@@ -104,26 +112,34 @@ export class OptionPresses {
     const name = called(mission);
     const asked = mission.answers.at(-1);
     // Its own question, not one asked after it.
-    if (!asked || questionId(asked) !== match[2]) return { notice: "It has asked another question since: answer that one.", settled: `❓ ${name}: asked something else since.` };
-    if (asked.answer !== undefined) return { notice: "That question is already answered.", settled: `❓ ${name}: already answered.` };
+    if (!asked || questionId(asked) !== match[2]) return { notice: "It has asked another question since: answer that one.", ...this.settled(mission, "Asked something else since", `❓ ${name}: asked something else since.`) };
+    if (asked.answer !== undefined) return { notice: "That question is already answered.", ...this.settled(mission, "Already answered", `❓ ${name}: already answered.`, asked) };
     // Closed or stopped since it asked (accepted from the chat, say): the buttons go, as an action button's do
     // (`actions.ts`), rather than staying under a question nobody can answer any more. A mission at work with its
     // question open is answered like one that waits.
     if (openQuestion(mission) !== asked) {
       const now = mission.status === "waiting" ? `waiting for ${mission.waitKind}` : mission.status;
-      return { notice: `${name} has moved on (${now}), so this question no longer waits.`, settled: `❓ ${name}: moved on before this was answered (${now}).` };
+      return { notice: `${name} has moved on (${now}), so this question no longer waits.`, ...this.settled(mission, `Moved on before this was answered (${now})`, `❓ ${name}: moved on before this was answered (${now}).`, asked) };
     }
     const option = optionsOf(asked).find((one) => one.key === match[3]);
-    if (!option) return { notice: "That option is not on its question: answer it in your own words.", settled: `❓ ${name}: that option is not on its question. Answer it in your own words.` };
+    if (!option) return { notice: "That option is not on its question: answer it in your own words.", ...this.settled(mission, "Asks you", `❓ ${name}: that option is not on its question. Answer it in your own words.`, asked) };
     const acted = this.deps.missions.answer(mission.id, `${option.key}) ${option.text}`, inChat(press.senderName || press.senderId, press), { question: asked.at });
     if ("refused" in acted) return { notice: acted.refused };
     const who = press.senderName || press.senderId;
     // The line takes the place of the notice that named both checks, so it names the one that holds now.
     if (asked.check) {
       const agreed = option.text === AGREE;
-      return { notice: acted.said ?? (agreed ? "Agreed." : "Refused."), settled: `❓ ${name}: ${who} ${agreed ? "agreed to replace a check, which is now" : "refused to replace a check, which stays"} \`${agreed ? asked.check.new : asked.check.old}\`.` };
+      const holds = agreed ? asked.check.new : asked.check.old;
+      const settled = this.settled(mission, `${who} ${agreed ? "agreed" : "refused"} to replace a check`, `❓ ${name}: ${who} ${agreed ? "agreed to replace a check, which is now" : "refused to replace a check, which stays"} \`${holds}\`.`, { question: `The check it is judged by: \`${holds}\`` });
+      return { notice: acted.said ?? (agreed ? "Agreed." : "Refused."), ...settled };
     }
     // One that was not waiting for it says where the answer went, as a `tell` does.
-    return { notice: acted.said ?? `Answered ${option.key}.`, settled: `❓ ${name}, answered by ${who}: ${option.key}) ${option.text}` };
+    return { notice: acted.said ?? `Answered ${option.key}.`, ...this.settled(mission, `Answered by ${who}: ${option.text}`, `❓ ${name}, answered by ${who}: ${option.key}) ${option.text}`, asked) };
+  }
+
+  /** What stands in the question's place: a line, or the card it was, with what was asked and what came of it. */
+  private settled(mission: Mission, state: string, line: string, asked?: Pick<Answered, "question"> & Partial<Answered>): Pick<PressAnswer, "settled" | "links"> {
+    const words = asked ? clip(questionAlone({ question: asked.question, ...(asked.options ? { options: asked.options } : {}) }).trim(), ASKED_CHARS) : "";
+    return settledIn(this.deps.pageOf?.(mission) ?? null, line, pressedCard(mission, "❓", state, words));
   }
 }

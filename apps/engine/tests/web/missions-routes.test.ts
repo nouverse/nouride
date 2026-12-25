@@ -137,6 +137,18 @@ describe("one mission", () => {
   });
 });
 
+test("what the daemon keeps of a mission for itself is in neither answer: whose it is by id, and what its card tells its person", async () => {
+  const { h, get } = await app();
+  const draft = await h.start("tidy the wiki", { byAgent: "nova", proposed: true, gist: "Wikinya dirapikan." });
+  expect(h.store.get(draft.id)!.gist).toBe("Wikinya dirapikan.");
+  const { missions } = (await get("/missions")) as { missions: Record<string, unknown>[] };
+  const { mission } = (await get(`/missions/${draft.id}`)) as { mission: Record<string, unknown> };
+  for (const shown of [missions[0]!, mission]) {
+    expect(shown.goal).toBe("tidy the wiki");
+    for (const kept of ["gist", "owner", "pausedByAgent", "again"]) expect(shown).not.toHaveProperty(kept);
+  }
+});
+
 describe("its steps and its job (0.8.0)", () => {
   test("the steps its turns took, and the name of the job it is a run of — the id said nothing", async () => {
     const asked: string[] = [];

@@ -141,7 +141,7 @@ describe("every mission an agent starts is a draft first", () => {
     const read = [definition.description, ...Object.values(definition.parameters.properties).map((field) => field.description)].join(" ");
     expect(read).not.toMatch(/at once|`said`|run now/);
     expect(read).toContain("drafted as a mission for the person to start");
-    expect(read).toContain('Action "start" drafts one; "edit" changes your draft before it starts.');
+    expect(read).toContain('"start" drafts one; "edit" changes it before it starts.');
   });
 
   test("a turn nobody typed proposes, as before — as a draft", async () => {
@@ -340,7 +340,7 @@ describe("a draft's own limits", () => {
     const description = createMissionTools({} as never).chat.definition.description;
     expect(description).toContain(OWN_LIMITS);
     expect(OWN_LIMITS).toContain("Leave them out to follow the person's setting, right for most work");
-    expect(OWN_LIMITS).toContain("The draft's notice shows them to the person.");
+    expect(OWN_LIMITS).toContain("The person sees them before they start it.");
     const fields = (createMissionTools({} as never).chat.definition.parameters as { properties: Record<string, { description: string }> }).properties;
     expect(fields.limit_tokens!.description).toContain("written whole: 250000000 is 250 million");
     for (const field of ["limit_hours", "limit_turns", "limit_tokens"]) expect(fields[field]!.description).toContain("Left out: the setting.");

@@ -10,7 +10,7 @@ import { hoursLimit, missionLimitRefusal, plural, titleFromGoal, type MissionsSe
 import { afterRefusal } from "./decide.ts";
 import { GAP } from "./notices.ts";
 import { millions, shortId } from "./page.ts";
-import { briefFilesOf, briefRefusal, LIMIT_KEYS, startRefusal, titleRefusal, type CheckJudges, type StartRequest } from "./start.ts";
+import { briefFilesOf, briefRefusal, gistOf, LIMIT_KEYS, startRefusal, titleRefusal, type CheckJudges, type StartRequest } from "./start.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import type { Mission } from "./types.ts";
 import { ownFolderOf } from "./worktree.ts";
@@ -120,6 +120,8 @@ export interface DraftChange {
   after?: string | null;
   /** `BRIEF.md`'s new text, written whole. */
   brief?: string;
+  /** What the work is, for its person (`Mission.gist`). Left out beside a new goal, there is none: the last was of the old one. */
+  gist?: string;
 }
 
 /** Who changes it: an agent's words are working text, held to English as its start is; a person's are theirs. */
@@ -155,7 +157,13 @@ export function changedDraft(
   }
   if (change.goal !== undefined && change.goal.trim() !== mission.goal) {
     next.goal = change.goal.trim();
+    next.gist = null;
     changed.push("goal");
+  }
+  if (change.gist !== undefined && gistOf(change.gist) !== next.gist) {
+    next.gist = gistOf(change.gist);
+    // Beside a new goal or a new brief it is that change said to its person, not one of its own.
+    if (!changed.includes("goal") && change.brief === undefined) changed.push("its summary");
   }
   if (change.checks !== undefined) {
     const checks = change.checks.map((check) => (typeof check === "string" ? check.trim() : check)).filter(Boolean);

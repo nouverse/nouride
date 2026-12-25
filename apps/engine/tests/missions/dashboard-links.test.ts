@@ -116,21 +116,22 @@ describe("`mission` start: the page in what it answers", () => {
   });
 });
 
-describe("a mission's notices: *started*, *needs you* and *done* carry its page", () => {
-  test("each under the notice's text, where its chat gets a link", async () => {
-    const h = await missionsHarness({ pageOf: (mission) => `${BASE}/dashboard/missions/${mission.id}` });
+describe("a mission's notices: *started*, *needs you* and *done* open its page", () => {
+  test("each by a way in under its words, where its chat gets a link", async () => {
+    const h = await missionsHarness({ pageOf: (mission) => ({ link: `${BASE}/dashboard/missions/${mission.id}` }) });
     const mission = await h.start("decide it");
-    const page = `\n\nPage: ${BASE}/dashboard/missions/${mission.id}`;
-    expect(h.told.at(-1)!.text).toEndWith(page);
+    const link = `${BASE}/dashboard/missions/${mission.id}`;
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "working" } });
     h.reviewerDown();
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Blue it is.", report: "Why blue.", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
-    expect(h.told.at(-1)!.text).toContain(page);
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "needs_you" } });
     h.missions.accept(mission.id, "Gading");
     await h.settle();
-    expect(h.told.at(-1)!.text).toStartWith("✓");
-    expect(h.told.at(-1)!.text).toEndWith(page);
+    expect(h.told.at(-1)).toMatchObject({ link, card: { mark: "done" } });
+    // The address is the button's, or the line a chat without buttons draws of it: never a second time in the words.
+    expect(h.told.map((one) => one.text).join("\n")).not.toContain(BASE);
   });
 
   test("none where its chat gets none", async () => {
@@ -138,7 +139,8 @@ describe("a mission's notices: *started*, *needs you* and *done* carry its page"
     const mission = await h.start("write it", { checks: ["true"] });
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Written.", report: "How.", files: [] }));
     await h.settle();
-    expect(h.told.map((one) => one.text).join("\n")).not.toContain("Page:");
+    expect(h.told).not.toHaveLength(0);
+    expect(h.told.filter((one) => one.link !== undefined)).toEqual([]);
   });
 });
 

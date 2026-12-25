@@ -157,13 +157,13 @@ describe("a start with no draft before it", () => {
 describe("what an agent is told about a brief", () => {
   const fields = (tool: { definition: { parameters: unknown } }) => (tool.definition.parameters as { properties: Record<string, { description: string }> }).properties;
 
-  test("both tools take one, and say the person is sent it", () => {
+  test("both tools take one, and say the person has it with the notice", () => {
     const tools = createMissionTools({} as never);
     expect(fields(tools.chat).brief!.description).toBe(
-      "start, edit: the mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice. Change it with `edit`, which sends it again, not with your file tools.",
+      "start, edit: the mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, opened by the person from its notice. Change it with `edit`, never your file tools.",
     );
     expect(fields(tools.inside).brief!.description).toBe(
-      "start: that mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice.",
+      "start: that mission's brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, opened by the person from its notice.",
     );
   });
 

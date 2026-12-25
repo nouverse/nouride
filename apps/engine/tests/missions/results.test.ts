@@ -151,12 +151,12 @@ describe("`done`, as the mission's tool asks for it", () => {
     expect(h.store.get(mission.id)).toMatchObject({ summary: english, report: quoted });
   });
 
-  test("its fields say what each is: the result, the whole report as `report.md`, the files on its page and those sent — formally, in English", () => {
+  test("its fields say what each is: the result, the report read whole, the files on its page and those sent — formally, in English", () => {
     const properties = (createMissionTools({} as never).inside.definition.parameters as { properties: Record<string, { description: string }> }).properties;
     expect(properties.summary!.description).toBe("done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally.");
-    expect(properties.report!.description).toContain("The person receives it whole as `report.md`. In English, formally, as the brief is.");
+    expect(properties.report!.description).toContain("The person reads it whole. In English, formally, as the brief is.");
     expect(properties.files!.description).toContain("Every one is on the mission's page, where the report draws a picture by naming it. `send: true` also sends it to the person's chat");
-    expect(properties.files!.description).toContain("Not the report, sent as `report.md` already. What git tracks in its worktree stays on its branch and is not sent.");
+    expect(properties.files!.description).toContain("Not the report, which they have already. What git tracks in its worktree stays on its branch and is not sent.");
     // Live, 2026-11-01: a blind test's answer key and six evidence stills went to the group the tested agent reads. They
     // are on the page now, and sent only where the person asked for them.
     expect(properties.files!.description).toContain("What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it.");

@@ -4,6 +4,9 @@
  * files (`Missions.end`, `Missions.wait`). And, between them, a progress line
  * the daemon writes from the checklist, at most one every half hour. The chat stays quiet: the work is on the mission's
  * page.
+ *
+ * In words, answered by typing: what a chat is sent where that page does not open from it. Where it does, each goes as
+ * a card instead (`cards.ts`, picked by `telling.ts`).
  */
 
 import type { MissionWaitKind, MissionWorksOn } from "@nouride/wire";
@@ -63,14 +66,6 @@ export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "
   // Told to start after another, it says that one is done: nobody pressed anything now, so why it began is said.
   const followed = after ? `It was to start after ${after.title.trim() || shortId(after.id)}, which is done.${GAP}` : "";
   return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ")} · stop: /mission stop ${id}`;
-}
-
-/**
- * A notice with the mission's page under it, where a link goes into its chat (0.8.11, `web/links.ts`): *started*, *needs
- * you* and *done*. The chat said "the work is on the mission's page" and linked nothing.
- */
-export function paged(text: string, page: string | null | undefined): string {
-  return page ? `${text}${GAP}Page: ${page}` : text;
 }
 
 /** How much of a question one notice carries; past it, the rest is named, never dropped unsaid. */
@@ -215,11 +210,14 @@ export function keptUntilNotice(mission: Pick<Mission, "id" | "title" | "workdir
   return `${called(mission)} ended a while ago, and its folder was kept for files nobody committed. A mission's folder is now removed a week after it ends, whatever is in it. ${leftLine(mission, left, goes)}`;
 }
 
-/**
- * *Done* (0.8.11): how it ended, its result, its branch. Its whole report follows as `report.md`, then its files; the
- * report cut to 1,500 characters here, and a `Files:` line naming the code it changed, are gone.
- */
-export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
+/** What an ended mission's folder holds that nobody committed, by name, and the day the folder goes. */
+export interface Left {
+  files: readonly string[];
+  goes: string;
+}
+
+/** How a mission came to be done, in a few words, and the note of whoever closed it outside its checks. */
+export function howDone(mission: Pick<Mission, "reviewed" | "checks" | "reason">, accepted: boolean): { how: string; note: string } {
   // What happened, not what was asked for: a reviewer that could not run left a person to accept, and is not "reviewed".
   // A done mission has a reason only when a person closed it without its checks passing — done outside them, or
   // accepted as it stood (`person.ts`): the reason says which, and by whom. Saying they passed would be the one claim
@@ -228,11 +226,19 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
   // Closed as done outside its checks: the note saying where is whoever closed it's own words, and long. In the
   // brackets with the rest, the first line ran on for a paragraph before the result began.
   const at = reason.indexOf(`${OUTSIDE}: `);
-  const how = at < 0 ? reason : reason.slice(0, at + OUTSIDE.length);
-  const note = at < 0 ? "" : reason.slice(at + OUTSIDE.length + 2).trim();
+  return at < 0 ? { how: reason, note: "" } : { how: reason.slice(0, at + OUTSIDE.length), note: reason.slice(at + OUTSIDE.length + 2).trim() };
+}
+
+/**
+ * *Done* (0.8.11): how it ended, its result, its branch. Its whole report follows as `report.md`, then its files; the
+ * report cut to 1,500 characters here, and a `Files:` line naming the code it changed, are gone. Where something of the
+ * work is still missing, it is opened again (`again.ts`), and only a person who knows the command would.
+ */
+export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "reviewed" | "checks" | "workdir" | "branch" | "reason">, accepted: boolean, left: Left = { files: [], goes: "" }): string {
+  const { how, note } = howDone(mission, accepted);
   // A mission in a worktree of its own ends with its branch: where its work is, whether or not it was merged.
   const branch = worktreeBranch(mission);
-  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
+  return [`✓ ${called(mission)} done${how ? ` (${how})` : ""}.`, note, mission.summary?.trim() ?? "", branch ? `Branch: ${branch}` : "", leftLine(mission, left.files, left.goes), `Something still missing? /mission continue ${shortId(mission.id)} <what is missing>`].filter(Boolean).join(GAP);
 }
 
 /**
@@ -241,7 +247,7 @@ export function doneNotice(mission: Pick<Mission, "id" | "title" | "summary" | "
  * doing: Nix's mission was stopped with seven files staged and the notice said "stopped by agent nix" and nothing of
  * them. Said, the person knows the work is there, what it is, and until when.
  */
-export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: { files: readonly string[]; goes: string } = { files: [], goes: "" }): string {
+export function endedNotice(mission: Pick<Mission, "id" | "title" | "status" | "workdir" | "branch">, why: string, left: Left = { files: [], goes: "" }): string {
   const first = `✗ ${called(mission)} ${mission.status === "stopped" ? "stopped" : "ended"}: ${clip(why.trim(), 600)}`;
   return [first, leftLine(mission, left.files, left.goes)].filter(Boolean).join(GAP);
 }

@@ -80,7 +80,7 @@ export function claimDone(missions: Missions, mission: Mission, args: Record<str
   const summary = text(args.summary);
   if (!summary) return refused("`done` needs a `summary`: the result, in two or three sentences, for the chat.");
   const report = text(args.report);
-  if (!report) return refused("`done` needs a `report`: the whole account of the work, which the person receives as `report.md`.");
+  if (!report) return refused("`done` needs a `report`: the whole account of the work, which the person reads whole.");
   const foreign = notInEnglish({ "The summary": summary, "The report": report });
   if (foreign) return refused(foreign);
   const files = handedBack(args.files, mission.workdir, "done");

@@ -8,7 +8,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import { ChatEventStore, missionNotice, type ChatEvent } from "@/modules/chat-events/chat-events.store.ts";
@@ -52,7 +51,7 @@ describe("what a store hands back of a mission's notices", () => {
   test("its agent's, in the window, oldest first: every notice a mission keeps", async () => {
     const store = await openStore();
     store.record({ ...missionNotice(MISSION, "▶ started"), at: 10 });
-    store.record({ ...missionNotice(MISSION, "… 7 of 11 steps done", true), at: 20 });
+    store.record({ ...missionNotice(MISSION, "… 7 of 11 steps done", { progress: true }), at: 20 });
     store.record({ ...missionNotice(MISSION, PASSED), at: 30 });
     store.record({ ...missionNotice(MISSION, DONE), at: 40 });
     const told = store.toldByMissions(window);
@@ -85,12 +84,13 @@ describe("what a store hands back of a mission's notices", () => {
 });
 
 describe("what the missions keep of what they say", () => {
-  // The wiring is the daemon's own (`boot/missions.ts`): every notice through one shape, a progress line marked.
-  test("each notice is kept in the shape the store reads back, and a progress line says it is one", () => {
-    const boot = readFileSync(join(import.meta.dir, "../../src/boot/missions.ts"), "utf8");
-    expect(boot).toContain("params.chatEvents.record(missionNotice(mission, text, progress));");
-    expect(boot).toMatch(/await progressed\.say\(mission\.id, reportsTo\(mission\), text\);\s+noted\(mission, text, true\);/);
-    expect(missionNotice(MISSION, "x")).toEqual({ gatewayId: "web:dashboard", chatId: "room-1", audience: "ui", kind: "note", text: "x", agentId: "nox", details: { mission: MISSION.id } });
+  // What the daemon keeps of each, through the same wiring boot uses, is `missions/mission-telling.test.ts`.
+  test("each notice is kept in the shape the store reads back; a progress line says it is one, and a card goes with its words", () => {
+    const kept = { gatewayId: "web:dashboard", chatId: "room-1", audience: "ui", kind: "note", text: "x", agentId: "nox" };
+    expect(missionNotice(MISSION, "x")).toEqual({ ...kept, details: { mission: MISSION.id } } as never);
+    expect(missionNotice(MISSION, "x", { progress: true })).toEqual({ ...kept, details: { mission: MISSION.id, progress: true } } as never);
+    const card = { mark: "done" as const, title: "The site", state: "Done" };
+    expect(missionNotice(MISSION, "x", { card })).toEqual({ ...kept, details: { mission: MISSION.id, card } } as never);
   });
 });
 
@@ -138,6 +138,19 @@ describe("the block in front of a question", () => {
     const other = { ...event("✓ Another (msn_bbbb00) done (accepted).", 34, { mission: "msn_bbbb00000000000000000000" }) };
     const open = formatMissionNotices([event(asks, 30), event(files, 32), event(`… The skill count (${id}): 3 of 4`, 33, { mission: MISSION.id, progress: true }), other], clock);
     expect(open).toContain(`Accept: /mission accept ${id}`);
+  });
+
+  test("a card that asked them for something is said to be from earlier, once a later notice says how the mission stands", () => {
+    const id = MISSION.id.slice(0, 10);
+    const card = (mark: string) => ({ mission: MISSION.id, card: { mark, title: "The skill count", state: "…" } });
+    const waits = event(`☑ The skill count (${id}): Passed its checks, and waits for you to accept it.\n\nFound 21 files.`, 30, card("needs_you"));
+    const accepted = event(`✓ The skill count (${id}): Done (accepted by Gading).\n\nFound 21 files.`, 31, card("done"));
+    expect(formatMissionNotices([waits, accepted], clock)).toContain(
+      `- 19:30 Earlier: ☑ The skill count (${id}): Passed its checks, and waits for you to accept it. Found 21 files.\n- 19:31 ✓ The skill count (${id}): Done (accepted by Gading). Found 21 files.`,
+    );
+    // Nothing after it: it waits now. And one that asked for nothing is not marked, whatever came after.
+    expect(formatMissionNotices([waits], clock)).toContain("- 19:30 ☑ The skill count");
+    expect(formatMissionNotices([event(`▶ The skill count (${id}): Started.`, 29, card("working")), accepted], clock)).not.toContain("Earlier");
   });
 
   test("a long notice is cut, and over its budget the block keeps the newest", () => {

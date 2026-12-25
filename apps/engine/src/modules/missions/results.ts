@@ -1,7 +1,9 @@
 /**
- * What reaches a mission's chat when it ends: the notice, and with its result, after the notice that carries it
- * (0.8.11), its whole report as `report.md`, then the files it marked to send. The daemon's, the same every time, whatever the mission's repository: a mission
- * sent the code it changed as files and its report cut to 1,500 characters, and a person read neither whole.
+ * What reaches a mission's chat when it is held, goes on, waits for its person and ends: the notice, and with a result, after the
+ * notice that carries it (0.8.11), its whole report as `report.md`, then the files it marked to send. The daemon's, the
+ * same every time, whatever the mission's repository: a mission sent the code it changed as files and its report cut to
+ * 1,500 characters, and a person read neither whole. Where its page opens from the chat (`telling.ts`), the report is
+ * read there and not sent.
  *
  * Every file it handed back is on its page; the chat gets those its agent marked (`send`), as the person asked: a
  * mission told to screenshot its work named paths nobody could open, since only what was sent was shown anywhere.
@@ -9,12 +11,40 @@
 
 import { basename, extname } from "@nouride/runtime";
 import { createLogger, plural } from "@nouride/shared";
+import type { MissionWaitKind } from "@nouride/wire";
+import { buttonsFor } from "./actions.ts";
+import { doneCard, endedCard, goesOnCard, queuedCard, waitCard } from "./cards.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { KEEP_MS } from "./limits.ts";
-import { doneNotice, endedNotice, paged } from "./notices.ts";
+import { doneNotice, endedNotice, goesOnNotice, needsYouNotice, queuedNotice } from "./notices.ts";
+import { pageOpens, tellNotice, type Notice } from "./telling.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
+
+type Tells = Pick<MissionsDeps, "tell" | "pageOf">;
+
+/** Held for a slot or for its folder, told once: behind what. */
+export function tellQueued(deps: Tells, mission: Mission, behind: string): Promise<void> {
+  return tellNotice(deps, mission, { typed: queuedNotice(mission, behind), card: queuedCard(mission, behind) });
+}
+
+/** On again once its model answers, after `tries` that it did not. */
+export function tellGoesOn(deps: Tells, mission: Mission, tries: number): Promise<void> {
+  return tellNotice(deps, mission, { typed: goesOnNotice(mission, tries), card: goesOnCard(mission, `its model answered again${tries > 1 ? ` after ${tries} tries` : ""}`) });
+}
+
+/**
+ * What it waits for, told, with what can be done about it: a question that names its options has a button for each, a
+ * free answer still working, and the other waits what a person can do about them (`actions.ts`). A result waiting for
+ * the person's accept has its whole report after it: read before they decide.
+ */
+export async function tellWait(deps: Tells & Pick<MissionsDeps, "parked" | "sendReport">, mission: Mission, kind: MissionWaitKind, detail: string, gives?: string): Promise<void> {
+  const typed = needsYouNotice(mission, kind, kind === "approval" ? `approval ${detail}` : detail, gives);
+  const parked = kind === "approval" ? deps.parked(mission).map((call) => call.what) : [];
+  await tellNotice(deps, mission, { typed, card: waitCard(mission, kind, detail, { gives, parked }) }, buttonsFor(mission));
+  if (kind === "accept") await sendReport(deps, mission);
+}
 
 /**
  * What its chat is sent as it ends, in this order: the notice, its report (unless the wait for an accept that this end
@@ -25,16 +55,18 @@ const log = createLogger("missions");
 export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver" | "heldBack">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): Promise<void> {
   const done = mission.status === "done";
   const goes = (mission.endedAt ?? Date.now()) + KEEP_MS;
-  const notice = (files: readonly string[]) => {
+  const notice = (files: readonly string[]): Notice => {
     const left = { files, goes: deps.dayOf?.(goes) ?? new Date(goes).toISOString().slice(0, 10) };
-    return done ? paged(doneNotice(mission, how.accepted, left), deps.pageOf?.(mission)) : endedNotice(mission, how.why ?? mission.status, left);
+    if (done) return { typed: doneNotice(mission, how.accepted, left), card: doneCard(mission, how.accepted, left) };
+    const why = how.why ?? mission.status;
+    return { typed: endedNotice(mission, why, left), card: endedCard(mission, why, left) };
   };
   const left = mission.startedAt === null ? undefined : deps.leftBehind?.(mission);
   const said = left
     ? left
         .catch((err: unknown) => (log.warn("what an ended mission left uncommitted could not be read", { mission: mission.id, error: String(err) }), [] as string[]))
-        .then((files) => deps.tell(mission, notice(notResults(mission, files))))
-    : deps.tell(mission, notice([]));
+        .then((files) => tellNotice(deps, mission, notice(notResults(mission, files))))
+    : tellNotice(deps, mission, notice([]));
   void said.then(() => (how.reportShown ? undefined : sendReport(deps, mission))).then(() => sendFiles(deps, mission));
   return said;
 }
@@ -46,9 +78,9 @@ function notResults(mission: Pick<Mission, "files" | "workdir">, files: readonly
   return files.filter((name) => !results.some((result) => result === name || (name.endsWith("/") && result.startsWith(name))));
 }
 
-/** Its report as `report.md`; where the chat could not take it, said so — it stays on the mission's page. */
-export async function sendReport(deps: Pick<MissionsDeps, "sendReport" | "tell">, mission: Mission): Promise<void> {
-  if (!mission.report?.trim() || !deps.sendReport) return;
+/** Its report as `report.md`, where its page does not open; where the chat could not take it, said so — it stays on that page. */
+async function sendReport(deps: Pick<MissionsDeps, "sendReport" | "tell" | "pageOf">, mission: Mission): Promise<void> {
+  if (!mission.report?.trim() || !deps.sendReport || pageOpens(deps, mission)) return;
   try {
     const refused = await deps.sendReport(mission);
     if (refused) await deps.tell(mission, `report.md was not sent: ${refused} The report is on the mission's page.`);
@@ -94,22 +126,20 @@ export function albumAndRest<T extends { path: string }>(files: readonly T[]): {
 /**
  * Its files after its report, done or failed: those marked `send` and not held back (`heldBack`, a name that may hold
  * credentials, which is never sent), at most `SENT_MAX`, the rest named with its page. Nothing marked: one line says how
- * many are on its page, so a person knows to look.
+ * many are on its page, so a person knows to look, where they were given no way to open it.
  */
 async function sendFiles(deps: Pick<MissionsDeps, "deliver" | "tell" | "pageOf" | "heldBack">, mission: Mission): Promise<void> {
   // One stopped hands nothing back: files a `done` named before checks it then failed are on its page, not sent.
   if (mission.files.length === 0 || mission.status === "stopped") return;
-  const page = deps.pageOf?.(mission);
-  const onPage = page ? `on the mission's page: ${page}` : "on the mission's page";
   const marked = besidesTheReport(mission.files.filter((file) => file.send && !deps.heldBack?.(mission, file.path)).map((file) => file.path));
   if (marked.length === 0 || !deps.deliver) {
-    void deps.tell(mission, `${mission.files.length} ${plural(mission.files.length, "file")} ${onPage}`);
+    if (!pageOpens(deps, mission)) void deps.tell(mission, `${mission.files.length} ${plural(mission.files.length, "file")} on the mission's page`);
     return;
   }
   try {
     const sent = marked.slice(0, SENT_MAX).map((path) => ({ path, caption: captionOf(mission.report, path) }));
     const unsent = [...(await deps.deliver(mission, sent)), ...marked.slice(SENT_MAX).map((path) => basename(path))];
-    if (unsent.length > 0) void deps.tell(mission, `Not sent as files: ${unsent.join(", ")}. They are ${onPage}`);
+    if (unsent.length > 0) void deps.tell(mission, `Not sent as files: ${unsent.join(", ")}. They are on the mission's page.`);
   } catch (err) {
     log.warn("a mission's result files could not be sent", { mission: mission.id, error: String(err) });
   }

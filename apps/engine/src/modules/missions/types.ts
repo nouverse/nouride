@@ -174,6 +174,11 @@ export interface Mission {
    */
   title: string;
   goal: string;
+  /**
+   * What the work is, told to its person in their own language by the agent that drafted it: what its notice says, where
+   * the goal is an instruction and in English. Null where no agent told it, and once the goal it was about has changed.
+   */
+  gist: string | null;
   checks: string[];
   /** The reviewer's criteria in words; null = the goal itself. */
   review: string | null;

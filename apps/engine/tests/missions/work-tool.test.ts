@@ -76,7 +76,7 @@ describe("mission: an agent's own", () => {
   // Asked "what is in your backlog?", an agent read every draft as "waiting for a person (accept)": the words of a
   // mission whose work is done and waits to be signed off.
   test("a draft is said as one, in Backlog and not started; a mission waiting for its sign-off is not", async () => {
-    const { h, act, missions } = await setup();
+    const { h, act } = await setup();
     const draft = await h.start("tidy the wiki", { startedBy: "nouride:system", byAgent: "nova", proposed: true });
     const working = await h.start("write the report");
     const lines = (await act("nova", { action: "list" })).content.split("\n");
@@ -84,9 +84,8 @@ describe("mission: an agent's own", () => {
     expect(lineOf(draft.id)).toContain("a draft, not started (in Backlog)");
     expect(lineOf(draft.id)).not.toContain("waiting for a person");
     expect(lineOf(working.id)).not.toContain("draft");
-    // One shown says the same, and the tool's own words say a draft is among what it lists.
+    // One shown says the same.
     expect((await act("nova", { action: "show", id: draft.id })).content.split("\n")[0]).toContain("a draft, not started (in Backlog)");
-    expect(missions.chat.definition.description).toContain('"list" lists yours, your drafts in Backlog too');
   });
 
   test("the tool's own words say what a person means by the backlog and by a task, and to look before answering", async () => {

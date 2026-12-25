@@ -44,14 +44,16 @@ export const START_FIELDS = {
 } as const;
 
 /**
- * What a brief is, as the model reads it in both tools. That the person is sent it is said, so an agent neither pastes
- * it into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it.
+ * What a brief is, as the model reads it in both tools. That the person has it is said, so an agent neither pastes it
+ * into the chat as well nor keeps it in a file of its own, whose path was all the person then saw of it. How they have
+ * it, on the mission's page or as a file, is the answer's to say: it differs from one chat to another.
  */
-export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, and sent to the person as a file under its notice";
+export const BRIEF_IS = "brief (what the work is, why, what to read, what done means), in English, formally: kept as BRIEF.md in its folder, named to each turn, opened by the person from its notice";
 
-/** A chat's own fields (0.8.11): a draft's brief, its own limits, and `edit`'s id. */
+/** A chat's own fields (0.8.11): a draft's brief, that brief told to its person, its own limits, and `edit`'s id. */
 export const CHAT_FIELDS = {
-  brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, which sends it again, not with your file tools.` },
+  brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, never your file tools.` },
+  summary: { type: "string", description: "start, edit: the brief told to the person, two to four sentences in their language: what they get, what it takes. The notice says it; give it again with a new goal or brief." },
   [LIMIT_FIELDS.hours]: { type: "number", description: "A draft's own limit in hours of work, 0.25 to 168. Left out: the setting." },
   [LIMIT_FIELDS.turns]: { type: "number", description: "Its own limit in turns, 1 to 1000. Left out: the setting." },
   [LIMIT_FIELDS.tokens]: { type: "number", description: "Its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
