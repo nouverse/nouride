@@ -18,6 +18,7 @@ import {
   type MessageButton,
   type MessageLink,
   type OutboundMessage,
+  type ProfileChange,
 } from "@nouride/shared";
 import { openDownload } from "../../commons/download.ts";
 import { Pacer, type Rate } from "../../commons/pace.ts";
@@ -26,8 +27,9 @@ import { chunkRendered, sendsText, withLinkLines } from "../../commons/text.ts";
 import { parseMarkdown, toPlainText } from "../../commons/markdown.ts";
 import { toTelegramHtml } from "./html.ts";
 import { sendTelegramAlbum, telegramAlbumRun } from "./album.ts";
-import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf } from "./envelope.ts";
+import { foldChatId, telegramEdit, telegramEnvelope, telegramRoomTitle, topicNameOf, TopicNames } from "./envelope.ts";
 import { inlineKeyboard, NO_BUTTONS, refusedLinkButton, telegramPress } from "./presses.ts";
+import { readTelegramProfile, writeTelegramProfile } from "./profile.ts";
 import { CutPause, sayingWhyItWaits, untilStarted } from "./waits.ts";
 
 /** Telegram rejects anything longer; we split rather than let the send fail. */
@@ -646,6 +648,10 @@ export class TelegramGateway extends BaseGateway {
     return { synced: commands.length };
   }
 
+  /** The bot's name, short description and picture (`profile.ts`). */
+  readProfile = async () => await readTelegramProfile(this.requireBot());
+  writeProfile = async (change: ProfileChange) => await writeTelegramProfile(this.requireBot(), change);
+
   private requireBot(): Bot {
     if (!this.bot) throw new GatewayError(this.id, "not connected");
     return this.bot;
@@ -668,18 +674,6 @@ export function replyParameters(
   // there is no Telegram message behind it on this bot — and `Number("msg_…")` is not a message.
   if (!/^\d+$/.test(replyTo)) return undefined;
   return { message_id: Number(replyTo), allow_sending_without_reply: true };
-}
-
-/** Forum topics' names, bounded: cleared past the cap, and a topic is named again by its next message. */
-class TopicNames {
-  private readonly names = new Map<string, string>();
-  remember(chatId: string, name: string): void {
-    if (this.names.size >= 1_000) this.names.clear();
-    this.names.set(chatId, name);
-  }
-  get(chatId: string): string | undefined {
-    return this.names.get(chatId);
-  }
 }
 
 /** `-100123:45` → chat -100123, topic 45. */

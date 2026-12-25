@@ -35,6 +35,18 @@ export function topicNameOf(message: Pick<Message, "forum_topic_created" | "foru
   return message.forum_topic_edited?.name ?? message.forum_topic_created?.name ?? message.reply_to_message?.forum_topic_created?.name ?? undefined;
 }
 
+/** Forum topics' names, bounded: cleared past the cap, and a topic is named again by its next message. */
+export class TopicNames {
+  private readonly names = new Map<string, string>();
+  remember(chatId: string, name: string): void {
+    if (this.names.size >= 1_000) this.names.clear();
+    this.names.set(chatId, name);
+  }
+  get(chatId: string): string | undefined {
+    return this.names.get(chatId);
+  }
+}
+
 /** The chat's kind as the engine names it. */
 export function chatTypeOf(type: string): MessageEnvelope["chatType"] {
   return type === "private" ? "dm" : type === "channel" ? "channel" : "group";

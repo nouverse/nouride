@@ -1,5 +1,6 @@
 /** Gateway contract and resilience settings — §5.3–5.5 SPEC. */
 
+import type { BotProfile, ProfileChange, ProfileWritten } from "./bot-profile.ts";
 import type { Attachment, ChatType, GatewayName, MessageButton, MessageEnvelope, MessageLink, OutboundMessage } from "./envelope.ts";
 
 /** Somebody pressed a button under a message this gateway sent (`OutboundMessage.buttons`). */
@@ -260,6 +261,20 @@ export interface Gateway {
    * `commands` carries bare names (`"help"`, not `"/help"`) and short descriptions.
    */
   syncCommands?(commands: { command: string; description: string }[]): Promise<{ synced: number }>;
+
+  /**
+   * The bot's own profile as its platform shows it now, with what each field may hold there. Throws where the platform
+   * does not answer. A capability, beside `writeProfile`: both or neither, and the engine asks for the method, never for
+   * the platform. A connection that is a person's own account (WhatsApp) has no profile of a bot's to change.
+   */
+  readProfile?(): Promise<BotProfile>;
+
+  /**
+   * Set the fields given, and those alone. It does not throw for a refusal: a platform takes a profile in more than one
+   * call, so each field is answered for by itself, one taken beside one that is not. Nothing is tried again here, and a
+   * rate limit is answered with its wait rather than waited out: somebody is looking at the button they pressed.
+   */
+  writeProfile?(change: ProfileChange): Promise<ProfileWritten>;
 
   /**
    * True when this gateway's client puts approvals to the operator itself.

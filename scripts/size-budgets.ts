@@ -96,7 +96,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "what every gateway inherits: the connect loop and its teardown, backoff, a budget handed back, slow tries once spent, one connect more outside it, health checks, the send buffer and what drops it",
   },
   "packages/gateways/src/channels/discord/gateway.ts": {
-    lines: 450,
+    lines: 432,
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
