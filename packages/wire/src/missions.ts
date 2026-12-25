@@ -219,6 +219,28 @@ export interface MissionView {
   checklist?: { done: number; total: number; active: string | null } | null;
 }
 
+/** A yes its agent asked a person for on the way, and what became of it: for the history on its page. */
+export interface MissionSettled {
+  id: string;
+  /** The tool it was for. */
+  tool: string;
+  /** What it was about, on one line: the command, the file. Absent where its question says all of it. */
+  about?: string;
+  /** Why it was asked; for a folder or a copy of a sign-in, the whole question. */
+  reason?: string;
+  /** The entry of the fixed list it was asked under, as a waiting one has it (`ApprovalRequest`). */
+  hardlineClass?: string;
+  askedAt: number;
+  /** When it was answered, or stopped waiting. */
+  at: number;
+  /** `once` and `always` are a yes. `nobody`: its time ran out, or what asked had ended. */
+  answer: "once" | "always" | "no" | "nobody";
+  /** Who answered, by the name they go by. Absent where only a chat's own id of theirs is known, and for `nobody`. */
+  by?: string;
+  /** Whoever reads this answered it: said by who they are, never by a name. */
+  mine?: true;
+}
+
 /** One mission, as its page reads it. */
 export interface MissionDetail {
   mission: MissionView;
@@ -228,6 +250,8 @@ export interface MissionDetail {
   notes: NotesTask[];
   /** Calls it parked for a person, answerable for a day. */
   parked: ApprovalRequest[];
+  /** The ones that no longer wait, newest first, from the approvals' own record. */
+  settled: MissionSettled[];
   /** The steps its turns took, as each turn's line counts them: a call, or a wait on a person (0.8.0). */
   steps?: number;
   /** The name of the job it is a run of, while that job exists. */

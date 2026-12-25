@@ -666,17 +666,18 @@ export class SqliteApprovalGate implements ApprovalGate {
    * Read by `/approve` when it finds nothing to answer, so the reply can say *why* — an answer that
    * lost a race with the turn deadline is a very different thing from one typed into an idle chat, and
    * only one of them means something is wrong. Not scoped by agent: the caller already knows the
-   * conversation, and which agent asked is not something the operator typed.
+   * conversation, and which agent asked is not something the operator typed. A mission's page asks for more of them, for
+   * the history of what its agent asked.
    */
-  recentlySettledForChat(gatewayId: string, chatId: string, sinceMs: number): ApprovalRequest[] {
+  recentlySettledForChat(gatewayId: string, chatId: string, sinceMs: number, limit = 5): ApprovalRequest[] {
     return this.options.db
       .prepare<ApprovalRow>(
         `SELECT * FROM approvals
          WHERE status != 'pending' AND gateway = ? AND chat_id = ? AND resolved_at >= ?
          ORDER BY resolved_at DESC
-         LIMIT 5`,
+         LIMIT ?`,
       )
-      .all(gatewayId, chatId, sinceMs)
+      .all(gatewayId, chatId, sinceMs, limit)
       .map(toRequest);
   }
 

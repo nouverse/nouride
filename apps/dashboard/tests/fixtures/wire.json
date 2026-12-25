@@ -1233,7 +1233,8 @@
         "body": ""
       }
     ],
-    "parked": []
+    "parked": [],
+    "settled": []
   },
   "/policy/missions": {
     "perAgent": 1,

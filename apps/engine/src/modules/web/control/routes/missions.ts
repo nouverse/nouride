@@ -39,7 +39,7 @@ import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { actorOf, mayNotAct, thingOfMission, thingsFor, type Things } from "../whose.ts";
 import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
-import { openSaid, saidOf } from "./mission-said.ts";
+import { openSaid, saidOf, settledOf } from "./mission-said.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
 
@@ -265,6 +265,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],
       parked,
+      settled: settledOf(deps, mission, things.reader),
     } satisfies MissionDetail);
   });
 
