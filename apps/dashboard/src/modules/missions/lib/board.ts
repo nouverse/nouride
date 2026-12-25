@@ -13,6 +13,7 @@
 import type { MissionView } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { ago } from "@/commons/lib/format";
+import { questionLine } from "@/commons/lib/question";
 import { dayOf, fullWhen } from "@/commons/lib/when";
 import { isHeldUp } from "@/commons/lib/mission-road";
 import { isDraft } from "@/commons/lib/mission-waits";
@@ -88,7 +89,7 @@ export function cardLine(mission: MissionView, now: number = Date.now()): { labe
   if (column === "needs") {
     if (isPaused(mission)) return { label: "Paused", text: `by ${mission.pausedBy ?? "someone"}. Its work so far is kept. Resume lets it go on.` };
     const asked = openQuestion(mission);
-    return { label: asked ? "Asks" : "Needs", text: asked ? asked.question.replace(/\s+/g, " ").trim() : needsYouSaid(mission) };
+    return { label: asked ? "Asks" : "Needs", text: asked ? questionLine(asked.question) : needsYouSaid(mission) };
   }
   if (column === "working") {
     if (waitsElsewhere(mission)) return { label: "Waits", text: `Only ${mission.person?.name ?? "an admin"} can answer what it waits for.` };
@@ -119,6 +120,16 @@ export function whenLines(mission: MissionView): { label: string; at: number }[]
 /** Those moments in one line: what the time line shows when hovered or reached by keyboard. */
 export function whenTip(mission: MissionView): string {
   return whenLines(mission).map((line) => `${line.label} ${fullWhen(line.at)}`).join(" · ");
+}
+
+/**
+ * The same line at the head of its own page: while it works, how long ago it began, since what it did last and what it
+ * asked are said under it. Waiting or ended, since when, as its card says. `day` is null for one of today.
+ */
+export function headLine(mission: MissionView, now: number = Date.now()): { line: string; day: string | null } {
+  const began = mission.seen === "working" ? mission.startedAt : null;
+  const day = began === null ? dayBeside(mission, now) : dayOf(began, now);
+  return { line: began === null ? timeLine(mission, now) : `started ${ago(began, now)}`, day: day === dayOf(now, now) ? null : day };
 }
 
 /** The day beside the time line where nothing can be hovered (a phone): the day it speaks of, or the day work began. */

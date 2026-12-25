@@ -48,10 +48,10 @@ describe("what waits for the reader", () => {
 });
 
 describe("the card's line", () => {
-  test("each wait in its own words, a question with the question on one line", () => {
-    expect(waitingLine(waiting("input", { answers: [asked("Keep the old sheet?\n\nA) keep it\nB) drop it")] }))).toBe("Waiting for your answer: Keep the old sheet? A) keep it B) drop it");
+  test("each wait in its own words, a question by its first line: what is said after it is on its page", () => {
+    expect(waitingLine(waiting("input", { answers: [asked("Keep the old sheet?\n\nA) keep it\nB) drop it")] }))).toBe("Waiting for your answer: Keep the old sheet?");
     expect(waitingLine(waiting("input"))).toBe("Waiting for your answer");
-    expect(waitingLine(working({ answers: [asked("Mermaid, at 735 KB?", "meanwhile")] }))).toBe("Asks, and works on meanwhile: Mermaid, at 735 KB?");
+    expect(waitingLine(working({ answers: [asked("Mermaid, at 735 KB?\n\nIt draws the *flow*.", "meanwhile")] }))).toBe("Asks, and works on meanwhile: Mermaid, at 735 KB?");
     expect(waitingLine(waiting("accept"))).toBe("Its result is ready. Accept it or send it back");
     expect(waitingLine(waiting("limit"))).toBe("Stopped at a limit. Let it go on or end it");
     expect(waitingLine(waiting("stuck"))).toBe("Stuck. See what stopped it");

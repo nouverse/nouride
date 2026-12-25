@@ -25,6 +25,8 @@ const SIZES = {
   button: { width: 44, tile: "size-11 rounded-full" },
   /** A card. */
   md: { width: 56, tile: "size-14 rounded-[16px]" },
+  /** The head of a mission's page: a card's, and a thumb's width where that page is a phone's. */
+  head: { width: 56, tile: "size-14 rounded-[16px] @max-2xl/mission:size-11 @max-2xl/mission:rounded-[13px]" },
 } as const;
 
 export function AgentAvatar({

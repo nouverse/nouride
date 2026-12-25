@@ -219,19 +219,19 @@ describe("a mission's page, for a reader who only reads it", () => {
     });
     expect(seen.note).toBe(NOTE);
     expect(seen.says).toEqual({ actions: [], tell: 0, answer: 0, approve: 0 });
+    expect(seen.text).toContain("Gading's note to Nouva");
     expect(seen.text).toContain("use the second tab");
-    expect(seen.text).toContain("What it was told while it worked.");
-    for (const card of ["Checklist", "Turns", "Done when"]) expect(seen.text).toContain(card);
+    for (const card of ["Checklist", "Turns"]) expect(seen.text).toContain(card);
   });
 
-  test("with nothing told it has no Tell it card at all", async () => {
+  test("with nothing told there is still no box, and no word of one", async () => {
     answer({ ...AS_OPERATOR, [MISSION]: mission({ ...THEIRS, told: [] }) });
     let text = "";
     await renderPage(MISSION, async (host) => {
       await eventually(() => host.querySelector("main h1") !== null, 3_000, "the page");
       text = host.querySelector("main")?.textContent ?? "";
     });
-    expect(text).not.toContain("Tell it");
+    expect(text).not.toContain("Tell");
   });
 
   test("the same page for whoever may change it has Stop and the box that tells it, and no such line", async () => {
@@ -261,7 +261,9 @@ describe("a mission's page, for a reader who only reads it", () => {
     expect(seen.text).not.toContain("Needs you");
     expect(seen.text).not.toContain("waits for your answer");
     expect(seen.alerts).toBe(0);
+    // In the history, as not answered: nobody is asked it here.
     expect(seen.text).toContain(QUESTION);
+    expect(seen.text).toContain("Not answered yet");
 
     // Its own person's page asks them, and has the box.
     answer({ ...AS_OPERATOR, [MISSION]: mission({ person: GADING, changeable: true, ...asking }) });
@@ -272,7 +274,7 @@ describe("a mission's page, for a reader who only reads it", () => {
       own.text = host.querySelector("main")?.textContent ?? "";
     });
     expect(own.says.answer).toBe(1);
-    expect(own.text).toContain("It asked a question and waits for your answer.");
+    expect(own.text).toContain("Nouva waits for your answer.");
   });
 
   test("a call it parked is not theirs to approve: its card is not on the page, and is on its own person's", async () => {
@@ -282,7 +284,7 @@ describe("a mission's page, for a reader who only reads it", () => {
       await renderPage(MISSION, async (host) => {
         await eventually(() => host.querySelector("main h1") !== null, 3_000, "the page");
         if (name === "own") await eventually(() => host.textContent?.includes("rm -rf build/cache") === true, 3_000, "the parked call");
-        seen[name] = { approve: says(host).approve, said: host.querySelector("main")?.textContent?.includes("Waiting for your approval") === true };
+        seen[name] = { approve: says(host).approve, said: host.querySelector("main")?.textContent?.includes("Nouva wants to run a command") === true };
       });
     }
     expect(seen.theirs).toEqual({ approve: 0, said: false });

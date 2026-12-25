@@ -5,14 +5,10 @@
  * read it, so the two cannot disagree at the width where it turns.
  */
 
-import { useLayoutEffect, useState, type RefObject } from "react";
+import type { RefObject } from "react";
 import { roomBeside } from "@/commons/lib/panel-room";
+import { useOwnWidth } from "./use-own-width";
 import { useDesktop, useLaptop } from "./use-wide";
-
-/** A rem in pixels, as the document has it: the panel and the boxes are sized in rems, so the room they need is too. */
-function remPx(): number {
-  return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-}
 
 /** `rems`: the least width of the page, in rems, that has it. */
 export function useRoomBeside(page: RefObject<HTMLElement | null>, rems: number): boolean {
@@ -21,18 +17,6 @@ export function useRoomBeside(page: RefObject<HTMLElement | null>, rems: number)
   const menuBeside = useLaptop();
   // Until the page is measured, and where nothing lays it out: what the window's own width says.
   const byWindow = useDesktop();
-  const [measured, setMeasured] = useState<boolean | null>(null);
-  useLayoutEffect(() => {
-    const element = page.current;
-    if (!element) return undefined;
-    const measure = () => {
-      const width = element.getBoundingClientRect().width;
-      setMeasured(width > 0 ? roomBeside(width, remPx(), rems) : null);
-    };
-    measure();
-    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    watch?.observe(element);
-    return () => watch?.disconnect();
-  }, [page, rems]);
+  const measured = useOwnWidth(page, (width, rem) => roomBeside(width, rem, rems));
   return menuBeside && (measured ?? byWindow);
 }

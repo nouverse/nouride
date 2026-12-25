@@ -1,37 +1,56 @@
 /**
- * Stop, Pause, Resume, Continue and Accept, beside the mission's goal — each only when it applies (`actionsFor`) — and Delete once it
- * has ended (0.8.13), or while it is still a draft, which goes at once. Answer is not here: it is a box under the question it answers. Stop, Accept as it is and Delete
- * ask first, since what they end does not come back; Pause does not, since Resume takes it back. None of them on a mission the reader only reads: it is another
- * person's to stop, continue and accept.
+ * What can be said to a mission now, beside its name: Tell while its agent reads what it is told, and Pause, Resume,
+ * Continue, Accept and Stop, each only when it applies (`actionsFor`), then Delete once it has ended, or while it is
+ * still a draft, which goes at once. The one it waits for is the page's one button; the rest are words, so that five of
+ * them stand on a phone. Answer is not here: it is under the question it answers.
+ *
+ * Stop, Accept as it is and Delete ask first, since what they end does not come back; Pause does not, since Resume takes
+ * it back. None of them on a mission the reader only reads: it is another person's to stop, continue and accept.
  */
 
-import { Check, Pause, Play, Square, Trash2 } from "lucide-react";
+import type { ReactNode } from "react";
 import type { MissionVerb, MissionView } from "@nouride/wire";
 import { ApiError } from "@/commons/lib/api.client";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { useToast } from "@/commons/components/ui/toast";
 import { readsOnly } from "@/commons/lib/by-person";
+import { isDraft } from "@/commons/lib/mission-waits";
+import { cn } from "@/commons/lib/utils";
 import { actionsFor, shortId } from "../lib/mission";
+
+/** A word among the others, and what it may look like: the one the mission waits for, one that is the reader's, one that ends something. */
+const LOOK = {
+  plain: "btn-ghost px-2.5",
+  // First or last in the row, its own edge is what lines up with the page's, not its word.
+  main: "btn-primary mx-1.5 px-5 first:ml-2.5 @4xl/mission:first:ml-1.5 @4xl/mission:last:mr-2.5",
+  mine: "btn-ghost px-2.5 text-secondary",
+  ends: "btn-ghost px-2.5 text-error hover:bg-error/10",
+} as const;
 
 export function MissionActions({
   mission,
+  agent,
   writable,
   pending,
   onAct,
+  onTell,
   onDelete,
 }: {
   mission: MissionView;
+  /** The name its agent goes by. */
+  agent: string;
   writable: boolean;
   pending: boolean;
   onAct: (verb: MissionVerb) => void;
+  /** Its box for a note, wherever the reader is on the page. Absent where nothing would read one. */
+  onTell?: (() => void) | undefined;
   /** Rejects with the daemon's refusal; a 409 with a note is the one `force` gets past — work nobody committed. */
-  onDelete?: (force: boolean) => Promise<unknown>;
+  onDelete: (force: boolean) => Promise<unknown>;
 }) {
   const { ask, dialog } = useConfirm();
   const toast = useToast();
 
   async function deleteIt(): Promise<void> {
-    if (!onDelete) return;
     const yes = await ask({
       title: `Delete mission ${shortId(mission.id)}?`,
       body: "Its record, its conversation and checklist, and the folder Nouride made for it go, and do not come back. A folder you named and its branch stay.",
@@ -54,92 +73,50 @@ export function MissionActions({
     }
   }
 
+  /** A draft has run nothing: deleted, it is gone at once with its folder and brief, and is in no list after. */
+  async function dropDraft(): Promise<void> {
+    const yes = await ask({ title: `Delete draft ${shortId(mission.id)}?`, body: "Nothing has run. Its brief and the folder Nouride made for it go with it, and it does not come back.", confirmLabel: "Delete it" });
+    if (yes) await onDelete(false).catch((error: unknown) => toast.error("Could not delete it", error));
+  }
+
+  async function acceptAsItIs(): Promise<void> {
+    const yes = await ask({
+      title: `Accept mission ${shortId(mission.id)} as it is?`,
+      body: "It ends as done now, without its checks passing, and its record says so. Its folder and branch stay as they are.",
+      confirmLabel: "Accept it",
+    });
+    if (yes) onAct("accept");
+  }
+
+  async function stop(): Promise<void> {
+    const yes = await ask({ title: `Stop mission ${shortId(mission.id)}?`, body: "Its turn at work is cut off and it ends as stopped. What it wrote in its folder stays; it does not start again.", confirmLabel: "Stop it" });
+    if (yes) onAct("stop");
+  }
+
   if (readsOnly(mission)) return null;
   const actions = actionsFor(mission);
-  const proposal = mission.waitKind === "accept" && mission.startedAt === null;
+  const draft = isDraft(mission);
+  const word = (label: string, press: () => void, look: keyof typeof LOOK = "plain", title?: string): ReactNode => (
+    <button type="button" className={cn("btn h-11 text-sm font-semibold", LOOK[look])} disabled={!writable || pending} onClick={press} title={title}>
+      {label}
+    </button>
+  );
   return (
-    // One row beside the title from md: shrunk to the title's leftovers, Stop wrapped under Accept.
-    <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap">
+    <>
       {dialog}
-      {actions.includes("accept") && (
-        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("accept")}>
-          <Check size={14} aria-hidden="true" /> {proposal ? "Start it" : "Accept"}
-        </button>
-      )}
-      {actions.includes("continue") && !proposal && (
-        <button
-          type="button"
-          className={`btn btn-sm gap-1.5 rounded-xl ${actions.includes("accept") ? "btn-ghost" : "btn-primary"}`}
-          disabled={!writable || pending}
-          onClick={() => onAct("continue")}
-        >
-          <Play size={14} aria-hidden="true" /> Continue
-        </button>
-      )}
-      {actions.includes("startAnyway") && (
-        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("continue")}>
-          <Play size={14} aria-hidden="true" /> Start it anyway
-        </button>
-      )}
-      {actions.includes("resume") && (
-        <button type="button" className="btn btn-primary btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("continue")}>
-          <Play size={14} aria-hidden="true" /> Resume
-        </button>
-      )}
-      {actions.includes("pause") && (
-        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" disabled={!writable || pending} onClick={() => onAct("pause")} title="Hold it where it is. Its work is kept, and Resume goes on.">
-          <Pause size={14} aria-hidden="true" /> Pause
-        </button>
-      )}
-      {actions.includes("acceptAsIs") && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm gap-1.5 rounded-xl"
-          disabled={!writable || pending}
-          onClick={async () => {
-            const yes = await ask({
-              title: `Accept mission ${shortId(mission.id)} as it is?`,
-              body: "It ends as done now, without its checks passing, and its record says so. Its folder and branch stay as they are.",
-              confirmLabel: "Accept it",
-            });
-            if (yes) onAct("accept");
-          }}
-        >
-          <Check size={14} aria-hidden="true" /> Accept as it is
-        </button>
-      )}
-      {actions.includes("stop") && !proposal && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm gap-1.5 rounded-xl text-error hover:bg-error/10"
-          disabled={!writable || pending}
-          onClick={async () => {
-            const yes = await ask({ title: `Stop mission ${shortId(mission.id)}?`, body: "Its turn at work is cut off and it ends as stopped. What it wrote in its folder stays; it does not start again.", confirmLabel: "Stop it" });
-            if (yes) onAct("stop");
-          }}
-        >
-          <Square size={12} className="fill-current" aria-hidden="true" /> Stop
-        </button>
-      )}
-      {/* A draft has run nothing: deleted, it is gone at once with its folder and brief, and is in no list after. */}
-      {proposal && onDelete && (
-        <button
-          type="button"
-          className="btn btn-ghost btn-sm gap-1.5 rounded-xl text-error hover:bg-error/10"
-          disabled={!writable || pending}
-          onClick={async () => {
-            const yes = await ask({ title: `Delete draft ${shortId(mission.id)}?`, body: "Nothing has run. Its brief and the folder Nouride made for it go with it, and it does not come back.", confirmLabel: "Delete it" });
-            if (yes) await onDelete(false).catch((error: unknown) => toast.error("Could not delete it", error));
-          }}
-        >
-          <Trash2 size={13} aria-hidden="true" /> Delete
-        </button>
-      )}
-      {actions.includes("delete") && onDelete && (
-        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl text-error hover:bg-error/10" disabled={!writable || pending} onClick={() => void deleteIt()}>
-          <Trash2 size={13} aria-hidden="true" /> Delete
-        </button>
-      )}
-    </div>
+      {/* At the page's own edge: a word's room to be pressed runs past it, so the words line up with what is under them. */}
+      <div className="-ml-2.5 flex flex-wrap items-center gap-y-1 @4xl/mission:-mr-2.5 @4xl/mission:ml-0 @4xl/mission:shrink-0 @4xl/mission:flex-nowrap" data-actions>
+        {onTell && word(`Tell ${agent}`, onTell, "mine")}
+        {actions.includes("accept") && word(draft ? "Start it" : "Accept", () => onAct("accept"), "main")}
+        {actions.includes("continue") && !draft && word("Continue", () => onAct("continue"), actions.includes("accept") ? "plain" : "main")}
+        {actions.includes("startAnyway") && word("Start it anyway", () => onAct("continue"), "main")}
+        {actions.includes("resume") && word("Resume", () => onAct("continue"), "main")}
+        {actions.includes("pause") && word("Pause", () => onAct("pause"), "plain", "Hold it where it is. Its work is kept, and Resume goes on.")}
+        {actions.includes("acceptAsIs") && word("Accept as it is", () => void acceptAsItIs())}
+        {actions.includes("stop") && !draft && word("Stop", () => void stop(), "ends")}
+        {draft && word("Delete", () => void dropDraft(), "ends")}
+        {actions.includes("delete") && word("Delete", () => void deleteIt(), "ends")}
+      </div>
+    </>
   );
 }

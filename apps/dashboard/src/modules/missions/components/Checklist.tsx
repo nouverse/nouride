@@ -16,13 +16,15 @@ const MARK: Record<NotesPlanStep["state"], { icon: typeof Check; tone: string; s
 
 /** How many steps show before "Show all": a checklist of thirty pushed the turns, and on a phone everything, off the page. */
 const STEPS_SHOWN = 5;
+/** A list up to this long is shown whole: a press to see two more lines is worth less than the two lines. */
+const WHOLE = 8;
 
 /**
  * Which steps show while the list is folded: the one at work with two on either side, so "how far is it" is answered
  * without opening it; with none at work, the first few. `from` is the first one's place in the whole list.
  */
 export function stepsShown(steps: readonly NotesPlanStep[], open: boolean): { from: number; steps: readonly NotesPlanStep[] } {
-  if (open || steps.length <= STEPS_SHOWN) return { from: 0, steps };
+  if (open || steps.length <= WHOLE) return { from: 0, steps };
   const active = steps.findIndex((step) => step.state === "active");
   const from = active < 0 ? 0 : Math.min(Math.max(0, active - 2), steps.length - STEPS_SHOWN);
   return { from, steps: steps.slice(from, from + STEPS_SHOWN) };
@@ -62,7 +64,7 @@ export function Checklist({ plan }: { plan: NotesPlan | null }) {
           );
         })}
       </ol>
-      {plan.steps.length > STEPS_SHOWN ? (
+      {plan.steps.length > WHOLE ? (
         <button type="button" className="btn btn-ghost btn-sm min-h-11 w-full rounded-xl border border-dashed border-base-content/15 sm:min-h-8" aria-expanded={open} onClick={() => setOpen((was) => !was)}>
           {open ? "Show less" : `Show all ${plan.steps.length} steps`}
         </button>

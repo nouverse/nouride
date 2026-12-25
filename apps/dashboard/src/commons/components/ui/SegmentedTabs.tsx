@@ -7,7 +7,7 @@
  * draws exactly what this draws.
  */
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/commons/lib/utils";
 
@@ -60,6 +60,22 @@ const tallClass = (active: boolean): string =>
     active ? "bg-base-content/[0.14] text-base-content" : "text-base-content/65 hover:text-base-content",
   );
 
+/**
+ * The parts of one page, across its column: each tab an equal share and a finger's height on every screen, tied to the
+ * part it shows (`partProps`) and gone through with the arrow keys, as a tab bar's are.
+ */
+const PARTS_BAR = "flex w-full gap-1 overflow-x-auto overscroll-x-contain rounded-[18px] border border-base-content/[0.08] bg-base-100 p-[5px] [scrollbar-width:none]";
+const partClass = (active: boolean): string =>
+  cn(
+    "flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-[13px] px-3 text-sm font-semibold transition-colors [&_.badge]:h-5 [&_.badge]:min-w-5 [&_.badge]:text-xs",
+    active ? "bg-secondary/15 text-secondary" : "text-base-content/65 hover:text-base-content",
+  );
+
+/** What the element that holds a part is given, by the name its page's bar goes by (`parts`). */
+export function partProps(parts: string, tab: string, shown: string): { role: "tabpanel"; id: string; "aria-labelledby": string; hidden: boolean } {
+  return { role: "tabpanel", id: `${parts}-${tab}`, "aria-labelledby": `${parts}-tab-${tab}`, hidden: tab !== shown };
+}
+
 export interface Segment<T extends string> {
   value: T;
   label: string;
@@ -73,7 +89,8 @@ export interface Segment<T extends string> {
 
 /**
  * `fill`: a two-way switch across its column, each tab half of it and a finger's height — the chat list's Chats and
- * Groups — rather than a row of tabs as wide as their words. `tall`: `TALL_BAR`.
+ * Groups — rather than a row of tabs as wide as their words. `tall`: `TALL_BAR`. `parts`: `PARTS_BAR`, by the name its
+ * page's parts go by.
  */
 export function SegmentedTabs<T extends string>({
   tabs,
@@ -81,6 +98,7 @@ export function SegmentedTabs<T extends string>({
   onChange,
   fill = false,
   tall = false,
+  parts,
   label,
 }: {
   tabs: readonly Segment<T>[];
@@ -88,11 +106,28 @@ export function SegmentedTabs<T extends string>({
   onChange: (next: T) => void;
   fill?: boolean;
   tall?: boolean;
+  parts?: string;
   label?: string;
 }) {
   const bar = useSelectedInView<HTMLDivElement>(value);
+  const step = (event: KeyboardEvent<HTMLButtonElement>, by: number) => {
+    event.preventDefault();
+    const next = (tabs.findIndex((tab) => tab.value === value) + by + tabs.length) % tabs.length;
+    onChange(tabs[next]!.value);
+    bar.current?.querySelectorAll<HTMLElement>('[role="tab"]')[next]?.focus();
+  };
+  /** A tab of a page's parts: which part it is, and one stop of the keyboard for the whole bar. */
+  const partOf = (tab: T) => ({
+    id: `${parts}-tab-${tab}`,
+    "aria-controls": `${parts}-${tab}`,
+    tabIndex: tab === value ? 0 : -1,
+    onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
+      if (event.key === "ArrowRight") step(event, 1);
+      else if (event.key === "ArrowLeft") step(event, -1);
+    },
+  });
   return (
-    <div ref={bar} role="tablist" aria-label={label} className={tall ? TALL_BAR : fill ? cn(SEGMENTED_BAR, "flex w-full sm:flex-nowrap") : SEGMENTED_BAR}>
+    <div ref={bar} role="tablist" aria-label={label} className={parts ? PARTS_BAR : tall ? TALL_BAR : fill ? cn(SEGMENTED_BAR, "flex w-full sm:flex-nowrap") : SEGMENTED_BAR}>
       {tabs.map(({ value: tab, label, icon: Icon, picture, after, title }) => (
         <button
           key={tab}
@@ -100,8 +135,9 @@ export function SegmentedTabs<T extends string>({
           role="tab"
           aria-selected={tab === value}
           title={title}
+          {...(parts ? partOf(tab) : {})}
           // A picture sits near the tab's own edge, as an avatar does in a chip: the bar keeps its width for the words.
-          className={tall ? tallClass(tab === value) : fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : cn(segmentClass(tab === value), picture ? "pl-1.5" : undefined)}
+          className={parts ? partClass(tab === value) : tall ? tallClass(tab === value) : fill ? cn(segmentClass(tab === value), "min-h-11 flex-1 justify-center font-sans text-[13px] sm:min-h-9") : cn(segmentClass(tab === value), picture ? "pl-1.5" : undefined)}
           onClick={() => onChange(tab)}
         >
           {Icon ? <Icon size={15} /> : null}

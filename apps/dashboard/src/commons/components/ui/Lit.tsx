@@ -7,8 +7,9 @@
  */
 
 import { useState } from "react";
+import { cn } from "@/commons/lib/utils";
 
-export function Lit({ state, arrived = false }: { state: string; arrived?: boolean }) {
+export function Lit({ state, arrived = false, className, onEnd }: { state: string; arrived?: boolean; /** A light of another colour, shape or length: a note just sent, in the colour of what is the reader's. */ className?: string; onEnd?: () => void }) {
   // The state it was drawn with, and how many times it was lit since: each light is a new element, drawn anew.
   const [seen, setSeen] = useState({ state, lit: arrived ? 1 : 0 });
   if (seen.state !== state) setSeen({ state, lit: seen.lit + 1 });
@@ -17,7 +18,8 @@ export function Lit({ state, arrived = false }: { state: string; arrived?: boole
     <span
       key={seen.lit}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 rounded-[inherit] bg-primary/10 opacity-0 ring-1 ring-primary/40 animate-lit"
+      onAnimationEnd={onEnd}
+      className={cn("pointer-events-none absolute inset-0 rounded-[inherit] bg-primary/10 opacity-0 ring-1 ring-primary/40 animate-lit", className)}
     />
   );
 }

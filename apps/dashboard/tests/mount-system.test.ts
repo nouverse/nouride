@@ -532,12 +532,16 @@ describe("a path of the data folder is a link to its file", () => {
       await drawn(host, "out/report.pdf");
       // Its files open on the preview page by the mission's own address, for whoever may see the mission.
       expect([...host.querySelectorAll("[data-files] a[data-view]")].map((link) => link.textContent)).toEqual(["out/report.pdf", "/tmp/elsewhere.txt"]);
-      // Under what it is judged by: its folder, opened in Files as a folder.
+      expect(hrefs(host)).toEqual([]);
+    });
+    // In its details, beside what it is judged by: its folder, opened in Files as a folder.
+    await renderPage("/missions/msn_1?tab=details", async (host) => {
+      await drawn(host, workdir);
       expect(hrefs(host)).toEqual([[workdir, "/dashboard/files?path=workspace%2Fshared%2Freport"]]);
     });
     // A mission that works in a folder outside Nouride's own: its folder is said, and leads nowhere.
     answer({ "/missions/msn_1": { status: 200, body: { ...mission, mission: { ...mission.mission, status: "done", workdir: "/srv/repo/app", report: "Done.", files: [] } } } });
-    await renderPage("/missions/msn_1", async (host) => {
+    await renderPage("/missions/msn_1?tab=details", async (host) => {
       await drawn(host, "/srv/repo/app");
       expect(hrefs(host)).toEqual([]);
     });

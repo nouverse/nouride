@@ -25,8 +25,8 @@ import { Leaving } from "@/commons/components/ui/OverPage";
 
 /** The endings the daemon serves as a result's picture (`GET /missions/:id/files/:index`). */
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
-/** What the daemon serves to be shown rather than downloaded (`routes/mission-files.ts`): opened on the preview page. */
-const SHOWN = /\.(png|jpe?g|gif|webp|pdf|txt|md|log|csv|json)$/i;
+/** What the daemon serves to be shown rather than downloaded (`routes/mission-files.ts`), a note's files too: opened on the preview page. */
+export const SHOWN = /\.(png|jpe?g|gif|webp|pdf|txt|md|log|csv|json)$/i;
 /** How long a mission's folder is kept after it ends (`missions/limits.ts` `KEEP_MS`): its files go with it. */
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -65,7 +65,7 @@ export function MissionResult({ missionId, report, files, workdir, endedAt }: { 
   const [reading, setReading] = useState(false);
   const body = useRef<HTMLDivElement>(null);
 
-  // The press to open only where the fold cuts it, measured as the goal's is (`Goal.tsx`).
+  // The press to open only where the fold cuts it, measured as a few lines of words are (`Clamped`).
   useLayoutEffect(() => {
     const shown = body.current;
     if (!shown || open) return;

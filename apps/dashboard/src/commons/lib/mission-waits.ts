@@ -7,6 +7,7 @@
  */
 
 import type { MissionAnswered, MissionView } from "@nouride/wire";
+import { questionLine } from "@/commons/lib/question";
 
 type Asking = Pick<MissionView, "status" | "waitKind"> & { answers?: readonly MissionAnswered[] };
 
@@ -46,18 +47,13 @@ export function waitsForReader(mission: Asking & Pick<MissionView, "seen" | "cha
   return mission.seen === "needs_you" && mission.waitKind !== "approval" && mission.waitKind !== "retry" && mission.waitKind !== "paused";
 }
 
-/** A question on one line, as a card's line carries it: its options were listed under it, a line each. */
-function onOneLine(question: string): string {
-  return question.replace(/\s+/g, " ").trim();
-}
-
 /** What it waits for, as its card says it: the question where it asked one, else the wait in its own words. */
 export function waitingLine(mission: Asking): string {
   const open = openQuestion(mission);
-  if (asksWhileWorking(mission) && open) return `Asks, and works on meanwhile: ${onOneLine(open.question)}`;
+  if (asksWhileWorking(mission) && open) return `Asks, and works on meanwhile: ${questionLine(open.question)}`;
   switch (mission.waitKind) {
     case "input":
-      return open ? `Waiting for your answer: ${onOneLine(open.question)}` : "Waiting for your answer";
+      return open ? `Waiting for your answer: ${questionLine(open.question)}` : "Waiting for your answer";
     case "accept":
       return "Its result is ready. Accept it or send it back";
     case "limit":

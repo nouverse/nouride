@@ -5,12 +5,17 @@
  * for one is a press that only ever fails.
  */
 
+import { missionName } from "@/commons/lib/mission-name";
+import { doneHow } from "@/commons/lib/mission-notices";
 import { isHeldUp } from "@/commons/lib/mission-road";
 import { isDraft } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
 import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
+import { questionLine } from "@/commons/lib/question";
 import { systemHeading } from "@/commons/lib/turn-display";
+
+export const capitalised = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** What a person sees, in their words. */
 const SEEN_LABEL: Record<MissionSeen, string> = {
@@ -57,10 +62,10 @@ export function waitsElsewhere(mission: Pick<MissionView, "seen" | "changeable">
  * model, with that it costs more, or the agent's own, with why. Said of one still open, before it starts ("Will work on") and while it works.
  * Null for one that ended, whose turns each name the model they ran on, and where the server does not say.
  *
- * `named`: a coding app's name for a model it offers, by the value it is picked with: the picker lists "Haiku 5.5",
- * and the line said "haiku", the value, after it was picked.
+ * `agent`: what its agent is called on the page. `named`: a coding app's name for a model it offers, by the value it is
+ * picked with: the picker lists "Haiku 5.5", and the line said "haiku", the value, after it was picked.
  */
-export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" | "worksOn">, named: (value: string) => string | undefined = () => undefined): string | null {
+export function worksOnSaid(mission: Pick<MissionView, "startedAt" | "worksOn">, agent: string, named: (value: string) => string | undefined = () => undefined): string | null {
   const on = mission.worksOn;
   if (!on) return null;
   const verb = mission.startedAt === null ? "Will work on" : "Works on";
@@ -69,11 +74,11 @@ export function worksOnSaid(mission: Pick<MissionView, "agentId" | "startedAt" |
   // A coding app's own default it has not named yet is said as that app's.
   const model = `${on.model ? (named(on.model) ?? on.model) : on.cli ? `${on.cli}'s default` : "its own model"}${at}`;
   const kept = on.kept ? (named(on.kept) ?? on.kept) : undefined;
-  if (kept) return `${verb} ${model}, ${mission.agentId}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${kept}, chosen for it` : `its stronger model, ${kept}`}.`;
+  if (kept) return `${verb} ${model}, ${agent}'s own model. ${on.cli ?? "Its coding app"} could not switch this mission to ${on.chosen ? `${kept}, chosen for it` : `its stronger model, ${kept}`}.`;
   if (on.chosen) return `${verb} ${model}, chosen for this mission.`;
 
-  if (on.stronger) return `${verb} ${model}, ${mission.agentId}'s stronger model. A stronger model costs more.`;
-  return `${verb} ${model}, ${mission.agentId}'s own model. No stronger model is set for it.`;
+  if (on.stronger) return `${verb} ${model}, ${agent}'s stronger model. A stronger model costs more.`;
+  return `${verb} ${model}, ${agent}'s own model. No stronger model is set for it.`;
 }
 
 /**
@@ -88,10 +93,12 @@ export function isPaused(mission: Pick<MissionView, "status" | "waitKind">): boo
 const DRAFT_TONE = "bg-secondary/12 text-secondary border-secondary/25";
 
 /** The badge's colours: one that waits for someone else is as quiet as one that ended, since nothing is the reader's to do. */
-export function seenTone(mission: Pick<MissionView, "seen" | "changeable" | "status" | "waitKind" | "startedAt">): string {
+export function seenTone(mission: Pick<MissionView, "seen" | "changeable" | "status" | "waitKind" | "startedAt"> & { answers?: MissionView["answers"] }, yeses = 0): string {
   // A pause is no call on anybody either: as quiet as one that ended.
   if (waitsElsewhere(mission) || isPaused(mission)) return SEEN_TONE.ended;
-  return isDraft(mission) ? DRAFT_TONE : SEEN_TONE[mission.seen];
+  if (isDraft(mission)) return DRAFT_TONE;
+  // At work, and something of its waits for the reader: the colour of what needs them, as its words say.
+  return mission.seen === "working" && (asksReader(mission) || yeses > 0) ? SEEN_TONE.needs_you : SEEN_TONE[mission.seen];
 }
 
 /**
@@ -99,9 +106,10 @@ export function seenTone(mission: Pick<MissionView, "seen" | "changeable" | "sta
  * working as a person sees it, and says it is queued; one running its checks says so. A draft waits on the accept that
  * starts it and says "Draft", as its card on the board does: "Needs you · accept" read as a result to sign off, and
  * "Needs you · draft" as a call on the reader, which a draft in the backlog is not. One at work that asked a question
- * and went on says so: "Working" alone read as nothing for the person to do.
+ * and went on says so: "Working" alone read as nothing for the person to do. `yeses`: how many approvals of its agent's
+ * wait for the reader, which its page knows and a list does not.
  */
-export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind" | "startedAt" | "changeable" | "person"> & { answers?: MissionView["answers"] }): string {
+export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind" | "startedAt" | "changeable" | "person"> & { answers?: MissionView["answers"] }, yeses = 0): string {
   if (waitsElsewhere(mission)) return `Waiting for ${mission.person?.name ?? "an admin"}`;
   if (isDraft(mission)) return "Draft";
   if (isPaused(mission)) return "Paused";
@@ -111,6 +119,7 @@ export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind"
   if (mission.status === "queued") return `${SEEN_LABEL.working} · queued`;
   if (mission.status === "checking") return `${SEEN_LABEL.working} · checking`;
   if (asksReader(mission)) return `${SEEN_LABEL.working} · asked a question`;
+  if (yeses > 0) return `${SEEN_LABEL.working} · needs a yes`;
   return SEEN_LABEL[mission.seen];
 }
 
@@ -226,6 +235,46 @@ export function meters(
   ];
 }
 
+/** How far it is, in one line: the steps settled, and how long it has worked or the limit it is near. */
+export interface Progress {
+  /** "4 of 7 done"; null before it wrote a checklist. */
+  steps: string | null;
+  /** 0 to 1 of the checklist, for the bar; null with no checklist. */
+  share: number | null;
+  /** "3h 04m", or the limit it is near: "7h 10m of 8h". */
+  spent: string;
+  near: boolean;
+}
+
+/**
+ * That line, over the page's tabs. A limit nearly reached takes the place of the time and its meter's colour: the
+ * meters stand in Details, and the one that will stop the mission soon is what a person came to see. Once it has ended
+ * no limit stops it.
+ */
+export function progressOf(mission: Pick<MissionView, "seen" | "turnsUsed" | "tokensUsed" | "workedMs" | "limits" | "shown">, plan: { steps: { state: string }[] } | null): Progress {
+  const total = plan?.steps.length ?? 0;
+  const settled = plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0;
+  const open = mission.seen === "working" || mission.seen === "needs_you";
+  const spent = mission.tokensUsed + (mission.shown.running ?? 0);
+  const limits = [
+    { share: share(mission.workedMs, mission.limits.hours * 3_600_000), said: `${hoursWorked(mission.workedMs)} of ${hoursLimit(mission.limits.hours)}` },
+    { share: mission.shown.turns ? share(mission.turnsUsed, mission.limits.turns) : null, said: `${mission.turnsUsed} of ${mission.limits.turns} turns` },
+    { share: mission.shown.tokens === "unknown" ? null : share(spent, mission.limits.tokens), said: `${mission.shown.running ? "about " : ""}${tokens(spent)} of ${tokens(mission.limits.tokens)} tokens` }, // plain-words-ok: tokens, the unit a model's use is billed in
+  ];
+  const near = limits.filter((limit) => open && (limit.share ?? 0) >= WARN_AT).sort((one, other) => (other.share ?? 0) - (one.share ?? 0))[0];
+  return { steps: total > 0 ? `${settled} of ${total} done` : null, share: total > 0 ? settled / total : null, spent: near?.said ?? hoursWorked(mission.workedMs), near: near !== undefined };
+}
+
+/**
+ * How it came to be done and in how long, under its result: "3 of 3 checks passed · reviewer agreed · 3h 26m". One a
+ * person closed otherwise has that as its reason, and nothing is said of checks that did not pass.
+ */
+export function doneSaid(mission: Pick<MissionView, "checks" | "reviewed" | "reason" | "workedMs">): string {
+  const n = mission.checks.length;
+  const how = mission.reason ? [doneHow(mission)] : [n > 0 ? `${n} of ${n} check${n === 1 ? "" : "s"} passed` : "", mission.reviewed ? "reviewer agreed" : ""];
+  return [...how, hoursWorked(mission.workedMs)].filter(Boolean).join(" · ");
+}
+
 /**
  * Why a turn of a mission started. Each starts from the mission's page, whose `Why this turn:` line the daemon writes
  * from what woke it — the start, a *continue*, an answer, a failed check, a restart. A turn a job's end woke says so in
@@ -257,6 +306,11 @@ export function afterSaid(mission: Pick<MissionView, "after" | "startedAt">): st
   if (first.status === "done") return `Starts after ${name}, which is done.`;
   if (first.status === "failed" || first.status === "stopped") return `Was to start after ${name}, which ${first.status === "failed" ? "failed" : "was stopped"}.`;
   return `Starts after ${name}, once it is done.`;
+}
+
+/** What it is to do, where that is more than what it is called: the same words are said once. */
+export function goalSaid(mission: Pick<MissionView, "title" | "goal">): string | null {
+  return mission.goal.replace(/\s+/g, " ").trim() === missionName(mission) ? null : mission.goal;
 }
 
 /** The mission's id as people read it, and as `nouride mission` and `/mission` take it — `msn_3f2a91…`. */
@@ -294,7 +348,7 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
     if (mission.status === "checking") return { label: "Now", text: "running its checks" };
     // It asked and went on: the question is what the person can do something about, so it is the line.
     const asked = asksWhileWorking(mission) ? openQuestion(mission) : null;
-    if (asked) return { label: "Asks", text: asked.question };
+    if (asked) return { label: "Asks", text: questionLine(asked.question) };
     const active = mission.checklist?.active;
     return { label: "Now", text: active ?? (mission.checklist ? "between steps" : "writing its checklist") };
   }

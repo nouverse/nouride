@@ -52,8 +52,8 @@ export const agentsApi = {
   removeAgentFolder: (agent: string, path: string, now?: { at: string } | { gone: true } | { driveGone: true }) =>
     request<FolderChanged>(`${control}/agents/${agent}/folders?path=${encodeURIComponent(path)}${!now ? "" : "at" in now ? `&now-at=${encodeURIComponent(now.at)}` : "driveGone" in now ? "&drive-gone=1" : "&gone=1"}`, { method: "DELETE" }),
 
-  /** One folder of the host's and the folders in it, as Nouride's own user sees them. An admin's. */
-  browseFolders: (path: string) => request<FolderBrowse>(`${control}/folders/browse?path=${encodeURIComponent(path)}`),
+  /** One folder of the host's and the folders in it, as Nouride's own user sees them; its files too, where asked. An admin's. */
+  browseFolders: (path: string, files = false) => request<FolderBrowse>(`${control}/folders/browse?path=${encodeURIComponent(path)}${files ? "&files=1" : ""}`),
 
   agentFiles: (agent: string) => request<{ files: FileSummary[] }>(`${control}/agents/${agent}/files`),
 

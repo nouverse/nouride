@@ -57,7 +57,7 @@ describe("a card", () => {
   test("its line by its column: when a draft is done, what one at work does, what one asks, why one failed, who stopped one", () => {
     expect(cardLine(m({ ...DRAFT, checks: ["a", "b"], accept: true }))).toEqual({ label: "Done when", text: "2 checks pass, then you accept" });
     expect(cardLine(m({ checklist: { done: 1, total: 3, active: "Write report.md" } }))).toEqual({ label: "Now", text: "Write report.md" });
-    expect(cardLine(m({ status: "waiting", seen: "needs_you", waitKind: "input", answers: [{ question: "Keep\\nit?", at: 1 }] }))).toEqual({ label: "Asks", text: "Keep\\nit?" });
+    expect(cardLine(m({ status: "waiting", seen: "needs_you", waitKind: "input", answers: [{ question: "Keep it?\n\nIt is a week old.", at: 1 }] }))).toEqual({ label: "Asks", text: "Keep it?" });
     expect(cardLine(m({ status: "failed", seen: "ended", reason: "no key" }))).toEqual({ label: "Why", text: "no key" });
     expect(cardLine(m({ status: "stopped", seen: "ended", reason: "stopped by gading" }))).toEqual({ label: "By", text: "gading" });
     expect(cardLine(m({ status: "done", seen: "done", report: "All tidy." }))).toBeNull();

@@ -71,8 +71,8 @@ describe("the missions that wait, as their cards say it", () => {
       elsewhere = [...host.querySelectorAll<HTMLElement>('main [data-overview="missions"] [data-group]:not([data-group="needs"]) [data-mission]')].map((one) => one.dataset.mission ?? "");
     });
     expect(rows.map((one) => one.id)).toEqual(["m_question", "m_result", "m_limit", "m_stuck", "m_cut", "m_asking"]);
-    // The two that ask: the question in the agent's own words, on one line.
-    expect(rows[0]!.line).toMatch(/^Nix asks: “Keep the old sheet\? A\) keep it B\) drop it” · asked .+ ago$/);
+    // The two that ask: the question in the agent's own words, without what it says after it.
+    expect(rows[0]!.line).toMatch(/^Nix asks: “Keep the old sheet\?” · asked .+ ago$/);
     expect(rows[5]!.line).toMatch(/^Nix asks: “Mermaid adds 735 KB\. Take it\?” · asked .+ ago$/);
     // The rest wait for something decided on the mission's page, said in its own words.
     for (const one of rows.slice(1, 5)) expect(one.line, one.id).toBe(`Nix · ${LINES[one.id]}`);
@@ -97,9 +97,7 @@ describe("a mission at work that asked a question, on its page", () => {
     let toast = "";
     await renderPage("/missions/msn_1", async (host) => {
       await eventually(() => buttons(host).includes("Answer"), 2_000, "the answer box");
-      // The page's own, inside `main`: the shell draws a strip of its own over every page while a save waits for a
-      // restart, and one left by another file's save was read here instead.
-      said = host.querySelector('main [role="status"]')?.textContent ?? "";
+      said = host.querySelector("main [data-ask]")?.textContent ?? "";
       badge = headers(host);
       const record = recordPosts({ "/missions/msn_1/answer": ok({ mission: { ...shown.mission, status: "running", seen: "working", answers: [{ question: QUESTION, at: 1, asked: "meanwhile", answer: "ya" }] }, said: "Answered. It reads this before its next step.", plain: "Answered. It reads this before its next step." }) });
       type(host.querySelector<HTMLTextAreaElement>('textarea[placeholder="Your answer"]')!, "  ya, masukin  ");
@@ -111,10 +109,11 @@ describe("a mission at work that asked a question, on its page", () => {
       record.restore();
       sent = record.posts;
     });
-    expect(said).toContain("It asked a question and works on meanwhile. Your answer reaches it while it works.");
+    expect(said).toContain("Nouva asks");
+    expect(said).toContain("Nouva works on the rest meanwhile.");
     expect(said).toContain("Mermaid adds 735 KB for one flowchart. Take it?");
     expect(badge).toContain("Working · asked a question");
-    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "ya, masukin" } }]);
+    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "ya, masukin", question: 1 } }]);
     expect(toast).toContain("Answered. It reads this before its next step.");
   });
 

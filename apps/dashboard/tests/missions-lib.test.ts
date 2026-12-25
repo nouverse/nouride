@@ -133,7 +133,7 @@ describe("what a person can say to it now", () => {
     // In its queue: the one it follows by name, on its row, its card and its page's now line, and a link up its page.
     expect(rowLine(queued)).toEqual({ label: "Queued", text: "waits for The gate" });
     expect(cardLine(queued)).toEqual({ label: "Queued", text: "waits for The gate" });
-    expect(nowSaid(queued, undefined, []).text).toBe("Waits for The gate");
+    expect(nowSaid(queued, undefined, [])).toBe("Waits for The gate");
     expect(afterSaid(queued)).toBe("Starts after The gate, once it is done.");
     // A daemon that said no reason, or none yet: a free slot, as before.
     expect(rowLine({ ...MISSION, status: "queued" })).toEqual({ label: "Queued", text: "waits for a free slot" });
@@ -390,7 +390,7 @@ describe("now", () => {
   test("the newest call still open — a parallel batch's last, not the first to finish", () => {
     const steps = [step(1, "tool", "exec bun test", { callId: "a" }), step(2, "tool", "read report.md", { callId: "b" }), step(3, "tool_done", "exec ok · 3s", { callId: "a" })];
     expect(stepNow(steps)).toEqual({ what: "call", text: "read report.md" });
-    expect(nowSaid(MISSION, live(steps), [])).toEqual({ text: "read report.md", icon: "📖", moving: true });
+    expect(nowSaid(MISSION, live(steps), [])).toBe("read report.md");
     // Both still open: the one asked for last is the one said.
     expect(stepNow(steps.slice(0, 2))).toEqual({ what: "call", text: "read report.md" });
   });
@@ -399,16 +399,16 @@ describe("now", () => {
     expect(stepNow([step(1, "tool", "exec ls", { callId: "a" }), step(2, "tool_done", "exec ok", { callId: "a" })])).toEqual({ what: "thinking", text: null });
     expect(stepNow([step(1, "reasoning", "The tests need the new client first.")])).toEqual({ what: "thinking", text: "The tests need the new client first." });
     expect(stepNow([step(1, "waiting", "waiting for approval: exec")])).toEqual({ what: "waiting", text: "waiting for approval: exec" });
-    expect(nowSaid(MISSION, live([]), [])).toMatchObject({ text: "Thinking…", moving: true });
+    expect(nowSaid(MISSION, live([]), [])).toBe("Thinking…");
   });
 
   test("with no turn running: its checks, the queue, a job it waits on, or the next turn", () => {
-    expect(nowSaid({ ...MISSION, status: "checking" }, undefined, []).text).toBe("Running its checks");
+    expect(nowSaid({ ...MISSION, status: "checking" }, undefined, [])).toBe("Running its checks");
     // Its commands passed and the reviewer looks: minutes a pass, said as what it is (0.8.10).
-    expect(nowSaid({ ...MISSION, status: "checking" }, undefined, [], { pass: 2, of: 3, since: 0 })).toEqual({ text: "The reviewer is looking: pass 2 of 3", icon: "🔍", moving: true });
-    expect(nowSaid({ ...MISSION, status: "queued", reason: null }, undefined, []).text).toBe("Waiting for a free slot");
-    expect(nowSaid(MISSION, undefined, [{ id: "job_1", command: "bun run build", startedAt: 0 }]).text).toBe("Waiting on bun run build");
-    expect(nowSaid(MISSION, undefined, []).text).toBe("Between turns. The next starts shortly");
+    expect(nowSaid({ ...MISSION, status: "checking" }, undefined, [], { pass: 2, of: 3, since: 0 })).toBe("The reviewer is looking: pass 2 of 3");
+    expect(nowSaid({ ...MISSION, status: "queued", reason: null }, undefined, [])).toBe("Waiting for a free slot");
+    expect(nowSaid(MISSION, undefined, [{ id: "job_1", command: "bun run build", startedAt: 0 }])).toBe("Waiting on bun run build");
+    expect(nowSaid(MISSION, undefined, [])).toBe("Between turns. The next starts shortly");
   });
 });
 
@@ -423,6 +423,11 @@ describe("a turn at work, on the mission's page", () => {
     // No step on the page yet: what the mission's record says of it.
     expect(drawn({ ...MISSION, activeAt: now - 9 * 60_000 }, live([]))).toContain("last step 9 min ago");
     expect(drawn(MISSION, live([]))).not.toContain("last step");
+  });
+
+  test("a step of this minute is not said again: it is the line itself", () => {
+    expect(drawn(MISSION, live([step(now - 20_000, 1)]))).not.toContain("last step");
+    expect(drawn({ ...MISSION, activeAt: now - 5_000 }, live([]))).not.toContain("last step");
   });
 
   test("says nothing of it between turns", () => {
@@ -464,36 +469,36 @@ describe("a picture a report names", () => {
 });
 
 describe("the model a mission works on, as its page says it", () => {
-  const open = { agentId: "nova", startedAt: 1_000 };
+  const open = { startedAt: 1_000 };
 
   test("the stronger model, with that it costs more; the agent's own, with why", () => {
-    expect(worksOnSaid({ ...open, worksOn: { model: "strong-model", stronger: true } })).toBe("Works on strong-model, nova's stronger model. A stronger model costs more.");
-    expect(worksOnSaid({ ...open, worksOn: { model: "own-model", stronger: false } })).toBe("Works on own-model, nova's own model. No stronger model is set for it.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "strong-model", stronger: true } }, "Nova")).toBe("Works on strong-model, Nova's stronger model. A stronger model costs more.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "own-model", stronger: false } }, "Nova")).toBe("Works on own-model, Nova's own model. No stronger model is set for it.");
   });
 
   test("one not started yet will work on it: a draft is read before anything is spent", () => {
-    expect(worksOnSaid({ agentId: "nova", startedAt: null, worksOn: { model: "strong-model", stronger: true } })).toBe("Will work on strong-model, nova's stronger model. A stronger model costs more.");
+    expect(worksOnSaid({ startedAt: null, worksOn: { model: "strong-model", stronger: true } }, "Nova")).toBe("Will work on strong-model, Nova's stronger model. A stronger model costs more.");
   });
 
   test("a coding app that stayed on the agent's own model is said so, with the stronger model it could not switch to", () => {
-    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, kept: "huge" } })).toBe(
-      "Works on sonnet, nova's own model. Claude Code could not switch this mission to its stronger model, huge.",
+    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, kept: "huge" } }, "Nova")).toBe(
+      "Works on sonnet, Nova's own model. Claude Code could not switch this mission to its stronger model, huge.",
     );
   });
 
   test("a coding app's model is said by the name it offers it under, as the picker lists it, not the value it is picked with", () => {
     const named = (value: string) => ({ haiku: "Haiku 5.5", opus: "Opus 5.5" })[value];
-    expect(worksOnSaid({ ...open, worksOn: { model: "haiku", cli: "Claude Code", stronger: false, chosen: true } }, named)).toBe("Works on Haiku 5.5, chosen for this mission.");
-    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, chosen: true, kept: "opus" } }, named)).toBe(
-      "Works on sonnet, nova's own model. Claude Code could not switch this mission to Opus 5.5, chosen for it.",
+    expect(worksOnSaid({ ...open, worksOn: { model: "haiku", cli: "Claude Code", stronger: false, chosen: true } }, "Nova", named)).toBe("Works on Haiku 5.5, chosen for this mission.");
+    expect(worksOnSaid({ ...open, worksOn: { model: "sonnet", cli: "Claude Code", stronger: false, chosen: true, kept: "opus" } }, "Nova", named)).toBe(
+      "Works on sonnet, Nova's own model. Claude Code could not switch this mission to Opus 5.5, chosen for it.",
     );
   });
 
   test("a coding app's default it has not named yet is said as that app's", () => {
-    expect(worksOnSaid({ ...open, worksOn: { cli: "Claude Code", stronger: false } })).toBe("Works on Claude Code's default, nova's own model. No stronger model is set for it.");
+    expect(worksOnSaid({ ...open, worksOn: { cli: "Claude Code", stronger: false } }, "Nova")).toBe("Works on Claude Code's default, Nova's own model. No stronger model is set for it.");
   });
 
   test("nothing where the server says none: a mission that ended, or a server from before the field", () => {
-    expect(worksOnSaid(open)).toBeNull();
+    expect(worksOnSaid(open, "Nova")).toBeNull();
   });
 });

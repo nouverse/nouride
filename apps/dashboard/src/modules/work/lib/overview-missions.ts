@@ -12,6 +12,7 @@ import { ago, howLong } from "@/commons/lib/format";
 import { isHeldUp, onTheRoad } from "@/commons/lib/mission-road";
 import { missionsWaiting } from "@/commons/hooks/use-needs-you";
 import { isDraft, openQuestion, waitingLine } from "@/commons/lib/mission-waits";
+import { questionLine } from "@/commons/lib/question";
 import { doneHow } from "@/commons/lib/mission-notices";
 import { daysAgo } from "@/commons/lib/when";
 
@@ -64,7 +65,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 /** "Nero asks: “Which region…?” · asked 12 min ago", or what else it waits for. */
 export function needsLine(mission: MissionView, name: string, now: number = Date.now()): string {
   const asked = openQuestion(mission);
-  if (asked) return `${name} asks: “${oneLine(asked.question)}” · asked ${ago(asked.at, now)}`;
+  if (asked) return `${name} asks: “${questionLine(asked.question)}” · asked ${ago(asked.at, now)}`;
   return `${name} · ${waitingLine(mission)}`;
 }
 

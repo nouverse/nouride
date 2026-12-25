@@ -1,60 +1,72 @@
 /**
- * One mission, working: how far it is against each limit, what it is doing this moment, its checklist, what waits on
- * you, the questions it asked, its result, and its turns — with what a person says to it, each only when it applies,
- * and (0.8.10) a box to tell it something while it works. Laid out from the top as a person asks of it: what it does
- * now and how far it is, its brief beside what decides it is done, its result once it has one, then its checklist and
- * its turns, with its folder and the box to tell it something beside them. A draft shows none of what only work
- * makes: no meters, no checklist, no turns.
+ * One mission: whose it is and what can be said to it, what it does this moment and how far it is, then three tabs.
+ * Progress is its checklist and its turns; Follow-up what its agent asks, what it is told and all that was said; Details
+ * what it was set up with. A finished one shows its result first. A draft has no tabs: nothing of it has run, and what it
+ * will do is changed here before it starts.
  *
  * Two sources. The record (`/missions/:id`), asked again every few seconds while it can change and as a slow net once it
  * cannot — a hidden tab asks for none of it, the query client's rule for an interval. And its conversation, read
  * exactly as the chat reads one (`useConversation`): the same live loop and event stream, so the "now" line and the
  * turns are what the chat would draw, and a turn ending reads the record again at once.
+ *
+ * Laid out by the page's own width (`@container/mission`) and not the window's: it stands in a panel beside a chat too.
  */
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, ShieldCheck } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import type { MissionDetail } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
+import { partProps } from "@/commons/components/ui/SegmentedTabs";
+import { DetailLoading } from "@/commons/components/ui/Skeleton";
+import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { useConversation } from "@/commons/hooks/use-conversation";
+import { useMissionAct } from "@/commons/hooks/use-mission-act";
+import { useOwnWidth } from "@/commons/hooks/use-own-width";
+import { usePageSubject } from "@/commons/hooks/use-page-subject";
+import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
-import { ApprovalCard } from "@/commons/components/approvals/ApprovalCard";
-import { ReadOnlyNote } from "@/commons/components/people/ReadOnlyNote";
-import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
-import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
-import { useConversation } from "@/commons/hooks/use-conversation";
-import { usePageSubject } from "@/commons/hooks/use-page-subject";
 import { readsOnly } from "@/commons/lib/by-person";
-import { canWrite, useMe } from "@/commons/lib/session";
-import { Meters } from "./components/Meters";
-import { MissionActions } from "./components/MissionActions";
-import { MissionResult } from "./components/MissionResult";
-import { BriefCard } from "./components/BriefCard";
-import { MissionWork } from "./components/MissionWork";
-import { NowLine } from "./components/NowLine";
-import { AnswerBox } from "./components/Questions";
-import { SeenBadge } from "./components/SeenBadge";
-import { WhenLine } from "./components/WhenLine";
-import { useMissionAct } from "@/commons/hooks/use-mission-act";
-import { useMissionDelete } from "./hooks/use-mission-delete";
-import { Goal } from "./components/Goal";
-import { DraftForm } from "./components/DraftForm";
-import { briefShown, meters, needsYouSaid, shortId } from "./lib/mission";
-import { AfterLine } from "./components/AfterLine";
-import { MissionModel } from "./components/MissionModel";
 import { missionName } from "@/commons/lib/mission-name";
-import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
-import { DetailLoading } from "@/commons/components/ui/Skeleton";
+import { isDraft } from "@/commons/lib/mission-waits";
+import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
+import { BriefCard } from "./components/BriefCard";
+import { Checklist } from "./components/Checklist";
+import { DraftForm } from "./components/DraftForm";
+import { FollowUp, reads } from "./components/FollowUp";
+import { MissionActions } from "./components/MissionActions";
+import { MissionDetails } from "./components/MissionDetails";
+import { useCalled } from "./components/MissionFace";
+import { MissionHeader } from "./components/MissionHeader";
+import { MissionResult } from "./components/MissionResult";
+import { MissionTabs, PARTS } from "./components/MissionTabs";
+import { MissionTimeline } from "./components/MissionTimeline";
+import { NowLine } from "./components/NowLine";
+import { OtherWait } from "./components/OtherWait";
+import { ProgressLine } from "./components/ProgressLine";
+import { WaitStrip } from "./components/WaitStrip";
+import { useMissionDelete } from "./hooks/use-mission-delete";
+import { useMissionTab } from "./hooks/use-mission-tab";
+import { waitsOf, type MissionTab } from "./lib/follow-up";
+import { briefShown, capitalised, doneSaid, progressOf } from "./lib/mission";
 
 const OPEN_MS = 5_000;
 const SETTLED_MS = 60_000;
+/** The page's own width, in rems, from which its goal and its model stand in its header: `@2xl`, as its classes ask. */
+const ROOMY = 42;
 
 const noSession = () => {};
 
-export default function MissionPage({ missionId }: { missionId: string }) {
-  const me = useMe();
-  const queryClient = useQueryClient();
+export interface MissionPageProps {
+  missionId: string;
+  /** The tab the address names, and how it is told of another: absent where the page stands in a panel, which has none. */
+  tab?: MissionTab;
+  onTab?: (tab: MissionTab, stay: boolean) => void;
+}
+
+export default function MissionPage({ missionId, ...address }: MissionPageProps) {
   const found = useQuery({
     queryKey: ["missions", "detail", missionId],
     queryFn: () => api.mission(missionId),
@@ -64,150 +76,145 @@ export default function MissionPage({ missionId }: { missionId: string }) {
     },
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
   });
-  const detail = found.data;
-  // What this page is about, for an agent asked from the chat that floats over it.
-  usePageSubject(detail ? missionName(detail.mission) : undefined);
-  const conversation = useConversation({
-    ...(detail ? { sessionId: detail.sessionId } : {}),
-    agentId: detail?.mission.agentId ?? "",
-    // Nothing is sent from here, so the conversation is never a new one to move to.
-    onSession: noSession,
-  });
-  const act = useMissionAct(missionId);
-  const remove = useMissionDelete(missionId);
-  const answerApproval = useAnswerApproval();
+  if (found.isLoading) return <DetailLoading cards={3} />;
+  if (found.data) return <Mission detail={found.data} current={found.isFetchedAfterMount} {...address} />;
+  if (found.error instanceof ApiError && found.error.status === 404) {
+    return (
+      <Card>
+        <EmptyState pose="lost" title="No such mission" description={`There is no mission called ${missionId} here.`} action={<Link to="/missions" className="btn btn-sm btn-ghost">All missions</Link>} />
+      </Card>
+    );
+  }
+  return <ErrorNote error={found.error} />;
+}
 
-  /** A turn ending moves the meters and the checklist: read the record again then, not on the next interval. */
+function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missionId"> & { detail: MissionDetail; /** What is drawn was read since the page opened, not kept from before. */ current: boolean }) {
+  const { mission, plan } = detail;
+  const me = useMe();
+  const queryClient = useQueryClient();
+  // What this page is about, for an agent asked from the chat that floats over it.
+  usePageSubject(missionName(mission));
+  // Nothing is sent from here, so the conversation is never a new one to move to.
+  const conversation = useConversation({ sessionId: detail.sessionId, agentId: mission.agentId, onSession: noSession });
+  const act = useMissionAct(mission.id);
+  const remove = useMissionDelete(mission.id);
+  const agent = useCalled()(mission.agentId).name;
+
+  /** A turn ending moves the checklist and the meters: read the record again then, not on the next interval. */
+  const readAgain = () => void queryClient.invalidateQueries({ queryKey: ["missions", "detail", mission.id] });
   const finished = conversation.turns.length;
   useEffect(() => {
-    if (finished > 0) void queryClient.invalidateQueries({ queryKey: ["missions", "detail", missionId] });
-  }, [finished, missionId, queryClient]);
+    if (finished > 0) readAgain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each turn that ended
+  }, [finished]);
 
-  if (found.isLoading) return <DetailLoading cards={3} />;
-  if (!detail) {
-    if (found.error instanceof ApiError && found.error.status === 404) {
-      return (
-        <Card>
-          <EmptyState pose="lost" title="No such mission" description={`There is no mission called ${missionId} here.`} action={<Link to="/missions" className="btn btn-sm btn-ghost">All missions</Link>} />
-        </Card>
-      );
-    }
-    return <ErrorNote error={found.error} />;
-  }
-
-  const { mission, plan, parked } = detail;
   // One the reader only reads, since it reports to a chat of theirs: nothing on the page changes it or answers it.
-  const only = readsOnly(mission);
-  const writable = canWrite(me.data ?? null) && !only;
+  const writable = canWrite(me.data ?? null) && !readsOnly(mission);
+  const draft = isDraft(mission);
+  const waits = waitsOf(detail, writable);
+  const { shown, choose } = useMissionTab({ waits, settled: current && !me.isPending, ...(tab ? { tab } : {}), ...(onTab ? { onTab } : {}) });
+
+  const page = useRef<HTMLDivElement>(null);
+  const byWindow = useWide();
+  const roomy = useOwnWidth(page, (width, rem) => width >= ROOMY * rem) ?? byWindow;
+
+  const [telling, setTelling] = useState(false);
+  /** What a press aims at in Follow-up, given the focus once that tab is on the screen. */
+  const [aim, setAim] = useState<"question" | "yes" | "tell" | null>(null);
+  useLayoutEffect(() => {
+    if (aim === null || shown !== "follow-up") return;
+    page.current?.querySelector<HTMLElement>(`[data-aim="${aim}"]`)?.focus();
+    setAim(null);
+  }, [aim, shown]);
+  const lead = (to: NonNullable<typeof aim>) => {
+    choose("follow-up", true);
+    if (to === "tell") setTelling(true);
+    setAim(to);
+  };
+
   const live = conversation.liveTurns[0];
-  const waitingOn = mission.status === "waiting" ? mission.waitKind : null;
-  const draft = waitingOn === "accept" && mission.startedAt === null;
-  // It asked and went on working: the question and the box to answer it are here though nothing is held up.
-  const asking = asksWhileWorking(mission) ? openQuestion(mission) : null;
+  const over = mission.seen === "done" || mission.seen === "ended";
+  // Its result comes first once there is nothing left to do but read it: it ended, or waits to be accepted.
+  const resultFirst = over || mission.waitKind === "accept";
+  const handedBack = mission.report !== null || mission.files.length > 0;
+  const result = handedBack && (
+    <Card
+      title="Result"
+      description={resultFirst ? "What it handed back." : "What it handed back so far."}
+      {...(mission.seen === "done" ? { actions: <Mascot pose="trophy" decorative className="-my-3 w-16" /> } : {})}
+    >
+      <MissionResult missionId={mission.id} report={mission.report} files={mission.files} workdir={mission.workdir} endedAt={mission.endedAt} />
+      {mission.seen === "done" && <p className="mt-3 text-[13px] text-base-content/65 [overflow-wrap:anywhere]">{doneSaid(mission)}</p>}
+    </Card>
+  );
 
   return (
-    <div className="space-y-5">
+    <div ref={page} className="@container/mission mx-auto w-full max-w-[57.5rem] space-y-[18px]">
       <Link to="/missions" className="btn btn-ghost btn-xs -ml-2 gap-1.5 rounded-lg text-base-content/70">
         <ArrowLeft size={13} aria-hidden="true" /> Missions
       </Link>
 
-      <header className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <SeenBadge mission={mission} />
-          <span className="font-mono text-[11px] text-base-content/65">
-            {mission.agentId} · {shortId(mission.id)}
-            {mission.byAgent ? ` · by ${mission.byAgent}` : ""}
-            {mission.jobId ? ` · a run of job ${detail.jobName ?? mission.jobId}` : ""}
-          </span>
-          {/* When, as its card on the board says it, the day and the minute a hover away: a draft never "started". */}
-          <WhenLine mission={mission} side="under" />
-        </div>
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <h1 className="min-w-0 text-lg font-semibold leading-snug tracking-tight text-base-content [overflow-wrap:anywhere] sm:text-xl">{missionName(mission)}</h1>
-          <MissionActions
-            mission={mission}
-            writable={writable}
-            pending={act.isPending || remove.isPending}
-            onAct={(verb) => act.mutate({ verb })}
-            onDelete={(force) => remove.mutateAsync(force)}
-          />
-        </div>
-        {/* What it is to do, under what it is called; said once where the two are the same words. */}
-        {mission.goal.replace(/\s+/g, " ").trim() !== missionName(mission) && <Goal goal={mission.goal} />}
-        {/* The model it works on, while it is open: a stronger model costs more, and this is where a person reads it. */}
-        <MissionModel mission={mission} writable={writable} />
-        {/* The mission it starts after, a tap away: what it waits for, or what it followed. */}
-        <AfterLine mission={mission} />
-        {only && <ReadOnlyNote thing={mission} />}
-      </header>
+      <MissionHeader mission={mission} yeses={waits.approvals.length} writable={writable} about={roomy || draft} {...(detail.jobName ? { jobName: detail.jobName } : {})}>
+        <MissionActions
+          mission={mission}
+          agent={agent}
+          writable={writable}
+          pending={act.isPending || remove.isPending}
+          onAct={(verb) => act.mutate({ verb })}
+          onDelete={(force) => remove.mutateAsync(force)}
+          onTell={reads(mission, draft) ? () => lead("tell") : undefined}
+        />
+      </MissionHeader>
 
       {/* Not over a draft: it waits to be started, which its own card says, and asks nothing of anybody. */}
-      {(mission.seen === "needs_you" || asking) && !only && !draft && (
-        <div role="status" className="alert alert-soft alert-warning grid-cols-[auto_minmax(0,1fr)] items-start rounded-2xl">
-          <Mascot pose="waiting" decorative className="w-12 sm:w-14" />
-          <div className="w-full min-w-0 space-y-3">
-            <p className="text-sm leading-relaxed text-base-content">
-              {/* A pause is under its own word: nothing is asked of the reader until they want it to go on. */}
-              {/* Nor is one held up for its model: it tries again by itself, and the label says which of the two it is. */}
-              {waitingOn === "paused" ? null : <span className="mr-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-warning">{waitingOn === "retry" ? "Held up" : "Needs you"}</span>}
-              {asking ? "It asked a question and works on meanwhile. Your answer reaches it while it works." : waitingOn === "input" ? "It asked a question and waits for your answer." : needsYouSaid(mission)}
-            </p>
-            {(waitingOn === "input" || asking) && (
-              <>
-                <p className="whitespace-pre-line rounded-xl bg-base-100/80 px-3.5 py-2 text-sm leading-relaxed [overflow-wrap:anywhere]">{asking ? asking.question : mission.reason}</p>
-                <AnswerBox disabled={!writable} pending={act.isPending} onAnswer={(text) => act.mutate({ verb: "answer", text })} />
-              </>
-            )}
+      {mission.seen === "needs_you" && !draft && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} />}
+
+      {draft ? (
+        <>
+          <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
+            <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
+          </Card>
+          {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
+        </>
+      ) : (
+        <>
+          {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
+          <ProgressLine progress={progressOf(mission, plan)} />
+          {mission.seen === "ended" && mission.reason && (
+            <Card title="Why it ended">
+              <p className="flex items-center gap-3 text-sm text-base-content/80 [overflow-wrap:anywhere]">
+                <Mascot pose="stuck" decorative className="w-14" />
+                <span className="min-w-0">{capitalised(mission.reason)}</span>
+              </p>
+            </Card>
+          )}
+          {resultFirst && result}
+          <div className="-mt-2 space-y-2">
+            <MissionTabs shown={shown} waiting={waits.n} onChoose={(next) => choose(next, false)} />
+            <div {...partProps(PARTS, "progress", shown)} className="animate-fade space-y-[18px]">
+              {shown === "progress" && (
+                <>
+                  <WaitStrip mission={mission} waits={waits} agent={agent} onLook={() => lead(waits.question ? "question" : "yes")} />
+                  {!resultFirst && result}
+                  <Card title="Checklist" description="Kept by the agent; every turn starts from it.">
+                    <Checklist plan={plan} />
+                  </Card>
+                  <Card title="Turns" description="Newest first. Open a turn's steps to see what it did." className="min-w-0">
+                    <MissionTimeline turns={conversation.turns} live={live} />
+                  </Card>
+                </>
+              )}
+            </div>
+            {/* Kept while another tab is read: what is being written in it is not lost. */}
+            <div {...partProps(PARTS, "follow-up", shown)} className="animate-fade">
+              <FollowUp detail={detail} waits={waits} agent={agent} writable={writable} places={isAdmin(me.data ?? null)} telling={telling} onTelling={setTelling} onSaid={readAgain} />
+            </div>
+            <div {...partProps(PARTS, "details", shown)} className="animate-fade">
+              {shown === "details" && <MissionDetails detail={detail} writable={writable} about={!roomy} />}
+            </div>
           </div>
-        </div>
+        </>
       )}
-
-      {/* What it does this moment and how far it is, straight under its name: both were below the brief, a scroll away. */}
-      {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
-      {!draft && <Meters meters={meters(mission, plan, detail.steps)} />}
-
-      {/* A draft (0.8.11): nothing has run; what it will do, how it is judged and its brief are changed here before it starts. */}
-      {draft && (
-        <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
-          <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
-        </Card>
-      )}
-
-      {/* Its brief across the page, as its result is under it. What decides it is done is beside the work, under its
-          folder: side by side with the brief it read as a second, lesser brief. */}
-      {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
-
-      {/* Parked while it works on what does not depend on them — a mission waits only once nothing else moves. */}
-      {parked.length > 0 && !only && (
-        <section aria-label="Approvals it parked" className="space-y-2.5">
-          <h2 className="flex items-center gap-1.5 px-1 font-mono text-[11px] font-bold uppercase tracking-wider text-base-content/65">
-            <ShieldCheck size={13} aria-hidden="true" /> Waiting for your approval · {parked.length}
-          </h2>
-          {parked.map((request) => (
-            <ApprovalCard
-              key={request.id}
-              request={request}
-              pending={answerApproval.isPending}
-              onAnswer={(req, decision) =>
-                answerApproval.mutate({ request: req, decision }, { onSettled: () => void queryClient.invalidateQueries({ queryKey: ["missions", "detail", missionId] }) })
-              }
-            />
-          ))}
-        </section>
-      )}
-
-      {(mission.report || mission.files.length > 0) && (
-        <Card
-          title="Result"
-          description={mission.seen === "done" ? "What it handed back." : "What it handed back so far."}
-          {...(mission.seen === "done" ? { actions: <Mascot pose="trophy" decorative className="-my-3 w-16" /> } : {})}
-        >
-          <MissionResult missionId={mission.id} report={mission.report} files={mission.files} workdir={mission.workdir} endedAt={mission.endedAt} />
-        </Card>
-      )}
-
-      {/* Nothing of a draft has run: no checklist, no turns, nothing to tell. All of it shows once it starts. */}
-      {!draft && <MissionWork mission={mission} plan={plan} turns={conversation.turns} live={live} writable={writable} pending={act.isPending} onTell={(text, done) => act.mutate({ verb: "tell", text }, { onSuccess: done })} />}
     </div>
   );
 }

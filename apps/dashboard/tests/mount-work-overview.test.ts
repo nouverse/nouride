@@ -262,7 +262,7 @@ describe("the missions, by state", () => {
     });
     expect(seen.groups).toEqual(["needs", "road", "finished", "backlog"]);
     // The question is read in the row, and answered on the mission's page: the row opens it, and holds no button.
-    expect(seen.needs).toEqual([{ id: "msn_ask", opens: "/dashboard/missions/msn_ask", line: "Nix asks: “Release without the Grok column, or wait? A) release B) wait” · asked 5 min ago", held: false, buttons: 0 }]);
+    expect(seen.needs).toEqual([{ id: "msn_ask", opens: "/dashboard/missions/msn_ask", line: "Nix asks: “Release without the Grok column, or wait?” · asked 5 min ago", held: false, buttons: 0 }]);
     expect(seen.road).toEqual([
       { id: "msn_road", opens: "/dashboard/missions/msn_road", line: "Nix · 31 min so far · at step 3 of 6: the CLI matrix", held: false, buttons: 0 },
       { id: "msn_held", opens: "/dashboard/missions/msn_held", line: `Held upNero · its model did not answer, it tries again at ${new Date(NOW + 20 * MIN).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · 3 of 10 steps`, held: true, buttons: 0 },

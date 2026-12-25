@@ -1748,7 +1748,7 @@ describe("missions", () => {
     });
     expect(labels).toEqual(expect.arrayContaining(["Answer", "Stop"]));
     expect(labels).not.toContain("Continue");
-    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "main, please" } }]);
+    expect(sent).toEqual([{ path: "/missions/msn_1/answer", body: { text: "main, please", question: 1 } }]);
   });
 
   test("an agent's draft starts on Start it — no Continue beside it; a limit reached offers Continue and Accept as it is, not Accept", async () => {

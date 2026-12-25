@@ -9,6 +9,7 @@
 
 import type { MissionView } from "@nouride/wire";
 import { openQuestion, waitingLine, waitsForReader } from "@/commons/lib/mission-waits";
+import { questionLine } from "@/commons/lib/question";
 
 export type Announced = "done" | "failed" | "stopped" | "needs you";
 
@@ -57,7 +58,7 @@ export function noticeWords(mission: MissionView, as: Announced, agent: string):
   }
   if (as === "needs you") {
     const asked = openQuestion(mission);
-    return { label: "Mission needs you", pose: "waiting", tone: "accent", line: asked ? `${agent} asks: “${asked.question.replace(/\s+/g, " ").trim()}”` : `${agent} · ${waitingLine(mission)}` };
+    return { label: "Mission needs you", pose: "waiting", tone: "accent", line: asked ? `${agent} asks: “${questionLine(asked.question)}”` : `${agent} · ${waitingLine(mission)}` };
   }
   return { label: as === "failed" ? "Mission failed" : "Mission stopped", pose: "stuck", tone: "plain", line: [agent, ...(mission.reason ? [mission.reason.replace(/\s+/g, " ").trim()] : [])].join(" · ") };
 }
