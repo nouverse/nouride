@@ -172,6 +172,9 @@ const FILE_VERBS: Readonly<Record<string, string>> = { read: "read", edit: "edit
 /** Where a CLI's call names its file: Claude Code's `file_path`, Antigravity's `Path` and `AbsolutePath`, others' `path`. */
 export const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as const;
 
+/** A command without its shell's quoting: a title has it bare, `printf '%s\n' a`, and the input as a shell is handed it, `bash -lc "printf '%s\\n' a"`. */
+const unquoted = (command: string): string => command.replace(/["'\\\s]+/g, "");
+
 /**
  * Why the question is asked, in the prompt's "Why I am asking" line. A CLI's title is often its command itself, which
  * the prompt already shows in a code block: said twice, the command read as two different things (0.8.7). Then the
@@ -185,7 +188,7 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   const command = params.command ?? params.CommandLine;
   const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
   const said = title.replace(/^`+|`+$/g, "").trim();
-  if (line && (said === line || line.includes(said) || said.includes(line))) return `${cliName} asks to run this command`;
+  if (line && (unquoted(line).includes(unquoted(said)) || unquoted(said).includes(unquoted(line)))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
   const path = PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
   if (verb && path) return `${cliName} asks to ${verb} ${path.trim()}`;

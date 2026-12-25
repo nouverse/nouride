@@ -55,6 +55,20 @@ describe("the question", () => {
     expect(waited).toEqual(["apr_7 claude-code:Bash"]);
   });
 
+  test("a command its title spells without the shell's quoting is said once, in the block above, and another command is still named", async () => {
+    // Codex's title for a call has the command bare, and its input has it as `bash -lc "…"` is handed it.
+    const written = { command: `/bin/bash -lc "printf '%s\\\\n' 'jam buka 08.00' > /srv/shared/jam-buka.txt"` };
+    const reasonOf = async (title: string, rawInput: Record<string, unknown>) => {
+      const { approvals, asks } = gate({ status: "approved", by: "555", decision: "allow-once" });
+      const asked = { ...request(), toolCall: { toolCallId: "t1", name: "execute", kind: "execute" as const, title, rawInput } };
+      await askPermission({ cli: "codex", cliName: "Codex", request: asked, asked: ASKED, approvals, waiting: () => {} });
+      return asks[0]?.reason;
+    };
+    expect(await reasonOf(`printf '%s\\n' 'jam buka 08.00' > /srv/shared/jam-buka.txt`, written)).toBe("Codex asks to run this command");
+    expect(await reasonOf("printf '%s' one\n  two", { command: `bash -lc 'printf "%s" one two'` })).toBe("Codex asks to run this command");
+    expect(await reasonOf("Write the shop's opening hours", written)).toBe("Codex asks to Write the shop's opening hours");
+  });
+
   test("asked while its turn was stopped, it is answered cancelled — as ACP asks — not a person's no (0.8.1)", async () => {
     const { approvals } = gate({ status: "expired" });
     const controller = new AbortController();
