@@ -32,11 +32,13 @@ interface Contents {
   files: BoxFile[];
 }
 
-/** The chat a box is for: a room, a conversation, or one not begun, which is its agent's. */
+/** The chat a box is for: a room, a conversation, or one not begun, which is its agent's, or has an id of its own already. */
 export interface BoxChat {
   roomChatId?: string | undefined;
   sessionId?: string | undefined;
   agentId?: string | undefined;
+  /** The id one not begun is to have: a chat about one thing, begun from that thing's page (`ChatAbout`). */
+  chatId?: string | undefined;
 }
 
 const NO_FILES: BoxFile[] = [];
@@ -50,7 +52,7 @@ const isFiles = (value: unknown): value is BoxFile[] =>
   Array.isArray(value) && value.every((file: Fields) => isFile(file) && isWords(file!.id) && (file!.error === undefined || isWords(file!.error)) && (file!.stored === undefined || (isFile(file!.stored as Fields) && isWords((file!.stored as UploadedFile).path))));
 
 /** A box by its name here: whose it is, and which chat's. */
-export const boxOf = (who: string, chat: BoxChat): string => `${who}:${chat.roomChatId ? `room:${chat.roomChatId}` : (chat.sessionId ?? `new:${chat.agentId ?? ""}`)}`;
+export const boxOf = (who: string, chat: BoxChat): string => `${who}:${chat.roomChatId ? `room:${chat.roomChatId}` : (chat.sessionId ?? `new:${chat.chatId ?? chat.agentId ?? ""}`)}`;
 
 const inBox = (box: string): Contents => ({ words: keptNow(wordsKey(box), "", isWords), files: keptNow(filesKey(box), NO_FILES, isFiles) });
 

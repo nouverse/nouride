@@ -326,7 +326,7 @@ test("its actions keep one row beside its title where the page is wide enough: S
   });
   const actions = row as HTMLElement | null;
   // Its own buttons — the confirm dialog it holds has one of its own.
-  expect([...(actions?.querySelectorAll(":scope > button") ?? [])].map((button) => button.textContent?.trim())).toEqual(["Tell Nouva", "Accept", "Continue", "Stop"]);
+  expect([...(actions?.querySelectorAll(":scope > button") ?? [])].map((button) => button.textContent?.trim())).toEqual(["Ask Nouva about this mission", "Tell Nouva", "Accept", "Continue", "Stop"]);
   expect(actions?.className).toContain("@4xl/mission:shrink-0");
   expect(actions?.className).toContain("@4xl/mission:flex-nowrap");
 });
@@ -418,6 +418,19 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   // The page's words (0.8.23): neither the chat's list, a path in it, nor the server's error.
   expect(toast).toContain("Saved, but its brief could not be written, so it has none for now.");
   expect(toast).not.toContain("/srv/work/rfc");
+});
+
+test("a draft that would wait its turn says so before it is started, and behind what; one that would not says nothing of it", async () => {
+  const draft = { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null };
+  const said: (string | null)[] = [];
+  for (const extra of [{ behind: 'Nouva works on one mission at a time and is on "Tidy the notes"' }, {}]) {
+    answer({ "/missions/msn_1": detailOf(draft, extra) });
+    await renderPage("/missions/msn_1", async (host) => {
+      await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
+      said.push(host.querySelector("[data-behind]")?.textContent ?? null);
+    });
+  }
+  expect(said).toEqual(['Started now, it waits its turn: Nouva works on one mission at a time and is on "Tidy the notes". It then starts by itself.', null]);
 });
 
 test("a mission at work has no draft form, and its brief is still shown — folded until opened, its file there all along", async () => {

@@ -4,16 +4,14 @@
  * what it was set up with. A finished one shows its result first. A draft has no tabs: nothing of it has run, and what it
  * will do is changed here before it starts.
  *
- * Two sources. The record (`/missions/:id`), asked again every few seconds while it can change and as a slow net once it
- * cannot — a hidden tab asks for none of it, the query client's rule for an interval. And its conversation, read
- * exactly as the chat reads one (`useConversation`): the same live loop and event stream, so the "now" line and the
- * turns are what the chat would draw, and a turn ending reads the record again at once.
+ * Two sources. The record (`useMission`). And its conversation, read exactly as the chat reads one
+ * (`useConversation`): the same live loop and event stream, so the "now" line and the turns are what the chat would
+ * draw, and a turn ending reads the record again at once.
  *
  * Laid out by the page's own width (`@container/mission`) and not the window's: it stands in a panel beside a chat too.
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
@@ -26,12 +24,12 @@ import { useMissionAct } from "@/commons/hooks/use-mission-act";
 import { useOwnWidth } from "@/commons/hooks/use-own-width";
 import { usePageSubject } from "@/commons/hooks/use-page-subject";
 import { useWide } from "@/commons/hooks/use-wide";
-import { api } from "@/commons/lib/api";
-import { ApiError } from "@/commons/lib/api.client";
 import { readsOnly } from "@/commons/lib/by-person";
+import { closeFloatingChat } from "@/commons/lib/floating-chat";
 import { missionName } from "@/commons/lib/mission-name";
 import { isDraft } from "@/commons/lib/mission-waits";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
+import { AskPanel } from "./components/AskPanel";
 import { BriefCard } from "./components/BriefCard";
 import { Checklist } from "./components/Checklist";
 import { DraftForm } from "./components/DraftForm";
@@ -47,13 +45,12 @@ import { NowLine } from "./components/NowLine";
 import { OtherWait } from "./components/OtherWait";
 import { ProgressLine } from "./components/ProgressLine";
 import { WaitStrip } from "./components/WaitStrip";
+import { noSuchMission, useMission, useReadMissionAgain } from "./hooks/use-mission";
 import { useMissionDelete } from "./hooks/use-mission-delete";
 import { useMissionTab } from "./hooks/use-mission-tab";
 import { waitsOf, type MissionTab } from "./lib/follow-up";
 import { briefShown, capitalised, doneSaid, progressOf } from "./lib/mission";
 
-const OPEN_MS = 5_000;
-const SETTLED_MS = 60_000;
 /** The page's own width, in rems, from which its goal and its model stand in its header: `@2xl`, as its classes ask. */
 const ROOMY = 42;
 
@@ -66,19 +63,11 @@ export interface MissionPageProps {
   onTab?: (tab: MissionTab, stay: boolean) => void;
 }
 
-export default function MissionPage({ missionId, ...address }: MissionPageProps) {
-  const found = useQuery({
-    queryKey: ["missions", "detail", missionId],
-    queryFn: () => api.mission(missionId),
-    refetchInterval: (query) => {
-      const seen = query.state.data?.mission.seen;
-      return seen === "working" || seen === "needs_you" ? OPEN_MS : SETTLED_MS;
-    },
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
-  });
+export default function MissionPage({ missionId, ...at }: MissionPageProps) {
+  const found = useMission(missionId);
   if (found.isLoading) return <DetailLoading cards={3} />;
-  if (found.data) return <Mission detail={found.data} current={found.isFetchedAfterMount} {...address} />;
-  if (found.error instanceof ApiError && found.error.status === 404) {
+  if (found.data) return <Mission detail={found.data} current={found.isFetchedAfterMount} {...at} />;
+  if (noSuchMission(found.error)) {
     return (
       <Card>
         <EmptyState pose="lost" title="No such mission" description={`There is no mission called ${missionId} here.`} action={<Link to="/missions" className="btn btn-sm btn-ghost">All missions</Link>} />
@@ -91,7 +80,6 @@ export default function MissionPage({ missionId, ...address }: MissionPageProps)
 function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missionId"> & { detail: MissionDetail; /** What is drawn was read since the page opened, not kept from before. */ current: boolean }) {
   const { mission, plan } = detail;
   const me = useMe();
-  const queryClient = useQueryClient();
   // What this page is about, for an agent asked from the chat that floats over it.
   usePageSubject(missionName(mission));
   // Nothing is sent from here, so the conversation is never a new one to move to.
@@ -101,7 +89,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
   const agent = useCalled()(mission.agentId).name;
 
   /** A turn ending moves the checklist and the meters: read the record again then, not on the next interval. */
-  const readAgain = () => void queryClient.invalidateQueries({ queryKey: ["missions", "detail", mission.id] });
+  const readAgain = useReadMissionAgain(mission.id);
   const finished = conversation.turns.length;
   useEffect(() => {
     if (finished > 0) readAgain();
@@ -130,6 +118,13 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
     choose("follow-up", true);
     if (to === "tell") setTelling(true);
     setAim(to);
+  };
+
+  const [asking, setAsking] = useState(false);
+  const ask = () => {
+    // One chat over a page at a time: the one that floats there is put away.
+    closeFloatingChat();
+    setAsking(true);
   };
 
   const live = conversation.liveTurns[0];
@@ -162,6 +157,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
           pending={act.isPending || remove.isPending}
           onAct={(verb) => act.mutate({ verb })}
           onDelete={(force) => remove.mutateAsync(force)}
+          onAsk={detail.asks ? ask : undefined}
           onTell={reads(mission, draft) ? () => lead("tell") : undefined}
           onAgain={detail.reopens ? () => lead("tell") : undefined}
         />
@@ -173,6 +169,8 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
       {draft ? (
         <>
           <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
+            {/* Told before the press, not after it: Start it then puts it in the queue, and it says "queued" as if nothing came of it. */}
+            {detail.behind && <p className="mb-4 text-sm text-base-content/80 [overflow-wrap:anywhere]" data-behind>{`Started now, it waits its turn: ${detail.behind}. It then starts by itself.`}</p>}
             <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
           </Card>
           {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
@@ -216,6 +214,8 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
           </div>
         </>
       )}
+
+      {detail.asks && <AskPanel detail={detail} asks={detail.asks} yeses={waits.approvals.length} open={asking} onClose={() => setAsking(false)} />}
     </div>
   );
 }

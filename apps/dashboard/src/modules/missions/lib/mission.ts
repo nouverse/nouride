@@ -266,6 +266,14 @@ export function progressOf(mission: Pick<MissionView, "seen" | "turnsUsed" | "to
   return { steps: total > 0 ? `${settled} of ${total} done` : null, share: total > 0 ? settled / total : null, spent: near?.said ?? hoursWorked(mission.workedMs), near: near !== undefined };
 }
 
+/** How a mission stands and how far it is, where its page is not what is looked at: "Working · 4 of 7 done", "Done · 7 of 7". */
+export function standingLine(mission: Parameters<typeof seenAs>[0] & Parameters<typeof progressOf>[0], plan: Parameters<typeof progressOf>[1], yeses = 0): string {
+  const { steps } = progressOf(mission, plan);
+  // "Done" is said of the whole of it already.
+  const far = mission.seen === "done" ? steps?.replace(/ done$/, "") : steps;
+  return far ? `${seenAs(mission, yeses)} · ${far}` : seenAs(mission, yeses);
+}
+
 /**
  * How it came to be done and in how long, under its result: "3 of 3 checks passed · reviewer agreed · 3h 26m". One a
  * person closed otherwise has that as its reason, and nothing is said of checks that did not pass.

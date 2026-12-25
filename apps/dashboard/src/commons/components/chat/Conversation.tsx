@@ -15,7 +15,7 @@
 
 import { Fragment, useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ChatTurn, LiveTurn, OpenPage, Room } from "@nouride/wire";
+import type { LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { agentState, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
@@ -24,7 +24,7 @@ import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
-import { useConversation } from "@/commons/hooks/use-conversation";
+import { useConversation, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
 import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
@@ -42,7 +42,7 @@ import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
-import { EmptyState } from "./EmptyState";
+import { EmptyState, type EmptyStateProps } from "./EmptyState";
 import { JobStrip } from "./Jobs";
 import { PlanStrip } from "./PlanStrip";
 import { ToNewest } from "./ToNewest";
@@ -77,11 +77,24 @@ export interface ConversationNow {
   title?: string;
 }
 
+/**
+ * A chat about one thing, begun from that thing's page (a mission's Ask). It has its id before it has begun: its first
+ * message goes there, and what is written until then is kept apart from the agent's next chat.
+ */
+export interface ChatAbout {
+  chatId: string;
+  /** What its box says while nothing is in it. */
+  placeholder: string;
+  /** What stands in it until something is said, in place of the agent's greeting. `say` sends a question pressed there. */
+  opening: (say: (question: string) => void) => ReactNode;
+}
+
 export interface ConversationProps {
   sessionId?: string;
   roomChatId?: string;
   /** The agent a new chat starts with (`lib/start-with.ts`). */
   agent?: string;
+  about?: ChatAbout;
   agents: ChatAgents;
   /**
    * A new chat's first message has a conversation, and the daemon says which agent's: the Chats page goes to its
@@ -129,7 +142,30 @@ function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string |
   return { unknown, selectedAgent, gone, currentAgent };
 }
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+/** What it knows of itself now, from the daemon's words on its agent and on the work in it. */
+function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<ConversationHeld, "jobs" | "busy" | "session">, at: Pick<ConversationNow, "look" | "room" | "elsewhere">): ConversationNow {
+  const { unknown, selectedAgent, gone, currentAgent } = whose;
+  // In the background: one a turn still waits on is that turn's work, and its status says so already.
+  const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
+  const helping = helpers > 0 ? { words: helpers === 1 ? "1 helper" : `${helpers} helpers`, more: " in the background" } : {};
+  // At work in this conversation, the pill says so whatever the agent does elsewhere; else what `/status` says of it.
+  const doing = currentAgent ? agentState(currentAgent) : undefined;
+  return {
+    agentId: selectedAgent,
+    agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
+    status: gone ? { words: "Deleted" } : conversation.busy || helpers > 0 ? { state: "working", ...helping } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}) } : {},
+    gone,
+    ...at,
+    ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),
+  };
+}
+
+/** What stands in a conversation nobody has said anything in: its own words where it is about one thing, else its agent's greeting. */
+function Unbegun({ about, onAsk, ...greeting }: EmptyStateProps & { about: ChatAbout | undefined; onAsk: (question: string) => void }) {
+  return about ? about.opening(onAsk) : <EmptyState {...greeting} />;
+}
+
+export function Conversation({ sessionId, roomChatId, agent, about, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -145,7 +181,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
   /** What is written here and not sent. A chat not begun has its agent's, whichever of the ways to it was taken. */
-  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }) });
+  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }), chatId: about?.chatId });
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
@@ -160,6 +196,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     ...(sessionId ? { sessionId } : {}),
     ...(roomChatId ? { roomChatId } : {}),
     agentId: chosenAgent,
+    newChatId: about?.chatId,
     chat: box,
     onSession,
     ...(firstChoice ? { firstChoice } : {}),
@@ -168,8 +205,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   usePageFollows(page ? conversation.liveTurns : NO_TURNS);
 
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  const { unknown, selectedAgent, gone, currentAgent } = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
-  const looks = chat.looks;
+  const whose = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
+  const { selectedAgent, gone, currentAgent } = whose;
 
   /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
   const looksOnly = me.data !== undefined && !canWrite(me.data);
@@ -270,24 +307,17 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   const elsewhere = !answeredHere && conversation.session ? conversation.session.gatewayId : undefined;
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
-  const prompted = (turn: ChatTurn) => !room && !(elsewhere && askedInLog(turn, oldest));
-  // In the background: one a turn still waits on is that turn's work, and its status says so already.
-  const helpers = conversation.jobs.filter((job) => job.kind === "helper" && !job.waited).length;
-  const helping = helpers > 0 ? { words: helpers === 1 ? "1 helper" : `${helpers} helpers`, more: " in the background" } : {};
-  // At work in this conversation, the pill says so whatever the agent does elsewhere; else what `/status` says of it.
-  const doing = currentAgent ? agentState(currentAgent) : undefined;
-  const now: ConversationNow = {
-    agentId: selectedAgent,
-    agentName: unknown ? "" : currentAgent?.displayName || selectedAgent || "Agent",
-    look: looks.get(selectedAgent),
-    status: gone ? { words: "Deleted" } : busy || helpers > 0 ? { state: "working", ...helping } : doing ? { state: doing.state, title: doing.title, ...(doing.detail ? { words: doing.detail } : {}) } : {},
-    room,
-    elsewhere,
-    gone,
-    ...(conversation.session?.title !== undefined ? { title: conversation.session.title } : {}),
-  };
+  const now = nowOf(whose, conversation, { look: chat.looks.get(selectedAgent), room, elsewhere });
 
-  const streamAt: StreamContext = { elsewhere, transcriptId, viewer: user?.username, nameOf: chat.nameOf, prompted, onStop: (agentId) => conversation.stop(agentId), onRevealing: conversation.reveals };
+  const streamAt: StreamContext = {
+    elsewhere,
+    transcriptId,
+    viewer: user?.username,
+    nameOf: chat.nameOf,
+    prompted: (turn) => !room && !(elsewhere && askedInLog(turn, oldest)),
+    onStop: (agentId) => conversation.stop(agentId),
+    onRevealing: conversation.reveals,
+  };
 
   return (
     <div className="relative flex flex-col h-full w-full overflow-hidden">
@@ -304,9 +334,11 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
             {conversation.loading ? (
               <ChatLoading />
             ) : empty ? (
-              <EmptyState
+              <Unbegun
+                about={about}
+                onAsk={(question) => send({ text: question, files: [], outcome: () => {} })}
                 agent={currentAgent}
-                look={currentAgent ? looks.get(currentAgent.id) : undefined}
+                look={currentAgent ? chat.looks.get(currentAgent.id) : undefined}
                 room={room}
                 senderName={senderName}
                 narrow={narrow}
@@ -369,6 +401,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               room={room}
               agents={agents}
               agentName={currentAgent?.displayName}
+              placeholder={about?.placeholder}
               {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
               attachments={attachments}
               conversation={conversation}

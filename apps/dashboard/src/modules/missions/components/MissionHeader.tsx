@@ -54,7 +54,8 @@ export function MissionHeader({ mission, jobName, yeses, writable, about, childr
         <h1 className="text-xl leading-[1.3] text-base-content [overflow-wrap:anywhere] @2xl/mission:text-2xl">{missionName(mission)}</h1>
       </div>
       <div className="col-span-2 mt-1 @2xl/mission:col-span-1 @2xl/mission:col-start-2 @4xl/mission:col-start-3 @4xl/mission:mt-0">{children}</div>
-      <div className="col-span-2 mt-1.5 space-y-1.5 empty:hidden @2xl/mission:col-span-1 @2xl/mission:col-start-2 @4xl/mission:mt-0">
+      {/* Under the buttons too where they stand beside the title: five of them leave the title's column a third of the row. */}
+      <div className="col-span-2 mt-1.5 space-y-1.5 empty:hidden @2xl/mission:col-span-1 @2xl/mission:col-start-2 @4xl/mission:col-span-2 @4xl/mission:col-start-2 @4xl/mission:mt-0">
         {about && <AboutMission mission={mission} writable={writable} />}
         {/* The mission it starts after, a tap away: what it waits for, or what it followed. */}
         <AfterLine mission={mission} />

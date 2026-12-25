@@ -1,12 +1,13 @@
 /**
- * What can be said to a mission now, beside its name: Tell while its agent reads what it is told, and Pause, Resume,
+ * What can be said about a mission and to it now, beside its name. Ask comes first, in every state: a chat with its
+ * agent about it, which changes nothing in it. Then Tell while its agent reads what it is told, and Pause, Resume,
  * Continue, Accept and Stop, each only when it applies (`actionsFor`), then Delete once it has ended, or while it is
  * still a draft, which goes at once. The one it waits for is the page's one button; the rest are words, so that five of
  * them stand on a phone. Answer is not here: it is under the question it answers. One that ended has Continue while its
  * folder is kept, which asks what is still missing before it opens it again.
  *
  * Stop, Accept as it is and Delete ask first, since what they end does not come back; Pause does not, since Resume takes
- * it back. None of them on a mission the reader only reads: it is another person's to stop, continue and accept.
+ * it back. On a mission the reader only reads there is Ask alone: it is another person's to stop, continue and accept.
  */
 
 import type { ReactNode } from "react";
@@ -34,6 +35,7 @@ export function MissionActions({
   writable,
   pending,
   onAct,
+  onAsk,
   onTell,
   onAgain,
   onDelete,
@@ -44,6 +46,8 @@ export function MissionActions({
   writable: boolean;
   pending: boolean;
   onAct: (verb: MissionVerb) => void;
+  /** The chat with its agent about it. Absent where nobody answers there, or the reader sends nothing. */
+  onAsk?: (() => void) | undefined;
   /** Its box for a note, wherever the reader is on the page. Absent where nothing would read one. */
   onTell?: (() => void) | undefined;
   /** The same box for what is still missing, on one that ended. Absent where it cannot go on. */
@@ -97,9 +101,10 @@ export function MissionActions({
     if (yes) onAct("stop");
   }
 
-  if (readsOnly(mission)) return null;
-  const actions = actionsFor(mission);
-  const draft = isDraft(mission);
+  const theirs = !readsOnly(mission);
+  if (!theirs && !onAsk) return null;
+  const actions = theirs ? actionsFor(mission) : [];
+  const draft = theirs && isDraft(mission);
   const word = (label: string, press: () => void, look: keyof typeof LOOK = "plain", title?: string): ReactNode => (
     <button type="button" className={cn("btn h-11 text-sm font-semibold", LOOK[look])} disabled={!writable || pending} onClick={press} title={title}>
       {label}
@@ -109,9 +114,17 @@ export function MissionActions({
     <>
       {dialog}
       {/* At the page's own edge: a word's room to be pressed runs past it, so the words line up with what is under them. */}
-      <div className="-ml-2.5 flex flex-wrap items-center gap-y-1 @4xl/mission:-mr-2.5 @4xl/mission:ml-0 @4xl/mission:shrink-0 @4xl/mission:flex-nowrap" data-actions>
-        {onTell && word(`Tell ${agent}`, onTell, "mine")}
-        {onAgain && word("Continue", onAgain, "main")}
+      <div className={cn("flex flex-wrap items-center gap-y-1 @4xl/mission:-mr-2.5 @4xl/mission:shrink-0 @4xl/mission:flex-nowrap", !onAsk && "-ml-2.5 @4xl/mission:ml-0")} data-actions>
+        {onAsk && (
+          <button type="button" className="btn h-11 rounded-full border-secondary/45 bg-transparent px-4 text-sm font-semibold text-secondary hover:bg-secondary/10" onClick={onAsk} aria-label={`Ask ${agent} about this mission`} data-ask-agent>
+            <span>
+              Ask {agent}
+              <span className="@max-2xl/mission:hidden"> about this mission</span>
+            </span>
+          </button>
+        )}
+        {theirs && onTell && word(`Tell ${agent}`, onTell, "mine")}
+        {theirs && onAgain && word("Continue", onAgain, "main")}
         {actions.includes("accept") && word(draft ? "Start it" : "Accept", () => onAct("accept"), "main")}
         {actions.includes("continue") && !draft && word("Continue", () => onAct("continue"), actions.includes("accept") ? "plain" : "main")}
         {actions.includes("startAnyway") && word("Start it anyway", () => onAct("continue"), "main")}
