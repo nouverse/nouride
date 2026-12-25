@@ -43,6 +43,15 @@ function asked(): { urls: string[]; restore: () => void } {
   return { urls, restore: () => void (globalThis.fetch = harness) };
 }
 
+test("the page's buttons are its header's own, in one row with the title's Ask: beside the header they stood lower than it", async () => {
+  let inHeader: (string | null)[] = [];
+  await renderPage("/missions", async (host) => {
+    await eventually(() => buttons(host).includes("Limits"), 2_000, "the page");
+    inHeader = [...(host.querySelector("main h1")?.closest("header")?.querySelectorAll("button") ?? [])].map((button) => button.textContent);
+  });
+  expect(inHeader).toEqual(["Limits", "New mission"]);
+});
+
 test("the Limits button says Close limits while they are open, and closes them", async () => {
   let open: string[] = [];
   await renderPage("/missions", async (host) => {

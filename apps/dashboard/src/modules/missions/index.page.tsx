@@ -130,22 +130,25 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
 
   return (
     <div className="space-y-6 *:animate-fade">
-      <div className="flex items-start justify-between gap-3">
-        {/* No line of counts under the title: each column's head carries its own. */}
-        <PageHeader ask={PAGE_ASKS.missions} title="Missions" className="min-w-0 flex-1" />
-        <div className="flex shrink-0 items-center gap-2 pt-1">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl max-sm:hidden sm:min-h-8"
-            aria-expanded={limitsOpen}
-            onClick={() => setLimitsOpen((open) => !open)}
-          >
-            {limitsOpen ? <X size={15} aria-hidden="true" /> : <SlidersHorizontal size={15} aria-hidden="true" />}
-            {limitsOpen ? "Close limits" : "Limits"}
-          </button>
-          {newMission}
-        </div>
-      </div>
+      {/* No line of counts under the title: each column's head carries its own. */}
+      <PageHeader
+        ask={PAGE_ASKS.missions}
+        title="Missions"
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl max-sm:hidden sm:min-h-8"
+              aria-expanded={limitsOpen}
+              onClick={() => setLimitsOpen((open) => !open)}
+            >
+              {limitsOpen ? <X size={15} aria-hidden="true" /> : <SlidersHorizontal size={15} aria-hidden="true" />}
+              {limitsOpen ? "Close limits" : "Limits"}
+            </button>
+            {newMission}
+          </>
+        }
+      />
 
       {creating && (
         <Card title="New mission" description="Saved, it waits in the backlog until you start it. Nothing runs before that." className="border-primary/30 shadow-lg">
