@@ -102,6 +102,11 @@ export function commandOf(params: Record<string, unknown>): string | undefined {
   return Array.isArray(command) ? command.map(String).join(" ") : typeof command === "string" ? command : undefined;
 }
 
+/** The command a question is about: the call's own, whole, or the one its tool says it runs (the `nouride` tool's). */
+export function commandAsked({ params, preview }: { params: Record<string, unknown>; preview?: ApprovalPreview }): string | undefined {
+  return commandOf(params) ?? (preview?.kind === "command" ? preview.command : undefined);
+}
+
 /** Beyond this a hunk stops being glanceable and becomes the dump this exists to replace. */
 const MAX_HUNK_LINES = 14;
 /** A command longer than this cannot meaningfully be approved from a chat bubble. */

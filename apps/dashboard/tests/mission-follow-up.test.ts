@@ -135,7 +135,9 @@ describe("a yes its agent wants", () => {
     expect(wants({ tool: "send" }, true)).toBe("Nix wanted to use send");
     expect(wants({ tool: "folder", hardlineClass: "folder" })).toBe("Nix wants to open a folder");
     expect(wants({ tool: "agent_copy", hardlineClass: "agent-copy" })).toBe("Nix wants a copy of another agent's sign-in");
-    expect(["setting", "admin-setting"].map((hardlineClass) => wants({ tool: "nouride", hardlineClass, kind: "command" }))).toEqual(["Nix wants to change a setting", "Nix wants to change a setting"]);
+    expect(["setting", "admin-setting"].map((hardlineClass) => wants({ tool: "nouride", hardlineClass, kind: "params" }))).toEqual(["Nix wants to change a setting", "Nix wants to change a setting"]);
+    // A connector added is of the same class, and is no setting.
+    expect(wants({ tool: "nouride", hardlineClass: "admin-setting", kind: "command" })).toBe("Nix wants to run a command");
     expect(wants({ tool: "exec", hardlineClass: "admin-setting", kind: "command" })).toBe("Nix wants to run a command");
     // A command that names another agent's folder is asked under the same class, and is the command it is.
     expect(wants({ tool: "claude-code:Bash", hardlineClass: "agent-copy", kind: "command" })).toBe("Nix wants to run a command");

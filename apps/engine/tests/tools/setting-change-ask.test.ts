@@ -111,6 +111,8 @@ describe("asked at every level", () => {
     const { result, asks, ran } = await runs(NIX_FOUR, { level });
     expect(asks).toHaveLength(1);
     expect(asks[0]).toMatchObject({ tool: "nouride", hardlineClass: "setting", autoCoverable: false, grantable: false, reason: NIX_FOUR_ASKED });
+    // No command to show: by that a question is known for one that says all of it.
+    expect(asks[0]!.preview?.kind).toBe("params");
     expect(asks[0]!.grant).toBeUndefined();
     expect(result.isError).toBe(true);
     expect(ran).toBeNull();

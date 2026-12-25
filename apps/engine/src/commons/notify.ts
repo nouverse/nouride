@@ -19,7 +19,7 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   clip,
-  commandOf,
+  commandAsked,
   createLogger,
   type Gateway,
   type HardlineClass,
@@ -311,11 +311,13 @@ const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "ne
  * copy of Nouva's sign-in to x.com (@nouride_ai). With it …"), and a setting, with whose it is, its value now and the
  * new one. Asked in those words alone: the tool's name and its arguments beside them tell a person nothing more. A
  * command that names another agent's private folder, or changes a setting past the `nouride` tool, is asked under the
- * same class, and is answered by reading the command.
+ * same class, and is answered by reading the command; so is a command of that tool's that is no setting by its key (a
+ * connector added, somebody let in), which comes with the command to show.
  */
-function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass">): boolean {
+function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "preview">): boolean {
   const { tool, hardlineClass } = request;
-  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (tool === "nouride" && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
+  const byItsKey = tool === "nouride" && request.preview?.kind !== "command";
+  return (tool === "agent_copy" && hardlineClass === "agent-copy") || (byItsKey && (hardlineClass === "setting" || hardlineClass === "admin-setting"));
 }
 
 /** Such a question, and where it was asked when that is not here and now. */
@@ -349,7 +351,7 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
       lines.push("```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```");
     }
   } else {
-    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request.params);
+    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request);
     if (asked) lines.push("", "```", inBlock(asked), "```");
   }
 
@@ -456,7 +458,7 @@ export function approvalSettledLine(
           ? `⌛ Nobody answered in time: ${agent} did not run ${tool}`
           : `⌛ No longer waiting: ${agent} did not run ${tool}`;
   // What it was about, on one short line: the summary a person decided from, else the command.
-  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request.params)).split("\n")[0]!.replace(/`/g, "'");
+  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request)).split("\n")[0]!.replace(/`/g, "'");
   return about ? `${head}\n\`${clip(about, 120)}\`` : head;
 }
 
@@ -470,13 +472,14 @@ const inBlock = (text: string) => text.replace(/`(?=`)/g, "`\u200b");
 const fileLines = (named: { paths: string[]; clipped: boolean }) => [...named.paths, ...(named.clipped ? ["… more [clipped, see nouride approvals]"] : [])].join("\n");
 
 /**
- * Render tool arguments as one readable line.
+ * Render a call as one readable line.
  *
- * `exec` gets its argv joined, because that is the form the operator recognises from a terminal;
- * anything else falls back to compact JSON.
+ * `exec` gets its argv joined, because that is the form the operator recognises from a terminal, and a tool that says
+ * which command it runs has that one; anything else falls back to compact JSON.
  */
-function describeParams(params: Record<string, unknown>): string {
-  const rendered = commandOf(params) ?? JSON.stringify(params);
+function describeParams(request: Pick<ApprovalRequest, "params" | "preview">): string {
+  const { params } = request;
+  const rendered = commandAsked(request) ?? JSON.stringify(params);
 
   const cwd = typeof params.cwd === "string" ? `\n(in ${params.cwd})` : "";
   const shown = clip(rendered, MAX_COMMAND_CHARS, MAX_COMMAND_CHARS);

@@ -39,6 +39,11 @@ export function shellQuote(argv: string[]): string {
   return argv.map((arg) => `'${arg.split("'").join(`'\\''`)}'`).join(" ");
 }
 
+/** `argv` as a person types it: a word is in quotes only where a shell would not read it as it stands. */
+export function typedLine(argv: readonly string[]): string {
+  return argv.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : shellQuote([arg]))).join(" ");
+}
+
 /**
  * The command that runs `argv` on a terminal of its own here, or null where none can be had (no `script`, or a
  * platform that is neither) — the caller then runs `argv` on pipes and says so.

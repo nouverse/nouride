@@ -15,7 +15,7 @@ import {
   type ChatMessage,
   clip,
   clipTrimmed,
-  commandOf,
+  commandAsked,
   fileOf,
   type ImageRefPart,
   type MessageContent,
@@ -239,8 +239,8 @@ export function withQuotedContext(envelope: MessageEnvelope, text: string): stri
  * needs to know *which* one it is being handed back. Anything else falls back to nothing rather than
  * dumping a JSON blob into the prompt.
  */
-export function describeApprovalParams(request: Pick<ApprovalRequest, "params">): string {
-  const line = commandOf(request.params);
+export function describeApprovalParams(request: Pick<ApprovalRequest, "params" | "preview">): string {
+  const line = commandAsked(request);
   if (line !== undefined) return `\`${clip(line, 200, 200)}\``;
   const path = fileOf(request.params);
   return path ? `\`${path}\`` : "";

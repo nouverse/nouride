@@ -187,6 +187,27 @@ describe("what waits is on top of Follow-up", () => {
     expect(seen.after).toContain("Allowed once");
   });
 
+  test("a connector it wants is said in a sentence, with the command under it, which alone names the script it runs; answered, the sentence stays", async () => {
+    const command = "nouride mcp add --name crm --command python3 --arg /srv/crm/serve.py --agent nouva";
+    const wants = { tool: "nouride", hardlineClass: "admin-setting", reason: "nouva asks to add the connector `crm` for itself. It runs the program `python3` on this machine" };
+    answer(record({}, { parked: [{ ...COMMAND, ...wants, params: { args: command.split(" ").slice(1) }, preview: { kind: "command", command, clipped: false }, grantable: false }] }));
+    const seen = { card: "", command: "", row: "" };
+    await renderPage(PAGE, async (host) => {
+      await drawn(host);
+      await eventually(() => one(host, '[data-ask="yes"] pre') !== null, 3_000, "its command");
+      [seen.card, seen.command] = [text(host, "[data-ask]"), text(host, "[data-ask] pre")];
+      const posts = recordPosts({ "/approvals/apr_1/deny": ok({ ok: true }) });
+      answer(record({}, { settled: [{ id: "apr_1", ...wants, about: command, kind: "command", askedAt: T, at: T + 9, answer: "no", by: "Gading", mine: true }] }));
+      press(one(host, "[data-ask]")!, "Deny");
+      await eventually(() => entries(host).includes("yes"), 3_000, "the answer in the list");
+      posts.restore();
+      seen.row = text(host, '[data-entry="yes"]');
+    });
+    expect(seen.command).toBe(command);
+    for (const words of ["Nouva wants to run a command", "nouva asks to add the connector crm for itself.", "It runs the program python3 on this machine."]) expect(seen.card).toContain(words);
+    for (const words of ["Nouva wanted to run a command", "nouva asks to add the connector crm for itself.", "Denied"]) expect(seen.row).toContain(words);
+  });
+
   test("every other wait keeps the waiting cat over the tabs, and is no card of its agent's", async () => {
     const seen: Record<string, unknown> = {};
     for (const [wait, over] of Object.entries({ paused: { pausedBy: "Rina" }, retry: { reason: "usage limit" }, limit: { reason: "its limit of 8 hours" }, stuck: { reason: "no step moved" }, unknown_outcome: { reason: "a call" }, accept: { report: "Done." } })) {

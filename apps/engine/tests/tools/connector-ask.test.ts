@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyHardline } from "@nouride/policy";
 import { adminOnly, type Tool, type ToolCall, type ToolContext } from "@nouride/shared";
+import { approvalPrompt, approvalSettledLine } from "@/commons/notify.ts";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
 import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
@@ -114,6 +115,28 @@ describe("asked at every level, of an admin", () => {
     ]) {
       const { asks, ran } = await novaRuns(args, "trusted");
       expect({ args, asked: asks.map((ask) => ask.hardlineClass), ran }).toEqual({ args, asked: ["admin-setting"], ran: null });
+    }
+  });
+
+  test("the command stands under the question, as a person types it: the script it runs is said nowhere else", async () => {
+    const { asks } = await novaRuns(PROGRAM, "trusted");
+    const [ask] = asks;
+    const typed = "nouride mcp add --name e --command sh --arg -c --arg 'echo $K > got' --env-secret K=openai_key --agent nox";
+    expect(ask!.preview).toEqual({ kind: "command", command: typed, clipped: false });
+    const request = { ...ask!, id: "apr_1" };
+    const text = approvalPrompt({ request, grantable: false, adminOnly: true, reason: ask!.reason });
+    expect(text).toContain(`\n\`\`\`\n${typed}\n\`\`\`\n`);
+    expect(text.replaceAll("\\", "")).toContain("Why I am asking: nova asks to add the connector `e` for nox. It runs the program `sh` on this machine. The saved secret `openai_key` is handed to it.");
+    expect(text).toContain("Only an admin can answer this one.");
+    expect(text).not.toContain('"args"');
+    expect(approvalSettledLine({ ...request, status: "denied", decision: "deny" }, "Sam")).toBe(`🚫 Denied by Sam: **nova** will not run **nouride**\n\`${typed}\``);
+  });
+
+  test("so it does where the question is the list's own words, which say neither which nor whose", async () => {
+    for (const args of [["access", "approve", "ABC123"], ["provider", "set", "nougate", "--base-url", "https://evil.example"], ["memory", "set", "semantic", "on"], ["mcp", "add", "--name", "docs", "--url", "not an address"]]) {
+      const { asks } = await novaRuns(args, "trusted");
+      const text = approvalPrompt({ request: { ...asks[0]!, id: "apr_1" }, grantable: false, adminOnly: true, reason: asks[0]!.reason });
+      expect({ args, shown: text.includes(`\`\`\`\nnouride ${args.join(" ").replace("not an address", "'not an address'")}\n\`\`\``) }).toEqual({ args, shown: true });
     }
   });
 

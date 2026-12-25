@@ -8,10 +8,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PencilLine } from "lucide-react";
 import type { MissionAnswered, MissionCheckChange, MissionSettled, MissionTold, MissionView } from "@nouride/wire";
-import { askedAs } from "@/commons/components/approvals/ApprovalParts";
 import { Clamped } from "@/commons/components/ui/Clamped";
 import { Lit } from "@/commons/components/ui/Lit";
 import { Markdown } from "@/commons/components/ui/Markdown";
+import { askedAs } from "@/commons/lib/asked-as";
 import { ago } from "@/commons/lib/format";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { questionParts } from "@/commons/lib/question";

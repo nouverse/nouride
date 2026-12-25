@@ -10,7 +10,8 @@ import { Mascot } from "@/commons/components/brand/Mascot";
 import { Tag } from "@/commons/components/ui/Tag";
 import { Words } from "@/commons/components/ui/Words";
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
-import { ApprovalAnswers, askedAs, Preview } from "./ApprovalParts";
+import { askedAs } from "@/commons/lib/asked-as";
+import { ApprovalAnswers, Preview } from "./ApprovalParts";
 
 /** An agent's name, from the list every page already holds; its id until that list is in. */
 function useAgentName(id: string): string {
@@ -31,7 +32,7 @@ export function ApprovalCard({
   mascot?: boolean;
 }) {
   const agent = useAgentName(request.agentId);
-  const { question, more, whole } = askedAs(request);
+  const { question, more, whole } = askedAs({ ...request, kind: request.preview?.kind });
   return (
     <div className="flex w-full flex-col gap-3 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-4 shadow-soft sm:p-5">
       <div className="flex items-start gap-3">

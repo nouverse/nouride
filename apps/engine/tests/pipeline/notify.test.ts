@@ -340,7 +340,8 @@ describe("a command that names another agent's private folder, asked under the c
 
 describe("a question that says all of it itself: a setting an agent asks to change", () => {
   const reason = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder", now. What it sets: What stands under its name. It applies once Nouride is restarted.';
-  const request = { id: "apr_3", agentId: "nouva", tool: "nouride", params: { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] } } as const;
+  const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };
+  const request = { id: "apr_3", agentId: "nouva", tool: "nouride", params, preview: { kind: "params", json: JSON.stringify(params), clipped: false } } as const;
 
   test("is asked in those words, first, with no command line under them, whichever of the two classes it is", () => {
     for (const hardlineClass of ["setting", "admin-setting"] as const) {

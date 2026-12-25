@@ -17,7 +17,7 @@ import { leadsOwnGroup, ownGroupSpawnOptions, signalTree, withOwnProcessGroup } 
 import { leftRunning } from "./process-left.ts";
 import { outputBuffer, terminalCommand } from "./process-terminal.ts";
 
-export { shellQuote } from "./process-terminal.ts";
+export { shellQuote, typedLine } from "./process-terminal.ts";
 import { systemProgram, withBinFirst } from "./process-shell.ts";
 import { asItsAgent, trackCommand, untrackCommand } from "./process-agents.ts";
 

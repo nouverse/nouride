@@ -31,16 +31,39 @@ test("a command that names another agent's private folder is shown as the comman
 
 test("a setting an agent asks to change is its question and what it sets, with no command line and no tool's name", () => {
   const why = 'nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder". What it sets: What stands under its name.';
-  const asked: ApprovalRequest = { ...request, tool: "nouride", params: { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] }, preview: { kind: "command", command: "config set look.title Builder --agent nix", clipped: false }, hardlineClass: "setting", reason: why };
+  const params = { args: ["config", "set", "look.title", "Builder", "--agent", "nix"] };
+  const asked: ApprovalRequest = { ...request, tool: "nouride", params, preview: { kind: "params", json: JSON.stringify(params), clipped: false }, hardlineClass: "setting", reason: why };
   for (const hardlineClass of ["setting", "admin-setting"]) {
     const card = text(drawn({ ...asked, hardlineClass })).replace(/&#x27;/g, "'");
     expect(card).toContain('nouva asks to change a setting of nix\'s: look.title, from "Dev. Ops lead" to "Builder".');
     expect(card).toContain("What it sets: What stands under its name.");
-    expect(card).not.toContain("config set");
+    expect(card).not.toContain("look.title Builder");
+    expect(card).not.toContain('"args"');
     expect(card).not.toContain("asks to use nouride");
   }
   // Past that tool it is a command, and is read as one.
-  expect(text(drawn({ ...asked, tool: "exec", hardlineClass: "admin-setting" }))).toContain("config set look.title Builder");
+  const command = "/srv/app/nouride config set look.title Builder";
+  expect(text(drawn({ ...asked, tool: "exec", params: { command }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting" }))).toContain(command);
+});
+
+describe("another command of the nouride tool, asked under a setting's class", () => {
+  const command = "nouride mcp add --name crm --command python3 --arg /srv/crm/serve.py --env-secret KEY=crm_key --agent nova";
+  const asked: ApprovalRequest = { ...request, agentId: "nova", tool: "nouride", params: { args: command.split(" ").slice(1) }, preview: { kind: "command", command, clipped: false }, hardlineClass: "admin-setting", reason: "nova asks to add the connector `crm` for itself. It runs the program `python3` on this machine. The saved secret `crm_key` is handed to it" };
+
+  test("is its sentence, what a yes does, and the command itself: the script it runs is only there", () => {
+    const card = drawn(asked);
+    expect(/<p class="font-display[^"]*">(.*?)<\/p>/.exec(card)?.[1]).toBe("nova asks to add the connector crm for itself.");
+    expect(text(card)).toContain("It runs the program python3 on this machine. The saved secret crm_key is handed to it.");
+    expect(/<pre [^>]*>([\s\S]*?)<\/pre>/.exec(card)?.[1]).toBe(command);
+    expect(text(card)).not.toContain('"args"');
+  });
+
+  test("asked in the list's own words, it says who would use what, and shows the command, which alone says for whom", () => {
+    const card = text(drawn({ ...asked, params: { args: ["access", "approve", "ABC123"] }, preview: { kind: "command", command: "nouride access approve ABC123", clipped: false }, reason: "lets somebody write to the agents on this daemon, which an admin alone answers" }));
+    expect(card).toContain("asks to use nouride");
+    expect(card).toContain("lets somebody write to the agents on this daemon");
+    expect(card).toContain("nouride access approve ABC123");
+  });
 });
 
 test("a command is shown whole, past what a chat has room for, with its own line breaks and nothing beside it", () => {

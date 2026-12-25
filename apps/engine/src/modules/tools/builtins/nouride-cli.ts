@@ -38,6 +38,7 @@ import { adminOnly, approvedByPerson, type ApprovalRequest, type Tool, type Tool
 import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
 import { dispatchedArgv, helpAsked } from "@nouride/cli-kit";
+import { typedLine } from "@nouride/runtime";
 import { rulesWith } from "./nouride-rules.ts";
 import { takesSecretsOut } from "./copies-out.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
@@ -391,6 +392,16 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
         required: ["args"],
       },
     },
+
+    /**
+     * What a person decides on, as a terminal has it. In the call's own shape it is JSON, and a question whose words were
+     * the list's ("adds a connector, gives one to an agent …") stood in a chat with no word of which. None for a setting
+     * by its key: its question says all of it, and is shown alone (`commons/notify.ts`, the dashboard's `askedAs`).
+     */
+    preview: (args, ctx) =>
+      settingVerdict(cliArgv(args) ?? [], ctx.agentId, options.settings) || !Array.isArray(args.args)
+        ? null
+        : { kind: "command", command: typedLine(["nouride", ...args.args.map(String)]), clipped: false },
 
     /**
      * Forwarded, including the hardline flags.

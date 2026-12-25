@@ -5,13 +5,14 @@
  */
 
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
-import { ApprovalAnswers, askedAs, Preview } from "@/commons/components/approvals/ApprovalParts";
+import { ApprovalAnswers, Preview } from "@/commons/components/approvals/ApprovalParts";
 import { Words } from "@/commons/components/ui/Words";
+import { askedAs } from "@/commons/lib/asked-as";
 import { commandFor, wantsSaid, whyAsked } from "../lib/follow-up";
 import { AskCard } from "./AskCard";
 
 export function WaitingYes({ request, agent, first, pending, now, onAnswer }: { request: ApprovalRequest; agent: string; /** The first of those that wait: where the strip on Progress leads. */ first: boolean; pending: boolean; now: number; onAnswer: (request: ApprovalRequest, decision: ApprovalDecision) => void }) {
-  const { question, more, whole } = askedAs(request);
+  const { question, more, whole } = askedAs({ ...request, kind: request.preview?.kind });
   const why = whyAsked(more, request.preview);
   const title = question ?? commandFor(request);
   return (
