@@ -533,6 +533,7 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
       [sessionIdFor({ agentId: "nouva", gatewayId: "web:mission", chatId: work.working }), "ses_msn_1"],
       [tester.id, "usr_1"],
       [`web:${tester.id}`, "web:usr_1"],
+      [`about-${work.working}-${tester.id}`, "about-msn_1-usr_1"],
       [token.id, "tok_1"],
       [installFingerprint(dataDir), "install_1"],
       [VERSION, "0.7.10"],

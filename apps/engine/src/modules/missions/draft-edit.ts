@@ -29,6 +29,13 @@ interface Announced {
   retold?: boolean;
 }
 
+const namesOf = (deps: MissionsDeps) => (agentId: string): string => deps.agents.nameOf?.(agentId) ?? agentId;
+
+/** What the dispatcher would hold a mission back for were it started now, in the queue notice's words, or null. */
+export function behindNow(deps: MissionsDeps, mission: Mission): string | null {
+  return heldBack(mission, deps.store.open(), deps.settings(), (id) => deps.store.get(id), namesOf(deps));
+}
+
 /**
  * The draft's folder made and its brief written, then its notice sent. Where its page opens from the chat, that is the
  * whole of it: what it is about, and Open, since its start is on the page with all a person reads before they start it.
@@ -47,13 +54,11 @@ export async function announceDraft(deps: MissionsDeps, mission: Mission, { brie
     failed = err instanceof Error ? err.message : String(err);
     log.warn("a draft's folder or brief could not be written", { mission: mission.id, error: failed });
   }
-  // What the dispatcher would hold it back for were it started now: said, so a start is known to be a place in the queue.
-  const settings = deps.settings();
-  const nameOf = (agentId: string) => deps.agents.nameOf?.(agentId) ?? agentId;
-  const behind = heldBack(mission, deps.store.open(), settings, (id) => deps.store.get(id), nameOf);
+  // Said, so a start is known to be a place in the queue.
+  const behind = behindNow(deps, mission);
   const onPage = pageOpens(deps, mission);
-  const card = draftCard(mission, nameOf, changed);
-  const whole = saidIn(deps, mission, { typed: draftNotice(mission, has, changed, behind, ownLimits(mission, settings)), card }, onPage ? [] : buttonsFor(mission));
+  const card = draftCard(mission, namesOf(deps), changed);
+  const whole = saidIn(deps, mission, { typed: draftNotice(mission, has, changed, behind, ownLimits(mission, deps.settings())), card }, onPage ? [] : buttonsFor(mission));
   // Its one notice: sent when it is made, rewritten where it stands when it changes (`draft-notices.ts`). A daemon
   // with no such chat (a test bench) says it as any notice.
   if (deps.tellDraft) await deps.tellDraft(mission, whole, changed.length > 0 ? saidIn(deps, mission, { typed: draftChangedLine(mission, changed), card: draftChangedCard(card, retold) }) : null);

@@ -12,7 +12,7 @@
 
 import { clip } from "@nouride/shared";
 import { openQuestion } from "@/modules/missions/asking.ts";
-import type { Mission } from "@/modules/missions/types.ts";
+import { questionId, type Mission } from "@/modules/missions/types.ts";
 
 /** At most this much of a question in the note: the whole is on the mission's page. */
 const QUESTION_CHARS = 600;
@@ -34,7 +34,7 @@ export function missionQuestions(missions: readonly Mission[], agentId: string, 
         return [`[Your mission ${mission.id} asks this person to replace one of its checks: "${shown}" Only they can agree or refuse, and you cannot pass it on: the buttons under its notice, its page, or /mission answer ${mission.id} agree (or refuse). If this message is about it, tell them that.]`];
       }
       const pass = own
-        ? `pass the answer on with mission (action "answer", id ${mission.id}) and say that you did`
+        ? `pass the answer on with mission (action "answer", id ${mission.id}, question_id ${questionId(open)}, whose "person") and say that you did`
         : `tell them to send it with /mission answer ${mission.id} <answer> (you cannot pass it on)`;
       const state = waits ? "is waiting for this person's answer to its question" : "asked this person a question and works on meanwhile";
       return [`[Your mission ${mission.id} ${state}: "${shown}" If this message answers it, ${pass}: it is the answer the mission asked for, not a repeat.]`];

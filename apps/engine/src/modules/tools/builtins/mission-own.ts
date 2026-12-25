@@ -11,7 +11,7 @@
  * `start` drafted one: two tools for one thing, and one word for two acts. Starting a draft is `run` here.
  */
 
-import { clip, type ToolContext, type ToolResult } from "@nouride/shared";
+import type { ToolContext, ToolResult } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { pressRefusal } from "@/modules/missions/actions.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
@@ -19,6 +19,7 @@ import { isDraft } from "@/modules/missions/drafts.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import type { GivenToNote } from "@/modules/missions/note-keeping.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
+import { checklist } from "@/modules/missions/standing.ts";
 import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
@@ -114,18 +115,6 @@ function missionState(mission: Mission): string {
 function missionLine(mission: Mission): string {
   const by = mission.agentId === mission.byAgent || mission.byAgent === null ? "" : ` · started by ${mission.byAgent}`;
   return `${shortId(mission.id)} · ${mission.agentId}${by} · ${missionState(mission)} · ${mission.title}`;
-}
-
-const STEP_MARK = { done: "✓", active: "●", skipped: "–", pending: "○" } as const;
-
-/**
- * Its checklist, a line a step with what the step left. The chat agent was asked "how far is it?" on the live box and
- * could only say the checklist was in a folder its user cannot read.
- */
-function checklist(plan: KeptPlan | undefined): string[] {
-  if (!plan || plan.steps.length === 0) return ["Checklist: none written yet."];
-  const done = plan.steps.filter((step) => step.state === "done" || step.state === "skipped").length;
-  return [`Checklist: ${done} of ${plan.steps.length} steps done`, ...plan.steps.map((step, index) => `${STEP_MARK[step.state]} ${index + 1}. ${step.text}${step.note ? `: ${clip(step.note, 200)}` : ""}`)];
 }
 
 function missionDetail(mission: Mission, limits: string, plan: KeptPlan | undefined, page: string | null): string {

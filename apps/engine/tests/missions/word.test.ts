@@ -6,9 +6,10 @@
 import { describe, expect, test } from "bun:test";
 import type { MessageEnvelope, ToolContext } from "@nouride/shared";
 import { SAY_NOTHING } from "@/commons/silence.ts";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
 import { WORD_LATE_MS, WORDS_LATE } from "@/modules/missions/limits.ts";
-import type { Mission } from "@/modules/missions/types.ts";
+import { questionId, type Mission } from "@/modules/missions/types.ts";
 import { MISSION_WORD, type MissionWord } from "@/modules/missions/word.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
@@ -232,7 +233,7 @@ const WAITS: { kind: string; bring: (it: Spoken) => Promise<Mission>; how: (miss
     },
     how: () => 'asks its person something, and waits for the answer:\n"Which picture first?\n\nA) the front\nB) the box"',
     tell: "what the work needs from them and what hangs on it",
-    theirs: (mission) => `What they answer here is yours to pass on then, in their words: \`mission\` action "answer", id "${short(mission)}".`,
+    theirs: (mission) => `What they answer here is yours to pass on then, in their words: \`mission\` action "answer", id "${short(mission)}", question_id "${questionId(openQuestion(mission)!)}", whose "person".`,
   },
   {
     kind: "a question it had worked on past",
@@ -343,7 +344,7 @@ describe("as it comes to wait on its person", () => {
       expect(word!.raw).toMatchObject({ outcome: "waiting", at: it.h.now() });
       expect(word!.text).toContain(`(${short(mission)}) ${how(mission)}`);
       expect(word!.text).toContain(tell);
-      expect(word!.text).toContain(theirs(mission));
+      expect(word!.text).toContain(theirs(it.now(mission)));
       expect(word!.text).toContain("Start nothing here: what comes next is theirs to say.");
     });
   }

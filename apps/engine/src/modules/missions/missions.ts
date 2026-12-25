@@ -30,8 +30,9 @@ import { acceptMission, acceptOutside, answerMission, continueMission, deleteMis
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
 import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
+import { missionOpen, type MissionOpen, type OpenedBy } from "./open-note.ts";
 import { pageOpens } from "./telling.ts";
-import { announceDraft, editDraft, type DraftEdited } from "./draft-edit.ts";
+import { announceDraft, behindNow, editDraft, type DraftEdited } from "./draft-edit.ts";
 import { briefPath, isDraft, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import { tellEnded, tellGoesOn, tellQueued, tellWait } from "./results.ts";
 import { limitsLine, missionPage, type LimitsShown } from "./page.ts";
@@ -170,14 +171,13 @@ export class Missions implements TurnShaper {
   }
 
   /** Where it stands against its limits, in one line (`page.ts` `limitsLine`). */
-  limitsLine(mission: Mission): string {
-    return limitsLine(mission, this.now(), this.counts.shown(mission));
-  }
-
+  limitsLine = (mission: Mission): string => limitsLine(mission, this.now(), this.counts.shown(mission));
   /** Which limits hold for it and whether its tokens are known — what the dashboard's meters draw (0.8.8). */
-  limitsShown(mission: Mission): LimitsShown {
-    return this.counts.shown(mission);
-  }
+  limitsShown = (mission: Mission): LimitsShown => this.counts.shown(mission);
+  /** What would hold it back were it started now, in the queue notice's words; null where nothing would (`draft-edit.ts`). */
+  behind = (mission: Mission): string | null => behindNow(this.deps, mission);
+  /** The mission of that id as the agent of a chat is told of it, where its person has its page open (`open-note.ts`). */
+  opened = (id: string, to: OpenedBy): MissionOpen | null => missionOpen(this, this.deps, id, to);
 
   /** The model its work runs on, as its start notice and its page say it (`works-on.ts`); null where the daemon cannot say. */
   worksOn = (mission: Mission) => this.deps.worksOn?.(mission) ?? null;

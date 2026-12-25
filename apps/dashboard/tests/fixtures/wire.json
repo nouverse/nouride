@@ -1205,6 +1205,9 @@
     "brief": null,
     "briefPath": null,
     "inputs": [],
+    "asks": {
+      "chatId": "about-msn_1-usr_1"
+    },
     "plan": {
       "task": "Mission",
       "steps": [

@@ -29,7 +29,7 @@ const OPEN_ID_MAX = 512;
  */
 export function openOf(raw: unknown): { open?: OpenInPane } {
   const open = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
-  if ((open.kind !== "artifact" && open.kind !== "file") || typeof open.id !== "string") return {};
+  if ((open.kind !== "artifact" && open.kind !== "file" && open.kind !== "mission") || typeof open.id !== "string") return {};
   // Nothing a path or a turn's id does not hold: no line break or other control character, and not without end.
   if (!open.id || open.id.length > OPEN_ID_MAX || /[\u0000-\u001f\u007f]/.test(open.id)) return {};
   const at = typeof open.at === "number" && Number.isFinite(open.at) && open.at >= 0 ? { at: Math.floor(open.at) } : {};

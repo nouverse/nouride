@@ -37,6 +37,7 @@ import type { TurnJournalPort } from "@/modules/turns/journal.store.ts";
 import type { InboxPort } from "./inbox.store.ts";
 import type { TurnShaper } from "./turn-shape.ts";
 import type { MissionCommands } from "@/modules/hooks/builtins/mission.ts";
+import type { Missions } from "@/modules/missions/missions.ts";
 import type { ScheduleCommands } from "@/modules/hooks/builtins/schedule.ts";
 import type { RoomMentionPort } from "./room-mention.store.ts";
 import type { RoomPeoplePort } from "./group-people.ts";
@@ -231,6 +232,8 @@ export interface PipelineDeps {
   shaper?: TurnShaper;
   /** What `/mission` reaches of the missions (`hooks/builtins/mission.ts`). */
   missionCommands?: MissionCommands;
+  /** What an agent is told of the mission its person has open on the dashboard as they write (`open-mission.ts`). */
+  missionOpened?: Missions["opened"];
   /** Who is told what a mission's command left running: an agent's own `exec` is built here too (`toolsetDeps`). */
   commandLeft?: ToolsetDeps["leftBy"];
   /** What `/schedule on|discard` reaches of the proposed jobs (`hooks/builtins/schedule.ts`). */

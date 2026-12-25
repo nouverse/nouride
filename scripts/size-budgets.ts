@@ -31,7 +31,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
   },
   "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 449,
+    lines: 436,
     why: "the chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers and gone pages, files, delete, each held to its type and owner",
   },
   "apps/engine/src/modules/external-agents/index.ts": {

@@ -65,7 +65,8 @@ export async function nameConversation(
   const { agent, sessionId, turnId, signal } = at;
   // The conversation as its answer left it: one `/new` starts while the name is asked for is another, and keeps none.
   const startedAt = ctx.deps.sessions.find(sessionId)?.startedAt;
-  if (startedAt === undefined) return;
+  // One that was named as it was begun (a chat about a mission) is not asked about: the name would be thrown away.
+  if (startedAt === undefined || ctx.deps.sessions.named(sessionId)) return;
   const read = `The person:\n${at.asked.slice(0, READ_CHARS)}\n\nThe answer:\n${at.answer.slice(0, READ_CHARS)}`;
   const name = await askForName(ctx.deps, { agent, what: "conversation", ask: NAMING_ASK, read, sessionId, signal, ...(turnId ? { turnId } : {}) });
   if (!name) return;

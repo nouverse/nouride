@@ -460,6 +460,21 @@ describe("a draft on the dashboard", () => {
     expect(h.store.get(draft.id)).toMatchObject({ checks: [], reviewOn: true });
   });
 
+  test("says what it would wait for were it started now, in the queue's own words; one that would start at once and one that has started say nothing", async () => {
+    const { h, get } = await app();
+    const behind = async (id: string) => ((await get(`/missions/${id}`)) as { behind?: string }).behind;
+    const draft = await draftOf(h);
+    expect(await behind(draft.id)).toBeUndefined();
+    const working = await h.start("ship the gate", { title: "The gate" });
+    expect(await behind(draft.id)).toBe('Nova works on one mission at a time and is on "The gate"');
+    const waits = await h.start("ship the release");
+    expect(h.missions.queuedFor(waits.id)).toBe('Nova works on one mission at a time and is on "The gate"');
+    for (const { id } of [working, waits]) expect(await behind(id)).toBeUndefined();
+    h.missions.stop(waits.id, "Gading");
+    h.missions.stop(working.id, "Gading");
+    expect(await behind(draft.id)).toBeUndefined();
+  });
+
   test("refused once it has started, a limit that is no number above zero, and a viewer", async () => {
     const { h, post } = await app();
     const draft = await draftOf(h);

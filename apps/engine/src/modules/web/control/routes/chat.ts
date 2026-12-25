@@ -16,9 +16,8 @@
 import type { AskAnswer, ChatSent, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
-import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
+import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
-import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
 import {
@@ -32,6 +31,7 @@ import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
+import { beginsAsk, keepBegun, writtenThere } from "../ask-chat.ts";
 import { writtenFrom, type WrittenFrom } from "../page.ts";
 import { wroteFrom } from "../job-rows.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
@@ -41,7 +41,7 @@ import type { Session } from "@nouride/shared";
 import { MAX_FILES_PER_REQUEST, refuseAttached, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
-import { askedBy, groupLog } from "../senders.ts";
+import { askedBy, groupLog, writerOf } from "../senders.ts";
 import { withGonePages } from "../gone-pages.ts";
 
 /** What a client sends. `sessionId` is what it has; everything else is optional. */
@@ -257,6 +257,9 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       roomChatId && deps.rooms ? deps.rooms.get(deps.local.id, roomChatId) : null;
 
     if (room && !mayOpen(deps, reader, { gatewayId: deps.local.id, chatId: room.chatId })) return c.json(NOT_THERE, 404);
+    // A chat about a mission is begun by the person its id names, with that mission's agent (`ask-chat.ts`).
+    const about = existing ? null : beginsAsk(deps, c.get("principal"), roomChatId);
+    if (about === "refused") return c.json(NOT_THERE, 404);
     if (room) {
       const sent = sendToRoom(deps, {
         room,
@@ -270,7 +273,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // Named by the client, the conversation's own agent, or the orchestrator — in that order. A
     // client that names a different agent for an existing chat gets that agent's own conversation in
     // it, which is what the session key already means.
-    const agentId = (body.agent ?? existing?.agentId ?? deps.ctx.config.daemon.orchestrator ?? "").trim();
+    const agentId = (about?.agentId ?? body.agent ?? existing?.agentId ?? deps.ctx.config.daemon.orchestrator ?? "").trim();
     const agent = agentId ? deps.registry.get(agentId) : undefined;
     if (!agent) {
       const known = deps.registry.enabled().map((a) => a.config.id);
@@ -316,44 +319,16 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       );
     }
 
-    /**
-     * Who is sending this, taken from the login rather than from the request.
-     *
-     * The client used to say who it was, which is fine for a name in a corner of the screen and not
-     * fine for something the agent is told. An authenticated request already carries the account, so
-     * the daemon reads it there: a dashboard user cannot introduce themselves to an agent as somebody
-     * else, and the name the agent hears is the same one the audit log records.
-     *
-     * `displayName` first, then the username — which on most installs is an email. The users table
-     * says an empty display name means "nobody has said", and that is right for a *label*; for a
-     * conversation the login is still a better answer than none, and the prompt describes it as the
-     * account it is rather than as a chosen name.
-     *
-     * A token-authenticated caller (a script, a test) has no account, so it keeps saying who it is
-     * and is *not* marked verified — which is honest: nothing checked a person there.
-     */
-    const account = c.get("principal").user;
-    // The daemon's own sender is its events', which pass a pack's allowlist and every rate limit (0.8.1): a caller with
-    // the token does not borrow it.
-    if (!account && body.senderId === SYSTEM_SENDER) return c.json({ error: `${SYSTEM_SENDER} is the daemon's own sender. Name another`, plain: "That name is Nouride's own. Pick another one." }, 400);
-    const sender = account
-      ? {
-          senderId: account.id,
-          senderName: account.displayName.trim() || account.username.trim(),
-          senderVerified: true,
-        }
-      : {
-          ...(body.senderId ? { senderId: body.senderId } : {}),
-          ...(body.senderName ? { senderName: body.senderName } : {}),
-        };
+    const sender = writerOf(c.get("principal"), body);
+    if ("error" in sender) return c.json(sender, 400);
 
     // A model and an effort picked on the page before the conversation had a message come with its first one.
     const refused = keepFirstChoice(deps, agent, chatId, body);
     if (refused) return c.json(refused, 400);
     // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
-    if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
+    if (!existing) keepBegun(deps, key, sender, about);
 
-    const from = writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true);
+    const from = writtenThere(deps, c.get("principal"), chatId, writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true));
     const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),
       chatId,

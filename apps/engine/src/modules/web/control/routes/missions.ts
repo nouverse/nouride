@@ -23,7 +23,7 @@ import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
 import { openQuestion } from "@/modules/missions/asking.ts";
 import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
-import type { DraftChange } from "@/modules/missions/drafts.ts";
+import { isDraft, type DraftChange } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID, MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { workedMs } from "@/modules/missions/page.ts";
@@ -33,6 +33,7 @@ import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
+import { asksOf } from "../ask-chat.ts";
 import { jsonBody } from "../payloads.ts";
 import { alsoPlain, answeredPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
@@ -262,6 +263,10 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       ...(reviewing ? { reviewing } : {}),
       // Ended and still in its folder: a person's Continue opens it again from there.
       ...(isFinal(mission.status) && mission.startedAt !== null && missions.folderKept(mission) ? { reopens: true as const } : {}),
+      // A draft that would wait its turn were it started now, in the queue notice's words.
+      ...((behind) => (behind ? { behind } : {}))(isDraft(mission) ? missions.behind(mission) : null),
+      // Where its agent is asked about it, from this page.
+      ...asksOf(deps, c.get("principal"), mission),
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],
       parked,

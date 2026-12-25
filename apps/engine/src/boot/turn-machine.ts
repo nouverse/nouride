@@ -393,6 +393,7 @@ export async function buildTurnMachine(
     notes: stores.notes,
     shaper: missions.missions,
     missionCommands: missions.missions,
+    missionOpened: missions.missions.opened,
     commandLeft: missions.commandLeft,
     scheduleCommands: proposals.cards,
     liveEdits: parts.liveEdits,

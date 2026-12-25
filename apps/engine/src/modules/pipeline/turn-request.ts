@@ -18,6 +18,7 @@ import { isSystemEvent, peerSender } from "./deps.ts";
 import { editedQuestionNote, isEdit } from "./edit-rules.ts";
 import { arrivingQuestion, composeContent, composeQuestion, handleTools, outsideOf, pageNotes, secretsNote, threadOpenerNote, turnReminders } from "./messages.ts";
 import { missionQuestions } from "./mission-questions.ts";
+import { openMission } from "./open-mission.ts";
 import { OWN_WORDS } from "./own-words-wake.ts";
 import { scheduledInChat } from "./job-turns.ts";
 import type { AttachmentIntake } from "./attachments.ts";
@@ -222,6 +223,8 @@ export function turnRequest(
   const reader = shape || !(isSystemEvent(envelope) || envelope.senderIsBot) ? person : undefined;
   const now = Date.now();
   const chosen = chatEffort(modelOverrides, session.id);
+  // The mission whose page they write from: what "it" is then, in the place of what else is open or pointed at.
+  const mission = isOpenAgent(agent) ? null : openMission(ctx.deps, { agentId: agent.config.id, tools: toolset.definitions, history: turn.history }, envelope.open);
   return {
     signal: turn.controller.signal,
     agent,
@@ -246,14 +249,14 @@ export function turnRequest(
       ...[ctx.deps.full?.() ?? null].filter((note): note is string => note !== null),
       // What it did for another agent lately, and what one that worked for it has since said to this person (`work-done.ts`).
       ...doneNotes(doneSources(ctx.deps.workDone, { me: agent.config.id, at: envelope, private: envelope.chatType === "dm", reader, people: ctx.deps.config.people, now, timeZone: ctx.deps.config.daemon.timezone, held: (line) => heldIn(turn.history, line) })),
-      // What its own missions in this chat wait for the person to answer (`mission-questions.ts`).
-      ...missionQuestions(ctx.deps.missionCommands?.forChat(envelope.gatewayId, envelope.chatId) ?? [], agent.config.id, toolset.definitions),
+      // What its own missions in this chat wait for the person to answer (`mission-questions.ts`), but for the one below.
+      ...missionQuestions((ctx.deps.missionCommands?.forChat(envelope.gatewayId, envelope.chatId) ?? []).filter((one) => !mission || one.id !== envelope.open?.id), agent.config.id, toolset.definitions),
       // The dashboard page the person had open as they wrote, where the message says one, and the dashboard's pages
       // where this conversation does not hold them yet (`pageNotes`).
       ...pageNotes(envelope.page, turn.history),
-      // What "this one" is: what the panel beside the chat has open, else the artifact this conversation points at,
-      // where it points at one still there (`active-artifact.ts`).
-      ...[shownNote(ctx.deps, { agentId: agent.config.id, sessionId: session.id }, envelope)].filter((note): note is string => note !== null),
+      // What "this one" is: that mission (`open-mission.ts`), else what the panel beside the chat has open, else the
+      // artifact this conversation points at, where it points at one still there (`active-artifact.ts`).
+      ...(mission?.said ?? [shownNote(ctx.deps, { agentId: agent.config.id, sessionId: session.id }, envelope)].filter((note): note is string => note !== null)),
       // And what that page holds open to be changed, in the words of the tool that changes it (`modules/live-edit`).
       ...[ctx.deps.liveEdits?.note(envelope.page?.liveEdit, turn.history, { agentId: agent.config.id }) ?? null].filter((note): note is string => note !== null),
     ],
@@ -340,7 +343,7 @@ export function turnRequest(
     ...(journal ? { journal } : {}),
     // A forwarded message, a webhook's payload — or what a mission read in an earlier turn: read as outside content
     // from the first step.
-    ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(shape?.outsideContent ?? [])] }),
+    ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }),
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
     // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call.
     pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id), restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),

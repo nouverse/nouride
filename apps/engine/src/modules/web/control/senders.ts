@@ -11,6 +11,7 @@
 import type { RoomMessage } from "@nouride/wire";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
+import type { Principal } from "@/modules/users/auth.ts";
 import type { ControlDeps } from "./types.ts";
 
 type Where = { gatewayId: string; chatId: string };
@@ -26,6 +27,25 @@ function nameOf(deps: Sources, gatewayId: string, senderId: string): string | un
     deps.access?.get(gatewayId, senderId)?.senderName ??
     undefined
   );
+}
+
+/**
+ * Who sends a message written on the dashboard, taken from the login rather than from the request.
+ *
+ * The client used to say who it was, which is fine for a name in a corner of the screen and not fine for something the
+ * agent is told. A signed-in request carries the account, so nobody introduces themselves to an agent as somebody else,
+ * and the name it hears is the one the audit log records: the display name, or the username where none is set, which the
+ * prompt describes as the account it is.
+ *
+ * A caller with the token (a script, a test) has no account, so it keeps saying who it is and is not marked verified:
+ * nothing checked a person there. The daemon's own sender it may not borrow: that is its events', which pass a pack's
+ * allowlist and every rate limit.
+ */
+export function writerOf(principal: Pick<Principal, "user">, body: { senderId?: string; senderName?: string }): { senderId?: string; senderName?: string; senderVerified?: true } | { error: string; plain: string } {
+  const account = principal.user;
+  if (account) return { senderId: account.id, senderName: account.displayName.trim() || account.username.trim(), senderVerified: true };
+  if (body.senderId === SYSTEM_SENDER) return { error: `${SYSTEM_SENDER} is the daemon's own sender. Name another`, plain: "That name is Nouride's own. Pick another one." };
+  return { ...(body.senderId ? { senderId: body.senderId } : {}), ...(body.senderName ? { senderName: body.senderName } : {}) };
 }
 
 /** A turn's asker, by name, where the turn is on a chat app and a person asked it. */

@@ -553,8 +553,9 @@ describe("the ways an answer comes in, to a mission at work", () => {
 
   test("the agent in its chat is told its mission asks and works on, with how to pass the answer on", async () => {
     const { h, mission } = await asking();
-    expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([
-      `[Your mission ${mission.id} asked this person a question and works on meanwhile: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id ${mission.id}) and say that you did: it is the answer the mission asked for, not a repeat.]`,
+    const now = h.store.get(mission.id)!;
+    expect(missionQuestions([now], "nova", [{ name: "mission" }])).toEqual([
+      `[Your mission ${mission.id} asked this person a question and works on meanwhile: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id ${mission.id}, question_id ${questionId(openQuestion(now)!)}, whose "person") and say that you did: it is the answer the mission asked for, not a repeat.]`,
     ]);
     h.missions.answer(mission.id, "ya", { name: "Gading" });
     expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([]);

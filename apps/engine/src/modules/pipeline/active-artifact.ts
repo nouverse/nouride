@@ -183,7 +183,8 @@ export function openNote(deps: { turns?: Pick<TurnsPort, "get"> | undefined; con
     const second = secondSaid(kind === "video" || kind === "audio", open.at);
     return `The person has \`${path}\`${what} open beside the chat${second}: a page of your artifact \`${artifactOf(path)}\`, ${linkTo(deps.config, at.agentId, path)}. A request about a page, a slide or a mockup with no file named means this one.${AS_THEY_WRITE}${editedNote(deps.config.daemon.workspaceDir, at.agentId, path)}`;
   }
-  const named = /^([^/]+)\/(\d+)$/.exec(open.id);
+  // A mission's page is said by `open-mission.ts`: one that is not there leaves nothing open.
+  const named = open.kind === "file" ? /^([^/]+)\/(\d+)$/.exec(open.id) : null;
   const turn = named ? deps.turns?.get(named[1]!) : null;
   const file = turn && turn.sessionId === at.sessionId ? turn.attachments?.[Number(named![2])] : undefined;
   if (!file) return null;

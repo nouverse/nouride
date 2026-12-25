@@ -22,7 +22,7 @@ const waiting = (over: Partial<Mission> = {}): Mission =>
 describe("what the agent is told of its missions' questions", () => {
   test("a question waiting: named, with how to pass the answer on, and that it is no repeat", () => {
     expect(missionQuestions([waiting()], "nix", WORK)).toEqual([
-      `[Your mission msn_bbbba27611f44b259ec8 is waiting for this person's answer to its question: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id msn_bbbba27611f44b259ec8) and say that you did: it is the answer the mission asked for, not a repeat.]`,
+      `[Your mission msn_bbbba27611f44b259ec8 is waiting for this person's answer to its question: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id msn_bbbba27611f44b259ec8, question_id 1, whose "person") and say that you did: it is the answer the mission asked for, not a repeat.]`,
     ]);
   });
 

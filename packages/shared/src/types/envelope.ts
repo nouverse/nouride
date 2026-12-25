@@ -253,10 +253,10 @@ export interface MessageEnvelope {
    */
   page?: OpenPage;
   /**
-   * What its sender had open in the panel beside the chat as they wrote it: an artifact's page or a file of the
-   * conversation, so the agent knows what "this" is. The sender's browser's own claim: the engine looks the thing up
-   * before a word of it is said, as one line on this message in the place of the conversation's active artifact
-   * (`openNote` in `pipeline/active-artifact.ts`). The engine's to set, from the control API.
+   * What its sender had open beside the chat as they wrote it: an artifact's page, a file of the conversation, or a
+   * mission's page, so the agent knows what "this" is. The sender's browser's own claim: the engine looks the thing up
+   * before a word of it is said, on this message, in the place of the conversation's active artifact (`openNote` in
+   * `pipeline/active-artifact.ts`, `pipeline/open-mission.ts`). The engine's to set, from the control API.
    */
   open?: OpenInPane;
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
@@ -265,9 +265,9 @@ export interface MessageEnvelope {
 
 /** What the panel beside a conversation has open, as a message written there says (`MessageEnvelope.open`). */
 export interface OpenInPane {
-  /** An artifact's page, or a file of the conversation. */
-  kind: "artifact" | "file";
-  /** Which: `<agent>/<the page's path in its folder>`, or `<turn>/<the file's place among the turn's files>`. */
+  /** An artifact's page, a file of the conversation, or a mission's page. */
+  kind: "artifact" | "file" | "mission";
+  /** Which: `<agent>/<the page's path in its folder>`, `<turn>/<the file's place among the turn's files>`, or the mission's id. */
   id: string;
   /** The second a video or a sound is at, where what is open is one. */
   at?: number;
