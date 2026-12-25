@@ -10,9 +10,10 @@
  *
  * Moved beside itself first, then removed: a folder removed part of the way (a file it may not delete) left a login
  * neither old nor new. Its name is taken without a slash at its end, since a `session_dir` written with one named a
- * place inside itself to move to. A folder that cannot be moved (a mount of its own), or that is a link to the login's
- * real place (moving the link would leave the login where it points, and the new one off that volume), is emptied
- * where it is, as a login always was before, its credentials first. Emptied part of the way, the old login is broken all
+ * place inside itself to move to. A folder that cannot be moved (a mount of its own, or one with what a volume has at
+ * its root, which nobody may see into), or that is a link to the login's real place (moving the link would leave the
+ * login where it points, and the new one off that volume), is emptied where it is, as a login always was before, its
+ * credentials first. Emptied part of the way, the old login is broken all
  * the same, and the link goes on from there, what was left said; nothing removed at all is said, and nothing more is done.
  */
 
@@ -33,7 +34,7 @@ const IN_ITS_FOLDERS: ReadonlyMap<string, RegExp> = new Map([
 ]);
 
 /** What a volume of its own has at its root, made with its file system: nobody's, while nothing can be seen in it. */
-const ofTheVolume = (folder: string, name: string): boolean => name === "lost+found" && listDir(join(folder, name)).length === 0;
+const OF_THE_VOLUME = "lost+found";
 
 /**
  * The paths in `folder` that are a login's, its credentials first: with them gone it is broken whatever else stays. And
@@ -43,7 +44,7 @@ function readLogin(folder: string): { ours: string[]; others: string[] } {
   const ours: string[] = [];
   const others: string[] = [];
   for (const { name, isFile, isDirectory } of listDir(folder)) {
-    if (isDirectory && ofTheVolume(folder, name)) continue;
+    if (isDirectory && name === OF_THE_VOLUME && listDir(join(folder, name)).length === 0) continue;
     const inside = isDirectory ? IN_ITS_FOLDERS.get(name) : undefined;
     if (inside) for (const one of listDir(join(folder, name))) (one.isFile && inside.test(one.name) ? ours : others).push(join(name, one.name));
     else (isFile && OF_THE_LOGIN.test(name) ? ours : others).push(name);
@@ -75,7 +76,7 @@ export function clearLogin(sessionDir: string, now = Date.now()): LoginCleared {
   const folder = sessionDir.replace(/[\\/]+$/, "") || sessionDir;
   if (!statFile(folder)) return { ok: true };
   const { ours, others } = readLogin(folder);
-  if (linkTarget(folder) === null && others.length === 0) {
+  if (linkTarget(folder) === null && others.length === 0 && !statFile(join(folder, OF_THE_VOLUME))) {
     const aside = `${folder}.logged-out-${now}`;
     let moved = false;
     try {

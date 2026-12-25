@@ -103,6 +103,18 @@ describe("an old WhatsApp login cleared for a new link", () => {
     expect(readdirSync(folder)).toEqual(["held"]);
   });
 
+  test.skipIf(asRoot)("on a volume of its own, is emptied where it is: what nobody may see into there is not moved with it", () => {
+    const { parent, folder } = aLogin();
+    const recovered = join(folder, "lost+found");
+    mkdirSync(recovered);
+    writeFileSync(join(recovered, "#12"), "somebody's, found again");
+    chmodSync(recovered, 0o000);
+    expect(clearLogin(folder, 1)).toEqual({ ok: true });
+    expect({ parent: readdirSync(parent), folder: readdirSync(folder) }).toEqual({ parent: ["whatsapp-shop"], folder: ["lost+found"] });
+    chmodSync(recovered, 0o700);
+    expect(readdirSync(recovered)).toEqual(["#12"]);
+  });
+
   test("with other things in its folder, goes out from among them: the folder is not moved, and they stay", () => {
     const { parent, folder } = aLogin();
     const theirs = somebodysThings(parent, folder);
