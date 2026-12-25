@@ -167,12 +167,12 @@ describe("an update", () => {
     const before = files();
     expect((await update({ name: "Nix, the fox", bio: "Fixes things", picture: { jpeg: JPEG, drawn: "cat-1" } })).body).toEqual({
       fields: { name: TAKEN, bio: TAKEN, picture: TAKEN },
-      profile: { now: { name: "Nix, the fox", bio: "Fixes things" }, limits: LIMITS, last: { at: 1_000, name: "Nix, the fox", bio: "Fixes things", cat: { drawn: "cat-1" } } },
+      profile: { bot: "111", now: { name: "Nix, the fox", bio: "Fixes things" }, limits: LIMITS, last: { at: 1_000, name: "Nix, the fox", bio: "Fixes things", cat: { drawn: "cat-1" } } },
     });
     expect(telegram.asked).toEqual([{ name: "Nix, the fox", bio: "Fixes things", picture: new Uint8Array(Buffer.from(JPEG, "base64")) }]);
     expect(files()).toEqual(before);
     expect(discord.asked).toEqual([]);
-    expect((await read("discord:nix")).body).toEqual({ now: { name: "a bot", bio: "As it was made" }, limits: LIMITS });
+    expect((await read("discord:nix")).body).toEqual({ bot: "222", now: { name: "a bot", bio: "As it was made" }, limits: LIMITS });
     expect(await cards()).toEqual({ "telegram:nix": { updatedAt: 1_000 }, "discord:nix": {}, "whatsapp:home": undefined });
   });
 
@@ -198,7 +198,7 @@ describe("an update", () => {
 
   test("where nothing was taken nothing is kept, and where nothing was answered nothing is said to be so", async () => {
     telegram.answers = { name: { state: "wait", seconds: 5 } };
-    expect((await update({ name: "Nix" })).body.profile).toEqual({ now: { name: "a bot", bio: "As it was made" }, limits: LIMITS });
+    expect((await update({ name: "Nix" })).body.profile).toEqual({ bot: "111", now: { name: "a bot", bio: "As it was made" }, limits: LIMITS });
     telegram.answers = { name: { state: "unanswered", reason: "no answer" } };
     expect((await update({ name: "Nix" })).body).toEqual({ fields: { name: { state: "unanswered", reason: "no answer" } }, profile: null });
     expect(await cards()).toMatchObject({ "telegram:nix": {} });
@@ -303,7 +303,8 @@ describe("what is kept", () => {
   test("is that bot's: with another bot's key nothing of the first is shown, and its own update starts afresh", async () => {
     await update({ name: "Nix", bio: "Fixes things", picture: { jpeg: JPEG, drawn: "cat-1" } });
     telegram.selfId = "333";
-    expect((await read()).body).not.toHaveProperty("last");
+    // Whose it is comes with it: a page still open on the first bot's starts over.
+    expect((await read()).body).toEqual({ bot: "333", now: { name: "Nix", bio: "Fixes things" }, limits: LIMITS });
     expect(await cards()).toMatchObject({ "telegram:nix": {} });
     now = 3_000;
     expect((await update({ bio: "Another bot" })).body.profile?.last).toEqual({ at: 3_000, bio: "Another bot", cat: {} });

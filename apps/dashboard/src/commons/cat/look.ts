@@ -25,7 +25,7 @@ const V1_WORDS: Partial<Record<keyof Look, readonly string[]>> = {
 const hashedWords = (part: keyof Look): readonly string[] => V1_WORDS[part] ?? (LOOK_PARTS[part].values as readonly string[]);
 
 /** FNV-1a: a small hash that spreads short ids well, and is the same in every browser. */
-function hash(text: string): number {
+export function hash(text: string): number {
   let value = 0x811c9dc5;
   for (let i = 0; i < text.length; i += 1) {
     value ^= text.charCodeAt(i);

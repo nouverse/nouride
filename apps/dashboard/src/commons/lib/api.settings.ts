@@ -7,7 +7,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { GatewayInstance, ProviderProfileView, SteeringPolicy } from "@nouride/wire";
+import type { ConnectionProfile, GatewayInstance, ProfileUpdate, ProfileUpdated, ProviderProfileView, SteeringPolicy } from "@nouride/wire";
 
 export const settingsApi = {
   gateways: () =>
@@ -65,6 +65,13 @@ export const settingsApi = {
     // `restartRequired` unless the daemon could take the connection down itself.
     // `stillOnThePhone` where the number's phone was not told: it may still list the device.
     request<{ ok: true; restartRequired?: boolean; stillOnThePhone?: boolean }>(`${control}/gateways/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  /** The profile of a connection's bot: what its chat app shows now, what each field may hold, and what was last set. */
+  gatewayProfile: (id: string) => request<ConnectionProfile>(`${control}/gateways/${encodeURIComponent(id)}/profile`),
+
+  // Longer than any other call: the server gives the chat app thirty seconds to take it all, then reads it back.
+  updateGatewayProfile: (id: string, change: ProfileUpdate) =>
+    post<ProfileUpdated>(`${control}/gateways/${encodeURIComponent(id)}/profile`, change, { timeoutMs: 45_000 }),
 
   pairing: (id: string) =>
     // `loggedOut`: logged out from its phone, so no code comes until it is linked again (`linkAgain`); `tryingAgain`:

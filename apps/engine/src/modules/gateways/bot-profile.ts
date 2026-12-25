@@ -128,7 +128,7 @@ export class BotProfiles {
   }
 
   private said(gateway: Gateway, profile: BotProfile): ConnectionProfile {
-    const answer: ConnectionProfile = { now: { name: profile.name, bio: profile.bio }, limits: profile.limits };
+    const answer: ConnectionProfile = { bot: gateway.selfId ?? "", now: { name: profile.name, bio: profile.bio }, limits: profile.limits };
     const last = this.lastOn(gateway);
     if (!last) return answer;
     const { at, name, bio, cat } = last;

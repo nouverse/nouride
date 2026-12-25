@@ -9,6 +9,8 @@ export type { ProfileField, ProfileLimits, ProfileOutcome } from "@nouride/share
 
 /** `GET /gateways/:id/profile`. */
 export interface ConnectionProfile {
+  /** The bot's own id on its platform: what a page holds of one bot is not another's, whose key the connection has since. */
+  bot: string;
   /** What people see there now. */
   now: { name: string; bio: string };
   limits: ProfileLimits;

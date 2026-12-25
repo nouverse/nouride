@@ -177,17 +177,20 @@ const DRAWS_A_CAT: Record<string, string> = {
   "commons/cat/CatPortrait.tsx": "the whole cat, large",
   "commons/cat/compose.ts": "the cat as a grid of colours",
   "commons/cat/face.ts": "the crop that is its face",
+  "commons/cat/picture.ts": "the face again, on a ground of its own: what its bot is given in a chat app",
   "commons/cat/sprite.ts": "both as pictures, kept",
   "commons/components/agents/AgentAvatar.tsx": "the face, everywhere one is shown",
   "commons/components/chat/EmptyState.tsx": "the whole cat, greeting whoever opens an empty chat",
   "commons/office/lib/scene.ts": "the whole cat, at work in the Office",
   "commons/office/lib/sprites.ts": "no cat: the furniture, painted the same way",
+  "modules/agents/components/BotPicture.tsx": "the picture its bot is given, as the chat app shows one",
+  "modules/agents/components/BotProfileForm.tsx": "the same picture as a file, sent to the bot",
   "modules/agents/look.page.tsx": "the whole cat, on the tab that dresses it",
 };
 
 describe("no page draws a face by itself", () => {
   test("a cat's drawing is taken by the avatar and by the few places that show the whole cat, and by nobody else", () => {
-    const takes = files.filter(({ text }) => /(?:from|import\()\s*["'](?:@\/commons\/cat|\.|\.\.\/cat|\.\.\/\.\.\/cat)\/(?:art|compose|face|sprite|CatPortrait)["']/.test(text)).map(({ name }) => name);
+    const takes = files.filter(({ text }) => /(?:from|import\()\s*["'](?:@\/commons\/cat|\.|\.\.\/cat|\.\.\/\.\.\/cat)\/(?:art|compose|face|picture|sprite|CatPortrait)["']/.test(text)).map(({ name }) => name);
     expect(takes.sort()).toEqual(Object.keys(DRAWS_A_CAT).sort());
   });
 

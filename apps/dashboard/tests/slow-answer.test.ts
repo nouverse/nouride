@@ -9,6 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { ApiError, request, whenUnreachable, type Unreachable } from "@/commons/lib/api.client";
+import { settingsApi } from "@/commons/lib/api.settings";
 import { skillsApi } from "@/commons/lib/api.skills";
 
 const realFetch = globalThis.fetch;
@@ -56,8 +57,8 @@ describe("what the client says of a request that got no answer", () => {
   });
 });
 
-describe("the weekly review, asked for now", () => {
-  test("waits minutes for its answer, not the client's seconds", async () => {
+describe("a call whose work takes longer than the client's own seconds", () => {
+  async function waitedFor(call: () => Promise<unknown>): Promise<number> {
     let waited = 0;
     const realTimeout = AbortSignal.timeout;
     AbortSignal.timeout = (ms: number) => {
@@ -65,11 +66,19 @@ describe("the weekly review, asked for now", () => {
       return realTimeout.call(AbortSignal, ms);
     };
     try {
-      globalThis.fetch = (async () => Response.json({ tighten: [], merge: [], archive: [], declined: [] })) as unknown as typeof fetch;
-      await skillsApi.reviewSkills();
+      globalThis.fetch = (async () => Response.json({})) as unknown as typeof fetch;
+      await call();
     } finally {
       AbortSignal.timeout = realTimeout;
     }
-    expect(waited).toBeGreaterThanOrEqual(10 * 60_000);
+    return waited;
+  }
+
+  test("the weekly review, asked for now, is waited for in minutes", async () => {
+    expect(await waitedFor(() => skillsApi.reviewSkills())).toBeGreaterThanOrEqual(10 * 60_000);
+  });
+
+  test("a bot's profile is waited for as long as its chat app may take: thirty seconds to take it, ten more to read it back", async () => {
+    expect(await waitedFor(() => settingsApi.updateGatewayProfile("telegram:nix", { name: "Nix" }))).toBeGreaterThan(40_000);
   });
 });
