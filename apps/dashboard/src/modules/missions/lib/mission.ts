@@ -174,9 +174,13 @@ function share(used: number, limit: number): number | null {
   return limit > 0 ? Math.min(1, Math.max(0, used / limit)) : null;
 }
 
-/** `1h 05m`, `12m`, `0m` — whole minutes; hours of work are not read to the second. */
+/**
+ * `1h 05m`, `12m`: whole minutes, rounded as the chat's and the command line's are (`hoursAndMinutes`), so one mission has
+ * one time. Work of less than one says so: a mission done in forty seconds read "0m".
+ */
 function hoursWorked(ms: number): string {
-  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  if (ms > 0 && ms < 60_000) return "under 1m";
+  const minutes = Math.max(0, Math.round(ms / 60_000));
   const h = Math.floor(minutes / 60);
   return h > 0 ? `${h}h ${String(minutes % 60).padStart(2, "0")}m` : `${minutes}m`;
 }

@@ -200,6 +200,9 @@ describe("the head of the page and the line under it", () => {
   test("how far it is: the steps settled and the time worked; a limit at eight tenths takes the time's place, the nearest one first", () => {
     expect(progressOf(mission(), plan(4, 7))).toEqual({ steps: "4 of 7 done", share: 4 / 7, spent: "3h 04m", near: false });
     expect(progressOf(mission(), null)).toMatchObject({ steps: null, share: null, spent: "3h 04m" });
+    // Rounded, as the chat and the command line say it (`hoursAndMinutes`); and one done in seconds is not "0m".
+    expect([60_000, 89_000, 90_000, 215_591, 3_576_000, 3 * HOUR + 220_000].map((ms) => progressOf(mission({ workedMs: ms }), null).spent)).toEqual(["1m", "1m", "2m", "4m", "1h 00m", "3h 04m"]);
+    expect([0, 1, 40_000, 59_999].map((ms) => progressOf(mission({ workedMs: ms }), null).spent)).toEqual(["0m", "under 1m", "under 1m", "under 1m"]);
     // One skipped is settled too: nothing is left to do of it.
     expect(progressOf(mission(), { steps: [{ state: "done" }, { state: "skipped" }, { state: "pending" }] }).steps).toBe("2 of 3 done");
     expect(progressOf(mission({ workedMs: 19.2 * HOUR }), plan(1, 2))).toMatchObject({ spent: "19h 12m of 24h", near: true });
