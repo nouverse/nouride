@@ -116,11 +116,15 @@ Until 0.8.48 a daemon held one WhatsApp number, and a second needed a second dae
 
 **Each number keeps its login in a folder of its own**: `<data_dir>/whatsapp-<name>` for a connection
 named `<name>`, unless its table names a `session_dir`. Two connections on one folder are refused at
-start, with both names. The folder is deleted with its connection, so `nouride gateway add` and
-`gateway set` refuse a `--session-dir` that has other files in it (0.8.73). An install linked before
-0.8.48 has its login in `<data_dir>/whatsapp`: the first start writes that folder into the
-connection's table as `session_dir`, nothing is moved, and no new scan is needed. `nouride config
-check` says so before the start does it.
+start, with both names. An install linked before 0.8.48 has its login in `<data_dir>/whatsapp`: the
+first start writes that folder into the connection's table as `session_dir`, nothing is moved, and no
+new scan is needed. `nouride config check` says so before the start does it.
+
+**A folder you name yourself is for the login alone.** `nouride gateway add` and `gateway set` refuse a
+`--session-dir` with other files in it (0.8.73). Removing the connection deletes the login's own files
+there, and the folder once it is empty: anything else that got into it stays. The daemon writes in that
+folder with its own rights, so keep it out of your agents' folders. An agent cannot name one: it is
+told to leave the folder out, and the login gets its own.
 
 `bridge_transport = "ws"`, which reached a bridge somewhere else,
 went in 0.7.10 (nothing ever served one), and a config naming it is refused at start. So, since 0.8.0, is

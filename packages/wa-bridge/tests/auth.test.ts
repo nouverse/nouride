@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseKey, useEncryptedAuthState } from "../src/auth.ts";
+import { KEY_KINDS, parseKey, useEncryptedAuthState } from "../src/auth.ts";
 
 const KEY = "a".repeat(64);
 const OTHER_KEY = "b".repeat(64);
@@ -123,6 +123,17 @@ describe("at rest", () => {
 
     auth.clear();
     expect(readdirSync(dir).filter((f) => f.endsWith(".enc"))).toHaveLength(0);
+  });
+
+  test("clear() takes a key of each kind it wrote, and nothing it did not: the folder may be one with more in it", async () => {
+    const auth = await useEncryptedAuthState(dir, KEY);
+    await auth.saveCreds();
+    for (const kind of KEY_KINDS) await auth.state.keys.set({ [kind]: { "628111.0": Buffer.from([1]) } } as never);
+    expect(readdirSync(dir)).toHaveLength(KEY_KINDS.length + 1);
+    const theirs = ["credentials.enc", "notes.txt", "secrets.enc", "sessions.enc"];
+    for (const name of theirs) writeFileSync(join(dir, name), "theirs");
+    auth.clear();
+    expect(readdirSync(dir).sort()).toEqual(theirs);
   });
 });
 

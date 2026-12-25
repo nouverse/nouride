@@ -9,7 +9,8 @@
  */
 
 import { NourideError } from "@nouride/shared";
-import { removePath, writeFileAtomic, writeTextFileAtomic } from "./fs.ts";
+import { writeFileAtomic, writeTextFileAtomic } from "./fs.ts";
+import { removePath } from "./remove.ts";
 import { runCommand } from "./process.ts";
 import { agentCommandsHaveOwnUsers, putAsAgent } from "./process-agents.ts";
 

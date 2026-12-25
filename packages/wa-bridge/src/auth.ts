@@ -42,6 +42,23 @@ function decrypt(key: Uint8Array, blob: Uint8Array): string {
   return new TextDecoder().decode(openAesGcm(key, blob));
 }
 
+/** Each kind of key Baileys keeps, as its files' names start: a kind it adds is a type error here, not files nothing removes. */
+export const KEY_KINDS = Object.keys({
+  "pre-key": true,
+  session: true,
+  "sender-key": true,
+  "sender-key-memory": true,
+  "app-state-sync-key": true,
+  "app-state-sync-version": true,
+  "lid-mapping": true,
+  "device-list": true,
+  tctoken: true,
+  "identity-key": true,
+} satisfies Record<keyof SignalDataTypeMap, true>);
+
+/** Whether this store wrote `name`: the folder may be one somebody named, with more in it that ends in `.enc`. */
+const writtenHere = (name: string): boolean => name === "creds.enc" || (name.endsWith(".enc") && KEY_KINDS.some((kind) => name.startsWith(`${kind}-`)));
+
 /** `session-abc.json` — the id is not ours and may contain anything, so it is not a path component. */
 function fileFor(dir: string, name: string): string {
   return join(dir, `${name.replace(/[^0-9A-Za-z._-]/g, "_")}.enc`);
@@ -150,7 +167,7 @@ export async function useEncryptedAuthState(
     },
     clear: () => {
       for (const { name } of listDir(dir)) {
-        if (name.endsWith(".enc")) removePath(join(dir, name));
+        if (writtenHere(name)) removePath(join(dir, name));
       }
     },
     read: <T,>(name: string) => readData<T>(name),

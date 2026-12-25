@@ -487,10 +487,6 @@ export function namesIn(folder: string): string[] | null {
   }
 }
 
-export function removePath(path: string): void {
-  rmSync(path, { recursive: true, force: true });
-}
-
 /** Set a file's modification time (milliseconds since the epoch): a backup's age is read from it (`commons/backups.ts`). */
 export function setModifiedTime(path: string, ms: number): void {
   utimesSync(path, ms / 1000, ms / 1000);

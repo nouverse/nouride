@@ -114,11 +114,15 @@ const shop = number();
 const home = number();
 // A file a fetch left in the media folder two days ago, nobody to read it, and one of today's.
 mkdirSync(join(shopDir, "media"), { recursive: true });
-writeFileSync(join(shopDir, "media", "left.jpg"), "old");
-utimesSync(join(shopDir, "media", "left.jpg"), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
-writeFileSync(join(shopDir, "media", "today.jpg"), "new");
+const [left, today] = [`${crypto.randomUUID()}.jpg`, `${crypto.randomUUID()}.jpg`];
+writeFileSync(join(shopDir, "media", today), "new");
+// And one as old that no fetch named: somebody's, in a folder they gave the number.
+for (const name of [left, "holiday.jpg"]) {
+  writeFileSync(join(shopDir, "media", name), "old");
+  utimesSync(join(shopDir, "media", name), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+}
 await shop.connection.start(shopDir, key);
-seen.leftFilesSwept = { old: existsSync(join(shopDir, "media", "left.jpg")), today: existsSync(join(shopDir, "media", "today.jpg")) };
+seen.leftFilesSwept = { old: existsSync(join(shopDir, "media", left)), today: existsSync(join(shopDir, "media", today)), somebodys: existsSync(join(shopDir, "media", "holiday.jpg")) };
 await home.connection.start(homeDir, key);
 const [shopFirst, homeSocket] = [sockets[0]!, sockets[1]!];
 Object.assign(seen, { ownLogins: shopFirst.auth !== homeSocket.auth, socketsAtStart: sockets.length });
@@ -268,8 +272,8 @@ groupsOfNumber = null;
 const swept = number();
 const sweepDir = `${homeDir}-sweep`;
 mkdirSync(join(sweepDir, "media"), { recursive: true });
-writeFileSync(join(sweepDir, "media", "left.jpg"), "old");
-utimesSync(join(sweepDir, "media", "left.jpg"), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+writeFileSync(join(sweepDir, "media", left), "old");
+utimesSync(join(sweepDir, "media", left), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
 chmodSync(join(sweepDir, "media"), 0o500);
 const socketsBeforeSweep = sockets.length;
 await swept.connection.start(sweepDir, key).catch((err: Error) => void swept.notes.push(err.message));

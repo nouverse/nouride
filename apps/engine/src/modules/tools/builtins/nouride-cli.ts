@@ -193,6 +193,15 @@ function importsSecrets(argv: readonly string[]): boolean {
   return (argv[0] === "secret" || argv[0] === "secrets") && argv[1] === "import";
 }
 
+/**
+ * Why an agent does not name the folder of a WhatsApp login (`gateway add|set --session-dir`). The daemon writes, sweeps
+ * and deletes there with its own rights: in a folder the agent can write, a link it put in it led each of those to where
+ * the link pointed, the daemon's own files too.
+ */
+const LOGIN_FOLDER_IS_A_PERSONS =
+  "Where a WhatsApp login is kept is a person's to choose, in a terminal: the daemon writes and deletes in that folder with its own rights. " +
+  "Leave out `--session-dir`, and the login gets a folder of its own among the daemon's data";
+
 /** `approvals <allow-once|allow-always|always|deny> [id]`: an answer to a question put to a person. */
 const ANSWERS = new Set(["allow-once", "allow-always", "always", "deny"]);
 
@@ -256,6 +265,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     const taken = takesSecretsOut(argv);
     if (taken) return taken;
     if (importsSecrets(argv)) return IMPORT_IS_A_PERSONS;
+    if (argv[0] === "gateway" && argv.includes("--session-dir")) return LOGIN_FOLDER_IS_A_PERSONS;
     if (argv[0] === "mission" && SAID_TO_A_MISSION.has(argv[1] ?? "")) return A_PERSONS_WORD;
     const removes = removesAutomation(argv, ctx, options.cronJob);
     if (removes) return removes;

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SecretStore } from "@nouride/secrets";
@@ -96,6 +96,42 @@ test("a folder with other files in it is not taken for a login, since it goes wi
   expect(await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, sessionDir: photos, actor: "test" })).toMatchObject({ ok: false });
   expect(await settings.removeGateway("whatsapp:shop", "test")).toMatchObject({ ok: true });
   expect(readFileSync(join(photos, "one.jpg"), "utf8")).toBe("a picture");
+});
+
+test("nor is one with a login in it and more, by a `creds.enc` put there", async () => {
+  const photos = join(dir, "photos");
+  mkdirSync(photos);
+  for (const name of ["creds.enc", "one.jpg"]) writeFileSync(join(photos, name), "x");
+  expect(await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, sessionDir: photos, actor: "test" })).toMatchObject({ ok: false, error: expect.stringContaining(`${photos} has other files in it`) });
+});
+
+test("what a folder somebody named holds by the time its connection is removed stays, but for the login", async () => {
+  // Read by a second reader: the folder was asked about when the connection was saved and deleted whole when it was
+  // removed. Filled in between, or reached through a link that led elsewhere by then, somebody's files went with it.
+  const [filled, there, then] = [join(dir, "wa", "shop"), join(dir, "there"), join(dir, "then")];
+  for (const folder of [there, join(then, "login")]) mkdirSync(folder, { recursive: true });
+  symlinkSync(there, join(dir, "link"));
+  await settings.saveGateway({ platform: "whatsapp", name: "filled", enabled: true, sessionDir: filled, actor: "test" });
+  await settings.saveGateway({ platform: "whatsapp", name: "linked", enabled: true, sessionDir: join(dir, "link", "login"), actor: "test" });
+  mkdirSync(filled, { recursive: true });
+  for (const name of ["one.jpg", "secrets.enc"]) for (const folder of [filled, join(then, "login")]) writeFileSync(join(folder, name), "somebody's");
+  writeFileSync(join(filled, "creds.enc"), "encrypted-login-bytes");
+  rmSync(join(dir, "link"));
+  symlinkSync(then, join(dir, "link"));
+  // Linked at the time, and its phone not told: said, read before the login goes.
+  const untold = new SettingsService({ ...deps, retireGateway: async () => ({ stopped: true, loggedOut: false }) });
+  expect(await untold.removeGateway("whatsapp:filled", "test")).toEqual({ ok: true, restartRequired: false, stillOnThePhone: true });
+  expect(await settings.removeGateway("whatsapp:linked", "test")).toMatchObject({ ok: true });
+  expect({ filled: readdirSync(filled).sort(), then: readdirSync(join(then, "login")).sort() }).toEqual({ filled: ["one.jpg", "secrets.enc"], then: ["one.jpg", "secrets.enc"] });
+});
+
+test("a folder somebody named goes with its connection where a login was all it held", async () => {
+  const login = join(dir, "wa");
+  await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, sessionDir: login, actor: "test" });
+  mkdirSync(join(login, "held"), { recursive: true });
+  for (const name of ["creds.enc", "sent-ids", "pre-key-1.enc"]) writeFileSync(join(login, name), "x");
+  expect(await settings.removeGateway("whatsapp:shop", "test")).toMatchObject({ ok: true });
+  expect(existsSync(login)).toBe(false);
 });
 
 test("one that is not there yet, an empty one and one that holds a login are taken, and so is the one it has, whatever is in it", async () => {

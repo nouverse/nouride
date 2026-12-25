@@ -51,6 +51,8 @@ const REFUSED: string[][] = [
   ["restart", "--now"],
   ["tools", "run", "--", "npm", "i", "-g", "x"],
   ["agents", "uninstall", "codex"],
+  ["gateway", "add", "--platform", "whatsapp", "--name", "shop", "--session-dir", "/srv/wa"],
+  ["gateway", "set", "whatsapp:shop", "--platform", "whatsapp", "--session-dir", "/srv/wa"],
 ];
 /** Asked at every level. */
 const ASKED: string[][] = [
