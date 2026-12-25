@@ -156,6 +156,23 @@ describe("summarising everything else", () => {
     });
   });
 
+  test("the files a call names, and nothing else of it, are files and not JSON: each whole, each once", () => {
+    const two = buildApprovalPreview("read", { paths: ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt", "/srv/notes/palette.txt"] }, noFiles);
+    expect(two).toEqual({ kind: "files", paths: ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt"], clipped: false });
+    expect(previewHeadline(two)).toBe("/srv/notes/palette.txt, /srv/notes/kit/address.txt");
+    expect(buildApprovalPreview("read", { path: "/srv/notes/palette.txt" }, noFiles)).toEqual({ kind: "files", paths: ["/srv/notes/palette.txt"], clipped: false });
+    // More than anyone reads before an answer: the first ones, and that there are more.
+    const many = buildApprovalPreview("read", { paths: Array.from({ length: 14 }, (_, i) => `/srv/${i}.txt`) }, noFiles);
+    expect(many).toMatchObject({ kind: "files", clipped: true });
+    expect(previewHeadline(many)).toBe(`${Array.from({ length: 10 }, (_, i) => `/srv/${i}.txt`).join(", ")}… (clipped)`);
+  });
+
+  test("anything a call says beside its files is shown: its arguments stay whole", () => {
+    for (const params of [{ path: "/srv/a.txt", to: "Family" }, { path: "/srv", pattern: "*.pem" }, { paths: ["/srv/a.txt", 7] }, { paths: [] }, { path: "" }]) {
+      expect(buildApprovalPreview("send", params, noFiles)).toEqual({ kind: "params", json: JSON.stringify(params), clipped: false });
+    }
+  });
+
   test("shape decides, not the tool name", () => {
     // A future tool that takes path + content gets a readable prompt without being listed anywhere.
     const preview = buildApprovalPreview("scaffold_project", { path: "a.txt", content: "hi\n" }, noFiles);

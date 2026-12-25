@@ -345,7 +345,7 @@
   "apps/engine/src/commons/daemon-state.store.ts": { "version": 2 },
   "apps/engine/src/commons/daemon-state.ts": { "version": 10 },
   "apps/engine/src/commons/egress.ts": { "version": 2 },
-  "apps/engine/src/commons/notify.ts": { "version": 8 },
+  "apps/engine/src/commons/notify.ts": { "version": 7 },
   "apps/engine/src/commons/room-wait.ts": { "version": 1 },
   "apps/engine/src/commons/silence.ts": { "version": 1 },
   "apps/engine/src/commons/snapshot-files.ts": { "version": 1, "date": 1 },

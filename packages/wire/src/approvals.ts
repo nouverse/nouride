@@ -16,6 +16,7 @@ export type ApprovalPreview =
       clipped: boolean;
     }
   | { kind: "command"; command: string; cwd?: string; clipped: boolean; shell?: boolean }
+  | { kind: "files"; paths: string[]; clipped: boolean }
   | { kind: "params"; json: string; clipped: boolean };
 
 export interface ApprovalRequest {

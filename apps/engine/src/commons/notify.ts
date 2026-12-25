@@ -345,18 +345,11 @@ function toolLines(notice: ApprovalNoticeLike): string[] {
   if (preview) {
     lines.push("", previewHeadline(preview));
     if (preview.kind === "edit" && preview.hunk.length > 0) {
-      lines.push(
-        "```diff",
-        // A run of backticks in a line closed the block, and the rest of the change was drawn as the chat's own markdown — a
-        // proposal could format its own prompt (0.8.8). A zero-width space between them keeps them text.
-        ...preview.hunk.map((line) => `${line.sign} ${line.text.replace(/`(?=`)/g, "`\u200b")}`),
-        ...(preview.clipped ? ["… clipped"] : []),
-        "```",
-      );
+      lines.push("```diff", ...preview.hunk.map((line) => `${line.sign} ${inBlock(line.text)}`), ...(preview.clipped ? ["… clipped"] : []), "```");
     }
   } else {
-    const command = describeParams(request.params);
-    if (command) lines.push("", "```", command, "```");
+    const asked = request.preview?.kind === "files" ? fileLines(request.preview) : describeParams(request.params);
+    if (asked) lines.push("", "```", inBlock(asked), "```");
   }
 
   // Free text from outside the daemon — a CLI writes its own title, which the reason carries — is escaped: an underscore
@@ -465,6 +458,15 @@ export function approvalSettledLine(
   const about = (request.preview ? previewHeadline(request.preview) : describeParams(request.params).split("\n")[0]!).replace(/`/g, "'");
   return about ? `${head}\n\`${clip(about, 120)}\`` : head;
 }
+
+/**
+ * A text inside a code block: a run of backticks in it closed the block, and the rest was drawn as the chat's own
+ * markdown, so what is asked could format its own question. A zero-width space between them keeps them text.
+ */
+const inBlock = (text: string) => text.replace(/`(?=`)/g, "`\u200b");
+
+/** The files a call names, one to a line. */
+const fileLines = (named: { paths: string[]; clipped: boolean }) => [...named.paths, ...(named.clipped ? ["… more [clipped, see nouride approvals]"] : [])].join("\n");
 
 /**
  * Render tool arguments as one readable line.

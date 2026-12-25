@@ -34,7 +34,7 @@ export function renderPreview(
     return [`${DIM}  ${JSON.stringify(params)}${RESET}`];
   }
 
-  const lines = [`  ${previewHeadline(preview)}`];
+  const lines = preview.kind === "files" ? preview.paths.map((one) => `  ${one}`) : [`  ${previewHeadline(preview)}`];
 
   if (preview.kind === "edit") {
     lines.push("");
@@ -58,7 +58,7 @@ export function renderPreview(
     lines.push(`${DIM}  this runs a shell: everything after -c is executed${RESET}`);
   }
 
-  if ((preview.kind === "command" || preview.kind === "params") && preview.clipped) {
+  if ((preview.kind === "command" || preview.kind === "files" || preview.kind === "params") && preview.clipped) {
     lines.push(`${DIM}  … clipped (nouride approvals shows it in full)${RESET}`);
   }
 

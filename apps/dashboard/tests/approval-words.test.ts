@@ -43,6 +43,17 @@ test("a setting an agent asks to change is its question and what it sets, with n
   expect(text(drawn({ ...asked, tool: "exec", hardlineClass: "admin-setting" }))).toContain("config set look.title Builder");
 });
 
+test("the files an agent asks to read are lines under its question, not the call's JSON, and more than are shown is said", () => {
+  const paths = ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt"];
+  const asked: ApprovalRequest = { ...request, tool: "read", params: { paths }, preview: { kind: "files", paths, clipped: false }, hardlineClass: "folder", reason: "Nova asks to read /srv/notes and /srv/notes/kit." };
+  const card = drawn(asked);
+  expect(text(card)).toContain("Nova asks to read /srv/notes and /srv/notes/kit.");
+  expect([...card.matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((found) => found[1])).toEqual(paths);
+  expect(text(card)).not.toContain('"paths"');
+  expect(text(card)).not.toContain("clipped");
+  expect(text(drawn({ ...asked, preview: { kind: "files", paths, clipped: true } }))).toContain("… clipped");
+});
+
 describe("the words of what an agent asks to do", () => {
   test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
     const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));

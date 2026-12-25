@@ -47,6 +47,8 @@ export type ApprovalPreview =
    * including the parts a glance skips past.
    */
   | { kind: "command"; command: string; cwd?: string; clipped: boolean; shell?: boolean }
+  /** Files a call names, and nothing else: which ones is the whole question, so each is a line of its own. */
+  | { kind: "files"; paths: string[]; clipped: boolean }
   /** Anything else: compact JSON, clipped if long. */
   | { kind: "params"; json: string; clipped: boolean };
 
@@ -82,6 +84,8 @@ const MAX_HUNK_LINES = 14;
 /** A command longer than this cannot meaningfully be approved from a chat bubble. */
 const MAX_COMMAND_CHARS = 300;
 const MAX_JSON_CHARS = 300;
+/** More files than these are not read one by one before an answer. */
+const MAX_FILES = 10;
 
 function countLines(text: string): number {
   if (text === "") return 0;
@@ -137,8 +141,8 @@ export interface PreviewContext {
  * The one fact about a tool call worth putting in front of a human.
  *
  * Keyed on the tool's own parameter shape rather than a list of tool names: `path` + `content` is a whole
- * file, `old_string` + `new_string` is a replacement, `command` is a command. A new tool that borrows one
- * of those shapes gets a readable prompt without being added here.
+ * file, `old_string` + `new_string` is a replacement, `command` is a command, `path` or `paths` alone is files.
+ * A new tool that borrows one of those shapes gets a readable prompt without being added here.
  */
 export function buildApprovalPreview(
   _tool: string,
@@ -196,8 +200,19 @@ export function buildApprovalPreview(
     };
   }
 
+  const files = filesNamed(params);
+  if (files.length > 0) return { kind: "files", paths: files.slice(0, MAX_FILES), clipped: files.length > MAX_FILES };
+
   const json = JSON.stringify(params) ?? "{}";
   return { kind: "params", json: json.slice(0, MAX_JSON_CHARS), clipped: json.length > MAX_JSON_CHARS };
+}
+
+/** The files a call names, where it says nothing else: anything beside them is shown too, so those arguments stay whole. */
+function filesNamed(params: Record<string, unknown>): string[] {
+  const { path, paths, ...rest } = params;
+  const named = [path ?? [], paths ?? []].flat();
+  const plain = Object.keys(rest).length === 0 && named.every((one): one is string => typeof one === "string" && one !== "");
+  return plain ? [...new Set(named)] : [];
 }
 
 /**
@@ -223,6 +238,8 @@ export function previewHeadline(preview: ApprovalPreview): string {
       return `${preview.path} · +${preview.added} −${preview.removed}`;
     case "command":
       return preview.clipped ? `${preview.command}… (clipped)` : preview.command;
+    case "files":
+      return `${preview.paths.join(", ")}${preview.clipped ? "… (clipped)" : ""}`;
     case "params":
       return preview.clipped ? `${preview.json}… (clipped)` : preview.json;
   }

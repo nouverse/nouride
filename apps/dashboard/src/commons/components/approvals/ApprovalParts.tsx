@@ -73,6 +73,18 @@ export function Preview({ preview, params }: { preview?: ApprovalPreview; params
         </div>
       );
 
+    case "files":
+      return (
+        <ul className="bg-base-200/70 border border-base-content/10 max-h-40 space-y-1 overflow-auto rounded-xl p-3 font-mono text-xs font-semibold text-base-content/85">
+          {preview.paths.map((one) => (
+            <li key={one} className="[overflow-wrap:anywhere]">
+              {one}
+            </li>
+          ))}
+          {preview.clipped && <li className="text-base-content/65 font-normal italic">… clipped</li>}
+        </ul>
+      );
+
     case "params":
       return (
         <pre className="bg-base-200/80 border border-base-content/10 max-h-40 overflow-auto rounded-xl p-3 font-mono text-xs text-base-content/85">

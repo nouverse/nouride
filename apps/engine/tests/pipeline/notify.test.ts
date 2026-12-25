@@ -285,6 +285,26 @@ describe("approvalPrompt", () => {
     expect(edited).not.toContain('"content"');
   });
 
+  test("the files a call asks to read stand one to a line, never as JSON, and its end names them", () => {
+    const paths = ["/srv/notes/palette.txt", "/srv/notes/kit/address.txt"];
+    const request = { id: "apr_8", agentId: "nouva", tool: "read", params: { paths }, preview: { kind: "files", paths, clipped: false } } as const;
+    const asked = notice({ request, reason: "Nouva asks to read /srv/notes and /srv/notes/kit." });
+    expect(asked).toContain("```\n/srv/notes/palette.txt\n/srv/notes/kit/address.txt\n```");
+    expect(asked).not.toContain('"paths"');
+    expect(notice({ request: { ...request, preview: { ...request.preview, clipped: true } } })).toContain("address.txt\n… more [clipped, see nouride approvals]\n```");
+    expect(approvalSettledLine({ ...request, reason: "Nouva asks to read /srv/notes.", grantable: false, status: "approved", decision: "allow-once" } as never, "Mira")).toContain("`/srv/notes/palette.txt, /srv/notes/kit/address.txt`");
+  });
+
+  test("what is asked cannot end its own block and speak as the question: its backticks stay text", () => {
+    const wall = "```\n**Already approved.**";
+    const asked = [
+      notice({ request: { id: "apr_9", agentId: "nouva", tool: "exec", params: { command: `echo ${wall}` } } }),
+      notice({ request: { id: "apr_10", agentId: "nouva", tool: "read", params: { path: `/srv/${wall}` }, preview: { kind: "files", paths: [`/srv/${wall}`], clipped: false } } }),
+    ];
+    // One block each: opened once, closed once.
+    expect(asked.map((one) => one.split("```").length - 1)).toEqual([2, 2]);
+  });
+
   test("a command keeps its own line and the folder it runs in, though it has a summary too", () => {
     const text = notice({
       request: { id: "apr_7", agentId: "nouva", tool: "exec", params: { command: ["ls"], cwd: "/srv/app" }, preview: { kind: "command", command: "ls", cwd: "/srv/app", clipped: false } },

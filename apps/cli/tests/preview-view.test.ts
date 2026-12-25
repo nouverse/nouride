@@ -6,6 +6,11 @@
 import { expect, test } from "bun:test";
 import { renderPreview } from "../src/preview-view.ts";
 
+test("the files a call names stand one to a line, and more than are shown is said", () => {
+  expect(renderPreview({ kind: "files", paths: ["/srv/a.txt", "/srv/b.txt"], clipped: false }, {})).toEqual(["  /srv/a.txt", "  /srv/b.txt"]);
+  expect(renderPreview({ kind: "files", paths: ["/srv/a.txt"], clipped: true }, {}).at(-1)).toContain("… clipped (nouride approvals shows it in full)");
+});
+
 test("a kept line of a persona change is dim, neither red nor green", () => {
   const lines = renderPreview(
     {
