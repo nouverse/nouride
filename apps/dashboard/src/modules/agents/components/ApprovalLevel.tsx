@@ -1,15 +1,10 @@
 /**
  * How much this agent asks before it runs a gated tool.
  *
- * The dashboard is the **only** place `trusted` can be set, and that is the design rather than an
- * omission. A chat command cannot set it: knowing the bot's username is not proof of who you are,
- * which is the entire reason pairing exists, so `/approvals trusted` in a Discord server would hand every
- * member one command to disarm the daemon. No CLI verb writes it either — the agent holds the
- * `nouride` tool, and this repo's notes record that the hardline classifier says nothing about
- * `nouride config set security.exec.ask off` (exit 2 now, a verb gone), so a CLI verb would be a way for an agent to be talked
- * into loosening its own gate.
- *
- * What is left is a page behind a login. Hence this component.
+ * `trusted` is set here, behind a login, and by no chat command: knowing the bot's username is not proof of who you are,
+ * which is the entire reason pairing exists, so `/approvals trusted` in a Discord server would hand every member one
+ * command to disarm the daemon. The CLI writes it by its key, as any setting, and the agent holds the `nouride` tool: so
+ * from an agent that command asks an admin first, whatever the agent's level.
  */
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -133,8 +128,8 @@ export function ApprovalLevel({ agent }: { agent: AgentSummary }) {
         <div className="border-error/30 bg-error/5 mt-4 rounded-xl border p-3">
           <p className="text-sm font-medium">Turn every gate off for {agent.displayName}?</p>
           <p className="text-base-content/70 mt-1 text-xs">
-            Nothing will ask again: not a change to the settings, not giving someone access, not stopping
-            Nouride. Anyone who can message this agent inherits that. It stays off until you change
+            Nothing but those few will ask again: not giving someone access, not replacing a stored secret, not
+            stopping Nouride. Anyone who can message this agent inherits that. It stays off until you change
             it here.
           </p>
           <div className="mt-3 flex gap-2">
