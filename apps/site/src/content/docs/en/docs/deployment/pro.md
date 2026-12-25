@@ -19,45 +19,71 @@ Everything else is in both: the agents, every chat app, memory, automations, mis
 [Nougate gateway](/en/docs/providers/nougate/). Nouride Cloud and a Nouride Box run Pro already, so their License page
 sells nothing.
 
-## Get a license
+## Get Pro
 
-1. Sign in to the dashboard as an admin and open **System**, then **License**.
-2. Press **Get Pro**. It opens Nouride Pro in the Nouverse Vault, where its price is. Buy it with your Nouverse account.
-3. The license is now in your **Library** at Nouverse, on no machine yet. Go back to the License page.
+Sign in to the dashboard as an admin and open **System**, then **License**. Community and Pro stand beside each other
+there, each with what it brings and what it costs.
 
-Where Pro cannot run on a machine, the page has no such button and says why:
+1. Press **Get Pro in the Vault**. Nouride Pro opens in the Nouverse Vault, in a new tab. Buy it with your Nouverse
+   account.
+2. Nouverse asks whether to put it on this Nouride. It names the machine and shows a code, and the License page shows
+   the same code. Compare the two, and press yes.
+
+There is nothing to type and nothing to copy. The License page goes on by itself.
+
+Community then changes to Pro. It downloads Pro, checks that Nouverse signed it, puts it in place, and restarts once,
+when nothing is running. Your agents, chats, files and settings stay as they are, and you sign in as you did before. If
+Pro does not start, Community comes back by itself and the License page says so.
+
+Where Pro cannot run on a machine, the page says why in place of the button:
 [Where the page cannot do it](#where-the-page-cannot-do-it).
 
-## Put it on this Nouride
+## Use a license you have
 
-There are two ways, and both end the same.
+Press **I have a license, connect it**. Nouverse opens in a new tab and asks about this machine. Sign in with the account
+your license is on, compare the machine's name and the code with the License page, and press yes.
 
-- **Connect Nouverse account.** The page shows a short code and **Open Nouverse**. Sign in there, on the same device or
-  on your phone, and type the code. Nouverse names the machine that asks: check that it is yours, then choose the
-  license. The License page goes on by itself. The code works for ten minutes.
-- **Enter license code.** In your Library, press **Get a code** on the license, then type the code on the License page.
-  A code works once, for seven days.
+- **It takes a license that is on no machine.** You can have several, one for each machine.
+- **With none free, you choose**: buy one more, or move one here from another machine.
+  [What a move does there](#move-it-to-another-machine).
+- **On your phone, or another computer**: open `app.nouverse.tech/connect` there and type the code. The License page
+  shows both.
 
-Community then changes to Pro by itself. It downloads Pro, checks that Nouverse signed it, puts it in place, and
-restarts once, when nothing is running. Your agents, chats, files and settings stay as they are, and you sign in as you
-did before. If Pro does not start, Community comes back by itself and the License page says so.
+The code works for half an hour. Once you have opened Nouverse's page and signed in, you have a day, so a payment may
+take its time.
 
-A Pro that has no license takes one in the same two ways. Nothing on it changes and nothing restarts: a license is what
-brings it Pro updates.
+**Press yes only for a page you opened yourself.** Nouverse never sends you a link to one. A yes on a link from somebody
+else would put your license on their machine.
+
+**Use a license code instead**, at the foot of the page, is for a device that cannot open Nouverse. In your Library, press
+**Get a code** on the license, then type the code on the License page. It works once, for seven days.
+
+A Pro that has no license takes one in the same ways. Nothing on it changes and nothing restarts: a license is what brings
+it Pro updates.
 
 **On a machine with no Nouride yet**, buy it in the [Nouverse Vault](https://app.nouverse.tech/vault) and use the command
 your Library shows beside the code. Run it on the machine, Linux or a Mac, and it installs Pro with the license in place.
 
 ## Move it to another machine
 
-A license is for one machine. To use it on another:
+A license is for one machine at a time. There are two ways to use it on another:
 
-1. In your Library, press **Move to another machine** on the license. The License page has the same button, which opens
-   your Library.
-2. On the other machine, put it on that Nouride as above, with the new code or with your account.
+- **On the other machine**, open its License page and press **I have a license, connect it**. With no license free,
+  Nouverse asks which machine to move one from, and says what that does there.
+- **In your Library**, press **Move to another machine** on the license. It gives you a code for the other machine.
 
-The machine it was on keeps running with everything on it, and takes no more Pro updates. Only the license moves. To
-take your agents and chats along, see [Move Nouride to another machine](/en/docs/deployment/move-to-another-machine/).
+You can move a license up to 3 times in 3 months. Before each move Nouverse says how many are left, and once there are
+none, the day the next one is possible. If a machine broke and you cannot wait, write to `contact@nouverse.tech`.
+
+**The machine it leaves goes back to one account.** Pro switches off there by itself, within about an hour (0.8.73):
+
+- Only the first admin can sign in. Anybody else reads on the sign-in page that Pro is off and to ask that admin.
+- The other accounts, their chats and their automations are kept. Everybody signs in again once that Nouride has a
+  license.
+- The agents, the chat apps and the automations keep running, and nothing is deleted. It takes no more Pro updates.
+
+Only the license moves. To take your agents and chats along, see
+[Move Nouride to another machine](/en/docs/deployment/move-to-another-machine/).
 
 A code that a machine has already taken is refused on any other, and the page says to move the license first.
 
@@ -70,9 +96,16 @@ as soon as nothing is running, and with the switch off too.
 
 ## When a license is over
 
-A license that was refunded, or that Nouverse ended or suspended, stops nothing. Nouride keeps running as the Pro it is,
-with everything on it, and takes no more Pro updates. The License page says what happened and what you can do: get
-another license, or write to `contact@nouverse.tech` where it was suspended or should not have ended.
+- **It was refunded.** Pro switches off, as it does [after a move](#move-it-to-another-machine): only the first admin can
+  sign in, and nothing is deleted.
+- **Nouverse ended or suspended it.** Nothing stops. Nouride keeps running as the Pro it is, with everybody's accounts,
+  and takes no more Pro updates.
+
+The License page says what happened and what you can do: get another license, or write to `contact@nouverse.tech` where it
+was suspended or should not have ended.
+
+A machine that cannot reach Nouverse loses nothing by it. Pro switches off only when Nouverse says that the license moved
+or was refunded.
 
 ## Where the page cannot do it
 
@@ -101,9 +134,13 @@ Nouride with `--version`.
 
 ## What Nouverse is told
 
-Community asks Nouverse about Pro only while an admin has the License page open, or takes a license there. It says which
-version it is and what kind of machine it runs on, which is how the page knows whether there is a Pro for it. Taking a
-license also sends the machine's name and a secret the machine made for itself, by which Nouverse knows it from then on.
+While an admin has the License page open, Nouride asks Nouverse what each edition brings and costs, with its picture. It
+says which version it is and what kind of machine it runs on, which is how the page knows whether there is a Pro for it.
+Community asks Nouverse nothing else about Pro.
+
+Getting Pro there, or connecting a license, also sends the machine's name and a secret the machine made for itself, by
+which Nouverse knows it from then on. The page that asks for your yes shows the name, and the address the request came
+from.
 
 A licensed Pro asks Nouverse for its updates every twenty minutes and about its license every hour. It sends the
 license's number and that secret, its version, the machine's name and kind, a fingerprint that tells this machine from

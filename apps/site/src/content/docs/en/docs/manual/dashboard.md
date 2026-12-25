@@ -696,10 +696,15 @@ admin has it; for anyone else, **Logs** stays under Settings with its two tabs, 
 From three quarters full a bar turns and says **Getting full**; from nine tenths, **Nearly full**. A figure the
 machine does not give is said as not known. It is never drawn as an empty bar.
 
-**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. It shows what Pro adds,
-leads to where it is bought, and takes the license with your Nouverse account or with a code. With one, it says whose
-the license is and which machine it is for, and leads to moving it. [Nouride Pro](/en/docs/deployment/pro/) has the
-steps.
+**License** (0.8.72) is where Community becomes Pro, and where a Pro says what its license is. Community and Pro stand
+beside each other (0.8.73), each with what it brings and what it costs, and the one you are on is marked. **Get Pro in the
+Vault** buys it, and **I have a license, connect it** uses one you have: both open Nouverse, which asks for a yes and
+nothing to type. With a license here, the page says whose it is and which machine it is for, and leads to moving it.
+[Nouride Pro](/en/docs/deployment/pro/) has the steps.
+
+Where the license moved to another machine or was refunded, Pro switches off (0.8.73). A line at the top of every page
+says so to the admin, and only the first admin can sign in.
+[What stays, and how it comes back](/en/docs/deployment/pro/#move-it-to-another-machine).
 
 **Logs** also says why a conversation cost more than the one before it (0.8.36). A provider keeps the front of a
 conversation, so the next request pays a fraction for what it has read before; when something in that front changes,

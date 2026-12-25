@@ -408,8 +408,8 @@ Yang berikut ini gak bisa, dan masing-masing diberi tahu apa yang bisa:
 | Container | Image diganti dari luar. Tukar-menukar di dalam hilang saat container dibuat ulang | `docker compose pull && docker compose up -d` |
 | Direktori install yang gak bisa ditulis daemon | Ia mengganti file-nya sendiri, dan di sini gak bisa | installer lagi, sebagai root |
 | Gak ada yang mengawasi | Tukarnya berhasil dan gak ada yang menjalankannya lagi, itu berhenti, bukan pembaruan | jalankan `nouride service install` dulu |
-| Pro tanpa lisensi | Pro gak ada di channel publik: Nouverse memberikannya ke install yang punya lisensi | server: pasang lisensi di [**System**, lalu **License**](/id/docs/deployment/pro/#memasangnya-di-nouride-ini); Box: pair dulu |
-| Pro yang lisensinya berakhir | Sama: gak ada Pro yang lebih baru untuknya. Ia tetap jalan seperti sekarang | halaman License bilang kenapa, dan di mana mendapatkan yang lain |
+| Pro tanpa lisensi | Pro gak ada di channel publik: Nouverse memberikannya ke install yang punya lisensi | server: pasang lisensi di [**System**, lalu **License**](/id/docs/deployment/pro/#memakai-lisensi-yang-sudah-kamu-punya); Box: pair dulu |
+| Pro yang lisensinya berakhir | Sama: gak ada Pro yang lebih baru untuknya. Ia tetap jalan, dengan [satu akun](/id/docs/deployment/pro/#kalau-lisensinya-berakhir) kalau lisensinya pindah atau di-refund | halaman License bilang kenapa, dan di mana mendapatkan yang lain |
 | Checkout source | Gak ada binary yang bisa diganti | `git pull`, `bun install`, `bun run build:binary` |
 
 Penolakannya selalu membawa perintahnya. "Gak" yang harus kamu riset sendiri adalah "gak" yang

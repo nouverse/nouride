@@ -45,8 +45,8 @@ sebanyak apa sebuah model bisa membaca atau menulis, dan, saat badge update di d
 `nouride update` memintanya, daftar rilis publik di GitHub. Dua permintaan terakhir itu gak mengirim apa pun
 tentang instalasimu atau modelmu. Daftar modelnya diambil utuh, dan
 [`NOURIDE_MODEL_CATALOG_URL`](/id/docs/reference/environment/) yang dikosongkan mematikannya. Membuka **System**, lalu
-**License**, menanyakan ke Nouverse apakah ada Pro untuk mesin seperti ini, dan Pro yang punya lisensi menanyakan
-update-nya ke sana: [yang diketahui Nouverse](/id/docs/deployment/pro/#yang-diketahui-nouverse).
+**License**, menanyakan ke Nouverse apa isi dan harga Pro dan apakah ada Pro untuk mesin seperti ini, dan Pro yang punya
+lisensi menanyakan update-nya ke sana: [yang diketahui Nouverse](/id/docs/deployment/pro/#yang-diketahui-nouverse).
 
 **Ada versi berbayarnya?**
 Ada. Nouride Pro menambahkan akun untuk tiap orang yang memakai satu Nouride bersama, masing-masing dengan chat dan

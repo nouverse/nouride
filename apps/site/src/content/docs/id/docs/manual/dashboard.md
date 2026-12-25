@@ -731,10 +731,15 @@ punya; untuk yang lain, **Logs** tetap ada di bawah Settings dengan dua tabnya, 
 Mulai tiga perempat penuh, batangnya berubah dan bilang **Getting full**; mulai sembilan persepuluh, **Nearly full**.
 Angka yang gak diberikan mesin ditulis sebagai gak diketahui. Gak pernah digambar sebagai batang kosong.
 
-**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Halamannya menunjukkan apa yang
-ditambahkan Pro, mengantar ke tempat membelinya, dan memasang lisensinya lewat akun Nouverse-mu atau lewat kode. Kalau
-lisensinya sudah ada, ia bilang itu milik siapa dan untuk mesin mana, dan mengantar ke cara memindahkannya. Langkahnya
-ada di [Nouride Pro](/id/docs/deployment/pro/).
+**License** (0.8.72) adalah tempat Community jadi Pro, dan tempat Pro menyebut lisensinya. Community dan Pro bersebelahan
+di sana (0.8.73), lengkap dengan isi dan harganya, dan yang sedang kamu pakai ditandai. **Get Pro in the Vault** untuk
+membelinya, dan **I have a license, connect it** untuk memakai yang sudah kamu punya: keduanya membuka Nouverse, yang
+cuma meminta yes, tanpa ada yang diketik. Kalau lisensinya sudah ada di sini, halamannya bilang itu milik siapa dan untuk
+mesin mana, dan mengantar ke cara memindahkannya. Langkahnya ada di [Nouride Pro](/id/docs/deployment/pro/).
+
+Kalau lisensinya pindah ke mesin lain atau di-refund, Pro mati (0.8.73). Sebuah baris di atas setiap halaman
+memberitahukannya ke admin, dan cuma admin pertama yang bisa masuk.
+[Apa yang tetap, dan cara mengembalikannya](/id/docs/deployment/pro/#memindahkannya-ke-mesin-lain).
 
 **Logs** juga bilang kenapa sebuah percakapan jadi lebih mahal dari sebelumnya (0.8.36). Penyedia model menyimpan
 bagian depan percakapan, jadi request berikutnya hanya membayar sebagian kecil untuk yang sudah pernah dibacanya; kalau

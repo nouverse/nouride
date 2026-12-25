@@ -25,7 +25,7 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   not_found: "No license has this code. Check it, or make a new one in your Nouverse Library.",
   on_machine: "This license is on another machine. Choose Move in your Nouverse Library first, then enter the new code here.",
   licensed:
-    "Nouverse gave this Nouride another license before, and its answer did not arrive here. Enter that license's code again, or connect your Nouverse account and pick that license there.",
+    "Nouverse gave this Nouride another license before, and its answer did not arrive here. Enter that license's code again, or connect your Nouverse account, which finds it.",
   expired: "This code has run out. Make a new one in your Nouverse Library, and enter that one.",
   suspended: "This license is suspended. Write to Nouverse about it, at contact@nouverse.tech.",
   retired: "This license has ended, so its code opens nothing any more. Your Nouverse Library says why.",
