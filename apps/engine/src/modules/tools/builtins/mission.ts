@@ -394,7 +394,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
             description:
               `done, fail: what you hand back, each a \`path\` inside the mission's folder. Every one is on the mission's page, where the report draws a picture by naming it. \`send: true\` also sends it to the person's chat: what they asked to receive ("send me screenshots", "a PDF report") and what the work was for (a document, an export, a finished picture). What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it. Not the report, sent as \`report.md\` already. What git tracks in its worktree stays on its branch and is not sent. At most ${FILES_MAX}, ${SENT_MAX} sent.`,
           },
-          question: { type: "string", description: "ask: one question for the person, in their language." },
+          question: { type: "string", description: "ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line." },
           options: {
             type: "array",
             items: { type: "string" },

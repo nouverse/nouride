@@ -11,8 +11,15 @@ describe("how a mission reaches its person, as its page says it", () => {
     const h = await missionsHarness();
     const page = h.turn(await h.start())!.text;
     expect(page).toContain(
-      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer.',
+      '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission.',
     );
+    expect(page).toContain(" It reaches them at once and the mission waits for the answer.");
+  });
+
+  test("a question's first line is the question: a card and a notice show that line alone", async () => {
+    const h = await missionsHarness();
+    const page = h.turn(await h.start())!.text;
+    expect(page).toContain("Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line.");
   });
 });
 

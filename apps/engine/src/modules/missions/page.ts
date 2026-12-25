@@ -247,8 +247,9 @@ export function missionPage(input: PageInput): string {
     // A report was a wall of text on the mission's page, which draws a table and a picture the mission hands back.
     "- The report is read on the mission's page. Lead with what came of it; a list of things with their state is a table; and where the work has a shape (what connects to what, the steps it took, a before and after), draw it with the `diagrams` skill where you carry it, hand the picture back among the files, and name it in the report where it belongs, `![what it shows](its file name)`: the page draws it there. One or two pictures, and the report still reads without them.",
     // Never a message to another chat: a mission with a question sent it to another chat of its person's, where nobody was reading
-    // and from where no answer could have come back to it.
-    '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+    // and from where no answer could have come back to it. The first line: a question that began with what had been done
+    // was a card and a notice of half a sentence, with what was asked nowhere in it.
+    '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
     "- Three turns in a row that call no tool and move no step stop the mission as stuck.",
   );
   return lines.join("\n");
