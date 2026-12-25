@@ -13,7 +13,7 @@ import { NOT_RUNNING } from "../plain.ts";
 
 export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/users", (c) => {
-    if (!deps.users) return c.json({ users: [], multiUser: false } satisfies { users: User[]; multiUser?: boolean });
+    if (!deps.users) return c.json({ users: [], multiUser: false } satisfies { users: User[]; multiUser?: boolean; proOff?: ProOff });
     const proOff = deps.users.proOff();
     return c.json({ users: deps.users.list(), multiUser: userPolicy(proOff).multiUser, ...(proOff ? { proOff } : {}) } satisfies { users: User[]; multiUser?: boolean; proOff?: ProOff });
   });
