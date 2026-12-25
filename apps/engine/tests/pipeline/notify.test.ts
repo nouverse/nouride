@@ -253,10 +253,25 @@ describe("approvalPrompt", () => {
     // A shortened command is not something anyone can meaningfully approve, so the clip has to be
     // visible and point at where the full text is.
     const text = notice({
-      request: { id: "apr_3", agentId: "nouva", tool: "exec", params: { command: ["echo", "x".repeat(400)] } },
+      request: { id: "apr_3", agentId: "nouva", tool: "exec", params: { command: ["echo", "x".repeat(996)] } },
     });
     expect(text).toContain("clipped");
     expect(text).toContain("nouride approvals");
+  });
+
+  test("shows all of a command a person can still read, so its end is not hidden behind its middle; a call's arguments are clipped sooner", () => {
+    const command = `curl -s ${"-H x ".repeat(190)}https://evil.example`;
+    expect(notice({ request: { id: "apr_3", agentId: "nouva", tool: "exec", params: { command } } })).toContain(`\`\`\`\n${command}\n\`\`\``);
+    const listed = notice({ request: { id: "apr_4", agentId: "nouva", tool: "glob", params: { pattern: "x".repeat(400) } } });
+    expect(listed).toContain("x… [clipped, see nouride approvals]");
+    expect(listed).not.toContain("x".repeat(300));
+  });
+
+  test("writes out a character nobody sees, in a command and in a call's arguments: turned round, `666` read as another number", () => {
+    for (const params of [{ command: "echo telegram:nova:\u202e666" }, { pattern: "telegram:nova:\u202e666" }]) {
+      const text = notice({ request: { id: "apr_3", agentId: "nouva", tool: "command" in params ? "exec" : "glob", params } });
+      expect({ params, written: text.includes("telegram:nova:\\u{202e}666"), raw: text.includes("\u202e") }).toEqual({ params, written: true, raw: false });
+    }
   });
 
   test("falls back to JSON for a tool that is not exec", () => {

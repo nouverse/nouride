@@ -2606,7 +2606,10 @@ The `nouride` tool runs the CLI as the daemon's user, so what it runs for the ag
 the command after `nouride tools run --` or a cron `--command`, with the daemon's own state in reach, and otherwise
 the verb's own class. The words judged are the words run: `exec` leaves out an empty one, and so does the tool before
 it reads the command (0.8.73; read with it, `["", "cron", "add", …]` was no command the tool knew, was refused nothing
-and, at `balanced`, asked nobody).
+and, at `balanced`, asked nobody). What the person is asked about stands under the question whole, as it would be typed,
+each character nobody sees written as its code (`\u{202e}`), and a command of this list longer than 1,000 characters is
+refused before anyone is asked (`COMMAND_READ_WHOLE`): a chat's question was cut at 300, and an address behind thirty
+flags that do nothing was past the cut.
 
 An elevation is on no list of its own: `sudo`, `su -c`, `doas`, `runuser`, `chroot`, `pkexec` are looked through,
 and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg/`, the credentials directory,

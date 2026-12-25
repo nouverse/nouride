@@ -303,6 +303,9 @@ disimpan untuknya dikirim ke alamat baru.
 admin dengan cara yang sama, begitu juga alamat tempat provider model dipanggil, ke mana kunci tersimpannya dikirim. Tool
 file milik agent gak menulis file tempat semua ini disimpan, di tingkat mana pun.
 
+Perintahnya sendiri ada di bawah pertanyaan, utuh. Yang lebih panjang dari 1.000 karakter ditolak sebelum kamu ditanya,
+dan karakter yang gak akan kamu lihat ditulis sebagai kodenya, misalnya `\u{202e}`.
+
 ## Memeriksa sebelum terjadi
 
 ```bash

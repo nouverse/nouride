@@ -19,6 +19,7 @@ export * from "./port.ts";
 export * from "./sse.ts";
 export * from "./snapshot-stamp.ts";
 export * from "./text.ts";
+export * from "./unseen.ts";
 export * from "./types/agent.ts";
 export * from "./types/bot-profile.ts";
 export * from "./types/bridge.ts";

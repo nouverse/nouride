@@ -286,6 +286,9 @@ address. [A saved secret given to an agent's commands](#secrets-an-agent-may-spe
 way, and so does the address a model provider is called at, where its saved key is sent. An agent's file tools do not
 write the files these are kept in, at any level.
 
+The command itself stands under the question, all of it. One longer than 1,000 characters is refused before you are
+asked, and a character you would not see is written as its code, such as `\u{202e}`.
+
 ## Checking before it happens
 
 ```bash

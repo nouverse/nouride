@@ -19,6 +19,7 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   clip,
+  COMMAND_READ_WHOLE,
   commandAsked,
   createLogger,
   type Gateway,
@@ -26,6 +27,7 @@ import {
   type MessageButton,
   type MessageLink,
   previewHeadline,
+  writtenOut,
 } from "@nouride/shared";
 import { escapeMarkdown } from "@nouride/gateways";
 
@@ -301,8 +303,8 @@ export interface ApprovalNoticeLike {
   elsewhere?: boolean;
 }
 
-/** How long a command line can get before it stops being readable in a chat bubble. */
-const MAX_COMMAND_CHARS = 300;
+/** How long a call's arguments can get, as JSON, before they stop being readable in a chat bubble. */
+const MAX_ARGUMENT_CHARS = 300;
 /** The previews a question in a chat shows instead of the arguments: a change to a file. */
 const FILE_PREVIEWS: ReadonlySet<ApprovalPreview["kind"]> = new Set(["edit", "new_file", "overwrite"]);
 
@@ -475,13 +477,16 @@ const fileLines = (named: { paths: string[]; clipped: boolean }) => [...named.pa
  * Render a call as one readable line.
  *
  * `exec` gets its argv joined, because that is the form the operator recognises from a terminal, and a tool that says
- * which command it runs has that one; anything else falls back to compact JSON.
+ * which command it runs has that one; anything else falls back to compact JSON. What is in it that nobody sees is
+ * written out (`writtenOut`).
  */
 function describeParams(request: Pick<ApprovalRequest, "params" | "preview">): string {
   const { params } = request;
-  const rendered = commandAsked(request) ?? JSON.stringify(params);
+  const command = commandAsked(request);
+  const rendered = writtenOut(command ?? JSON.stringify(params));
 
   const cwd = typeof params.cwd === "string" ? `\n(in ${params.cwd})` : "";
-  const shown = clip(rendered, MAX_COMMAND_CHARS, MAX_COMMAND_CHARS);
+  const most = command === undefined ? MAX_ARGUMENT_CHARS : COMMAND_READ_WHOLE;
+  const shown = clip(rendered, most, most);
   return shown === rendered ? `${rendered}${cwd}` : `${shown} [clipped, see nouride approvals]${cwd}`;
 }

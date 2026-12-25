@@ -102,6 +102,12 @@ export function commandOf(params: Record<string, unknown>): string | undefined {
   return Array.isArray(command) ? command.map(String).join(" ") : typeof command === "string" ? command : undefined;
 }
 
+/**
+ * The longest command a question in a chat shows whole. The `nouride` tool refuses a longer one of the fixed list's before
+ * anyone is asked: cut at 300, the address a saved key was to be sent to stood behind thirty words that do nothing.
+ */
+export const COMMAND_READ_WHOLE = 1_000;
+
 /** The command a question is about: the call's own, whole, or the one its tool says it runs (the `nouride` tool's). */
 export function commandAsked({ params, preview }: { params: Record<string, unknown>; preview?: ApprovalPreview }): string | undefined {
   return commandOf(params) ?? (preview?.kind === "command" ? preview.command : undefined);

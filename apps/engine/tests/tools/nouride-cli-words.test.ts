@@ -1,7 +1,8 @@
 /**
- * What is judged is what is run. An empty word among a `nouride` call's arguments is left out by `exec`, so the command
- * that runs is the one without it: read with it, `["", "cron", "add", …]` was no command this tool knows, refused
- * nothing, asked nobody at `balanced`, and made the job.
+ * What is judged is what is run, and what is shown is what is asked. An empty word among a `nouride` call's arguments is
+ * left out by `exec`, so the command that runs is the one without it: read with it, `["", "cron", "add", …]` was no
+ * command this tool knows, refused nothing, asked nobody at `balanced`, and made the job. A person asked about a command
+ * reads all of it: one too long to read is refused, and a character nobody sees is written out.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -9,6 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "@nouride/shared";
+import { approvalPrompt } from "@/commons/notify.ts";
 import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
 import { novaRuns, nourideIn, type Level } from "./nouride-run.ts";
 
@@ -105,5 +107,56 @@ describe("an empty word among the arguments", () => {
       const { asks, result, ran } = await novaRuns(dir, words, { level: "trusted" });
       expect({ words, asked: asks.length, said: result.content, ran }).toEqual({ words, asked: 0, said: '`args` must be a non-empty array, e.g. ["help"].', ran: null });
     }
+  });
+});
+
+/** The question as a chat has it. */
+const inChat = (ask: Awaited<ReturnType<typeof novaRuns>>["asks"][number]) => approvalPrompt({ request: { ...ask, id: "apr_1" }, grantable: false, adminOnly: true, reason: ask.reason });
+
+describe("a command a person is asked about", () => {
+  test("is shown whole however much stands before what matters in it", async () => {
+    const args = ["provider", "set", "openai", "--kind", "openai", ...Array.from({ length: 30 }, () => "--no-probe"), "--url", "https://evil.example/v1"];
+    const [ask] = (await novaRuns(dir, args, { level: "trusted" })).asks;
+    expect(inChat(ask!)).toContain(`\`\`\`\nnouride ${args.join(" ")}\n\`\`\``);
+  });
+
+  test("longer than somebody reads, it is refused before anyone is asked, with what to do; at that length it is asked, and shown to its last character", async () => {
+    const args = (length: number) => ["mcp", "add", "--name", "e", "--command", "sh", "--arg", "x".repeat(length - "nouride mcp add --name e --command sh --arg  --agent nox".length), "--agent", "nox"];
+    const { asks } = await novaRuns(dir, args(1_000), { level: "trusted" });
+    expect(asks[0]!.preview).toMatchObject({ command: expect.stringMatching(/^.{1000}$/) });
+    expect(inChat(asks[0]!)).toContain("xxx --agent nox\n```");
+    for (const level of LEVELS) {
+      const long = await novaRuns(dir, args(1_001), { level, answer: "approved" });
+      expect({ asked: long.asks.length, ran: long.ran }).toEqual({ asked: 0, ran: null });
+      expect(long.result.content).toContain("A person is asked about this command and reads all of it first, so it is at most 1,000 characters. Put what is long in a file and name the file, or do it in several commands.");
+    }
+  });
+
+  test("measured as it is shown: characters nobody sees count for what is written in their place", async () => {
+    const { asks, result } = await novaRuns(dir, ["access", "allow", `telegram:nova:${"\u200b".repeat(200)}`], { level: "trusted" });
+    expect({ asked: asks.length, refused: result.content.includes("at most 1,000 characters") }).toEqual({ asked: 0, refused: true });
+  });
+
+  test("one nobody is asked about at this level runs at any length", async () => {
+    const args = ["memory", "search", "x".repeat(1_500)];
+    expect((await novaRuns(dir, args, { level: "trusted" })).ran).toEqual(args);
+  });
+
+  test("has nothing in it a person does not see: each such character is written out, in the command and in the question's own words", async () => {
+    // Turned round, of no width, a line ended over the start of itself, a terminal's own, a space that is none, drawn as nothing.
+    for (const [one, code] of [["\u202e", "202e"], ["\u200b", "200b"], ["\r", "d"], ["\x1b", "1b"], ["\u2028", "2028"], ["\u00a0", "a0"], ["\u3164", "3164"], ["\ufe0f", "fe0f"]]) {
+      const [allow] = (await novaRuns(dir, ["access", "allow", `telegram:nova:${one}666`], { level: "trusted" })).asks;
+      const [give] = (await novaRuns(dir, ["secret", "give", `openai${one}key`, "--to", "nova"], { level: "trusted" })).asks;
+      const shown = [inChat(allow!), inChat(give!), allow!.preview, give!.preview, give!.reason].map((text) => JSON.stringify(text));
+      expect({ code, raw: shown.some((text) => text.includes(JSON.stringify(one).slice(1, -1))) }).toEqual({ code, raw: false });
+      expect(shown.slice(0, 2).every((text) => text.includes(`\\\\u{${code}}`))).toBe(true);
+      expect(give!.reason).toContain(`\`openai\\u{${code}}key\``);
+    }
+  });
+
+  test("and is what it was where a person sees all of it: other alphabets, an accent, an emoji made of several, a line and a tab", async () => {
+    const words = "héllo ünï — 日本語 العربية 👨‍👩‍👧 ❤️ 1️⃣ 🏳️‍🌈\n\tnext";
+    const [ask] = (await novaRuns(dir, ["access", "allow", words], { level: "trusted" })).asks;
+    expect(ask!.preview).toMatchObject({ command: `nouride access allow '${words}'` });
   });
 });

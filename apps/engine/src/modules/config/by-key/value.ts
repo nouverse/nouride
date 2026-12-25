@@ -7,7 +7,7 @@
  */
 
 import { redact } from "@nouride/secrets";
-import { clip } from "@nouride/shared";
+import { clip, JOINED_EMOJI } from "@nouride/shared";
 import type { TomlValue } from "@/modules/config/edit.ts";
 import { withinBounds } from "@/modules/config/schema.ts";
 import { allowedWords, type SettingField } from "./fields.ts";
@@ -22,9 +22,6 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
  * symbols that show nothing all the same (a Braille cell with no dots, an object's place, a note with no head).
  */
 const UNREADABLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\uFFFC\u{1D159}"`]|[^\S ]/u;
-
-/** What is part of an emoji a person sees: the joiner inside one of several (a family, a flag), and the selector that colours one (a heart, a number in its key). */
-const JOINED = /(?<=[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}])\u200D(?=\p{Extended_Pictographic})|(?<=\p{Extended_Pictographic})\uFE0F|(?<=[0-9#*])\uFE0F(?=\u20E3)/gu;
 
 /** `typed` as this setting's value, or why it is not one, naming the setting and what it takes. */
 export function typedValue(field: SettingField, typed: string): TypedValue {
@@ -68,7 +65,7 @@ function pairOf(item: unknown): unknown[] | null {
 }
 
 function readable(text: string): boolean {
-  return !UNREADABLE.test(text.replace(JOINED, ""));
+  return !UNREADABLE.test(text.replace(JOINED_EMOJI, ""));
 }
 
 function hidden(field: SettingField): { refused: string } {
