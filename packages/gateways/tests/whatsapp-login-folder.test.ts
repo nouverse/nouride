@@ -186,6 +186,39 @@ describe("a WhatsApp login removed with its connection", () => {
     expect(readdirSync(link)).toEqual(["photo.jpg"]);
   });
 
+  test("on a volume of its own is a login all the same: what the file system made at its root is nobody's, until something is in it", async () => {
+    const { parent, folder } = aLogin();
+    await asTheBridgeWritesIt(folder);
+    const recovered = join(folder, "lost+found");
+    mkdirSync(recovered);
+    expect(holdsMoreThanLogin(folder)).toBe(false);
+    if (!asRoot) {
+      // As it is on a real one: only root looks in.
+      chmodSync(recovered, 0o000);
+      expect(holdsMoreThanLogin(folder)).toBe(false);
+      chmodSync(recovered, 0o700);
+    }
+    writeFileSync(join(recovered, "#12"), "somebody's, found again");
+    expect(holdsMoreThanLogin(folder)).toBe(true);
+    expect(removeWhatsAppLogin(folder)).toEqual({ left: 1 });
+    expect(filesIn(folder)).toEqual(["lost+found/#12"]);
+    rmSync(join(recovered, "#12"));
+    writeFileSync(join(folder, "creds.enc"), "a new link");
+    expect(removeWhatsAppLogin(folder)).toEqual({ left: 0 });
+    expect(readdirSync(folder)).toEqual(["lost+found"]);
+    // A folder of another name is somebody's, empty or not, and so is a file or a link of this one.
+    mkdirSync(join(folder, "photos"));
+    expect(holdsMoreThanLogin(folder)).toBe(true);
+    rmSync(join(folder, "photos"), { recursive: true });
+    rmSync(recovered, { recursive: true });
+    writeFileSync(recovered, "a note");
+    expect(holdsMoreThanLogin(folder)).toBe(true);
+    rmSync(recovered);
+    mkdirSync(join(parent, "elsewhere"));
+    symlinkSync(join(parent, "elsewhere"), recovered);
+    expect(holdsMoreThanLogin(folder)).toBe(true);
+  });
+
   test("where there is none, or a file is in its place, nothing is removed", () => {
     const { parent, folder } = aLogin();
     expect(removeWhatsAppLogin(join(parent, "none"))).toEqual({ left: 0 });

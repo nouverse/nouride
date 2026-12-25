@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proto } from "@whiskeysockets/baileys";
@@ -108,4 +108,22 @@ test("only its own files are read or let go: whatever else is in the folder stay
   const again = new HeldFiles(dir, KEY, () => {}, () => 1);
   again.load();
   expect(again.size).toBe(2);
+});
+
+test("through a link in the folder's place nothing is read back or let go, whatever the names there, and that is said", () => {
+  const now = 3_000_000;
+  const elsewhere = join(dir, "backups");
+  mkdirSync(elsewhere);
+  // Named as a held file is, by chance: a day written as eight figures.
+  for (const name of ["backup-20261225.enc", "backup-20261226.enc.tmp"]) writeFileSync(join(elsewhere, name), "theirs");
+  new HeldFiles(elsewhere, KEY, () => {}, () => now).hold(ref("m1"), { message: message("m1"), at: now, mimeType: "image/jpeg" });
+  symlinkSync(elsewhere, join(dir, "held"));
+  const notes: string[] = [];
+  const held = new HeldFiles(join(dir, "held"), KEY, (said) => void notes.push(said), () => now + HELD_FOR_MS + 1);
+  held.load();
+  expect({ size: held.size, notes, there: readdirSync(elsewhere).sort() }).toEqual({
+    size: 0,
+    notes: ["the folder for held files is a link: nothing behind it is read back or let go"],
+    there: ["backup-20261225.enc", "backup-20261226.enc.tmp", `${ref("m1")}.enc`],
+  });
 });

@@ -10,7 +10,7 @@
  * each time. The newest `HELD_MAX`, each for `HELD_FOR_MS`; a file that cannot be read back is let go.
  */
 
-import { ensureDir, join, listDir, openAesGcm, readBytesSync, removePath, renamePath, sealAesGcm, writeBytesSync } from "@nouride/runtime";
+import { ensureDir, join, linkTarget, listDir, openAesGcm, readBytesSync, removePath, renamePath, sealAesGcm, writeBytesSync } from "@nouride/runtime";
 import { proto, type WAMessage } from "@whiskeysockets/baileys";
 
 /** The newest this many. A message is a few kilobytes: five hundred is a couple of megabytes on disk at most. */
@@ -55,9 +55,13 @@ export class HeldFiles {
     private readonly now: () => number = Date.now,
   ) {}
 
-  /** What an earlier start held, read back: the expired and the unreadable let go, the newest kept. */
+  /**
+   * What an earlier start held, read back: the expired and the unreadable let go, the newest kept. Not through a link in
+   * the folder's place: what it leads to is somebody's, and a name there may end as these do, a backup's in its date.
+   */
   load(): void {
     ensureDir(this.dir, 0o700);
+    if (linkTarget(this.dir) !== null) return this.note("the folder for held files is a link: nothing behind it is read back or let go", { folder: this.dir });
     const found: [string, Held][] = [];
     for (const { name, isFile } of listDir(this.dir)) {
       if (!isFile || !HELD_HERE.test(name)) continue;

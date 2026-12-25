@@ -12,7 +12,7 @@
  */
 
 import { mock } from "bun:test";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import * as baileys from "@whiskeysockets/baileys";
 import { sleep } from "../wait.ts";
@@ -280,6 +280,19 @@ await swept.connection.start(sweepDir, key).catch((err: Error) => void swept.not
 chmodSync(join(sweepDir, "media"), 0o700);
 seen.aSweepThatFails = { said: swept.notes.filter((line) => line.startsWith("old files")), socketsOpened: sockets.length - socketsBeforeSweep };
 swept.connection.stop();
+
+// ── a media folder that is a link to somebody's: a file there named as a fetched one is, and as old, stays
+const lentDir = `${homeDir}-lent`;
+const theirs = `${homeDir}-theirs`;
+for (const made of [lentDir, theirs]) mkdirSync(made, { recursive: true });
+writeFileSync(join(theirs, left), "somebody's");
+utimesSync(join(theirs, left), new Date(Date.now() - 2 * 86_400_000), new Date(Date.now() - 2 * 86_400_000));
+symlinkSync(theirs, join(lentDir, "media"));
+const lent = number();
+const socketsBeforeLent = sockets.length;
+await lent.connection.start(lentDir, key);
+seen.aLinkInTheMediaFolder = { theirs: existsSync(join(theirs, left)), socketsOpened: sockets.length - socketsBeforeLent };
+lent.connection.stop();
 
 // ── a fetch whose media folder cannot be made fails alone: it keeps no download's place from the fetches after it
 const holder = number();

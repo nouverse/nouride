@@ -16,7 +16,7 @@ import makeWASocket, {
   type WASocket,
 } from "@whiskeysockets/baileys";
 import { proto } from "@whiskeysockets/baileys";
-import { ensureDir, join, listDir, openFileWriter, proxyAgentFor, readTextFileSync, removePath, statFile, writeBytesSync, type FileWriter } from "@nouride/runtime";
+import { ensureDir, join, linkTarget, listDir, openFileWriter, proxyAgentFor, readTextFileSync, removePath, statFile, writeBytesSync, type FileWriter } from "@nouride/runtime";
 import { parseKey, useEncryptedAuthState, type EncryptedAuthState } from "./auth.ts";
 import { heldRef, HeldFiles, type Held } from "./held.ts";
 import { idToSend, sentBefore, sentHere } from "./sent-here.ts";
@@ -207,11 +207,13 @@ export class Connection {
 
   /**
    * Where downloaded media lands, so the engine gets a path rather than bytes on the pipe. What a day-old fetch left there
-   * goes: one answered after the daemon stopped waiting for it, with nobody to read and remove it.
+   * goes: one answered after the daemon stopped waiting for it, with nobody to read and remove it. Not through a link in
+   * the folder's place, as with held files: a name such as these have is in many folders.
    */
   private ensureMediaDir(): string {
     const dir = join(this.sessionDir, "media");
     ensureDir(dir, 0o700);
+    if (linkTarget(dir) !== null) return dir;
     // A sweep that cannot remove a file is said and left: it must not stop the number connecting.
     try {
       for (const { name, isFile } of listDir(dir)) {

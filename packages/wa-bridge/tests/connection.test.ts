@@ -94,6 +94,8 @@ test("two connections side by side: a message, a photo, a reconnect, a refusal, 
     },
     // A day-old file it cannot remove from its media folder: said, and it connects all the same.
     aSweepThatFails: { said: ["old files in the media folder could not be removed"], socketsOpened: 1 },
+    // Its media folder a link to somebody's: a file there with a name and an age such as a fetched one has is not swept.
+    aLinkInTheMediaFolder: { theirs: true, socketsOpened: 1 },
     // Two fetches whose media folder cannot be made fail, and leave no download's place taken: the next is fetched.
     aFolderThatCannotBeMade: { failedFetches: ["failed", "failed"], fetchedAfter: "fetched" },
     // What it sent is written down after a stop and a start, and the record is kept to its day while it runs.

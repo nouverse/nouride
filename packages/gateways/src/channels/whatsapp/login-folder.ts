@@ -32,6 +32,9 @@ const IN_ITS_FOLDERS: ReadonlyMap<string, RegExp> = new Map([
   ["media", /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.\w+$/],
 ]);
 
+/** What a volume of its own has at its root, made with its file system: nobody's, while nothing can be seen in it. */
+const ofTheVolume = (folder: string, name: string): boolean => name === "lost+found" && listDir(join(folder, name)).length === 0;
+
 /**
  * The paths in `folder` that are a login's, its credentials first: with them gone it is broken whatever else stays. And
  * those of whatever else is in it, a link among them: what it points at is not in here.
@@ -40,6 +43,7 @@ function readLogin(folder: string): { ours: string[]; others: string[] } {
   const ours: string[] = [];
   const others: string[] = [];
   for (const { name, isFile, isDirectory } of listDir(folder)) {
+    if (isDirectory && ofTheVolume(folder, name)) continue;
     const inside = isDirectory ? IN_ITS_FOLDERS.get(name) : undefined;
     if (inside) for (const one of listDir(join(folder, name))) (one.isFile && inside.test(one.name) ? ours : others).push(join(name, one.name));
     else (isFile && OF_THE_LOGIN.test(name) ? ours : others).push(name);
