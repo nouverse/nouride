@@ -3,13 +3,33 @@
  * reviewer signs it off") until opened, as the brief is. Open, it is the daemon's start notice in full: the commands
  * that must pass, and the reviewer. Ten commands open at the top of the page pushed the result down it.
  *
- * A check that failed last time opens it by itself: that is the one thing here a person came to read.
+ * A check that failed last time opens it by itself: that is the one thing here a person came to read. A check put in
+ * place of another on the way has that one under it, with who agreed.
  */
 
 import { useState } from "react";
-import type { MissionView } from "@nouride/wire";
+import type { MissionAnswered, MissionView } from "@nouride/wire";
 import { Card } from "@/commons/components/ui/ui";
+import { ago } from "@/commons/lib/format";
+import { fullWhen } from "@/commons/lib/when";
 import { doneWhen } from "../lib/board";
+import { answerTitle, stoodBefore } from "../lib/follow-up";
+import { useCalled } from "./MissionFace";
+
+/** The check one took the place of, and whose yes that was. */
+function InPlaceOf({ old, asked }: { old: string; asked: MissionAnswered }) {
+  const called = useCalled();
+  const at = asked.answeredAt ?? asked.at;
+  return (
+    <p className="mt-1 pl-2.5 text-[13px] text-base-content/70 [overflow-wrap:anywhere]" data-in-place-of>
+      In place of <code className="font-mono text-xs">{old}</code>. {answerTitle(asked, (id) => called(id).name, "agreed")}{" "}
+      <time dateTime={new Date(at).toISOString()} title={fullWhen(at)}>
+        {ago(at)}
+      </time>
+      .
+    </p>
+  );
+}
 
 export function DoneWhenCard({ mission }: { mission: MissionView }) {
   const [open, setOpen] = useState(Boolean(mission.lastCheck));
@@ -22,8 +42,11 @@ export function DoneWhenCard({ mission }: { mission: MissionView }) {
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-base-content/65">Checks that must pass</p>
             <ul className="space-y-1">
               {mission.checks.map((check) => (
-                <li key={check} className="rounded-lg bg-base-200/70 px-2.5 py-1 font-mono text-xs break-all">
-                  {check}
+                <li key={check}>
+                  <p className="rounded-lg bg-base-200/70 px-2.5 py-1 font-mono text-xs break-all">{check}</p>
+                  {stoodBefore(check, mission.answers).map(({ old, asked }) => (
+                    <InPlaceOf key={asked.at} old={old} asked={asked} />
+                  ))}
                 </li>
               ))}
             </ul>

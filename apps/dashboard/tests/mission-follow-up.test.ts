@@ -19,13 +19,16 @@ import {
   noteTitle,
   openingTab,
   readSaid,
+  stoodBefore,
   stripOf,
   waitsOf,
   wantsSaid,
   whyAsked,
 } from "@/modules/missions/lib/follow-up";
-import { doneSaid, goalSaid, progressOf, seenAs, seenTone } from "@/modules/missions/lib/mission";
-import { headLine } from "@/modules/missions/lib/board";
+import { doneSaid, goalSaid, needsYouSaid, progressOf, rowLine, seenAs, seenTone } from "@/modules/missions/lib/mission";
+import { badgeOf, cardLine, headLine } from "@/modules/missions/lib/board";
+import { noticeWords } from "@/commons/lib/mission-notices";
+import { waitingLine } from "@/commons/lib/mission-waits";
 
 const HOUR = 3_600_000;
 const asked = (at: number, over: Partial<MissionAnswered> = {}): MissionAnswered => ({ question: `Question ${at}?`, at, asked: "meanwhile", ...over });
@@ -145,6 +148,34 @@ describe("a yes its agent wants", () => {
     expect(whyAsked("Claude Code asks to delete /a/b.md", { kind: "new_file", path: "/a/b.md", lines: 1, bytes: 1 })).toBe("Claude Code asks to delete /a/b.md");
     expect(whyAsked("It stops a service", command)).toBe("It stops a service");
     expect(whyAsked(undefined, command)).toBeNull();
+  });
+});
+
+describe("another check in place of one", () => {
+  const change = (at: number, old: string, now: string, agreed?: boolean) => asked(at, { question: "It reads the wrong page.\n\nThe rest.", check: { old, new: now, ...(agreed === undefined ? {} : { agreed }) }, ...(agreed === undefined ? {} : { answer: agreed ? "Agree" : "Refuse" }) });
+  const waiting = { status: "waiting", seen: "needs_you", waitKind: "input", reason: "It reads the wrong page.\n\nThe rest.\n\nNow: `a`\nNew: `b`" } as const;
+
+  test("is a yes it waits for wherever a mission is named in a line, never a question with its commands run into it", () => {
+    const works = mission({ answers: [change(1, "a", "b")] });
+    const waits = mission({ ...waiting, answers: [change(1, "a", "b")] });
+    expect([seenAs(works), seenAs(waits), badgeOf(works), badgeOf(waits)]).toEqual(["Working · needs a yes", "Needs you · a yes", "Needs you · a yes", "Needs you · a yes"]);
+    expect([rowLine(works), cardLine(works), cardLine(waits)]).toEqual([1, 2, 3].map(() => ({ label: "Asks", text: "to replace a check: It reads the wrong page." })));
+    expect(rowLine(waits)).toEqual({ label: "Needs you", text: "It wants to replace a check: It reads the wrong page." });
+    expect([waitingLine(works), waitingLine(waits)]).toEqual(["Wants to replace a check, and works on meanwhile: It reads the wrong page.", "Waiting for your yes to replace a check: It reads the wrong page."]);
+    expect(noticeWords(waits, "needs you", "Nix").line).toBe("Nix wants to replace a check: “It reads the wrong page.”");
+    // A question stays one.
+    expect([seenAs(mission({ ...waiting, answers: [asked(1)] })), needsYouSaid(mission({ ...waiting, reason: "Which?", answers: [asked(1)] }))]).toEqual(["Needs you · a question", "It asks: Which?"]);
+  });
+
+  test("what a check stands in place of: each one before it, the newest first, and none that was refused", () => {
+    const first = change(1, "a", "b", true);
+    const refused = change(2, "b", "x", false);
+    const second = change(3, "b", "c", true);
+    expect(stoodBefore("c", [first, refused, second]).map(({ old, asked: by }) => [old, by.at])).toEqual([["b", 3], ["a", 1]]);
+    expect(stoodBefore("d", [first, second])).toEqual([]);
+    expect(stoodBefore("x", [first, refused])).toEqual([]);
+    // Put back as it was: gone back through once each, never round for good.
+    expect(stoodBefore("a", [first, change(4, "b", "a", true)]).map(({ old }) => old)).toEqual(["b", "a"]);
   });
 });
 

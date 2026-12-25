@@ -10,9 +10,8 @@ import { doneHow } from "@/commons/lib/mission-notices";
 import { isHeldUp } from "@/commons/lib/mission-road";
 import { isDraft } from "@/commons/lib/mission-waits";
 import type { ChatTurn, MissionSeen, MissionView, MissionWaitKind } from "@nouride/wire";
-import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
+import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { inTime } from "@/commons/lib/format";
-import { questionLine } from "@/commons/lib/question";
 import { systemHeading } from "@/commons/lib/turn-display";
 
 export const capitalised = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
@@ -114,11 +113,13 @@ export function seenAs(mission: Pick<MissionView, "seen" | "status" | "waitKind"
   if (isDraft(mission)) return "Draft";
   if (isPaused(mission)) return "Paused";
   if (isHeldUp(mission)) return "Held up · tries again by itself";
-  if (mission.seen === "needs_you") return mission.waitKind ? `${SEEN_LABEL.needs_you} · ${NEEDS[mission.waitKind]}` : SEEN_LABEL.needs_you;
+  // A check it wants replaced takes a yes, not an answer: said as any other yes it waits for.
+  const yes = openQuestion(mission)?.check !== undefined;
+  if (mission.seen === "needs_you") return mission.waitKind ? `${SEEN_LABEL.needs_you} · ${yes ? "a yes" : NEEDS[mission.waitKind]}` : SEEN_LABEL.needs_you;
   if (mission.seen === "ended") return `${SEEN_LABEL.ended} · ${mission.status === "failed" ? "failed" : "stopped"}`;
   if (mission.status === "queued") return `${SEEN_LABEL.working} · queued`;
   if (mission.status === "checking") return `${SEEN_LABEL.working} · checking`;
-  if (asksReader(mission)) return `${SEEN_LABEL.working} · asked a question`;
+  if (asksReader(mission)) return `${SEEN_LABEL.working} · ${yes ? "needs a yes" : "asked a question"}`;
   if (yeses > 0) return `${SEEN_LABEL.working} · needs a yes`;
   return SEEN_LABEL[mission.seen];
 }
@@ -348,7 +349,7 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
     if (mission.status === "checking") return { label: "Now", text: "running its checks" };
     // It asked and went on: the question is what the person can do something about, so it is the line.
     const asked = asksWhileWorking(mission) ? openQuestion(mission) : null;
-    if (asked) return { label: "Asks", text: questionLine(asked.question) };
+    if (asked) return { label: "Asks", text: asksLine(asked) };
     const active = mission.checklist?.active;
     return { label: "Now", text: active ?? (mission.checklist ? "between steps" : "writing its checklist") };
   }
@@ -361,17 +362,20 @@ export function rowLine(mission: MissionView): { label: string; text: string } |
  * engine), with the page's buttons where the chat names commands. `reason` is what the wait is about: the question,
  * the limit, the calls parked, the report.
  */
-export function needsYouSaid(mission: Pick<MissionView, "waitKind" | "reason" | "startedAt" | "byAgent" | "agentId" | "checks" | "pausedBy" | "retryAt">, now: number = Date.now()): string {
+export function needsYouSaid(mission: Pick<MissionView, "status" | "waitKind" | "reason" | "startedAt" | "byAgent" | "agentId" | "checks" | "pausedBy" | "retryAt"> & { answers?: MissionView["answers"] }, now: number = Date.now()): string {
   const about = mission.reason?.trim() ?? "";
   switch (mission.waitKind) {
-    case "input":
+    case "input": {
+      const asked = openQuestion(mission);
+      if (asked?.check) return `It wants ${asksLine(asked)}`;
       return about ? `It asks: ${about}` : "It asked a question.";
+    }
     case "approval":
       return `Nothing else can move until you answer ${about || "the calls it parked"}.`;
     case "limit":
       return `It reached ${about || "a limit"}. Continue raises that limit by what Limits sets for it; Stop ends it.`;
     case "accept":
-      if (mission.startedAt === null) return `A draft by ${mission.byAgent ?? mission.agentId}: nothing runs until you Start it. Drop it removes it, with its folder.`;
+      if (mission.startedAt === null) return `A draft by ${mission.byAgent ?? mission.agentId}: nothing runs until someone starts it.`;
       return `Its work is done${mission.checks.length > 0 ? " and its checks passed" : ""}. Accept the result, or Continue with what is missing.`;
     case "unknown_outcome":
       return `A restart cut it off in the middle of ${about || "a call"}, and whether that ran is unknown. Check, then Continue or Stop.`;
@@ -398,6 +402,11 @@ export function triesAgain(retryAt: number | undefined, now: number = Date.now()
   const rhythm = "an hour apart at most, for about a day";
   if (retryAt === undefined) return `It tries again by itself, ${rhythm}.`;
   return `It tries again by itself ${inTime(retryAt, now)}, then ${rhythm}.`;
+}
+
+/** The branch it works on, where its folder is a copy of a repository made for it; null where it works in a folder as it is. */
+export function branchSaid(mission: Pick<MissionView, "id" | "workdir" | "branch">): string | null {
+  return mission.workdir.includes(`/missions/${mission.id}/worktree`) ? (mission.branch ?? `mission/${mission.id}`) : null;
 }
 
 /** A result file as people read it: where it is in the mission's folder, not the whole path. */

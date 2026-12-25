@@ -3,11 +3,11 @@
  * its brief, the folder it works in and what decides it is done. On a phone what it is to do and its model are here too.
  */
 
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, GitBranch } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
 import { FilePath } from "@/commons/components/ui/FilePath";
 import { Card } from "@/commons/components/ui/ui";
-import { briefShown, goalSaid, meters } from "../lib/mission";
+import { branchSaid, briefShown, goalSaid, meters } from "../lib/mission";
 import { BriefCard } from "./BriefCard";
 import { DoneWhenCard } from "./DoneWhenCard";
 import { Meters } from "./Meters";
@@ -15,6 +15,7 @@ import { AboutMission } from "./MissionHeader";
 
 export function MissionDetails({ detail, writable, about }: { detail: MissionDetail; writable: boolean; /** Its goal and its model are said here, not in the header. */ about: boolean }) {
   const { mission } = detail;
+  const branch = branchSaid(mission);
   return (
     <div className="space-y-[18px]" data-details>
       {about && (goalSaid(mission) || mission.worksOn) && (
@@ -36,6 +37,12 @@ export function MissionDetails({ detail, writable, about }: { detail: MissionDet
               <FilePath text={mission.workdir} link="text-primary hover:underline" />
             </span>
           </p>
+          {branch && (
+            <p className="mt-2 flex items-start gap-1.5 font-mono text-xs text-base-content/70 break-all" title="The branch its work is on" data-branch>
+              <GitBranch size={13} className="mt-0.5 shrink-0" aria-label="Branch" />
+              <span className="min-w-0">{branch}</span>
+            </p>
+          )}
         </Card>
         <DoneWhenCard mission={mission} />
       </div>

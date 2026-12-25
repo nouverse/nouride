@@ -7,7 +7,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PencilLine } from "lucide-react";
-import type { MissionAnswered, MissionSettled, MissionTold, MissionView } from "@nouride/wire";
+import type { MissionAnswered, MissionCheckChange, MissionSettled, MissionTold, MissionView } from "@nouride/wire";
 import { askedAs } from "@/commons/components/approvals/ApprovalParts";
 import { Clamped } from "@/commons/components/ui/Clamped";
 import { Lit } from "@/commons/components/ui/Lit";
@@ -16,7 +16,8 @@ import { ago } from "@/commons/lib/format";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { questionParts } from "@/commons/lib/question";
 import { fullWhen } from "@/commons/lib/when";
-import { answerReadSaid, answerTitle, ENTRIES_SHOWN, lettered, noteTitle, readSaid, SETTLED_SAID, wantsSaid, type Entry } from "../lib/follow-up";
+import { answerReadSaid, answerTitle, ENTRIES_SHOWN, lettered, noteTitle, readSaid, SETTLED_SAID, wantsCheck, wantsSaid, type Entry } from "../lib/follow-up";
+import { TwoChecks } from "./CheckChange";
 import { MissionFace, useCalled } from "./MissionFace";
 import { NoteFiles } from "./NoteFiles";
 
@@ -67,15 +68,17 @@ function Note({ note, mission, agent, now }: About & { note: MissionTold }) {
   );
 }
 
-function Question({ asked, mission, agent, now }: About & { asked: MissionAnswered }) {
+/** A question it asked and its answer; or the check it wanted replaced (`check`) and the yes or no to that. */
+function Question({ asked, check, mission, agent, now }: About & { asked: MissionAnswered; check?: MissionCheckChange | undefined }) {
   const [open, setOpen] = useState(false);
   const called = useCalled();
   const { first, rest } = questionParts(asked.question);
-  const options = lettered(asked.options);
+  // Agree and Refuse are its card's two buttons, not something it offered to pick from.
+  const options = check ? [] : lettered(asked.options);
   const read = answerReadSaid(asked, agent, mission.endedAt !== null);
   return (
     <>
-      <Who said={`${agent} asked`}>
+      <Who said={check ? wantsCheck(agent, true) : `${agent} asked`}>
         <When at={asked.at} now={now} />
       </Who>
       <p className="leading-normal font-semibold">{first}</p>
@@ -89,11 +92,12 @@ function Question({ asked, mission, agent, now }: About & { asked: MissionAnswer
               ))}
             </ul>
           )}
+          {check && <TwoChecks change={check} />}
         </div>
       )}
-      {(rest || options.length > 0) && (
+      {(rest || options.length > 0 || check) && (
         <button type="button" className={MORE} aria-expanded={open} onClick={() => setOpen((was) => !was)}>
-          {open ? "Show less" : "Show the whole question"}
+          {open ? "Show less" : check ? "Show the two checks" : "Show the whole question"}
         </button>
       )}
       {asked.answer === undefined ? (
@@ -101,7 +105,7 @@ function Question({ asked, mission, agent, now }: About & { asked: MissionAnswer
       ) : (
         <Answer>
           <Who said={answerTitle(asked, (id) => called(id).name)}>{read ? `· ${read}` : null}</Who>
-          <Clamped text={asked.answer} drawn={words} lines={6} more="Show the whole answer" moreClassName="text-secondary" />
+          {check ? <p>{check.agreed ? "Agreed" : "Refused"}</p> : <Clamped text={asked.answer} drawn={words} lines={6} more="Show the whole answer" moreClassName="text-secondary" />}
           <NoteFiles missionId={mission.id} of={String(asked.at)} files={asked.files ?? []} agent={agent} />
         </Answer>
       )}
@@ -142,7 +146,7 @@ function Row({ entry, fresh, onSeen, ...about }: About & { entry: Entry; /** It 
         <MissionFace agentId={about.mission.agentId} size="xs" />
       )}
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-        {entry.kind === "note" ? <Note note={entry.note} {...about} /> : entry.kind === "question" ? <Question asked={entry.asked} {...about} /> : <Yes settled={entry.settled} {...about} />}
+        {entry.kind === "note" ? <Note note={entry.note} {...about} /> : entry.kind === "question" ? <Question asked={entry.asked} check={entry.asked.check} {...about} /> : <Yes settled={entry.settled} {...about} />}
       </div>
     </li>
   );

@@ -2,7 +2,8 @@
  * What can be said to a mission now, beside its name: Tell while its agent reads what it is told, and Pause, Resume,
  * Continue, Accept and Stop, each only when it applies (`actionsFor`), then Delete once it has ended, or while it is
  * still a draft, which goes at once. The one it waits for is the page's one button; the rest are words, so that five of
- * them stand on a phone. Answer is not here: it is under the question it answers.
+ * them stand on a phone. Answer is not here: it is under the question it answers. One that ended has Continue while its
+ * folder is kept, which asks what is still missing before it opens it again.
  *
  * Stop, Accept as it is and Delete ask first, since what they end does not come back; Pause does not, since Resume takes
  * it back. None of them on a mission the reader only reads: it is another person's to stop, continue and accept.
@@ -34,6 +35,7 @@ export function MissionActions({
   pending,
   onAct,
   onTell,
+  onAgain,
   onDelete,
 }: {
   mission: MissionView;
@@ -44,6 +46,8 @@ export function MissionActions({
   onAct: (verb: MissionVerb) => void;
   /** Its box for a note, wherever the reader is on the page. Absent where nothing would read one. */
   onTell?: (() => void) | undefined;
+  /** The same box for what is still missing, on one that ended. Absent where it cannot go on. */
+  onAgain?: (() => void) | undefined;
   /** Rejects with the daemon's refusal; a 409 with a note is the one `force` gets past — work nobody committed. */
   onDelete: (force: boolean) => Promise<unknown>;
 }) {
@@ -107,6 +111,7 @@ export function MissionActions({
       {/* At the page's own edge: a word's room to be pressed runs past it, so the words line up with what is under them. */}
       <div className="-ml-2.5 flex flex-wrap items-center gap-y-1 @4xl/mission:-mr-2.5 @4xl/mission:ml-0 @4xl/mission:shrink-0 @4xl/mission:flex-nowrap" data-actions>
         {onTell && word(`Tell ${agent}`, onTell, "mine")}
+        {onAgain && word("Continue", onAgain, "main")}
         {actions.includes("accept") && word(draft ? "Start it" : "Accept", () => onAct("accept"), "main")}
         {actions.includes("continue") && !draft && word("Continue", () => onAct("continue"), actions.includes("accept") ? "plain" : "main")}
         {actions.includes("startAnyway") && word("Start it anyway", () => onAct("continue"), "main")}

@@ -7,13 +7,14 @@
  */
 
 import { useState } from "react";
-import type { MissionDetail, MissionView } from "@nouride/wire";
+import type { MissionAnswered, MissionDetail, MissionView } from "@nouride/wire";
 import { useAnswerApproval } from "@/commons/hooks/use-answer-approval";
 import { useMissionAct } from "@/commons/hooks/use-mission-act";
 import { useNow } from "@/commons/hooks/use-now";
 import { useAnswerDraft } from "../hooks/use-answer-draft";
 import { useNoteDraft } from "../hooks/use-note-draft";
 import { historyOf, noteKey, questionKey, yesKey, type Waits } from "../lib/follow-up";
+import { CheckChange } from "./CheckChange";
 import { History } from "./History";
 import { OpenQuestion } from "./OpenQuestion";
 import { TellBox } from "./TellBox";
@@ -40,7 +41,7 @@ export function FollowUp({
   agent: string;
   writable: boolean;
   places: boolean;
-  /** The box is open though something waits: the reader asked for it. */
+  /** The box is open though something waits, or though it has ended: the reader asked for it. */
   telling: boolean;
   onTelling: (open: boolean) => void;
   /** Something was said, so its record is not what the page holds. */
@@ -55,30 +56,26 @@ export function FollowUp({
   /** What was just said here, by its place in the history. */
   const [fresh, setFresh] = useState<string | null>(null);
   const asked = waits.question;
+  const say = (question: MissionAnswered, text: string) =>
+    act.mutate(
+      { verb: "answer", text, question: question.at },
+      {
+        onSuccess: () => {
+          answer.clear();
+          setFresh(questionKey(question));
+        },
+      },
+    );
+  // One that ended is opened again with what is missing, where its folder is still there to go on in.
+  const again = detail.reopens === true;
 
   return (
     <section aria-label="Follow-up" className="rounded-[22px] border border-secondary/30 bg-base-100 p-4 shadow-soft @2xl/mission:px-5 @2xl/mission:py-[18px]">
-      {asked && (
-        <OpenQuestion
-          mission={mission}
-          asked={asked}
-          agent={agent}
-          draft={answer}
-          pending={act.isPending}
-          now={now}
-          onAnswer={(text) =>
-            act.mutate(
-              { verb: "answer", text, question: asked.at },
-              {
-                onSuccess: () => {
-                  answer.clear();
-                  setFresh(questionKey(asked));
-                },
-              },
-            )
-          }
-        />
-      )}
+      {asked?.check ? (
+        <CheckChange mission={mission} asked={asked} change={asked.check} agent={agent} pending={act.isPending} now={now} onAnswer={(word) => say(asked, word)} />
+      ) : asked ? (
+        <OpenQuestion mission={mission} asked={asked} agent={agent} draft={answer} pending={act.isPending} now={now} onAnswer={(text) => say(asked, text)} />
+      ) : null}
       {waits.approvals.map((request, at) => (
         <WaitingYes
           key={request.id}
@@ -90,17 +87,18 @@ export function FollowUp({
           onAnswer={(about, decision) => approval.mutate({ request: about, decision }, { onSuccess: () => setFresh(yesKey(about)), onSettled: onSaid })}
         />
       ))}
-      {writable && reads(mission, false) && (
+      {writable && (reads(mission, false) || (again && telling)) && (
         <TellBox
           agent={agent}
           draft={note}
+          again={again}
           folded={waits.n > 0 && !telling && !note.text && note.held.length === 0}
           places={places}
           pending={act.isPending}
           onOpen={() => onTelling(true)}
           onTell={() =>
             act.mutate(
-              { verb: "tell", ...note.words() },
+              { verb: again ? "continue" : "tell", ...note.words() },
               {
                 onSuccess: (said) => {
                   note.clear();

@@ -37,8 +37,8 @@ export function isDraft(mission: Pick<MissionView, "status" | "waitKind" | "star
  * Whether it waits for the reader. One at work with a question open does. An approval is counted and answered as one,
  * and a mission paused because its model could not answer tries again by itself: neither is a card. Nor is one the
  * reader only reads, which waits for its own person, nor a draft: it is in the Missions board's backlog until
- * someone starts it, and its chat notice offers Start and Drop. Nor one somebody paused: it waits as long as they like,
- * on the Missions board under its own tag, and a count that stood for days over a wait they chose would be a reminder.
+ * someone starts it. Nor one somebody paused: it waits as long as they like, on the Missions board under its own tag,
+ * and a count that stood for days over a wait they chose would be a reminder.
  */
 export function waitsForReader(mission: Asking & Pick<MissionView, "seen" | "changeable" | "startedAt">): boolean {
   if (mission.changeable === false) return false;
@@ -47,13 +47,18 @@ export function waitsForReader(mission: Asking & Pick<MissionView, "seen" | "cha
   return mission.seen === "needs_you" && mission.waitKind !== "approval" && mission.waitKind !== "retry" && mission.waitKind !== "paused";
 }
 
+/** What it asks, on one line under the word "Asks": its question, or that it wants another check in place of one, and why. */
+export function asksLine(asked: MissionAnswered): string {
+  return asked.check ? `to replace a check: ${questionLine(asked.question)}` : questionLine(asked.question);
+}
+
 /** What it waits for, as its card says it: the question where it asked one, else the wait in its own words. */
 export function waitingLine(mission: Asking): string {
   const open = openQuestion(mission);
-  if (asksWhileWorking(mission) && open) return `Asks, and works on meanwhile: ${questionLine(open.question)}`;
+  if (asksWhileWorking(mission) && open) return `${open.check ? "Wants to replace a check" : "Asks"}, and works on meanwhile: ${questionLine(open.question)}`;
   switch (mission.waitKind) {
     case "input":
-      return open ? `Waiting for your answer: ${questionLine(open.question)}` : "Waiting for your answer";
+      return open ? `Waiting for your ${open.check ? "yes to replace a check" : "answer"}: ${questionLine(open.question)}` : "Waiting for your answer";
     case "accept":
       return "Its result is ready. Accept it or send it back";
     case "limit":

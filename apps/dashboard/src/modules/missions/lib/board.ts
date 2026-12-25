@@ -11,9 +11,8 @@
  */
 
 import type { MissionView } from "@nouride/wire";
-import { asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
+import { asksLine, asksWhileWorking, openQuestion } from "@/commons/lib/mission-waits";
 import { ago } from "@/commons/lib/format";
-import { questionLine } from "@/commons/lib/question";
 import { dayOf, fullWhen } from "@/commons/lib/when";
 import { isHeldUp } from "@/commons/lib/mission-road";
 import { isDraft } from "@/commons/lib/mission-waits";
@@ -71,6 +70,7 @@ export function badgeOf(mission: MissionView): string {
     if (isHeldUp(mission)) return "Held up";
     return mission.status === "queued" ? "Queued" : mission.status === "checking" ? "Checking" : "Working";
   }
+  if (openQuestion(mission)?.check) return "Needs you · a yes";
   if (asksWhileWorking(mission) || mission.waitKind === "input") return "Needs you · a question";
   return { approval: "Needs you · approval", limit: "Needs you · a limit", accept: "Needs you · accept", stuck: "Needs you · stuck", unknown_outcome: "Needs you · check", retry: "Needs you", input: "Needs you · a question", paused: "Paused", after: "Needs you · start it?" }[mission.waitKind ?? "retry"];
 }
@@ -90,7 +90,7 @@ export function cardLine(mission: MissionView, now: number = Date.now()): { labe
   if (column === "needs") {
     if (isPaused(mission)) return { label: "Paused", text: `by ${mission.pausedBy ?? "someone"}. Its work so far is kept. Resume lets it go on.` };
     const asked = openQuestion(mission);
-    return { label: asked ? "Asks" : "Needs", text: asked ? questionLine(asked.question) : needsYouSaid(mission) };
+    return { label: asked ? "Asks" : "Needs", text: asked ? asksLine(asked) : needsYouSaid(mission) };
   }
   if (column === "working") {
     if (waitsElsewhere(mission)) return { label: "Waits", text: `Only ${mission.person?.name ?? "an admin"} can answer what it waits for.` };

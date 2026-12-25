@@ -9,15 +9,8 @@ import { Markdown } from "@/commons/components/ui/Markdown";
 import { questionParts } from "@/commons/lib/question";
 import { cn } from "@/commons/lib/utils";
 import type { AnswerDraft } from "../hooks/use-answer-draft";
-import { answerWords, lettered } from "../lib/follow-up";
+import { answerWords, lettered, meanwhile } from "../lib/follow-up";
 import { AskCard } from "./AskCard";
-
-/** What its agent does until the answer comes, where that is known: at a limit, say, it does neither of the two. */
-function meanwhile(mission: MissionView, asked: MissionAnswered, agent: string): string {
-  if (mission.seen === "working") return `${agent} works on the rest meanwhile.`;
-  if (mission.waitKind !== "input") return "";
-  return asked.finished ? `Everything else is done. ${agent} waits for your answer.` : `${agent} waits for your answer.`;
-}
 
 export function OpenQuestion({ mission, asked, agent, draft, pending, now, onAnswer }: { mission: MissionView; asked: MissionAnswered; agent: string; draft: AnswerDraft; pending: boolean; now: number; onAnswer: (words: string) => void }) {
   const { first, rest } = questionParts(asked.question);

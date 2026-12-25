@@ -163,6 +163,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
           onAct={(verb) => act.mutate({ verb })}
           onDelete={(force) => remove.mutateAsync(force)}
           onTell={reads(mission, draft) ? () => lead("tell") : undefined}
+          onAgain={detail.reopens ? () => lead("tell") : undefined}
         />
       </MissionHeader>
 

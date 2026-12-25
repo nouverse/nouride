@@ -280,7 +280,7 @@ describe("what it needs from a person", () => {
     expect(needsYouSaid(waiting("limit", { reason: "its turn limit (50 turns)" }))).toBe("It reached its turn limit (50 turns). Continue raises that limit by what Limits sets for it; Stop ends it.");
     expect(needsYouSaid(waiting("accept", { reason: "Wrote result.txt." }))).toBe("Its work is done and its checks passed. Accept the result, or Continue with what is missing.");
     expect(needsYouSaid(waiting("accept", { checks: [] }))).toBe("Its work is done. Accept the result, or Continue with what is missing.");
-    expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox" }))).toBe("A draft by nox: nothing runs until you Start it. Drop it removes it, with its folder.");
+    expect(needsYouSaid(waiting("accept", { startedAt: null, byAgent: "nox" }))).toBe("A draft by nox: nothing runs until someone starts it.");
     expect(needsYouSaid(waiting("approval", { reason: "#apr_1 exec: rm -rf build" }))).toBe("Nothing else can move until you answer #apr_1 exec: rm -rf build.");
     expect(needsYouSaid(waiting("stuck", { reason: "three turns in a row failed" }))).toBe("It is stuck: three turns in a row failed. Continue to try again, Stop to end it.");
   });

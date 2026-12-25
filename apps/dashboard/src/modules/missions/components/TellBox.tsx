@@ -2,6 +2,8 @@
  * Telling a mission something, in detail and with what goes along: a picture or a file from the device the page is on,
  * dropped or pasted in too, or a file or a folder of Nouride's machine. Open where nothing waits; under something that
  * does, one line that opens it. What was written stays where the daemon refuses it, and while the box is folded.
+ *
+ * The same box says what is still missing to one that has ended, which opens it again (`again`).
  */
 
 import { useRef, useState } from "react";
@@ -16,10 +18,15 @@ import { PickPlaces } from "./PickPlaces";
 
 const ATTACH = "btn btn-ghost h-11 gap-2 border border-base-content/20 px-3.5 text-sm font-semibold";
 
-export function TellBox({ agent, draft, folded, places, pending, onOpen, onTell }: { agent: string; draft: NoteDraft; folded: boolean; /** The reader may name files and folders of Nouride's machine. */ places: boolean; pending: boolean; onOpen: () => void; onTell: () => void }) {
+/** What the box says, to a mission that reads it before its next step and to one it opens again. */
+const TELL = (agent: string) => ({ title: `Tell ${agent} something`, example: "e.g. use the second tab, not the first", under: `An instruction for the work. ${agent} reads it before its next step, and it stays in the list below.`, press: "Tell" });
+const AGAIN = (agent: string) => ({ title: "Continue this mission", example: "What is still missing?", under: `${agent} goes on in the same folder, from here.`, press: "Continue" });
+
+export function TellBox({ agent, draft, again = false, folded, places, pending, onOpen, onTell }: { agent: string; draft: NoteDraft; /** It has ended, and goes on with what is written here. */ again?: boolean; folded: boolean; /** The reader may name files and folders of Nouride's machine. */ places: boolean; pending: boolean; onOpen: () => void; onTell: () => void }) {
   const chooser = useRef<HTMLInputElement>(null);
   const attach = useRef<HTMLButtonElement | null>(null);
   const [picking, setPicking] = useState(false);
+  const says = (again ? AGAIN : TELL)(agent);
   const take = (files: File[]) => {
     onOpen();
     draft.addFiles(files);
@@ -47,14 +54,14 @@ export function TellBox({ agent, draft, folded, places, pending, onOpen, onTell 
           }}
         >
           <label className="block">
-            <span className="mb-2 block font-semibold">Tell {agent} something</span>
+            <span className="mb-2 block font-semibold">{says.title}</span>
             <textarea
               className="textarea w-full scroll-mt-28 rounded-[14px] text-[15px] leading-normal"
               rows={2}
               value={draft.text}
               disabled={pending}
               data-aim="tell"
-              placeholder="e.g. use the second tab, not the first"
+              placeholder={says.example}
               // Opened by being written in: a question that arrives now does not fold it under the reader's hands.
               onFocus={onOpen}
               onChange={(event) => draft.setText(event.target.value)}
@@ -140,10 +147,10 @@ export function TellBox({ agent, draft, folded, places, pending, onOpen, onTell 
               </button>
             )}
             <p className="order-first basis-full text-[13px] leading-normal text-base-content/70 @2xl/mission:order-none @2xl/mission:flex-1 @2xl/mission:basis-0">
-              An instruction for the work. {agent} reads it before its next step, and it stays in the list below.
+              {says.under}
             </p>
             <button type="submit" className="btn ml-auto h-11 border-0 px-5 text-sm enabled:bg-secondary/25 enabled:text-base-content enabled:hover:bg-secondary/35 disabled:text-base-content/45" disabled={pending || !draft.text.trim()}>
-              Tell
+              {says.press}
             </button>
           </div>
         </form>

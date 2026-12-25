@@ -4,7 +4,7 @@
  * who said each and whether it was read. Pure, so each is tested on its own (`tests/mission-follow-up.test.ts`).
  */
 
-import type { ApprovalPreview, ApprovalRequest, MissionAnswered, MissionDetail, MissionSettled, MissionTold } from "@nouride/wire";
+import type { ApprovalPreview, ApprovalRequest, MissionAnswered, MissionDetail, MissionSettled, MissionTold, MissionView } from "@nouride/wire";
 import { openQuestion } from "@/commons/lib/mission-waits";
 import { questionLine } from "@/commons/lib/question";
 
@@ -80,10 +80,10 @@ export function noteTitle(note: Said, agent: string, agentName: (id: string) => 
   return `${note.mine ? "Your" : name ? `${name}'s` : "A"} note to ${agent}${fromTerminal(note)}`;
 }
 
-/** "You answered", "Rina answered". */
-export function answerTitle(answer: Said, agentName: (id: string) => string): string {
+/** "You answered", "Rina answered"; or `did` something else ("You agreed"). */
+export function answerTitle(answer: Said, agentName: (id: string) => string, did = "answered"): string {
   const name = answer.mine ? "You" : nameOf(answer, agentName);
-  return name ? `${name} answered` : `Answered${fromTerminal(answer)}`;
+  return name ? `${name} ${did}` : `${did.charAt(0).toUpperCase()}${did.slice(1)}${fromTerminal(answer)}`;
 }
 
 /** Whether its agent has read it: once the mission ended, what was not read will not be. */
@@ -95,6 +95,29 @@ export function readSaid(said: { read?: number | undefined }, agent: string, end
 /** The same for an answer. Null for one given before its reading was kept: nothing is known of it. */
 export function answerReadSaid(asked: Pick<MissionAnswered, "answeredAt" | "read">, agent: string, ended: boolean): string | null {
   return asked.answeredAt === undefined && asked.read === undefined ? null : readSaid(asked, agent, ended);
+}
+
+/** What its agent does until the answer comes, where that is known: at a limit, say, it does neither of the two. */
+export function meanwhile(mission: Pick<MissionView, "seen" | "waitKind">, asked: MissionAnswered, agent: string): string {
+  if (mission.seen === "working") return `${agent} works on the rest meanwhile.`;
+  if (mission.waitKind !== "input") return "";
+  return asked.finished ? `Everything else is done. ${agent} waits for your answer.` : `${agent} waits for your answer.`;
+}
+
+/** That its agent wants another check in place of one, or wanted to. */
+export const wantsCheck = (agent: string, past = false): string => `${agent} ${past ? "wanted" : "wants"} to replace a check`;
+
+/** The checks one that stands took the place of, the newest first, each with the word that changed it. */
+export function stoodBefore(check: string, answers: readonly MissionAnswered[]): { old: string; asked: MissionAnswered }[] {
+  const before: { old: string; asked: MissionAnswered }[] = [];
+  let now = check;
+  // Backwards, so that each change is read once: one put back later is not gone round for good.
+  for (const asked of [...answers].reverse()) {
+    if (!asked.check?.agreed || asked.check.new !== now) continue;
+    now = asked.check.old;
+    before.push({ old: now, asked });
+  }
+  return before;
 }
 
 /** What a yes would let happen, where what is shown of it says so: a tool's name says less, and each CLI has its own. */
@@ -138,7 +161,10 @@ function yesLine(request: ApprovalRequest): string {
 /** What Progress says while something waits in Follow-up: the first of it, how many more there are, and its press. */
 export function stripOf(waits: Waits, agent: string): { said: string; what: string; more: number; press: "Answer" | "Look" } | null {
   const first = waits.approvals[0];
-  if (waits.question) return { said: `${agent} asked a question.`, what: questionLine(waits.question.question), more: waits.n - 1, press: "Answer" };
+  if (waits.question) {
+    const [said, press] = waits.question.check ? ([`${wantsCheck(agent)}.`, "Look"] as const) : ([`${agent} asked a question.`, "Answer"] as const);
+    return { said, what: questionLine(waits.question.question), more: waits.n - 1, press };
+  }
   if (!first) return null;
   return { said: `${wantsSaid({ ...first, kind: first.preview?.kind }, agent)}.`, what: yesLine(first), more: waits.n - 1, press: "Look" };
 }
