@@ -16,8 +16,31 @@ import { NOT_RECORDED } from "@/modules/tools/audited.ts";
 /** The settings by their key, as this tool asks of them. */
 export type SettingsAsked = Pick<SettingKeys, "verdict" | "notThisYes" | "unrecordable">;
 
+/** What `memory set` does by rules of its own: a model is asked once before it is kept, and one for the nightly pass goes with its provider. */
+const MEMORY_OWN: ReadonlySet<string> = new Set(["semantic", "semantic_dimensions", "pass_model"]);
+/** What one reply may spend: the install's key, and an agent's own. */
+const BUDGETS: ReadonlyMap<string | undefined, readonly [install: string, agent: string]> = new Map([
+  ["tool-budget", ["llm.limits.max_tool_iterations", "llm.max_tool_iterations"]],
+  ["turn-budget", ["llm.limits.max_turn_duration_ms", "llm.max_turn_seconds"]],
+]);
+
+/**
+ * The same change by its key, for a command that changes one setting and says neither its value now nor the new one;
+ * null for any other. An agent is sent to the key, where every change is asked: `tool-budget 500` asked nobody.
+ */
+function byItsKey([verb, ...rest]: readonly string[]): string | null {
+  if (verb === "update") return rest.includes("--track") ? "config set update.track <value>" : null;
+  if (verb === "memory") return rest[0] === "set" && rest[1] !== undefined && !MEMORY_OWN.has(rest[1]) ? "config set memory.<name> <value>" : null;
+  const keys = BUDGETS.get(verb);
+  if (!keys || rest.length === 0) return null;
+  if (!rest.includes("--agent")) return `config set ${keys[0]} <value>`;
+  return rest.includes("follow") ? `config reset ${keys[1]} --agent <id>` : `config set ${keys[1]} <value> --agent <id>`;
+}
+
 /** What becomes of the command in `argv`, the CLI's words as it dispatches them; null for any other command. */
 export function settingVerdict(argv: readonly string[], agentId: string, settings: SettingsAsked | undefined): SettingVerdict | null {
+  const instead = byItsKey(argv);
+  if (instead) return { action: "refuse", reason: `An agent changes this one by its key, with \`${instead}\`: a person is asked, with the value now and the new one` };
   const command = settingCommand(argv);
   if (!command) return null;
   if ("refused" in command) return { action: "refuse", reason: `${command.refused}. ${command.usage}` };

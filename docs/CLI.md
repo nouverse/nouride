@@ -919,6 +919,10 @@ nouride turn-budget --agent nouva 900
 Two budgets because they are two questions: an agent can burn its clock waiting inside three calls, or its round-trips on twenty calls that each return at once.
 `follow` removes the agent's own value rather than writing today's default into its file.
 
+An agent is sent to the setting's key instead, where a person is asked: `config set llm.max_tool_iterations 60 --agent
+nouva`, or `llm.max_turn_seconds` for the clock. The same holds for `update --track` and for `memory set`, but for
+`semantic` and `pass_model`, which have rules of their own.
+
 ### `nouride jobs`
 
 Work that outlives a turn.

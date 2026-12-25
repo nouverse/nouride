@@ -14,6 +14,7 @@ import { askedAtEveryLevel, autoApprovable, skipsApproval } from "@nouride/polic
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { adminOnly, type ApprovalRequest, type GateDecision, type HardlineClass, type Tool, type ToolCall, type ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
+import { changedElsewhere } from "@/modules/config/by-key/elsewhere.ts";
 import { answerApproval } from "@/modules/hooks/pending.ts";
 import type { HookContext } from "@/modules/hooks/registry.ts";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
@@ -258,6 +259,42 @@ describe("the command said another way", () => {
       const { result, asks, ran } = await runs(args, { answer: "approved" });
       expect([args.join(" "), asks.length, ran, result.isError]).toEqual([args.join(" "), 0, null, true]);
     }
+  });
+});
+
+describe("a command that changes one setting without its key", () => {
+  const BUDGET = "config set llm.max_tool_iterations <value> --agent <id>";
+  const MEMORY = ["pass", "pass_at", "pass_per_night", "pass_max_tokens", "max_attempts", "facts", "propose_shared", "tidy_tags", "tidy_tags_proposals", "prompt_recent", "recall", "private_in_groups", "transcript_days", "archive"];
+
+  test("is refused to an agent, which is sent to the key: nobody is asked, and nothing runs", async () => {
+    for (const [args, instead] of [
+      [["tool-budget", "500"], "config set llm.limits.max_tool_iterations <value>"],
+      [["tool-budget", "--agent", "nix", "500"], BUDGET],
+      [["tool-budget", "500", "--agent=nix"], BUDGET],
+      [["--json", "tool-budget", "--agent", "nix", "500"], BUDGET],
+      [["tool-budget", "--agent", "nix", "follow"], "config reset llm.max_tool_iterations --agent <id>"],
+      [["turn-budget", "900"], "config set llm.limits.max_turn_duration_ms <value>"],
+      [["turn-budget", "--agent", "nix", "900"], "config set llm.max_turn_seconds <value> --agent <id>"],
+      [["update", "--track", "lts"], "config set update.track <value>"],
+      [["update", "--start", "--track=lts", "--then", "check it"], "config set update.track <value>"],
+      ...MEMORY.map((name) => [["memory", "set", name, "off"], "config set memory.<name> <value>"] as const),
+    ] as const) {
+      const { result, asks, ran } = await runs([...args], { answer: "approved" });
+      expect({ args, asked: asks.length, ran, said: result.content }).toEqual({ args, asked: 0, ran: null, said: `Refused: An agent changes this one by its key, with \`${instead}\`: a person is asked, with the value now and the new one.` });
+    }
+  });
+
+  test("and each key it is sent to is one that is changed by its key", () => {
+    const keys: [string, string?][] = [["llm.limits.max_tool_iterations"], ["llm.limits.max_turn_duration_ms"], ["llm.max_tool_iterations", "nix"], ["llm.max_turn_seconds", "nix"], ["update.track"], ...MEMORY.map((name): [string] => [`memory.${name}`])];
+    for (const [key, agent] of keys) {
+      const whose = agent === undefined ? {} : { agent };
+      expect({ key, read: bench.keys.verdict("nouva", { action: "get", key, ...whose }).action, elsewhere: changedElsewhere(key, agent === undefined ? "install" : "agent") }).toEqual({ key, read: "run", elsewhere: null });
+    }
+  });
+
+  test("shown, checked, or with rules of its own, it is as it was", async () => {
+    for (const args of [["tool-budget"], ["turn-budget"], ["update"], ["update", "--check"], ["memory", "settings"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
+    for (const args of [["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"]]) expect((await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass)).toEqual(["config"]);
   });
 });
 

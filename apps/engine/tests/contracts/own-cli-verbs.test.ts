@@ -88,6 +88,13 @@ describe("the CLI's own verbs, run by an agent", () => {
     for (const args of [["agent", "external", "nix", "claude-code"], ["agent", "internal", "nix"]]) expect(classifyHardline(["nouride", ...args])?.class).toBe("config");
   });
 
+  test("a command that changes one setting without its key is of the same class, and one that shows it is on no list", () => {
+    for (const args of [["tool-budget", "500"], ["tool-budget", "--agent", "nix", "follow"], ["turn-budget", "900"], ["update", "--track", "lts"], ["--json", "update", "--track=lts"], ["update", "--start", "--track", "lts"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
+    }
+    for (const args of [["tool-budget"], ["turn-budget"], ["--json", "tool-budget"], ["update"], ["update", "--check"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
   test("the policy reads an argv as the CLI dispatches it — `dispatchedArgv`, which its copy follows", () => {
     // Read at fixed positions, `--json` before the verb or the action put every one of these on no list, while the CLI
     // took the flag off and ran it. Each is classified as the words the CLI runs are, and is on the list.

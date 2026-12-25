@@ -77,6 +77,11 @@ const ROWS: readonly Row[] = [
   // nothing here knows the settings. The `nouride` tool does, and asks the everyday few of whoever may answer in the
   // chat, in a sentence that says the value now and the new one (`config/by-key/asked.ts` in the engine).
   { verb: "config", acts: actions("set", "reset"), class: "admin-setting", reason: "changes a setting of this install or of an agent, which an admin alone answers" },
+  // The commands that change one setting each and are no part of `config`. The `nouride` tool sends an agent to the key;
+  // here they are what a job's line, or a shell that reaches this CLI, would change.
+  { verb: "tool-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how many tool calls one reply may make" },
+  { verb: "turn-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how long one reply may take" },
+  { verb: "update", acts: (rest) => rest.includes("--track"), class: "admin-setting", reason: "changes which releases this install follows" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by

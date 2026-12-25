@@ -108,7 +108,7 @@ describe("the cap's dial, said where the cap is met", () => {
   test("an agent that holds the `nouride` tool is told the command, for its own id, and what raising it costs", () => {
     const said = atTheCap(["exec", "nouride"]);
     expect(said).toStartWith("[system] Tool call limit reached. Summarize what you found or changed so far, then ask how to proceed. Do not request more tools. That limit is a setting, not a wall:");
-    expect(said).toContain("`nouride tool-budget --agent nouva <n>` sets yours for good, and `follow` in place of the number puts you back on the daemon default.");
+    expect(said).toContain("`nouride config set llm.max_tool_iterations <n> --agent nouva` asks a person to set yours for good, and `config reset` in its place puts you back on the daemon default.");
     expect(said).toContain("Raising it costs real money (every round-trip resends the whole conversation)");
     expect(said).toContain("never raise it just to avoid summarizing");
   });
@@ -121,7 +121,7 @@ describe("the cap's dial, said where the cap is met", () => {
   test("it is not said with any other ending: a turn that answered, or one that went silent", () => {
     for (const rule of SETTLE_RULES) {
       const rescue = rule({ ...capped, iterations: 3, stopReason: "stop", finalText: "", capDial: capDial("nouva", ["nouride"]) });
-      expect(rescue?.instruction ?? "").not.toContain("tool-budget");
+      expect(rescue?.instruction ?? "").not.toContain("max_tool_iterations");
     }
   });
 });

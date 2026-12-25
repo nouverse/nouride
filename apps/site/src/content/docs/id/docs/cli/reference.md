@@ -494,6 +494,10 @@ nouride turn-budget <detik>
 nouride turn-budget --agent <id> <detik|follow>
 ```
 
+Dari agent, perubahan di sini ditolak dan harus lewat kunci setelannya, dan di sana
+[orang ditanya dulu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan) (0.8.73). `update --track` dan
+sebagian besar `memory set` juga begitu.
+
 ## MCP
 
 ```bash

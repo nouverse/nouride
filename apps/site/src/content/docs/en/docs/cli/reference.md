@@ -483,6 +483,10 @@ nouride turn-budget <seconds>
 nouride turn-budget --agent <id> <seconds|follow>
 ```
 
+From an agent, a change here is refused and goes by the setting's key instead, where
+[a person is asked first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting) (0.8.73). So do
+`update --track` and most of `memory set`.
+
 ## MCP
 
 ```bash

@@ -96,7 +96,7 @@ const EMPTY_REPLY_PROMPT =
 export function capDial(agentId: string, toolNames: readonly string[]): string | undefined {
   if (!toolNames.includes("nouride")) return undefined;
   return (
-    `That limit is a setting, not a wall: \`nouride tool-budget --agent ${agentId} <n>\` sets yours for good, and \`follow\` in place of the number puts you back on the daemon default.` +
+    `That limit is a setting, not a wall: \`nouride config set llm.max_tool_iterations <n> --agent ${agentId}\` asks a person to set yours for good, and \`config reset\` in its place puts you back on the daemon default.` +
     " Raising it costs real money (every round-trip resends the whole conversation): say it exists if this work genuinely needs the room, and never raise it just to avoid summarizing."
   );
 }
