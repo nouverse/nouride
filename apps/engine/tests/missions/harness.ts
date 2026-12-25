@@ -191,6 +191,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
       if (unsaved.length === 0) removed.push(mission.id);
       return unsaved;
     },
+    // Its folder is there until it is removed, as a mission's is.
+    folderKept: (mission) => !removed.includes(mission.id) && options.noFolder?.(mission) !== true,
     deliver: async (_mission, files) => (delivered.push(...files.map((file) => file.path)), captions.push(...files.map((file) => file.caption)), sent.push("files"), unsent),
     heldBack: (_mission, path) => /(^|\/)\.env$/.test(path),
     keepInput: async (mission, name, bytes) => void (given.get(mission.id) ?? given.set(mission.id, new Map()).get(mission.id)!).set(name, bytes),

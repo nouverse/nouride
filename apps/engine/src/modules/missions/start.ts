@@ -279,6 +279,7 @@ export function newMission(
     reason: proposed ? (request.byAgent ? `proposed by ${request.byAgent}, not started` : "a draft, not started") : null,
     pausedBy: null,
     pausedByAgent: null,
+    again: null,
     report: null,
     summary: null,
     files: [],

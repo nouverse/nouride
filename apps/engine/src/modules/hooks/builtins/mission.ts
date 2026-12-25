@@ -34,6 +34,7 @@ const USAGE = [
     ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal. A picture or file sent with it, or replied to, goes along"],
     ["/mission pause <id>", "stop its work for now and keep everything"],
     ["/mission continue <id>", "go on from its checklist, whenever you like"],
+    ["/mission continue <id> <what is missing>", "open one that has ended again: it goes on where it left off"],
     ["/mission stop <id>", "end it"],
     ['/mission accept <id> --outside "<note>"', "done another way, closed as accepted without its checks"],
   ]),
@@ -150,7 +151,7 @@ const SAYING = ["tell", "answer", "continue"] as const;
  * Words to a mission, with the files of the command's own message and of the one it replies to: a note, an answer, what
  * is wanted as it goes on. Said back where they went and what went with them; continue and answer otherwise go on quietly.
  */
-async function say(missions: MissionCommands, ctx: HookContext, mission: Mission, verb: (typeof SAYING)[number], words: string): Promise<string> {
+async function say(missions: MissionCommands, ctx: HookContext, mission: Mission, verb: (typeof SAYING)[number], words: string): Promise<string | undefined> {
   const given = (await ctx.deps.filesWith?.(ctx.agent.config.id, ctx.envelope)) ?? [];
   if ("error" in given) return `Nothing was sent: ${given.error}`;
   const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
@@ -160,8 +161,10 @@ async function say(missions: MissionCommands, ctx: HookContext, mission: Mission
       ? await missions.bringing(mission.id, given, (came) => missions.tell(mission.id, words, who, came))
       : verb === "answer"
         ? await missions.bringing(mission.id, given, (came) => missions.answer(mission.id, words, who, came))
-        : await missions.bringing(mission.id, given, (came) => missions.continueMission(mission.id, who, { note: words, as, ...came }));
-  return "refused" in said ? said.refused : (said.said ?? `Mission ${shortId(mission.id)} goes on.`);
+        : await missions.bringing(mission.id, given, (came) => missions.continueMission(mission.id, who, { note: words, as, ...came }), true);
+  if ("refused" in said) return said.refused;
+  // One opened again after its end says itself that it goes on, or what it waits for.
+  return said.said ?? (isFinal(mission.status) ? undefined : `Mission ${shortId(mission.id)} goes on.`);
 }
 
 /**
@@ -188,7 +191,10 @@ const missionHook: Hook = {
     if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission)) };
     // Words for it, while it works or as it waits: the answer says where they went, and what moves it if it is waiting.
     const saying = SAYING.find((one) => one === verb);
-    if (saying) return { handled: true, reply: await say(missions, ctx, mission, saying, rest.join(" ")) };
+    if (saying) {
+      const reply = await say(missions, ctx, mission, saying, rest.join(" "));
+      return { handled: true, ...(reply === undefined ? {} : { reply }) };
+    }
     const by = ctx.envelope.senderName || ctx.senderId;
     // `--outside "<note>"`: done another way, closed as accepted without its checks (0.8.7).
     const outside = verb === "accept" && rest[0] === "--outside";

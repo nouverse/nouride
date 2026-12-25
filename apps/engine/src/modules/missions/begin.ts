@@ -1,19 +1,34 @@
 /**
  * A mission begun, once `Missions.schedule` gave it a slot: its folder made ready, its chat told, and its first turn
- * queued. Its brief is in the folder before that turn names it.
+ * queued. Its brief is in the folder before that turn names it. One opened again after its end goes on instead, in the
+ * folder it has.
  */
 
 import { createLogger } from "@nouride/shared";
+import { againWhy } from "./again.ts";
 import { sendBrief, type StartBriefs } from "./brief-sent.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { givenPictures } from "./inputs.ts";
 import type { Missions } from "./missions.ts";
-import { paged, startedNotice } from "./notices.ts";
-import type { Mission } from "./types.ts";
+import { againNotice, paged, startedNotice } from "./notices.ts";
+import type { Mission, OpenedAgain } from "./types.ts";
 
 const log = createLogger("missions");
 
+/**
+ * On again after its end. Nothing is made ready: a mission that works where its person's own files are would be moved
+ * into a worktree of its own now, away from the work it left there.
+ */
+function goOnAgain(missions: Missions, deps: MissionsDeps, mission: Mission, again: OpenedAgain): void {
+  mission.again = null;
+  deps.store.save(mission);
+  deps.changed?.(mission);
+  void deps.tell(mission, paged(againNotice(mission, again.by), deps.pageOf?.(mission)));
+  missions.queueTurn(mission, againWhy(again, mission), false, [], true);
+}
+
 export async function beginMission(missions: Missions, deps: MissionsDeps, briefs: StartBriefs, started: Mission): Promise<void> {
+  if (started.again) return goOnAgain(missions, deps, started, started.again);
   let moved: string | void = undefined;
   await briefs.written(started.id);
   try {

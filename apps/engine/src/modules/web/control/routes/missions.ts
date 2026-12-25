@@ -6,6 +6,7 @@
  *   GET  /missions/:id                  one mission, with its checklist, its parked approvals and its conversation's id
  *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, workdir?, after? }
  *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, question?, outside? } — what a person says to it;
+ *                                       continue opens an ended one again, the text saying what is missing;
  *                                       answer names its `question` by when it was asked; accept with `outside` closes
  *                                       it as done outside its checks, the note saying where (0.8.7)
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
@@ -63,7 +64,7 @@ const LISTED_DAYS = { usual: 7, most: 30 } as const;
 function view(missions: Missions, mission: Mission, things: Things, turns?: ControlDeps["turns"], said: (mission: Mission, reader: Things["reader"]) => Pick<MissionView, "answers" | "told"> = saidOf) {
   // Its owner goes out as the person, never as the id it is kept under.
   // Who paused it goes out as the name alone, while it is paused.
-  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, ...shown } = mission;
+  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, again: _again, ...shown } = mission;
   const active = activeAt(turns, mission);
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
   // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.
@@ -261,6 +262,8 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       // What it was given with its brief, by name: its draft's form lists them to take away.
       inputs: inputsShown(missions.inputs(mission)),
       ...(reviewing ? { reviewing } : {}),
+      // Ended and still in its folder: a person's Continue opens it again from there.
+      ...(isFinal(mission.status) && mission.startedAt !== null && missions.folderKept(mission) ? { reopens: true as const } : {}),
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],
       parked,
@@ -368,14 +371,16 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     let files: CameWith["files"];
     // The question open now is the one an answer is taken for, whether or not it names it.
     const answered = openQuestion(mission)?.at;
+    // How it had ended, where this opens it again.
+    const ended = isFinal(mission.status) ? mission.status : undefined;
     const acted = await missions.bringing(mission.id, sent.given, (came) => {
       files = came.files;
       return said(missions, verb, mission.id, who, sent, came, principal.user?.id);
-    });
+    }, verb === "continue");
     if ("refused" in acted) return c.json({ error: acted.refused, plain: refusedPlain(acted, verb) }, 409);
     // A check replaced, or not, on this word: both commands and which, since a check is what "done" means.
     const change = verb === "answer" ? missions.get(mission.id)?.answers.find((one) => one.at === answered)?.check : undefined;
-    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(change ? { check: change } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
+    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(change ? { check: change } : {}), ...(ended ? { ended } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
     // Where words to one that was not waiting for them went, which the dashboard says as the toast; and what about them
     // or what came with them changes what the person does next. The CLI prints the mission's own sentence of the same.
     const went = acted.where ? (verb === "tell" ? toldPlain(acted.where) : answeredPlain(acted.where)) : "";

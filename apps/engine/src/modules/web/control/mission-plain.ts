@@ -33,6 +33,10 @@ export function refusedPlain(refused: Refused | Exclude<Deleted, { mission: Miss
       return "This question no longer waits: the mission has asked another one since. Answer that one.";
     case "agree-or-refuse":
       return "This one is answered with Agree or Refuse. Anything else you want it to know goes in the box below, as a note.";
+    case "folder-gone":
+      return "Its folder has been removed, so there is nothing left to go on from. Start a new mission instead: its brief and its report are still here to read.";
+    case "what-missing":
+      return "Write what is still missing first, so it knows what to do.";
     case "empty":
       return EMPTY[verb] ?? "Write your answer first.";
     case "command":

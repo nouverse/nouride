@@ -93,10 +93,11 @@ async function kept(deps: MissionsDeps, mission: Mission, note: string, given: r
 /**
  * What was given with somebody's words kept, then the words said (`say`), with it. `say` reads the mission again: it
  * may have moved on while a file was written. With nothing given, or nobody left to read it, only `say` answers.
+ * `opens`: the words may open an ended mission again, from its folder, so what comes with them is kept for one.
  */
-export async function bringing<A extends object>(missions: Pick<Missions, "find">, deps: MissionsDeps, id: string, given: readonly GivenToNote[], say: (came: CameWith) => A): Promise<A | NotKept> {
+export async function bringing<A extends object>(missions: Pick<Missions, "find" | "folderKept">, deps: MissionsDeps, id: string, given: readonly GivenToNote[], say: (came: CameWith) => A, opens = false): Promise<A | NotKept> {
   const mission = missions.find(id);
-  if (given.length === 0 || !mission || isFinal(mission.status)) return say({});
+  if (given.length === 0 || !mission || (isFinal(mission.status) && !(opens && missions.folderKept(mission)))) return say({});
   const names = namesFor(deps, mission, given);
   if ("refused" in names) return names;
   const note = newId("note");

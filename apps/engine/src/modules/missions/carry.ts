@@ -48,6 +48,13 @@ export async function carryBack(notes: NotesPort, mission: Mission): Promise<voi
   await notes.write(key, task.title, `${marker(mission)}: ${how}`.slice(0, 600));
 }
 
+/** The chat's line for a mission opened again says it runs, as it did before the line became how it ended. */
+export async function carryOn(notes: NotesPort, mission: Mission): Promise<void> {
+  const key: NotesKey = { agentId: mission.byAgent ?? mission.agentId, gatewayId: mission.gatewayId, chatId: mission.chatId };
+  const task = notes.tasks(key).find((one) => one.body.startsWith(marker(mission)));
+  if (task) await notes.write(key, task.title, `${marker(mission)}, running`);
+}
+
 /**
  * A mission done by its checks closes the step it was on (0.8.7). Its last step is calling `done`, which ends the turn
  * before the step can be ticked, so every finished mission read "2 of 3 steps done", its last step still at work — on

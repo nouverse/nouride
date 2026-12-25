@@ -56,6 +56,20 @@ test("removed: the folder the daemon made for it, wherever it worked; a folder a
   expect(existsSync(gone)).toBe(true);
 }, GIT_MS);
 
+test("kept, so it can be opened again: while its own folder is there, and the worktree it works in inside it", () => {
+  const b = bench();
+  const tree = join(b.own("msn_k1"), "worktree");
+  expect(b.ports.folderKept!(b.mission("msn_k1", b.named))).toBe(false);
+  mkdirSync(b.own("msn_k1"), { recursive: true });
+  expect(b.ports.folderKept!(b.mission("msn_k1", b.named))).toBe(true);
+  // A folder its person named may be one the daemon's own user cannot see: that says nothing of whether it is there.
+  expect(b.ports.folderKept!(b.mission("msn_k1", join(b.named, "closed-to-the-daemon")))).toBe(true);
+  // Its folder is there and its worktree is not: what it would go on from is gone.
+  expect(b.ports.folderKept!(b.mission("msn_k1", tree))).toBe(false);
+  mkdirSync(tree);
+  expect(b.ports.folderKept!(b.mission("msn_k1", tree))).toBe(true);
+});
+
 test("what its end reads of files nobody committed is its own folder's: none of a folder a person named", async () => {
   const b = bench();
   const tree = join(b.own("msn_b1"), "worktree");

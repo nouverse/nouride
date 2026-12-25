@@ -277,6 +277,11 @@ export interface MissionDetail {
   briefPath?: string | null;
   /** The files it was given with its brief, kept in its folder's `inputs/`. Absent from a daemon before them. */
   inputs?: MissionInput[];
+  /**
+   * It has ended and its folder is still kept, so `continue` with what is missing opens it again there. Absent while it
+   * is open, once the folder is gone, and from a daemon that opens none again.
+   */
+  reopens?: true;
 }
 
 /** A draft's change from the dashboard (0.8.11): what is sent changes, what is not stays. `workdir: null` is its own folder. */

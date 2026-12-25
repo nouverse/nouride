@@ -138,8 +138,9 @@ describe("each state is reached the way the daemon reaches it", () => {
   }
 });
 
-type Verb = "accept" | "outside" | "continue" | "answer" | "stop";
-const VERBS: readonly Verb[] = ["accept", "outside", "continue", "answer", "stop"];
+/** `missing`: continue with words, which opens an ended one again. */
+type Verb = "accept" | "outside" | "continue" | "missing" | "answer" | "stop";
+const VERBS: readonly Verb[] = ["accept", "outside", "continue", "missing", "answer", "stop"];
 
 function act(h: Harness, mission: Mission, verb: Verb) {
   const as = { gatewayId: "telegram:nova", senderId: "8142" };
@@ -149,7 +150,9 @@ function act(h: Harness, mission: Mission, verb: Verb) {
     case "outside":
       return h.missions.acceptOutside(mission.id, "merged by hand", "Gading");
     case "continue":
-      return h.missions.continueMission(mission.id, { name: "Gading" }, as ? { as } : {});
+      return h.missions.continueMission(mission.id, { name: "Gading" }, { as });
+    case "missing":
+      return h.missions.continueMission(mission.id, { name: "Gading" }, { as, note: "Add the totals." });
     case "answer":
       return h.missions.answer(mission.id, "B", { name: "Gading" });
     case "stop":
@@ -165,22 +168,23 @@ type Outcome = { status: Mission["status"] | "started" } | { refused: RegExp };
 const ENDED = { refused: /has already ended|is (done|failed|stopped), not waiting|no question waiting/ };
 const NO_QUESTION = { refused: /has no question waiting/ };
 const NOT_WAITING = { refused: /not waiting for you/ };
+const SAY_WHAT = { refused: /has ended\. Say what is still missing.*\/mission continue msn_\w+ <what is missing>/ };
 
 const MATRIX: Record<State, Record<Verb, Outcome>> = {
-  queued: { accept: { refused: /has not started yet.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  running: { accept: { refused: /still working.*--outside.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  checking: { accept: { refused: /checks are running now/ }, outside: { status: "done" }, continue: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
-  input: { accept: { status: "done" }, outside: { status: "done" }, continue: { refused: /asked a question\. Answer it/ }, answer: { status: "running" }, stop: { status: "stopped" } },
-  approval: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  stuck: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  retry: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  limit: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  unknown_outcome: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  accept: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  proposal: { accept: { status: "started" }, outside: { status: "done" }, continue: { status: "started" }, answer: NO_QUESTION, stop: { status: "stopped" } },
-  done: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
-  failed: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
-  stopped: { accept: ENDED, outside: ENDED, continue: ENDED, answer: ENDED, stop: ENDED },
+  queued: { accept: { refused: /has not started yet.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  running: { accept: { refused: /still working.*--outside.*\/mission stop/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  checking: { accept: { refused: /checks are running now/ }, outside: { status: "done" }, continue: NOT_WAITING, missing: NOT_WAITING, answer: NO_QUESTION, stop: { status: "stopped" } },
+  input: { accept: { status: "done" }, outside: { status: "done" }, continue: { refused: /asked a question\. Answer it/ }, missing: { refused: /asked a question\. Answer it/ }, answer: { status: "running" }, stop: { status: "stopped" } },
+  approval: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  stuck: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  retry: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  limit: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  unknown_outcome: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  accept: { accept: { status: "done" }, outside: { status: "done" }, continue: { status: "running" }, missing: { status: "running" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  proposal: { accept: { status: "started" }, outside: { status: "done" }, continue: { status: "started" }, missing: { status: "started" }, answer: NO_QUESTION, stop: { status: "stopped" } },
+  done: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
+  failed: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
+  stopped: { accept: ENDED, outside: ENDED, continue: SAY_WHAT, missing: { status: "running" }, answer: ENDED, stop: ENDED },
 };
 
 describe("what a person says, from every state", () => {

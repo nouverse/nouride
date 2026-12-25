@@ -13,8 +13,8 @@ const MISSION = {
   files: [{ path: "note.md", send: true }, { path: "made.png", send: false }, { path: ".env", send: false, held: true }],
 };
 
-async function shown(mission: unknown): Promise<string> {
-  const client = { get: async <T>() => ({ mission, sessionId: "s", plan: null, parked: [] }) as T } as unknown as Client;
+async function shown(mission: unknown, detail: Record<string, unknown> = {}): Promise<string> {
+  const client = { get: async <T>() => ({ mission, sessionId: "s", plan: null, parked: [], ...detail }) as T } as unknown as Client;
   const said: string[] = [];
   const log = spyOn(console, "log").mockImplementation((line?: unknown) => void said.push(String(line)));
   try {
@@ -30,4 +30,9 @@ test("a mission's files are listed by path, with what became of each", async () 
   expect(out).not.toContain("[object Object]");
   expect(out).toContain("Files:\n    note.md (sent to its chat)\n    made.png\n    .env (held back: its name says it may hold credentials)");
   expect(await shown({ ...MISSION, files: [] })).not.toContain("Files:");
+});
+
+test("one that has ended says how it is opened again, while it can be", async () => {
+  expect(await shown(MISSION, { reopens: true })).toContain("To open it again with what is still missing: nouride mission continue msn_1 <what is missing>");
+  expect(await shown(MISSION)).not.toContain("open it again");
 });

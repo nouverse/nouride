@@ -76,8 +76,14 @@ export function paged(text: string, page: string | null | undefined): string {
 /** How much of a question one notice carries; past it, the rest is named, never dropped unsaid. */
 export const QUESTION_CHARS = 3000;
 
-export function queuedNotice(mission: Pick<Mission, "id" | "title">, behind: string): string {
-  return `⏳ ${called(mission)} is queued: ${behind}. It starts by itself.`;
+export function queuedNotice(mission: Pick<Mission, "id" | "title" | "again">, behind: string): string {
+  // One opened again has started before: it goes on when its turn comes.
+  return mission.again ? `⏳ ${called(mission)}, opened again by ${mission.again.by}, is queued: ${behind}. It goes on by itself.` : `⏳ ${called(mission)} is queued: ${behind}. It starts by itself.`;
+}
+
+/** *Goes on* again after it had ended: who opened it. What they said is missing is on its page, and its chat was told of its end. */
+export function againNotice(mission: Pick<Mission, "id" | "title">, by: string): string {
+  return `▶ ${called(mission)} goes on: ${by} opened it again.`;
 }
 
 /**

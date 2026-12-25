@@ -156,6 +156,11 @@ export class MissionTimers {
     if (mission?.status === "running") this.stopAtLimit(mission, now);
   }
 
+  /** Whether an ended mission's folder is being removed, or has been, by this process: nothing goes on from it any more. */
+  removing(id: string): boolean {
+    return this.removed.has(id);
+  }
+
   /** A mission that ended: nothing kept for it. */
   forget(id: string): void {
     this.spentChecked.delete(id);

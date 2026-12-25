@@ -65,7 +65,11 @@ export type NoteMore = Pick<Told, "answers" | "files">;
 export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, who: SaidBy, came: CameWith = {}): TellAnswer {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
-  if (isFinal(mission.status)) return { refused: `Mission ${shortId(mission.id)} has already ended (${mission.status}): nothing would read it now.`, why: "ended" };
+  if (isFinal(mission.status)) {
+    // Words alone never open it again: that is a person's to say, by its own name.
+    const again = missions.folderKept(mission) ? ` To open it again with what is missing: /mission continue ${shortId(mission.id)} <what is missing>.` : "";
+    return { refused: `Mission ${shortId(mission.id)} has already ended (${mission.status}): nothing would read it now.${again}`, why: "ended" };
+  }
   if (!text.trim()) return { refused: `Tell it what? /mission tell ${shortId(mission.id)} <what it should know>`, why: "empty" };
   const kept = keptWords(text);
   if ("refused" in kept) return kept;
@@ -119,8 +123,9 @@ function delivered(mission: Mission, told: Told, deps: MissionsDeps, pictures?: 
     if (steered.taken) return steered.when;
     return steered.why === "full" ? "turn_full" : "next_turn";
   }
-  // Held back unstarted, the one it was to follow not done: its first turn reads them, as a queued one's does.
-  if (mission.status === "queued" || mission.waitKind === "after") return "queued";
+  // Held back unstarted, the one it was to follow not done: its first turn reads them, as a queued one's does. One opened
+  // again after its end has started before, and waits for its turn.
+  if (mission.status === "queued" || mission.waitKind === "after") return mission.startedAt === null ? "queued" : "next_turn";
   if (mission.status === "checking") return "checks_then_turn";
   switch (mission.waitKind) {
     case "input":

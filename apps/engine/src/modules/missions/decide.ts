@@ -141,7 +141,8 @@ const atATime = (count: number): string => (count === 1 ? "one mission" : `${cou
  * open. In a person's words: what it waits for by its name, and why in plain words, never a setting's name or an id
  * (it said "nova already runs msn_62f5d1 (per_agent 1)", which only the daemon's reader could act on). Slots count missions with a turn or a job: one waiting for a person holds none. One repository, one mission at
  * a time: its folder's repository against every one started and not ended — one waiting for a person still has
- * its work there, and counted with the slots, a second was started over it.
+ * its work there, and counted with the slots, a second was started over it. One opened again and queued has ended once
+ * and holds no folder yet: held against each other, two of them would both wait for good.
  *
  * Its own parent holds nothing against it: a parent takes no turn until the piece it handed out ends (`afterTurn`), so
  * a piece held behind its parent — handed to the parent's own agent at `per_agent` 1, or to any on a box that runs one
@@ -169,7 +170,7 @@ export function blockedBy(
     return `this machine runs ${atATime(settings.maxRunning)} at a time and is running ${listed(busy)}`;
   }
   const repo = repoOf(mission.workdir);
-  const same = others.find((other) => other.startedAt !== null && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
+  const same = others.find((other) => other.startedAt !== null && other.status !== "queued" && !isFinal(other.status) && overlaps(repoOf(other.workdir), repo));
   if (same) return `${listed([same])} is working in the same folder (${repo})`;
   return null;
 }
@@ -231,6 +232,16 @@ export function limitsNear(mission: Mission, now: number, inForce: LimitsInForce
   if (mission.tokensUsed + unsettled.helpers + unsettled.running >= mission.limits.tokens * WARN_AT) near.push("tokens");
   if (workedMs(mission, now) >= mission.limits.hours * 3_600_000 * WARN_AT) near.push("hours");
   return near;
+}
+
+/** A mission's limits with each of `which` raised by its setting, counted from where the mission stands; any other as it was. */
+export function raisedLimits(mission: Mission, which: readonly MissionLimit[], settings: { limitTurns: number; limitTokens: number; limitHours: number }, now: number): Mission["limits"] {
+  return {
+    turns: which.includes("turns") ? mission.turnsUsed + settings.limitTurns : mission.limits.turns,
+    tokens: which.includes("tokens") ? mission.tokensUsed + settings.limitTokens : mission.limits.tokens,
+    // Up to the minute: a limit is shown in minutes, so the one shown is the one it stops at.
+    hours: which.includes("hours") ? Math.ceil(workedMs(mission, now) / 60_000 + settings.limitHours * 60) / 60 : mission.limits.hours,
+  };
 }
 
 /**

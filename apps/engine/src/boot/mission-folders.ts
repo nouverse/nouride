@@ -23,7 +23,7 @@ import { DISK_WARN_MB } from "./maintenance.ts";
 export function ownFolderPorts(
   params: { config: () => GlobalConfig; registry: Pick<AgentRegistry, "get" | "enabled">; /** Where the daemon keeps its own state; without it no folder is from before. */ db?: SqliteDb },
   asTheAgent: (agentId: string) => AsAgent,
-): Pick<MissionsDeps, "remove" | "unsaved" | "leftBehind" | "dayOf" | "workbenchSince" | "folders" | "removeLeft" | "diskLow" | "tidy"> {
+): Pick<MissionsDeps, "remove" | "folderKept" | "unsaved" | "leftBehind" | "dayOf" | "workbenchSince" | "folders" | "removeLeft" | "diskLow" | "tidy"> {
   const privateOf = (agentId: string) => privateWorkspace(params.config().daemon.workspaceDir, agentId);
   const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateOf(mission.agentId), mission.id);
   return {
@@ -32,6 +32,11 @@ export function ownFolderPorts(
       // too, with what the daemon wrote for it, and that stood until its record went. The named folder is never this.
       if (!params.registry.get(mission.agentId)) return null;
       return await removeOwnFolder(ownOf(mission), asTheAgent(mission.agentId), how);
+    },
+    folderKept: (mission) => {
+      const own = ownOf(mission);
+      const there = (path: string) => statFile(path)?.isDirectory === true;
+      return there(own) && (!inOwnFolder(mission.workdir, own) || there(mission.workdir));
     },
     unsaved: async (mission) => {
       const own = ownOf(mission);

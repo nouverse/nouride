@@ -138,6 +138,14 @@ export interface Told {
   files?: NoteFile[];
 }
 
+/** An ended mission a person opened again, until its first turn then is queued: who did, and how it had ended (`again.ts`). */
+export interface OpenedAgain {
+  by: string;
+  was: "done" | "failed" | "stopped";
+  /** Why it had ended so, where that says something of the work: why it failed, or that nobody's check had passed it. */
+  why?: string;
+}
+
 export interface MissionLimits {
   hours: number;
   turns: number;
@@ -179,6 +187,8 @@ export interface Mission {
   pausedBy: string | null;
   /** The agent that paused it through `mission`, which alone may go on with it by that tool; null for a person's pause. */
   pausedByAgent: string | null;
+  /** Opened again after it had ended, and no turn of it queued since; null for every other (`again.ts`). */
+  again: OpenedAgain | null;
   /** The whole account of the work `done` or `fail` handed back: sent to its chat as `report.md`, never cut (0.8.11). */
   report: string | null;
   /** Its result, two or three sentences from `done`: the chat's text when it ends (0.8.11). Null before then. */

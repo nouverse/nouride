@@ -41,6 +41,8 @@ export interface PageInput {
    * turns. The page told it every turn starts from the page, not from the last turn — true only of an agent on a model.
    */
   onCli?: boolean;
+  /** Its first turn since it was opened again after its end (`again.ts`): a coding CLI's session went with that end. */
+  again?: boolean;
   /** The missions it handed out, open and ended. */
   handedOut?: readonly Pick<Mission, "id" | "agentId" | "status" | "report" | "reason">[];
   /** What its person last wrote in the chat it reports to (`MissionsDeps.personSaid`): the language of a question to them. */
@@ -224,7 +226,9 @@ export function missionPage(input: PageInput): string {
   lines.push(
     "",
     input.onCli
-      ? "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
+      ? input.again
+        ? "HOW A MISSION WORKS. Nobody is reading along. Your session is new, since the last one ended with the mission: you remember none of your earlier turns, and from here it lasts until the mission ends. This page is where the mission stands now:"
+        : "HOW A MISSION WORKS. Nobody is reading along. Your session lasts the whole mission, so you remember your earlier turns; this page is where the mission stands now, and what changed since your last turn is here:"
       : "HOW A MISSION WORKS. Nobody is reading along, and every turn starts from this page, not from your last turn:",
     "- Keep the checklist with `notes` (`steps`): one step active, and on each finished step a `note` saying what was done and what it left (files, ids).",
     // All of it, thinking included: asked only for plans, notes and check reasoning, mission msn_53b16d wrote 32 of 37

@@ -5,7 +5,7 @@ import { BOLD, DIM, GREEN, RED, RESET, say, usageError, YELLOW, emit, hasFlag, k
 /**
  * `nouride mission` — long work an agent finishes alone (0.8.0): what runs and what needs you, one mission in full, and
  * what a person says to one — stop it, pause it, let it go on, answer it, accept it, tell it something while it works (0.8.10) —
- * and an ended one deleted (0.8.13).
+ * and an ended one opened again with what is missing, or deleted (0.8.13).
  * Starting one is a chat's or the dashboard's: a mission reports to a chat, and a terminal is not one.
  */
 export async function mission(client: Client, args: string[]): Promise<void> {
@@ -49,6 +49,7 @@ export async function mission(client: Client, args: string[]): Promise<void> {
       say(`\n  Told while it worked: ${told.length}`);
       for (const one of told.slice(-5)) say(`  ${one.read === undefined ? `${YELLOW}not read yet${RESET}` : `${DIM}read in turn ${one.read}${RESET}`} · ${one.by}: ${one.text}`);
     }
+    if (detail.reopens) say(`\n  To open it again with what is still missing: nouride mission continue ${m.id} <what is missing>`);
     return say(`\n  ${DIM}Folder: ${m.workdir}${RESET}`);
   }
 

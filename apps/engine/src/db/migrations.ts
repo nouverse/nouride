@@ -93,6 +93,7 @@ import jobTitle from "./migrations/110_job_title.sql" with { type: "text" };
 import signIns from "./migrations/111_sign_ins.sql" with { type: "text" };
 import signInCircles from "./migrations/112_sign_in_circles.sql" with { type: "text" };
 import missionNoAccept from "./migrations/113_mission_no_accept.sql" with { type: "text" };
+import missionOpenedAgain from "./migrations/114_mission_opened_again.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -158,6 +159,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 111, name: "111_sign_ins.sql", sql: signIns },
   { version: 112, name: "112_sign_in_circles.sql", sql: signInCircles },
   { version: 113, name: "113_mission_no_accept.sql", sql: missionNoAccept },
+  { version: 114, name: "114_mission_opened_again.sql", sql: missionOpenedAgain },
 ];
 
 /**

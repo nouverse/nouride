@@ -464,6 +464,8 @@ export interface MissionDetailResponse {
   parked: ApprovalRequest[];
   /** The reviewer at work (0.8.10): which pass, of how many, since when. */
   reviewing?: { pass: number; of: number; since: number };
+  /** It has ended and its folder is kept: `continue` with what is missing opens it again. */
+  reopens?: true;
 }
 
 export interface MissionResponse {

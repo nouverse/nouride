@@ -5,13 +5,13 @@
  */
 
 import { clip, createLogger, ownerIdentity } from "@nouride/shared";
+import { againRefusal, openAgain } from "./again.ts";
 import { openQuestion } from "./asking.ts";
 import { carryWait } from "./carry.ts";
 import { answerChange } from "./check-change.ts";
-import { limitsNear } from "./decide.ts";
+import { limitsNear, raisedLimits } from "./decide.ts";
 import { outsideReason } from "./notices.ts";
 import { missionOffRefusal } from "./start.ts";
-import { workedMs } from "./page.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { alsoSaid, noteWords } from "./note-files.ts";
@@ -37,6 +37,8 @@ export type RefusedWhy =
   | "answered"
   | "asked-since"
   | "agree-or-refuse"
+  | "folder-gone"
+  | "what-missing"
   | "empty"
   | "command"
   | "not-started"
@@ -163,16 +165,21 @@ function noting(deps: MissionsDeps, who: SaidBy, words: string, came: CameWith):
 /** How the turn's reason points at that note: its words are on the page once. */
 const NOTED = " and left you a note, marked NEW on this page: follow it.";
 
+/** On with one that waits; and one that has ended opened again, with what is still missing (`again.ts`). */
 export function continueMission(missions: Missions, deps: MissionsDeps, id: string, who: SaidBy, how: GoingOn = {}): Acted {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
-  if (mission.status !== "waiting") return { refused: `Mission ${named(mission)} is ${mission.status}, not waiting for you.`, why: "not-waiting" };
+  const ended = isFinal(mission.status);
+  const over = ended ? againRefusal(missions, mission, Boolean(how.note?.trim() || how.files?.length)) : null;
+  if (over) return over;
+  if (!ended && mission.status !== "waiting") return { refused: `Mission ${named(mission)} is ${mission.status}, not waiting for you.`, why: "not-waiting" };
   if (mission.waitKind === "input") return { refused: `It asked a question. Answer it: /mission answer ${named(mission)} <your answer>.`, why: "question" };
   const kept = keptWords(how.note ?? "");
   if ("refused" in kept) return kept;
   if (!kept.words && how.files?.length) return { refused: "Say what the files are for: they go with your words.", why: "empty" };
   if (kept.words.length > TELL_MAX) return tooLong(kept.words.length);
-  const acted = goesOn(missions, deps, mission, who, noting(deps, who, kept.words, how), { said: kept.words !== "", ...(how.as ? { as: how.as } : {}) });
+  const note = noting(deps, who, kept.words, how);
+  const acted = ended ? openAgain(missions, deps, mission, who, note) : goesOn(missions, deps, mission, who, note, { said: kept.words !== "", ...(how.as ? { as: how.as } : {}) });
   const also = alsoSaid(how.files, kept.masked);
   return "refused" in acted || !also ? acted : { ...acted, said: `Mission ${named(mission)} goes on. ${also}`, ...(kept.masked ? { masked: true as const } : {}) };
 }
@@ -191,16 +198,9 @@ function goesOn(missions: Missions, deps: MissionsDeps, mission: Mission, who: S
     // token limit took msn_3d28e0's 100 turns, one used, to 101 and its 8 hours to 8.960713333333333 (0.8.8). Read again
     // as the wait read them — or, where none reads so now, those it was stopped at: a CLI turn stopped on its estimate
     // may end with a count under them, and went on with nothing more. None left near, the 80% notice is owed again.
-    const settings = deps.settings();
     const now = (deps.now ?? Date.now)();
     const readNow = limitsNear(mission, now, missions.inForce(mission));
-    const reached = readNow.length > 0 ? readNow : missions.limitsStoppedAt(mission.id);
-    mission.limits = {
-      turns: reached.includes("turns") ? mission.turnsUsed + settings.limitTurns : mission.limits.turns,
-      tokens: reached.includes("tokens") ? mission.tokensUsed + settings.limitTokens : mission.limits.tokens,
-      // Up to the minute: a limit is shown in minutes, so the one shown is the one it stops at.
-      hours: reached.includes("hours") ? Math.ceil(workedMs(mission, now) / 60_000 + settings.limitHours * 60) / 60 : mission.limits.hours,
-    };
+    mission.limits = raisedLimits(mission, readNow.length > 0 ? readNow : missions.limitsStoppedAt(mission.id), deps.settings(), now);
     mission.warnedAt = null;
   }
   missions.freshStart(mission.id);
@@ -217,8 +217,8 @@ function goesOn(missions: Missions, deps: MissionsDeps, mission: Mission, who: S
 
 /**
  * On from a pause, at any time. One that was at work gets a turn from its checklist, told its last turn was cut: what
- * that turn was doing may be half done. One paused while it was queued, which never started, is queued again and
- * starts when a slot and its repository allow. The time it was paused is in neither's hours.
+ * that turn was doing may be half done. One paused while it was queued is queued again and starts when a slot and its
+ * repository allow. The time it was paused is in neither's hours.
  */
 function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, by: string, note: Noting): Acted {
   const paused = mission.pausedBy ?? "someone";
@@ -226,11 +226,13 @@ function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, 
   mission.pausedBy = null;
   mission.pausedByAgent = null;
   missions.freshStart(mission.id);
-  if (mission.startedAt === null) {
+  // Never started, or opened again after its end and not at work since: it was paused while it was queued.
+  if (mission.startedAt === null || mission.again) {
     // Before it started is not time it waited while working (as for a proposal's yes, `acceptMission`).
-    mission.waitingSince = null;
+    if (mission.startedAt === null) mission.waitingSince = null;
     missions.resume(mission);
     mission.status = "queued";
+    if (mission.startedAt !== null) mission.waitingSince = missions.now();
     deps.store.save(mission);
     deps.changed?.(mission);
     log.info("a mission paused while queued goes on: queued again", { mission: mission.id, by });
@@ -377,7 +379,11 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
 /** Why one not waiting cannot be accepted now — and what can be said to it instead. */
 function notWaiting(mission: Mission): Refused {
   const id = named(mission);
-  if (mission.status === "queued") return { refused: `Mission ${id} has not started yet, so there is nothing to accept. To drop it: /mission stop ${id}.`, why: "not-started" };
+  if (mission.status === "queued") {
+    return mission.again
+      ? { refused: `Mission ${id} was opened again and waits for its turn. To leave it as it is: /mission stop ${id}.`, why: "working" }
+      : { refused: `Mission ${id} has not started yet, so there is nothing to accept. To drop it: /mission stop ${id}.`, why: "not-started" };
+  }
   if (mission.status === "checking") return { refused: `Mission ${id}'s checks are running now; it tells this chat how they went.`, why: "checking" };
   return {
     refused: `Mission ${id} is still working and has not said it is done. To close it as done another way: /mission accept ${id} --outside "<where>"; to end it: /mission stop ${id}.`,

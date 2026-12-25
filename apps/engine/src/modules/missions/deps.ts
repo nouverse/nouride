@@ -142,6 +142,8 @@ export interface MissionsDeps {
    * nothing is said to have been.
    */
   remove?: (mission: Mission, how?: { keepUnsaved: boolean }) => Promise<string[] | null>;
+  /** Whether its own folder is still there, and the one it works in where that is inside it: what an ended mission is opened again from. */
+  folderKept?: (mission: Mission) => boolean;
   /**
    * The files in its own folder nobody committed, by name, read and nothing else: what the notice of its end names,
    * with the day the folder goes. Empty where it has no folder of its own, or all of it is committed.
