@@ -1044,6 +1044,16 @@ agent** brings another one in; the room's menu renames it, takes an agent out, o
 room asks another that is in it, the answer is that agent's own message, above the reply of the one that asked
 (0.8.39).
 
+**Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it. Right-click a
+message, hold it on a phone, or press its **…** for **Start topic**, **Reply**, **Pin** and **Copy**.
+
+- **A topic** is one subject with its own history: its agents read that topic, not the whole room. Give it a name, a tag
+  if you like, and the room's agents that should be in it. Started from a message, that message waits in the topic's box
+  for you to send. **Mark as done**, in the topic's menu, moves it under the open ones. In Chats a topic is in its room's
+  row, and the search finds it by name. Delete the room and its topics stay, each a room of its own.
+- **A pin** keeps a message at the top for everyone in the room, with its words, even after the message itself is gone.
+- **Scheduled** lists the automations that report to this room, and **New schedule** starts one that does.
+
 **Anything from a chat app is read-only here.** A group, or a private chat with an agent on Telegram, Discord or
 WhatsApp, says its app's name and **Read-only**, and where you would type there is a note: it is answered on its own
 app. The people there are on the left, each under their name (the one under People, else the name their app shows), and

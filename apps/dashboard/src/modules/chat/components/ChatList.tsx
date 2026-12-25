@@ -20,6 +20,7 @@ import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
 import { useSeen } from "@/commons/hooks/use-seen";
 import { chatsView, groupKey, type ChatRow } from "../lib/chat-list";
+import { foldTopics } from "../lib/topics";
 import { EveryoneList } from "./EveryoneList";
 import { ChatsRow } from "./ListRows";
 import { GroupsTab } from "./GroupsTab";
@@ -50,20 +51,26 @@ const fromAgent = (row: ChatRow) =>
  * `onOpened`: what this browser had last seen of the conversation just opened, said once as it opens and before it is
  * marked read, so the conversation can draw where its unread part begins (`unread-line.ts`).
  */
-export function ChatList({ data, open, className, onOpened }: { data: ChatListData; open: OpenNow; className?: string; onOpened?: (lastSeen: number) => void }) {
-  const [tab, setTab] = useState<"chats" | "groups">(open.group ? "groups" : "chats");
+export function ChatList({ data, open: opened, className, onOpened }: { data: ChatListData; open: OpenNow; className?: string; onOpened?: (lastSeen: number) => void }) {
+  const [tab, setTab] = useState<"chats" | "groups">(opened.group ? "groups" : "chats");
   // An admin reads their own by default; everyone's, one person's or nobody known's when they pick it beside the search.
   const { whose, setWhose, canPick } = useWhose("chat");
   const [query, setQuery] = useState("");
   const [pinnedGroups] = usePinnedGroups();
   const seen = useSeen();
   const groups = data.list.data?.groups ?? [];
-  const rooms = data.list.data?.rooms ?? [];
+  const everyRoom = data.list.data?.rooms;
+  const { rooms } = useMemo(() => foldTopics(everyRoom ?? []), [everyRoom]);
+  // A topic is in its room's row, which is the one marked while the topic is open. A search finds it by its own name.
+  const listed = query.trim() ? (everyRoom ?? []) : rooms;
+  const openTopic = everyRoom?.find((room) => room.chatId === opened.roomChatId && room.topic);
+  const parentId = openTopic?.topic?.of;
+  const open = parentId && !listed.some((room) => room.chatId === openTopic.chatId) ? { ...opened, roomChatId: parentId } : opened;
   const pins = data.status.data?.pins.ids;
   const view = useMemo(
-    () => chatsView({ agents: data.agents, orchestrator: data.orchestrator, pins: pins ?? [], list: data.list.data, pinnedGroups, query, nameOf: data.nameOf }),
+    () => chatsView({ agents: data.agents, orchestrator: data.orchestrator, pins: pins ?? [], list: data.list.data && { ...data.list.data, rooms: [...listed] }, pinnedGroups, query, nameOf: data.nameOf }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nameOf` reads `agents`, which is here
-    [data.agents, data.orchestrator, pins, data.list.data, pinnedGroups, query],
+    [data.agents, data.orchestrator, pins, data.list.data, listed, pinnedGroups, query],
   );
 
   // What is open is read: its row is marked up to its newest line, here and as that line moves.
@@ -74,14 +81,18 @@ export function ChatList({ data, open, className, onOpened }: { data: ChatListDa
   const openAt = openRow?.at ?? openGroup?.at;
   const told = useRef<string | undefined>(undefined);
   useEffect(() => {
+    if (openTopic) markSeen(`room:${openTopic.chatId}`, openTopic.at);
+  }, [openTopic?.chatId, openTopic?.at, markSeen]);
+  useEffect(() => {
     // Said before it is marked, once for each conversation opened: a reply that comes while it is open is read there.
     const before = openKey && told.current !== openKey ? lastSeen(openKey) : undefined;
     if (openKey && before !== undefined) {
       told.current = openKey;
-      onOpened?.(before);
+      // The row is the room's, and what was last seen of it says nothing of its topic.
+      if (!openTopic) onOpened?.(before);
     }
     if (openKey && openAt) markSeen(openKey, openAt);
-  }, [openKey, openAt, markSeen, lastSeen, onOpened]);
+  }, [openKey, openAt, openTopic, markSeen, lastSeen, onOpened]);
 
   const latestGroup = groups.reduce((latest, group) => Math.max(latest, group.at), 0);
   const { lookedAtGroups } = seen;
@@ -131,7 +142,7 @@ export function ChatList({ data, open, className, onOpened }: { data: ChatListDa
             <ListLoading count={5} />
           </div>
         ) : tab === "groups" ? (
-          <GroupsTab data={data} query={query} openRow={open.roomChatId ? `room:${open.roomChatId}` : open.group ? `group:${open.group}` : undefined} seen={seen} />
+          <GroupsTab data={data} rooms={listed} query={query} openRow={open.roomChatId ? `room:${open.roomChatId}` : open.group ? `group:${open.group}` : undefined} seen={seen} />
         ) : whose !== "mine" ? (
           <EveryoneList data={data} query={query} whose={whose} current={open.sessionId} />
         ) : data.agents.length === 0 ? (

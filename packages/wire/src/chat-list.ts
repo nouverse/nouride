@@ -4,6 +4,8 @@
  * read for the whole list, so the page does not ask once per row.
  */
 
+import type { RoomTopic } from "./chat.ts";
+
 /** The last thing said somewhere, cut to a line: by an agent (its id) or by a person (the name their app shows). */
 export interface ChatListLine {
   from: "agent" | "person";
@@ -30,6 +32,8 @@ export interface ChatListAgent {
 export interface ChatListRoom {
   chatId: string;
   title?: string;
+  /** Absent for a room that is no topic of another. */
+  topic?: RoomTopic;
   members: string[];
   at: number;
   last?: ChatListLine;

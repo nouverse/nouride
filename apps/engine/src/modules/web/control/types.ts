@@ -64,6 +64,7 @@ import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
+import type { RoomPinsPort } from "@/modules/rooms/room-pins.store.ts";
 import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
@@ -243,6 +244,8 @@ export interface ControlDeps {
   chatEvents?: ChatEventsPort;
   /** Who is in a room. Absent for a chat means nothing knows — see the store's own note. */
   rooms?: RoomsPort;
+  /** What was pinned in a room. */
+  roomPins?: RoomPinsPort;
   /** What people said in a room. */
   roomMessages?: RoomMessagesPort;
   /** The conversation's file list, so deleting a room takes its refs with it. */

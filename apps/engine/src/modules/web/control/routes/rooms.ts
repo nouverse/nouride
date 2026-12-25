@@ -23,6 +23,7 @@ import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayOpen, readerOf, Spoke } from "../whose.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHAT_OFF } from "../plain.ts";
+import { startedWords, topicAsked } from "./room-topics.ts";
 
 /** A room's chat id, generated here so the client never invents one. Matches the DM prefix shape. */
 const newChatId = () => `web-${Date.now()}-${newId("room").slice(-6)}`;
@@ -153,11 +154,16 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     const chatId = newChatId();
     const title = isString(body.title) && body.title.trim() ? body.title.trim() : undefined;
 
+    // A topic of another room, where one is named: refused before anything is written, as an unknown agent is.
+    const asked = body.topic === undefined ? null : topicAsked(deps, principal, body.topic, title);
+    if (asked && "error" in asked) return c.json({ error: asked.error, plain: "This topic could not be started. Check its name and its tag, and that its room is still there." }, asked.status);
+
     const room = deps.rooms.create({
       gatewayId: local!,
       chatId,
       agentIds: requested,
       ...(title ? { title } : {}),
+      ...(asked ? { topic: asked.topic } : {}),
       createdBy: actor,
     });
 
@@ -173,9 +179,9 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
       chatId,
       audience: "agents",
       kind: "joined",
-      text: `${actor} started this room with ${requested.join(", ")}.`,
+      text: startedWords(actor, requested, title, asked?.parent),
       actor,
-      details: { members: requested },
+      details: { members: requested, ...(asked ? { topicOf: asked.parent.chatId } : {}) },
     });
 
     deps.audit.record({
@@ -333,6 +339,7 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
      */
     const files =
       deps.attachmentIndex?.deleteForChat({ gateway: local!.split(":")[0] ?? local!, gatewayId: local!, chatId, chatType: "group" }) ?? 0;
+    deps.roomPins?.deleteForChat(local!, chatId);
     deps.rooms.delete(local!, chatId);
 
     deps.audit.record({

@@ -92,6 +92,12 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
 
   { table: "chat_rooms", column: "gateway_id", kind: "gateway" },
   { table: "chat_rooms", column: "chat_id", kind: "chatId" },
+  // The room a topic was made in.
+  { table: "chat_rooms", column: "topic_of", kind: "chatId" },
+
+  { table: "room_pins", column: "gateway_id", kind: "gateway" },
+  { table: "room_pins", column: "chat_id", kind: "chatId" },
+  { table: "room_pins", column: "agent_id", kind: "agent" },
 
   { table: "cron_jobs", column: "agent_id", kind: "agent" },
   { table: "cron_jobs", column: "target_gateway_id", kind: "gateway" },
@@ -262,11 +268,12 @@ export const ON_CONVERSATION_DELETE: Readonly<Record<string, "deleted" | "expire
   cron_jobs: "kept",
   // A mission reports to the chat, and outlives any one conversation in it: its notices start the next one (0.8.0).
   missions: "kept",
-  // A room's transcript, files and members belong to the room, which is deleted as a whole (`DELETE /rooms/:chatId`).
+  // A room's transcript, files, pins and members belong to the room, which is deleted as a whole (`DELETE /rooms/:chatId`).
   chat_messages: "kept",
   chat_attachments: "kept",
   chat_members: "kept",
   chat_rooms: "kept",
+  room_pins: "kept",
   // A message waiting is still answered; a settled row only recognises a redelivery, for two days.
   inbox: "kept",
   // Who may talk to the daemon, not what they said.
@@ -331,6 +338,8 @@ export const ON_AGENT_DELETE: Readonly<Record<string, AgentDeleteRule>> = {
   "open_door.agent_id": "deleted",
   // Whether a room addresses it only when named, and which tools it has been seen to use: its own settings and counts.
   "room_mention.agent_id": "deleted",
+  // What it said that somebody pinned: the room's, like the rest of its history.
+  "room_pins.agent_id": "kept",
   "rsi_tool_seen.agent_id": "deleted",
   // Its chats.
   "sessions.agent_id": "kept",

@@ -70,6 +70,9 @@ export function useWords(box: string): [string, (next: SetStateAction<string>) =
   return [words, useCallback((next: SetStateAction<string>) => setWords(box, next), [box])];
 }
 
+/** Puts words before what is typed in a box: a message answered, over the answer. */
+export const putBefore = (box: string, words: string): void => setWords(box, (was) => words + was);
+
 /** The files in a box, followed as its words are (`use-attachments.ts` draws and uploads them). */
 export const useBoxFiles = (box: string): BoxFile[] => useKept(filesKey(box), NO_FILES, isFiles)[0];
 

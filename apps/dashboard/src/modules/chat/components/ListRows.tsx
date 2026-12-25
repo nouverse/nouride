@@ -50,6 +50,7 @@ function RoomRow({ room, data, current, unread }: { room: ChatListRoom; data: Ch
       link={{ to: "/chat/room/$chatId", params: { chatId: room.chatId } }}
       avatar={<StackedAvatars faces={data.faces(room.members)} />}
       name={name}
+      {...(room.topic ? { tag: <RowTag>Topic</RowTag> } : {})}
       time={shortWhen(room.at)}
       line={room.working ? "Working" : (lastLine(room.last, saidBy(data)) ?? "Nothing said here yet")}
       tone={room.working ? "working" : room.last ? "said" : "quiet"}

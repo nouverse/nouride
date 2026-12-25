@@ -52,6 +52,7 @@ import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
+import { RoomPinStore } from "@/modules/rooms/room-pins.store.ts";
 import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
 import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
@@ -445,6 +446,7 @@ export async function startControlPlane(deps: {
               mcpTokens,
               chatEvents,
               rooms,
+              roomPins: new RoomPinStore(db),
               roomMessages,
               attachmentIndex,
               uploads,

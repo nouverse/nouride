@@ -476,6 +476,26 @@ export interface ChatEvent {
   at: number;
 }
 
+/** What makes a room a topic of another: the room it was made in, the word it is filed under, and when it was done. */
+export interface RoomTopic {
+  of: string;
+  tag?: string;
+  doneAt?: number;
+}
+
+/** A message pinned in a room, with its words: they stay when the message has gone with the retention window. */
+export interface RoomPin {
+  /** The message's id, or the turn's an agent said it in. */
+  id: string;
+  /** The agent that said it. Absent for a person. */
+  agentId?: string;
+  /** The person that said it, as the chat had them. */
+  name?: string;
+  text: string;
+  /** When it was said. */
+  at: number;
+}
+
 /**
  * A conversation with one person and several agents in it.
  *
@@ -502,6 +522,8 @@ export interface Room {
    * same rule the session list's `running` follows.
    */
   running?: boolean;
+  /** Absent for a room that is no topic of another. */
+  topic?: RoomTopic;
   members: { agentId: string; addedBy?: string; addedAt: number }[];
 }
 

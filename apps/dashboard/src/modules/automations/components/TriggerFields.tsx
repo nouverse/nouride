@@ -1,11 +1,11 @@
 /**
  * When a scheduled automation starts: every so often, at a time of day, on a pattern of its own, or once.
  *
- * This part edits one `TriggerDraft` and nothing else, and `lib/trigger.ts` is the only thing that reads one. Nothing
+ * This part edits one `TriggerDraft` and nothing else, and `lib/automation-trigger.ts` is the only thing that reads one. Nothing
  * here decides whether a time is one the server takes: it is sent as written, and a refusal comes back in words.
  */
 
-import { dayName, describeDraft, WEEKDAYS, type TriggerDraft, type TriggerMode } from "../lib/trigger";
+import { dayName, describeDraft, WEEKDAYS, type TriggerDraft, type TriggerMode } from "@/commons/lib/automation-trigger";
 import { Field } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
 import { Segmented } from "./form-parts";

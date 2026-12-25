@@ -1,11 +1,13 @@
 /**
  * One entry of a conversation's stream, drawn as what it is (`interleave.ts`): what somebody typed, something that
- * happened to the room, a turn at work, or a turn that ended. The conversation draws the lines between them.
+ * happened to the room, a turn at work, or a turn that ended, with what can be done with it where a page gives that
+ * (`MessageMenu`). The conversation draws the lines between them.
  */
 
 import type { ChatTurn } from "@nouride/wire";
 import type { Entry } from "@/commons/lib/interleave";
 import { eventWords } from "@/commons/lib/event-words";
+import { MessageMenu } from "./MessageMenu";
 import { RoomLine } from "./PersonMessage";
 import { EventPill } from "./EventPill";
 import { LiveTurnView, TurnView, UserBubble } from "./Turn";
@@ -23,7 +25,22 @@ export interface StreamContext {
   onRevealing: Parameters<typeof LiveTurnView>[0]["onRevealing"];
 }
 
-export function StreamEntry({ entry, motion, at, onChoose }: { entry: Entry; motion: string; at: StreamContext; onChoose?: ((choice: string) => void) | undefined }) {
+interface StreamEntryProps {
+  entry: Entry;
+  motion: string;
+  at: StreamContext;
+  onChoose?: ((choice: string) => void) | undefined;
+}
+
+export function StreamEntry(props: StreamEntryProps) {
+  return (
+    <MessageMenu entry={props.entry} nameOf={props.at.nameOf}>
+      <Drawn {...props} />
+    </MessageMenu>
+  );
+}
+
+function Drawn({ entry, motion, at, onChoose }: StreamEntryProps) {
   if (entry.kind === "message") {
     /*
       What somebody typed, once, whether or not it was answered. In a room this is

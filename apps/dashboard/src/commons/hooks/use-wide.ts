@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 const WIDE = "(min-width: 768px)";
 const LAPTOP = "(min-width: 1024px)";
 const DESKTOP = "(min-width: 1280px)";
+const LOW = "(max-height: 704px)";
 
 function matchesNow(query: string): boolean {
   try {
@@ -47,4 +48,9 @@ export function useLaptop(): boolean {
 
 export function useDesktop(): boolean {
   return useMedia(DESKTOP);
+}
+
+/** A low window: a folding phone opened on its side, or a phone with its keyboard up. What stands over a chat takes it all there. */
+export function useLow(): boolean {
+  return useMedia(LOW);
 }
