@@ -66,6 +66,7 @@ async function throughPut(line: string[], body: ReadableStream<Uint8Array>, maxB
   const timer = setTimeout(contained(log, "could not stop an upload's write that ran out of time", () => signalTree(proc, "SIGKILL")), WRITE_TIMEOUT_MS);
   let bytes = 0;
   let broken: string | null = null;
+  let leftEarly = false;
   try {
     for await (const chunk of body) {
       bytes += chunk.byteLength;
@@ -73,8 +74,11 @@ async function throughPut(line: string[], body: ReadableStream<Uint8Array>, maxB
         broken = "it is larger than an upload may be";
         break;
       }
-      proc.stdin.write(chunk);
-      await proc.stdin.flush();
+      // One that ended before it read this far has decided already: its exit code and its words say what, not the pipe.
+      if (!(await passedOn(proc.stdin, chunk))) {
+        leftEarly = true;
+        break;
+      }
     }
   } catch (err) {
     broken = `the upload ended before the file did (${err instanceof Error ? err.message : String(err)})`;
@@ -94,7 +98,20 @@ async function throughPut(line: string[], body: ReadableStream<Uint8Array>, maxB
   if (code === CHANGED) return { changed: true };
   if (code === BLOCKED) return { blocked: true };
   if (code !== 0) return { refused: said.replace(/^nouride-run: put --under: /, "") || `the write failed (${code})` };
+  if (leftEarly) return { refused: "the write ended before the file did" };
   return { written: true, bytes };
+}
+
+/** `chunk` handed to the helper's stdin; false where the helper has closed it. */
+async function passedOn(stdin: Bun.FileSink, chunk: Uint8Array): Promise<boolean> {
+  try {
+    // Both are waited for: a write that has to wait for room answers with a promise, which fails where the pipe closes.
+    await stdin.write(chunk);
+    await stdin.flush();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The file at `path` is a regular file, not a link, with that SHA-256. */
