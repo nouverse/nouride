@@ -9,6 +9,7 @@
  * sent to GitHub's hosts and nowhere else.
  */
 
+import { readAtMost } from "@/commons/read-at-most.ts";
 import { checkUrl, judgedFetch } from "@/modules/tools/url-safety.ts";
 
 const MAX_REDIRECTS = 5;
@@ -61,7 +62,9 @@ export async function hubBytes(url: string, deps: HubFetchDeps, request: HubRequ
         continue;
       }
       if (!res.ok) throw new HubError(statusMessage(res.status, target), res.status);
-      return await readCapped(res, request.maxBytes, target);
+      const bytes = await readAtMost(res, request.maxBytes);
+      if (!bytes) throw new HubError(`${hostOf(target)} sent more than the ${request.maxBytes} bytes allowed`);
+      return bytes;
     }
     throw new HubError(`too many redirects from ${hostOf(url)}`);
   } catch (err) {
@@ -84,26 +87,6 @@ export async function hubJson<T>(url: string, deps: HubFetchDeps, request: Omit<
   } catch {
     throw new HubError(`${hostOf(url)} did not answer with JSON`);
   }
-}
-
-async function readCapped(res: Response, maxBytes: number, url: string): Promise<Uint8Array> {
-  const declared = Number(res.headers.get("content-length") ?? 0);
-  if (declared > maxBytes) throw new HubError(`${hostOf(url)} sent ${declared} bytes, more than the ${maxBytes} allowed`);
-  if (!res.body) return new Uint8Array(await res.arrayBuffer());
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-    total += chunk.byteLength;
-    if (total > maxBytes) throw new HubError(`${hostOf(url)} sent more than the ${maxBytes} bytes allowed`);
-    chunks.push(chunk);
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 function statusMessage(status: number, url: string): string {

@@ -422,12 +422,22 @@ describe("sending from a URL", () => {
     expect(sent).toHaveLength(0);
   });
 
-  test("a body over the cap is refused even when the server declared no length", async () => {
-    const big = new TextEncoder().encode("x".repeat(4096));
-    const t = tool(1024, respond({ body: big, contentType: "image/png" }));
+  test("a body over the cap is refused even when the server declared no length, and is not read to its end first", async () => {
+    let read = 0;
+    const chunks = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        read += 1;
+        if (read > 200) controller.close();
+        else controller.enqueue(new Uint8Array(1024));
+      },
+    });
+    const t = tool(4096, (async () => new Response(chunks, { headers: { "content-type": "image/png" } })) as unknown as typeof fetch);
     const result = await t.execute({ url: "https://example.com/chunked.png" }, context());
     expect(result.isError).toBe(true);
+    expect(result.content).toBe("That file is over the 4KB limit for this install.");
     expect(sent).toHaveLength(0);
+    // Four it may be, the one that is too much, and what the stream had ready.
+    expect(read).toBeLessThan(10);
   });
 
   test("an HTTP error is reported with its status, not as a broken tool", async () => {

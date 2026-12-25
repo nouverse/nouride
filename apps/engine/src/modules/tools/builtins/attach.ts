@@ -32,6 +32,7 @@ import {
   type AttachmentType,
   type ToolContext,
   type ToolResult, formatBytes} from "@nouride/shared";
+import { readAtMost } from "@/commons/read-at-most.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { rootsFor } from "@/modules/tools/builtins/files.ts";
 import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
@@ -179,8 +180,8 @@ async function fetchRemote(
     }
     if (!res.ok) return { error: `The server answered HTTP ${res.status} for that URL.` };
 
-    // Checked before reading, when the server declares it: a 30MB download refused after it has been
-    // pulled into memory has already cost what the cap exists to avoid.
+    // Said with its size where the server declares it; and held to the limit while it is read either way, since the
+    // header is optional and only a claim: a file with none was read whole into memory before it was refused.
     const declared = Number(res.headers.get("content-length") ?? "0");
     if (declared > options.maxBytes) {
       return {
@@ -188,14 +189,9 @@ async function fetchRemote(
       };
     }
 
-    const bytes = new Uint8Array(await res.arrayBuffer());
+    const bytes = await readAtMost(res, options.maxBytes);
+    if (!bytes) return { error: `That file is over the ${formatBytes(options.maxBytes)} limit for this install.` };
     if (bytes.byteLength === 0) return { error: "That URL returned an empty file." };
-    // Again after reading, because `content-length` is optional and a chunked response has none.
-    if (bytes.byteLength > options.maxBytes) {
-      return {
-        error: `That file is ${formatBytes(bytes.byteLength)}, over the ${formatBytes(options.maxBytes)} limit for this install.`,
-      };
-    }
 
     return { bytes, contentType: (res.headers.get("content-type") ?? "").split(";")[0]?.trim() ?? "" };
   }
