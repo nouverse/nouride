@@ -8,13 +8,6 @@
 import { control, post, request } from "./api.client";
 import type { MissionDetail, MissionEdit, MissionInputs, MissionSettings, MissionSettingsPatch, MissionStart, MissionVerb, MissionView, MissionWorksOn } from "@nouride/wire";
 
-/** The mission as it is after it was told something, and where the words went: in the chat's words, and in the page's. */
-interface MissionActed {
-  mission: MissionView;
-  said?: string;
-  plain?: string;
-}
-
 /** What a person says to a mission: their words, the question they answer, and what goes with them. */
 export interface MissionWords {
   text?: string;
@@ -26,15 +19,15 @@ export interface MissionWords {
   paths?: string[];
 }
 
-/** Words alone go as JSON, as every write here does; with files from the device, as a form. */
-function sentAs({ text, question, files = [], paths = [] }: MissionWords): FormData | Record<string, unknown> {
-  if (files.length === 0) return { ...(text ? { text } : {}), ...(question !== undefined ? { question } : {}), ...(paths.length > 0 ? { paths } : {}) };
+/** Words alone go as JSON, as every write here does; with files from the device, as a form, given longer to arrive. */
+function sentAs({ text, question, files = [], paths = [] }: MissionWords): { body: string } | { body: FormData; timeoutMs: number } {
+  if (files.length === 0) return { body: JSON.stringify({ ...(text ? { text } : {}), ...(question !== undefined ? { question } : {}), ...(paths.length > 0 ? { paths } : {}) }) };
   const form = new FormData();
   if (text) form.append("text", text);
   if (question !== undefined) form.append("question", String(question));
   for (const file of files) form.append("files", file);
   for (const path of paths) form.append("paths", path);
-  return form;
+  return { body: form, timeoutMs: 120_000 };
 }
 
 export const missionsApi = {
@@ -73,12 +66,12 @@ export const missionsApi = {
   /** The model and the effort it works on, picked by a person: each a value, or null for what it takes by itself. A 409 once it has ended. */
   chooseForMission: (id: string, choice: { model?: string | null; effort?: string | null }) => post<{ worksOn?: MissionWorksOn; note: string; plain: string }>(`${control}/missions/${encodeURIComponent(id)}/model`, choice),
 
-  /** A 409 says why it does not apply now — it ended already, it is not waiting for that, it has asked another question since. */
-  actOnMission: (id: string, verb: MissionVerb, words: MissionWords = {}) => {
-    const body = sentAs(words);
-    const to = `${control}/missions/${encodeURIComponent(id)}/${verb}`;
-    return body instanceof FormData ? request<MissionActed>(to, { method: "POST", body, timeoutMs: 120_000 }) : post<MissionActed>(to, body);
-  },
+  /**
+   * The mission as it is after, and where words to it went: in the chat's (`said`) and in the page's (`plain`). A 409 says
+   * why it does not apply now: it ended already, it is not waiting for that, it has asked another question since.
+   */
+  actOnMission: (id: string, verb: MissionVerb, words: MissionWords = {}) =>
+    request<{ mission: MissionView; said?: string; plain?: string }>(`${control}/missions/${encodeURIComponent(id)}/${verb}`, { method: "POST", ...sentAs(words) }),
 
   /** Where what came with a note or an answer is read from, by its place there: a note is `key` by its id, an answer by when its question was asked. */
   missionCameUrl: (id: string, key: string, index: number): string => `${control}/missions/${encodeURIComponent(id)}/came/${encodeURIComponent(key)}/${index}`,
