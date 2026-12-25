@@ -251,7 +251,7 @@ export function asksAfter(mission: Pick<MissionView, "limits" | "shown">): strin
 export interface Progress {
   /** "4 of 7 done"; null before it wrote a checklist. */
   steps: string | null;
-  /** 0 to 1 of the checklist, for the bar; null with no checklist. */
+  /** 0 to 1 of the checklist, for the bar, all of it once the mission is done; null with no checklist. */
   share: number | null;
   /** "3h 04m", or the limit it is near: "7h 10m of 8h". */
   spent: string;
@@ -262,6 +262,9 @@ export interface Progress {
  * That line, over the page's tabs. A limit nearly reached takes the place of the time and its meter's colour: the
  * meters stand in Details, and the one that will stop the mission soon is what a person came to see. Once it has ended
  * no limit stops it.
+ *
+ * Done is done: steps its agent never ticked off are said as that. "4 of 9 done" beside "Done" read as a mission that
+ * had stopped halfway.
  */
 export function progressOf(mission: Pick<MissionView, "seen" | "turnsUsed" | "tokensUsed" | "workedMs" | "limits" | "shown">, plan: { steps: { state: string }[] } | null): Progress {
   const total = plan?.steps.length ?? 0;
@@ -274,7 +277,9 @@ export function progressOf(mission: Pick<MissionView, "seen" | "turnsUsed" | "to
     { share: mission.shown.tokens === "unknown" ? null : share(spent, mission.limits.tokens), said: `${mission.shown.running ? "about " : ""}${tokens(spent)} of ${tokens(mission.limits.tokens)} tokens` }, // plain-words-ok: tokens, the unit a model's use is billed in
   ];
   const near = limits.filter((limit) => open && (limit.share ?? 0) >= WARN_AT).sort((one, other) => (other.share ?? 0) - (one.share ?? 0))[0];
-  return { steps: total > 0 ? `${settled} of ${total} done` : null, share: total > 0 ? settled / total : null, spent: near?.said ?? hoursWorked(mission.workedMs), near: near !== undefined };
+  const done = mission.seen === "done";
+  const steps = total === 0 ? null : done && settled < total ? `${settled} of ${total} steps ticked off` : `${settled} of ${total} done`;
+  return { steps, share: done ? 1 : total > 0 ? settled / total : null, spent: near?.said ?? hoursWorked(mission.workedMs), near: near !== undefined };
 }
 
 /** How a mission stands and how far it is, where its page is not what is looked at: "Working · 4 of 7 done", "Done · 7 of 7". */

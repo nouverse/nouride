@@ -23,6 +23,14 @@ describe("how a mission reaches its person, as its page says it", () => {
   });
 });
 
+describe("how a mission ends, as its page says it", () => {
+  test("its checklist is marked before it says it is done, which ends its turn at once, and stays on its page", async () => {
+    const h = await missionsHarness();
+    const page = h.turn(await h.start())!.text;
+    expect(page).toContain('- When the goal is met, mark every step of the checklist done, or skipped with why, and leave it there: the person reads it beside the result. Then call `mission` with action "done": the result as `summary`,');
+  });
+});
+
 describe("how a mission writes its report, as its page says it", () => {
   test("what came of it first, a table for a list, and a picture handed back and named where it belongs", async () => {
     const h = await missionsHarness();

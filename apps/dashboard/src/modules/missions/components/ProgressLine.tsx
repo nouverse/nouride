@@ -7,7 +7,8 @@
 import type { Progress } from "../lib/mission";
 
 export function ProgressLine({ progress }: { progress: Progress }) {
-  const steps = progress.steps ?? "No checklist yet";
+  // One done without ever writing one writes none now.
+  const steps = progress.steps ?? (progress.share === null ? "No checklist yet" : "No checklist");
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-sm" data-progress>
       <p className="tabular-nums">

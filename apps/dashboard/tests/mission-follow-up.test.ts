@@ -25,7 +25,7 @@ import {
   wantsSaid,
   whyAsked,
 } from "@/modules/missions/lib/follow-up";
-import { doneSaid, goalSaid, needsYouSaid, progressOf, rowLine, seenAs, seenTone } from "@/modules/missions/lib/mission";
+import { doneSaid, goalSaid, needsYouSaid, progressOf, rowLine, seenAs, seenTone, standingLine } from "@/modules/missions/lib/mission";
 import { badgeOf, cardLine, headLine } from "@/modules/missions/lib/board";
 import { noticeWords } from "@/commons/lib/mission-notices";
 import { waitingLine } from "@/commons/lib/mission-waits";
@@ -212,6 +212,17 @@ describe("the head of the page and the line under it", () => {
     expect(progressOf(mission({ turnsUsed: 99 }), plan(1, 2)).near).toBe(false);
     expect(progressOf(mission({ turnsUsed: 99, shown: { turns: true, tokens: "known" } }), plan(1, 2)).spent).toBe("99 of 100 turns");
     expect(progressOf(mission({ seen: "done", status: "done", workedMs: 23 * HOUR }), plan(2, 2))).toMatchObject({ spent: "23h 00m", near: false });
+  });
+
+  test("done, its bar is whole whatever its agent ticked off, and the steps it never did are not said to be left to do", () => {
+    const over = (seen: string) => mission({ seen, status: seen } as Partial<MissionView>);
+    const said = (at: MissionView, of: ReturnType<typeof plan> | null) => ({ steps: progressOf(at, of).steps, share: progressOf(at, of).share, standing: standingLine(at, of) });
+    expect(said(over("done"), plan(4, 9))).toEqual({ steps: "4 of 9 steps ticked off", share: 1, standing: "Done · 4 of 9 steps ticked off" });
+    expect(said(over("done"), plan(9, 9))).toEqual({ steps: "9 of 9 done", share: 1, standing: "Done · 9 of 9" });
+    expect(said(over("done"), null)).toEqual({ steps: null, share: 1, standing: "Done" });
+    // One that did not get there says how far it got.
+    expect(said(over("ended"), plan(4, 9))).toMatchObject({ steps: "4 of 9 done", share: 4 / 9 });
+    expect(said(mission(), plan(4, 9))).toMatchObject({ steps: "4 of 9 done", share: 4 / 9 });
   });
 
   test("how it came to be done: its checks and its reviewer, or why a person closed it", () => {
