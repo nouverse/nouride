@@ -44,6 +44,8 @@ describe("a turn the daemon started", () => {
     expect(icon({ via: "cli own words" })).toBe("square-terminal");
     expect(icon({ via: "cli stopped" })).toBe("rotate-cw");
     expect(icon({ via: "schedule" })).toBe("calendar-clock");
+    // The mark Work has in the navigation.
+    expect(icon({ via: "mission word", outcome: "finished" })).toBe("target");
     expect(icon({ via: "job completion", outcome: "finished", helper: true })).toBe("bot");
     expect(icon({ via: "job completion", outcome: "finished", asked: "nox" })).toBe("messages-square");
     expect(icon(undefined)).toBe("cog");

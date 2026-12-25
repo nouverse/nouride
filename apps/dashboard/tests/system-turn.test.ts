@@ -15,6 +15,15 @@ describe("a turn the daemon started", () => {
     expect(systemHeading({ via: "job quiet", job: "job_1" })).toBe("a background job is still running");
   });
 
+  test("its own word on a mission is headed by how the mission stands: ended, or waiting on its person", () => {
+    const heading = (outcome: "finished" | "failed" | "stopped" | "waiting") => systemHeading({ via: "mission word", mission: "msn_1", outcome });
+    expect(heading("finished")).toBe("a mission finished");
+    expect(heading("failed")).toBe("a mission failed");
+    expect(heading("stopped")).toBe("a mission was stopped");
+    expect(heading("waiting")).toBe("a mission needs you");
+    expect(systemOutcome({ via: "mission word", mission: "msn_1", outcome: "waiting" })).toBe("Woke the agent · what it was told");
+  });
+
   test("one its coding CLI's own words woke says so (0.8.6)", () => {
     expect(systemHeading({ via: "cli own words" })).toBe("its coding CLI went on by itself");
     expect(systemHeading({ via: "cli stopped" })).toBe("a restart stopped a command its coding CLI had left running");

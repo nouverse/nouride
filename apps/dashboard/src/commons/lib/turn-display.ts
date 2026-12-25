@@ -99,6 +99,15 @@ export function answerHeading(status: AskAnswer["status"], update = false): { be
   }
 }
 
+/** How a mission stood when its agent said its own word on it (`MISSION_WORD` in the engine). */
+const MISSION_STANDS: Record<NonNullable<TurnCause["outcome"]>, string> = {
+  finished: "a mission finished",
+  failed: "a mission failed",
+  stopped: "a mission was stopped",
+  waiting: "a mission needs you",
+  interrupted: "a mission was interrupted",
+};
+
 /**
  * The heading of a turn the daemon started, from why it did (`ChatTurn.cause`). It matched the wake-up message's
  * wording before — a rewording in the engine changed what the chat said had happened to a job, with every test green.
@@ -135,6 +144,7 @@ export function systemHeading(cause: TurnCause | undefined): string {
         return `${what} was interrupted`;
     }
   }
+  if (cause?.via === "mission word") return MISSION_STANDS[cause.outcome ?? "finished"];
   if (cause?.via === "job quiet") return "a background job is still running";
   if (cause?.via === "ask update") return cause.asked ? `an update from ${cause.asked}` : "an update from an agent it asked";
   if (cause?.via === "cli own words") return "its coding CLI went on by itself";

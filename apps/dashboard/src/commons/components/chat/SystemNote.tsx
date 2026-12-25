@@ -12,7 +12,7 @@
  */
 
 import { useState } from "react";
-import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, KeyRound, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal, Users } from "lucide-react";
+import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, KeyRound, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal, Target, Users } from "lucide-react";
 import type { TurnCause } from "@nouride/wire";
 import { systemHeading, systemOutcome } from "@/commons/lib/turn-display";
 
@@ -22,6 +22,8 @@ function causeIcon(cause: TurnCause | undefined): typeof Cog {
     case "job completion":
       if (cause.asked || (cause.jobs?.length ?? 0) > 1) return MessagesSquare;
       return cause.helper ? Bot : SquareTerminal;
+    case "mission word":
+      return Target;
     case "job quiet":
       return Hourglass;
     case "ask update":
