@@ -51,6 +51,7 @@ import type { Principal } from "@/modules/users/auth.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
 import type { DeviceTokenPort } from "@/modules/users/devices.store.ts";
 import type { SetupService } from "@/modules/setup/service.ts";
+import type { SettingKeys } from "@/modules/config/by-key/index.ts";
 import type { SettingsService } from "@/modules/config/settings/index.ts";
 import type { FileService } from "@/modules/setup/files.ts";
 import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
@@ -206,6 +207,8 @@ export interface ControlDeps {
   agentCopies?: Pick<AgentCopies, "standing" | "remove">;
   /** The machine's groups an agent's user is given (`routes/machine-groups.ts`). */
   machineGroups?: MachineGroups;
+  /** The install's settings and each agent's own, by their key (`routes/setting-keys.ts`). */
+  settingKeys?: SettingKeys;
   /** Guest links to copies of artifacts (`routes/artifact-shares.ts`). */
   shares: ArtifactShareStore;
   /** Conversations, for the dashboard's chat view. */

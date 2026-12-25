@@ -63,6 +63,7 @@ import type { SkillRoots } from "@/modules/setup/skill-roots.ts";
 import type { AgentCopies } from "@/modules/setup/agent-copies.ts";
 import type { Folders } from "@/modules/setup/folders.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
+import type { SettingKeys } from "@/modules/config/by-key/index.ts";
 import { SetupService } from "@/modules/setup/service.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { AutoApprovePort } from "@/modules/tools/auto-approve.store.ts";
@@ -160,6 +161,8 @@ export async function startControlPlane(deps: {
   agentCopies: AgentCopies;
   /** The machine's groups an agent's user is given, for `nouride agent machine-group add|rm|list`. */
   machineGroups: MachineGroups;
+  /** The install's settings and each agent's own by their key, for `nouride config get`. */
+  settingKeys: SettingKeys;
   /** `skills/` beside the executable, so `/skills` lists built-in skills the same way the loader does. */
   builtinSkillsDir: string | undefined;
   autoApprove: AutoApprovePort;
@@ -388,6 +391,7 @@ export async function startControlPlane(deps: {
               folders: deps.folders,
               agentCopies: deps.agentCopies,
               machineGroups: deps.machineGroups,
+              settingKeys: deps.settingKeys,
               agentAccounts: deps.agentAccounts,
               licenses: deps.licenses,
               reflection,

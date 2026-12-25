@@ -20,6 +20,7 @@ import { controlGuard } from "./guard.ts";
 import type { ControlApp, ControlDeps, ControlEnv } from "./types.ts";
 import { registerSetupRoutes } from "./routes/setup.ts";
 import { registerFileRoutes } from "./routes/files.ts";
+import { registerSettingKeyRoutes } from "./routes/setting-keys.ts";
 import { registerSkillRootRoutes } from "./routes/skill-roots.ts";
 import { registerFolderRoutes } from "./routes/folders.ts";
 import { registerMachineGroupRoutes } from "./routes/machine-groups.ts";
@@ -117,6 +118,8 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   // Before `registerAgentRoutes`: `/agents/:id/files` has to be matched before that module's
   // catch-all `POST /agents/:id/:action`.
   registerFileRoutes(control, deps);
+  // `/config/settings`: one setting by its key, beside the whole file the module above serves.
+  registerSettingKeyRoutes(control, deps);
   // Before it too: `POST /agents/:id/skill-roots` is three segments.
   registerSkillRootRoutes(control, deps);
   // And `POST /agents/:id/folders`, for the same reason.

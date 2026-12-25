@@ -349,7 +349,7 @@ export type ApprovalLevel = "careful" | "balanced" | "trusted";
 export type AgentApprovalLevel = ApprovalLevel | "per-person";
 
 const APPROVAL_LEVELS: readonly ApprovalLevel[] = ["careful", "balanced", "trusted"];
-const AGENT_APPROVAL_LEVELS: readonly AgentApprovalLevel[] = [...APPROVAL_LEVELS, "per-person"];
+export const AGENT_APPROVAL_LEVELS: readonly AgentApprovalLevel[] = [...APPROVAL_LEVELS, "per-person"];
 
 export function isAgentApprovalLevel(value: unknown): value is AgentApprovalLevel {
   return typeof value === "string" && (AGENT_APPROVAL_LEVELS as readonly string[]).includes(value);

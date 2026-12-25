@@ -14,6 +14,7 @@ export { BUILTIN_TOOLS, DEFAULT_APPROVAL_REQUIRED, parseAgentConfig, type RawAge
 export { PROFILE_NAME } from "./external.ts";
 export { underHeading } from "./persona-file.ts";
 export { fallbackPair } from "./fallbacks.ts";
+export { PACK_FIELDS, type PackField } from "./pack-schema.ts";
 export {
   loadAgent,
   skillsDirFor,

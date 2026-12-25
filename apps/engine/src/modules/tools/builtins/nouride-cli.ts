@@ -37,7 +37,7 @@
 import { adminOnly, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
 import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
-import { dispatchedArgv } from "@nouride/cli-kit";
+import { dispatchedArgv, settingCommand, type SettingCommand } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
 import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
@@ -88,6 +88,8 @@ export interface NourideCliOptions {
    * said before an admin is asked about it. Absent: the command says it, after the answer.
    */
   machineGroupRefused?: (agentId: string, group: string, change: "add" | "rm") => string | null;
+  /** The settings by their key (`config get`): why this agent may not have one, said before anything runs. Absent: the tool reads none. */
+  settings?: { refused(agentId: string, command: SettingCommand): string | null };
 }
 
 /** Why `nouride tools` is not this agent's — said before anything is asked, so nobody approves a call that is refused. Its last sentence takes the gate's full stop. */
@@ -193,6 +195,17 @@ const A_PERSONS_WORD =
   "What is said to a mission is its person's: they accept it, answer it or let it go on with the buttons under its notice, on its page or with /mission. " +
   'What they ask you to pass on goes through your `mission` tool: action "run" for your own draft, "answer" or "tell"';
 
+/**
+ * `config get`: why this agent may not have it, or the command is not whole. Refused here and not left to the CLI, which
+ * runs with the operator's own token and cannot tell whose setting the agent that called it may read.
+ */
+function settingRefused(argv: readonly string[], agentId: string, settings: NourideCliOptions["settings"]): string | null {
+  const command = settingCommand(argv);
+  if (!command) return null;
+  if ("refused" in command) return `${command.refused}. ${command.usage}`;
+  return settings ? settings.refused(agentId, command) : "Settings are not read by their key on this daemon";
+}
+
 /** `cron add|update|enable` and `webhook add|rotate` — what would make or widen scheduled work without a card. */
 function schedulesDirectly(argv: readonly string[]): boolean {
   const [verb, action] = argv;
@@ -225,6 +238,8 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     if (removes) return removes;
     const answer = answersFor(argv, ctx, options.approval);
     if (answer) return answer;
+    const setting = settingRefused(argv, ctx.agentId, options.settings);
+    if (setting) return setting;
     const group = machineGroupWords(argv);
     const ungiven = group ? options.machineGroupRefused?.(group.agent, group.group, group.change) : null;
     // The gate puts the full stop.

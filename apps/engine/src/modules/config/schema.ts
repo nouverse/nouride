@@ -164,12 +164,27 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
  */
 export const UNSET_NUMBERS: ReadonlySet<string> = new Set(["llm.context.compact_at_tokens", "delegate.max_background", "missions.max_running"]);
 
+export interface NumberBounds {
+  min: number;
+  max?: number;
+  integer: boolean;
+}
+
 /** The bounds a number at `path` keeps: its own, over the rule every number keeps. */
-export function boundsOf(path: string): { min: number; max?: number; integer: boolean } {
+export function boundsOf(path: string): NumberBounds {
   const own = CONFIG_BOUNDS[path] ?? {};
   return { min: own.min ?? 0, ...(own.max === undefined ? {} : { max: own.max }), integer: own.fraction !== true };
 }
 
+/** Whether `value` is a number these bounds take. */
+export function withinBounds(value: unknown, bounds: NumberBounds): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= bounds.min && (bounds.max === undefined || value <= bounds.max) && (!bounds.integer || Number.isInteger(value));
+}
+
+/** The bounds as every refusal words them: "a whole number from 1 to 4". */
+export function boundsText(bounds: NumberBounds): string {
+  return `${bounds.integer ? "a whole number" : "a number"} from ${bounds.min}${bounds.max === undefined ? " up" : ` to ${bounds.max}`}`;
+}
 
 /** Sections whose keys are chosen by the operator, so no fixed list can describe them. */
 const OPEN_SECTIONS: ConfigField[] = [
@@ -222,7 +237,11 @@ const OPEN_SECTIONS: ConfigField[] = [
   },
 ];
 
+/** A list whose items are tables, not texts: empty by default, so the walk has no item to read it from. */
+const TABLE_LISTS: ReadonlySet<string> = new Set(["llm.defaults.fallbacks"]);
+
 function typeOf(value: unknown, path: string): ConfigType {
+  if (TABLE_LISTS.has(path)) return "table[]";
   if (Array.isArray(value)) return "string[]";
   if (typeof value === "number" || UNSET_NUMBERS.has(path)) return "number";
   if (typeof value === "boolean") return "boolean";
@@ -366,7 +385,7 @@ const PRIVATE_HOST =
  * "nothing to check" rather than as a failure — `describeConfig` is the thing that knows which paths
  * exist, and it derives them from the same object.
  */
-function valueAtPath(config: GlobalConfig, path: string): unknown {
+export function valueAtPath(config: GlobalConfig, path: string): unknown {
   let cursor: unknown = config;
   for (const segment of path.split(".")) {
     if (cursor === null || typeof cursor !== "object") return undefined;

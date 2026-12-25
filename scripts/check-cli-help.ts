@@ -119,6 +119,8 @@ const FLAG_IS_READ = [
   /\b(?:flag|has|opt|value|take|every)\(\s*(?:args\s*,\s*)?"-{0,2}([a-z][a-z-]*)"/g,
   // `cli-kit`'s argument readers, which take a flag's other names after it — each of them is read.
   /\b(?:hasFlag|flagValue|takeFlag)\(\s*(?:args|argv)\s*,((?:\s*"-{1,2}[a-z][a-z-]*"\s*,?)+)/g,
+  // A reader that goes word by word, refusing what it does not take (`setting-command.ts`).
+  /\bword === "--([a-z][a-z-]*)"/g,
 ];
 
 /** Where a command's code is: the commands themselves, and what every one of them speaks through. */
@@ -183,10 +185,9 @@ if (invented.length > 0) {
 const { GRAMMAR, COMMAND_ALIASES, VERBATIM, flagName } = await import("../apps/cli/src/grammar.ts");
 const { usageFor } = await import("../packages/cli-kit/src/usage.ts");
 
-/** A command's file, by its name under the CLI's folder or — a command that works on the install itself — the engine's. */
+/** A command's file, by its name under the CLI's folder, the engine's (a command that works on the install itself) or what both speak through. */
 function commandFile(file: string): string {
-  const client = join(ROOT, "apps/cli/src", file);
-  return existsSync(client) ? client : join(ROOT, "apps/engine/src/cli", file);
+  return CLI_DIRS.map((dir) => join(ROOT, dir, file)).find((path) => existsSync(path)) ?? join(ROOT, "apps/engine/src/cli", file);
 }
 
 /** The files whose flag reads are a command's, where the command is not named by one file of its own. */
@@ -200,7 +201,7 @@ const FILES: Record<string, string[]> = {
   update: ["commands/update.ts", "commands/rollback.ts", "commands/retry.ts"],
   restart: ["run.ts", "wake-up.ts"],
   setup: ["setup.ts"],
-  config: ["commands/config.ts"],
+  config: ["commands/config.ts", "commands/config-keys.ts", "setting-command.ts"],
 };
 /** Read by the dispatch (`run.ts`) for every command, not by `restart`: answered before a command runs. */
 const MAIN_ONLY = new Set(["help", "h", "json", "rollback", "retry", "follow", "f"]);

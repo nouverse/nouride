@@ -321,7 +321,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat: "Issued per install, alongside a redirect URI the provider will refuse to vary from.",
   },
   "dashboard.oauth.secret_name": {
-    description: "Name of the secret holding the client secret, never the secret itself.",
+    secretRef: true, description: "Name of the secret holding the client secret, never the secret itself.",
     caveat:
       "Resolved from the environment or the secret store, the same way a provider key is. `nouverse_oauth` reads $NOUVERSE_OAUTH.",
   },

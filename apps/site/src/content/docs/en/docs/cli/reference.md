@@ -527,7 +527,12 @@ before 0.7.10 has no end: revoke it and make another to give it one.
 nouride config check [file]       # would this configuration start? Nothing is launched
 nouride config schema [section]   # every valid key, as JSON Schema
 nouride config explain <path>     # e.g. nouride config explain security.web.search_endpoint
+nouride config get <key> [--agent <id>]   # its value now, its default and what it does (0.8.73)
 ```
+
+`get` asks the running daemon; the other three work without one. With `--agent` it reads that agent's own setting,
+and says which setting of the install it follows when it has none. A table's name, `nouride config get missions`,
+lists every setting in it. A credential is never shown, only the name it is saved under.
 
 `check` exits 1 when an enabled agent pack will not load (since 0.7.11): the daemon would start, but
 without that agent, so each one is named with why. A disabled pack that would not load is said and

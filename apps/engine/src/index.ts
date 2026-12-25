@@ -333,7 +333,7 @@ export async function runDaemon(): Promise<void> {
   if (secretStoreTimer) ctx.backgroundTimers.push(secretStoreTimer);
 
   // The machine itself: the MCP servers, the pipeline, the scheduler and the toolset, joined.
-  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
+  const { mcp, mcpLogins, mcpCatalog, skillsCatalog, skillRoots, folders, agentCopies, machineGroups, settingKeys, pipeline, scheduler, tools } = await buildTurnMachine(stores, parts, {
     ctx, config, machine, configPath, progress, registry, gateways, memory, load: upkeep.load, externalAgents, projectSkills, builtinSkillsDir, supervisor: supervisorInfo, startedAt,
   });
 
@@ -380,7 +380,7 @@ export async function runDaemon(): Promise<void> {
     initialAdminPassword,
     gateway: nougate,
     ctx, db, config, configSource: source, secrets, registry, providers, pipeline, approvals,
-    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, agentCopies, machineGroups,
+    grants, toolGrants, access, openDoor: stores.openDoor, memory, memoryPass, jobs, notifier, audit, logs, logStore, mcp, reach, projectSkills, skillRoots, folders, agentCopies, machineGroups, settingKeys,
     builtinSkillsDir, autoApprove, sessions, notes, missions: missions.missions, externalAgents, turns, events, chatEvents, roomMessages, attachmentIndex, rooms, usage, uploads, cron, scheduler, proposals: proposals.cards, localGateway,
     supervisorInfo, licenses, reflection, mcpCatalog, skillsCatalog, mcpLogins, state, agentAccounts: agentUsers,
     builtinTools: tools,

@@ -4,9 +4,9 @@
  * operator for an agent's, and `null` on an agent meaning "follow the daemon".
  */
 
+import { JOB_QUIET_MINUTES_MAX } from "@nouride/shared";
 import type { JobQuietPolicy } from "@nouride/wire";
 import { join } from "@nouride/runtime";
-import { JOB_QUIET_MINUTES_MAX } from "@/modules/config/settings/jobs.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";

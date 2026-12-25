@@ -253,7 +253,7 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
     untaught: ["list"],
   },
   events: { forms: { "": ["--turn <id>", "--gateway <id>", "--chat <id>", "--kinds <kinds>", "--since <seq>", "--limit <n>", "-f", "--follow"] } },
-  config: { forms: { "": NONE, check: NONE, schema: NONE, explain: NONE } },
+  config: { forms: { "": NONE, check: NONE, schema: NONE, explain: NONE, get: ["--agent <id>"] } },
   "tool-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
   "turn-budget": { forms: { "": ["--agent <id>"], "*": ["--agent <id>"] } },
   artifact: { forms: { "": NONE, link: NONE, check: NONE } },

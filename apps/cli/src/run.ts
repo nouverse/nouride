@@ -30,6 +30,7 @@ import { acp } from "./commands/acp.ts";
 import { approvals } from "./commands/approvals.ts";
 import { audit } from "./commands/audit.ts";
 import { chat } from "./commands/chat.ts";
+import { asksTheDaemon, configKeys } from "./commands/config-keys.ts";
 import { toolBudget } from "./commands/tool-budget.ts";
 import { turnBudget } from "./commands/turn-budget.ts";
 import { artifact } from "./commands/artifact.ts";
@@ -228,7 +229,7 @@ export async function runCli(install: Install): Promise<void> {
     case "events":
       return await events(await connect(), args);
     case "config":
-      return await install.config(args);
+      return asksTheDaemon(args[0]) ? await configKeys(await connect(), args) : await install.config(args);
     case "tool-budget":
       return await toolBudget(await connect(), args);
     case "turn-budget":

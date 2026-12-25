@@ -372,13 +372,15 @@ Who installed what is in `nouride audit`; this is the state, not the history.
 
 ### `nouride config`
 
-Three subcommands, none of which talk to the daemon — they have to work on a box where the config is
-broken enough that nothing is running, which is exactly when they are wanted.
+Three subcommands that do not talk to the daemon — they have to work on a box where the config is
+broken enough that nothing is running, which is exactly when they are wanted — and one that does, since
+only a running daemon knows what is in force.
 
 ```
 nouride config check [file]      would this configuration start?
 nouride config schema [section]  every valid key, as JSON Schema
 nouride config explain <path>    what one key is, and what it needs
+nouride config get <key> [--agent <id>]   its value now, its default and what it does (0.8.73)
 ```
 
 A bare `nouride config` is its help: these lines, exit 0, and `{ help }` under `--json` (since 0.7.11).
@@ -436,6 +438,15 @@ in TOML
 narrows it: `nouride config schema security.web`. Caveats travel as `x-caveat`, examples as
 `x-example`, and a field holding a credential *name* is marked `x-secret-ref` so nothing pastes a key
 into a file a person may share.
+
+`get` reads a setting by its key from the running daemon: the install's, or with `--agent` one agent's own from
+its pack. It says the value in force and, where the file says something else already, the value that waits for a
+restart. An agent that sets none of its own is shown the install's value it follows, by name. A table's name
+(`nouride config get missions`) lists every setting in it. The keys come from the loader's defaults and, for an
+agent, from the list its pack is read by (`packages/persona/src/pack-schema.ts`), so a key added to either is there.
+A credential is never shown: a key that names a secret shows the name, `providers`, `gateways` and `people` show
+the names in them, and text passes the redactor. An agent reads the install's settings and its own; the
+orchestrator reads every agent's.
 
 `applies` (`x-live` in the schema, `live` under `--json`) says when a change takes effect: at once when
 the dashboard or a `nouride` command saves it, or after a restart for a key the daemon reads at boot. A

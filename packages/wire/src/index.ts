@@ -42,6 +42,7 @@ export type * from "./notes.ts";
 export type * from "./people.ts";
 export type * from "./secrets.ts";
 export type * from "./settings.ts";
+export type * from "./setting-keys.ts";
 export type * from "./skills.ts";
 export type * from "./status.ts";
 export type * from "./steering.ts";
