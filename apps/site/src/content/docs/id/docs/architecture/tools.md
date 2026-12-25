@@ -96,7 +96,9 @@ file sistem yang boleh dibaca agent yang punya shell dibaca lewat `exec`. `nouri
 dideklarasikan tapi gak ada, atau yang gak bisa dijangkau user agent-nya, beserta **Fix** di card-nya.
 
 Tool file gak pernah menulis `config.toml` milik agent itu sendiri, atau milik daemon, di level
-approval apa pun. Tool, root dan approval-nya urusan kamu untuk diubah, dari dashboard atau CLI.
+approval apa pun. Tool, root dan approval-nya urusan kamu untuk diubah, dari dashboard atau CLI. Penolakannya
+memberi tahu agent cara [meminta satu setelan ke kamu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan)
+(0.8.73).
 
 `.nouride/workspace/shared/` adalah tempat path relatif mendarat, dan ia dibagi semua agent dengan
 sengaja. [Kenapa →](/id/docs/architecture/agents/#di-mana-agent-bekerja)

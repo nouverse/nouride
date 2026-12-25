@@ -207,7 +207,8 @@ describe("the config that decides what an agent may do", () => {
     } catch (err) {
       refused = toUserMessage(err);
     }
-    expect(refused).toContain("the operator's to change");
+    expect(refused).toContain("you do not write it by hand");
+    expect(refused).toContain("`nouride config set <key> <value> --agent <your id>`");
     // A key it was after is asked for with the command, or on the Secrets page: it wrote its person a paragraph instead.
     expect(refused).toContain("`nouride secret give <name> --to <your id> [--only <program>]`, which a person answers");
   });

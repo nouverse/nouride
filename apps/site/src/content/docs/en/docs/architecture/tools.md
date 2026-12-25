@@ -93,7 +93,8 @@ a system file an agent with a shell may read is read with `exec`. `nouride docto
 root that does not exist, or that the agent's user cannot reach, with the card's **Fix**.
 
 The file tools never write the agent's own `config.toml`, or the daemon's, at any approval level. Its
-tools, roots and approvals are yours to change, from the dashboard or the CLI.
+tools, roots and approvals are yours to change, from the dashboard or the CLI. The refusal tells the agent how to
+[ask you for one setting](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting) instead (0.8.73).
 
 `.nouride/workspace/shared/` is where a relative path lands, and it is shared by every agent on
 purpose. [Why →](/en/docs/architecture/agents/#where-an-agent-works)

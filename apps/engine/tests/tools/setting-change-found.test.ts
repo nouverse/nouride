@@ -6,11 +6,12 @@
 
 import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { settingCommand, usageFor } from "@nouride/cli-kit";
 import { skipsApproval } from "@nouride/policy";
-import type { GateDecision, HardlineClass, ToolContext } from "@nouride/shared";
+import { ToolError, type GateDecision, type HardlineClass, type ToolContext } from "@nouride/shared";
 import { createExecTool } from "@/modules/tools/builtins/exec.ts";
+import { editTool } from "@/modules/tools/builtins/files.ts";
 import { createAgentConfigureTool } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { rulesWith } from "@/modules/tools/builtins/nouride-rules.ts";
@@ -53,6 +54,17 @@ describe("an agent asked to let nix run four missions finds the command", () => 
     expect(commands.length).toBeGreaterThan(4);
     for (const words of commands) expect({ words, command: settingCommand(words) }).toMatchObject({ words, command: { action: words[1] } });
     expect(bench.keys.verdict("nix", { action: "get", key: "missions", agent: "nix" })).toEqual({ action: "run" });
+  });
+
+  test("one that goes to its file by hand is refused as before, and told the command that asks a person", async () => {
+    const before = bench.pack("nix");
+    const ctx = { agentId: "nix", agentDir: dirname(bench.packPath("nix")), workspaceDir: bench.dir, workspaceRoots: [bench.dir] } as unknown as ToolContext;
+    const refused = await editTool.execute({ path: bench.packPath("nix"), old_string: before, new_string: `${before}\n` }, ctx).catch((err: unknown) => err);
+    expect(refused).toBeInstanceOf(ToolError);
+    expect(bench.pack("nix")).toBe(before);
+    const told = (refused as ToolError).userMessage;
+    const command = /`nouride (config set [^`]+)`[^.]*, which asks a person\./.exec(told)?.[1]?.replace("<your id>", "nix").split(" ") ?? [];
+    expect(settingCommand(command)).toMatchObject({ action: "set", agent: "nix" });
   });
 });
 

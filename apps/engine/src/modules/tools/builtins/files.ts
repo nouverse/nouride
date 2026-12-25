@@ -180,8 +180,9 @@ function governsAgents(ctx: ToolContext, path: string): boolean {
 }
 
 const OWN_CONFIG_REFUSAL =
-  "That config decides what agents may do (tools, roots, approvals, credentials), and it is the operator's to change," +
-  " from the dashboard or `nouride` CLI. Do not change it another way: say what should change and why." +
+  "That config decides what agents may do (tools, roots, approvals, credentials), and you do not write it by hand." +
+  // The way that asks a person, named where an agent goes to the file first, or it takes a setting for one it may not ask for.
+  " A setting is changed by its key: `nouride config set <key> <value> --agent <your id>` (without `--agent`, the install's), which asks a person. Without the `nouride` tool, say what should change and why. Do not change it another way." +
   // The way to a saved key, named where an agent looking for one is refused: it wrote the person a paragraph instead.
   " A saved credential your commands lack: `nouride secret give <name> --to <your id> [--only <program>]`, which a person answers, or ask the person to give it to you on the Secrets page.";
 
