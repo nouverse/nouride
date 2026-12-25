@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readlinkSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -13,6 +13,15 @@ import { sessionIdFor } from "@nouride/shared";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, STARTERS_CTX } from "../missions/harness.ts";
+
+/** Where a link leads, or null where it is gone: a descriptor closed since the folder was listed is. */
+function leadsTo(link: string): string | null {
+  try {
+    return readlinkSync(link);
+  } catch {
+    return null;
+  }
+}
 
 async function app(role: "admin" | "operator" | "viewer" = "operator", extra: Record<string, unknown> = {}, harness: Parameters<typeof missionsHarness>[0] = {}) {
   const h = await missionsHarness({ settings: { perAgent: 1, maxRunning: 4 }, ...harness });
@@ -37,7 +46,7 @@ async function app(role: "admin" | "operator" | "viewer" = "operator", extra: Re
   const post = (path: string, body: unknown) => control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const del = (path: string) => control.request(path, { method: "DELETE" });
   const open = (path: string) => control.request(path);
-  return { h, get, post, del, open };
+  return { h, get, post, del, open, control };
 }
 
 describe("the list", () => {
@@ -229,7 +238,7 @@ describe("a picture of its result", () => {
     kept.files = [join(dir, "flow.png"), join(dir, "notes.md"), join(dir, "logo.svg"), join(dir, "gone.png"), join(dir, ".env")].map((path) => ({ path, send: false }));
     kept.workdir = dir;
     made.h.store.save(kept);
-    return { ...made, id: mission.id };
+    return { ...made, id: mission.id, dir };
   }
 
   test("is served by its place among the result's files, as a picture drawn in the page", async () => {
@@ -259,6 +268,57 @@ describe("a picture of its result", () => {
     // Named by the result and no longer on disk: said as that, not as a broken picture.
     expect((await open(`/missions/${id}/files/3`)).status).toBe(410);
     expect((await open("/missions/msn_nothinghere/files/0")).status).toBe(404);
+  });
+
+  test("never what a link leads to, put where the file was after it was handed back, or where its folder was", async () => {
+    const { open, id, dir, h } = await withResult();
+    // What the mission's agent could not read itself, and the daemon can: its database, another person's file.
+    const elsewhere = mkdtempSync(join(tmpdir(), "nr-elsewhere-"));
+    writeFileSync(join(elsewhere, "nouride.db"), "everybody's chats");
+    writeFileSync(join(elsewhere, "flow.png"), "everybody's chats");
+    rmSync(join(dir, "flow.png"));
+    symlinkSync(join(elsewhere, "nouride.db"), join(dir, "flow.png"));
+    const led = await open(`/missions/${id}/files/0`);
+    expect([led.status, await led.json()]).toEqual([410, { error: "that file is no longer on disk" }]);
+
+    mkdirSync(join(dir, "shots"));
+    writeFileSync(join(dir, "shots/flow.png"), PNG);
+    const kept = h.store.get(id)!;
+    kept.files = [{ path: join(dir, "shots/flow.png"), send: false }];
+    h.store.save(kept);
+    expect((await open(`/missions/${id}/files/0`)).status).toBe(200);
+    rmSync(join(dir, "shots"), { recursive: true });
+    symlinkSync(elsewhere, join(dir, "shots"));
+    expect((await open(`/missions/${id}/files/0`)).status).toBe(410);
+  });
+
+  test("a part of one, its headers alone, and one too large to hold in memory: each whole, and none left open", async () => {
+    const { control, id, h, dir } = await withResult();
+    const big = join(dir, "recording.mp4");
+    writeFileSync(big, "start");
+    truncateSync(big, 33 * 1024 * 1024);
+    const kept = h.store.get(id)!;
+    kept.files = [{ path: join(dir, "flow.png"), send: false }, { path: big, send: false }];
+    h.store.save(kept);
+    const ask = (index: number, init: RequestInit = {}) => control.request(`/missions/${id}/files/${index}`, init);
+    /** How often this process has the file open: what a body nobody finished reading would leave behind. */
+    const open = () => (process.platform === "linux" ? readdirSync("/proc/self/fd").filter((fd) => leadsTo(`/proc/self/fd/${fd}`) === big).length : 0);
+
+    const part = await ask(0, { headers: { range: "bytes=1-3" } });
+    expect([part.status, part.headers.get("content-range"), part.headers.get("content-length"), await part.text()]).toEqual([206, `bytes 1-3/${PNG.length}`, "3", "PNG"]);
+    const past = await ask(0, { headers: { range: "bytes=900-" } });
+    expect([past.status, past.headers.get("content-range")]).toEqual([416, `bytes */${PNG.length}`]);
+    const head = await ask(1, { method: "HEAD" });
+    expect([head.status, head.headers.get("content-length")]).toEqual([200, String(33 * 1024 * 1024)]);
+    const whole = await ask(1);
+    const bytes = new Uint8Array(await whole.arrayBuffer());
+    expect([whole.status, bytes.byteLength, new TextDecoder().decode(bytes.subarray(0, 5))]).toEqual([200, 33 * 1024 * 1024, "start"]);
+    // Closed by the last piece, and by somebody who stops reading halfway.
+    const left = (await ask(1)).body!.getReader();
+    await left.read();
+    if (process.platform === "linux") expect(open()).toBe(1);
+    await left.cancel();
+    expect(open()).toBe(0);
   });
 
   test("to whoever may see the mission, and to nobody else", async () => {

@@ -4,7 +4,7 @@
  * the same headers from each.
  */
 
-import { readFileBody, readFileRange } from "@nouride/runtime";
+import { closeBeneath, readBeneath, readFileBody, readFileRange, streamBeneath, type Beneath } from "@nouride/runtime";
 
 /**
  * A filename safe to put in a header.
@@ -64,6 +64,33 @@ export function parseRange(
     return "unsatisfiable";
   }
   return { start, end };
+}
+
+/** What is read into memory to be sent, and so carries its length, which a browser shows a download's progress by; past it, a stream. */
+const HELD_BYTES = 32 * 1024 * 1024;
+
+/**
+ * A file already opened (`openBeneath`), answered as `fileResponse` answers a path, and closed once it is sent. For one
+ * that lies where an agent writes: read again by its path, a link put there meanwhile was followed with the daemon's own
+ * rights, out of the folder it was asked from.
+ */
+export function openedResponse(opened: Beneath, request: Pick<Request, "method" | "headers">, headers: Record<string, string>): Response {
+  const all = { ...headers, "accept-ranges": "bytes" };
+  const range = parseRange(request.headers.get("range") ?? undefined, opened.size);
+  if (range === "unsatisfiable") {
+    closeBeneath(opened);
+    return new Response(null, { status: 416, headers: { ...all, "content-range": `bytes */${opened.size}` } });
+  }
+  const { start, end } = range ?? { start: 0, end: opened.size - 1 };
+  const length = end - start + 1;
+  const said = { status: range ? 206 : 200, headers: { ...all, "content-length": String(length), ...(range ? { "content-range": `bytes ${start}-${end}/${opened.size}` } : {}) } };
+  // Asked for its headers alone, nobody reads a body: nothing would ever close what a stream holds open.
+  if (length > HELD_BYTES && request.method !== "HEAD") return new Response(streamBeneath(opened, start, end + 1), said);
+  try {
+    return new Response(request.method === "HEAD" ? null : new Uint8Array(readBeneath(opened, start, length)), said);
+  } finally {
+    closeBeneath(opened);
+  }
 }
 
 /**

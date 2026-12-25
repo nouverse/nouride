@@ -118,6 +118,30 @@ export function closeBeneath(opened: Beneath): void {
   closeSync(opened.fd);
 }
 
+/** As much as a streamed file holds in memory at once: a choice. */
+const PIECE_BYTES = 256 * 1024;
+
+/**
+ * The bytes from `start` to `end`, a piece at a time through the descriptor, which closes with the last of them or when
+ * nobody reads on: what a file too large to hold is sent as, still the one that was opened.
+ */
+export function streamBeneath(opened: Beneath, start = 0, end = opened.size): ReadableStream<Uint8Array> {
+  let at = start;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const piece = at < end ? await readBeneathLater(opened, at, Math.min(PIECE_BYTES, end - at)) : new Uint8Array();
+      if (piece.length === 0) {
+        closeBeneath(opened);
+        controller.close();
+        return;
+      }
+      at += piece.length;
+      controller.enqueue(piece);
+    },
+    cancel: () => closeBeneath(opened),
+  });
+}
+
 /** The words a tool says of a file that moved while it was read: the same everywhere. */
 export function movedWhileRead(shown: string): string {
   return `\`${shown}\` changed while it was read (a link put where it was), so it was not read. Read it again once it stays put.`;
