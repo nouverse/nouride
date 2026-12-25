@@ -41,7 +41,7 @@ describe("the bottom of a page", () => {
   /** The rems a class gives the foot below a laptop's width, past the safe area. */
   const phoneRem = (classes: string) => Number(/(?:^|\s)pb-\[calc\((\d+(?:\.\d+)?)rem\+env\(safe-area-inset-bottom\)\)\]/.exec(classes)?.[1] ?? Number.NaN);
   /** The tab bar's reach up from the screen's foot, as the layout keeps clear of it (`TAB_BAR_SPACE`). */
-  const BAR_REM = Number(/export const TAB_BAR_SPACE = "max-lg:pb-\[calc\((\d+(?:\.\d+)?)rem/.exec(read("commons/components/layout/TabBar.tsx"))?.[1] ?? Number.NaN);
+  const BAR_REM = Number(/export const TAB_BAR_SPACE = "max-rail:pb-\[calc\((\d+(?:\.\d+)?)rem/.exec(read("commons/components/layout/TabBar.tsx"))?.[1] ?? Number.NaN);
 
   // The last line of a page sat a finger's width above the tab bar and read as under it; a laptop's page ended 2rem
   // above the window's foot.
@@ -49,7 +49,7 @@ describe("the bottom of a page", () => {
     expect(BAR_REM).toBeGreaterThan(0);
     // 4rem of air or more past the bar.
     expect(phoneRem(PAGE_BOTTOM)).toBeGreaterThanOrEqual(BAR_REM + 4);
-    expect(PAGE_BOTTOM.split(" ")).toContain("lg:pb-20");
+    expect(PAGE_BOTTOM.split(" ")).toContain("rail:pb-20");
   });
 
   // It ended 5rem above the window's foot, to leave the floating chat's button a place of its own: a blank band under
@@ -107,10 +107,12 @@ describe("the bottom of a page", () => {
     expect(foot).toBeGreaterThan(BAR_REM);
     // The last card's foot against the button's top: 2rem of air or more, as cards have between them and the bar.
     expect(phoneRem(PAGE_BOTTOM)).toBeGreaterThanOrEqual(foot + tall + 2);
-    // From a laptop up it is in the window's corner, and a page that scrolls ends over it.
-    const corner = Number(/^lg:bottom-(\d+(?:\.\d+)?)$/.exec(place.find((word) => word.startsWith("lg:bottom-")) ?? "")?.[1] ?? Number.NaN) / 4;
-    const room = (classes: string) => Number(/(?:^| )lg:pb-(\d+)(?: |$)/.exec(classes)?.[1] ?? Number.NaN) / 4;
+    // Where the menu stands beside the page it is in the window's corner, and a page that scrolls ends over it.
+    const corner = Number(/^rail:bottom-(\d+(?:\.\d+)?)$/.exec(place.find((word) => word.startsWith("rail:bottom-")) ?? "")?.[1] ?? Number.NaN) / 4;
+    const room = (classes: string) => Number(/(?:^| )rail:pb-(\d+)(?: |$)/.exec(classes)?.[1] ?? Number.NaN) / 4;
     expect(room(PAGE_BOTTOM)).toBeGreaterThanOrEqual(corner + tall);
+    // A page held to the window only from a laptop up scrolls as any other below it, menu beside it or not.
+    expect(room(HELD_BOTTOM)).toBe(room(PAGE_BOTTOM));
   });
 
   // A page held to the window runs under the button, so the button lies over its card's corner; the last row of what
@@ -118,7 +120,7 @@ describe("the bottom of a page", () => {
   test("what scrolls in a held page's card ends with room to bring its last row clear of the floating chat's button", () => {
     const place = (/const BUTTON_PLACE = "([^"]+)"/.exec(read("commons/components/floating-chat/FloatingChat.tsx"))?.[1] ?? "").split(" ");
     const tall = Number(/^size-(\d+)$/.exec(place.find((word) => word.startsWith("size-")) ?? "")?.[1] ?? Number.NaN) / 4;
-    const corner = Number(/^lg:bottom-(\d+(?:\.\d+)?)$/.exec(place.find((word) => word.startsWith("lg:bottom-")) ?? "")?.[1] ?? Number.NaN) / 4;
+    const corner = Number(/^rail:bottom-(\d+(?:\.\d+)?)$/.exec(place.find((word) => word.startsWith("rail:bottom-")) ?? "")?.[1] ?? Number.NaN) / 4;
     const room = (classes: string) => Number(/(?:^| )lg:pb-(\d+)(?: |$)/.exec(classes)?.[1] ?? Number.NaN) / 4;
     // How far the button's top stands into a card that ends at the held page's foot; the list ends past that, with air.
     const into = corner + tall - room(HELD_BOTTOM);
@@ -134,9 +136,9 @@ describe("the bottom of a page", () => {
   });
 
   test("a toast stands above the tab bar on a phone, where it lay over the tabs and took their taps", () => {
-    const reach = Number(/export const TAB_BAR_SPACE = "max-lg:pb-\[calc\(([\d.]+)rem\+env\(safe-area-inset-bottom\)\)\]"/.exec(read("commons/components/layout/TabBar.tsx"))?.[1]);
+    const reach = Number(/export const TAB_BAR_SPACE = "max-rail:pb-\[calc\(([\d.]+)rem\+env\(safe-area-inset-bottom\)\)\]"/.exec(read("commons/components/layout/TabBar.tsx"))?.[1]);
     const stack = /className="(toast [^"]+)"/.exec(read("commons/components/ui/toast.tsx"))?.[1] ?? "";
-    const lifted = Number(/(?:^| )max-lg:bottom-\[calc\(([\d.]+)rem\+env\(safe-area-inset-bottom\)\)\]!(?: |$)/.exec(stack)?.[1]);
+    const lifted = Number(/(?:^| )max-rail:bottom-\[calc\(([\d.]+)rem\+env\(safe-area-inset-bottom\)\)\]!(?: |$)/.exec(stack)?.[1]);
     expect(reach).toBeGreaterThan(4);
     expect(lifted).toBeGreaterThanOrEqual(reach);
   });

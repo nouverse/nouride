@@ -135,7 +135,8 @@ versi baru, sama seperti di browser.
 Nouride. **Expand** di bawah menu yang terlipat mengembalikan nama-namanya. Browser mengingat pilihan terakhirmu, jadi
 reload atau tab baru terbuka dengan keadaan yang sama. Waktu terlipat, menunya berisi halaman yang sama dengan urutan
 yang sama, masing-masing dengan jumlah yang sedang menunggu di sana, lalu **Expand** dan di bawahnya **More**, yang
-membuka tampilan siang atau malam, Reload dan Sign out. HP tetap dengan bar tab-nya.
+membuka tampilan siang atau malam, Reload dan Sign out. HP lipat yang dibuka atau tablet kecil selalu memakai menu
+terlipat di samping halamannya, tanpa **Expand**. HP tetap dengan bar tab-nya.
 
 **Di Chats** menunya terlipat sendiri, supaya daftar chat dan percakapannya muat berdampingan. Begitu juga waktu kamu
 membuat atau mengubah automation (0.8.54), supaya kanvasnya lega. Expand tetap bisa dipakai di sana selama kamu masih

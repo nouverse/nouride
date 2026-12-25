@@ -131,8 +131,8 @@ version, as the browser does.
 **The menu folds to its icons** on any page (0.8.71): press the button at its top, beside Nouride's name. **Expand**,
 at the foot of the folded menu, gives the names back. The browser remembers which way you left it, so a reload or a new
 tab opens the same way. Folded, the menu holds the same pages in the same order, each with the count of what waits
-there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. A phone keeps
-its tab bar.
+there, then **Expand** and, under it, **More**, which opens the day or night look, Reload and Sign out. An unfolded
+phone or a small tablet always has the folded menu beside the page, with no **Expand**. A phone keeps its tab bar.
 
 **On Chats** the menu folds by itself, so the list of chats and the conversation fit side by side. It folds the same
 way while you make or change an automation (0.8.54), so its canvas has the room. Expand works there too, for as long as
