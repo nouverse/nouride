@@ -247,6 +247,9 @@ nouride chat            # the orchestrator, or the only one running
 nouride chat nox        # address a specific agent
 ```
 
+An agent's `nouride` tool is refused it, and `acp` (0.8.73): what is typed there is the operator's word, and the daemon
+opens any file `/attach` names. An agent asks another with `ask_agent`.
+
 Messages travel the **real** path: allowlist, routing, hooks, queue, prompt assembly, tool
 loop, session persistence. Slash commands work (`/status`, `/new`, `/prompt`).
 `/attach <path> [text]` sends a file with the message, and `/quit` leaves.

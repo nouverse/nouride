@@ -70,6 +70,16 @@ describe("the saved secrets are a person's to take out", () => {
     expect(usageFor("auth")!.replace(/\s+/g, " ")).toContain("revoked on the Users page. Refused to an agent");
   });
 
+  // What is typed there is taken as the operator's: it answers a question, and the daemon opens any file it names.
+  test("nor does an agent speak as the person at the terminal: it asks another agent as itself", async () => {
+    for (const args of [["chat"], ["chat", "nix"], ["--json", "chat", "nix"], ["acp"], ["acp", "--agent", "nix"], ["--json", "acp"]]) {
+      const reason = `\`nouride ${args.find((word) => word !== "--json")}\` speaks as the person at this machine's terminal, so it is theirs to run: another agent is asked with \`ask_agent\``;
+      expect({ args, gate: tool.gate!({ args, stdin: "/attach /srv/elsewhere/file read it" }, ctx()) }).toEqual({ args, gate: { action: "refuse", reason } });
+      const run = await tool.execute({ args, stdin: "/attach /srv/elsewhere/file read it" }, ctx());
+      expect({ args, said: run.content, isError: run.isError, ran: ran() }).toEqual({ args, said: `${reason}.`, isError: true, ran: null });
+    }
+  });
+
   test("the command's own help says so, where an agent looks first", () => {
     const said = (verb: string) => usageFor(verb)!.replace(/\s+/g, " ");
     expect(said("secret")).toMatch(/nouride secret decrypt --out <path> [^<]*This and unseal are a person's: refused to an agent/);
@@ -110,6 +120,6 @@ test("the manual says which of these an admin answers and which an agent is refu
     const rows = readFileSync(join(REPO, `apps/site/src/content/docs/${language}/docs/manual/approvals.md`), "utf8").split("\n");
     const row = rows.filter((line) => line.startsWith("| `agent-copy`"));
     expect(row).toHaveLength(1);
-    for (const command of ["`nouride export --no-secrets`", "`nouride doctor --heap --snapshot`", "`secret decrypt`", "`secret unseal`", "`nouride auth device`"]) expect({ language, command, said: row[0]!.includes(command) }).toEqual({ language, command, said: true });
+    for (const command of ["`nouride export --no-secrets`", "`nouride doctor --heap --snapshot`", "`secret decrypt`", "`secret unseal`", "`nouride auth device`", "`nouride chat`", "`nouride acp`"]) expect({ language, command, said: row[0]!.includes(command) }).toEqual({ language, command, said: true });
   }
 });

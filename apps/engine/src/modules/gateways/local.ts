@@ -113,8 +113,9 @@ export class LocalGateway implements Gateway {
    * For the local gateway an attachment `url` is a path on this host, so "fetching" is a read.
    *
    * Reachable only through the token-guarded control API, i.e. by the operator, who can already read
-   * their own files — so this adds no reach. It exists so the local path exercises the same code as
-   * Telegram and Discord instead of being a special case that never gets tested.
+   * their own files — so this adds no reach. An agent's `nouride` tool runs the CLI with that token too, so it is
+   * refused the commands that write here (`tools/builtins/copies-out.ts`). It exists so the local path exercises the same
+   * code as Telegram and Discord instead of being a special case that never gets tested.
    */
   async fetchAttachment(attachment: Attachment): Promise<Uint8Array | null> {
     if (!attachment.url) return null;

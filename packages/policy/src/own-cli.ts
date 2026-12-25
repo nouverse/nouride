@@ -95,12 +95,15 @@ const ROWS: readonly Row[] = [
   { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
   // What Nouride keeps, written to a file by the daemon's user, who reads every agent's chats and files whichever of them
   // asked: what was each one's own is then in the hands of the one that ran it. So it is asked as a copy of another
-  // agent's file is. And a sign-in that opens all of it (`auth device`). The `nouride` tool refuses an agent that one, and
-  // the ones that take the saved secrets out (`tools/builtins/copies-out.ts`).
+  // agent's file is. And what opens all of it: a sign-in (`auth device`), and the terminal's own word, for which the daemon
+  // reads any file by its path (`chat`, `acp`). The `nouride` tool refuses an agent those three, and the ones that take the
+  // saved secrets out (`tools/builtins/copies-out.ts`).
   { verb: "secret", acts: actions("decrypt", "unseal"), class: "agent-copy", reason: "writes every saved secret to a file in the clear, which an admin alone answers" },
   { verb: "export", acts: (rest) => !flagged(rest, "--no-secrets"), class: "agent-copy", reason: "copies every agent's chats, memory and files to one file, every saved secret with them, which an admin alone answers" },
   { verb: "export", acts: () => true, class: "agent-copy", reason: "copies every agent's chats, memory and files to one file, without the saved secrets, which an admin alone answers" },
   { verb: "auth", acts: actions("device"), class: "agent-copy", reason: "makes a sign-in as the dashboard's first admin, for whoever holds it, which an admin alone answers" },
+  { verb: "chat", acts: () => true, class: "agent-copy", reason: "speaks to an agent as the person at this machine's terminal, which an admin alone answers" },
+  { verb: "acp", acts: () => true, class: "agent-copy", reason: "speaks to an agent as the person at this machine's terminal, which an admin alone answers" },
   { verb: "doctor", acts: (rest) => flagged(rest, "--snapshot"), class: "agent-copy", reason: "writes all that is in this daemon's memory to a file, conversations and saved secrets among it, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },

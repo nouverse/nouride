@@ -1071,7 +1071,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
     what: "One agent's sign-in at a site, or a file of its private folder, copied to another, or what Nouride keeps handed out, in a file or by a sign-in as an admin; asked under trusted too, and answered in a chat by an admin only",
     examples: [
       "agent_copy, asked by the agent that needs it or by the one that has it",
-      "nouride export --out <file>, secret decrypt|unseal, doctor --heap --snapshot, auth device",
+      "nouride export --out <file>, secret decrypt|unseal, doctor --heap --snapshot, auth device, chat, acp",
       "where agents run as the daemon's user: a command that names another agent's private folder (one that does not name it is not seen)",
     ],
   },

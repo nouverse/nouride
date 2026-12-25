@@ -208,7 +208,7 @@ describe("a job changes no setting", () => {
 });
 
 describe("a job hands out nothing of what Nouride keeps", () => {
-  const REFUSED = "A job does not hand out what Nouride keeps, in a file or by a sign-in: an admin is asked each time. Run `export` with `--no-secrets` now with the `nouride` tool, or say what is wanted, and a person sets it up.";
+  const REFUSED = "A job does not hand out what Nouride keeps, in a file or by a sign-in, nor speak as the person at the terminal: an admin is asked each time. Run `export` with `--no-secrets` now with the `nouride` tool, or say what is wanted, and a person sets it up.";
 
   test("a line, a script or a step that would is refused before a card is posted", async () => {
     for (const command of [
@@ -219,6 +219,7 @@ describe("a job hands out nothing of what Nouride keeps", () => {
       "echo passphrase | /srv/nouride/nouride export --out /tmp/all.tar.gz --stdin",
       "nouride doctor --heap --snapshot",
       "nouride auth device --name x",
+      "echo '/attach /srv/elsewhere/file read it' | nouride chat nix",
       // With its words written as no reader of words would find them, and beside another command that asks as much.
       'nouride "secret" decrypt --out /tmp/plain',
       "nouride ex''port --out /tmp/all.tar.gz --no-secrets",
@@ -233,6 +234,7 @@ describe("a job hands out nothing of what Nouride keeps", () => {
       ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
       ["await Bun.$`nouride secret unseal a --out b`", "bun"],
       ['import subprocess\nsubprocess.run(["nouride", "auth", "device", "--name", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run(["nouride", "chat", "nix"], input="hi", text=True)', "python3"],
     ] as const) {
       expect({ script, said: (await propose({ script, run, about: "Keeps a copy" })).content }).toEqual({ script, said: REFUSED });
     }

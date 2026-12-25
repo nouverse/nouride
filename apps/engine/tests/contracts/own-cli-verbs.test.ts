@@ -123,6 +123,10 @@ describe("the CLI's own verbs, run by an agent", () => {
       expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: "makes a sign-in as the dashboard's first admin, for whoever holds it, which an admin alone answers" } });
     }
     expect(gated(["auth"])).toBe(false);
+    for (const args of [["chat"], ["chat", "nix"], ["--json", "chat", "nix"], ["acp"], ["acp", "--agent", "nix"]]) {
+      expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: "speaks to an agent as the person at this machine's terminal, which an admin alone answers" } });
+    }
+    expect(gated(["help", "chat"])).toBe(false);
     expect(verdict(["doctor", "--heap", "--snapshot"])?.class).toBe("agent-copy");
     for (const args of [["doctor"], ["doctor", "--heap"], ["doctor", "--fix"], ["db", "backup"], ["db", "list"], ["db", "verify"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
