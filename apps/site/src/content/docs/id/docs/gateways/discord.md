@@ -29,6 +29,28 @@ Discord tersambung lewat Gateway WebSocket.
 Yang kelihatan persis seperti bot mengabaikan kamu. Ini hal pertama yang harus dicek.
 :::
 
+## Nama, bio, dan gambar bot
+
+**Profile**, di kartu koneksinya di **Agents → agent kamu → Connections**, memasang nama, headline, dan kucing agent-nya
+di bot itu (0.8.73). Buka, ubah yang mau kamu bikin beda di Discord, lalu tekan **Update Discord**. Bagian ini cuma
+kelihatan oleh admin, dan cuma selama koneksinya tersambung.
+
+| Di Discord | Awalnya dari | Yang diterima Discord |
+|---|---|---|
+| Nama, username bot | nama agent | 2 sampai 32 karakter, tanpa `@`, `#`, `:`, tiga backtick, atau kata "discord", dan bukan "everyone" atau "here" |
+| Bio, About Me bot | headline agent | paling banyak 400 karakter |
+| Gambar | kucing agent | |
+
+Nama dan gambar dikirim ke Discord dalam satu permintaan: kalau salah satunya ditolak, dua-duanya gak berubah. Discord
+juga membatasi seberapa sering bot boleh menggantinya, dan kartunya bilang kapan bisa dicoba lagi. Bio dikirim terpisah.
+Isinya adalah deskripsi aplikasinya, jadi di portal developer ikut berubah.
+
+Yang gak pernah diubah sebuah update: nama aplikasinya di portal, dan nickname, gambar, atau bio yang dipasang untuk bot
+itu di satu server, yang tetap tampil di server itu. Nama dan headline agent di Nouride gak berubah, begitu juga bot-nya
+di aplikasi lain.
+
+[Apa yang diingat kartunya, dan mempertahankan gambar bot →](/id/docs/gateways/telegram/#nama-bio-dan-gambar-bot)
+
 ## Channel mana yang dijawab sebuah agent
 
 Diatur di **agent**, bukan di koneksi, karena koneksi adalah identitas dan binding adalah cakupan,

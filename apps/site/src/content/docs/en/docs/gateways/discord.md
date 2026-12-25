@@ -29,6 +29,28 @@ Discord connects over the Gateway WebSocket.
 Which looks exactly like the bot ignoring you. It is the first thing to check.
 :::
 
+## The bot's name, bio and picture
+
+**Profile**, on the connection's card under **Agents → your agent → Connections**, gives the bot the agent's own name,
+headline and cat (0.8.73). Open it, change what should read otherwise on Discord, and press **Update Discord**. Only an
+admin sees it, and only while the connection is up.
+
+| On Discord | Starts from | Discord takes |
+|---|---|---|
+| Name, the bot's username | the agent's name | 2 to 32 characters, without `@`, `#`, `:`, three backticks or the word "discord", and not "everyone" or "here" |
+| Bio, the bot's About Me | the agent's headline | up to 400 characters |
+| Picture | the agent's cat | |
+
+The name and the picture go to Discord in one request: if it refuses one, neither changes. Discord also limits how often
+a bot may change them, and the card says when to try again. The bio goes in a request of its own. It is the
+application's description, so it changes in the developer portal too.
+
+What an update never changes: the application's name in the portal, and a nickname, a picture or a bio the bot has in one
+server, which that server goes on showing. The agent's name and headline in Nouride stay as they are, and so do its bots
+on other apps.
+
+[What the card remembers, and keeping the bot's own picture →](/en/docs/gateways/telegram/#the-bots-name-bio-and-picture)
+
 ## Which channels an agent answers in
 
 Set on the **agent**, not on the connection, because a connection is an identity and a binding is a

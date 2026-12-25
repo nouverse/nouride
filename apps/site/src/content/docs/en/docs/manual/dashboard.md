@@ -39,7 +39,7 @@ Agents
         Brain           an external agent's, in place of Model: its CLI, account, preset and model,
                         and Nouride's own model for it
         Workspace       its own folder, to look through                       (admin)
-        Connections     the bots and numbers it answers on
+        Connections     the bots and numbers it answers on, and a bot's name, bio and picture (admin)
         Access          whether it takes new senders, how much it asks before it acts, its senders' count
                         (open to everyone: its conversations and today's people counted, and the way to its list)
         Skills          every skill in the pool, and which of them this agent carries

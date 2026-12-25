@@ -40,7 +40,7 @@ Agents
         Brain           milik agent eksternal, menggantikan Model: CLI, akun, preset, dan model-nya,
                         plus model Nouride sendiri untuknya
         Workspace       folder miliknya sendiri, untuk dilihat-lihat          (admin)
-        Connections     bot dan nomor tempat ia menjawab
+        Connections     bot dan nomor tempat ia menjawab, serta nama, bio, dan gambar bot-nya (admin)
         Access          apakah ia menerima pengirim baru, seberapa banyak ia bertanya, jumlah pengirimnya
                         (terbuka untuk semua: jumlah percakapan dan orang hari ini, dan jalan ke daftarnya)
         Skills          semua skill di kumpulan, dan mana yang dibawa agent ini

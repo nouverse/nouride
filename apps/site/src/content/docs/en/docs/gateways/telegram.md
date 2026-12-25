@@ -29,6 +29,37 @@ Or do all of it from the dashboard: **Agents → your agent → Connections**.
 
 ![Adding a Telegram connection in the dashboard](/media/gateway-telegram.png)
 
+## The bot's name, bio and picture
+
+A new bot has the name you gave `@BotFather` and no picture. **Profile**, on the connection's card under **Agents → your
+agent → Connections**, gives it the agent's own (0.8.73): open it, see what will be sent, and press **Update Telegram**.
+Only an admin sees it, and only while the connection is up.
+
+| On Telegram | Starts from | Telegram takes |
+|---|---|---|
+| Name | the agent's name | 1 to 64 characters |
+| Bio, on the bot's profile | the agent's headline | up to 120 characters |
+| Picture | the agent's cat | |
+
+Change the name or the bio there for Telegram alone. A text that is too long says by how much, and the button is off
+until it fits. Untick the cat to keep the picture the bot has. The next time, the card opens with what you last set, and
+**Use Nouride's** brings back the agent's own name or headline.
+
+It goes one way, to this bot, when you press the button. The agent's name and headline in Nouride stay as they are, and
+so do its bots on other apps. Nothing is sent by itself: after you change the agent's headline, or what its cat wears,
+open the card and update again.
+
+What an update never changes: the bot's `@username`, the longer description an empty chat with it shows (`@BotFather`
+changes both), and a name or a bio set for one language through the Bot API, which people who use Telegram in that
+language go on seeing.
+
+Telegram limits how often a bot may change these. Past that, the card says when to try again. An update can also go
+through in part, the name and not the picture, say: the card names which, and pressing the button again sends what is
+left.
+
+Some browsers keep back what a page has drawn, as a guard against tracking. The cat cannot be sent from one of those, and
+the card says so. The name and the bio can.
+
 ## Groups: privacy mode
 
 By default, **Telegram delivers almost nothing from a group to your bot.** Not the daemon, Telegram.
