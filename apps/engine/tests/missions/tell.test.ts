@@ -38,9 +38,9 @@ describe("telling a mission something while it works", () => {
 
     // A coding CLI's turn: into its prompt; one whose CLI takes nothing mid-prompt, after it.
     reach = { taken: true, when: "into_cli" };
-    expect(h.missions.tell(mission.id, "and keep the tests", { name: "Gading" })).toMatchObject({ said: expect.stringContaining("Its coding CLI is given this in the turn it is working on") });
+    expect(h.missions.tell(mission.id, "and keep the tests", { name: "Gading" })).toMatchObject({ said: "Told. It is given this while it works: at once, or when the command it is running ends." });
     reach = { taken: true, when: "after_prompt" };
-    expect(h.missions.tell(mission.id, "one more", { name: "Gading" })).toMatchObject({ said: "Told. Its coding CLI reads this once the prompt it is working on ends." });
+    expect(h.missions.tell(mission.id, "one more", { name: "Gading" })).toMatchObject({ said: "Told. It reads this when it is done with what it is working on now." });
     // A turn that has read all it reads keeps it for the next.
     reach = { taken: false, why: "full" };
     expect(h.missions.tell(mission.id, "past the cap", { name: "Gading" })).toMatchObject({ said: expect.stringContaining("Kept for its next turn: the turn at work has read all it reads") });

@@ -151,9 +151,9 @@ function chatWords(where: TellWhere, id: string): string {
     case "next_step":
       return "Told. It reads this before its next step.";
     case "into_cli":
-      return "Told. Its coding CLI is given this in the turn it is working on: at once, or once the command it is running ends.";
+      return "Told. It is given this while it works: at once, or when the command it is running ends.";
     case "after_prompt":
-      return "Told. Its coding CLI reads this once the prompt it is working on ends.";
+      return "Told. It reads this when it is done with what it is working on now.";
     case "turn_full":
       return "Kept for its next turn: the turn at work has read all it reads in one turn.";
     case "next_turn":

@@ -112,7 +112,7 @@ describe("a question asked with keep_working", () => {
       expect(h.queued).toHaveLength(queuedBefore);
       expect(h.store.get(mission.id)!.status).toBe("running");
     });
-    expect(acted).toMatchObject({ said: "Answered. Its coding CLI is given this in the turn it is working on: at once, or once the command it is running ends.", where: "into_cli" });
+    expect(acted).toMatchObject({ said: "Answered. It is given this while it works: at once, or when the command it is running ends.", where: "into_cli" });
     // Saved before it was handed over, as a `tell` is, and in the words the turn reads.
     expect(handed).toHaveLength(1);
     expect(handed[0]).toMatchObject({ saved: true, told: { by: "Gading", text: `Answer to your question "${QUESTION}": ya, masukin` } });

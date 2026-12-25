@@ -178,7 +178,7 @@ describe("a note with files, for a mission on a coding CLI", () => {
 
   test("one that takes nothing while it works is handed it in the prompt that follows", async () => {
     const t = await toldACli({ FAKE_STEER_OFFER: "no", FAKE_TAKES: JSON.stringify({ image: true }) });
-    expect(t.said).toMatchObject({ where: "after_prompt", said: "Told. Its coding CLI reads this once the prompt it is working on ends. With it: screen.png." });
+    expect(t.said).toMatchObject({ where: "after_prompt", said: "Told. It reads this when it is done with what it is working on now. With it: screen.png." });
     expect(await t.lines("picture:", 1)).toEqual([`picture:prompt:${PICTURE}`]);
     await eventually(() => t.d.missions().get(t.id)!.told[0]!.read === 1, 6_000, "the note read in that turn");
     expect(await t.lines("steer:", 0)).toEqual([]);
