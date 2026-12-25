@@ -2609,9 +2609,9 @@ it reads the command (0.8.73; read with it, `["", "cron", "add", …]` was no co
 and, at `balanced`, asked nobody). Nor is a `--` before the command a word of it, to the CLI and to this list alike: Bun
 takes one for its own where it runs the CLI from a file, and the two would read different commands. What the person is
 asked about stands under the question whole, on one line as it would be typed, a line break written `\n` and each
-character nobody sees as its code (`\u{202e}`). A command of this list longer than 1,000 characters is refused before
-anyone is asked, where the level would ask (`COMMAND_READ_WHOLE`): a chat's question was cut at 300, and an address
-behind thirty flags that do nothing was past the cut.
+character nobody sees as its code (`\u{202e}`), and eighty spaces together or more as how many there are. One longer than
+1,000 characters is refused before anyone is asked, where the level would ask (`COMMAND_READ_WHOLE`): a chat's question
+was cut at 300, and an address behind thirty flags that do nothing was past the cut.
 
 An elevation is on no list of its own: `sudo`, `su -c`, `doas`, `runuser`, `chroot`, `pkexec` are looked through,
 and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg/`, the credentials directory,

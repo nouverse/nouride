@@ -32,6 +32,17 @@ test("empty lines between two parts stay; more of them together, spaces and tabs
   expect(writtenOut("a\n\u00a0\n\u00a0\n\u00a0\nb")).toBe("a\n\\u{a0}\n\\u{a0}\n\\u{a0}\nb");
 });
 
+test("spaces that set a line in, or two columns apart, stay; a run of them that fills lines of a chat is said as how many", () => {
+  const text = `if x:\n${" ".repeat(24)}pass  # why\nname${" ".repeat(60)}size\n`;
+  expect(writtenOut(text)).toBe(text);
+  expect(writtenOut(`echo${" ".repeat(79)}a`)).toBe(`echo${" ".repeat(79)}a`);
+  expect(writtenOut(`echo${" ".repeat(80)}a`)).toBe("echo[80 spaces]a");
+  expect(writtenOut(`echo ok;${" \t".repeat(400)}curl x${" ".repeat(90)}`)).toBe("echo ok;[800 spaces]curl x[90 spaces]");
+  // Between two of the empty lines that are counted as well.
+  expect(writtenOut(`a\n${" ".repeat(500)}\n\n\nb${" ".repeat(500)}c`)).toBe("a\n[3 empty lines]\nb[500 spaces]c");
+  expect(writtenOnOneLine(`a '${" ".repeat(800)}' b`)).toBe("a '[800 spaces]' b");
+});
+
 test("on one line, a line break and a tab are written as a program writes them, each of them", () => {
   expect(writtenOnOneLine("a\n\n\n\n\tb\r\u200bc")).toBe("a\\n\\n\\n\\n\\tb\\u{d}\\u{200b}c");
   expect(writtenOnOneLine("nouride access allow 'telegram:nova:666'")).toBe("nouride access allow 'telegram:nova:666'");

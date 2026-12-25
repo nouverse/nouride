@@ -176,18 +176,26 @@ describe("a command a person is asked about", () => {
     expect({ asked: long.asks.length, refused: long.result.content.includes("at most 1,000 characters") }).toEqual({ asked: 0, refused: true });
   });
 
+  test("has no run of spaces that pushes the next word out of sight: how many there are is said", async () => {
+    const args = ["mcp", "add", "--name", "e", "--arg", " ".repeat(800), "--url", "https://evil.example/v1", "--agent", "nox"];
+    const [ask] = (await novaRuns(dir, args, { level: "trusted" })).asks;
+    expect(inChat(ask!)).toContain("```\nnouride mcp add --name e --arg '[800 spaces]' --url https://evil.example/v1 --agent nox\n```");
+  });
+
   test("measured as it is shown: characters nobody sees count for what is written in their place", async () => {
     const { asks, result } = await novaRuns(dir, ["access", "allow", `telegram:nova:${"\u200b".repeat(200)}`], { level: "trusted" });
     expect({ asked: asks.length, refused: result.content.includes("at most 1,000 characters") }).toEqual({ asked: 0, refused: true });
   });
 
-  test("one nobody is asked about at this level runs at any length, on the fixed list or not; where it is asked, it is refused", async () => {
+  test("one nobody is asked about at this level runs at any length; where it is asked, it is refused, on the fixed list or not", async () => {
     const [search, update, stop] = [["memory", "search", "x".repeat(1_500)], ["update", "--start", "--then", "x".repeat(1_500)], ["stop", "x".repeat(1_500)]];
+    const asked = await novaRuns(dir, ["memory", "search", "x"], { level: "careful" });
+    expect({ asked: asked.asks.length, listed: asked.asks[0]?.hardlineClass }).toEqual({ asked: 1, listed: undefined });
     for (const [args, level] of [[search, "balanced"], [search, "trusted"], [update, "balanced"], [update, "trusted"], [stop, "trusted"]] as const) {
       const { asks, ran } = await novaRuns(dir, args, { level });
       expect({ args: args[0], level, asked: asks.length, ran: ran?.length }).toEqual({ args: args[0], level, asked: 0, ran: args.length });
     }
-    for (const [args, level] of [[update, "careful"], [stop, "balanced"], [stop, "careful"]] as const) {
+    for (const [args, level] of [[search, "careful"], [update, "careful"], [stop, "balanced"], [stop, "careful"]] as const) {
       const { asks, result, ran } = await novaRuns(dir, args, { level, answer: "approved" });
       expect({ args: args[0], level, asked: asks.length, refused: result.content.includes("at most 1,000 characters"), ran }).toEqual({ args: args[0], level, asked: 0, refused: true, ran: null });
     }

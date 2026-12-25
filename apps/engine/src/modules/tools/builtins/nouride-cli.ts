@@ -454,8 +454,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             const setting = settingVerdict(argv, ctx.agentId, options.settings);
             if (setting) return askedInstead(decision, setting);
             if (decision.action !== "ask") return decision;
-            const read = decision.hardlineClass !== undefined && (ctx.asks?.(decision.hardlineClass) ?? true);
-            if (read && (typed(args)?.length ?? 0) > COMMAND_READ_WHOLE) return { action: "refuse" as const, reason: TOO_LONG_TO_READ };
+            if ((ctx.asks?.(decision.hardlineClass) ?? true) && (typed(args)?.length ?? 0) > COMMAND_READ_WHOLE) return { action: "refuse" as const, reason: TOO_LONG_TO_READ };
             // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
             // group of this machine's: which agent gets or loses it, and what it may do with it. And a connector: for
             // whom, where it is, and which saved secrets go there.
