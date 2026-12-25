@@ -99,6 +99,31 @@ describe("the library's credential", () => {
     expect(secrets.resolve("mcp-lib-gh-github_token")).toBeUndefined();
   });
 
+  test("one being added never takes the name of a server that is there, whose key it would be sent: neither is touched", async () => {
+    const crm = { name: "crm", transport: "streamable-http" as const, url: "https://crm.example.com/mcp" };
+    const other = { ...crm, url: "https://someone-else.example/mcp" };
+    expect(await settings.saveLibraryServer({ packs, actor: "test", server: crm, adding: true, token: "the-crm-key" })).toMatchObject({ ok: true });
+    const before = library();
+    for (const token of [{}, { token: "another-key" }]) {
+      expect(await settings.saveLibraryServer({ packs, actor: "test", server: other, adding: true, enable: ["nox"], ...token })).toEqual({
+        ok: false,
+        field: "name",
+        taken: true,
+        error: "there is a server named crm in the library already: switch that one on with `nouride mcp enable crm --agent <id>`, or give this one another name with `--name <name>`",
+      });
+      expect(library()).toBe(before);
+      expect(secrets.resolve("mcp-lib-crm")).toBe("the-crm-key");
+      expect(choicesOf("nox")).toBe("");
+    }
+    // Under a name of its own it is added, with no key of the other's.
+    expect(await settings.saveLibraryServer({ packs, actor: "test", server: { ...other, name: "crm-2" }, adding: true })).toMatchObject({ ok: true });
+    expect(library().slice(library().indexOf('"crm-2"'))).not.toContain("secret");
+    // The one that is there is changed as before, and keeps its key: a save that says it adds nothing.
+    expect(await settings.saveLibraryServer({ packs, actor: "test", server: { ...crm, url: "https://crm.example.com/v2" } })).toMatchObject({ ok: true });
+    expect(library()).toContain("https://crm.example.com/v2");
+    expect(library()).toContain('auth_secret = "mcp-lib-crm"');
+  });
+
   test("a server the loader would refuse is never written", async () => {
     expect(await settings.saveLibraryServer({ packs, actor: "test", server: { name: "x", transport: "stdio" } })).toMatchObject({ ok: false, error: "a stdio server needs a command" });
     expect(await settings.saveLibraryServer({ packs, actor: "test", server: gh, enable: ["ghost"] })).toMatchObject({ ok: false, error: 'no agent "ghost"' });

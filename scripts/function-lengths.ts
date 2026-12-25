@@ -66,7 +66,6 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/engine/src/modules/web/control/routes/diagnostics.ts": { registerDiagnosticRoutes: { lines: 158, why: ROUTES("diagnostic") } },
   "apps/engine/src/modules/web/control/routes/external-agents.ts": { registerExternalAgentRoutes: { lines: 175, why: ROUTES("coding CLIs'") } },
   "apps/engine/src/modules/web/control/routes/knowledge.ts": { registerKnowledgeRoutes: { lines: 225, why: ROUTES("knowledge base's") } },
-  "apps/engine/src/modules/web/control/routes/mcp.ts": { registerMcpRoutes: { lines: 154, why: ROUTES("MCP library's") } },
   "apps/engine/src/modules/web/control/routes/memory.ts": { registerMemoryRoutes: { lines: 176, why: ROUTES("memory") } },
   "apps/engine/src/modules/web/control/routes/rooms.ts": { registerRoomRoutes: { lines: 224, why: ROUTES("rooms'") } },
   "apps/engine/src/modules/web/control/routes/skills.ts": { registerSkillRoutes: { lines: 264, why: ROUTES("skills'") } },

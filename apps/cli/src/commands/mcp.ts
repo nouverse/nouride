@@ -397,6 +397,8 @@ async function addFromRegistry(
   const name = read.flag("name") ?? draft.name;
   const added = await client.post<AckResponse>("/mcp/library", {
     name,
+    // Never over one of that name: the name is the catalog's own, so nobody would know whose keys it was handed.
+    adding: true,
     transport: draft.transport,
     ...(draft.command ? { command: draft.command } : {}),
     ...(draft.args?.length ? { args: draft.args } : {}),

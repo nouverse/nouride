@@ -80,7 +80,7 @@ export function McpServerForm({
         name: name.trim(),
         transport,
         perAgent,
-        ...(existing ? {} : { enable }),
+        ...(existing ? {} : { adding: true, enable }),
         ...(local
           ? {
               command: command.trim(),

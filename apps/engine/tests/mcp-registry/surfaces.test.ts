@@ -183,7 +183,14 @@ describe("the CLI", () => {
   test("`mcp add --from` adds what the registry says, with the secrets it needs named", async () => {
     const { client: c, posted } = client();
     await quietly(() => mcp(c, ["add", "--agent", "nouva", "--from", "io.github.acme/weather", "--env-secret", "ACME_TOKEN=acme_token"]));
-    expect(posted).toEqual([{ name: "weather", transport: "stdio", command: "npx", args: ["-y", "@acme/weather@2.0.0"], envSecrets: { ACME_TOKEN: { secret: "acme_token" } }, enable: ["nouva"] }]);
+    expect(posted).toEqual([{ name: "weather", adding: true, transport: "stdio", command: "npx", args: ["-y", "@acme/weather@2.0.0"], envSecrets: { ACME_TOKEN: { secret: "acme_token" } }, enable: ["nouva"] }]);
+  });
+
+  test("…as one being added, whatever it is named, so it never takes the place of a server that is there; one written out changes the one of its name", async () => {
+    const { client: c, posted } = client();
+    await quietly(() => mcp(c, ["add", "--from", "io.github.acme/weather", "--env-secret", "ACME_TOKEN=acme_token", "--name", "crm"]));
+    await quietly(() => mcp(c, ["add", "--name", "crm", "--url", "https://crm.example.com/mcp"]));
+    expect(posted.map((body) => [body.name, body.adding])).toEqual([["crm", true], ["crm", undefined]]);
   });
 
   test("…refuses without a required secret, and refuses an entry that needs editing, adding nothing", async () => {

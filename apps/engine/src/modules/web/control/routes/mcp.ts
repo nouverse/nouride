@@ -72,6 +72,24 @@ function serverOf(body: Body): McpServerEdit {
   };
 }
 
+/** What a save hands the library's writer, from a form or the CLI: the server, who saves it, and the credential sent with it. */
+function savedFrom(deps: ControlDeps, actor: string, body: Body) {
+  const envSecrets = secretInputs(body.envSecrets);
+  return {
+    packs: packsOf(deps),
+    actor,
+    server: serverOf(body),
+    ...(typeof body.token === "string" && body.token ? { token: body.token } : {}),
+    ...(envSecrets ? { envSecrets } : {}),
+  };
+}
+
+/** A save turned down, in the page's words: the name is another connector's, or the field to check. */
+function refusalWords(refused: { taken?: true; field?: McpField }): string {
+  if (refused.taken) return "There is a connector with this name already. Give this one another name, or change the one that is there from its own card.";
+  return notSaved(refused.field && MCP_FIELDS[refused.field]);
+}
+
 /** A server as the pages show it: secrets as "set or not", never their names. */
 function shown(server: McpServerConfig, hasSecret: (name: string) => boolean) {
   const { authSecret, envSecrets, headerSecrets, loginAs: _loginAs, auth: _auth, ...rest } = server;
@@ -127,16 +145,12 @@ export function registerMcpRoutes(control: ControlApp, deps: ControlDeps): void 
     const principal = c.get("principal");
     if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
     const body = ((await jsonBody(c)) ?? {}) as Body;
-    const envSecrets = secretInputs(body.envSecrets);
     const result = await deps.settings.saveLibraryServer({
-      packs: packsOf(deps),
-      actor: principal.actor,
-      server: serverOf(body),
-      ...(typeof body.token === "string" && body.token ? { token: body.token } : {}),
-      ...(envSecrets ? { envSecrets } : {}),
+      ...savedFrom(deps, principal.actor, body),
+      ...(body.adding === true ? { adding: true } : {}),
       ...(Array.isArray(body.enable) ? { enable: body.enable.map(String) } : {}),
     });
-    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: notSaved(result.field && MCP_FIELDS[result.field]) }, 400);
+    return result.ok ? c.json(result satisfies { ok: true; restartRequired: boolean }) : c.json({ error: result.error, plain: refusalWords(result) }, 400);
   });
 
   control.delete("/mcp/library/:name", async (c) => {
@@ -251,16 +265,8 @@ export function registerMcpRoutes(control: ControlApp, deps: ControlDeps): void 
     const id = c.req.param("id");
     if (!deps.registry.get(id)) return c.json({ error: `no agent "${id}"` }, 404);
     const body = ((await jsonBody(c)) ?? {}) as Body;
-    const envSecrets = secretInputs(body.envSecrets);
-    const result = await deps.settings.saveLibraryServer({
-      packs: packsOf(deps),
-      actor: principal.actor,
-      server: serverOf(body),
-      ...(typeof body.token === "string" && body.token ? { token: body.token } : {}),
-      ...(envSecrets ? { envSecrets } : {}),
-      enable: [id],
-    });
-    return result.ok ? c.json(result) : c.json({ error: result.error, plain: notSaved(result.field && MCP_FIELDS[result.field]) }, 400);
+    const result = await deps.settings.saveLibraryServer({ ...savedFrom(deps, principal.actor, body), enable: [id] });
+    return result.ok ? c.json(result) : c.json({ error: result.error, plain: refusalWords(result) }, 400);
   });
 
   /** Switch it off for this agent. The library keeps it; `DELETE /mcp/library/:name` takes it away for everyone. */

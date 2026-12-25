@@ -21,6 +21,8 @@ let dir = "";
 let db: SqliteDb;
 let app: Hono;
 let calls: { method: string; args: Record<string, unknown> }[];
+/** What the writers refuse with, for a test of what a refusal reads; none refuses unless a test says so. */
+let refuse: Record<string, unknown> | undefined;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "mcp-lib-route-"));
@@ -30,6 +32,7 @@ beforeEach(async () => {
   db = openDatabase(join(dir, "t.db"));
   await migrate(db);
   calls = [];
+  refuse = undefined;
   const config = structuredClone(DEFAULT_CONFIG);
   config.daemon.agentsDir = agentsDir;
   const gh = { name: "gh", transport: "stdio", command: "npx", envSecrets: { GITHUB_TOKEN: "mcp-nouva-gh-github_token", OTHER: "missing_one" }, loginAs: "shared" };
@@ -37,7 +40,7 @@ beforeEach(async () => {
     { dir: "/packs/nouva", config: { id: "nouva", mcp: { gh: { on: true, envSecrets: { GITHUB_TOKEN: "mcp-nouva-gh-github_token" } } }, mcpServers: [gh] } },
     { dir: "/packs/nox", config: { id: "nox", mcp: {}, mcpServers: [] } },
   ];
-  const writer = (method: string) => async (args: Record<string, unknown>) => (calls.push({ method, args }), { ok: true, restartRequired: false });
+  const writer = (method: string) => async (args: Record<string, unknown>) => (calls.push({ method, args }), refuse ? { ok: false, error: "the writer's own words", ...refuse } : { ok: true, restartRequired: false });
   app = new Hono();
   mountControlRoutes(app, {
     ctx: { config, db, gateways: new Map(), startedAt: Date.now(), status: "ready", agentCount: 2, providerErrors: new Map() },
@@ -78,6 +81,21 @@ describe("the MCP library over the API", () => {
     expect(args.envSecrets).toEqual({ GITHUB_TOKEN: {}, NEW_ONE: { value: "v" }, JUNK: {} });
     expect(args.enable).toEqual(["nox"]);
     expect(args.server).toEqual({ name: "gh", transport: "stdio", command: "npx", perAgent: true });
+  });
+
+  test("one being added is said to be so to the writer, and no other save is; a name taken is told in the page's words", async () => {
+    await call("POST", "/mcp/library", { name: "gh", transport: "stdio", command: "npx", adding: true });
+    await call("POST", "/mcp/library", { name: "gh", transport: "stdio", command: "npx" });
+    await call("POST", "/mcp/library", { name: "gh", transport: "stdio", command: "npx", adding: "yes" });
+    expect(calls.map((entry) => entry.args.adding)).toEqual([true, undefined, undefined]);
+    refuse = { field: "name", taken: true };
+    const taken = await call("POST", "/mcp/library", { name: "gh", transport: "stdio", command: "npx", adding: true });
+    expect([taken.status, await taken.json()]).toEqual([
+      400,
+      { error: "the writer's own words", plain: "There is a connector with this name already. Give this one another name, or change the one that is there from its own card." },
+    ]);
+    refuse = { field: "name" };
+    expect(((await (await call("POST", "/mcp/library", { name: "g h", transport: "stdio", command: "npx", adding: true })).json()) as { plain: string }).plain).toBe("Nothing was saved. Check the connector's name, and try again.");
   });
 
   test("adding from one agent's page is a library save switched on for that agent", async () => {
