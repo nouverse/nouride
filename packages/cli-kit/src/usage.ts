@@ -4,7 +4,11 @@
  * One screen, grouped the way the commands are actually reached for rather than alphabetically.
  */
 
+import { hasFlag } from "./args.ts";
 import { BOLD, DIM, RESET, emit, plain, say, usageError } from "./ui.ts";
+
+/** The plurals the CLI dispatches to the same command. */
+export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /**
  * `nouride <command> <action>` with an action the command does not have: exit 2, with the command's own lines of
@@ -53,16 +57,26 @@ export function helpFor(command: string): void {
  * command takes, so this reads it rather than keeping a second copy per command.
  */
 export function usageFor(command: string): string | null {
+  const name = COMMAND_ALIASES[command] ?? command;
   const lines = usageText().split("\n");
   const picked: string[] = [];
   let inside = false;
   for (const line of lines) {
     const plain = line.replace(/\x1b\[[0-9;]*m/g, "");
-    if (/^\s{2}nouride\s/.test(plain)) inside = plain.trimStart().split(/\s+/)[1] === command;
+    if (/^\s{2}nouride\s/.test(plain)) inside = plain.trimStart().split(/\s+/)[1] === name;
     else if (!/^\s{4,}\S/.test(plain)) inside = false;
     if (inside) picked.push(line);
   }
   return picked.length > 0 ? picked.join("\n") : null;
+}
+
+/**
+ * The help a command line asks for in place of its command, which then runs nothing; null where it asks for none:
+ * `--help` or `-h` anywhere before `--`. `argv` is `dispatchedArgv`'s. One function for the CLI, which answers it before
+ * a command reads its words, and for the `nouride` tool, which asks nobody about a call that only shows how one is used.
+ */
+export function helpAsked([command, ...args]: readonly string[]): string | null {
+  return command !== undefined && hasFlag(args, "--help", "-h") ? usageFor(command) : null;
 }
 
 /** The help text. Its first line names the version; a reader of one command's lines has no use for it. */

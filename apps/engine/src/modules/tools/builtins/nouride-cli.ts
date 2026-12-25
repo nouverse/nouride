@@ -37,7 +37,7 @@
 import { adminOnly, approvedByPerson, type ApprovalRequest, type Tool, type ToolContext } from "@nouride/shared";
 import { askedAtEveryLevel } from "@nouride/policy";
 import { notAnInstall } from "@/modules/toolchain/installers.ts";
-import { dispatchedArgv } from "@nouride/cli-kit";
+import { dispatchedArgv, helpAsked } from "@nouride/cli-kit";
 import { rulesWith } from "./nouride-rules.ts";
 import { takesSecretsOut } from "./copies-out.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
@@ -130,9 +130,13 @@ const INSTALL_TIMEOUT_MS = 240_000;
 /**
  * The words the CLI will run, as it reads them (`dispatchedArgv`): read as given, a `--json` anywhere before `--` stood
  * where the verb was looked for, and `["--json", "tools", "run", …]` passed every refusal below while the CLI ran it.
+ * A command asked for its help is `help` and no more: the CLI prints it and runs nothing, so nothing of it is refused
+ * and nobody is asked.
  */
 function cliArgv(args: Record<string, unknown>): string[] | null {
-  return Array.isArray(args.args) ? dispatchedArgv(args.args.map(String)).argv : null;
+  if (!Array.isArray(args.args)) return null;
+  const { argv } = dispatchedArgv(args.args.map(String));
+  return helpAsked(argv) === null ? argv : ["help"];
 }
 
 /** `tools run …`: a program installed for every agent. */

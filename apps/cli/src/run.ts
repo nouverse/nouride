@@ -20,7 +20,7 @@
 
 import type { AckResponse, Client } from "@nouride/cli-kit";
 import { configureLogger, isLogLevel } from "@nouride/shared";
-import { connectTo, dispatchedArgv, hasFlag, DIM, emit, GREEN, jsonOutput, plain, RESET, say, setJsonOutput, usageError, usageLines, usage, usageFor, lookAtHealth, waitBack } from "@nouride/cli-kit";
+import { connectTo, dispatchedArgv, hasFlag, helpAsked, DIM, emit, GREEN, jsonOutput, plain, RESET, say, setJsonOutput, usageError, usageLines, usage, usageFor, lookAtHealth, waitBack } from "@nouride/cli-kit";
 import type { Install } from "./install.ts";
 import { meantCommand, refuseUnread } from "./grammar.ts";
 
@@ -82,14 +82,11 @@ export async function runCli(install: Install): Promise<void> {
     configureLogger({ stream: "stderr", level: isLogLevel(level) ? level : "warn" });
   }
 
-  // `nouride <command> --help` answers from the help text instead of running the command with a flag
-  // it does not read. See `usageFor`.
-  if (command && hasFlag(args, "--help", "-h")) {
-    const lines = usageFor(command);
-    if (lines) {
-      emit({ help: plain(lines) });
-      return say(lines);
-    }
+  // `nouride <command> --help` answers from the help text instead of running the command with a flag it does not read.
+  const help = helpAsked(argv);
+  if (help) {
+    emit({ help: plain(help) });
+    return say(help);
   }
   if (jsonOutput() && streams(command, args)) {
     usageError(`--json is not available for \`nouride ${command}${command === "logs" || command === "events" ? " -f" : ""}\`: it keeps the terminal rather than answering once.`);

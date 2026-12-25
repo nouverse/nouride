@@ -17,7 +17,7 @@
  * a value, which is skipped rather than read as a flag, so `--arg -y` passes `-y` to a server.
  */
 
-import { usageError, plain } from "@nouride/cli-kit";
+import { COMMAND_ALIASES, plain, usageError } from "@nouride/cli-kit";
 import { refuseRetired } from "./retired.ts";
 import { nearest } from "./nearest.ts";
 
@@ -260,9 +260,6 @@ export const GRAMMAR: Readonly<Record<string, CommandGrammar>> = {
   update: { forms: { "": ["--check", "--start", "--now", "--wait", "--rollback", "--retry", "--apply", "--track <latest|lts>", ...WAKE] } },
   restart: { forms: { "": [...WAKE, "--now", "--force", "--wait"] } },
 };
-
-/** The plurals main.ts dispatches to the same command. */
-export const COMMAND_ALIASES: Readonly<Record<string, string>> = { artifacts: "artifact", providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /** A flag's name: `--name <value>` → `--name`. */
 export const flagName = (spec: string): string => spec.split(" ")[0]!;

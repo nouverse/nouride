@@ -12,7 +12,8 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { COMMAND_ALIASES, GRAMMAR, unreadFlag } from "../../../cli/src/grammar.ts";
+import { COMMAND_ALIASES } from "@nouride/cli-kit";
+import { GRAMMAR, unreadFlag } from "../../../cli/src/grammar.ts";
 
 const DOCS = join(import.meta.dir, "../../../../apps/site/src/content/docs");
 const PAGES = ["en/docs/cli/reference.md", "id/docs/cli/reference.md"];

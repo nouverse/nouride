@@ -10,10 +10,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { COMMAND_ALIASES } from "@nouride/cli-kit";
 import { registerArtifactAgentRoutes } from "@/modules/web/control/routes/artifact-agent.ts";
 import { checkArtifact } from "@/modules/web/control/artifact-check.ts";
 import { artifact } from "../../../cli/src/commands/artifact.ts";
-import { COMMAND_ALIASES, GRAMMAR } from "../../../cli/src/grammar.ts";
+import { GRAMMAR } from "../../../cli/src/grammar.ts";
 
 const PAGE = '<!doctype html><meta name="viewport" content="width=device-width"><h1>Menu</h1><p data-computed="scripts/count.py">Items: 2</p>';
 

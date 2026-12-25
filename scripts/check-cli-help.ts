@@ -182,8 +182,8 @@ if (invented.length > 0) {
  * Per command, not per action: which branch reads a flag is control flow, and a reading of it would be guesswork.
  * The grammar says per action, by hand, where a reviewer reads it.
  */
-const { GRAMMAR, COMMAND_ALIASES, VERBATIM, flagName } = await import("../apps/cli/src/grammar.ts");
-const { usageFor } = await import("../packages/cli-kit/src/usage.ts");
+const { GRAMMAR, VERBATIM, flagName } = await import("../apps/cli/src/grammar.ts");
+const { COMMAND_ALIASES, usageFor } = await import("../packages/cli-kit/src/usage.ts");
 
 /** A command's file, by its name under the CLI's folder, the engine's (a command that works on the install itself) or what both speak through. */
 function commandFile(file: string): string {

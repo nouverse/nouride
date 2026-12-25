@@ -8,7 +8,7 @@
 import { describe, expect, test } from "bun:test";
 import { askedAtEveryLevel, classifyHardline, HARDLINE_SUMMARY } from "@nouride/policy";
 import { adminOnly, type HardlineClass } from "@nouride/shared";
-import { dispatchedArgv, hasFlag } from "@nouride/cli-kit";
+import { COMMAND_ALIASES, dispatchedArgv, hasFlag, helpAsked } from "@nouride/cli-kit";
 import { ACCESS_CHANGES } from "../../../cli/src/commands/access.ts";
 import { APPROVAL_ACTIONS } from "../../../cli/src/commands/approvals.ts";
 import { flagName, GRAMMAR } from "../../../cli/src/grammar.ts";
@@ -224,6 +224,18 @@ describe("the CLI's own verbs, run by an agent", () => {
       const verdict = classifyHardline(["nouride", ...raw]);
       expect({ raw, verdict }).toEqual({ raw, verdict: classifyHardline(["nouride", ...dispatched]) });
       expect({ raw, listed: verdict !== null }).toEqual({ raw, listed: true });
+    }
+  });
+
+  test("a question for a command's help is on no list, whichever command it is, since the CLI answers it from its help and runs nothing", () => {
+    const words = (form: string) => (form === "" ? [] : form === "*" ? ["x"] : form.split(" "));
+    const calls = Object.entries(GRAMMAR).flatMap(([verb, { forms }]) => Object.keys(forms).map((form) => [verb, ...words(form), "x", "y"]));
+    for (const args of [...calls, ...Object.keys(COMMAND_ALIASES).map((verb) => [verb, "add", "x"])]) {
+      // `help` is the help, whatever follows it.
+      const helped = args[0] === "help" || helpAsked([...args, "--help"]) !== null;
+      expect({ args, helped, listed: [gated([...args, "--help"]), gated([args[0]!, "-h", ...args.slice(1)])] }).toEqual({ args, helped: true, listed: [false, false] });
+      // After `--` it is a word of the command's.
+      expect({ args, listed: gated([...args, "--", "--help"]), helped: helpAsked([...args, "--", "--help"]) }).toEqual({ args, listed: gated([...args, "--", "z"]), helped: null });
     }
   });
 

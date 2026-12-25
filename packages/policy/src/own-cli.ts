@@ -216,7 +216,7 @@ const ROWS: readonly Row[] = [
   { verb: "webhook", acts: actions("add", "rotate"), class: "unattended", reason: "lets a request from outside start a turn with nobody asked" },
 ];
 
-/** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli/grammar.ts`, held to it by the test. */
+/** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */
 const ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /**
@@ -240,9 +240,14 @@ function asDispatched(args: readonly string[]): string[] {
   return words.filter((word, at) => word !== "--json" || (options !== -1 && at > options));
 }
 
-/** `args` is the argv after `nouride`. Null when the command only reads, or acts on nothing on the list. */
+/**
+ * `args` is the argv after `nouride`. Null when the command only reads, or acts on nothing on the list; and for one that
+ * asks for its command's help (`helpAsked` in `cli-kit`): the CLI prints that before it reads another word, and runs
+ * nothing. An agent looks a command up first, and a person was asked to approve that.
+ */
 export function classifyOwnCli(args: readonly string[]): HardlineVerdict | null {
   const [said, ...rest] = asDispatched(args);
+  if (flagged(rest, "--help") || flagged(rest, "-h")) return null;
   const verb = ALIASES[said ?? ""] ?? said;
   const row = ROWS.find((candidate) => candidate.verb === verb && candidate.acts(rest));
   return row ? { class: row.class, reason: row.reason } : null;

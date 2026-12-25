@@ -11,7 +11,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { COMMAND_ALIASES, flagName, GRAMMAR, unreadFlag, unreadWord, VERBATIM } from "../../../cli/src/grammar.ts";
+import { COMMAND_ALIASES } from "@nouride/cli-kit";
+import { flagName, GRAMMAR, unreadFlag, unreadWord, VERBATIM } from "../../../cli/src/grammar.ts";
 import { runCli } from "../cli-harness.ts";
 
 const MAIN = join(import.meta.dir, "../../../cli/src/run.ts");

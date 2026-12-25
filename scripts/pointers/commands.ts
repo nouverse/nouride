@@ -16,7 +16,8 @@
  */
 
 import { normalizeArgv } from "../../packages/cli-kit/src/args.ts";
-import { COMMAND_ALIASES, GRAMMAR, unreadFlag, unreadWord } from "../../apps/cli/src/grammar.ts";
+import { COMMAND_ALIASES } from "../../packages/cli-kit/src/usage.ts";
+import { GRAMMAR, unreadFlag, unreadWord } from "../../apps/cli/src/grammar.ts";
 
 export interface CommandLine {
   /** Offset of the line in the text it was read from. */

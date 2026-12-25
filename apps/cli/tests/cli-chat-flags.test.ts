@@ -8,7 +8,7 @@
 
 import { describe, expect, spyOn, test } from "bun:test";
 import { chat } from "../src/commands/chat.ts";
-import { usageFor } from "@nouride/cli-kit";
+import { COMMAND_ALIASES, helpAsked, usageFor } from "@nouride/cli-kit";
 
 const plain = (text: string | null) => (text ?? "").replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -31,6 +31,18 @@ describe("usageFor", () => {
 
   test("a command the help does not know is null, so the caller can say so", () => {
     expect(usageFor("nope")).toBeNull();
+  });
+
+  test("a command's plural has the same lines: `nouride secrets --help` was told it takes no --help", () => {
+    for (const [plural, one] of Object.entries(COMMAND_ALIASES)) expect({ plural, lines: usageFor(plural) }).toEqual({ plural, lines: usageFor(one) });
+    expect(usageFor("secret")).not.toBeNull();
+  });
+});
+
+describe("helpAsked", () => {
+  test("wherever the flag stands before `--`, and for a command that has help", () => {
+    for (const argv of [["mcp", "--help"], ["mcp", "add", "x", "-h"], ["mcp", "--help", "add"], ["secrets", "give", "--help"]]) expect({ argv, asked: helpAsked(argv) }).toEqual({ argv, asked: usageFor(argv[0]!) });
+    for (const argv of [[], ["--help"], ["nope", "--help"], ["mcp", "add", "help"], ["mcp", "add", "x", "--", "--help"]]) expect({ argv, asked: helpAsked(argv) }).toEqual({ argv, asked: null });
   });
 });
 
