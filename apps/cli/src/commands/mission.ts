@@ -47,7 +47,7 @@ export async function mission(client: Client, args: string[]): Promise<void> {
     const told = m.told ?? [];
     if (told.length > 0) {
       say(`\n  Told while it worked: ${told.length}`);
-      for (const one of told.slice(-5)) say(`  ${one.read === undefined ? `${YELLOW}not read yet${RESET}` : `${DIM}read in turn ${one.read}${RESET}`} · ${one.via ? `${one.by} via ${one.via}` : one.by}: ${one.text}`);
+      for (const one of told.slice(-5)) say(`  ${one.read === undefined ? `${YELLOW}not read yet${RESET}` : `${DIM}read in turn ${one.read}${RESET}`} · ${one.by}: ${one.text}`);
     }
     return say(`\n  ${DIM}Folder: ${m.workdir}${RESET}`);
   }

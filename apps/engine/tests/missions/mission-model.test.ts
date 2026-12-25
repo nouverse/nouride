@@ -187,12 +187,12 @@ describe("a model picked for a mission, on a model", () => {
     await d.stuck(id);
     const picked = await d.pick(id, "picked-model");
     expect(picked.body.plain).toBe("Saved. It works on this model from its next turn.");
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.ranOn(id)).toEqual(["strong-model", "strong-model", "strong-model", "picked-model", "picked-model", "picked-model"]);
 
     expect((await d.pick(id, null)).body.worksOn).toEqual({ model: "strong-model", stronger: true });
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.ranOn(id).slice(6)).toEqual(["strong-model", "strong-model", "strong-model"]);
     expect(d.audits.map((row) => (row.details as { model: unknown }).model)).toEqual(["picked-model", null]);
@@ -245,7 +245,7 @@ describe("an effort picked for a mission, on a model", () => {
 
     // Null is the effort it takes by itself again: the next turns ask for its stronger model's.
     expect((await d.choose(id, { effort: null })).body).toMatchObject({ worksOn: { model: "strong-model", stronger: true, effort: "high" }, note: "Back on the effort it takes by itself, from its next turn." });
-    d.missions.continueMission(id, "op");
+    d.missions.continueMission(id, { name: "op" });
     await d.stuck(id);
     expect(d.efforts().slice(4)).toEqual(["high", "high", "high"]);
   });

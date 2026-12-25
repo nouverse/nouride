@@ -4,6 +4,7 @@
  * chat uses. The §-numbers in this module are the design's (MISSIONS); this file is its shape.
  */
 
+import { ownerIdentity } from "@nouride/shared";
 import type { MissionFile, MissionSeen, MissionStatus, MissionWaitKind } from "@nouride/wire";
 
 const FINAL: readonly MissionStatus[] = ["done", "failed", "stopped"];
@@ -19,6 +20,42 @@ export function seenAs(status: MissionStatus): MissionSeen {
   return "working";
 }
 
+/**
+ * A file or a folder that went with a note or an answer (`note-files.ts`). A picture and a file are copies in the
+ * mission's own folder, so they are there after the chat or the page they came from lost them; a folder is named where
+ * it is and never copied.
+ */
+export interface NoteFile {
+  name: string;
+  /** Where the mission's agent opens it. */
+  path: string;
+  kind: "picture" | "file" | "folder";
+  /** Its size as it was copied; none for a folder. */
+  size?: number;
+}
+
+/**
+ * Who says something to a mission: their name as the record writes it; the same person as People writes an id
+ * (`web:<account id>`, `telegram:814…`), so a page says "You" by who they are and never by a name that matches; and the
+ * agent that passed their words on from its chat, where one did.
+ */
+export interface SaidBy {
+  name: string;
+  from?: string;
+  via?: string;
+}
+
+/** Somebody in a chat, as what they say is kept: by the name that chat has for them, and who they are on its connection. */
+export function inChat(name: string, who: { gatewayId: string; senderId: string }): SaidBy {
+  const from = ownerIdentity(who.gatewayId, who.senderId);
+  return { name, ...(from ? { from } : {}) };
+}
+
+/** What a note or an answer keeps of who said it: `by`, `from` and `via`, each where it is known. */
+export function saidBy(who: SaidBy): Pick<Told, "by" | "from" | "via"> {
+  return { by: who.name, ...(who.from ? { from: who.from } : {}), ...(who.via ? { via: who.via } : {}) };
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface Answered {
   /** As the person reads it, with its options listed under it (`options.ts` `withOptions`). */
@@ -27,6 +64,17 @@ export interface Answered {
   options?: string[];
   answer?: string;
   at: number;
+  /**
+   * Who answered (`SaidBy`), when, and the turn, by its number, the answer was handed to the model in: absent while no
+   * turn has read it, and on an answer given before they were kept.
+   */
+  by?: string;
+  from?: string;
+  via?: string;
+  answeredAt?: number;
+  read?: number;
+  /** What went with the answer. */
+  files?: NoteFile[];
   /**
    * How it was asked, on every question since they leave at the call (`asking.ts`): the mission then waits, or works on
    * meanwhile (`keep_working`). Absent on one a mission of an earlier version asked.
@@ -45,19 +93,26 @@ export interface Answered {
  */
 export interface Told {
   id: string;
-  /** Who said them, as the other verbs write it — "<person> via <agent>" where an agent passed them on. */
+  /** Who said them: the person, whoever sent it for them (`via`). */
   by: string;
   at: number;
   text: string;
-  /** The agent that relayed them from its chat, when one did (`mission` action tell). */
+  /** Who they are, as People writes an id (`SaidBy`); absent from the command line, and on a note kept before it was. */
+  from?: string;
+  /**
+   * The agent that sent it for them from its chat, when one did (`mission` action tell). For the record and the log: it
+   * is the person's note either way, so neither the page nor what the mission reads names the agent.
+   */
   via?: string;
   /** The turn, by its number, they were handed to the model in; absent while unread. */
   read?: number;
-}
-
-/** Who said it, as a page and a notice name them: "Sam", or "Sam via nouva". */
-export function toldBy(one: Pick<Told, "by" | "via">): string {
-  return one.via ? `${one.by} via ${one.via}` : one.by;
+  /**
+   * The question these words answer, by when it was asked: the answer is on that question, and this only takes it to the
+   * turn at work. Read, it marks the answer read; and a page draws it under its question, never as a note.
+   */
+  answers?: number;
+  /** What went with them. */
+  files?: NoteFile[];
 }
 
 export interface MissionLimits {

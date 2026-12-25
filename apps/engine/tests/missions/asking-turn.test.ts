@@ -10,7 +10,6 @@ import { newId, type MessageEnvelope } from "@nouride/shared";
 import { MissionGateway, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
-import { toldBy } from "@/modules/missions/types.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
@@ -59,7 +58,7 @@ async function daemon(turns: NonNullable<Parameters<typeof pipelineBench>[0]>["t
         queueTurn: (envelope: MessageEnvelope) => bench.pipeline.queueTurn(envelope),
         stopTurn: () => {},
         steerTurn: (mission, words) => {
-          const envelope: MessageEnvelope = { id: newId("msg"), timestamp: words.at, gateway: "web", gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, chatType: "dm", senderId: SYSTEM_SENDER, senderName: toldBy(words), mentions: [mission.agentId], text: words.text, raw: { via: "tell", mission: mission.id, tell: words.id } };
+          const envelope: MessageEnvelope = { id: newId("msg"), timestamp: words.at, gateway: "web", gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, chatType: "dm", senderId: SYSTEM_SENDER, senderName: words.by, mentions: [mission.agentId], text: words.text, raw: { via: "tell", mission: mission.id, tell: words.id } };
           const outcome = bench.pipeline.steerInto(mission.agentId, mission.id, MISSION_GATEWAY_ID, envelope);
           return outcome === "taken" ? { taken: true, when: bench.pipeline.steerReach(mission.agentId) } : { taken: false, why: outcome };
         },
@@ -110,7 +109,7 @@ describe("a mission's question, through the pipeline", () => {
     await eventually(() => d.told.some((text) => text.includes("asks, and works on meanwhile")), 6_000, "the question in the chat");
     // In the chat while the turn is at work, and the mission is not waiting.
     expect(d.missions().get(id)).toMatchObject({ status: "running", waitKind: null });
-    expect(d.missions().answer(id, "ya, masukin", "Gading")).toMatchObject({ said: "Answered. It reads this before its next step.", where: "next_step" });
+    expect(d.missions().answer(id, "ya, masukin", { name: "Gading" })).toMatchObject({ said: "Answered. It reads this before its next step.", where: "next_step" });
     release();
     await eventually(() => d.missions().get(id)?.status === "done", 6_000, "the mission done");
 
@@ -122,6 +121,7 @@ describe("a mission's question, through the pipeline", () => {
     expect(third).toContain(`Answer to your question \\"${QUESTION}\\": ya, masukin`);
     // Read in that turn, and the mission never waited for it.
     expect(d.missions().get(id)!.told[0]).toMatchObject({ read: 1 });
+    expect(d.missions().get(id)!.answers[0]).toMatchObject({ answer: "ya, masukin", by: "Gading", read: 1 });
     expect(d.told.filter((text) => text.includes("waits for it now"))).toEqual([]);
     expect(d.missions().get(id)!.waitedMs).toBe(0);
   });

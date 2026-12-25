@@ -29,7 +29,7 @@ import { ActionPresses } from "@/modules/missions/actions.ts";
 import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { missionLeft } from "./mission-left.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
-import { toldBy } from "@/modules/missions/types.ts";
+import { noteWords } from "@/modules/missions/note-files.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
 import type { MissionChoice, Offered } from "@/modules/missions/choice.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
@@ -130,9 +130,9 @@ function wordsIntoTurn(late: () => Pick<MissionsLate, "steerInto" | "steerReach"
         chatId: mission.id,
         chatType: "dm",
         senderId: SYSTEM_SENDER,
-        senderName: toldBy(told),
+        senderName: told.by,
         mentions: [mission.agentId],
-        text: told.text,
+        text: noteWords(told.text, told.files),
         raw: { via: "tell", mission: mission.id, tell: told.id },
       };
       const outcome = pipeline.steerInto(mission.agentId, mission.id, MISSION_GATEWAY_ID, envelope);

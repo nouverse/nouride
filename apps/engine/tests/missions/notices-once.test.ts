@@ -133,7 +133,7 @@ describe("options the agent names", () => {
     expect(h.told.at(-1)!.text).toContain("1. Buka kunci HP, biarin layarnya nyala.");
     expect(h.told.at(-1)!.buttons).toBeUndefined();
     // Lettered lines in the words are no different: what the agent offers to pick from, it names.
-    h.missions.answer(mission.id, "nggak", "Gading");
+    h.missions.answer(mission.id, "nggak", { name: "Gading" });
     h.tick(60_000);
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which way?\nA) merge now\nB) wait for Nox" }));
     expect(h.told.at(-1)!.buttons).toBeUndefined();
@@ -229,7 +229,7 @@ describe("answering by a button", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "First?", options: ["red", "blue"] }));
     const first = h.told.at(-1)!.buttons!.map((button) => button.data);
-    h.missions.answer(mission.id, "blue, typed", "Gading");
+    h.missions.answer(mission.id, "blue, typed", { name: "Gading" });
     h.tick(60_000);
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Second?", options: ["delete it", "keep it"] }));
     const pressed = await presses.press(press({ data: first[0]! }));

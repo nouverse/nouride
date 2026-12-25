@@ -100,7 +100,7 @@ describe("starting", () => {
     expect(h.missions.shapeFor("nova", { gatewayId: "web:mission", chatId: inChat.id, text: "go", senderId: SYSTEM_SENDER, raw: { via: "mission" } } as never)?.person).toEqual({ gatewayId: "telegram:nova", senderId: "8142" });
 
     const continued = await h.start("tidy the cache", { agentId: "nox", startedBy: SYSTEM_SENDER, byAgent: "nox", proposed: true });
-    h.missions.continueMission(continued.id, "Gading", undefined, { gatewayId: "telegram:nova", senderId: "8142" });
+    h.missions.continueMission(continued.id, { name: "Gading" }, { as: { gatewayId: "telegram:nova", senderId: "8142" } });
     expect(h.store.get(continued.id)!.startedBy).toBe("8142");
 
     const elsewhere = await h.start("tidy the disk", { startedBy: SYSTEM_SENDER, byAgent: "nova", proposed: true });
@@ -303,7 +303,7 @@ describe("a turn", () => {
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which branch?" }));
     for (const via of ["job quiet", "restart resumed", "provider resumed", "approval resumed"]) expect(wake(via)).toBeNull();
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
-    expect("mission" in h.missions.answer(mission.id, "main", "Gading")).toBe(true);
+    expect("mission" in h.missions.answer(mission.id, "main", { name: "Gading" })).toBe(true);
     // Waiting on its approvals: one answered, or a job of its own ending, may be what it waits to move on.
     h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }]);
     h.turn(mission, { worked: 0 });
@@ -504,7 +504,7 @@ describe("a person", () => {
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Keep the old sheet?" }));
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
     expect(h.told.at(-1)!.text).toContain("asks:\n\nKeep the old sheet?");
-    h.missions.answer(mission.id, "yes, rename it", "Gading");
+    h.missions.answer(mission.id, "yes, rename it", { name: "Gading" });
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: yes, rename it");
     const page = h.missions.shapeFor("nova", h.queued.at(-1)!)!.text;
     expect(page).toContain('"Keep the old sheet?" → "yes, rename it"');
@@ -515,7 +515,7 @@ describe("a person", () => {
     const mission = await h.start();
     for (let i = 0; i < 3; i += 1) {
       h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which sheet?" }));
-      if (i < 2) h.missions.answer(mission.id, "the first", "Gading");
+      if (i < 2) h.missions.answer(mission.id, "the first", { name: "Gading" });
     }
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
   });
@@ -552,7 +552,7 @@ describe("limits", () => {
     const waiting = h.store.get(mission.id)!;
     expect(waiting.waitKind).toBe("limit");
     expect(h.told.at(-1)!.text).toContain("reached its turn limit (2 turns)");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const again = h.store.get(mission.id)!;
     expect(again.status).toBe("running");
     expect(again.limits).toEqual({ turns: 4, tokens: 50_000_000, hours: 8 });
@@ -565,7 +565,7 @@ describe("limits", () => {
     h.tick(57 * 60_000);
     h.turn(mission, { tokens: 6000 });
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 50, tokens: 11_000, hours: 8 });
   });
 
@@ -575,7 +575,7 @@ describe("limits", () => {
     h.tick(61 * 60_000 + 38_000);
     h.turn(mission, { tokens: 2000 });
     expect(h.store.get(mission.id)).toMatchObject({ waitKind: "limit", reason: "its time limit (1h of work)" });
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const again = h.store.get(mission.id)!;
     expect(again).toMatchObject({ status: "running", limits: { turns: 50, tokens: 50_000_000 } });
     // 1h01m38s worked and an hour more, up to the whole minute: 2h02m, said as it is kept.
@@ -589,7 +589,7 @@ describe("limits", () => {
     h.turn(mission, { tokens: 1000 });
     h.turn(mission, { tokens: 1000 });
     expect(h.store.get(mission.id)).toMatchObject({ waitKind: "limit", turnsUsed: 2, tokensUsed: 2000 });
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 4, tokens: 3500, hours: 8 });
   });
 
@@ -598,7 +598,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, { tokens: 6000 });
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 1, tokens: 11_000, hours: 8 });
   });
 
@@ -607,7 +607,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => h.missions.ask(mission.id, { question: "Which one?" }));
     h.tick(5 * 60 * 60_000);
-    h.missions.answer(mission.id, "the first", "Gading");
+    h.missions.answer(mission.id, "the first", { name: "Gading" });
     h.turn(mission);
     expect(h.store.get(mission.id)!.status).toBe("running");
     h.tick(61 * 60_000);
@@ -655,7 +655,7 @@ describe("limits", () => {
     h.tick(7.9 * 3_600_000);
     h.turn(mission, { tokens: 6000 });
     expect(h.told.at(-1)!.text).toContain("gives it 5k more tokens and 8h more of work,");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const limits = h.store.get(mission.id)!.limits;
     expect(limits.tokens).toBe(11_000);
     expect(limits.hours).toBeCloseTo(15.9, 5);
@@ -671,7 +671,7 @@ describe("limits", () => {
     h.missions.tick();
     h.turn(h.store.get(mission.id)!);
     expect(h.store.get(mission.id)!.waitKind).toBe("limit");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(h.store.get(mission.id)!, { tokens: 100_000 });
     expect(h.told.filter((one) => one.text.includes("used 80%"))).toHaveLength(1);
   });
@@ -681,7 +681,7 @@ describe("limits", () => {
     const mission = await h.start();
     h.turn(mission, { tokens: 6000 });
     expect(h.told.at(-1)!.text).toContain("gives it 1 more turn and 5k more tokens,");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toEqual({ turns: 2, tokens: 11_000, hours: 8 });
   });
 });
@@ -806,7 +806,7 @@ describe("what the missions keep in memory", () => {
     // Answered before the turn says done: a done with its question still open waits for the answer, and is not checked.
     h.turn(running, {}, () => {
       h.missions.ask(running.id, { question: "Which file?", meanwhile: true });
-      h.missions.answer(running.id, "out.txt", "Gading");
+      h.missions.answer(running.id, "out.txt", { name: "Gading" });
       h.missions.claim(running.id, { kind: "done", summary: "Done.", report: "Wrote it.", files: [] });
     });
     await h.settle();

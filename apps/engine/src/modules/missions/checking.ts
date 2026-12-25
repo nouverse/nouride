@@ -25,7 +25,7 @@ import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { shortId } from "./page.ts";
 import { unreadTold, waitsForAccept } from "./tell.ts";
-import { toldBy, type Mission } from "./types.ts";
+import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -203,7 +203,7 @@ export class Checking {
     if (unread.length > 0) {
       log.info("a mission's checks passed with words told to it unread", { mission: mission.id, unread: unread.length });
       if (accept) {
-        const said = unread.map((one) => `${toldBy(one)}: "${one.text}"`).join("\n");
+        const said = unread.map((one) => `${one.by}: "${one.text}"`).join("\n");
         return this.missions.wait(mission, "accept", `Told while it was being checked, and not read yet. /mission continue ${shortId(mission.id)} has it work on this:\n${said}`);
       }
       mission.status = "running";

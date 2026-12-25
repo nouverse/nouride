@@ -264,7 +264,7 @@ test("one at work can be told something (0.8.10): the box sends the words, the t
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
   const told = [
     { id: "tel_1", by: "Gading", at: 1_760_000_000_000, text: "use the second tab", read: 2 },
-    { id: "tel_2", by: "Gading", via: "nouva", at: 1_760_000_060_000, text: "PDF, not DOCX" },
+    { id: "tel_2", by: "Rina", at: 1_760_000_060_000, text: "PDF, not DOCX" },
   ];
   answer({ "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, status: "running", seen: "working", told } } } });
   let sent: { path: string; body: unknown }[] = [];
@@ -287,7 +287,7 @@ test("one at work can be told something (0.8.10): the box sends the words, the t
   expect(toast).toContain("Told. It reads this before its next step.");
   expect(card).toContain("read in turn 2");
   expect(card).toContain("not read yet");
-  expect(card).toContain("Gading via nouva");
+  expect(card).toContain("Rina");
 });
 
 test("a tell answered in the chat's words and the page's: the toast says the page's, never the chat's command (0.8.23)", async () => {

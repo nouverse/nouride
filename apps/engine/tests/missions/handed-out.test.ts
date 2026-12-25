@@ -81,7 +81,7 @@ describe("a mission handed out from inside another", () => {
     h.turn(child, {}, () => h.missions.claim(child.id, { kind: "done", summary: "Done.", report: "Notes written.", files: [] }));
     await h.settle();
     h.missions.accept(child.id, "Gading");
-    h.missions.answer(parent.id, "0.8.1", "Gading");
+    h.missions.answer(parent.id, "0.8.1", { name: "Gading" });
     const page = h.missions.shapeFor("nova", h.queued.filter((one) => one.chatId === parent.id).at(-1)!)!.text;
     expect(page).toContain(`Missions you handed out: ${child.id.slice(0, 10)} to nox (done: Notes written.)`);
   });

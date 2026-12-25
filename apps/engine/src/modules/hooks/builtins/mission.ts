@@ -12,7 +12,7 @@ import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { missionOffFor, missionOffRefusal } from "@/modules/missions/start.ts";
-import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
+import { inChat, isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
 import type { Hook, HookContext } from "../types.ts";
 import { uses } from "../format.ts";
 
@@ -167,6 +167,7 @@ const missionHook: Hook = {
     if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission)) };
     const by = ctx.envelope.senderName || ctx.senderId;
     const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
+    const who = inChat(by, as);
     // `--outside "<note>"`: done another way, closed as accepted without its checks (0.8.7).
     const outside = verb === "accept" && rest[0] === "--outside";
     if (outside) {
@@ -176,7 +177,7 @@ const missionHook: Hook = {
     }
     // Words for it while it works (0.8.10): the answer says where they went, and what moves it if it is waiting.
     if (verb === "tell") {
-      const told = missions.tell(mission.id, rest.join(" "), by);
+      const told = missions.tell(mission.id, rest.join(" "), who);
       return { handled: true, reply: "refused" in told ? told.refused : told.said };
     }
     const acted =
@@ -185,10 +186,10 @@ const missionHook: Hook = {
         : verb === "pause"
           ? missions.pause(mission.id, by)
           : verb === "continue"
-          ? missions.continueMission(mission.id, by, rest.join(" ") || undefined, as)
+          ? missions.continueMission(mission.id, who, { note: rest.join(" "), as })
           : verb === "accept"
             ? missions.accept(mission.id, by, as)
-            : missions.answer(mission.id, rest.join(" "), by);
+            : missions.answer(mission.id, rest.join(" "), who);
     if ("refused" in acted) return { handled: true, reply: acted.refused };
     // Stop, pause and accept are answered by the mission's own notice; continue and answer go on quietly. An answer to one
     // that went on working says where it went, as a `tell` does.

@@ -10,7 +10,8 @@ import { clip } from "@nouride/shared";
 import type { HelperBrief } from "@/modules/tools/builtins/delegate-brief.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import type { Review } from "./checking.ts";
-import { toldBy, type Mission } from "./types.ts";
+import { noteWords } from "./note-files.ts";
+import type { Mission } from "./types.ts";
 
 /**
  * Told words the reviewer is shown, the latest, each whole (0.8.11): the person's later word, which the work followed. Cut
@@ -23,7 +24,7 @@ const NOTES_CHARS = 6000;
 export function reviewBrief(mission: Pick<Mission, "goal" | "review" | "report" | "files" | "workdir" | "checks" | "told">, earlier?: string): HelperBrief {
   // A person's words while it worked (`tell`, 0.8.10): without them, work that followed a change of direction reads as
   // work that strayed from the goal.
-  const told = mission.told.slice(-TOLD_REVIEWED).map((one) => `${toldBy(one)}: "${one.text}"`);
+  const told = mission.told.slice(-TOLD_REVIEWED).map((one) => noteWords(`${one.by}: "${one.text}"`, one.files));
   return {
     goal: "Review whether this mission's work is really done, and say plainly if it is not.",
     context: [

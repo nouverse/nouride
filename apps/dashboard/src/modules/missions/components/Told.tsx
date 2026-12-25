@@ -68,7 +68,7 @@ function ToldList({ told }: { told: MissionTold[] }) {
         <li key={one.id} className="space-y-1">
           <p className="ml-auto w-fit max-w-full rounded-2xl rounded-tr-xs bg-secondary/20 px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{one.text}</p>
           <p className="text-right font-mono text-[11px] text-base-content/65">
-            {one.via ? `${one.by} via ${one.via}` : one.by} · {ago(one.at)} ·{" "}
+            {one.by} · {ago(one.at)} ·{" "}
             {one.read === undefined ? <span className="text-warning">not read yet</span> : <span>read in turn {one.read}</span>}
           </p>
         </li>

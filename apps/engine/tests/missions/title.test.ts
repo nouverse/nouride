@@ -177,7 +177,7 @@ describe("every place that names a mission to a person", () => {
     expect(said("steps done")).toEqual([`… ${name}: 1 of 2 steps done (last: the viewer seam)`]);
     h.missions.ask(mission.id, { question: "Mermaid?", meanwhile: true });
     expect(said("works on meanwhile")[0]).toStartWith(`❓ ${name} asks, and works on meanwhile:\n\nMermaid?`);
-    h.missions.answer(mission.id, "ya", "Gading");
+    h.missions.answer(mission.id, "ya", { name: "Gading" });
     h.missions.wait(h.store.get(mission.id)!, "limit", "its time limit (8h of work)");
     expect(said("reached")[0]).toStartWith(`⏸ ${name} reached its time limit (8h of work), and waits.\n\n/mission continue`);
     h.tick(4 * 60 * 60_000 + 60_000);

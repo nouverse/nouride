@@ -54,8 +54,8 @@ export const RETRY_AFTER_MS = [2 * MINUTE, 10 * MINUTE, 30 * MINUTE, HOUR] as co
 export const RETRY_ATTEMPTS = 24;
 /** A failed check's output on the next page. */
 export const CHECK_OUTPUT_CHARS = 4096;
-/** Questions and answers kept on the page. */
-export const ANSWERS_KEPT = 10;
+/** Questions and answers kept on its record, as many as its notes: its turns are given the count and the latest alone. */
+export const ANSWERS_KEPT = 50;
 /** What a person told a mission while it worked, kept on its record; its page shows the last few (`tell.ts`). */
 export const TOLD_KEPT = 50;
 /** One `tell`, at most: a page is read every turn, and a longer brief belongs in a file it is told about. */

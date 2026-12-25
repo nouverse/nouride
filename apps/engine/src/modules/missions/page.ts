@@ -13,7 +13,8 @@ import { clip, hoursAndMinutes, hoursLimit, oneLine, turnsSaid } from "@nouride/
 export { hoursLimit, turnsSaid };
 import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
-import { toldBy, type Mission, type Told } from "./types.ts";
+import { noteWords, withIt } from "./note-files.ts";
+import type { Mission, Told } from "./types.ts";
 
 /** A parked approval as the page names it. */
 export interface Parked {
@@ -152,11 +153,10 @@ function toldLines(told: readonly Told[], now: number): string[] {
   const follow = unread > 0 ? `${unread} of them NEW. Follow what they say` : "each read in the turn named. Keep following it";
   return [
     `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
-    ...shown.map((one) =>
-      one.read === undefined
-        ? `- NEW, ${ago(one.at)}, from ${toldBy(one)}: "${one.text}"`
-        : `- read in turn ${one.read}, from ${toldBy(one)}: "${one.text}"`,
-    ),
+    ...shown.flatMap((one) => [
+      `- ${one.read === undefined ? `NEW, ${ago(one.at)}` : `read in turn ${one.read}`}, from ${one.by}: "${one.text}"`,
+      ...withIt(one.files).map((line) => `  ${line}`),
+    ]),
   ];
 }
 
@@ -200,7 +200,7 @@ export function missionPage(input: PageInput): string {
   const asked = mission.answers;
   if (asked.length > 0) {
     const latest = asked.at(-1)!;
-    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? `"${latest.answer}"` : "(no answer yet)"}`);
+    lines.push(`Asked and answered: ${asked.length}. Latest: "${latest.question}" → ${latest.answer ? noteWords(`"${latest.answer}"`, latest.files) : "(no answer yet)"}`);
   }
   lines.push(...toldLines(mission.told, now));
   if (input.handedOut?.length) lines.push(`Missions you handed out: ${input.handedOut.map(handedOutLine).join("; ")}`);

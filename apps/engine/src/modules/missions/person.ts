@@ -13,8 +13,10 @@ import { missionOffRefusal } from "./start.ts";
 import { workedMs } from "./page.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
-import { handOver, type TellWhere } from "./tell.ts";
-import { isFinal, type Mission } from "./types.ts";
+import { noteWords } from "./note-files.ts";
+import { handOver, keepNote, tooLong, type TellWhere } from "./tell.ts";
+import { TELL_MAX } from "./limits.ts";
+import { isFinal, saidBy, type Mission, type NoteFile, type SaidBy } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -29,6 +31,8 @@ export type RefusedWhy =
   | "not-waiting"
   | "question"
   | "no-question"
+  | "answered"
+  | "asked-since"
   | "empty"
   | "command"
   | "not-started"
@@ -38,7 +42,7 @@ export type RefusedWhy =
   | "waiting"
   | "not-yours";
 
-export type Refused = { refused: string; why: RefusedWhy };
+export type Refused = { refused: string; why: RefusedWhy } | ReturnType<typeof tooLong>;
 
 /**
  * `said`, `where`: where words handed to a mission that was not waiting for them went, in the chat's words and as the
@@ -48,6 +52,19 @@ export type Acted = { mission: Mission; said?: string; where?: TellWhere } | Ref
 
 /** Who said it, in a chat: their id on the connection they said it on. Absent from the dashboard and the CLI. */
 export type Sayer = { gatewayId: string; senderId: string };
+
+/** With a person's "go on": what they want of the turn it starts, what came with that, and who the chat says speaks. */
+export interface GoingOn {
+  note?: string;
+  files?: readonly NoteFile[];
+  as?: Sayer;
+}
+
+/** With an answer: the question it is for, by when that was asked, and what came with it. */
+export interface Answering {
+  question?: number;
+  files?: readonly NoteFile[];
+}
 
 function named(mission: Mission): string {
   return mission.id.slice(0, 10);
@@ -126,16 +143,38 @@ export async function deleteMission(missions: Missions, deps: MissionsDeps, id: 
   return { mission };
 }
 
-export function continueMission(missions: Missions, deps: MissionsDeps, id: string, by: string, note?: string, as?: Sayer): Acted {
+/**
+ * What a person says as they let it go on is a note like any other, read on the page of the turn that starts: kept with
+ * who said it and whether it was read. In that turn's own reason alone, as it was, it left no trace on the mission, and
+ * one that had not started never got it at all.
+ */
+type Noting = (mission: Mission) => boolean;
+
+function noting(deps: MissionsDeps, who: SaidBy, how: GoingOn): Noting {
+  const words = how.note?.trim();
+  return (mission) => {
+    if (words) keepNote(mission, words, who, (deps.now ?? Date.now)(), how.files?.length ? { files: [...how.files] } : {});
+    return Boolean(words);
+  };
+}
+
+/** How the turn's reason points at that note: its words are on the page once. */
+const NOTED = " and left you a note, marked NEW on this page: follow it.";
+
+export function continueMission(missions: Missions, deps: MissionsDeps, id: string, who: SaidBy, how: GoingOn = {}): Acted {
+  const by = who.name;
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (mission.status !== "waiting") return { refused: `Mission ${named(mission)} is ${mission.status}, not waiting for you.`, why: "not-waiting" };
   if (mission.waitKind === "input") return { refused: `It asked a question. Answer it: /mission answer ${named(mission)} <your answer>.`, why: "question" };
-  if (mission.waitKind === "accept" && mission.startedAt === null) return acceptMission(missions, deps, id, by, as);
+  const length = how.note?.trim().length ?? 0;
+  if (length > TELL_MAX) return tooLong(length);
+  const note = noting(deps, who, how);
+  if (mission.waitKind === "accept" && mission.startedAt === null) return acceptMission(missions, deps, id, by, how.as, note);
   if (mission.waitKind === "paused") return resumePaused(missions, deps, mission, by, note);
-  if (mission.waitKind === "after") return startAnyway(missions, deps, mission, by);
+  if (mission.waitKind === "after") return startAnyway(missions, deps, mission, by, note);
   // Sent back from its accept with nothing said — the chat's button: "said to go on." told the agent nothing to do.
-  const sentBack = mission.waitKind === "accept" && !note;
+  const sentBack = mission.waitKind === "accept" && length === 0;
   if (mission.waitKind === "limit") {
     // Each limit it reached rises by its setting, counted from where it stands, and so does one at 80% of itself or more
     // — left, it stopped the mission again a minute on; the others stay as they were. All three rose: going on after its
@@ -156,12 +195,13 @@ export function continueMission(missions: Missions, deps: MissionsDeps, id: stri
   }
   missions.freshStart(mission.id);
   missions.resume(mission);
+  const noted = note(mission);
   deps.store.save(mission);
   deps.changed?.(mission);
   // Behind a turn still in flight, not dropped for it: a CLI turn the minute's check stopped at a limit takes up to half
   // a minute to end, and a continue pressed then was lost — the mission sat with no turn until its hour's nudge (a
   // review of affb384f). That turn's end decides nothing (`turnEnded`), so this is its next.
-  missions.queueTurn(mission, sentBack ? `${by} sent its result back without saying what is missing. Check the work against the goal again, then call \`mission\` done.` : `${by} said to go on${note ? `: ${note}` : "."}`, true);
+  missions.queueTurn(mission, sentBack ? `${by} sent its result back without saying what is missing. Check the work against the goal again, then call \`mission\` done.` : `${by} said to go on${noted ? NOTED : "."}`, true);
   return { mission };
 }
 
@@ -170,8 +210,9 @@ export function continueMission(missions: Missions, deps: MissionsDeps, id: stri
  * that turn was doing may be half done. One paused while it was queued, which never started, is queued again and
  * starts when a slot and its repository allow. The time it was paused is in neither's hours.
  */
-function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, by: string, note?: string): Acted {
+function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, by: string, note: Noting): Acted {
   const paused = mission.pausedBy ?? "someone";
+  const noted = note(mission);
   mission.pausedBy = null;
   mission.pausedByAgent = null;
   missions.freshStart(mission.id);
@@ -192,7 +233,7 @@ function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, 
   log.info("a paused mission goes on", { mission: mission.id, by });
   missions.queueTurn(
     mission,
-    `${by} said to go on after a pause (${paused} paused it)${note ? `: ${note}` : "."} The turn you were in was cut off and your background jobs were ended. Go on from your checklist: look at what the step you were on left before you repeat it, and start again any job you still need.`,
+    `${by} said to go on after a pause (${paused} paused it)${noted ? NOTED : "."} The turn you were in was cut off and your background jobs were ended. Go on from your checklist: look at what the step you were on left before you repeat it, and start again any job you still need.`,
     true,
   );
   return { mission: deps.store.get(mission.id) ?? mission };
@@ -202,7 +243,8 @@ function resumePaused(missions: Missions, deps: MissionsDeps, mission: Mission, 
  * Started anyway, after the mission it was to follow failed, was stopped or was deleted: it follows nothing from here,
  * and is queued as any mission a person starts, for a slot and its folder.
  */
-function startAnyway(missions: Missions, deps: MissionsDeps, mission: Mission, by: string): Acted {
+function startAnyway(missions: Missions, deps: MissionsDeps, mission: Mission, by: string, note: Noting): Acted {
+  note(mission);
   mission.after = null;
   // Before it started is not time it waited while working (as for a proposal's yes, `acceptMission`).
   mission.waitingSince = null;
@@ -216,16 +258,27 @@ function startAnyway(missions: Missions, deps: MissionsDeps, mission: Mission, b
 }
 
 /**
+ * An answer to a question that is not the one open: already answered, or another was asked since. Given to whichever is
+ * open instead, words meant for one question answered the next.
+ */
+function notThatQuestion(mission: Mission, askedAt: number, open: Mission["answers"][number] | null): Refused {
+  if (mission.answers.some((one) => one.at === askedAt && one.answer !== undefined)) return { refused: `That question of mission ${named(mission)} is already answered.`, why: "answered" };
+  if (open) return { refused: `Mission ${named(mission)} has asked another question since: "${clip(open.question.trim(), 300)}". Answer that one.`, why: "asked-since" };
+  return { refused: `Mission ${named(mission)} has no question waiting.`, why: "no-question" };
+}
+
+/**
  * Answer its question. One that waits for the answer goes on with it, as the next turn. One that asked and went on
  * working (`keep_working`, `asking.ts`), or waits on something else by now, has it put on its record and handed over as
  * a `tell` is: into the turn at work, or kept for the next. Nothing is resumed by it: what a mission waits on is moved
- * by what that wait takes.
+ * by what that wait takes. Either way the question keeps who answered it and when, and the turn that reads it.
  */
-export function answerMission(missions: Missions, deps: MissionsDeps, id: string, text: string, by: string): Acted {
+export function answerMission(missions: Missions, deps: MissionsDeps, id: string, text: string, who: SaidBy, how: Answering = {}): Acted {
+  const by = who.name;
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   const open = openQuestion(mission);
-  if (!open) return { refused: `Mission ${named(mission)} has no question waiting.`, why: "no-question" };
+  if (!open || (how.question !== undefined && open.at !== how.question)) return notThatQuestion(mission, how.question ?? 0, open);
   const answer = text.trim();
   if (!answer) return { refused: "Say the answer after the mission's id.", why: "empty" };
   // A command is the person's to the daemon, not words for the agent: typed into the answer box on the live box,
@@ -233,7 +286,8 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
   if (/^\/mission\b/i.test(answer)) {
     return { refused: `That is a command, not an answer. Send it as a message of its own. To accept mission ${named(mission)} as it is: /mission accept ${named(mission)}.`, why: "command" };
   }
-  open.answer = answer;
+  const files = how.files?.length ? { files: [...how.files] } : {};
+  Object.assign(open, { answer, answeredAt: (deps.now ?? Date.now)(), ...saidBy(who), ...files });
   if (mission.status === "waiting" && mission.waitKind === "input") {
     missions.resume(mission);
     deps.store.save(mission);
@@ -241,13 +295,13 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
     // It had said it was done before this answer came, and that was not taken: the turn the answer starts says so, since
     // a turn on a model remembers nothing of the last.
     const again = open.finished ? " You said the mission was done while this question was open, and that was not taken. Do what the answer changes, then call `mission` done again." : "";
-    missions.queueTurn(mission, `${by} answered your question: ${answer}${again}`);
+    missions.queueTurn(mission, `${by} answered your question: ${noteWords(answer, how.files)}${again}`);
     return { mission };
   }
   log.info("a mission's question answered while it was not waiting for it", { mission: mission.id, by, status: mission.status, wait: mission.waitKind });
   // The chat's line that its mission asks is taken back, as a resume does for one that waited.
   if (deps.notes) void carryWait(deps.notes, mission, null).catch((err: unknown) => log.warn("a chat's line for its mission's question could not be updated", { mission: mission.id, error: String(err) }));
-  const handed = handOver(deps, mission, `Answer to your question "${clip(open.question.trim(), 200)}": ${answer}`, by);
+  const handed = handOver(deps, mission, `Answer to your question "${clip(open.question.trim(), 200)}": ${answer}`, who, { answers: open.at, ...files });
   return { mission: deps.store.get(mission.id) ?? mission, said: `Answered. ${handed.said.replace(/^Told\. /, "")}`, where: handed.where };
 }
 
@@ -258,7 +312,7 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
  * as done; it went round until the agent gave it up as failed with the work merged. Its record says the checks did not
  * pass, never that they did. One still at work, or still being checked, is not done yet, and the refusal says what is.
  */
-export function acceptMission(missions: Missions, deps: MissionsDeps, id: string, by: string, as?: Sayer): Acted {
+export function acceptMission(missions: Missions, deps: MissionsDeps, id: string, by: string, as?: Sayer, note?: Noting): Acted {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${named(mission)} has already ended (${mission.status}).`, why: "ended" };
@@ -282,6 +336,7 @@ export function acceptMission(missions: Missions, deps: MissionsDeps, id: string
     // Drafted while its agent held `mission`, started after it was turned off: said, with where to turn it on.
     const off = deps.agents.missionOff?.(mission.agentId);
     if (off) return { refused: missionOffRefusal(off), why: "not-started" };
+    note?.(mission);
     // A proposal: the person's yes starts it — and, said in its own chat, it runs as them: their approval level and
     // People entry, and a question in a group theirs to answer. It ran as the daemon, whose turn proposed it.
     if (as && as.gatewayId === mission.gatewayId) mission.startedBy = as.senderId;

@@ -25,8 +25,8 @@ import { afterTurn, answersWait, askEach, blockedBy, continueGives, heldByFirst,
 import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
 import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
-import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Deleted, type Sayer } from "./person.ts";
-import { markRead, tellMission, unreadTold, type TellAnswer } from "./tell.ts";
+import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Answering, type Deleted, type GoingOn, type Sayer } from "./person.ts";
+import { markRead, readAtStart, tellMission, type NoteMore, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
 import { goesOnNotice, needsYouNotice, paged, queuedNotice, startedNotice } from "./notices.ts";
 import { announceDraft, editDraft, type DraftEdited } from "./draft-edit.ts";
@@ -36,7 +36,7 @@ import { limitsLine, missionPage, shortId, type LimitsShown } from "./page.ts";
 import { MissionCounts } from "./counts.ts";
 import { carryBack, carryInto, carryWait, closePlan } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
-import { isFinal, seenAs, type Mission } from "./types.ts";
+import { isFinal, seenAs, type Mission, type SaidBy } from "./types.ts";
 import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
 
@@ -400,8 +400,8 @@ export class Missions implements TurnShaper {
     // Its children report to its chat, so they are among that chat's missions.
     const handedOut = this.deps.store.forChat(mission.gatewayId, mission.chatId).filter((one) => one.parentId === mission.id);
     const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
-    // What a person told it that no turn read is on this page, in full: read now, in this turn.
-    if (markRead(mission, unreadTold(mission).map((one) => one.id))) {
+    // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from.
+    if (readAtStart(mission)) {
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
     }
@@ -601,17 +601,17 @@ export class Missions implements TurnShaper {
   }
 
   /** Go on: past a limit (the one it reached raised again), out of being stuck, after a pause, or with what an accept found missing. */
-  continueMission(id: string, by: string, note?: string, as?: Sayer): Acted {
-    return continueMission(this, this.deps, id, by, note, as);
+  continueMission(id: string, who: SaidBy, how: GoingOn = {}): Acted {
+    return continueMission(this, this.deps, id, who, how);
   }
 
-  answer(id: string, text: string, by: string): Acted {
-    return answerMission(this, this.deps, id, text, by);
+  answer(id: string, text: string, who: SaidBy, how: Answering = {}): Acted {
+    return answerMission(this, this.deps, id, text, who, how);
   }
 
-  /** Words for it while it works (`tell.ts`): into its turn, or kept for the next; `via` the agent that passed them on. */
-  tell(id: string, text: string, by: string, via?: string): TellAnswer {
-    return tellMission(this, this.deps, id, text, by, via);
+  /** Words for it while it works (`tell.ts`): into its turn, or kept for the next. */
+  tell(id: string, text: string, who: SaidBy, more: Pick<NoteMore, "files"> = {}): TellAnswer {
+    return tellMission(this, this.deps, id, text, who, more);
   }
 
   /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn. */

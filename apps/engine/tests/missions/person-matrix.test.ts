@@ -148,9 +148,9 @@ function act(h: Harness, mission: Mission, verb: Verb) {
     case "outside":
       return h.missions.acceptOutside(mission.id, "merged by hand", "Gading");
     case "continue":
-      return h.missions.continueMission(mission.id, "Gading", undefined, as);
+      return h.missions.continueMission(mission.id, { name: "Gading" }, as ? { as } : {});
     case "answer":
-      return h.missions.answer(mission.id, "B", "Gading");
+      return h.missions.answer(mission.id, "B", { name: "Gading" });
     case "stop":
       return h.missions.stop(mission.id, "Gading");
   }
@@ -332,7 +332,7 @@ describe("a command typed as an answer", () => {
     test(`"${text}" is refused, saying how to accept, and the question still waits`, async () => {
       const { h, mission } = await inState("input");
       const queued = h.queued.length;
-      const result = h.missions.answer(mission.id, text, "Gading");
+      const result = h.missions.answer(mission.id, text, { name: "Gading" });
       expect(result).toMatchObject({ refused: expect.stringContaining(`/mission accept ${mission.id.slice(0, 10)}`) });
       expect(h.store.get(mission.id)).toMatchObject({ status: "waiting", waitKind: "input" });
       expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBeUndefined();
@@ -342,7 +342,7 @@ describe("a command typed as an answer", () => {
 
   test("an answer that only begins like one is an answer", async () => {
     const { h, mission } = await inState("input");
-    expect("refused" in h.missions.answer(mission.id, "/missions page shows it, B", "Gading")).toBe(false);
+    expect("refused" in h.missions.answer(mission.id, "/missions page shows it, B", { name: "Gading" })).toBe(false);
     expect(h.store.get(mission.id)!.status).toBe("running");
   });
 });
@@ -468,8 +468,9 @@ describe("pressing them", () => {
     expect(h.store.get(mission.id)!.status).toBe("running");
     expect(h.queued.at(-1)!.text).toContain("sent its result back without saying what is missing. Check the work against the goal again, then call `mission` done.");
     const typed = await inState("accept");
-    typed.h.missions.continueMission(typed.mission.id, "Gading", "the totals are missing");
-    expect(typed.h.queued.at(-1)!.text).toContain("Gading said to go on: the totals are missing");
+    typed.h.missions.continueMission(typed.mission.id, { name: "Gading" }, { note: "the totals are missing" });
+    expect(typed.h.queued.at(-1)!.text).toBe("Gading said to go on and left you a note, marked NEW on this page: follow it.");
+    expect(typed.h.turn(typed.h.store.get(typed.mission.id)!)!.text).toContain('- NEW, 0m ago, from Gading: "the totals are missing"');
   });
 
   test("Stop on an unknown outcome stops it", async () => {
@@ -489,7 +490,7 @@ describe("pressing them", () => {
 
   test("a button for a wait it has left does nothing — continued meanwhile from elsewhere", async () => {
     const { h, mission } = await inState("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     const pressed = await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck")));
     const name = `ship the report (${mission.id.slice(0, 10)})`;
     expect(pressed).toEqual({ notice: `${name} has moved on (running), so this button no longer applies.`, settled: `${name}: moved on before this was answered (running).` });
@@ -498,7 +499,7 @@ describe("pressing them", () => {
 
   test("a button for a wait it has left does nothing — waiting on something else now", async () => {
     const { h, mission } = await inState("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(mission, {}, () => h.missions.ask(mission.id, ASK));
     const pressed = await buttonsPresses(h).actions.press(pressOf(data(mission, "accept", "stuck")));
     expect(pressed.notice).toContain("waiting for input");
@@ -520,7 +521,7 @@ describe("pressing them", () => {
     const { actions, options } = buttonsPresses(h, ["777"]);
     expect((await actions.press(pressOf(data(mission, "accept", "stuck"), { ...room, senderId: "999" }))).notice).toBe("Only the person who started this mission, or an admin, can answer it.");
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(mission, {}, () => h.missions.ask(mission.id, ASK));
     const b = buttonsFor(h.store.get(mission.id)!)![1]!.data;
     expect((await options.press(pressOf(b, { ...room, senderId: "999" }))).notice).toBe("Only the person who started this mission, or an admin, can answer it.");
@@ -551,7 +552,7 @@ describe("pressing them", () => {
   test("an option pressed after the mission went on to wait for something else is its answer, kept for when it goes on, and moves nothing", async () => {
     const { h, mission } = await inState("input");
     const a = buttonsFor(h.store.get(mission.id)!)![0]!.data;
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.waitKind).toBe("input");
     // Stuck while its question still has no answer: a restart's cut, say. The question is as open as it was, and its
     // answer is what the mission will need once a person lets it go on; what it waits on now is not answered by it.

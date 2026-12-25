@@ -14,7 +14,7 @@ import { pressRefusal } from "./actions.ts";
 import { openQuestion } from "./asking.ts";
 import type { Missions } from "./missions.ts";
 import { called } from "./notices.ts";
-import type { Answered } from "./types.ts";
+import { inChat, type Answered } from "./types.ts";
 
 export interface AnswerOption {
   key: string;
@@ -34,7 +34,17 @@ function letter(index: number): string {
  * buttons the list is how they are seen, a typed "B" names one, and the agent reads its own question back with them.
  */
 export function withOptions(question: string, options: readonly string[]): string {
-  return options.length === 0 ? question : `${question.trim()}\n\n${options.map((text, index) => `${letter(index)}) ${text}`).join("\n")}`;
+  return options.length === 0 ? question : `${question.trim()}${listed(options)}`;
+}
+
+function listed(options: readonly string[]): string {
+  return `\n\n${options.map((text, index) => `${letter(index)}) ${text}`).join("\n")}`;
+}
+
+/** The question alone, without that list: for a page, which draws the options as buttons of its own beside it. */
+export function questionAlone(asked: Pick<Answered, "question" | "options">): string {
+  const list = asked.options?.length ? listed(asked.options) : "";
+  return list && asked.question.endsWith(list) ? asked.question.slice(0, -list.length) : asked.question;
 }
 
 /** A question's options, lettered from A: none for a free answer, or one asked before the agent named them. */
@@ -102,7 +112,7 @@ export class OptionPresses {
     }
     const option = optionsOf(asked).find((one) => one.key === match[3]);
     if (!option) return { notice: "That option is not on its question: answer it in your own words.", settled: `❓ ${name}: that option is not on its question. Answer it in your own words.` };
-    const acted = this.deps.missions.answer(mission.id, `${option.key}) ${option.text}`, press.senderName || press.senderId);
+    const acted = this.deps.missions.answer(mission.id, `${option.key}) ${option.text}`, inChat(press.senderName || press.senderId, press), { question: asked.at });
     if ("refused" in acted) return { notice: acted.refused };
     // One that was not waiting for it says where the answer went, as a `tell` does.
     return { notice: acted.said ?? `Answered ${option.key}.`, settled: `❓ ${name}, answered by ${press.senderName || press.senderId}: ${option.key}) ${option.text}` };

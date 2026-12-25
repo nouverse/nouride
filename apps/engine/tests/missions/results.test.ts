@@ -56,7 +56,7 @@ describe("what reaches the chat when a mission hands back its result", () => {
     const mission = await h.start("decide it");
     h.turn(mission, {}, () => h.missions.claim(mission.id, done("Blue it is.", "First report.")));
     await h.settle();
-    h.missions.continueMission(mission.id, "Gading", "and the border colour");
+    h.missions.continueMission(mission.id, { name: "Gading" }, { note: "and the border colour" });
     await h.settle();
     h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, done("Blue, with a grey border.", "Second report.")));
     await h.settle();

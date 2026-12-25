@@ -1392,7 +1392,7 @@
   "packages/wire/src/mcp-server.ts": { "version": 1 },
   "packages/wire/src/mcp.ts": { "version": 7 },
   "packages/wire/src/memory.ts": { "version": 11 },
-  "packages/wire/src/missions.ts": { "version": 10 },
+  "packages/wire/src/missions.ts": { "version": 9 },
   "packages/wire/src/notes.ts": { "version": 1 },
   "packages/wire/src/people.ts": { "version": 1 },
   "packages/wire/src/secrets.ts": { "version": 2 },

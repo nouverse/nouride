@@ -25,23 +25,34 @@ export type MissionSeen = "working" | "needs_you" | "done" | "ended";
 
 /** A question the mission asked, and the answer once there is one. */
 export interface MissionAnswered {
+  /** The question alone: what it offers to pick from is beside it. */
   question: string;
+  options?: string[];
   answer?: string;
+  /** When it was asked, which is also what an answer names it by. */
   at: number;
+  /** Who answered, by the name they go by. Absent on an answer given before that was kept. */
+  by?: string;
+  /** Whoever reads this answered it: said by who they are, never by a name that matches. */
+  mine?: true;
+  /** When it was answered. Absent on an answer given before that was kept, and nothing is known then of whether it was read. */
+  answeredAt?: number;
+  /** The turn that read the answer. Absent while none has. */
+  read?: number;
   /** How it was asked: the mission waits for the answer, or works on meanwhile. Absent from a daemon that asks at a turn's end. */
   asked?: "wait" | "meanwhile";
   /** The mission finished everything else and waits for this answer before it says it is done. Absent otherwise. */
   finished?: true;
 }
 
-/** What a person told it while it worked (0.8.10), and the turn it read it in — absent while unread. */
+/** A note to it: what a person told it, and the turn it read it in, absent while unread. */
 export interface MissionTold {
   id: string;
   by: string;
+  /** Whoever reads this wrote it, themselves or through an agent they asked: said by who they are, never by a name. */
+  mine?: true;
   at: number;
   text: string;
-  /** The agent that passed it on from its chat, when one did. */
-  via?: string;
   read?: number;
 }
 

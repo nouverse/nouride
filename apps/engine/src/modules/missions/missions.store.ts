@@ -14,7 +14,7 @@
 import type { SqliteDb } from "@nouride/runtime";
 import { newId, type Port } from "@nouride/shared";
 import type { MissionFile, MissionStatus, MissionWaitKind } from "@nouride/wire";
-import type { Answered, Mission, Told } from "./types.ts";
+import type { Answered, Mission, NoteFile, Told } from "./types.ts";
 
 interface Row {
   id: string;
@@ -113,6 +113,22 @@ function filesOf(text: string): MissionFile[] {
   });
 }
 
+const KINDS: readonly NoteFile["kind"][] = ["picture", "file", "folder"];
+
+/** What went with a note or an answer, and who said it: what the two keep alike, each field only where it is there. */
+function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "read" | "files"> {
+  const files = (Array.isArray(one.files) ? one.files : []).flatMap((entry: Partial<NoteFile> | null) => {
+    const kind = KINDS.find((known) => known === entry?.kind);
+    return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}) }] : [];
+  });
+  return {
+    ...(typeof one.from === "string" ? { from: one.from } : {}),
+    ...(typeof one.via === "string" ? { via: one.via } : {}),
+    ...(typeof one.read === "number" ? { read: one.read } : {}),
+    ...(files.length > 0 ? { files } : {}),
+  };
+}
+
 function answered(text: string): Answered[] {
   const value: unknown = JSON.parse(text);
   if (!Array.isArray(value)) return [];
@@ -125,6 +141,9 @@ function answered(text: string): Answered[] {
             at: one.at,
             ...(Array.isArray(one.options) && one.options.every((option) => typeof option === "string") ? { options: one.options } : {}),
             ...(typeof one.answer === "string" ? { answer: one.answer } : {}),
+            ...(typeof one.by === "string" ? { by: one.by } : {}),
+            ...(typeof one.answeredAt === "number" ? { answeredAt: one.answeredAt } : {}),
+            ...saidAlike(one),
             ...(one.asked === "wait" || one.asked === "meanwhile" ? { asked: one.asked } : {}),
             ...(one.finished === true ? { finished: true as const } : {}),
           },
@@ -139,7 +158,7 @@ function told(text: string): Told[] {
   return value.flatMap((entry: unknown) => {
     const one = entry as Partial<Told> | null;
     if (!one || typeof one.id !== "string" || typeof one.by !== "string" || typeof one.at !== "number" || typeof one.text !== "string") return [];
-    return [{ id: one.id, by: one.by, at: one.at, text: one.text, ...(typeof one.via === "string" ? { via: one.via } : {}), ...(typeof one.read === "number" ? { read: one.read } : {}) }];
+    return [{ id: one.id, by: one.by, at: one.at, text: one.text, ...(typeof one.answers === "number" ? { answers: one.answers } : {}), ...saidAlike(one) }];
   });
 }
 

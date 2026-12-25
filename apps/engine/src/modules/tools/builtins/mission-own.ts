@@ -18,7 +18,7 @@ import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
-import { isFinal, type Mission } from "@/modules/missions/types.ts";
+import { inChat, isFinal, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
@@ -152,7 +152,7 @@ function pauseOrResume(deps: OwnMissionsDeps, action: "pause" | "resume", id: st
   }
   if (found.status !== "waiting" || found.waitKind !== "paused") return refused(`Mission ${shortId(found.id)} is not paused: it is ${missionState(found)}.`);
   if (found.pausedByAgent !== ctx.agentId) return refused(`Mission ${shortId(found.id)} was paused by ${found.pausedBy ?? "someone else"}, not by you: going on with it is theirs to say.`);
-  const acted = deps.missions.continueMission(found.id, by);
+  const acted = deps.missions.continueMission(found.id, { name: by });
   return "refused" in acted ? refused(acted.refused) : ok(`Mission ${shortId(found.id)} goes on from its checklist.`);
 }
 
@@ -193,7 +193,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
       case "answer": {
         const mission = ownMission(id, ctx);
         if (!("id" in mission)) return mission;
-        const acted = deps.missions.answer(mission.id, text(args.text), by);
+        const acted = deps.missions.answer(mission.id, text(args.text), { name: by });
         if ("refused" in acted) return refused(acted.refused);
         // One that went on working says where the answer went, as a `tell` does; one that waited goes on with it.
         return ok(acted.said ?? `Answered; mission ${shortId(mission.id)} goes on.`);
@@ -243,7 +243,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         if (mission.startedBy !== ctx.senderId && !speaker.admin) {
           return refused(`Only the person who started mission ${shortId(mission.id)}, or an admin, can tell it something, and ${speaker.name} is neither.`);
         }
-        const told = deps.missions.tell(mission.id, text(args.text), speaker.name, ctx.agentId);
+        const told = deps.missions.tell(mission.id, text(args.text), { ...inChat(speaker.name, ctx), via: ctx.agentId });
         return "refused" in told ? refused(told.refused) : ok(`${told.said} Recorded as ${speaker.name}'s words, passed on by you.`);
       }
     }

@@ -67,7 +67,7 @@ describe("a question that waits for its answer", () => {
     const mission = await h.start();
     h.turn(mission, {}, () => {
       h.missions.ask(mission.id, { question: "Keep the old sheet?" });
-      expect(h.missions.answer(mission.id, "yes, rename it", "Gading")).toMatchObject({ said: "Answered. Kept for its next turn, which reads it first.", where: "next_turn" });
+      expect(h.missions.answer(mission.id, "yes, rename it", { name: "Gading" })).toMatchObject({ said: "Answered. Kept for its next turn, which reads it first.", where: "next_turn" });
     });
     expect(handed).toHaveLength(1);
     const after = h.store.get(mission.id)!;
@@ -106,7 +106,7 @@ describe("a question asked with keep_working", () => {
     let acted: ReturnType<typeof h.missions.answer> | undefined;
     h.turn(mission, {}, () => {
       h.missions.ask(mission.id, { question: QUESTION, meanwhile: true });
-      acted = h.missions.answer(mission.id, "  ya, masukin  ", "Gading");
+      acted = h.missions.answer(mission.id, "  ya, masukin  ", { name: "Gading" });
       // Still the turn at work: no turn was queued for the answer, and the mission did not wait.
       expect(h.queued).toHaveLength(queuedBefore);
       expect(h.store.get(mission.id)!.status).toBe("running");
@@ -136,7 +136,7 @@ describe("a question asked with keep_working", () => {
     expect(waits[0]!.text).toStartWith(`⏸ write the report (${short(mission)}) has done what it could without your answer, and waits for it now:\n\n${QUESTION}`);
     expect(waits[0]!.buttons!.map((button) => button.label)).toEqual(["A: take it", "B: leave it out"]);
 
-    expect(h.missions.answer(mission.id, "take it", "Gading")).not.toHaveProperty("said");
+    expect(h.missions.answer(mission.id, "take it", { name: "Gading" })).not.toHaveProperty("said");
     expect(h.store.get(mission.id)!.status).toBe("running");
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: take it");
     // Not handed over as words for a turn at work: none was.
@@ -170,7 +170,7 @@ describe("a question asked with keep_working", () => {
     h.missions.ask(mission.id, { question: QUESTION, meanwhile: true });
     await h.settle();
     expect(lines()).toContain(`waits for the person's answer: "${QUESTION}"`);
-    h.missions.answer(mission.id, "ya", "Gading");
+    h.missions.answer(mission.id, "ya", { name: "Gading" });
     await h.settle();
     expect(lines()).not.toContain("waits for the person's answer");
     expect(lines()).toContain(`mission ${short(mission)}, running`);
@@ -191,7 +191,7 @@ describe("one question at a time", () => {
       expect(h.told.filter((one) => one.text.includes("And the gallery?"))).toEqual([]);
       expect(h.store.get(mission.id)!.answers).toHaveLength(1);
       // Answered, the next one goes out.
-      h.missions.answer(mission.id, "ya", "Gading");
+      h.missions.answer(mission.id, "ya", { name: "Gading" });
       expect(h.missions.ask(mission.id, { question: "And the gallery?", meanwhile: true })).toMatchObject({ asked: "And the gallery?" });
     });
     // Sent once as a question. The turn then ended with it open, which is said as that and not as the question again.
@@ -208,7 +208,7 @@ describe("one question at a time", () => {
         if (round < 3) expect(asked).toMatchObject({ asked: "Which sheet?" });
         else expect(asked).toEqual({ stuck: 'it asked the same question 3 times in a row, going round in circles: "Which sheet?"' });
       });
-      if (round < 3) h.missions.answer(mission.id, "the first", "Gading");
+      if (round < 3) h.missions.answer(mission.id, "the first", { name: "Gading" });
     }
     const stuck = h.store.get(mission.id)!;
     expect(stuck).toMatchObject({ status: "waiting", waitKind: "stuck", reason: 'it asked the same question 3 times in a row, going round in circles: "Which sheet?"' });
@@ -264,7 +264,7 @@ describe("a question and what else a turn's end finds", () => {
     await h.settle();
     expect(checked).toBe(0);
 
-    expect(h.missions.answer(mission.id, "leave it out", "Gading")).toMatchObject({ mission: { status: "running" } });
+    expect(h.missions.answer(mission.id, "leave it out", { name: "Gading" })).toMatchObject({ mission: { status: "running" } });
     // The turn the answer starts: the answer, and that its done was not taken. A turn on a model remembers no other.
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: leave it out You said the mission was done while this question was open, and that was not taken. Do what the answer changes, then call `mission` done again.");
     const page = h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done, without it.", report: "Wrote it, Mermaid left out.", files: [] }))!.text;
@@ -282,7 +282,7 @@ describe("a question and what else a turn's end finds", () => {
     h.setChecks(async () => (checked++, { passed: true, failed: null }));
     const mission = await h.start("write it", { checks: ["test -s out.txt"], review: false });
     h.turn(mission, {}, () => void h.missions.ask(mission.id, { question: QUESTION }));
-    h.missions.answer(mission.id, "take it", "Gading");
+    h.missions.answer(mission.id, "take it", { name: "Gading" });
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: take it");
     h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "Wrote it.", files: [] }));
     await h.settle();
@@ -300,7 +300,7 @@ describe("a question and what else a turn's end finds", () => {
     h.turn(mission, {}, () => {
       h.missions.ask(mission.id, { question: QUESTION, meanwhile: true });
       h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "Wrote it.", files: [] });
-      h.missions.answer(mission.id, "take it", "Gading");
+      h.missions.answer(mission.id, "take it", { name: "Gading" });
       // The turn read the answer it was handed, as a turn at work does with words told to it.
       h.missions.toldRead(mission.id, handed.map((one) => one.told.id));
     });
@@ -345,7 +345,7 @@ describe("a question and what else a turn's end finds", () => {
     h.restart();
     const open = openQuestion(h.store.get(mission.id)!);
     expect(open).toMatchObject({ question: QUESTION, asked: "meanwhile" });
-    expect(h.missions.answer(mission.id, "ya", "Gading")).toMatchObject({ said: "Answered. Kept for its next turn, which reads it first." });
+    expect(h.missions.answer(mission.id, "ya", { name: "Gading" })).toMatchObject({ said: "Answered. Kept for its next turn, which reads it first." });
     expect(h.turn(h.store.get(mission.id)!)!.text).toContain(`Asked and answered: 1. Latest: "${QUESTION}" → "ya"`);
   });
 });
@@ -364,7 +364,7 @@ describe("a line of a mission of an earlier version", () => {
   test("waiting on its question, it is answered as it always was", async () => {
     const { h, mission } = await withOld("waiting");
     expect(openQuestion(h.store.get(mission.id)!)).toMatchObject({ question: "Which sheet?" });
-    h.missions.answer(mission.id, "the first", "Gading");
+    h.missions.answer(mission.id, "the first", { name: "Gading" });
     expect(h.store.get(mission.id)!.status).toBe("running");
     expect(h.queued.at(-1)!.text).toBe("Gading answered your question: the first");
   });
@@ -373,7 +373,7 @@ describe("a line of a mission of an earlier version", () => {
     // The third of three alike was kept on the record of a mission that was then stuck, and never sent.
     const { h, mission } = await withOld("working");
     expect(openQuestion(h.store.get(mission.id)!)).toBeNull();
-    expect(h.missions.answer(mission.id, "the first", "Gading")).toMatchObject({ why: "no-question" });
+    expect(h.missions.answer(mission.id, "the first", { name: "Gading" })).toMatchObject({ why: "no-question" });
     h.turn(h.store.get(mission.id)!);
     expect(h.store.get(mission.id)!.status).toBe("running");
     h.turn(h.store.get(mission.id)!, {}, () => expect(h.missions.ask(mission.id, { question: "And the gallery?" })).toMatchObject({ asked: "And the gallery?" }));
@@ -434,7 +434,7 @@ describe("`mission` ask, as the agent calls it", () => {
       `Noted, but your question has no answer yet: "${QUESTION}". If the answer comes before this turn ends, the mission goes on to be checked. If not, the mission waits for the answer, this \`done\` is not kept, and the answer starts your next turn: do what it changes, then call done again.`,
     );
     // Answered, the same call says what it always said.
-    h.missions.answer(mission.id, "take it", "Gading");
+    h.missions.answer(mission.id, "take it", { name: "Gading" });
     expect((await done()).content).toBe("Noted. This turn ends here and it goes to the person to accept.");
   });
 
@@ -449,7 +449,7 @@ describe("`mission` ask, as the agent calls it", () => {
     for (let round = 1; round <= 2; round += 1) {
       await again.call({ question: "Which sheet?" });
       again.h.turn(again.h.store.get(again.mission.id)!);
-      again.h.missions.answer(again.mission.id, "the first", "Gading");
+      again.h.missions.answer(again.mission.id, "the first", { name: "Gading" });
     }
     const third = await again.call({ question: "Which sheet?" });
     expect(third.content).toBe("You have asked this the same way three times in a row, so it was not sent again. This turn ends here, and a person decides how the mission goes on.");
@@ -552,7 +552,7 @@ describe("the ways an answer comes in, to a mission at work", () => {
     expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([
       `[Your mission ${mission.id} asked this person a question and works on meanwhile: "${QUESTION}" If this message answers it, pass the answer on with mission (action "answer", id ${mission.id}) and say that you did: it is the answer the mission asked for, not a repeat.]`,
     ]);
-    h.missions.answer(mission.id, "ya", "Gading");
+    h.missions.answer(mission.id, "ya", { name: "Gading" });
     expect(missionQuestions([h.store.get(mission.id)!], "nova", [{ name: "mission" }])).toEqual([]);
   });
 });

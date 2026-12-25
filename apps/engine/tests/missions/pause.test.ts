@@ -95,9 +95,9 @@ describe("a mission paused in the middle of a turn", () => {
     const mission = await h.start();
     h.turn(mission);
     h.missions.pause(mission.id, "Gading");
-    expect(h.missions.continueMission(mission.id, "Sam", "the staging box is back")).toMatchObject({ mission: { status: "running", waitKind: null, pausedBy: null } });
+    expect(h.missions.continueMission(mission.id, { name: "Sam" }, { note: "the staging box is back" })).toMatchObject({ mission: { status: "running", waitKind: null, pausedBy: null } });
     expect(h.queued.at(-1)!.text).toBe(
-      "Sam said to go on after a pause (Gading paused it): the staging box is back The turn you were in was cut off and your background jobs were ended. Go on from your checklist: look at what the step you were on left before you repeat it, and start again any job you still need.",
+      "Sam said to go on after a pause (Gading paused it) and left you a note, marked NEW on this page: follow it. The turn you were in was cut off and your background jobs were ended. Go on from your checklist: look at what the step you were on left before you repeat it, and start again any job you still need.",
     );
     // And the turn runs: the mission is at work again.
     expect(h.turn(now(h, mission))).not.toBeNull();
@@ -134,7 +134,7 @@ describe("the time a mission is paused", () => {
     expect(h.told.length).toBe(told);
     expect(workedMs(now(h, mission), h.now())).toBe(HOUR);
 
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(now(h, mission)).toMatchObject({ status: "running" });
     expect(workedMs(now(h, mission), h.now())).toBe(HOUR);
     // Nothing reached: the minute's check leaves it at work.
@@ -158,7 +158,7 @@ describe("a queued mission paused", () => {
     const third = await h.start("the third");
     expect(now(h, third).status).toBe("running");
     h.tick(5 * HOUR);
-    expect(h.missions.continueMission(second.id, "Gading")).toMatchObject({ mission: { status: "queued" } });
+    expect(h.missions.continueMission(second.id, { name: "Gading" })).toMatchObject({ mission: { status: "queued" } });
     expect(now(h, second)).toMatchObject({ status: "queued", pausedBy: null });
     h.missions.stop(third.id, "Gading");
     await h.settle();
@@ -211,7 +211,7 @@ describe("what is not paused", () => {
     const mission = await h.start();
     h.turn(mission);
     h.missions.pause(mission.id, "Gading");
-    expect(h.missions.tell(mission.id, "use the new sheet", "Gading")).toMatchObject({ where: "paused", said: `Kept for its next turn. It is paused: /mission continue ${short(mission)} lets it go on, with this read first.` });
+    expect(h.missions.tell(mission.id, "use the new sheet", { name: "Gading" })).toMatchObject({ where: "paused", said: `Kept for its next turn. It is paused: /mission continue ${short(mission)} lets it go on, with this read first.` });
     expect(h.missions.accept(mission.id, "Gading")).toMatchObject({ mission: { status: "done", reason: "accepted by Gading as it stood" } });
   });
 });
@@ -278,7 +278,7 @@ describe("pause through `mission`", () => {
     expect(now(h, own).waitKind).toBe("paused");
     // A person ends an agent's pause too: whoever may continue it says so.
     await call("nova", { action: "pause", id: "nothing" });
-    expect(h.missions.continueMission(own.id, "Gading")).toMatchObject({ mission: { status: "running" } });
+    expect(h.missions.continueMission(own.id, { name: "Gading" })).toMatchObject({ mission: { status: "running" } });
     expect((await call("kuro", { action: "resume", id: own.id })).content).toBe(`Mission ${short(own)} is not paused: it is running.`);
   });
 

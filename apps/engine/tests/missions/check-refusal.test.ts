@@ -177,7 +177,7 @@ describe("refused when it is checked", () => {
     const mission = await h.start("ship it", { checks: ["git fetch"] });
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "r", files: [] }));
     await h.settle();
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "r", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)).toMatchObject({ status: "waiting", waitKind: "stuck" });

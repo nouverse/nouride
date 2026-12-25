@@ -12,7 +12,7 @@ import type { MissionWaitKind } from "@nouride/wire";
 import type { Missions } from "./missions.ts";
 import { optionButtons, optionsOf } from "./options.ts";
 import { called } from "./notices.ts";
-import type { Mission } from "./types.ts";
+import { inChat, type Mission } from "./types.ts";
 
 type Verb = "accept" | "continue" | "stop";
 
@@ -100,7 +100,7 @@ export class ActionPresses {
     }
     const who = press.senderName || press.senderId;
     const as = { gatewayId: press.gatewayId, senderId: press.senderId };
-    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, who, undefined, as) : this.deps.missions.stop(mission.id, who);
+    const acted = verb === "accept" ? this.deps.missions.accept(mission.id, who, as) : verb === "continue" ? this.deps.missions.continueMission(mission.id, inChat(who, press), { as }) : this.deps.missions.stop(mission.id, who);
     if ("refused" in acted) return { notice: acted.refused };
     const what = verb === "accept" && mission.startedAt === null ? "started" : DONE[verb];
     return { notice: `${name} ${what}.`, settled: `${name}: ${what} by ${who}.` };

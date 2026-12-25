@@ -113,7 +113,7 @@ describe("going on from a limit the minute's check stopped a CLI turn at (a revi
     h.tick(61 * 60_000);
     h.missions.tick();
     const before = h.queued.length;
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.queued.length).toBe(before + 1);
     expect(h.queued.at(-1)!.text).toContain("Gading said to go on");
     h.tick(5_000);
@@ -163,7 +163,7 @@ describe("the token limit, inside a coding CLI's turn (0.8.8)", () => {
     expect(h.store.get(mission.id)).toMatchObject({ status: "waiting", tokensUsed: 51_000_000 });
     expect(h.told.filter((one) => one.text.startsWith("⏸")).length).toBe(1);
     // Going on raises the tokens from where it stands, and the hours not at all.
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits).toMatchObject({ tokens: 101_000_000, hours: 8 });
   });
 
@@ -211,7 +211,7 @@ describe("the token limit, inside a coding CLI's turn (0.8.8)", () => {
     h.missions.tick();
     running = 0;
     shape.ended({ toolCalls: 300, worked: 300, tokens: 49_000_000, failed: false, interrupted: true, readOutside: false });
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(h.store.get(mission.id)!.limits.tokens).toBe(99_000_000);
   });
 

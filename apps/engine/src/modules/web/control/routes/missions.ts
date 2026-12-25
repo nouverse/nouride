@@ -5,8 +5,9 @@
  *   GET  /missions                      the list, *needs you* first, then working, then the rest — each with its checklist's count
  *   GET  /missions/:id                  one mission, with its checklist, its parked approvals and its conversation's id
  *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir?, after? }
- *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, outside? } — what a person says to it; accept with
- *                                       `outside` closes it as done outside its checks, the note saying where (0.8.7)
+ *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, question?, outside? } — what a person says to it;
+ *                                       answer names its `question` by when it was asked; accept with `outside` closes
+ *                                       it as done outside its checks, the note saying where (0.8.7)
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
  *   POST /missions/:id/model            { model } — the model it works on, picked by a person (`mission-model.ts`)
  *   DELETE /missions/:id[?force=1]      an ended mission gone: its record, its conversation, its own folder (0.8.13)
@@ -26,7 +27,7 @@ import { workedMs } from "@/modules/missions/page.ts";
 import type { Acted, Deleted, Refused } from "@/modules/missions/person.ts";
 import { LIMIT_KEYS, saysMissionOff } from "@/modules/missions/start.ts";
 import type { TellAnswer, TellWhere } from "@/modules/missions/tell.ts";
-import { isFinal, seenAs, type Mission } from "@/modules/missions/types.ts";
+import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
@@ -35,6 +36,7 @@ import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { thingOfMission, thingsFor, type Things } from "../whose.ts";
 import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
+import { openSaid, saidOf } from "./mission-said.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
 
@@ -68,7 +70,7 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const queuedFor = mission.status === "queued" ? missions.queuedFor(mission.id) : null;
   // A file whose name says it may hold credentials is named, never served or sent (`mission-files.ts`).
   const files = mission.files.map((file) => (leftOut(relative(mission.workdir, file.path)) ? { ...file, held: true } : file));
-  return { ...shown, files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
+  return { ...shown, ...saidOf(mission, things.reader), files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**
@@ -111,6 +113,10 @@ function refusedPlain(refused: Refused | Exclude<Deleted, { mission: Mission }> 
       return "This mission asked a question. Answer it in the box under the question.";
     case "no-question":
       return "This mission has no question waiting for an answer.";
+    case "answered":
+      return "This question is already answered.";
+    case "asked-since":
+      return "This question no longer waits: the mission has asked another one since. Answer that one.";
     case "empty":
       return verb === "accept" ? "Say where the work was done, then accept it." : verb === "tell" ? "Write what it should know first." : "Write your answer first.";
     case "command":
@@ -249,16 +255,17 @@ function listed(missions: Missions, ask: { agent: string | undefined; limit: num
 }
 
 /** A person's word to a mission from the dashboard or the CLI, by its verb; null for a verb there is none of. */
-function said(missions: Missions, verb: string, id: string, by: string, with_: { text: string | undefined; outside: unknown; account: string | undefined }): Acted | null {
+function said(missions: Missions, verb: string, id: string, who: SaidBy, with_: { text: string | undefined; question: unknown; outside: unknown; account: string | undefined }): Acted | null {
+  const by = who.name;
   switch (verb) {
     case "stop":
       return missions.stop(id, by);
     case "pause":
       return missions.pause(id, by);
     case "continue":
-      return missions.continueMission(id, by, with_.text);
+      return missions.continueMission(id, who, with_.text === undefined ? {} : { note: with_.text });
     case "answer":
-      return missions.answer(id, with_.text ?? "", by);
+      return missions.answer(id, with_.text ?? "", who, typeof with_.question === "number" ? { question: with_.question } : {});
     case "accept":
       if (typeof with_.outside === "string") return missions.acceptOutside(id, with_.outside, by);
       // A yes to one an agent proposed on its own makes it the account's (`acceptMission`): said as them.
@@ -321,7 +328,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const things = thingsFor(deps, c.get("principal"), c.req.query("whose"));
     // A mission that ended more than `days` ago is out of the list unless asked for (`?all=1`, the CLI's); its record stays.
     const recent = listed(missions, { agent, limit, days: c.req.query("all") === "1" ? null : days });
-    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).map((mission) => ({ ...view(missions, mission, things, deps.turns), checklist: checklistOf(deps.notes, mission) }));
+    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).map((mission) => ({ ...view(missions, mission, things, deps.turns), ...openSaid(mission, things.reader), checklist: checklistOf(deps.notes, mission) }));
     rows.sort((a, b) => ORDER[a.seen] - ORDER[b.seen] || b.createdAt - a.createdAt);
     const elsewhere = things.elsewhere(recent.map(thingOfMission));
     return c.json({ missions: rows, ...(elsewhere ? { elsewhere } : {}) } satisfies { missions: MissionView[]; elsewhere?: number });
@@ -453,19 +460,19 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const id = c.req.param("id");
     const body = (await jsonBody(c)) ?? {};
     const text = typeof body.text === "string" ? body.text : undefined;
-    const by = principal.user?.displayName?.trim() || principal.actor;
+    const who: SaidBy = { name: principal.user?.displayName?.trim() || principal.actor, ...(principal.user ? { from: `web:${principal.user.id}` } : {}) };
     // Its owner's to tell, stop, answer and accept, or an admin's: another person's is not there for this reader.
     const things = thingsFor(deps, principal);
     const mine = missions.find(id);
     if (mine && !things.changes(thingOfMission(mine))) return c.json(missing, 404);
     // Words for it while it works (0.8.10), with where they went — the dashboard says it as the toast.
     if (verb === "tell") {
-      const told = missions.tell(id, text ?? "", by);
+      const told = missions.tell(id, text ?? "", who);
       if ("refused" in told) return c.json({ error: told.refused, plain: refusedPlain(told, "tell") }, 409);
       deps.audit.record({ action: "mission_tell", actor: principal.actor, agentId: told.mission.agentId, details: { mission: told.mission.id, chars: (text ?? "").trim().length } });
       return c.json({ mission: view(missions, told.mission, things, deps.turns), said: told.said, plain: toldPlain(told.where) } satisfies { mission: MissionView; said?: string; plain?: string });
     }
-    const acted = said(missions, verb, id, by, { text, outside: body.outside, account: principal.user?.id });
+    const acted = said(missions, verb, id, who, { text, question: body.question, outside: body.outside, account: principal.user?.id });
     if (!acted) return c.json({ error: "stop, pause, continue, accept, answer or tell" }, 404);
     if ("refused" in acted) return c.json({ error: acted.refused, plain: refusedPlain(acted, verb) }, 409);
     deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(typeof body.outside === "string" ? { outside: body.outside } : {}) } });

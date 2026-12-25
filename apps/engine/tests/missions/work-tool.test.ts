@@ -323,7 +323,7 @@ describe("the chat agent is told its mission asks", () => {
     const line = h.notes.tasks(chat).find((task) => task.body.startsWith(`→ mission ${own.id.slice(0, 10)}`));
     expect(line?.body).toContain(`waits for the person's answer: "Which month, May or June?"`);
     expect(line?.body).toContain(`/mission answer ${own.id.slice(0, 10)}`);
-    h.missions.answer(own.id, "June", "Gading");
+    h.missions.answer(own.id, "June", { name: "Gading" });
     await h.settle();
     expect(h.notes.tasks(chat).find((task) => task.title === line!.title)?.body).toBe(`→ mission ${own.id.slice(0, 10)}, running`);
   });

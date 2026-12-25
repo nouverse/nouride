@@ -74,7 +74,9 @@ describe("the reviewer's answer", () => {
     expect(brief.context).toContain('Gading: "use the second tab, not the first"');
     // Who passed it on is named, and a long one is whole (0.8.11): cut to 500 characters, an instruction was judged by its
     // first part.
-    expect(brief.context).toContain(`Gading via nouva: "${"x".repeat(800)}"`);
+    // As the person's own, whoever sent them on.
+    expect(brief.context).toContain(`Gading: "${"x".repeat(800)}"`);
+    expect(brief.context).not.toContain("via nouva");
   });
 });
 
@@ -250,7 +252,7 @@ describe("what the review does", () => {
     }
     done();
     await h.settle();
-    h.missions.tell(mission.id, "also the summary", "Gading");
+    h.missions.tell(mission.id, "also the summary", { name: "Gading" });
     release({ pass: true, findings: "", tokens: 10 });
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");

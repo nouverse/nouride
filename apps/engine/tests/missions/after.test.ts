@@ -152,7 +152,7 @@ describe("when the one it follows fails or is stopped", () => {
     h.missions.end(now(h, first), "failed", "it could not be done");
     await h.settle();
     h.tick(3 * 60 * 60_000);
-    expect(h.missions.continueMission(second.id, "Gading")).toMatchObject({ mission: { status: "running", after: null } });
+    expect(h.missions.continueMission(second.id, { name: "Gading" })).toMatchObject({ mission: { status: "running", after: null } });
     await h.settle();
     expect(now(h, second)).toMatchObject({ status: "running", after: null, waitKind: null, reason: null });
     expect(turnsOf(h, second)).toBe(1);

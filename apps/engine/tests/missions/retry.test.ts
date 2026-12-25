@@ -271,7 +271,7 @@ describe("what a person says to a paused mission", () => {
     after(h, RETRY_AFTER_MS[0]);
     fail(h, mission);
     const queued = h.queued.length;
-    h.missions.continueMission(mission.id, "Gading");
+    h.missions.continueMission(mission.id, { name: "Gading" });
     expect(state(h, mission).status).toBe("running");
     expect(h.queued.length).toBe(queued + 1);
     fail(h, mission);

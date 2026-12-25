@@ -14,7 +14,7 @@ import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { TELL_MAX, TOLD_KEPT } from "./limits.ts";
 import { shortId } from "./page.ts";
-import { isFinal, type Mission, type Told } from "./types.ts";
+import { isFinal, saidBy, type Mission, type SaidBy, type Told } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -52,22 +52,35 @@ export type TellAnswer =
   | { refused: string; why: "missing" | "ended" | "empty" }
   | { refused: string; why: "long"; length: number; max: number };
 
-/**
- * Tell a mission something. `by` is the person, as the other verbs write them; `via` the agent that passed their words on
- * from its chat (`mission` action tell). Answered with where the words went, for the person.
- */
-export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, by: string, via?: string): TellAnswer {
+/** What a note may bring beside its words: what came with it, and the question it answers (`Told`). */
+export type NoteMore = Pick<Told, "answers" | "files">;
+
+/** Tell a mission something. Answered with where the words went, for the person. */
+export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, who: SaidBy, more: Pick<NoteMore, "files"> = {}): TellAnswer {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${shortId(mission.id)} has already ended (${mission.status}): nothing would read it now.`, why: "ended" };
   const words = text.trim();
   if (!words) return { refused: `Tell it what? /mission tell ${shortId(mission.id)} <what it should know>`, why: "empty" };
-  if (words.length > TELL_MAX) {
-    return { refused: `That is ${words.length} characters, and a tell is ${TELL_MAX} at most: put the rest in a file and tell it where.`, why: "long", length: words.length, max: TELL_MAX };
-  }
-  const { where, said } = handOver(deps, mission, words, by, via);
-  log.info("a person told a mission", { mission: mission.id, by, ...(via ? { via } : {}), status: mission.status, chars: words.length });
+  if (words.length > TELL_MAX) return tooLong(words.length);
+  const { where, said } = handOver(deps, mission, words, who, more);
+  log.info("a person told a mission", { mission: mission.id, by: who.name, ...(who.via ? { via: who.via } : {}), status: mission.status, chars: words.length, files: more.files?.length ?? 0 });
   return { mission: deps.store.get(mission.id) ?? mission, said, where };
+}
+
+/** Words past what one note takes. */
+export function tooLong(length: number): { refused: string; why: "long"; length: number; max: number } {
+  return { refused: `That is ${length} characters, and a note is ${TELL_MAX} at most: put the rest in a file and tell it where.`, why: "long", length, max: TELL_MAX };
+}
+
+/**
+ * A person's words put on the mission's record as a note no turn has read; whoever calls saves it. What keeps them:
+ * a `tell`, an answer to a question it went on without, and what somebody says as they let it go on.
+ */
+export function keepNote(mission: Mission, words: string, who: SaidBy, at: number, more: NoteMore = {}): Told {
+  const told: Told = { id: newId("tel"), ...saidBy(who), at, text: words, ...more };
+  mission.told = [...mission.told, told].slice(-TOLD_KEPT);
+  return told;
 }
 
 /**
@@ -75,10 +88,9 @@ export function tellMission(missions: Missions, deps: MissionsDeps, id: string, 
  * while it went on working (`person.ts` `answerMission`). Saved before they are handed over: a restart in between leaves
  * them unread, and the next turn's page carries them.
  */
-export function handOver(deps: MissionsDeps, mission: Mission, words: string, by: string, via?: string): { where: TellWhere; said: string } {
+export function handOver(deps: MissionsDeps, mission: Mission, words: string, who: SaidBy, more: NoteMore = {}): { where: TellWhere; said: string } {
   const now = (deps.now ?? Date.now)();
-  const told: Told = { id: newId("tel"), by, at: now, text: words, ...(via ? { via } : {}) };
-  mission.told = [...mission.told, told].slice(-TOLD_KEPT);
+  const told = keepNote(mission, words, who, now, more);
   mission.updatedAt = now;
   deps.store.save(mission);
   deps.changed?.(mission);
@@ -166,14 +178,30 @@ export function unreadTold(mission: Pick<Mission, "told">): Told[] {
   return mission.told.filter((one) => one.read === undefined);
 }
 
-/** Marked read in the turn running now — the one after the turns it has finished. True where any was unread. */
+/** The turn running now, by its number: the one after the turns it has finished. */
+const turnNow = (mission: Pick<Mission, "turnsUsed">): number => mission.turnsUsed + 1;
+
+/** Marked read in the turn running now, and with a note that carried an answer, the answer. True where any was unread. */
 export function markRead(mission: Mission, ids: readonly string[]): boolean {
-  const turn = mission.turnsUsed + 1;
-  let marked = false;
-  mission.told = mission.told.map((one) => {
-    if (one.read !== undefined || !ids.includes(one.id)) return one;
-    marked = true;
-    return { ...one, read: turn };
-  });
-  return marked;
+  const read = mission.told.filter((one) => one.read === undefined && ids.includes(one.id));
+  if (read.length === 0) return false;
+  mission.told = mission.told.map((one) => (read.includes(one) ? { ...one, read: turnNow(mission) } : one));
+  readAnswers(mission, (answer) => read.some((one) => one.answers === answer.at));
+  return true;
+}
+
+/**
+ * All of it read by a turn that starts: its notes, whose words are on the page it starts from, and an answer the
+ * mission waited for, which is why the turn runs. True where any was unread.
+ */
+export function readAtStart(mission: Mission): boolean {
+  const notes = markRead(mission, unreadTold(mission).map((one) => one.id));
+  return readAnswers(mission, () => true) || notes;
+}
+
+/** Answers given and not read, marked read: the ones `which` names. Not one given before when it was given was kept. */
+function readAnswers(mission: Mission, which: (answer: Mission["answers"][number]) => boolean): boolean {
+  const owed = mission.answers.filter((one) => one.answeredAt !== undefined && one.read === undefined && which(one));
+  if (owed.length > 0) mission.answers = mission.answers.map((one) => (owed.includes(one) ? { ...one, read: turnNow(mission) } : one));
+  return owed.length > 0;
 }
