@@ -30,7 +30,14 @@ file itu maupun di blok-blok di bawah; semuanya didaftar sekali, di [Setelan lan
 nouride config check [file]       # apakah konfigurasi ini akan start? Tidak ada yang dijalankan
 nouride config schema [bagian]    # setiap kunci yang valid, sebagai JSON Schema
 nouride config explain <path>     # mis. security.web.search_endpoint
+nouride config get <key>          # nilainya sekarang, bawaannya, dan gunanya (0.8.73)
+nouride config set <key> <value>  # ubah yang satu itu, isi file lainnya tetap (0.8.73)
+nouride config reset <key>        # kembali ke bawaannya (0.8.73)
 ```
+
+Tiga yang terakhir menerima `--agent <id>` untuk setelan milik satu agent, dan butuh Nouride yang sedang jalan. Kamu
+juga bisa minta perubahannya ke agent di chat:
+[dia bertanya dulu sebelum menyimpannya](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan).
 
 Salinan beranotasi ikut di sebelah binary sebagai `config.example.toml`, lengkap dengan alasan di balik
 tiap kunci di dalamnya; halaman ini petanya.

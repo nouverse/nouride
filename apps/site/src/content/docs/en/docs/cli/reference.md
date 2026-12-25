@@ -540,7 +540,8 @@ agent's own setting, and `get` says which setting of the install it follows when
 `'["one", "two"]'`, and a setting that holds a credential takes the name it is saved under. `reset` takes the line out
 of the file, so an agent goes by the install's again. Most changes apply at once; one that waits for a restart says so.
 A setting with a command of its own, a connection or an agent's folders, is refused with that command's name. An
-agent's `set` or `reset` asks a person first, every time.
+agent's `set` or `reset` [asks a person first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting),
+every time.
 
 `check` exits 1 when an enabled agent pack will not load (since 0.7.11): the daemon would start, but
 without that agent, so each one is named with why. A disabled pack that would not load is said and

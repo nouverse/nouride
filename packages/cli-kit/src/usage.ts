@@ -267,7 +267,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    A setting's value now, its default, what it may be and what it does; a table's
                                    name (missions) lists every setting in it. --agent: that agent's own
   nouride config set <key> <value> [--agent <id>]
-                                   Change one. A list is JSON: '["a", "b"]'
+                                   Change one: from an agent it asks a person first. A list is JSON: '["a", "b"]'
   nouride config reset <key> [--agent <id>]
                                    Put one back to its default, or an agent's to the install's
   nouride tool-budget              Tool round-trips one reply may spend, per daemon and per agent

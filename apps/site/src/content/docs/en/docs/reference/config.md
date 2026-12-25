@@ -30,7 +30,13 @@ blocks below; they are listed once, under [Advanced settings](#advanced-settings
 nouride config check [file]       # would this configuration start? Nothing is launched
 nouride config schema [section]   # every valid key, as JSON Schema
 nouride config explain <path>     # e.g. security.web.search_endpoint
+nouride config get <key>          # its value now, its default and what it does (0.8.73)
+nouride config set <key> <value>  # change that one and leave the rest of the file as it is (0.8.73)
+nouride config reset <key>        # back to its default (0.8.73)
 ```
+
+The last three take `--agent <id>` for an agent's own setting, and need Nouride running. You can also ask an agent for a
+change in a chat: [it asks you before it is saved](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting).
 
 An annotated copy ships beside the binary as `config.example.toml`, with the reasons behind every key
 in it; this page is the map.

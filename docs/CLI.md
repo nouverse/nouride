@@ -848,8 +848,8 @@ source tree is not something to hand out from a one-line prompt, so those keep a
 Some commands are never grantable, however you answer: the fixed list (`SPEC.md` §17.4) — a `config.toml`
 changed, access given, this daemon stopped or replaced, a secret replaced, a credential leaving, the database,
 a delete outside the workspace, infrastructure torn down, a job that runs unasked, a session, a force-push, this
-machine's system packages changed, a program installed for every agent, an agent's persona or People changed, and work
-nobody watches sending somewhere its job did not name.
+machine's system packages changed, a program installed for every agent, an agent's persona or People changed, a setting changed
+by an agent, and work nobody watches sending somewhere its job did not name.
 `allow-always` on one runs it once and tells you it was downgraded. A command touching a credential path is
 grantable, like any new command.
 

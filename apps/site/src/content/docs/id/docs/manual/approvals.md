@@ -36,7 +36,8 @@ semuanya kalau dia admin. Orang lain di room diberi tahu siapa yang berhak menja
 harus datang dari chat tempat request itu diminta, apa pun id yang diketik.
 
 **Pertanyaan yang cuma bisa dijawab admin** (perubahan persona agent, perubahan siapa seseorang menurut People,
-program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent) bilang begitu di tempat ia ditanyakan. Sejak 0.8.10 pertanyaan itu juga
+program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, [setelan](#saat-agent-minta-mengubah-setelan)
+yang bukan setelan sehari-hari) bilang begitu di tempat ia ditanyakan. Sejak 0.8.10 pertanyaan itu juga
 dikirim ke chat pribadi setiap admin, atas nama agent yang bertanya, lengkap dengan tombolnya: chat yang terakhir dia
 pakai, di platform yang tersambung ke daemon. Admin menjawabnya di sana lewat tombol, atau di dashboard (`/approve`
 yang diketik di chat itu gak menemukan apa-apa, karena ia cuma menjawab yang ditanyakan di chat itu), dan begitu sudah
@@ -74,7 +75,7 @@ daftar tetap berisi apa yang selalu bertanya.
 |---|---|
 | `careful` | Perintah atau perubahan baru bertanya sekali, dan *allow always* mengingatnya. Semua yang ada di [daftar tetap](#daftar-tetap) bertanya setiap kali |
 | `balanced` | Cuma mengubah `config.toml`, memberi seseorang akses, menghentikan daemon ini, mengganti atau menghapus secret yang tersimpan, kredensial yang keluar dari mesin ini, dan mengubah paket sistemnya yang bertanya, begitu juga semua yang ditanyakan `trusted`; di tempat agent berbagi user daemon, hapus rekursif di luar workspace juga. Sisanya jalan. Ini yang dipakai instalasi baru, dan setiap agent yang dibuat setup |
-| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), [sign-in atau file milik satu agent](/id/docs/manual/sign-ins/) yang disalin ke agent lain, dan perubahan agent pada [siapa seseorang menurut People](#daftar-tetap) |
+| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), [sign-in atau file milik satu agent](/id/docs/manual/sign-ins/) yang disalin ke agent lain, perubahan agent pada [setelan](#saat-agent-minta-mengubah-setelan) lewat kuncinya, dan perubahannya pada [siapa seseorang menurut People](#daftar-tetap) |
 
 Instalasi baru `balanced` seluruhnya: agent yang dibuat `nouride setup` dan dashboard menyebutnya sendiri, dan tingkat
 milik instalasinya, yang dipakai agent yang tidak menyebut tingkat apa pun, juga `balanced`. Sampai 0.8.34 setup
@@ -142,9 +143,10 @@ Siapa pun yang bisa mengirim pesan ke bot bisa mengetik perintah di dalamnya, da
 bot bukan bukti apa pun, itu justru alasan pairing ada. `/approvals trusted` yang diketik di server
 Discord akan memberi setiap anggotanya satu perintah untuk melucuti daemon.
 
-Juga **gak ada verb CLI yang menulisnya**, karena agent sendiri memegang tool `nouride`. Dua jalan
-masuknya adalah dashboard, yang butuh login dan klik kedua, dan `config.toml`. Agent gak bisa lewat
-jalan kedua sendirian: mengubah `config.toml` ada di daftar tetap, ditanyakan juga di `balanced`, dan di tempat
+Jalan masuknya adalah dashboard, yang butuh login dan klik kedua, `config.toml`, dan sejak 0.8.73
+`nouride config set agent.approvals trusted --agent <id>` di terminal mesinnya. Agent memegang tool `nouride`
+sendiri, jadi kalau agent yang menjalankannya, perintah itu [bertanya dulu ke admin](#saat-agent-minta-mengubah-setelan),
+apa pun tingkatnya. Mengubah `config.toml` langsung ada di daftar tetap, ditanyakan juga di `balanced`, dan di tempat
 setiap agent adalah user-nya sendiri, file itu memang bukan miliknya untuk ditulis.
 :::
 
@@ -181,7 +183,8 @@ Atau `/grants` di chat.
 
 Beberapa hal bertanya **setiap kali** dan gak pernah bisa jadi izin permanen: `/approve always` pada salah satunya
 menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung tingkatnya: `careful` semuanya,
-`balanced` yang bertanda, `trusted` cuma `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy` dan `people`.
+`balanced` yang bertanda, `trusted` cuma `shared-tools`, `persona`, `folder`, `machine-group`, `agent-copy`, `people`, `setting` dan
+`admin-setting`.
 
 | | Bertanya di `balanced` | Contoh |
 |---|---|---|
@@ -200,11 +203,13 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `force-push`: riwayat remote ditulis ulang | | `git push --force`, `--force-with-lease`, `--mirror`, `+main`, `--delete` |
 | `shared-tools`: program yang dipasang, di-update atau dicopot untuk semua agent | ✔ | `nouride tools run -- npm i -g …`, `nouride agents install`, `update` atau `uninstall <cli>`: skrip instalasinya jalan sebagai user daemon, pemilik semua pack dan tempat penyimpanan secret, dan uninstall menghentikan semua agent di CLI itu. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya |
 | `system-packages`: paket mesin ini diubah, sebagai root | ✔ | `nouride pkg install`, `remove`, `upgrade`, lewat [`nouride-pkg`](/id/docs/deployment/system-packages/); `check`, `status`, dan `refresh` tidak. Di chat cuma admin yang menjawabnya. `trusted` gak bertanya: agent menyebutkan apa yang dipasangnya |
-| `persona`: persona agent sendiri diubah | ✔ | tool `persona`, satu-satunya cara agent mengubah `SOUL.md`, `IDENTITY.md` atau `AGENTS.md` miliknya; dan `skill_root` (mulai 0.8.24), permintaannya atas folder project yang skill-nya jadi instruksinya, begitu juga `nouride agent skill-root add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
-| `folder`: folder mesin ini diberikan ke agent, atau diambil kembali | ✔ | [permintaan agent atas folder](/id/docs/manual/folders/#saat-agent-memintanya): tool file-nya ditolak di salah satunya, atau tool `folder`; dan `nouride agent folder add|rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
-| `machine-group`: salah satu grup mesin ini diberikan ke agent, atau diambil kembali | ✔ | `nouride agent machine-group add|rm` yang dijalankan lewat tool `nouride` agent, untuk dirinya sendiri atau agent lain: apa yang boleh dilakukan grup itu di mesin, jadi boleh dilakukan perintah agent itu, dan pertanyaannya bilang begitu (`docker`, `lxd` dan `disk` berarti seluruh mesin). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga |
+| `persona`: persona agent sendiri diubah | ✔ | tool `persona`, satu-satunya cara agent mengubah `SOUL.md`, `IDENTITY.md` atau `AGENTS.md` miliknya; dan `skill_root` (mulai 0.8.24), permintaannya atas folder project yang skill-nya jadi instruksinya, begitu juga `nouride agent skill-root add` atau `rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
+| `folder`: folder mesin ini diberikan ke agent, atau diambil kembali | ✔ | [permintaan agent atas folder](/id/docs/manual/folders/#saat-agent-memintanya): tool file-nya ditolak di salah satunya, atau tool `folder`; dan `nouride agent folder add` atau `rm` yang dijalankan lewat tool `nouride`-nya. Ditanyakan di `trusted` juga, dan di chat cuma admin yang menjawabnya, di chat satu-satu juga |
+| `machine-group`: salah satu grup mesin ini diberikan ke agent, atau diambil kembali | ✔ | `nouride agent machine-group add` atau `rm` yang dijalankan lewat tool `nouride` agent, untuk dirinya sendiri atau agent lain: apa yang boleh dilakukan grup itu di mesin, jadi boleh dilakukan perintah agent itu, dan pertanyaannya bilang begitu (`docker`, `lxd` dan `disk` berarti seluruh mesin). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga |
 | `agent-copy`: sign-in atau file milik satu agent, disalin ke agent lain | ✔ | agent yang meminta [sign-in agent lain ke sebuah situs](/id/docs/manual/sign-ins/) atau file di folder pribadinya, atau memberikan miliknya sendiri. Di tempat agent berbagi user daemon, juga perintah yang menyebut folder pribadi agent lain (di bawah). Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.72) |
 | `people`: siapa seseorang menurut People, diubah | ✔ | `nouride people set`, `people remove`, dan `access approve <kode>` dengan `--as <key>`, `--me` atau `--new`, yang menaruh pengirim kode itu pada seseorang. Admin adalah orang di People yang memegang akun dashboard admin, jadi chat yang tertaut ke mereka menjawab sebagai admin. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya: di chat, di chat satu-satu juga, dan di dashboard, tempat akun operator gak bisa (sejak 0.8.9) |
+| `setting`: setelan sehari-hari diubah lewat kuncinya | ✔ | `nouride config set` atau `reset` yang dijalankan lewat tool `nouride` agent, untuk model, effort, batas, atau tampilan agent ([di bawah](#saat-agent-minta-mengubah-setelan)). Ditanyakan di `trusted` juga, setiap kali (sejak 0.8.73) |
+| `admin-setting`: setelan lain diubah lewat kuncinya | ✔ | perintah yang sama untuk sisanya: `[security]`, tingkat approval agent, tool-nya, dan setiap setelan yang bukan setelan sehari-hari. Ditanyakan di `trusted` juga, setiap kali, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.73) |
 
 Di instalasi tempat agent berjalan sebagai user daemon, perintah yang menyebut state daemon sendiri juga bertanya
 di `careful` dan `balanced` (`own-state`): folder secret store, pack agent lain. Secret store dan control token
@@ -246,6 +251,34 @@ yang ada di chat satu-satu dengan agent itu bisa menjawab keduanya, admin atau b
 "cuma admin yang menjawab" hanya berlaku kalau semua orang yang bisa chat dengan agent adalah admin. Instalasi tempat
 tiap agent berjalan sebagai user-nya sendiri gak punya kedua pintu itu.
 :::
+
+### Saat agent minta mengubah setelan
+
+Agent bisa mengubah setelan Nouride buat kamu (0.8.73). Minta ke orchestrator, "biarin Nix menjalankan empat misi
+sekaligus": dia mencari setelannya, dan sebelum ada yang disimpan, kamu ditanya dulu:
+
+> nouva asks to change a setting of nix's: missions.per_agent, from 2 to 4. What it sets: How many missions this agent
+> may have running at once.
+
+- **Setiap perubahan bertanya ke orang**, di semua tingkat approval, `trusted` juga. Jawaban ya cuma berlaku untuk satu
+  perubahan itu. `/approve always` gak mengingat apa pun, dan kalau nilainya sudah berubah sejak pertanyaannya muncul,
+  agent harus bertanya lagi.
+- **Orchestrator boleh minta mengubah setelan mana pun**, milik install dan milik tiap agent. Agent lain cuma boleh
+  minta untuk setelannya sendiri, dan untuk sisanya dia diberi tahu supaya minta ke orchestrator.
+- **Setelan sehari-hari dijawab siapa pun yang boleh menjawab di chat itu**: model dan effort, batas, tampilan agent.
+  Selain itu cuma admin yang menjawab, di chat satu-satu juga: `[security]`, tingkat approval agent dan tool-nya, dan
+  setelan apa pun yang gak ada di daftar sehari-hari, termasuk yang baru. Gak ada agent yang bisa menjawabnya.
+- **Nilai yang gak diterima Nouride gak ditanyakan ke siapa pun.** Agent diberi tahu apa yang diterima setelan itu.
+- **Kredensial gak pernah ditampilkan dan gak pernah diterima.** Setelan yang butuh kredensial diisi nama
+  penyimpanannya.
+- **Yang punya perintah sendiri tetap lewat perintahnya**: koneksi, folder, grup mesin, siapa yang boleh menulis ke
+  agent. Agent diberi tahu perintah yang mana.
+
+Kebanyakan perubahan langsung berlaku. Setelan yang dibaca Nouride waktu start menunggu restart: pertanyaannya bilang
+begitu, dan sesudahnya agent menawarkan restart. Setiap perubahan ada di [audit log](#audit-log) sebagai
+`setting_changed`: siapa yang meminta, siapa yang bilang ya, serta nilai sebelum dan sesudahnya. Orang bisa
+mengubahnya dengan cara yang sama di terminal, pakai [`nouride config set`](/id/docs/cli/reference/#konfigurasi), dan
+di sana gak ada yang ditanya.
 
 ## Memeriksa sebelum terjadi
 

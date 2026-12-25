@@ -372,7 +372,8 @@ an automation's mission step, start with nobody there to say yes, so they keep t
 leaves as a draft takes the settings too, and you change them in its form before you start it.
 
 **One agent's own number of missions at once** is on its Settings page, **Missions at once**, or `[missions] per_agent`
-in its own `config.toml`: three for an agent that does long work, one for the rest. The box's `max_running` still
+in its own `config.toml`: three for an agent that does long work, one for the rest. You can also ask the orchestrator
+for it in a chat (0.8.73): it [asks you before it is saved](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting). The box's `max_running` still
 holds them all, so raise it too. Two missions in one repository take turns, whatever the numbers are: they would write
 over each other's files.
 

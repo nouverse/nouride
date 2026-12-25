@@ -396,7 +396,8 @@ memulainya.
 
 **Jumlah misi bersamaan untuk satu agent** diatur di halaman Settings agent itu, **Missions at once**, atau
 `[missions] per_agent` di `config.toml` miliknya sendiri: tiga untuk agent yang mengerjakan pekerjaan panjang, satu
-untuk yang lain. `max_running` milik box tetap membatasi semuanya, jadi naikkan juga. Dua misi di satu repo tetap
+untuk yang lain. Kamu juga bisa memintanya ke orchestrator di chat (0.8.73): dia
+[bertanya dulu sebelum menyimpannya](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan). `max_running` milik box tetap membatasi semuanya, jadi naikkan juga. Dua misi di satu repo tetap
 bergantian, berapa pun angkanya: mereka bisa saling menimpa file.
 
 Kalau `max_running` gak diisi, nilainya ikut mesin: satu untuk tiap core selain satu, dan satu untuk tiap GiB memori

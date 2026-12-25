@@ -74,7 +74,7 @@ describe("what holds for editing config, with the first config answer in a turn"
     const one = turn();
     rulesWith(["help"], one);
     const said = rulesWith(["config", "explain", "security.web.allow_private_urls"], one);
-    expect(said).toStartWith("[Before you change a config.toml. Said once a turn, with this tool's answer:\n- ");
+    expect(said).toStartWith("[Before you change a setting. Said once a turn, with this tool's answer:\n- ");
     for (const rule of [
       // Pasting the key is the costly mistake: it puts it in a file the person may share.
       "holds the **name** of a credential, never the credential",
@@ -93,22 +93,22 @@ describe("what holds for editing config, with the first config answer in a turn"
   test("as the turn's first command it comes after how the CLI is used; `doctor` carries it too", () => {
     const first = rulesWith(["config", "schema", "llm"], turn());
     expect(first.indexOf("How this CLI is used")).toBe(1);
-    expect(first.indexOf("Before you change a config.toml")).toBeGreaterThan(first.indexOf("verify rather than assume"));
-    expect(rulesWith(["doctor"], turn())).toContain("Before you change a config.toml");
+    expect(first.indexOf("Before you change a setting")).toBeGreaterThan(first.indexOf("verify rather than assume"));
+    expect(rulesWith(["doctor"], turn())).toContain("Before you change a setting");
   });
 
   test("a `config` command's answer says to look a field up before writing it, from the running binary", () => {
     const said = rulesWith(["config", "explain", "llm.provider"], turn());
-    expect(said).toContain("**Look the field up before writing it: `config explain <path>` for one key, `config schema [section]` for a whole section.**");
+    expect(said).toContain("**Look a field up before writing it into a file yourself: `config explain <path>` for one key, `config schema [section]` for a whole section.**");
     expect(said).toContain("`explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`");
     // Where the lines are said, no other: `status` is not about config.
-    expect(rulesWith(["status"], turn())).not.toContain("Look the field up");
+    expect(rulesWith(["status"], turn())).not.toContain("Look a field up");
   });
 
   test("a command about a connection carries who may write, and not the rules for editing a file", () => {
     const said = rulesWith(["gateway", "add", "--platform", "telegram"], turn());
     expect(said).toContain("Who may write to the agents");
-    expect(said).not.toContain("Before you change a config.toml");
+    expect(said).not.toContain("Before you change a setting");
     expect(rulesWith(["status"], turn())).not.toContain("Who may write to the agents");
   });
 });
@@ -148,7 +148,7 @@ describe("through the tool", () => {
     expect(first.content).toContain("\n\n[How this CLI is used. Said once a turn, with this tool's answer:\n- ");
     const second = await tool.execute({ args: ["config", "check"] }, ctx(one));
     expect(second.content).toStartWith("argv: config check");
-    expect(second.content).toContain("[Before you change a config.toml.");
+    expect(second.content).toContain("[Before you change a setting.");
     expect(second.content).not.toContain("How this CLI is used");
     const third = await tool.execute({ args: ["logs"] }, ctx(one));
     expect(third.content.trim()).toBe("argv: logs");

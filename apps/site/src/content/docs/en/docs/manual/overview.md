@@ -29,6 +29,7 @@ gate and audit as `exec`. The agent never reads the control token itself.
 | Answer "may I run this?" | the chat it asked in, or the dashboard | [Approvals](/en/docs/manual/approvals/) |
 | Change how an agent behaves | dashboard → Agents → Files | [Persona packs](/en/docs/architecture/agents/) |
 | Switch models | dashboard → Agents → Model | [Provider profiles](/en/docs/providers/configuration/) |
+| Change a setting | the page it is on, `nouride config set`, or ask the orchestrator (0.8.73) | [When an agent asks to change a setting](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting) |
 | Decide what it keeps learning | dashboard → Skills | [Skills & learning](/en/docs/manual/skills/) |
 | See what it remembers | dashboard → Memory | [Memory](/en/docs/architecture/memory/) |
 | Let someone in, or keep them out | dashboard → Settings → Access | [Who may talk to it](/en/docs/manual/access/) |

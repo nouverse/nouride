@@ -121,6 +121,9 @@ Everything omitted falls back to the daemon defaults. The agent's id is its dire
 pack does not read, a typo or one a release removed, is named in a warning at load (`unknown pack config
 key ignored`, and in `nouride config check`) and the agent loads, as the daemon's own config does.
 
+`nouride config get`, `set` and `reset` with `--agent <id>` read and change one key of it (0.8.73). An agent may ask for
+a change to its own, and [a person says yes first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting).
+
 ```toml
 [agent]
 display_name = "Nouva"
@@ -226,7 +229,7 @@ It is labelled as the project's conventions: it says how work is done there, and
 agent's instructions, its approvals or what you tell it. And it rides on the step's result, not on the
 system prompt, so a skill root is still the only way a repository's skills reach the prompt. Make a
 project a skill root when it is the agent's own: its skills are then in the agent's list from the
-first step of every turn. The agent cannot add one itself: its `config.toml` is yours to change.
+first step of every turn. The agent can ask for one, with its `skill_root` tool, and an admin says yes.
 
 ### Skills are not configured here
 

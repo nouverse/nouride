@@ -553,8 +553,8 @@ cuma nama penyimpanannya.
 ditulis sebagai JSON, `'["satu", "dua"]'`, dan setelan yang berisi kredensial diisi nama penyimpanannya. `reset`
 menghapus barisnya dari file, jadi agent kembali mengikuti setelan install. Kebanyakan perubahan langsung berlaku; yang
 menunggu restart akan bilang begitu. Setelan yang punya perintah sendiri, seperti koneksi atau folder agent, ditolak
-sambil menyebut perintahnya. `set` atau `reset` dari agent bertanya dulu ke orang,
-setiap kali.
+sambil menyebut perintahnya. `set` atau `reset` dari agent
+[bertanya dulu ke orang](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan), setiap kali.
 
 `check` keluar dengan 1 kalau pack agent yang aktif gak bisa dimuat (sejak 0.7.11): daemon tetap bisa
 start, tapi tanpa agent itu, jadi tiap pack disebut beserta alasannya. Pack yang dinonaktifkan dan gak bisa

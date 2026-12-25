@@ -10,7 +10,8 @@
  *
  * Each line is as the harness had it, with the reason it was written for: a webhook URL invented before the hook was
  * made, a token pasted where it is recorded for good, a daemon restarted with nobody coming back to check it, and a
- * gateway wired up by an agent that then could not boot. The two things to do about config (look a field up before
+ * gateway wired up by an agent that then could not boot. How a setting is changed by its key comes first of those about
+ * config, since an agent that does not read it edits the file by hand or says it cannot. The two things to do about config (look a field up before
  * writing it, `config check` after) were the last lines of the harness's section on it, and are here too: an agent
  * that wired up its own gateway while holding `exec` took the daemon down at boot, systemd restarted it every five
  * seconds, and the conversation that could have corrected the config went with the process. So are the two about the
@@ -33,9 +34,11 @@ const HOW_IT_IS_USED = [
 
 /** What holds for editing config: with the first answer of a `config` command or of `doctor` in a turn. */
 const EDITING_CONFIG = [
+  "**A setting is changed with `config set <key> <value>`, an agent's own with `--agent <id>`, and put back with `config reset <key>`.** `config get missions` lists a table's settings with what each does, and `config schema` has every key of the install. The call itself asks a person, every time, with the value now and the new one: run it, and do not ask the same in words first. The orchestrator may ask for any setting; another agent for its own only, and asks the orchestrator for the rest.",
+  "Where the answer says a change waits for a restart, say so and offer the restart: the person decides when. A setting that has a command of its own is refused with that command's name, so use that one.",
   // A packaged install has no source to read, so the nesting, the type and the companion setting were all guesses, and
   // the guesses were wrong in ways that only surface at boot, which is the one moment the agent cannot recover from.
-  "**Look the field up before writing it: `config explain <path>` for one key, `config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`.",
+  "**Look a field up before writing it into a file yourself: `config explain <path>` for one key, `config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`.",
   "A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
   "**Always run `config check` after editing any config, before anything restarts.** It runs the same checks the daemon runs at boot, without starting anything. A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
   "`doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a queue timeout below the turn deadline. Run it after `config check` passes.",
@@ -62,7 +65,7 @@ const OTHER_AGENTS = [
 /** Each set of rules, the commands whose answer it comes with, and its heading. */
 const RULES: readonly { key: string; heading: string; lines: readonly string[]; with: (verb: string) => boolean }[] = [
   { key: "use", heading: "How this CLI is used", lines: HOW_IT_IS_USED, with: () => true },
-  { key: "config", heading: "Before you change a config.toml", lines: EDITING_CONFIG, with: (verb) => verb === "config" || verb === "doctor" },
+  { key: "config", heading: "Before you change a setting", lines: EDITING_CONFIG, with: (verb) => verb === "config" || verb === "doctor" },
   { key: "agents", heading: "The other agents", lines: OTHER_AGENTS, with: (verb) => verb === "agent" || verb === "agents" },
   { key: "access", heading: "Who may write to the agents", lines: WHO_MAY_WRITE, with: (verb) => verb === "config" || verb === "gateway" || verb === "gateways" || verb === "access" },
 ];

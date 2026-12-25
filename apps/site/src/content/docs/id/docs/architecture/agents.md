@@ -126,6 +126,10 @@ dibaca pack, entah salah ketik atau sudah dihapus sebuah rilis, disebut di perin
 (`unknown pack config key ignored`, juga di `nouride config check`) dan agent-nya tetap jalan, sama
 seperti config daemon.
 
+`nouride config get`, `set`, dan `reset` dengan `--agent <id>` membaca dan mengubah satu kunci di dalamnya (0.8.73).
+Agent boleh minta mengubah miliknya sendiri, dan
+[orang yang bilang ya dulu](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan).
+
 ```toml
 [agent]
 display_name = "Nouva"
@@ -233,8 +237,8 @@ Catatan itu diberi label sebagai aturan proyek: isinya cara kerja di proyek itu,
 instruksi agent, approval-nya, atau apa yang kamu bilang. Catatan itu juga menumpang di hasil langkah,
 bukan di system prompt, jadi skill root tetap satu-satunya jalan skill sebuah repositori masuk ke
 prompt. Jadikan sebuah proyek skill root kalau proyek itu memang milik agent-nya: skill-nya lalu ada di
-daftar agent sejak langkah pertama tiap giliran. Agent gak bisa menambahkannya sendiri: `config.toml`-nya
-adalah milikmu untuk diubah.
+daftar agent sejak langkah pertama tiap giliran. Agent bisa memintanya lewat tool `skill_root`, dan
+admin yang bilang ya.
 
 ### Skill gak dikonfigurasi di sini
 
