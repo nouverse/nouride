@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { BALANCED_ASKS, HARDLINE_SUMMARY } from "@nouride/policy";
+import { autoApprovable, HARDLINE_SUMMARY } from "@nouride/policy";
 import type { ApprovalLevel } from "@nouride/shared";
 import { renderExecPolicy } from "@/modules/llm/prompt/exec-policy.ts";
 import { renderFiles } from "@/modules/llm/prompt/harness-files.ts";
@@ -123,7 +123,7 @@ describe("each class on the fixed list is named where its level asks it", () => 
   test("balanced's two lines name what balanced asks, and nothing careful asks alone", () => {
     for (const cls of named) {
       for (const text of [exec("balanced"), tools("balanced")]) {
-        if (BALANCED_ASKS.has(cls)) expect(text).toContain(SAID[cls]!);
+        if (!autoApprovable(cls)) expect(text).toContain(SAID[cls]!);
         else expect(text).not.toContain(SAID[cls]!);
       }
     }

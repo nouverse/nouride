@@ -10,7 +10,7 @@
 export { decideExec, resolveDecision, type DecideInput } from "./decide.ts";
 export { commandSegments, looseSegments, secretBindingWarnings, secretsFor, type SecretBinding } from "./exec-secrets.ts";
 export { sendDestinations, sendsOverNetwork } from "./network-send.ts";
-export { askedAtEveryLevel, autoApprovable, BALANCED_ASKS, type HardlineVerdict } from "./class-levels.ts";
+export { askedAtEveryLevel, autoApprovable, type HardlineVerdict } from "./class-levels.ts";
 export {
   classifyHardline,
   classifyOnHost,

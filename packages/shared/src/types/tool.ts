@@ -406,8 +406,9 @@ export interface Tool {
  * What always asks (0.8.0): one fixed list, the vocabulary `@nouride/policy`'s classifier answers in.
  *
  * A call in one of these is asked *allow once* only and never remembered, through whichever tool does it. `careful`
- * asks every class; `balanced` only the ones in `BALANCED_ASKS` (`@nouride/policy`); `trusted` none. Declared once,
- * here, because two copies of this union drifted silently: `shared` imports nothing, and `policy` reads it from here.
+ * asks every class; `balanced` only the ones in `BALANCED_ASKS` (`@nouride/policy`), `trusted` those of its
+ * `askedAtEveryLevel`. Declared once, here, because two copies of this union drifted silently: `shared` imports
+ * nothing, and `policy` reads it from here.
  */
 export type HardlineClass =
   /** A `config.toml` changed — the daemon's, the agent's own, or another agent's. A pack's `skills.toml` and `mcp.toml` are not. */

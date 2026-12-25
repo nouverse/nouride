@@ -5,7 +5,7 @@
  * approved 100 times still never yields an rm allowlist entry."* Frequency of approval is
  * evidence that a command is convenient, not that it is safe to stop looking at. So a command on the
  * list is asked *allow once* and never remembered — under `careful` every entry, under `balanced` only
- * `BALANCED_ASKS`, under `trusted` none (`approvals.ts`).
+ * `BALANCED_ASKS`, under `trusted` the few of `askedAtEveryLevel` (`class-levels.ts`).
  *
  * Two things this is **not**:
  *
@@ -994,7 +994,7 @@ function matchedLine(value: string): string {
 
 /**
  * The fixed list, for a person: what each entry is and what reaches it. `careful` asks every row; `balanced` the ones
- * in `BALANCED_ASKS`; `trusted` none.
+ * in `BALANCED_ASKS`; `trusted` those of `askedAtEveryLevel`.
  *
  * Exported because the rules were only discoverable by reading this file or by tripping over one. Deliberately prose
  * rather than a dump of the tables: `classifyHardline` remains the authority — `nouride policy check` runs the real
