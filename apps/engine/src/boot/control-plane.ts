@@ -16,6 +16,7 @@ import type { McpLogins } from "@/modules/mcp-oauth/index.ts";
 import type { Licenses } from "@/modules/license/index.ts";
 import { packSecrets } from "@/boot/pack-secrets.ts";
 import { requestRestart } from "@/boot/restart.ts";
+import { proHere } from "@/boot/license.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
 import { tryCommand } from "@/modules/cron/try-step.ts";
 import { TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
@@ -271,7 +272,7 @@ export async function startControlPlane(deps: {
   // Accounts exist whenever the dashboard is served: a browser cannot present the control token, so
   // without an account there is no way into the UI at all. Created before the server starts, so the
   // first request can never arrive at a half-initialised instance.
-  const users = config.dashboard.enabled ? new UserStore({ db, audit }) : undefined;
+  const users = config.dashboard.enabled ? new UserStore({ db, audit, pro: proHere(ctx) }) : undefined;
   const bootstrap = users
     ? await ensureInitialAdmin(users, process.env, deps.initialAdminPassword)
     : undefined;

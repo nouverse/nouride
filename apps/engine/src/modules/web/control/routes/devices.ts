@@ -11,11 +11,12 @@
 import type { DeviceTokenView, User } from "@nouride/wire";
 import { createLogger } from "@nouride/shared";
 import { atLeast, sessionCookie } from "@/modules/users/auth.ts";
+import { PRO_IS_OFF } from "@/modules/users/pro-off.ts";
 import { secureCookies } from "../guard.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { NOT_RUNNING } from "../plain.ts";
-import { signInAddress, tooManySignIns, type signInLimits } from "./auth.ts";
+import { keptOut, signInAddress, tooManySignIns, type signInLimits } from "./auth.ts";
 
 const log = createLogger("control.devices");
 
@@ -32,7 +33,8 @@ export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, lim
     const body = ((await jsonBody(c)) ?? {}) as Record<string, unknown>;
     const label = typeof body.name === "string" ? body.name.trim() : "";
     if (!LABEL.test(label)) return c.json({ error: "name is what the device is called, 1 to 60 letters, digits, spaces and . _ ' ( ) -" }, 400);
-    const admin = deps.devices.firstAdmin();
+    // While Pro is off here, for the one admin who comes in: made for anybody else, it would sign nobody in.
+    const admin = deps.users.proOff() ? deps.users.whoStays() : deps.devices.firstAdmin();
     if (!admin) return c.json({ error: "there is no admin account yet: the daemon's first start makes one" }, 409);
 
     const made = deps.devices.create({ userId: admin.id, label, now: Date.now() });
@@ -76,6 +78,7 @@ export function registerDeviceRoutes(control: ControlApp, deps: ControlDeps, lim
     }
 
     limits.refund({ ip: address });
+    if (keptOut(deps, user)) return c.json(PRO_IS_OFF, 403);
     const session = deps.users.startSession(user.id, device.id);
     c.header("set-cookie", sessionCookie(session.token, session.expiresAt, secureCookies(c)));
     deps.audit.record({ action: "login", actor: user.username, details: { device: device.id } });

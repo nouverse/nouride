@@ -85,7 +85,7 @@ export interface DaemonContext {
    * Pro, which is why the type comes from an ambient declaration rather than from a module
    * the engine imports. `/health` reads it; nothing else in the daemon depends on it.
    */
-  appliance?: Pick<ApplianceRunner, "report" | "handle" | "license" | "sync">;
+  appliance?: Pick<ApplianceRunner, "report" | "handle" | "license" | "proOff" | "sync">;
 }
 
 /** Whether this is a Nouride Box. A licensed server runs the same plugin, and has nothing of what only a Box has. */

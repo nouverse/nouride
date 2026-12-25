@@ -2,11 +2,11 @@
  * Dashboard accounts. Every route here is admin-only: minting an account is minting a role.
  */
 
-import type { PersonRecord, User } from "@nouride/wire";
+import type { PersonRecord, ProOff, User } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
 import { accountIdentity } from "@/modules/config/settings/identities.ts";
 import { personByHandle } from "@/modules/config/settings/people.ts";
-import { multiUserSupported, userPolicy } from "@/modules/users/multi-user.ts";
+import { userPolicy } from "@/modules/users/multi-user.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { NOT_RUNNING } from "../plain.ts";
@@ -14,7 +14,8 @@ import { NOT_RUNNING } from "../plain.ts";
 export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/users", (c) => {
     if (!deps.users) return c.json({ users: [], multiUser: false } satisfies { users: User[]; multiUser?: boolean });
-    return c.json({ users: deps.users.list(), multiUser: multiUserSupported() } satisfies { users: User[]; multiUser?: boolean });
+    const proOff = deps.users.proOff();
+    return c.json({ users: deps.users.list(), multiUser: userPolicy(proOff).multiUser, ...(proOff ? { proOff } : {}) } satisfies { users: User[]; multiUser?: boolean; proOff?: ProOff });
   });
 
   control.post("/users", async (c) => {
@@ -43,12 +44,14 @@ export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void
      * `ensureInitialAdmin` at boot and never arrives here, so every request this sees is
      * one the policy is entitled to refuse.
      */
-    const admission = userPolicy().admitAccountCreation({
+    const proOff = deps.users.proOff();
+    const admission = userPolicy(proOff).admitAccountCreation({
       existingAccounts: deps.users.count(),
       requestedRole: body.role,
     });
     if (!admission.ok) {
-      return c.json({ error: admission.reason, plain: admission.status === 403 ? "This server does not take more accounts, or one with that role." : "No account was added. Check what you entered, and try again." }, admission.status);
+      const refused = proOff ? "Pro is off on this Nouride, so no account can be added until it has a license." : "This server does not take more accounts, or one with that role.";
+      return c.json({ error: admission.reason, plain: admission.status === 403 ? refused : "No account was added. Check what you entered, and try again." }, admission.status);
     }
 
     const role = admission.role;
@@ -100,13 +103,15 @@ export function registerUserRoutes(control: ControlApp, deps: ControlDeps): void
      * administrator — belongs to `internals/pro/packages/multi-user`. A Basic build refuses the whole
      * route, and it refuses it from there rather than from a condition written here.
      */
-    const admission = userPolicy().admitRoleChange({
+    const proOff = deps.users.proOff();
+    const admission = userPolicy(proOff).admitRoleChange({
       currentRole: target.role,
       requestedRole: body.role,
       adminCount: deps.users.adminCount(),
     });
     if (!admission.ok) {
-      return c.json({ error: admission.reason, plain: admission.status === 403 ? "This server does not allow that role change." : "The role was not changed. Check what you picked, and try again." }, admission.status);
+      const refused = proOff ? "Pro is off on this Nouride, so no role can be changed until it has a license." : "This server does not allow that role change.";
+      return c.json({ error: admission.reason, plain: admission.status === 403 ? refused : "The role was not changed. Check what you picked, and try again." }, admission.status);
     }
 
     deps.users.setRole(id, admission.role, principal.actor);

@@ -187,7 +187,7 @@ describe("a build without the plugin has no multi-user rules to run", () => {
      * policy is the value it starts at, so the race answers "no".
      */
     const { userPolicy } = await import("@/modules/users/multi-user.ts");
-    const policy = userPolicy();
+    const policy = userPolicy(null);
     expect(policy.multiUser).toBe(false);
 
     const created = policy.admitAccountCreation({ existingAccounts: 1, requestedRole: "operator" });

@@ -3242,6 +3242,7 @@
   },
   "/license": {
     "edition": "community",
+    "proOff": null,
     "machine": "attic",
     "install": "self",
     "license": null,

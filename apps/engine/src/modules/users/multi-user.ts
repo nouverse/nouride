@@ -18,7 +18,8 @@
  */
 
 import { createLogger } from "@nouride/shared";
-import type { UserRole } from "@nouride/wire";
+import type { ProOff, UserRole } from "@nouride/wire";
+import { PRO_IS_OFF } from "./pro-off.ts";
 
 const log = createLogger("users.multi-user");
 
@@ -56,23 +57,21 @@ export interface UserPolicy {
  * 403 rather than 501: the request is understood and refused, and an edition is a
  * property of this daemon rather than a feature nobody implemented.
  */
-const SINGLE_ACCOUNT_POLICY: UserPolicy = {
-  multiUser: false,
-  admitAccountCreation: () => ({
-    ok: false,
-    status: 403,
-    reason:
-      "multi-user accounts require the Pro edition: " +
-      "this build supports a single admin account only",
-  }),
-  admitRoleChange: () => ({
-    ok: false,
-    status: 403,
-    reason:
-      "role management requires the Pro edition: " +
-      "this build supports a single admin account only",
-  }),
-};
+const SINGLE_ACCOUNT_POLICY = singleAccount(
+  "multi-user accounts require the Pro edition: this build supports a single admin account only",
+  "role management requires the Pro edition: this build supports a single admin account only",
+);
+
+/** The same, of a Pro build whose license has gone: the accounts there are stay, and no more are made meanwhile. */
+const PRO_OFF_POLICY = singleAccount(`${PRO_IS_OFF.error}: no account is added until it has a license`, `${PRO_IS_OFF.error}: no role is changed until it has a license`);
+
+function singleAccount(account: string, role: string): UserPolicy {
+  return {
+    multiUser: false,
+    admitAccountCreation: () => ({ ok: false, status: 403, reason: account }),
+    admitRoleChange: () => ({ ok: false, status: 403, reason: role }),
+  };
+}
 
 /**
  * Resolved once at boot and cached, because a route handler is synchronous and a dynamic
@@ -85,14 +84,12 @@ const SINGLE_ACCOUNT_POLICY: UserPolicy = {
  */
 let policy: UserPolicy = SINGLE_ACCOUNT_POLICY;
 
-/** The policy this build actually has. Every account-changing route goes through it. */
-export function userPolicy(): UserPolicy {
-  return policy;
-}
-
-/** Whether this BUILD carries multi-user support at all. */
-export function multiUserSupported(): boolean {
-  return policy.multiUser;
+/**
+ * The policy this build has, or a refusal while Pro is off on this machine (`UserStore.proOff`). Every account-changing
+ * route goes through it.
+ */
+export function userPolicy(off: ProOff | null): UserPolicy {
+  return off ? PRO_OFF_POLICY : policy;
 }
 
 /**

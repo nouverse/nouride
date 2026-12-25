@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { LicenseHeld } from "@nouride/wire";
+import type { LicenseHeld, ProOff } from "@nouride/wire";
 import { LicenseRefused, LicenseUnreachable, type Brought, type LicenseService, type Machine, type Offered, type Polled, type Taken } from "@/modules/license/client.ts";
 import { attemptOn, failureOn, identityOn, keepFailure, keepLicense } from "@/modules/license/files.ts";
 import { LicenseNotNow, Licenses, type LicensedPlugin, type LicensesDeps } from "@/modules/license/service.ts";
@@ -78,6 +78,9 @@ async function whyNot(press: Promise<void>): Promise<string> {
 }
 
 const licensed = () => keepLicense(at.dataDir, TAKEN, SECRET);
+
+/** The Pro plugin with a license, as boot lends it. */
+const plugin = (held: typeof HELD, over: Partial<LicensedPlugin> = {}): LicensedPlugin => ({ license: () => held, proOff: () => null, sync: async () => {}, ...over });
 
 describe("a code entered on Community", () => {
   test("takes the license and goes on to Pro, which this Nouride is after its next start", async () => {
@@ -181,8 +184,8 @@ describe("a license with nowhere to go is not asked for", () => {
       [{ service: { offer: async () => ({ ...OFFER, build: "update_first" }) } }, "update_first"],
       [{ service: { offer: async () => ({ ...OFFER, build: "none" }) } }, "none"],
       [{ edition: "pro", hostedFor: () => null }, "hosted"],
-      [{ edition: "pro", plugin: () => ({ license: () => HELD, sync: async () => {} }) }, "held"],
-      [{ edition: "pro", plugin: () => ({ license: () => ({ ...HELD, state: "suspended" }), sync: async () => {} }) }, "held"],
+      [{ edition: "pro", plugin: () => plugin(HELD) }, "held"],
+      [{ edition: "pro", plugin: () => plugin({ ...HELD, state: "suspended" }) }, "held"],
     ];
     for (const [over, why] of cases) {
       const { licenses, seen } = daemon(over);
@@ -356,14 +359,14 @@ describe("a change to Pro that does not work", () => {
 
 describe("Pro with no license", () => {
   test("takes one where it runs: the plugin goes on with it, and nothing is downloaded or restarted", async () => {
-    let plugin: LicensedPlugin | undefined;
-    const { licenses, seen, audited } = daemon({ edition: "pro", facts: async () => ({ ...SERVER, supervisor: "docker" }), plugin: () => plugin });
+    let held: LicensedPlugin | undefined;
+    const { licenses, seen, audited } = daemon({ edition: "pro", facts: async () => ({ ...SERVER, supervisor: "docker" }), plugin: () => held });
     expect(await licenses.status()).toMatchObject({ edition: "pro", license: null, product: OFFER.product, change: null });
     let syncs = 0;
     licenses.begin(async () => {
       expect(identityOn(at.dataDir)).toMatchObject({ kind: "server", deviceId: ID });
       seen.push("taken up");
-      plugin = { license: () => ({ ...HELD, state: "pending", checkedAt: null }), sync: async () => void (syncs += 1) };
+      held = plugin({ ...HELD, state: "pending", checkedAt: null }, { sync: async () => void (syncs += 1) });
     });
     // Its program is not to change, so what keeps Community from changing is nothing to it, a container among them.
     await licenses.enterCode("the-code", "ana");
@@ -382,11 +385,11 @@ test("a change that failed is Community's to say: a Pro put here some other way 
 });
 
 describe("Pro with a license", () => {
-  function pro(over: { held?: Partial<typeof HELD>; sync?: () => Promise<void> } = {}) {
+  function pro(over: { held?: Partial<typeof HELD>; proOff?: ProOff; sync?: () => Promise<void> } = {}) {
     let now = 1_000_000;
     let syncs = 0;
-    const plugin: LicensedPlugin = { license: () => ({ ...HELD, ...over.held }), sync: async () => ((syncs += 1), over.sync?.()) };
-    const made = daemon({ edition: "pro", plugin: () => plugin, now: () => now });
+    const held = plugin({ ...HELD, ...over.held }, { proOff: () => over.proOff ?? null, sync: async () => ((syncs += 1), over.sync?.()) });
+    const made = daemon({ edition: "pro", plugin: () => held, now: () => now });
     return { ...made, syncs: () => syncs, at: (time: number) => (now = time) };
   }
 
@@ -420,6 +423,14 @@ describe("Pro with a license", () => {
     expect(await licenses.status()).toMatchObject({ license: { state: "ended", ended: { reason: "refunded" } }, product: OFFER.product });
   });
 
+  test("whether Pro is on here is the plugin's word, not read off how the license stands", async () => {
+    const moved = { state: "ended", ended: { reason: "moved", at: null } } as const;
+    expect(await pro({ held: moved, proOff: "moved" }).licenses.status()).toMatchObject({ edition: "pro", proOff: "moved" });
+    // A machine that was refused without the word goes on with Pro, whatever is guessed of its license.
+    expect(await pro({ held: moved }).licenses.status()).toMatchObject({ edition: "pro", proOff: null });
+    expect(await daemon({ edition: "pro" }).licenses.status()).toMatchObject({ edition: "pro", proOff: null });
+  });
+
   test("where Nouverse runs it, it is hosted, for whom, and nothing is asked", async () => {
     const { licenses, seen } = daemon({ edition: "pro", hostedFor: () => ({ email: "ana@example.com", name: "" }) });
     expect(await licenses.status()).toMatchObject({ license: { kind: "hosted", id: null, state: "active", owner: { email: "ana@example.com" } }, product: null });
@@ -433,6 +444,7 @@ describe("Community as the page shows it", () => {
     const { licenses } = daemon({ service: { offer: async (asking) => (asked.push(asking), OFFER) }, facts: async () => ({ ...SERVER, musl: true }) });
     expect(await licenses.status()).toEqual({
       edition: "community",
+      proOff: null,
       machine: "home-server",
       install: "self",
       license: null,

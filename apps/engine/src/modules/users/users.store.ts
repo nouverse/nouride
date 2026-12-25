@@ -12,8 +12,9 @@
 
 import { createLogger, newId, type Port} from "@nouride/shared";
 import { hashPassword, passwordNeedsRehash, randomToken, sha256Text, verifyPassword, type SqliteDb } from "@nouride/runtime";
-import type { UserRole } from "@nouride/wire";
+import type { ProOff, UserRole } from "@nouride/wire";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { whoStays, type ProHere } from "./pro-off.ts";
 
 const log = createLogger("users");
 
@@ -136,6 +137,8 @@ export interface UserStoreOptions {
   db: SqliteDb;
   audit?: AuditPort;
   now?: () => number;
+  /** Whether Pro is on here, for the store that lets accounts in. Absent, it is: a build without Pro, a command's store. */
+  pro?: ProHere;
   /**
    * For tests: a hasher at a lower cost. Absent — always, in the daemon — it is the runtime's own. A test that signs in
    * forty times paid three seconds for it at the real cost (`hashPassword`).
@@ -430,6 +433,22 @@ export class UserStore {
     return row?.n ?? 0;
   }
 
+  /** Why Pro is off on this machine, or null while it is on. The one place that is asked (`pro-off.ts`). */
+  proOff(): ProOff | null {
+    return this.options.pro?.off() ?? null;
+  }
+
+  /** Whether an account comes in now: every one, until Pro is off here, and then the one admin who stays. */
+  comesIn(user: Pick<UserRecord, "id">): boolean {
+    return this.proOff() === null || this.whoStays()?.id === user.id;
+  }
+
+  /** The admin who goes on coming in while Pro is off here, and whom a new device is signed in as. */
+  whoStays(): UserRecord | null {
+    const admins = this.options.db.prepare<UserRow>("SELECT * FROM users WHERE role = 'admin' ORDER BY created_at, rowid").all();
+    return whoStays(admins.map(toRecord), this.options.pro?.signIn() ?? { password: true, provider: false });
+  }
+
   // ── sessions ──────────────────────────────────────────────────────────────
 
   /**
@@ -475,6 +494,18 @@ export class UserStore {
    * asks later whether its session still stands, without keeping the token.
    */
   sessionByHash(hash: string): { user: UserRecord; device: boolean } | null {
+    const held = this.sessionHeld(hash);
+    return held && this.comesIn(held.user) ? held : null;
+  }
+
+  /** Whether a session is good and its account kept out all the same, Pro being off here: its page can say so. */
+  keptOut(token: string | undefined): boolean {
+    const held = token ? this.sessionHeld(sha256Text(token)) : null;
+    return held !== null && !this.comesIn(held.user);
+  }
+
+  /** The session as its row has it, whoever may come in now. */
+  private sessionHeld(hash: string): { user: UserRecord; device: boolean } | null {
     const row = this.options.db
       .prepare<{ user_id: string; expires_at: number; device_id: string | null }>(
         "SELECT user_id, expires_at, device_id FROM user_sessions WHERE token_hash = ?",

@@ -61,7 +61,7 @@ export const LONG_FUNCTIONS: Record<string, Record<string, Budget>> = {
   "apps/engine/src/modules/tools/builtins/harness.ts": { createAgentCreateTool: { lines: 169, why: "`agent_create`: its schema, the checks that refuse an existing or a broken pack, one line for an agent on a coding CLI with no model, and the new pack written whole" } },
   "apps/engine/src/modules/tools/builtins/sessions.ts": { createSessionTool: { lines: 192, why: "the `session` tool: its schema and each action's run over the sessions it holds and what their output may show; one line caps the wait of a coding CLI's call" } },
   "apps/engine/src/modules/web/control/routes/agents.ts": { registerAgentRoutes: { lines: 284, why: ROUTES("agents'") } },
-  "apps/engine/src/modules/web/control/routes/auth.ts": { registerAuthRoutes: { lines: 162, why: ROUTES("sign-in") } },
+  "apps/engine/src/modules/web/control/routes/auth.ts": { registerAuthRoutes: { lines: 164, why: ROUTES("sign-in") } },
   "apps/engine/src/modules/web/control/routes/chat.ts": { registerChatRoutes: { lines: 261, why: ROUTES("dashboard chat's") } },
   "apps/engine/src/modules/web/control/routes/cron.ts": { registerCronRoutes: { lines: 172, why: ROUTES("schedule's") } },
   "apps/engine/src/modules/web/control/routes/diagnostics.ts": { registerDiagnosticRoutes: { lines: 158, why: ROUTES("diagnostic") } },

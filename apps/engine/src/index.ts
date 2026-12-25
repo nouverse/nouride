@@ -218,7 +218,7 @@ export async function runDaemon(): Promise<void> {
   /**
    * Resolve multi-user support once, before any route can answer a `POST /users`.
    *
-   * `multiUserSupported()` is synchronous and called from route handlers; the
+   * `userPolicy()` is synchronous and called from route handlers; the
    * dynamic import that backs it cannot be awaited there. Resolved here so the
    * answer is cached and ready before the server accepts anything.
    *

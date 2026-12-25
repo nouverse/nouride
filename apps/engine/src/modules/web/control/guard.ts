@@ -7,7 +7,8 @@
  */
 
 import type { Context, MiddlewareHandler } from "hono";
-import { atLeast, identify, type Principal } from "@/modules/users/auth.ts";
+import { atLeast, identify, readCookie, SESSION_COOKIE, type Principal } from "@/modules/users/auth.ts";
+import { PRO_IS_OFF } from "@/modules/users/pro-off.ts";
 import { crossSiteWrite } from "@/modules/web/same-origin.ts";
 import type { ControlDeps } from "./types.ts";
 
@@ -76,7 +77,8 @@ export function controlGuard(deps: ControlDeps): MiddlewareHandler<{ Variables: 
       controlToken: deps.token,
       ...(deps.users ? { users: deps.users } : {}),
     });
-    if (!principal) return c.json({ error: "unauthorized" }, 401);
+    // Its session is good and its account kept out: the sign-in page it goes to says why, rather than nothing.
+    if (!principal) return c.json(deps.users?.keptOut(readCookie(c.req.header("cookie"), SESSION_COOKIE)) ? PRO_IS_OFF : { error: "unauthorized" }, 401);
 
     // A viewer may look at anything and change nothing but what is their own. Enforced on the method rather than by
     // listing what is shut: a new route added later is read-only to a viewer by default, which is the safe direction

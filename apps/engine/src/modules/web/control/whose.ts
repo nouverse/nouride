@@ -339,10 +339,10 @@ export function sameReader(a: Reader, b: Reader): boolean {
 
 /**
  * The reader as they are now: an account's role and person read again, so a stream opened before a change does not go
- * on carrying what the account may no longer read. Null for an account that is gone.
+ * on carrying what the account may no longer read. Null for an account that is gone, or does not come in any more.
  */
 export function readerNow(deps: Pick<ControlDeps, "users" | "ctx">, principal: Pick<Principal, "kind" | "role" | "user">): Reader | null {
   if (principal.kind !== "user" || !principal.user) return readerOf(principal, deps.ctx.config.people);
   const account = deps.users?.byId(principal.user.id);
-  return account ? readerOf({ kind: "user", role: account.role, user: account }, deps.ctx.config.people) : null;
+  return account && deps.users?.comesIn(account) ? readerOf({ kind: "user", role: account.role, user: account }, deps.ctx.config.people) : null;
 }

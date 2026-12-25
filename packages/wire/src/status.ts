@@ -4,6 +4,7 @@
  */
 
 import type { AgentExternal } from "./external-agents.ts";
+import type { ProOff } from "./license.ts";
 import type { AgentLook } from "./look.ts";
 import type { HelperTrouble } from "./memory.ts";
 
@@ -130,6 +131,8 @@ export interface Principal {
    * an older daemon.
    */
   device?: boolean;
+  /** Pro is off on this machine, and why: every page says so, to the one admin who still comes in. Absent while it is on. */
+  proOff?: ProOff;
 }
 
 /** A provider profile and a model on it: one of an agent's fallbacks. */

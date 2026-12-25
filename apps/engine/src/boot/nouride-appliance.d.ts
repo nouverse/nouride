@@ -61,6 +61,8 @@ declare module "nouride-appliance" {
   export interface ApplianceRunner {
     report(): ApplianceReport;
     license(): HeldLicense;
+    /** Why Pro is off on this machine, or null while it is on (`ProOff` in `@nouride/wire`). From memory: every request asks. */
+    proOff(): "moved" | "refunded" | null;
     /** One sync, returning the seconds until the next one and whatever deserves a log line. */
     sync(): Promise<{ nextInSeconds: number; events: ApplianceEvent[] }>;
     /**

@@ -27,6 +27,12 @@ export interface LicenseHeld {
 }
 
 /**
+ * Why Pro is off on a machine: Nouverse said that the license which brought it was moved to another one, or refunded.
+ * The dashboard then takes one admin account; the agents, the chat apps and the automations go on.
+ */
+export type ProOff = "moved" | "refunded";
+
+/**
  * How this install becomes Pro. `self`: it replaces its own program, from the page. `container`: its program comes
  * with its image. `home_app`: Nouride Home brings its own. `by_hand`: the install command from the Library does it.
  */
@@ -66,7 +72,10 @@ export interface LicenseProduct {
 export type LicenseBuild = "available" | "older" | "update_first" | "none";
 
 export interface LicenseStatus {
+  /** The build that runs here. */
   edition: "community" | "pro";
+  /** Why Pro is off here although this build is Pro; null while it is on, and on Community. */
+  proOff: ProOff | null;
   /** This machine's name, which is what its license is called in the Library. */
   machine: string;
   install: LicenseInstall;

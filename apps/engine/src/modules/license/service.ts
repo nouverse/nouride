@@ -13,7 +13,7 @@
 
 import { contained, createLogger } from "@nouride/shared";
 import { randomBytes } from "@nouride/runtime";
-import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseHeld, LicenseStatus } from "@nouride/wire";
+import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseHeld, LicenseStatus, ProOff } from "@nouride/wire";
 import { failureOutcome } from "@/modules/update/failure.ts";
 import { EditionNotOffered, type DownloadSnapshot, type EditionChange, type UpdatePlan } from "@/modules/update/index.ts";
 import { installTarget, type InstallFacts } from "@/modules/update/facts.ts";
@@ -52,6 +52,8 @@ export class LicenseNotNow extends Error {
 /** The Pro plugin's own word on the license it runs on, and a sync asked for (`boot/license.ts`). */
 export interface LicensedPlugin {
   license(): LicenseHeld & { unreachable: boolean };
+  /** Why Pro is off on this machine, or null while it is on. */
+  proOff(): ProOff | null;
   sync(): Promise<void>;
 }
 
@@ -114,6 +116,7 @@ export class Licenses {
     const offer = hasRoom(standing.license) ? await this.offered(force).catch(() => null) : null;
     return {
       edition: this.deps.edition,
+      proOff: this.deps.plugin()?.proOff() ?? null,
       machine: this.deps.machine,
       install: installKind(facts, this.deps.env),
       ...standing,
