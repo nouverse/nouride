@@ -17,6 +17,7 @@ import { pressRefusal } from "@/modules/missions/actions.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
+import type { GivenToNote } from "@/modules/missions/note-keeping.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
@@ -24,7 +25,9 @@ import type { LinkFor } from "@/modules/web/links.ts";
 import { passAnswer, passNote, questionShown, startedByAPerson, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
-  missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "now" | "limitsLine" | "accept">;
+  missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept">;
+  /** What a call's `attachments` names, opened (`mission-given.ts`): what goes with a note or an answer. */
+  given: (value: unknown, ctx: ToolContext) => Promise<GivenToNote[] | ToolResult>;
   /** The orchestrator's id, where the install names one: the one agent that may pause a mission that is not its own. */
   orchestrator?: () => string | undefined;
   /** Who is speaking in the chat a turn answers: their name in People, if it has them, and whether they are an admin. */
@@ -65,8 +68,9 @@ export const OWN_SAID =
   'person made is theirs to end); "answer" answers its question; "accept_outside" closes one as done outside ' +
   'its checks, when the work landed another way, and is never the person\'s accept; "tell" sends one a note for the ' +
   "person you are talking to: what they asked, written out so that somebody who has not read this chat can do it (what " +
-  "is wanted, the context, where to look), with nothing they did not ask for or agree to. Say in the chat what you " +
-  "sent. It is read before the mission's next step, and is never a new goal, an answer or a yes.";
+  "is wanted, the context, where to look), with the files it is about in `attachments`, and nothing they did not ask " +
+  "for or agree to. Say in the chat what you sent. It is read before the mission's next step, and is never a new goal, " +
+  "an answer or a yes.";
 
 /** `text`, as each action that takes it reads it. */
 export const OWN_TEXT = { type: "string", description: "tell: the note. answer: the answer. accept_outside: where it was done. run: the person's own words." } as const;
@@ -167,14 +171,14 @@ function pauseOrResume(deps: OwnMissionsDeps, action: "pause" | "resume", id: st
 }
 
 /** The agent's own missions, by action: what `mission` hands a call that names one of `OWN_ACTIONS`. */
-export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Record<string, unknown>, ctx: ToolContext) => ToolResult {
+export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult> {
   /** The caller's mission by id, or the refusal that says there is none — another agent's reads the same. */
   const ownMission = (id: string, ctx: ToolContext): Mission | ToolResult => {
     const mission = id ? deps.missions.find(id) : null;
     return mission && ownsMission(mission, ctx.agentId) ? mission : refused(id ? `No mission ${id} of yours.` : "Name the mission: `id`.");
   };
 
-  return (action, args, ctx) => {
+  return async (action, args, ctx) => {
     const id = text(args.id);
     const by = `agent ${ctx.agentId}`;
     switch (action) {
@@ -202,7 +206,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         return pauseOrResume(deps, action, id, ctx);
       case "answer": {
         const mission = ownMission(id, ctx);
-        return "id" in mission ? passAnswer(deps, mission, args, ctx) : mission;
+        return "id" in mission ? await passAnswer(deps, mission, args, ctx) : mission;
       }
       case "accept_outside": {
         const mission = ownMission(id, ctx);
@@ -237,7 +241,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
           return refused("Only a person's note is told to a mission, sent in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
         }
         const mission = ownMission(id, ctx);
-        return "id" in mission ? passNote(deps, mission, args, ctx) : mission;
+        return "id" in mission ? await passNote(deps, mission, args, ctx) : mission;
       }
     }
   };

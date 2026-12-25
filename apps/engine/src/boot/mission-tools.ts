@@ -13,6 +13,8 @@ import type { NotesPort } from "@/modules/notes/store.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
+import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
+import { pathToGive } from "@/modules/tools/builtins/mission-given.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { createWorkTool } from "@/modules/tools/builtins/work.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
@@ -27,6 +29,7 @@ export function missionTools(
     approvals: () => Pick<ApprovalGate, "pending"> & Pick<SqliteApprovalGate, "settled" | "get">;
     linkFor?: LinkFor;
     audit?: Pick<AuditPort, "record">;
+    fileChecks: () => FileChecks;
   },
   late: () => Pick<MissionsLate, "files" | "isAdmin" | "mayNot" | "status"> | undefined,
 ) {
@@ -39,6 +42,7 @@ export function missionTools(
       files: {
         find: (ctx, ref) => late()?.files?.find(ctx, ref) ?? null,
         open: async (ctx, file) => (await late()?.files?.open(ctx, file)) ?? { error: "this daemon is still starting" },
+        at: (ctx, path) => pathToGive(path, ctx, params.fileChecks()),
       },
       plan: (mission) => params.notes.plan({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }),
       // Who a note or an answer it passes on is from: their People name, their id where People does not know them; and

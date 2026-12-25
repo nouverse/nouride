@@ -32,6 +32,8 @@ export interface NoteFile {
   kind: "picture" | "file" | "folder";
   /** Its size as it was copied; none for a folder. */
   size?: number;
+  /** A folder the mission's agent could not open when it was named: naming one opens nothing. */
+  closed?: true;
 }
 
 /**

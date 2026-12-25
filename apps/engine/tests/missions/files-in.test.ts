@@ -10,7 +10,8 @@ import type { ToolContext } from "@nouride/shared";
 import { MissionGateway } from "@/modules/missions/gateway.ts";
 import { briefWithInputs, INPUTS_MAX, keptName } from "@/modules/missions/inputs.ts";
 import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
-import { createMissionTools, type GivenFiles } from "@/modules/tools/builtins/mission.ts";
+import type { GivenFiles } from "@/modules/tools/builtins/mission-given.ts";
+import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, STARTERS_CTX } from "./harness.ts";
 
@@ -28,6 +29,7 @@ const CHAT_FILES: Record<string, { name: string; mimeType: string; bytes: Uint8A
 const files: GivenFiles = {
   find: (ctx, ref) => (ctx.chatId === "8142" && CHAT_FILES[ref] ? ({ ref, name: CHAT_FILES[ref]!.name, mimeType: CHAT_FILES[ref]!.mimeType, chatId: ctx.chatId } as ChatAttachment) : null),
   open: async (_ctx, file) => ({ bytes: CHAT_FILES[file.ref]!.bytes }),
+  at: async (_ctx, path) => (path === "/work/site" ? { folder: path } : { error: `\`${path}\` does not exist.` }),
 };
 
 async function setup() {
@@ -57,7 +59,15 @@ describe("given by ref, with a draft the agent makes", () => {
     const { h, draft } = await setup();
     const { said, mission } = await draft(["att_shot"], ELSEWHERE);
     expect(said.isError).toBe(true);
-    expect(said.content).toBe("No file att_shot in this conversation: name it by the ref `attachment_read` lists.");
+    expect(said.content).toBe("`att_shot` does not exist. A file of this conversation is named by its ref, as `attachment_read` lists it.");
+    expect(mission).toBeNull();
+    expect(h.given.size).toBe(0);
+  });
+
+  test("a folder is not a draft's to copy: refused with where it is named instead, and nothing is drafted", async () => {
+    const { h, draft } = await setup();
+    const { said, mission } = await draft(["att_shot", "/work/site"]);
+    expect(said).toMatchObject({ isError: true, content: "/work/site is a folder, and a draft is given files: name the folder in its `brief`, with what is in it." });
     expect(mission).toBeNull();
     expect(h.given.size).toBe(0);
   });

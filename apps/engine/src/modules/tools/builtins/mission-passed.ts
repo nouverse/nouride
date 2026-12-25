@@ -12,6 +12,7 @@
  */
 
 import { clip, type ToolContext, type ToolResult } from "@nouride/shared";
+import type { CameWith } from "@/modules/missions/note-keeping.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
 import { shortId } from "@/modules/missions/page.ts";
@@ -53,19 +54,24 @@ function speaking(deps: OwnMissionsDeps, mission: Mission, ctx: ToolContext, ver
 
 const isRefusal = (said: SaidBy | ToolResult): said is ToolResult => "isError" in said;
 
-/** `tell`: the person's note, written out by the agent, to a mission of its own. */
-export function passNote(deps: OwnMissionsDeps, mission: Mission, args: Record<string, unknown>, ctx: ToolContext): ToolResult {
+/** How many files and folders went with somebody's words, for the audit; nothing where none did. */
+const withFiles = (given: readonly unknown[]) => (given.length > 0 ? { files: given.length } : {});
+
+/** `tell`: the person's note, written out by the agent, to a mission of its own, with what the call names to go with it. */
+export async function passNote(deps: OwnMissionsDeps, mission: Mission, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
   const who = speaking(deps, mission, ctx, "tell");
   if (isRefusal(who)) return who;
   const words = text(args.text);
-  const told = deps.missions.tell(mission.id, words, who);
+  const given = await deps.given(args.attachments, ctx);
+  if (!Array.isArray(given)) return given;
+  const told = await deps.missions.bringing(mission.id, given, (came) => deps.missions.tell(mission.id, words, who, came));
   if ("refused" in told) return refused(told.refused);
-  deps.audit?.record({ action: "mission_tell", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, chars: words.length } });
+  deps.audit?.record({ action: "mission_tell", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, chars: words.length, ...withFiles(given) } });
   return { content: `${told.said} It is on the mission as ${who.name}'s note. Say in the chat what you sent.`, isError: false };
 }
 
-/** `answer`: the person's answer passed on, or the agent's own, to the question it names. */
-export function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: Record<string, unknown>, ctx: ToolContext): ToolResult {
+/** `answer`: the person's answer passed on, or the agent's own, to the question it names, with what goes with it. */
+export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
   // In a mission's own turn there is nobody to pass an answer on from: what it says is its agent's.
   const whose = text(args.whose) || (isMissionChat(ctx) ? "own" : "");
   const named = text(args.question_id).replaceAll("`", "");
@@ -76,20 +82,20 @@ export function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: Record
         (isMissionChat(ctx) ? "." : ', and `whose`: "person" where the person you are talking to gave this answer in this turn, "own" where it is yours.'),
     );
   }
-  let who: SaidBy | ToolResult = { name: `agent ${ctx.agentId}` };
-  if (whose === "person") {
-    if (!startedByAPerson(ctx)) return refused("A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
-    who = speaking(deps, mission, ctx, "answer");
-    if (isRefusal(who)) return who;
-  }
+  if (whose === "person" && !startedByAPerson(ctx)) return refused("A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
+  const who: SaidBy | ToolResult = whose === "person" ? speaking(deps, mission, ctx, "answer") : { name: `agent ${ctx.agentId}` };
+  if (isRefusal(who)) return who;
   const words = text(args.text);
-  const acted = deps.missions.answer(mission.id, words, who, { question: askedAt(named) });
+  const given = await deps.given(args.attachments, ctx);
+  if (!Array.isArray(given)) return given;
+  const answer = (came: CameWith) => deps.missions.answer(mission.id, words, who, { question: askedAt(named), ...came });
+  const acted = await deps.missions.bringing(mission.id, given, answer);
   if ("refused" in acted) {
     // Another one waits now: named with its id, since these words were for the one before it.
     const now = acted.why === "asked-since" && open ? ` It asks now: ${questionShown(open)}. These words were for the question before it, so put this one to whoever answers.` : "";
     return refused(now ? `That question of mission ${shortId(mission.id)} no longer waits.${now}` : acted.refused);
   }
-  if (whose === "person") deps.audit?.record({ action: "mission_answer", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, chars: words.length } });
+  if (whose === "person") deps.audit?.record({ action: "mission_answer", actor: who.name, agentId: mission.agentId, details: { mission: mission.id, via: `agent ${ctx.agentId}`, chars: words.length, ...withFiles(given) } });
   // One that went on working says where the answer went, as a `tell` does; one that waited goes on with it.
   const kept = whose === "person" ? ` It is on the mission as ${who.name}'s answer. Say in the chat that you passed it on.` : "";
   return { content: `${acted.said ?? `Answered; mission ${shortId(mission.id)} goes on.`}${kept}`, isError: false };

@@ -13,10 +13,12 @@ import { missionOffRefusal } from "./start.ts";
 import { workedMs } from "./page.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
-import { noteWords } from "./note-files.ts";
-import { handOver, keepNote, tooLong, type TellWhere } from "./tell.ts";
+import { alsoSaid, noteWords } from "./note-files.ts";
+import type { CameWith, NotKept } from "./note-keeping.ts";
+import { keptWords, type HandleInIt } from "./note-words.ts";
+import { filesOf, handOver, keepNote, tooLong, type TellWhere } from "./tell.ts";
 import { TELL_MAX } from "./limits.ts";
-import { isFinal, saidBy, type Mission, type NoteFile, type SaidBy } from "./types.ts";
+import { isFinal, saidBy, type Mission, type SaidBy } from "./types.ts";
 
 const log = createLogger("missions");
 
@@ -42,28 +44,27 @@ export type RefusedWhy =
   | "waiting"
   | "not-yours";
 
-export type Refused = { refused: string; why: RefusedWhy } | ReturnType<typeof tooLong>;
+export type Refused = { refused: string; why: RefusedWhy } | ReturnType<typeof tooLong> | HandleInIt | NotKept;
 
 /**
  * `said`, `where`: where words handed to a mission that was not waiting for them went, in the chat's words and as the
- * dashboard words it (`tell.ts`): an answer given to a mission that went on working.
+ * dashboard words it (`tell.ts`): an answer given to a mission that went on working. `said` holds too what went with the
+ * words, and `masked` that what looked like a credential in them was taken out (`note-files.ts` `alsoSaid`).
  */
-export type Acted = { mission: Mission; said?: string; where?: TellWhere } | Refused;
+export type Acted = { mission: Mission; said?: string; where?: TellWhere; masked?: true } | Refused;
 
 /** Who said it, in a chat: their id on the connection they said it on. Absent from the dashboard and the CLI. */
 export type Sayer = { gatewayId: string; senderId: string };
 
 /** With a person's "go on": what they want of the turn it starts, what came with that, and who the chat says speaks. */
-export interface GoingOn {
+export interface GoingOn extends CameWith {
   note?: string;
-  files?: readonly NoteFile[];
   as?: Sayer;
 }
 
 /** With an answer: the question it is for, by when that was asked, and what came with it. */
-export interface Answering {
+export interface Answering extends CameWith {
   question?: number;
-  files?: readonly NoteFile[];
 }
 
 function named(mission: Mission): string {
@@ -150,11 +151,10 @@ export async function deleteMission(missions: Missions, deps: MissionsDeps, id: 
  */
 type Noting = (mission: Mission) => boolean;
 
-function noting(deps: MissionsDeps, who: SaidBy, how: GoingOn): Noting {
-  const words = how.note?.trim();
+function noting(deps: MissionsDeps, who: SaidBy, words: string, came: CameWith): Noting {
   return (mission) => {
-    if (words) keepNote(mission, words, who, (deps.now ?? Date.now)(), how.files?.length ? { files: [...how.files] } : {});
-    return Boolean(words);
+    if (words) keepNote(mission, words, who, (deps.now ?? Date.now)(), filesOf(came));
+    return words !== "";
   };
 }
 
@@ -162,19 +162,27 @@ function noting(deps: MissionsDeps, who: SaidBy, how: GoingOn): Noting {
 const NOTED = " and left you a note, marked NEW on this page: follow it.";
 
 export function continueMission(missions: Missions, deps: MissionsDeps, id: string, who: SaidBy, how: GoingOn = {}): Acted {
-  const by = who.name;
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (mission.status !== "waiting") return { refused: `Mission ${named(mission)} is ${mission.status}, not waiting for you.`, why: "not-waiting" };
   if (mission.waitKind === "input") return { refused: `It asked a question. Answer it: /mission answer ${named(mission)} <your answer>.`, why: "question" };
-  const length = how.note?.trim().length ?? 0;
-  if (length > TELL_MAX) return tooLong(length);
-  const note = noting(deps, who, how);
-  if (mission.waitKind === "accept" && mission.startedAt === null) return acceptMission(missions, deps, id, by, how.as, note);
+  const kept = keptWords(how.note ?? "");
+  if ("refused" in kept) return kept;
+  if (!kept.words && how.files?.length) return { refused: "Say what the files are for: they go with your words.", why: "empty" };
+  if (kept.words.length > TELL_MAX) return tooLong(kept.words.length);
+  const acted = goesOn(missions, deps, mission, who, noting(deps, who, kept.words, how), { said: kept.words !== "", ...(how.as ? { as: how.as } : {}) });
+  const also = alsoSaid(how.files, kept.masked);
+  return "refused" in acted || !also ? acted : { ...acted, said: `Mission ${named(mission)} goes on. ${also}`, ...(kept.masked ? { masked: true as const } : {}) };
+}
+
+/** Gone on with, by what it waits on: started, taken up after a pause, or given a turn with its limit raised. */
+function goesOn(missions: Missions, deps: MissionsDeps, mission: Mission, who: SaidBy, note: Noting, how: { said: boolean; as?: Sayer }): Acted {
+  const by = who.name;
+  if (mission.waitKind === "accept" && mission.startedAt === null) return acceptMission(missions, deps, mission.id, by, how.as, note);
   if (mission.waitKind === "paused") return resumePaused(missions, deps, mission, by, note);
   if (mission.waitKind === "after") return startAnyway(missions, deps, mission, by, note);
   // Sent back from its accept with nothing said — the chat's button: "said to go on." told the agent nothing to do.
-  const sentBack = mission.waitKind === "accept" && length === 0;
+  const sentBack = mission.waitKind === "accept" && !how.said;
   if (mission.waitKind === "limit") {
     // Each limit it reached rises by its setting, counted from where it stands, and so does one at 80% of itself or more
     // — left, it stopped the mission again a minute on; the others stay as they were. All three rose: going on after its
@@ -279,14 +287,18 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   const open = openQuestion(mission);
   if (!open || (how.question !== undefined && open.at !== how.question)) return notThatQuestion(mission, how.question ?? 0, open);
-  const answer = text.trim();
-  if (!answer) return { refused: "Say the answer after the mission's id.", why: "empty" };
+  if (!text.trim()) return { refused: "Say the answer after the mission's id.", why: "empty" };
+  const kept = keptWords(text);
+  if ("refused" in kept) return kept;
+  const answer = kept.words;
+  const masked = kept.masked ? { masked: true as const } : {};
   // A command is the person's to the daemon, not words for the agent: typed into the answer box on the live box,
   // `/mission accept … --outside` reached the agent as its answer, which cannot accept its own work, and it went round.
   if (/^\/mission\b/i.test(answer)) {
     return { refused: `That is a command, not an answer. Send it as a message of its own. To accept mission ${named(mission)} as it is: /mission accept ${named(mission)}.`, why: "command" };
   }
-  const files = how.files?.length ? { files: [...how.files] } : {};
+  const files = filesOf(how);
+  const also = alsoSaid(how.files, kept.masked);
   Object.assign(open, { answer, answeredAt: (deps.now ?? Date.now)(), ...saidBy(who), ...files });
   if (mission.status === "waiting" && mission.waitKind === "input") {
     missions.resume(mission);
@@ -296,13 +308,14 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
     // a turn on a model remembers nothing of the last.
     const again = open.finished ? " You said the mission was done while this question was open, and that was not taken. Do what the answer changes, then call `mission` done again." : "";
     missions.queueTurn(mission, `${by} answered your question: ${noteWords(answer, how.files)}${again}`);
-    return { mission };
+    return { mission, ...(also ? { said: `Answered; mission ${named(mission)} goes on. ${also}` } : {}), ...masked };
   }
   log.info("a mission's question answered while it was not waiting for it", { mission: mission.id, by, status: mission.status, wait: mission.waitKind });
   // The chat's line that its mission asks is taken back, as a resume does for one that waited.
   if (deps.notes) void carryWait(deps.notes, mission, null).catch((err: unknown) => log.warn("a chat's line for its mission's question could not be updated", { mission: mission.id, error: String(err) }));
-  const handed = handOver(deps, mission, `Answer to your question "${clip(open.question.trim(), 200)}": ${answer}`, who, { answers: open.at, ...files });
-  return { mission: deps.store.get(mission.id) ?? mission, said: `Answered. ${handed.said.replace(/^Told\. /, "")}`, where: handed.where };
+  const handed = handOver(deps, mission, `Answer to your question "${clip(open.question.trim(), 200)}": ${answer}`, who, { answers: open.at, ...files }, how.pictures);
+  const said = `Answered. ${handed.said.replace(/^Told\. /, "")}${also ? ` ${also}` : ""}`;
+  return { mission: deps.store.get(mission.id) ?? mission, said, where: handed.where, ...masked };
 }
 
 /**

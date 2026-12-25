@@ -30,6 +30,7 @@ import {
   oneLine,
   toolIterationsFor,
   type ChatMessage,
+  type ContentPart,
   type AudioRefPart,
   type ImageRefPart,
   type StopReason,
@@ -650,13 +651,16 @@ function saidOf(call: { name: string; arguments: Record<string, unknown> }): str
  */
 const OWED_MARK = "[harness]";
 
-/** After the round, joining a user message it already ended on — some providers refuse two in a row. */
+/**
+ * After the round, joining a user message it already ended on — some providers refuse two in a row. A picture in it stays
+ * one: joined by its words alone, what a person sent while the agent worked was a line saying there had been a picture.
+ */
 function appendUserMessage(working: ChatMessage[], message: ChatMessage): void {
   const last = working.at(-1);
   if (last?.role !== "user") {
     working.push(message);
     return;
   }
-  const text = messageText(message.content);
-  last.content = typeof last.content === "string" ? `${last.content}\n\n${text}` : [...last.content, { type: "text", text }];
+  const parts = (content: ChatMessage["content"]): ContentPart[] => (typeof content === "string" ? [{ type: "text", text: content }] : content);
+  last.content = typeof last.content === "string" && typeof message.content === "string" ? `${last.content}\n\n${message.content}` : [...parts(last.content), ...parts(message.content)];
 }

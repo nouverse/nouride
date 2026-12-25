@@ -63,10 +63,6 @@ export const BUDGET: Record<string, Budget> = {
     why: "the background job table: command, helper and ask rows, every write to `jobs.status` in one class (one the last daemon left settled by its exit file too), its log sweep, services, who answered",
   },
 
-  "apps/engine/src/boot/missions.ts": {
-    lines: 409,
-    why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model and effort, report, brief sent, its tool off",
-  },
   "apps/engine/src/modules/tools/registry.ts": {
     lines: 418,
     why: "the built-in tools and one agent's toolset made of them: what it is offered, how each is gated and masked and what its gate needs first, what its prompt is told; what the daemon hands out itself",
@@ -88,8 +84,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, an agent's last end, asks handed on, marks, a call's words",
   },
   "apps/engine/src/modules/missions/missions.ts": {
-    lines: 636,
-    why: "the missions' one service (start, dispatcher and who it follows, a turn's shape and tier, its end, its model and effort (+6, read in `choice.ts`), ask, stop, pause, retry, slots, jobs, a brief, files)",
+    lines: 642,
+    why: "the missions' one service (start, dispatcher and who it follows, a turn's shape, tier and pictures, its end, its model and effort, ask, stop, pause, retry, slots, jobs, a brief, files, a note's too)",
   },
   "packages/gateways/src/channels/telegram/gateway.ts": {
     lines: 416,
@@ -104,7 +100,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
   },
   "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 405,
+    lines: 406,
     why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
   },
   "apps/engine/src/modules/reflection/index.ts": {
@@ -112,8 +108,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
   },
   "apps/engine/src/modules/pipeline/attachments.ts": {
-    lines: 421,
-    why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, or put in a CLI's folder) and the note that says which, so note and parts agree",
+    lines: 428,
+    why: "the one place a message's files become what the agent gets (stored, shown, described, heard, transcribed, put in a CLI's folder, or handed to a turn at work) and the note that says which",
   },
   "scripts/build/core.ts": {
     lines: 435,

@@ -6,11 +6,11 @@
  */
 
 import { fileExistsSync, freeDiskBytes, join, readPlainTextFile, readTextFileSync, realPathStrict, runCommand, statFile, whichBinary, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
-import { contained, createLogger, newId, type GlobalConfig, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
+import { contained, createLogger, type Attachment, type GlobalConfig, type ImageRefPart, type Job, type LeftProcess, type LeftRunning, type LoadedAgent, type MessageEnvelope, type Tool, type ToolContext } from "@nouride/shared";
 import { privateWorkspace, sharedWorkspace, type AgentRegistry } from "@nouride/persona";
 import { sessionIdFor, type SessionKey } from "@nouride/shared";
 import { deliveryPorts } from "./mission-delivery.ts";
-import { givenFilePorts, ownFolderPorts } from "./mission-folders.ts";
+import { givenFilePorts, noteFilePorts, ownFolderPorts } from "./mission-folders.ts";
 import type { Notifier } from "@/commons/notify.ts";
 import { missionNotice, type ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
@@ -29,11 +29,10 @@ import { ActionPresses } from "@/modules/missions/actions.ts";
 import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { missionLeft } from "./mission-left.ts";
 import { missionTools } from "./mission-tools.ts";
+import { wordsIntoTurn } from "./mission-words.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
-import { noteWords } from "@/modules/missions/note-files.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
 import type { MissionChoice, Offered } from "@/modules/missions/choice.ts";
-import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
 import { atOnceBy, type Machine } from "@/commons/machine.ts";
 import type { MayNot, Mission } from "@/modules/missions/types.ts";
@@ -47,7 +46,7 @@ import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
-import type { GivenFiles } from "@/modules/tools/builtins/mission.ts";
+import type { GivenFiles } from "@/modules/tools/builtins/mission-given.ts";
 import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { reviewBrief, reviewOf } from "@/modules/missions/review.ts";
@@ -114,37 +113,6 @@ function gitFile(path: string): string | null {
 }
 
 /**
- * Words for a mission's turn at work: a person's `tell` (0.8.10), and their answer to a question it asked while it went
- * on. Put in front of the turn as a steer is, never a chat message: the daemon's sender, the person's name, and the mark
- * the turn's read and its end know it by (`steering.ts` `isTell`). And how such words reach that agent's turn, which is
- * what `ask` with `keep_working` tells it of the answer it goes on without.
- */
-function wordsIntoTurn(late: () => Pick<MissionsLate, "steerInto" | "steerReach"> | undefined): Pick<MissionsDeps, "steerTurn" | "answerReach"> {
-  return {
-    steerTurn: (mission, told) => {
-      const pipeline = late();
-      if (!pipeline) return { taken: false, why: "none" };
-      const envelope: MessageEnvelope = {
-        id: newId("msg"),
-        timestamp: told.at,
-        gateway: "web",
-        gatewayId: MISSION_GATEWAY_ID,
-        chatId: mission.id,
-        chatType: "dm",
-        senderId: SYSTEM_SENDER,
-        senderName: told.by,
-        mentions: [mission.agentId],
-        text: noteWords(told.text, told.files),
-        raw: { via: "tell", mission: mission.id, tell: told.id },
-      };
-      const outcome = pipeline.steerInto(mission.agentId, mission.id, MISSION_GATEWAY_ID, envelope);
-      return outcome === "taken" ? { taken: true, when: pipeline.steerReach(mission.agentId) } : { taken: false, why: outcome };
-    },
-    answerReach: (mission) => late()?.steerReach(mission.agentId) ?? null,
-  };
-}
-
-/**
  * Each draft's one notice (`draft-notices.ts`): sent when the draft is made, rewritten in place when it changes where
  * its chat can and the text is still one message, one line otherwise.
  */
@@ -175,6 +143,8 @@ export interface MissionsLate {
   /** Words into an agent's turn at work in a chat, and how they reach it (`Pipeline.steerInto`, `steerReach`). */
   steerInto: (agentId: string, chatId: string, gatewayId: string, envelope: MessageEnvelope) => "taken" | "full" | "ending" | "none";
   steerReach: (agentId: string) => "next_step" | "into_cli" | "after_prompt";
+  /** Pictures in hand, as an agent's turn at work in a chat is shown them (`Pipeline.picturesInHand`). */
+  picturesInHand: (agentId: string, where: { gatewayId: string; chatId: string }, pictures: readonly Attachment[]) => Promise<ImageRefPart[]>;
   /** An admin by People: who besides the person who drafted a mission may have an agent start it in a room. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /** Why somebody in a chat may not act on a mission: its page's own rule (`web/control/whose.ts` `mayNotAct`). */
@@ -195,8 +165,8 @@ export interface MissionsLate {
   chosen: (sessionId: string, onCli: boolean) => { model?: string; effort?: string };
   /** A choice kept on a conversation, as a chat's picker keeps one (`Pipeline.chooseInChat`). */
   choose: (key: SessionKey, choice: MissionChoice) => void;
-  /** A conversation's files as `attachment_read` finds and opens them: what a draft is given by ref. */
-  files: GivenFiles | undefined;
+  /** A conversation's files as `attachment_read` finds and opens them: what a mission is given by ref. */
+  files: Pick<GivenFiles, "find" | "open"> | undefined;
   /** A session as the daemon keeps it, for `work`'s `status`. */
   status: (ctx: { agentId: string; chatId: string; gatewayId: string }) => SessionStatus;
 }
@@ -234,7 +204,7 @@ export function buildMissions(params: {
   lastSaid?: (gatewayId: string, chatId: string, senderId: string) => string | null;
   /** When a turn started (`TurnStore.get`). */
   turnStartedAt?: (turnId: string) => number | null;
-  /** What a file is checked with before it leaves an agent's folders (`file-checks.ts`): a `report.md` sent. */
+  /** What a file is checked with before it leaves an agent's folders (`file-checks.ts`): a `report.md` sent, a file given with a note. */
   fileChecks: () => FileChecks;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
@@ -421,6 +391,7 @@ export function buildMissions(params: {
     },
     ...deliveryPorts({ sendFile: () => late?.tools.get("send"), sendAttachment: () => late?.sendAttachment, fileChecks: params.fileChecks, voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
     ...givenFilePorts(params, asTheAgent),
+    ...noteFilePorts(params, asTheAgent, (mission) => commandContext(mission)?.workspaceRoots ?? []),
     // A draft's folder, made as its agent, and its brief written there (0.8.11, `missions/drafts.ts`). Its worktree waits
     // for the start: `prepare`'s `mkdir -p` takes the folder as it finds it, and the worktree goes inside it.
     draftFolder: async (mission, brief) => {
@@ -510,6 +481,7 @@ export function buildMissions(params: {
         cancelTurn: (agentId, chatId) => void pipeline.cancelTurnFor(agentId, chatId),
         steerInto: (agentId, chatId, gatewayId, envelope) => pipeline.steerInto(agentId, chatId, gatewayId, envelope),
         steerReach: (agentId) => pipeline.steerReach(agentId),
+        picturesInHand: (agentId, where, pictures) => pipeline.picturesInHand(agentId, where, pictures),
         isAdmin: (who) => pipeline.isAdmin(who),
         exec: () => tools.get("exec"),
         tools,

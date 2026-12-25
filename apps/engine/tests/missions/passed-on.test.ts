@@ -178,10 +178,10 @@ describe("the person's note", () => {
     expect(audited).toEqual([{ action: "mission_tell", actor: "Gading", agentId: "nova", details: { mission: mission.id, via: "agent nova", chars: text.length } }]);
   });
 
-  test("the tool says what a note is: the request written out, nothing added, said in the chat, a yes to nothing", async () => {
+  test("the tool says what a note is: the request written out with its files, nothing added, said in the chat, a yes to nothing", async () => {
     const { tools } = await chat();
     const said = tools.chat.definition.description;
-    expect(said).toContain("written out so that somebody who has not read this chat can do it (what is wanted, the context, where to look), with nothing they did not ask for or agree to.");
+    expect(said).toContain("written out so that somebody who has not read this chat can do it (what is wanted, the context, where to look), with the files it is about in `attachments`, and nothing they did not ask for or agree to.");
     expect(said).toContain("Say in the chat what you sent.");
     expect(said).toContain("is never a new goal, an answer or a yes.");
     expect(said).toContain('"accept_outside" closes one as done outside its checks, when the work landed another way, and is never the person\'s accept');

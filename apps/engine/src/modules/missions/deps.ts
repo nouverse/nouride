@@ -4,7 +4,7 @@
  * (`boot/missions.ts`), so a mission is tested without a daemon.
  */
 
-import type { ApprovalStatus, MessageButton, MessageEnvelope } from "@nouride/shared";
+import type { ApprovalStatus, Attachment, ImageRefPart, MessageButton, MessageEnvelope } from "@nouride/shared";
 import type { MissionWorksOn } from "@nouride/wire";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { Review } from "./checking.ts";
@@ -95,9 +95,15 @@ export interface MissionsDeps {
   stopTurn: (mission: Mission) => void;
   /**
    * A person's words (`tell`, 0.8.10) into the mission's turn at work, read before its next step — or why not: no turn
-   * at work, past what one turn reads, past its last step. Absent: kept for the next turn.
+   * at work, past what one turn reads, past its last step. `pictures`: what came with them, as that turn is handed a
+   * picture (`picturesFor`). Absent: kept for the next turn.
    */
-  steerTurn?: (mission: Mission, told: Told) => SteerOutcome;
+  steerTurn?: (mission: Mission, told: Told, pictures?: readonly ImageRefPart[]) => SteerOutcome;
+  /**
+   * Pictures with their bytes in hand, as the mission's turn at work is handed one: the daemon's own copies. None where
+   * its agent is shown no pictures; the words name each by its path either way.
+   */
+  picturesFor?: (mission: Mission, pictures: readonly Attachment[]) => Promise<ImageRefPart[]>;
   /**
    * How words for its turn at work reach it: an agent on a model before its next step, a coding CLI into its prompt, or
    * only after the prompt where the CLI takes none while it works. What `ask` with `keep_working` tells the agent of the
@@ -204,6 +210,15 @@ export interface MissionsDeps {
   inputsOf?: (mission: Mission) => KeptInput[];
   /** A file's bytes, only while it lies in the mission's own folder, is no link and is at most `max`; null else. */
   ownBytes?: (mission: Pick<Mission, "agentId" | "id">, path: string, max: number) => Uint8Array | null;
+  /**
+   * A file that came with a person's note, written as the mission's agent into a folder of the note's own inside the
+   * mission's folder (`note-keeping.ts`): its path there.
+   */
+  keepNoteFile?: (mission: Mission, note: string, name: string, bytes: Uint8Array) => Promise<string>;
+  /** That folder taken away again: the note it was for was refused. */
+  dropNote?: (mission: Mission, note: string) => Promise<void>;
+  /** Whether the mission's agent opens a folder: one it may use, and its own user can read. */
+  opensFolder?: (mission: Mission, path: string) => Promise<boolean>;
   /** A file it handed back whose name says it may hold credentials (the files listing's `leftOut`): named, never sent. */
   heldBack?: (mission: Mission, path: string) => boolean;
   /**

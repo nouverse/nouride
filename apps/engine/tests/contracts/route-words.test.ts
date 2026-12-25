@@ -126,7 +126,7 @@ describe("what the reader reads", () => {
             return c.json({ error: \`could not apply it: \${String(err)}\` }, 500);
           }
           if (result.later) return c.json(result, 409);
-          return c.json({ error: \`no agent "\${c.req.param("id")}" in \${agent.config.name}, \${names.join(", ")} instead\` }, 404);
+          return c.json({ error: \`no agent "\${c.req.param("id")}" in \${agent.config.name}, \${names.join(", ")} instead, beside \${basename(agent.path)}\` }, 404);
         });
         control.post("/settings/other", (c) => c.json({ error: describe(c.req.param("id")) }, 400));
       }
@@ -135,8 +135,8 @@ describe("what the reader reads", () => {
     expect(thrown!.error[0]).toMatchObject({ text: "could not apply it: {}", unread: ["String(err)"] });
     // Named by what it was made of: the call into another file.
     expect(built!.unread).toEqual(["deps.settings.save(await jsonBody(c))"]);
-    // An id, a name, a list joined: data, standing as {}.
-    expect(data!.error).toEqual([{ text: 'no agent "{}" in {}, {} instead', line: 13, unread: [] }]);
+    // An id, a name, a list joined, a path's last part: data, standing as {}.
+    expect(data!.error).toEqual([{ text: 'no agent "{}" in {}, {} instead, beside {}', line: 13, unread: [] }]);
     // A function of another file is a domain's: what it returns is not read here.
     expect(imported!.error[0]!.unread).toEqual(['describe(c.req.param("id"))']);
   });

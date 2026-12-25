@@ -822,7 +822,9 @@ export class InboundRouter {
      */
     if (this.ctx.deps.shaper?.shapes(envelope)) {
       const shape = this.ctx.deps.shaper.shapeFor(agent.config.id, envelope);
-      if (shape) await this.turns.runTurn(agent, envelope, key, shape.text, shape);
+      // Its pictures go in as a message's do: shown to a model that sees them, handed to a coding CLI, read for the rest.
+      const carrying = shape?.pictures?.length ? { ...envelope, attachments: [...(envelope.attachments ?? []), ...shape.pictures] } : envelope;
+      if (shape) await this.turns.runTurn(agent, carrying, key, shape.text, shape);
       return;
     }
 

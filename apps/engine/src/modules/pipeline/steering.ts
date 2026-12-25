@@ -18,7 +18,7 @@
  *   once, instead of being refused in silence.
  */
 
-import { type ChatMessage, clipTrimmed, type MessageEnvelope, oneLine } from "@nouride/shared";
+import { type ChatMessage, clipTrimmed, type ImageRefPart, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { formatDuration } from "@/modules/hooks/format.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
@@ -69,6 +69,11 @@ export const STEER_ACK_PARKED_ROOM = "↪ Got it, I'll read that once the approv
 /** A person's `tell` to a mission (0.8.10), put in front of its turn as a steer is — not a chat message. */
 export function isTell(envelope: Pick<MessageEnvelope, "raw">): boolean {
   return (envelope.raw as { via?: unknown } | null | undefined)?.via === "tell";
+}
+
+/** The pictures a `tell` brought, kept already and ready to be shown (`boot/mission-words.ts` `wordsIntoTurn`). */
+function toldPictures(envelope: Pick<MessageEnvelope, "raw">): readonly ImageRefPart[] {
+  return isTell(envelope) ? ((envelope.raw as { pictures?: readonly ImageRefPart[] }).pictures ?? []) : [];
 }
 
 /** Words only: a file or a picture is a message of its own, and is answered as one. */
@@ -269,5 +274,8 @@ export function steerMessage(
       .filter(isEdit)
       .map((edit, index) => `[${steerEditHeader(who, edit, own(edit.edit!.of))}${plain.length === 0 && index === 0 ? answered : ""}]\n${words(edit)}`),
   ];
-  return { role: "user", content: blocks.join("\n\n"), timestamp: Date.now() };
+  const text = blocks.join("\n\n");
+  // After the words, which name each by its path: a model is shown it, and a coding CLI is handed it or its path.
+  const pictures = envelopes.flatMap(toldPictures);
+  return { role: "user", content: pictures.length > 0 ? [{ type: "text", text }, ...pictures] : text, timestamp: Date.now() };
 }

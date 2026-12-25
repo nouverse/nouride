@@ -9,11 +9,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileExistsSync, runCommand } from "@nouride/runtime";
+import { fileExistsSync } from "@nouride/runtime";
 import { blockedBy, repositoryOf } from "@/modules/missions/decide.ts";
 import { branchOf, branchRefusal, helperWorktreeFor, makeWorktree, ownFolderHome, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, uncommittedFiles, removeOwnFolder, trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
 import { doneNotice } from "@/modules/missions/notices.ts";
 import type { Mission } from "@/modules/missions/types.ts";
+import { asAgent as run } from "./as-agent.ts";
 import { missionsHarness } from "./harness.ts";
 
 /** Real git, a dozen commands a test: a second or two on a quiet machine, past bun's 5 s while the box is busy. */
@@ -24,10 +25,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const run: AsAgent = async (argv) => {
-  const out = await runCommand(argv, { cwd: "/", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: tmpdir() }, timeoutMs: 30_000, maxOutputBytes: 1024 * 1024 });
-  return { ok: out.exitCode === 0, out: out.exitCode === 0 ? out.stdout : out.stderr || out.stdout };
-};
 const git = async (repo: string, ...args: string[]) => (await run(["git", "-C", repo, "-c", "user.email=t@example.test", "-c", "user.name=t", ...args])).out.trim();
 
 async function repository() {

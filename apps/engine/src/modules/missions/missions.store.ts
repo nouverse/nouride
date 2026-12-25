@@ -119,7 +119,7 @@ const KINDS: readonly NoteFile["kind"][] = ["picture", "file", "folder"];
 function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "read" | "files"> {
   const files = (Array.isArray(one.files) ? one.files : []).flatMap((entry: Partial<NoteFile> | null) => {
     const kind = KINDS.find((known) => known === entry?.kind);
-    return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}) }] : [];
+    return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}), ...(entry.closed === true ? { closed: true as const } : {}) }] : [];
   });
   return {
     ...(typeof one.from === "string" ? { from: one.from } : {}),

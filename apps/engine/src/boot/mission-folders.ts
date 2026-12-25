@@ -3,13 +3,14 @@
  * its agent's own, and what is asked of it once the mission has ended or been stopped.
  */
 
-import { closeBeneath, freeDiskBytes, join, listDir, openBeneath, readBeneath, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
+import { closeBeneath, freeDiskBytes, join, listDir, openBeneath, readBeneath, resolveWithin, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
 import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import { localTime } from "@/commons/clock.ts";
 import { DaemonStateStore, type StateRows } from "@/commons/daemon-state.store.ts";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
 import { INPUTS_DIR, keptName } from "@/modules/missions/inputs.ts";
+import { NOTES_DIR } from "@/modules/missions/note-keeping.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { inOwnFolder, ownFolderOf, ownFolders, removeExtraWorktrees, removeLeftFolder, removeOwnFolder, uncommittedFiles, uncommittedIn, type AsAgent } from "@/modules/missions/worktree.ts";
 import { DISK_WARN_MB } from "./maintenance.ts";
@@ -132,6 +133,47 @@ export function givenFilePorts(
       } catch {
         return null;
       }
+    },
+  };
+}
+
+/**
+ * What came with a person's note (`missions/note-keeping.ts`), in a folder of the note's own under `notes/` of the
+ * mission's folder, outside its worktree: written, and taken away again, as the mission's agent. `opensIn`: the folders
+ * that agent may use, a mission's own command context (`commandContext`), beside the ones it may only read.
+ */
+export function noteFilePorts(
+  params: { config: () => GlobalConfig; registry: Pick<AgentRegistry, "get"> },
+  asTheAgent: (agentId: string) => AsAgent,
+  opensIn: (mission: Mission) => readonly string[],
+): Pick<MissionsDeps, "keepNoteFile" | "dropNote" | "opensFolder"> {
+  const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
+  return {
+    keepNoteFile: async (mission, note, name, bytes) => {
+      const dir = join(ownOf(mission), NOTES_DIR, note);
+      const made = await asTheAgent(mission.agentId)(["mkdir", "-p", dir]);
+      if (!made.ok) throw new Error(made.out.trim() || `${dir} could not be made`);
+      const path = join(dir, name);
+      await writeFileAsAgent(mission.agentId, path, bytes);
+      return path;
+    },
+    dropNote: async (mission, note) => {
+      const gone = await asTheAgent(mission.agentId)(["rm", "-rf", "--", join(ownOf(mission), NOTES_DIR, note)]);
+      if (!gone.ok) throw new Error(gone.out.trim() || "it could not be removed");
+    },
+    opensFolder: async (mission, path) => {
+      const agent = params.registry.get(mission.agentId);
+      if (!agent) return false;
+      const within = [...opensIn(mission), ...agent.config.workspaceReadOnlyRoots].some((root) => {
+        try {
+          resolveWithin(root, path);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      // Its folders by the config, and its user by the system: a folder may be named for it and closed to it all the same.
+      return within && (await asTheAgent(mission.agentId)(["sh", "-c", 'test -r "$1" && test -x "$1"', "sh", path])).ok;
     },
   };
 }

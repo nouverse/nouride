@@ -13,8 +13,7 @@ import { Missions } from "@/modules/missions/missions.ts";
 import { MissionStore } from "@/modules/missions/missions.store.ts";
 import type { MissionsInForce } from "@/modules/missions/slots.ts";
 import type { AnswerReach } from "@/modules/missions/asking.ts";
-import type { SteerOutcome } from "@/modules/missions/tell.ts";
-import type { Mission, Told } from "@/modules/missions/types.ts";
+import type { Mission } from "@/modules/missions/types.ts";
 import { NotesStore, type PlanStep } from "@/modules/notes/store.ts";
 import { tempDir } from "../helpers.ts";
 
@@ -72,7 +71,7 @@ function handedOver(options: Pick<MissionsDeps, "sourceRepository" | "runsOnCli"
   };
 }
 
-export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: (mission: Mission, told: Told) => SteerOutcome; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
+export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: MissionsDeps["steerTurn"]; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Ports as a test has them, in place of the ones faked here. */ ports?: Partial<MissionsDeps>; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
   const db = await openAndMigrate(join(tempDir("missions"), "nouride.db"));
   const store = new MissionStore(db);
   const told: { mission: string; text: string; buttons?: MessageButton[] }[] = [];
@@ -188,6 +187,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     sendReport: async (mission) => (reports.push({ mission: mission.id, report: mission.report ?? "" }), sent.push("report.md"), reportRefused),
     sendBrief: async (mission, text) => (briefsSent.push({ mission: mission.id, text }), sent.push("BRIEF.md"), briefRefused),
     now: () => now,
+    ...options.ports,
   };
   let missions = new Missions(deps);
 

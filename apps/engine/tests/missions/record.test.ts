@@ -96,7 +96,10 @@ describe("an answer on the record", () => {
   test("fifty are kept: one more lets the oldest go", async () => {
     const h = await missionsHarness({ settings: { limitTurns: 200 } });
     const mission = await h.start();
-    for (let round = 1; round <= 51; round += 1) {
+    // Forty-nine asked and answered before, put in the record as they lie there: a real turn for each took the test's time.
+    const before = Array.from({ length: 49 }, (_, index) => ({ question: `Question ${index + 1}?`, at: index + 1, answer: `answer ${index + 1}`, by: "Gading", answeredAt: index + 1 }));
+    h.store.save({ ...h.store.get(mission.id)!, answers: before });
+    for (const round of [50, 51]) {
       h.tick(1_000);
       h.turn(h.store.get(mission.id)!, {}, () => void h.missions.ask(mission.id, { question: `Question ${round}?` }));
       h.missions.answer(mission.id, `answer ${round}`, GADING);

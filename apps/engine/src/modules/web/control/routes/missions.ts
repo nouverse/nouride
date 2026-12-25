@@ -9,13 +9,14 @@
  *                                       answer names its `question` by when it was asked; accept with `outside` closes
  *                                       it as done outside its checks, the note saying where (0.8.7)
  *   POST /missions/:id/tell             { text } — words for it while it works, answered with where they went (0.8.10)
+ *                                       tell, answer and continue take files too, as a form or by `paths` (`mission-sent.ts`)
  *   POST /missions/:id/model            { model } — the model it works on, picked by a person (`mission-model.ts`)
  *   DELETE /missions/:id[?force=1]      an ended mission gone: its record, its conversation, its own folder (0.8.13)
  *
  * Limits are not set here: they are `[missions]`, a person's from the settings, never an agent's.
  */
 
-import type { MissionDetail, MissionView } from "@nouride/wire";
+import type { MissionDetail, MissionVerb, MissionView } from "@nouride/wire";
 import { relative } from "@nouride/runtime";
 import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
 import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts";
@@ -24,13 +25,15 @@ import type { DraftChange } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { workedMs } from "@/modules/missions/page.ts";
-import type { Acted, Deleted, Refused } from "@/modules/missions/person.ts";
+import type { CameWith } from "@/modules/missions/note-keeping.ts";
+import type { Acted } from "@/modules/missions/person.ts";
 import { LIMIT_KEYS, saysMissionOff } from "@/modules/missions/start.ts";
-import type { TellAnswer, TellWhere } from "@/modules/missions/tell.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
+import { alsoPlain, answeredPlain, refusedPlain, toldPlain } from "../mission-plain.ts";
+import { sentWords, type Sent } from "../mission-sent.ts";
 import { choicePlain } from "../plain.ts";
 import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
@@ -56,7 +59,7 @@ const LISTED_DAYS = { usual: 7, most: 30 } as const;
  * and whether its tokens are known (0.8.8) — the meters drew "2 of 100" turns for a coding CLI's mission, which no turn
  * limit holds, and its tokens as a count where the CLI reported none.
  */
-function view(missions: Missions, mission: Mission, things: Things, turns?: ControlDeps["turns"]) {
+function view(missions: Missions, mission: Mission, things: Things, turns?: ControlDeps["turns"], said: (mission: Mission, reader: Things["reader"]) => Pick<MissionView, "answers" | "told"> = saidOf) {
   // Its owner goes out as the person, never as the id it is kept under.
   // Who paused it goes out as the name alone, while it is paused.
   const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, ...shown } = mission;
@@ -70,7 +73,7 @@ function view(missions: Missions, mission: Mission, things: Things, turns?: Cont
   const queuedFor = mission.status === "queued" ? missions.queuedFor(mission.id) : null;
   // A file whose name says it may hold credentials is named, never served or sent (`mission-files.ts`).
   const files = mission.files.map((file) => (leftOut(relative(mission.workdir, file.path)) ? { ...file, held: true } : file));
-  return { ...shown, ...saidOf(mission, things.reader), files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
+  return { ...shown, ...said(mission, things.reader), files, after, ...(queuedFor ? { queuedFor } : {}), ...(triesAt !== null ? { retryAt: triesAt } : {}), ...(pausedBy && mission.waitKind === "paused" ? { pausedBy } : {}), seen: seenAs(mission.status), workedMs: workedMs(mission, missions.now()), shown: missions.limitsShown(mission), ...(active !== undefined ? { activeAt: active } : {}), ...(worksOn ? { worksOn } : {}), ...things.said(thingOfMission(mission)) };
 }
 
 /**
@@ -91,113 +94,6 @@ function checklistOf(notes: ControlDeps["notes"], mission: Mission) {
   const plan = notes?.plan({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id });
   if (!plan || plan.steps.length === 0) return null;
   return { done: stepsDone(plan), total: plan.steps.length, active: plan.steps.find((step) => step.state === "active")?.text ?? null };
-}
-
-/**
- * What the page says when a person's word to a mission is refused (0.8.20), worded here from why the mission refused it:
- * `refused` is said for the chat and the CLI, with its `/mission` commands and its flags, and stays theirs.
- */
-function refusedPlain(refused: Refused | Exclude<Deleted, { mission: Mission }> | Exclude<TellAnswer, { mission: Mission }>, verb: string): string {
-  switch (refused.why) {
-    case "missing":
-      return "This mission is not there any more. Reload the list.";
-    case "ended":
-      return "This mission has already ended.";
-    case "open":
-      return "This mission is still at work. Stop it first, then delete it.";
-    case "unsaved":
-      return `Its folder holds changes that were not kept in its history: ${refused.unsaved.length} ${refused.unsaved.length === 1 ? "file" : "files"}. Deleted anyway, those changes are lost.`;
-    case "not-waiting":
-      return "This mission is not waiting for you right now.";
-    case "question":
-      return "This mission asked a question. Answer it in the box under the question.";
-    case "no-question":
-      return "This mission has no question waiting for an answer.";
-    case "answered":
-      return "This question is already answered.";
-    case "asked-since":
-      return "This question no longer waits: the mission has asked another one since. Answer that one.";
-    case "empty":
-      return verb === "accept" ? "Say where the work was done, then accept it." : verb === "tell" ? "Write what it should know first." : "Write your answer first.";
-    case "command":
-      return "That reads as a command, not an answer. Write the answer itself.";
-    case "not-started":
-      return verb === "pause" ? "This mission has not started yet, so there is nothing to pause." : "This mission has not started yet, so there is nothing to accept. Stop it if it is not wanted.";
-    case "checking":
-      return verb === "pause" ? "Its checks are running now, so nothing of its own is at work to pause. Stop it if it should end." : "Its checks are running now. Decide once they are done.";
-    case "working":
-      return "This mission is still working and has not said it is done. Wait for it, or stop it.";
-    case "paused":
-      return "This mission is already paused. Resume lets it go on.";
-    case "waiting":
-      return "This mission is waiting for you already, so nothing of it is running to pause.";
-    case "not-yours":
-      return "This mission is not yours to change.";
-    case "long":
-      return `That is ${refused.length} characters, and a message to a mission can be ${refused.max} at most. Make it shorter.`;
-  }
-}
-
-/**
- * Where a person's answer went, for a mission that asked and went on working, said on its page: handed to the turn at
- * work, or kept for the next, as words told to it are.
- */
-function answeredPlain(where: TellWhere): string {
-  switch (where) {
-    case "next_step":
-      return "Answered. It reads this before its next step.";
-    case "into_cli":
-      return "Answered. Its coding CLI is given this in the turn it is working on.";
-    case "after_prompt":
-      return "Answered. Its coding CLI reads this once the prompt it is working on ends.";
-    default:
-      return `Answered. ${toldPlain(where)}`;
-  }
-}
-
-/**
- * Where a person's words to a mission went, said on its page (0.8.23), worded here from where the mission put them:
- * `said` is the chat's, naming the `/mission` command that moves it on, which a button on the page does instead.
- */
-function toldPlain(where: TellWhere): string {
-  switch (where) {
-    case "next_step":
-      return "Told. It reads this before its next step.";
-    case "into_cli":
-      return "Told. Its coding CLI is given this in the turn it is working on.";
-    case "after_prompt":
-      return "Told. Its coding CLI reads this once the prompt it is working on ends.";
-    case "turn_full":
-      return "Kept for its next turn: the turn at work has read all it can in one turn.";
-    case "next_turn":
-      return "Kept for its next turn, which reads it first.";
-    case "queued":
-      return "Kept: it has not started yet, and its first turn reads this.";
-    case "checks_then_accept":
-      return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it waits for you to accept it, with this shown.";
-    case "checks_then_turn":
-      return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it goes one more turn to read this.";
-    case "answer":
-      return "Kept for its next turn. It is waiting for your answer: answer it in the box under its question.";
-    case "limit":
-      return "Kept for its next turn. It is waiting at its limit: Continue lets it go on.";
-    case "unstarted":
-      return "Kept: it has not started. Start it, and its first turn reads this.";
-    case "accept":
-      return "Kept. It is waiting for you: Accept takes it as it is, and Continue has it work on what you said.";
-    case "approval":
-      return "Kept for its next turn. It is waiting for an approval to be answered, and goes on with this once it is.";
-    case "stuck":
-      return "Kept for its next turn. It is stuck: Continue lets it try again with this.";
-    case "unknown_outcome":
-      return "Kept for its next turn. It waits for you to say whether to go on: Continue lets it.";
-    case "retry":
-      return "Kept for its next turn: its model could not answer, and it tries again by itself.";
-    case "paused":
-      return "Kept for its next turn. It is paused: Resume lets it go on, with this read first.";
-    case "kept":
-      return "Kept for its next turn.";
-  }
 }
 
 function strings(value: unknown): string[] | undefined {
@@ -254,8 +150,12 @@ function listed(missions: Missions, ask: { agent: string | undefined; limit: num
   return [...missions.stillOpen(ask.agent), ...ended];
 }
 
-/** A person's word to a mission from the dashboard or the CLI, by its verb; null for a verb there is none of. */
-function said(missions: Missions, verb: string, id: string, who: SaidBy, with_: { text: string | undefined; question: unknown; outside: unknown; account: string | undefined }): Acted | null {
+const VERBS: readonly MissionVerb[] = ["stop", "pause", "continue", "accept", "answer", "tell"];
+/** The verbs that say something to its agent, which files go along with. */
+const TAKES_FILES: ReadonlySet<MissionVerb> = new Set(["tell", "answer", "continue"]);
+
+/** A person's word to a mission from the dashboard or the CLI, by its verb, with what `came` with it. */
+function said(missions: Missions, verb: MissionVerb, id: string, who: SaidBy, sent: Sent, came: CameWith, account: string | undefined): Acted {
   const by = who.name;
   switch (verb) {
     case "stop":
@@ -263,15 +163,15 @@ function said(missions: Missions, verb: string, id: string, who: SaidBy, with_: 
     case "pause":
       return missions.pause(id, by);
     case "continue":
-      return missions.continueMission(id, who, with_.text === undefined ? {} : { note: with_.text });
+      return missions.continueMission(id, who, { ...(sent.text === undefined ? {} : { note: sent.text }), ...came });
     case "answer":
-      return missions.answer(id, with_.text ?? "", who, typeof with_.question === "number" ? { question: with_.question } : {});
+      return missions.answer(id, sent.text ?? "", who, { ...(sent.question === undefined ? {} : { question: sent.question }), ...came });
     case "accept":
-      if (typeof with_.outside === "string") return missions.acceptOutside(id, with_.outside, by);
+      if (sent.outside !== undefined) return missions.acceptOutside(id, sent.outside, by);
       // A yes to one an agent proposed on its own makes it the account's (`acceptMission`): said as them.
-      return missions.accept(id, by, with_.account ? { gatewayId: LOCAL_GATEWAY_ID, senderId: with_.account } : undefined);
-    default:
-      return null;
+      return missions.accept(id, by, account ? { gatewayId: LOCAL_GATEWAY_ID, senderId: account } : undefined);
+    case "tell":
+      return missions.tell(id, sent.text ?? "", who, came);
   }
 }
 
@@ -328,7 +228,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const things = thingsFor(deps, c.get("principal"), c.req.query("whose"));
     // A mission that ended more than `days` ago is out of the list unless asked for (`?all=1`, the CLI's); its record stays.
     const recent = listed(missions, { agent, limit, days: c.req.query("all") === "1" ? null : days });
-    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).map((mission) => ({ ...view(missions, mission, things, deps.turns), ...openSaid(mission, things.reader), checklist: checklistOf(deps.notes, mission) }));
+    const rows = recent.filter((mission) => things.listed(thingOfMission(mission))).map((mission) => ({ ...view(missions, mission, things, deps.turns, openSaid), checklist: checklistOf(deps.notes, mission) }));
     rows.sort((a, b) => ORDER[a.seen] - ORDER[b.seen] || b.createdAt - a.createdAt);
     const elsewhere = things.elsewhere(recent.map(thingOfMission));
     return c.json({ missions: rows, ...(elsewhere ? { elsewhere } : {}) } satisfies { missions: MissionView[]; elsewhere?: number });
@@ -451,34 +351,32 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     return c.json({ ok: true, mission: id, turns } satisfies { ok: true; mission: string; turns: number });
   });
 
+  /** Its owner's to tell, stop, answer and accept, or an admin's: another person's is not there for this reader. The agent that passes a person's words on asks the same (`tools/builtins/mission-passed.ts`). */
   control.post("/missions/:id/:verb", async (c) => {
     const missions = deps.missions;
     if (!missions) return c.json(unavailable, 501);
     const principal = c.get("principal");
     if (!atLeast(principal, "operator")) return c.json({ error: "operator only" }, 403);
-    const verb = c.req.param("verb");
-    const id = c.req.param("id");
-    const body = (await jsonBody(c)) ?? {};
-    const text = typeof body.text === "string" ? body.text : undefined;
+    const verb = VERBS.find((one) => one === c.req.param("verb"));
+    if (!verb) return c.json({ error: "stop, pause, continue, accept, answer or tell" }, 404);
+    const mission = missions.find(c.req.param("id"));
+    if (!mission || mayNotAct(deps, actorOf(principal, deps.ctx.config.people), mission)) return c.json(missing, 404);
+    const sent = await sentWords(c, deps, { agentId: mission.agentId, admin: atLeast(principal, "admin") });
+    if ("status" in sent) return c.json({ error: sent.error, plain: sent.plain }, sent.status);
+    if (sent.given.length > 0 && !TAKES_FILES.has(verb)) return c.json({ error: `${verb} takes no files`, plain: "Files go with a note or an answer. Nothing was changed." }, 400);
     const who: SaidBy = { name: principal.user?.displayName?.trim() || principal.actor, ...(principal.user ? { from: `web:${principal.user.id}` } : {}) };
-    // Its owner's to tell, stop, answer and accept, or an admin's: another person's is not there for this reader. The
-    // agent that passes a person's words on asks the same (`tools/builtins/mission-passed.ts`).
-    const things = thingsFor(deps, principal);
-    const mine = missions.find(id);
-    if (mine && mayNotAct(deps, actorOf(principal, deps.ctx.config.people), mine)) return c.json(missing, 404);
-    // Words for it while it works (0.8.10), with where they went — the dashboard says it as the toast.
-    if (verb === "tell") {
-      const told = missions.tell(id, text ?? "", who);
-      if ("refused" in told) return c.json({ error: told.refused, plain: refusedPlain(told, "tell") }, 409);
-      deps.audit.record({ action: "mission_tell", actor: principal.actor, agentId: told.mission.agentId, details: { mission: told.mission.id, chars: (text ?? "").trim().length } });
-      return c.json({ mission: view(missions, told.mission, things, deps.turns), said: told.said, plain: toldPlain(told.where) } satisfies { mission: MissionView; said?: string; plain?: string });
-    }
-    const acted = said(missions, verb, id, who, { text, question: body.question, outside: body.outside, account: principal.user?.id });
-    if (!acted) return c.json({ error: "stop, pause, continue, accept, answer or tell" }, 404);
+    let files: CameWith["files"];
+    const acted = await missions.bringing(mission.id, sent.given, (came) => {
+      files = came.files;
+      return said(missions, verb, mission.id, who, sent, came, principal.user?.id);
+    });
     if ("refused" in acted) return c.json({ error: acted.refused, plain: refusedPlain(acted, verb) }, 409);
-    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(typeof body.outside === "string" ? { outside: body.outside } : {}) } });
-    // An answer to one that went on working says where it went, as a `tell` does.
-    if (acted.where) return c.json({ mission: view(missions, acted.mission, things, deps.turns), said: acted.said ?? "", plain: answeredPlain(acted.where) } satisfies { mission: MissionView; said?: string; plain?: string });
-    return c.json({ mission: view(missions, acted.mission, things, deps.turns) } satisfies { mission: MissionView; said?: string; plain?: string });
+    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
+    // Where words to one that was not waiting for them went, which the dashboard says as the toast; and what about them
+    // or what came with them changes what the person does next. The CLI prints the mission's own sentence of the same.
+    const went = acted.where ? (verb === "tell" ? toldPlain(acted.where) : answeredPlain(acted.where)) : "";
+    const also = alsoPlain(files, acted.masked === true);
+    const plain = went && also ? `${went} ${also}` : went || also;
+    return c.json({ mission: view(missions, acted.mission, thingsFor(deps, principal), deps.turns), ...(plain ? { said: acted.said ?? "", plain } : {}) } satisfies { mission: MissionView; said?: string; plain?: string });
   });
 }

@@ -26,7 +26,8 @@ import { isMissionChat, MISSION_GATEWAY_ID } from "./gateway.ts";
 import { APPROVAL_ANSWERABLE_MS, MAX_RESUMES, STALL_AFTER_MS } from "./limits.ts";
 import { newMission, startRefusal, type StartRequest } from "./start.ts";
 import { acceptMission, acceptOutside, answerMission, continueMission, deleteMission, pauseMission, stopMission, type Acted, type Answering, type Deleted, type GoingOn, type Sayer } from "./person.ts";
-import { markRead, readAtStart, tellMission, type NoteMore, type TellAnswer } from "./tell.ts";
+import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
+import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
 import { goesOnNotice, needsYouNotice, paged, queuedNotice, startedNotice } from "./notices.ts";
 import { announceDraft, editDraft, type DraftEdited } from "./draft-edit.ts";
@@ -400,13 +401,16 @@ export class Missions implements TurnShaper {
     // Its children report to its chat, so they are among that chat's missions.
     const handedOut = this.deps.store.forChat(mission.gatewayId, mission.chatId).filter((one) => one.parentId === mission.id);
     const text = missionPage({ mission, why: envelope.text.trim() || "continue.", plan, parked, handedOut, now: this.now(), limits: this.counts.shown(mission), freeToDelete: this.deps.freeToDelete?.(mission.agentId) === true, onCli: this.deps.runsOnCli?.(mission.agentId) === true, personSaid: this.deps.personSaid?.(mission) ?? null, brief: this.deps.briefOf?.(mission) ?? null });
-    // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from.
+    // What a person told it that no turn read is on this page, in full, and so is the answer this turn starts from. Their
+    // pictures go with the turn as pictures, read before they are marked read.
+    const pictures = notePictures(this.deps, mission);
     if (readAtStart(mission)) {
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
     }
     return {
       text,
+      ...(pictures.length > 0 ? { pictures } : {}),
       fresh: true,
       parkApprovalsMs: APPROVAL_ANSWERABLE_MS,
       workdir: mission.workdir,
@@ -610,8 +614,13 @@ export class Missions implements TurnShaper {
   }
 
   /** Words for it while it works (`tell.ts`): into its turn, or kept for the next. */
-  tell(id: string, text: string, who: SaidBy, more: Pick<NoteMore, "files"> = {}): TellAnswer {
-    return tellMission(this, this.deps, id, text, who, more);
+  tell(id: string, text: string, who: SaidBy, came: CameWith = {}): TellAnswer {
+    return tellMission(this, this.deps, id, text, who, came);
+  }
+
+  /** What somebody gives a mission with their words, kept, and then the words said with it: a note, an answer, a go-on (`note-keeping.ts`). */
+  bringing<A extends object>(id: string, given: readonly GivenToNote[], say: (came: CameWith) => A): Promise<A | NotKept> {
+    return bringing(this, this.deps, id, given, say);
   }
 
   /** Told words its turn was handed — a steer it read (`ActiveTurns.takeSteers`): read in this turn. */

@@ -9,10 +9,13 @@
  * person's answer, continue or accept, and the reply says which.
  */
 
-import { createLogger, newId } from "@nouride/shared";
+import { createLogger, newId, type ImageRefPart } from "@nouride/shared";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
 import { TELL_MAX, TOLD_KEPT } from "./limits.ts";
+import type { CameWith } from "./note-keeping.ts";
+import { alsoSaid } from "./note-files.ts";
+import { keptWords, type HandleInIt } from "./note-words.ts";
 import { shortId } from "./page.ts";
 import { isFinal, saidBy, type Mission, type SaidBy, type Told } from "./types.ts";
 
@@ -46,26 +49,38 @@ export type TellWhere =
   | "paused"
   | "kept";
 
-/** `why` a tell was refused, for the dashboard's words at its route (0.8.20); `length` and `max` for one too long. */
+/**
+ * `why` a tell was refused, for the dashboard's words at its route (0.8.20); `length` and `max` for one too long.
+ * `masked`: what looked like a credential in it was taken out, which `said` says too, after what went with the words.
+ */
 export type TellAnswer =
-  | { mission: Mission; said: string; where: TellWhere }
+  | { mission: Mission; said: string; where: TellWhere; masked?: true }
   | { refused: string; why: "missing" | "ended" | "empty" }
+  | HandleInIt
   | { refused: string; why: "long"; length: number; max: number };
 
 /** What a note may bring beside its words: what came with it, and the question it answers (`Told`). */
 export type NoteMore = Pick<Told, "answers" | "files">;
 
-/** Tell a mission something. Answered with where the words went, for the person. */
-export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, who: SaidBy, more: Pick<NoteMore, "files"> = {}): TellAnswer {
+/** Tell a mission something, with what `came` with the words. Answered with where they went, for the person. */
+export function tellMission(missions: Missions, deps: MissionsDeps, id: string, text: string, who: SaidBy, came: CameWith = {}): TellAnswer {
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.`, why: "missing" };
   if (isFinal(mission.status)) return { refused: `Mission ${shortId(mission.id)} has already ended (${mission.status}): nothing would read it now.`, why: "ended" };
-  const words = text.trim();
-  if (!words) return { refused: `Tell it what? /mission tell ${shortId(mission.id)} <what it should know>`, why: "empty" };
+  if (!text.trim()) return { refused: `Tell it what? /mission tell ${shortId(mission.id)} <what it should know>`, why: "empty" };
+  const kept = keptWords(text);
+  if ("refused" in kept) return kept;
+  const { words, masked } = kept;
   if (words.length > TELL_MAX) return tooLong(words.length);
-  const { where, said } = handOver(deps, mission, words, who, more);
-  log.info("a person told a mission", { mission: mission.id, by: who.name, ...(who.via ? { via: who.via } : {}), status: mission.status, chars: words.length, files: more.files?.length ?? 0 });
-  return { mission: deps.store.get(mission.id) ?? mission, said, where };
+  const { where, said } = handOver(deps, mission, words, who, filesOf(came), came.pictures);
+  log.info("a person told a mission", { mission: mission.id, by: who.name, ...(who.via ? { via: who.via } : {}), status: mission.status, chars: words.length, files: came.files?.length ?? 0, ...(masked ? { masked } : {}) });
+  const also = alsoSaid(came.files, masked);
+  return { mission: deps.store.get(mission.id) ?? mission, said: also ? `${said} ${also}` : said, where, ...(masked ? { masked } : {}) };
+}
+
+/** What came with somebody's words, as the record keeps it: nothing where nothing did. */
+export function filesOf(came: CameWith): Pick<NoteMore, "files"> {
+  return came.files?.length ? { files: [...came.files] } : {};
 }
 
 /** Words past what one note takes. */
@@ -86,22 +101,22 @@ export function keepNote(mission: Mission, words: string, who: SaidBy, at: numbe
 /**
  * Words put on the mission's record and handed to it where it stands: a `tell`, and the answer to a question it asked
  * while it went on working (`person.ts` `answerMission`). Saved before they are handed over: a restart in between leaves
- * them unread, and the next turn's page carries them.
+ * them unread, and the next turn's page carries them. `pictures`: what came with them, for a turn at work.
  */
-export function handOver(deps: MissionsDeps, mission: Mission, words: string, who: SaidBy, more: NoteMore = {}): { where: TellWhere; said: string } {
+export function handOver(deps: MissionsDeps, mission: Mission, words: string, who: SaidBy, more: NoteMore = {}, pictures?: readonly ImageRefPart[]): { where: TellWhere; said: string } {
   const now = (deps.now ?? Date.now)();
   const told = keepNote(mission, words, who, now, more);
   mission.updatedAt = now;
   deps.store.save(mission);
   deps.changed?.(mission);
-  const where = delivered(mission, told, deps);
+  const where = delivered(mission, told, deps, pictures);
   return { where, said: chatWords(where, shortId(mission.id)) };
 }
 
 /** Into its turn when one is at work; otherwise where it is kept, by what moves the mission. */
-function delivered(mission: Mission, told: Told, deps: MissionsDeps): TellWhere {
+function delivered(mission: Mission, told: Told, deps: MissionsDeps, pictures?: readonly ImageRefPart[]): TellWhere {
   if (mission.status === "running") {
-    const steered = deps.steerTurn?.(mission, told) ?? { taken: false, why: "none" };
+    const steered = deps.steerTurn?.(mission, told, pictures) ?? { taken: false, why: "none" };
     if (steered.taken) return steered.when;
     return steered.why === "full" ? "turn_full" : "next_turn";
   }

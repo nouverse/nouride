@@ -23,6 +23,23 @@ export type MissionWaitKind = "approval" | "input" | "stuck" | "unknown_outcome"
 /** What a person sees: working, needs you, done, ended. */
 export type MissionSeen = "working" | "needs_you" | "done" | "ended";
 
+/**
+ * What came with a note or an answer: a picture or a file, kept in the mission's folder and read by its place here
+ * (`GET /missions/:id/came/:key/:index`), or a folder, which is named where it lies and never copied.
+ */
+export interface MissionCame {
+  name: string;
+  kind: "picture" | "file" | "folder";
+  /** A picture's or a file's, in bytes. */
+  size?: number;
+  /** A folder's whole path on the machine Nouride runs on. */
+  path?: string;
+  /** The mission's agent may not open this folder: it asks for it if the work needs it. */
+  closed?: true;
+  /** No longer on disk. Said on the mission's own page alone. */
+  gone?: true;
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface MissionAnswered {
   /** The question alone: what it offers to pick from is beside it. */
@@ -39,6 +56,8 @@ export interface MissionAnswered {
   answeredAt?: number;
   /** The turn that read the answer. Absent while none has. */
   read?: number;
+  /** What came with the answer. */
+  files?: MissionCame[];
   /** How it was asked: the mission waits for the answer, or works on meanwhile. Absent from a daemon that asks at a turn's end. */
   asked?: "wait" | "meanwhile";
   /** The mission finished everything else and waits for this answer before it says it is done. Absent otherwise. */
@@ -54,6 +73,8 @@ export interface MissionTold {
   at: number;
   text: string;
   read?: number;
+  /** What came with it. */
+  files?: MissionCame[];
 }
 
 /** Whether a mission's tokens are known: all reported, none — a CLI that reports none — or some, a floor (0.8.7). */

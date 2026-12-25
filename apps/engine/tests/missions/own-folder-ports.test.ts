@@ -9,13 +9,12 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCommand } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
 import { givenFilePorts, ownFolderPorts, workbenchSince } from "@/boot/mission-folders.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { givenPictures } from "@/modules/missions/inputs.ts";
 import type { Mission } from "@/modules/missions/types.ts";
-import type { AsAgent } from "@/modules/missions/worktree.ts";
+import { asAgent } from "./as-agent.ts";
 
 const GIT_MS = 30_000;
 const dirs: string[] = [];
@@ -23,10 +22,6 @@ afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const run: AsAgent = async (argv) => {
-  const out = await runCommand(argv, { cwd: "/", env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: tmpdir() }, timeoutMs: 30_000, maxOutputBytes: 1024 * 1024 });
-  return { ok: out.exitCode === 0, out: out.exitCode === 0 ? out.stdout : out.stderr || out.stdout };
-};
 
 /** A workspace with one agent's own folder, a folder a person named beside it, and the ports over them. */
 function bench() {
@@ -37,8 +32,8 @@ function bench() {
   mkdirSync(named, { recursive: true });
   writeFileSync(join(named, "index.html"), "<p>theirs</p>\n");
   const registry = { get: (id: string) => (id === "nova" ? { config: { id } } : undefined), enabled: () => [] };
-  const ports = ownFolderPorts({ config: () => config, registry: registry as never }, () => run);
-  const given = givenFilePorts({ config: () => config }, () => run);
+  const ports = ownFolderPorts({ config: () => config, registry: registry as never }, () => asAgent);
+  const given = givenFilePorts({ config: () => config }, () => asAgent);
   const own = (id: string) => join(config.daemon.workspaceDir, "private", "nova", "missions", id);
   const mission = (id: string, workdir: string): Mission => ({ id, agentId: "nova", workdir, startedAt: 1, files: [] }) as unknown as Mission;
   return { root, ports, given, named, own, mission };
@@ -65,7 +60,7 @@ test("what its end reads of files nobody committed is its own folder's: none of 
   const b = bench();
   const tree = join(b.own("msn_b1"), "worktree");
   mkdirSync(tree, { recursive: true });
-  await run(["git", "-C", tree, "init", "-q", "-b", "main"]);
+  await asAgent(["git", "-C", tree, "init", "-q", "-b", "main"]);
   writeFileSync(join(tree, "notes.md"), "half done\n");
   expect(await b.ports.leftBehind!(b.mission("msn_b1", tree))).toEqual(["notes.md"]);
   // The same folder is there for a mission that worked elsewhere: it is not read for that one.

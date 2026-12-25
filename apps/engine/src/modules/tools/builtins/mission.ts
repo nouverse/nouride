@@ -22,10 +22,9 @@ import { MAX_OPTIONS } from "@/modules/missions/options.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { SENT_MAX } from "@/modules/missions/results.ts";
 import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
-import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
-import type { OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
+import { givenToDraft, givenWith, type GivenFiles } from "./mission-given.ts";
 import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
 
 /**
@@ -297,31 +296,6 @@ function started(missions: Missions, result: ReturnType<Missions["start"]>, page
   return ok(`Mission ${id} ${state}, "${mission.title}": ${mission.goal}${waits}\nDone when ${doneWhen(mission)}.${briefLine}${pageLine}\nIt runs on its own and reports to this chat. Tell the person you started it; do not do the work here as well.${reminder}`);
 }
 
-/** This conversation's files, as `attachment_read` finds and opens them: what a draft is given by ref. */
-export interface GivenFiles {
-  find: (ctx: ToolContext, ref: string) => ChatAttachment | null;
-  open: (ctx: ToolContext, file: ChatAttachment) => Promise<OpenedAttachment>;
-}
-
-/**
- * The files a call names by ref, opened: each one of this conversation's, and with bytes. A ref from another
- * conversation finds nothing, as `attachment_read` finds nothing for one.
- */
-async function givenByRef(value: unknown, ctx: ToolContext, files: GivenFiles | undefined): Promise<GivenFile[] | ToolResult> {
-  const refs = strings(value) ?? [];
-  if (refs.length === 0) return [];
-  if (!files) return refused("This daemon gives a mission no files from a chat.");
-  const given: GivenFile[] = [];
-  for (const ref of refs) {
-    const file = files.find(ctx, ref.trim());
-    if (!file) return refused(`No file ${ref} in this conversation: name it by the ref \`attachment_read\` lists.`);
-    const opened = await files.open(ctx, file);
-    if ("error" in opened) return refused(`${file.name} could not be read: ${opened.error}`);
-    given.push({ name: file.name, bytes: opened.bytes });
-  }
-  return given;
-}
-
 /** The files given to a draft, kept: said to the agent, or why they were not. */
 async function keptGiven(missions: Missions, id: string, given: readonly GivenFile[], drafted = false): Promise<string> {
   if (given.length === 0) return "";
@@ -331,10 +305,10 @@ async function keptGiven(missions: Missions, id: string, given: readonly GivenFi
 }
 
 /** The agent's own missions as the tool is handed them: who may pause another's, who is speaking, a mission's checklist. */
-export type MissionToolOptions = { files?: GivenFiles } & Omit<OwnMissionsDeps, "missions">;
+export type MissionToolOptions = { files?: GivenFiles } & Omit<OwnMissionsDeps, "missions" | "given">;
 
 export function createMissionTools(missions: Missions, options: MissionToolOptions = {}): { chat: Tool; inside: Tool } {
-  const own = ownMissions({ ...options, missions });
+  const own = ownMissions({ ...options, missions, given: (value, ctx) => givenWith(value, ctx, options.files) });
   const ownAction = (args: Record<string, unknown>) => OWN_ACTIONS.find((one) => one === args.action);
   const chat: Tool = {
     requiresApproval: false,
@@ -349,13 +323,13 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     },
     execute: async (args, ctx) => {
       const action = ownAction(args);
-      return said(action ? own(action, args, ctx) : await startOrEdit(args, ctx), args, ctx);
+      return said(action ? await own(action, args, ctx) : await startOrEdit(args, ctx), args, ctx);
     },
   };
 
   async function startOrEdit(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
     if (args.action === "edit") {
-      const given = await givenByRef(args.attachments, ctx, options.files);
+      const given = await givenToDraft(args.attachments, ctx, options.files);
       if (!Array.isArray(given)) return given;
       const edited = await editOwn(missions, args, ctx, given.length > 0);
       return edited.isError || given.length === 0 ? edited : { ...edited, content: `${edited.content}${await keptGiven(missions, text(args.id), given)}` };
@@ -375,8 +349,8 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     const named = args.accept !== undefined || args.no_review !== undefined || text(args.review) !== "";
     const first = text(args.after) ? followed(missions, text(args.after)) : null;
     if (first && typeof first === "object") return first;
-    // Read before anything is drafted: a ref that is not this conversation's drafts nothing.
-    const given = await givenByRef(args.attachments, ctx, options.files);
+    // Read before anything is drafted: one that cannot be given drafts nothing.
+    const given = await givenToDraft(args.attachments, ctx, options.files);
     if (!Array.isArray(given)) return given;
     const request: StartRequest = {
       ...startFields(args, ctx),
@@ -448,7 +422,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     if (!mission) return refused("This turn is not a mission's.");
     // Its own missions, as in a chat. The two that pass a person's words on refuse themselves here.
     const action = ownAction(args);
-    if (action) return own(action, args, ctx);
+    if (action) return await own(action, args, ctx);
     switch (args.action) {
       case "done":
         return claimDone(missions, mission, args);

@@ -149,6 +149,13 @@ describe("redact", () => {
     expect(out.text).toBe("password=[redacted:assigned-secret]\n[redacted:api-key]\n[redacted:long-hex]");
   });
 
+  test("read as a message is (`ingress`), a git SHA a person names stays, and a credential goes all the same", () => {
+    const sha = sample("", 40, "0123456789abcdef");
+    const words = `Go on from ${sha}, and push with token: Zq9xW2vB7nM4`;
+    expect(redact(words, "ingress")).toEqual({ text: `Go on from ${sha}, and push with token: [redacted:assigned-secret]`, hits: ["assigned-secret"] });
+    expect(redact(words).text).not.toContain(sha);
+  });
+
   test("a bare key is masked: `password=`, `token:` and `api_key` name a secret on their own", () => {
     // The rule used to need something before the word — `DB_PASSWORD` was masked and `password` was not.
     expect(redact("password=s3cr3t-value").text).toBe("password=[redacted:assigned-secret]");

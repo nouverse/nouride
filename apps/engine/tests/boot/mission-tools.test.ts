@@ -16,7 +16,7 @@ describe("who may have an agent tell a mission something", () => {
     let late: Parameters<typeof missionTools>[2] extends () => infer Late ? Late : never;
     const { chat } = missionTools(
       h.missions,
-      { config: () => ({ people: [{ key: "gading", name: "Gading", ids: ["telegram:8142"] }], daemon: {} }) as never, notes: h.notes, jobs: {} as never, approvals: () => ({}) as never },
+      { config: () => ({ people: [{ key: "gading", name: "Gading", ids: ["telegram:8142"] }], daemon: {} }) as never, notes: h.notes, jobs: {} as never, approvals: () => ({}) as never, fileChecks: () => ({ maxBytes: 1024 }) },
       () => late,
     );
     const tell = async (senderId: string) => await chat.execute({ action: "tell", id: mission.id, text: "a PDF, please" }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId } as ToolContext);

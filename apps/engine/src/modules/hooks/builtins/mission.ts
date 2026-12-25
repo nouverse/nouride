@@ -17,7 +17,7 @@ import type { Hook, HookContext } from "../types.ts";
 import { uses } from "../format.ts";
 
 /** What `/mission` reaches of the missions. */
-export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
+export type MissionCommands = Pick<Missions, "start" | "stop" | "pause" | "continueMission" | "answer" | "accept" | "acceptOutside" | "tell" | "bringing" | "find" | "forChat" | "openFor" | "now" | "limitsLine" | "forStatus" | "load" | "running" | "retryAttempt" | "queuedFor">;
 
 const VERBS = ["stop", "pause", "continue", "accept", "answer", "tell", "show"] as const;
 
@@ -31,7 +31,7 @@ const USAGE = [
     ["/mission show <id>", "one in full, an ended one too"],
     ["/mission accept <id>", "start a draft, or accept a result"],
     ["/mission answer <id> <answer>", "answer its question"],
-    ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal"],
+    ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal. A picture or file sent with it, or replied to, goes along"],
     ["/mission pause <id>", "stop its work for now and keep everything"],
     ["/mission continue <id>", "go on from its checklist, whenever you like"],
     ["/mission stop <id>", "end it"],
@@ -143,6 +143,27 @@ function list(missions: MissionCommands, ctx: HookContext): string {
   return missionsSaid(listed(missions, ctx), (mission) => mission.gatewayId === ctx.gatewayId && mission.chatId === ctx.chatId, ctx.envelope.chatType !== "dm");
 }
 
+/** The three that say something to a mission, which take the files of their message with them. */
+const SAYING = ["tell", "answer", "continue"] as const;
+
+/**
+ * Words to a mission, with the files of the command's own message and of the one it replies to: a note, an answer, what
+ * is wanted as it goes on. Said back where they went and what went with them; continue and answer otherwise go on quietly.
+ */
+async function say(missions: MissionCommands, ctx: HookContext, mission: Mission, verb: (typeof SAYING)[number], words: string): Promise<string> {
+  const given = (await ctx.deps.filesWith?.(ctx.agent.config.id, ctx.envelope)) ?? [];
+  if ("error" in given) return `Nothing was sent: ${given.error}`;
+  const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
+  const who = inChat(ctx.envelope.senderName || ctx.senderId, as);
+  const said =
+    verb === "tell"
+      ? await missions.bringing(mission.id, given, (came) => missions.tell(mission.id, words, who, came))
+      : verb === "answer"
+        ? await missions.bringing(mission.id, given, (came) => missions.answer(mission.id, words, who, came))
+        : await missions.bringing(mission.id, given, (came) => missions.continueMission(mission.id, who, { note: words, as, ...came }));
+  return "refused" in said ? said.refused : (said.said ?? `Mission ${shortId(mission.id)} goes on.`);
+}
+
 /**
  * `/mission`, and `/goal` as other harnesses name it (0.8.10): one objective worked turn after turn — Codex CLI, Letta
  * Code and others have it. Here it is a mission, signed off by its checks, a reviewer or a person; `/goal` got "Unknown
@@ -165,9 +186,10 @@ const missionHook: Hook = {
     const mission = missions.find(second);
     if (!mission || !mayAct(ctx, mission)) return { handled: true, reply: `No mission ${second} here that you can act on.` };
     if (verb === "show") return { handled: true, reply: show(mission, missions.limitsLine(mission)) };
+    // Words for it, while it works or as it waits: the answer says where they went, and what moves it if it is waiting.
+    const saying = SAYING.find((one) => one === verb);
+    if (saying) return { handled: true, reply: await say(missions, ctx, mission, saying, rest.join(" ")) };
     const by = ctx.envelope.senderName || ctx.senderId;
-    const as = { gatewayId: ctx.gatewayId, senderId: ctx.senderId };
-    const who = inChat(by, as);
     // `--outside "<note>"`: done another way, closed as accepted without its checks (0.8.7).
     const outside = verb === "accept" && rest[0] === "--outside";
     if (outside) {
@@ -175,25 +197,14 @@ const missionHook: Hook = {
       const closed = missions.acceptOutside(mission.id, note, by);
       return { handled: true, ...("refused" in closed ? { reply: closed.refused } : {}) };
     }
-    // Words for it while it works (0.8.10): the answer says where they went, and what moves it if it is waiting.
-    if (verb === "tell") {
-      const told = missions.tell(mission.id, rest.join(" "), who);
-      return { handled: true, reply: "refused" in told ? told.refused : told.said };
-    }
+    // These three are answered by the mission's own notice.
     const acted =
       verb === "stop"
         ? missions.stop(mission.id, by)
         : verb === "pause"
           ? missions.pause(mission.id, by)
-          : verb === "continue"
-          ? missions.continueMission(mission.id, who, { note: rest.join(" "), as })
-          : verb === "accept"
-            ? missions.accept(mission.id, by, as)
-            : missions.answer(mission.id, rest.join(" "), who);
-    if ("refused" in acted) return { handled: true, reply: acted.refused };
-    // Stop, pause and accept are answered by the mission's own notice; continue and answer go on quietly. An answer to one
-    // that went on working says where it went, as a `tell` does.
-    return { handled: true, ...(verb === "continue" || verb === "answer" ? { reply: acted.said ?? `Mission ${shortId(mission.id)} goes on.` } : {}) };
+          : missions.accept(mission.id, by, { gatewayId: ctx.gatewayId, senderId: ctx.senderId });
+    return { handled: true, ...("refused" in acted ? { reply: acted.refused } : {}) };
   },
 };
 

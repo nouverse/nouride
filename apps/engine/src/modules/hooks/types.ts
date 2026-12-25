@@ -162,6 +162,11 @@ export interface HookDeps {
   grants?: GrantsPort;
   /** The missions, for `/mission` (0.8.0). Absent where none are run. */
   missions?: MissionCommands;
+  /**
+   * The files a message brought and the ones of the message it replies to, opened, or why one could not be read: what a
+   * person's words to a mission take with them. Absent where no files are kept.
+   */
+  filesWith?: (agentId: string, envelope: MessageEnvelope) => Promise<{ name: string; bytes: Uint8Array }[] | { error: string }>;
   /** An agent's helpers and asks running in the background now, for `/helpers`. Absent where no background work is run. */
   workingInBackground?: (agentId: string) => WorkingInBackground[];
   /** The asks of other agents this agent is at work on now, for `/helpers`: whom it is working for. Absent where none run. */

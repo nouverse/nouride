@@ -37,12 +37,12 @@ export interface KeptInput {
 }
 
 /** A picture past this goes by its path alone: 20 MB, what the pages draw, and well past what a model is sent. */
-const PICTURE_BYTES = 20 * 1024 * 1024;
+export const PICTURE_BYTES = 20 * 1024 * 1024;
 
-/** What a picture is, by its ending: given to the first turn as a picture. */
+/** What a picture is, by its ending: handed to a turn as a picture. */
 const PICTURES: Readonly<Record<string, string>> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
-function pictureType(name: string): string | null {
+export function pictureType(name: string): string | null {
   return PICTURES[extname(name).toLowerCase()] ?? null;
 }
 

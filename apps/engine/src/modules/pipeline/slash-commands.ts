@@ -5,6 +5,7 @@
 
 import type { LoadedAgent, MessageEnvelope } from "@nouride/shared";
 import { HookRegistry, type ModelOverrides } from "@/modules/hooks/registry.ts";
+import type { HookDeps } from "@/modules/hooks/types.ts";
 import type { WorkingInBackground } from "@/modules/hooks/builtins/helpers.ts";
 import type { JobsPort } from "@/modules/jobs/jobs.store.ts";
 import type { DaemonRestart } from "@/modules/update/restart.ts";
@@ -43,6 +44,8 @@ export function slashCommands(parts: {
   /** For `/mention`: what each agent is tagged with on a platform, and who answers an untagged message in a room. */
   mentionTags: (platform: MessageEnvelope["gateway"]) => Record<string, string>;
   untaggedAnswerer: (room: { gateway: MessageEnvelope["gateway"]; gatewayId: string; chatId: string }) => string | null;
+  /** For `/mission tell`: the files a command came with, and those of the message it replies to. */
+  filesWith: NonNullable<HookDeps["filesWith"]>;
 }): HookRegistry {
   const { deps, admission, modelOverrides, isAdmin, control } = parts;
   // Those a person may change only by name and as an admin: a restart, an agent's effort, a group's mention rule, secrets.
@@ -60,6 +63,7 @@ export function slashCommands(parts: {
     endConversation: (conversation, mode) => control.endConversation(conversation, mode),
     ...(deps.notes ? { notes: deps.notes } : {}),
     ...(deps.missionCommands ? { missions: deps.missionCommands } : {}),
+    filesWith: parts.filesWith,
     ...(deps.scheduleCommands ? { proposals: deps.scheduleCommands } : {}),
     ...(deps.grants ? { grants: deps.grants } : {}),
     daemon: { startedAt: deps.startedAt, version: deps.version },

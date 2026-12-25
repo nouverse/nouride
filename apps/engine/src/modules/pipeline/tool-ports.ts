@@ -6,7 +6,7 @@
  */
 
 import { readFileBytes } from "@nouride/runtime";
-import type { Attachment, ToolContext } from "@nouride/shared";
+import type { Attachment, ImageRefPart, MessageEnvelope, ToolContext } from "@nouride/shared";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { BackgroundStart, SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
@@ -14,10 +14,10 @@ import type { AskStart, PeerTurnRequest, PeerTurnResult } from "@/modules/tools/
 import type { MovableRun } from "@/modules/tools/builtins/wait-then-move.ts";
 import type { AttachmentReadOptions, OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
-import type { ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
+import { messageAttachmentRefs, ownAttachmentRefs, type ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
 import { isStored } from "@/modules/attachments/store.ts";
 import type { PipelineDeps } from "./deps.ts";
-import type { AttachmentIntake } from "./attachments.ts";
+import { MAX_CARRIED_IMAGES, type AttachmentIntake } from "./attachments.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import type { TurnContext } from "./turn-context.ts";
 import type { SendAttachmentResult } from "./sent-files.ts";
@@ -108,7 +108,7 @@ export class ToolPorts {
    * the same chat cannot resolve it. The caller's own connection is the fallback, which is what makes
    * this work on Discord, where the handle is a URL anybody may fetch.
    */
-  private async openAttachment(ctx: ToolContext, file: ChatAttachment): Promise<OpenedAttachment> {
+  private async openAttachment(ctx: Pick<ToolContext, "agentId" | "gatewayId" | "chatId">, file: ChatAttachment): Promise<OpenedAttachment> {
     if (file.localPath) {
       const bytes = await readFileBytes(file.localPath).catch(() => null);
       if (bytes) return { bytes, path: file.localPath };
@@ -146,6 +146,31 @@ export class ToolPorts {
     // So the next reader — this agent or another in the room — finds it on disk.
     this.o.deps.attachmentIndex?.markStored(file.ref, outcome.localPath);
     return { bytes, path: outcome.localPath };
+  }
+
+  /**
+   * The files a message brought and the ones of the message it replies to, opened: what a person's `/mission tell` takes
+   * with it. All of them, or why one could not be read: words that point at a picture are not sent without it.
+   */
+  async filesWith(agentId: string, envelope: MessageEnvelope): Promise<{ name: string; bytes: Uint8Array }[] | { error: string }> {
+    const index = this.o.deps.attachmentIndex;
+    if (!index) return [];
+    const own = ownAttachmentRefs(envelope);
+    const quoted = envelope.replyTo ? messageAttachmentRefs(envelope, envelope.replyTo, MAX_CARRIED_IMAGES) : [];
+    const files: { name: string; bytes: Uint8Array }[] = [];
+    for (const ref of [...own, ...quoted]) {
+      const file = index.find(ref, envelope);
+      if (!file) continue;
+      const opened = await this.openAttachment({ agentId, gatewayId: envelope.gatewayId, chatId: envelope.chatId }, file);
+      if ("error" in opened) return { error: `${file.name} could not be read: ${opened.error}` };
+      files.push({ name: file.name, bytes: opened.bytes });
+    }
+    return files;
+  }
+
+  /** What came with a person's note to a mission, as its turn at work is shown pictures (`AttachmentIntake.inHand`). */
+  async picturesInHand(...args: Parameters<AttachmentIntake["inHand"]>): Promise<ImageRefPart[]> {
+    return await this.o.intake.inHand(...args);
   }
 
   /** Exposed so the tool registry can build `delegate` without reaching into the pipeline. */

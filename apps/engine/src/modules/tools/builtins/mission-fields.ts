@@ -1,6 +1,6 @@
 /**
  * The `mission` tool's fields as a model reads them (`mission.ts`): what starts a mission, a model and an effort for it
- * alone, and a chat's own (a draft's brief, its limits, the files it is given, the one it starts after). Apart from
+ * alone, and a chat's own (a draft's brief, its limits, the files a draft or a note is given, the one it starts after). Apart from
  * the tool so the tables are read as one list: each description is words sent with every request of every agent that
  * holds the tool, and is counted (`tests/contracts/tool-schema-budget.test.ts`).
  */
@@ -56,7 +56,7 @@ export const CHAT_FIELDS = {
   [LIMIT_FIELDS.hours]: { type: "number", description: "A draft's own limit in hours of work, 0.25 to 168. Left out: the setting." },
   [LIMIT_FIELDS.turns]: { type: "number", description: "Its own limit in turns, 1 to 1000. Left out: the setting." },
   [LIMIT_FIELDS.tokens]: { type: "number", description: "Its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
-  attachments: { type: "array", items: { type: "string" }, description: "Refs of this chat's files (`attachment_read`) to give a draft, kept in its folder and named in its brief." },
+  attachments: { type: "array", items: { type: "string" }, description: "start, edit, tell, answer: files that go with it, each by its ref in this chat (`attachment_read`) or by a path you can read; with tell and answer a folder too. A file is copied into the mission's folder, a folder is only named." },
   after: { type: "string", description: "Id of a mission a draft starts after, queued until that one is done. \"\" in edit: none." },
   id: { type: "string", description: "Every action but start and list: the mission's id (its short id works)." },
 } as const;

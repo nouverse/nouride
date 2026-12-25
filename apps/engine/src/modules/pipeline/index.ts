@@ -152,8 +152,9 @@ export class Pipeline {
       restart: () => this.restart,
       deliver: (back) => this.deliver(back),
       mentionTags: (platform) => this.voice.agentMentionTokens(platform),
-      // The router is made after the commands: asked when `/mention` is typed, not now.
+      // The router is made after the commands: asked when `/mention` is typed, not now. So are the tools' ports.
       untaggedAnswerer: (room) => this.inbound.untaggedAnswerer(room),
+      filesWith: (agentId, envelope) => this.toolPorts.filesWith(agentId, envelope),
     });
 
     this.turns = new TurnRunner(
@@ -542,6 +543,7 @@ export class Pipeline {
   messageSender() { return this.toolPorts.messageSender(); }
   chatNotice() { return this.toolPorts.chatNotice(); }
   attachmentReader() { return this.toolPorts.attachmentReader(); }
+  picturesInHand(...args: Parameters<ToolPorts["picturesInHand"]>) { return this.toolPorts.picturesInHand(...args); }
   subagentRunner() { return this.toolPorts.subagentRunner(); }
   backgroundHelpers() { return this.toolPorts.backgroundHelpers(); }
   waitedHelpers() { return this.toolPorts.waitedHelpers(); }
