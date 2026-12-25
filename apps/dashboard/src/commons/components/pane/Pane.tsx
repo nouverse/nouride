@@ -34,6 +34,8 @@ interface PaneHeld {
   from: string;
   onOpen: (open: PaneOpen) => void;
   onClose: () => void;
+  /** To that conversation, to write there: its box where the pane stands beside it, the chat over the whole screen. */
+  toChat?: (() => void) | undefined;
 }
 
 const PaneContext = createContext<PaneHeld | null>(null);
@@ -163,7 +165,7 @@ function Full({ pane, title, name, pager, buttons, chat, tag, children }: { pane
       </div>
       <div className="flex min-h-0 flex-1 max-lg:flex-col" data-side-row="">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col" {...(under > 0 ? { style: { paddingBottom: under } } : {})} data-pane-room={under}>
-          {children}
+          <PaneContext.Provider value={{ ...pane, toChat: chatted ? () => setChatState("floating") : undefined }}>{children}</PaneContext.Provider>
         </div>
         {chatted && chat ? <PageChat from={pane.from} agentId={chat.agentId} who={chat.who} title={title} shown={chatState} onState={setChatState} onCovers={setFoot} /> : null}
       </div>
@@ -175,12 +177,12 @@ function Full({ pane, title, name, pager, buttons, chat, tag, children }: { pane
  * The pane with one thing open in it. `kinds`: what the page that holds it can show. A kind this dashboard does not
  * know (an address written by a newer one) opens as a pane that says so, with the way out.
  */
-export function Pane({ open, kinds, mode, from, onOpen, onClose }: { open: PaneOpen; kinds: Readonly<Record<string, PaneKind>>; mode: PaneMode; from: string; onOpen: (open: PaneOpen) => void; onClose: () => void }) {
+export function Pane({ open, kinds, mode, from, onOpen, onClose, onChat }: { open: PaneOpen; kinds: Readonly<Record<string, PaneKind>>; mode: PaneMode; from: string; onOpen: (open: PaneOpen) => void; onClose: () => void; /** Where the conversation stands beside it: to its box. */ onChat?: () => void }) {
   const Kind = Object.hasOwn(kinds, open.kind) ? kinds[open.kind] : undefined;
   // Only what it draws: of a kind it does not know, it has nothing open to tell of.
   const playedAt = usePaneReport(from, Kind ? open : null);
   return (
-    <PaneContext.Provider value={{ open, mode, from, onOpen, onClose }}>
+    <PaneContext.Provider value={{ open, mode, from, onOpen, onClose, toChat: onChat }}>
       {Kind ? (
         <PlayedAtContext.Provider value={playedAt}>
           <Kind key={paneValue(open)} id={open.id} />

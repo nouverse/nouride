@@ -154,6 +154,8 @@ export interface Conversation {
    * here or gone by the next.
    */
   jobs: RunningJob[];
+  /** Whether those have been read once: until then, that a thing is not among them says nothing. */
+  jobsRead: boolean;
   /** How many more things its agents have running from other conversations: a number, never what they are. */
   elsewhere: number;
   /** A message sent whose turn has not appeared yet. */
@@ -716,6 +718,7 @@ export function useConversation(input: {
     liveTurns: roomChatId ? room.live : liveShown ? [liveShown] : [],
     reveals: roomChatId ? room.say : reveals,
     jobs: running.jobs,
+    jobsRead: running !== NOTHING_RUNNING,
     elsewhere: running.elsewhere ?? 0,
     pending,
     startedHere,

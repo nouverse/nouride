@@ -26,7 +26,8 @@ import { fileIconFor } from "@/commons/components/ui/FileDrop";
 import { OpenPaneContext } from "@/commons/components/pane/open";
 import { ARTIFACT_KIND, artifactId, folderName, type ArtifactAt } from "./beside";
 
-const OPEN = "btn btn-sm min-h-11 shrink-0 rounded-full border-0 bg-secondary/10 px-4 text-secondary hover:bg-secondary/20 sm:min-h-9";
+/** Open on a card in a chat: an artifact's, a mission's. */
+export const OPEN = "btn btn-sm min-h-11 shrink-0 rounded-full border-0 bg-secondary/10 px-4 text-secondary hover:bg-secondary/20 sm:min-h-9";
 
 /** A page, drawn small: a bar over three lines, the last in the accent of a button. */
 export function PageMark() {

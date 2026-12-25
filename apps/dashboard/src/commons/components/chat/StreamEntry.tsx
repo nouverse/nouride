@@ -8,6 +8,8 @@ import type { Entry } from "@/commons/lib/interleave";
 import { eventWords } from "@/commons/lib/event-words";
 import { RoomLine } from "./PersonMessage";
 import { EventPill } from "./EventPill";
+import { missionCardOf } from "./mission-cards";
+import { MissionNotice } from "./MissionNotice";
 import { LiveTurnView, TurnView, UserBubble } from "./Turn";
 
 /** What every entry of one conversation is drawn with. */
@@ -19,6 +21,8 @@ export interface StreamContext {
   nameOf: (agentId: string) => string;
   /** Whether a turn draws its own question: not in a room, where the question is a message of its own. */
   prompted: (turn: ChatTurn) => boolean;
+  /** The events whose mission's card still says how that mission stands (`mission-cards.ts`). */
+  cardsInForce: ReadonlySet<string>;
   onStop: (agentId: string) => void;
   onRevealing: Parameters<typeof LiveTurnView>[0]["onRevealing"];
 }
@@ -33,7 +37,12 @@ export function StreamEntry({ entry, motion, at, onChoose }: { entry: Entry; mot
     */
     return at.elsewhere ? <RoomLine message={entry.message} motion={motion} /> : <UserBubble text={entry.message.text} sessionId={at.transcriptId} motion={motion} />;
   }
-  if (entry.kind === "event") return <EventPill event={entry.event} words={eventWords(entry.event, { viewer: at.viewer, nameOf: at.nameOf })} motion={motion} />;
+  if (entry.kind === "event") {
+    // What a mission told this chat is its agent's to say, as a card that opens its page; every other event is nobody's message.
+    const told = missionCardOf(entry.event);
+    if (told) return <MissionNotice {...told} agentId={entry.event.agentId} inForce={at.cardsInForce.has(entry.event.id)} motion={motion} />;
+    return <EventPill event={entry.event} words={eventWords(entry.event, { viewer: at.viewer, nameOf: at.nameOf })} motion={motion} />;
+  }
   const asker = at.elsewhere ? (entry.turn.senderName ?? "") : undefined;
   if (entry.kind === "live") {
     return <LiveTurnView turn={entry.turn} sessionId={at.transcriptId} showPrompt={at.prompted(entry.turn)} asker={asker} onStop={at.onStop} onRevealing={at.onRevealing} motion={motion} />;

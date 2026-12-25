@@ -249,6 +249,18 @@ describe("what a conversation has running", () => {
     expect(rows["The release"]!.queuedFor).toContain("The gate");
   });
 
+  test("a mission that asked its person something says so for as long as nobody has answered, also while it works on", async () => {
+    const d = await install();
+    const mission = d.mission("The guide");
+    expect(await d.said({ id: "m9", senderId: "user-1", text: "/status" })).toContain("working: The guide");
+    const row = async () => (await d.live("chat-1")).jobs.map((one) => ({ state: one.mission?.state, asks: one.mission?.asks }));
+    expect(await row()).toEqual([{ state: "working", asks: undefined }]);
+    expect(d.missions.ask(mission.id, { question: "Which language is it for?", meanwhile: true })).toMatchObject({ meanwhile: true });
+    expect(await row()).toEqual([{ state: "working", asks: true }]);
+    expect(d.missions.answer(mission.id, "Indonesian", { name: "Sam" })).toHaveProperty("mission");
+    expect(await row()).toEqual([{ state: "working", asks: undefined }]);
+  });
+
   test("a row whose Stop would be refused says so: every row to an account that only reads, another person's mission to an operator", async () => {
     const d = await install();
     // The chat is Rina's: she wrote in it first, and her dashboard account is the same person in People.

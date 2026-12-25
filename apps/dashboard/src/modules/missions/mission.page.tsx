@@ -8,7 +8,8 @@
  * (`useConversation`): the same live loop and event stream, so the "now" line and the turns are what the chat would
  * draw, and a turn ending reads the record again at once.
  *
- * Laid out by the page's own width (`@container/mission`) and not the window's: it stands in a panel beside a chat too.
+ * Laid out by the page's own width (`@container/mission`) and not the window's: it stands in a panel beside a chat too
+ * (`mission.pane.tsx`).
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -61,6 +62,12 @@ export interface MissionPageProps {
   /** The tab the address names, and how it is told of another: absent where the page stands in a panel, which has none. */
   tab?: MissionTab;
   onTab?: (tab: MissionTab, stay: boolean) => void;
+  /**
+   * It stands in a panel beside a chat: what becomes of the panel once the mission is deleted, and `ask` where a
+   * question to its agent goes in that chat's own box. Nothing leads back to the list, which is not where it was
+   * opened from.
+   */
+  pane?: { onGone: () => void; ask?: () => void };
 }
 
 export default function MissionPage({ missionId, ...at }: MissionPageProps) {
@@ -70,14 +77,14 @@ export default function MissionPage({ missionId, ...at }: MissionPageProps) {
   if (noSuchMission(found.error)) {
     return (
       <Card>
-        <EmptyState pose="lost" title="No such mission" description={`There is no mission called ${missionId} here.`} action={<Link to="/missions" className="btn btn-sm btn-ghost">All missions</Link>} />
+        <EmptyState pose="lost" title="No such mission" description={`There is no mission called ${missionId} here.`} {...(at.pane ? {} : { action: <Link to="/missions" className="btn btn-sm btn-ghost">All missions</Link> })} />
       </Card>
     );
   }
   return <ErrorNote error={found.error} />;
 }
 
-function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missionId"> & { detail: MissionDetail; /** What is drawn was read since the page opened, not kept from before. */ current: boolean }) {
+function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "missionId"> & { detail: MissionDetail; /** What is drawn was read since the page opened, not kept from before. */ current: boolean }) {
   const { mission, plan } = detail;
   const me = useMe();
   // What this page is about, for an agent asked from the chat that floats over it.
@@ -85,7 +92,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
   // Nothing is sent from here, so the conversation is never a new one to move to.
   const conversation = useConversation({ sessionId: detail.sessionId, agentId: mission.agentId, onSession: noSession });
   const act = useMissionAct(mission.id);
-  const remove = useMissionDelete(mission.id);
+  const remove = useMissionDelete(mission.id, pane?.onGone);
   const agent = useCalled()(mission.agentId).name;
 
   /** A turn ending moves the checklist and the meters: read the record again then, not on the next interval. */
@@ -122,6 +129,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
 
   const [asking, setAsking] = useState(false);
   const ask = () => {
+    if (pane?.ask) return pane.ask();
     // One chat over a page at a time: the one that floats there is put away.
     closeFloatingChat();
     setAsking(true);
@@ -145,9 +153,11 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
 
   return (
     <div ref={page} className="@container/mission mx-auto w-full max-w-[57.5rem] space-y-[18px]">
-      <Link to="/missions" className="btn btn-ghost btn-xs -ml-2 gap-1.5 rounded-lg text-base-content/70">
-        <ArrowLeft size={13} aria-hidden="true" /> Missions
-      </Link>
+      {!pane && (
+        <Link to="/missions" className="btn btn-ghost btn-xs -ml-2 gap-1.5 rounded-lg text-base-content/70">
+          <ArrowLeft size={13} aria-hidden="true" /> Missions
+        </Link>
+      )}
 
       <MissionHeader mission={mission} yeses={waits.approvals.length} writable={writable} about={roomy || draft} {...(detail.jobName ? { jobName: detail.jobName } : {})}>
         <MissionActions
@@ -215,7 +225,7 @@ function Mission({ detail, current, tab, onTab }: Omit<MissionPageProps, "missio
         </>
       )}
 
-      {detail.asks && <AskPanel detail={detail} asks={detail.asks} yeses={waits.approvals.length} open={asking} onClose={() => setAsking(false)} />}
+      {detail.asks && !pane?.ask && <AskPanel detail={detail} asks={detail.asks} yeses={waits.approvals.length} open={asking} onClose={() => setAsking(false)} />}
     </div>
   );
 }

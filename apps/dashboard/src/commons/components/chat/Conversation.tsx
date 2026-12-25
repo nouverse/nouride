@@ -49,6 +49,7 @@ import { ToNewest } from "./ToNewest";
 import { EntryMarks } from "./StreamMarks";
 import { EarlierMessage, UserBubble } from "./Turn";
 import { StreamEntry, type StreamContext } from "./StreamEntry";
+import { cardsInForce } from "./mission-cards";
 
 /** What the composer says under a room's box about a message that tags nobody: the router's answer, in words. */
 function untaggedWords(untagged: string | undefined, nameOf: (agentId: string) => string): string {
@@ -315,6 +316,7 @@ export function Conversation({ sessionId, roomChatId, agent, about, agents: chat
     viewer: user?.username,
     nameOf: chat.nameOf,
     prompted: (turn) => !room && !(elsewhere && askedInLog(turn, oldest)),
+    cardsInForce: cardsInForce(conversation.events, conversation.jobsRead ? conversation.jobs : undefined),
     onStop: (agentId) => conversation.stop(agentId),
     onRevealing: conversation.reveals,
   };

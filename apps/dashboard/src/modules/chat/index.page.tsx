@@ -13,7 +13,7 @@
  * in it: a file picked for its first message.
  */
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
@@ -48,7 +48,10 @@ export default function ChatPage({
   draft,
   group,
   pane,
+  kinds: more,
 }: {
+  /** What else opens beside a conversation, of other modules' own: handed in by the route, as no module imports another. */
+  kinds?: Readonly<Record<string, PaneKind>>;
   /** What is open in the pane beside the conversation, as its address says it (`paneValue`). */
   pane?: string;
   sessionId?: string;
@@ -73,7 +76,10 @@ export default function ChatPage({
   const paned = !roomChatId && !group;
   const shown = paned ? paneOf(pane) : null;
   const beside = laptop ? shown : null;
-  const kinds = sessionId ? KINDS : NEW_CHAT_KINDS;
+  const kinds = sessionId ? { ...KINDS, ...more } : NEW_CHAT_KINDS;
+  /** Where the conversation stands, for what is open beside it to lead to its box. */
+  const chat = useRef<HTMLDivElement>(null);
+  const toBox = () => chat.current?.querySelector<HTMLTextAreaElement>("textarea:not(:disabled)")?.focus();
   /** This conversation's address with what its pane has open; a chat not begun is the agent it starts with. */
   const withPane = (next: PaneOpen | null) => {
     const search = next ? { pane: paneValue(next) } : {};
@@ -125,6 +131,7 @@ export default function ChatPage({
       {/* A region, not a `<section>`: a page's sections are its cards, and the phone check wants room under the last card,
           where this is the whole pane down to the box to write in. */}
       <div
+        ref={chat}
         role="region"
         aria-label="Conversation"
         className={cn("flex h-full min-h-0 min-w-0 flex-1 flex-col bg-base-100/30", !open && "max-md:hidden")}
@@ -146,7 +153,7 @@ export default function ChatPage({
       {beside ? <SideDivider sized={sized} /> : null}
       {beside ? (
         <div role="region" aria-label="Open beside the chat" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-          <Pane open={beside} kinds={kinds} mode="beside" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} />
+          <Pane open={beside} kinds={kinds} mode="beside" from={sessionId ?? ""} onOpen={openPane} onClose={closePane} onChat={toBox} />
         </div>
       ) : null}
     </div>

@@ -356,6 +356,8 @@ export interface MissionStanding {
   retryInMs?: number;
   /** Queued: what holds it, in its queue notice's words ("waits for The gate"). */
   queuedFor?: string;
+  /** It asked its person something that nobody has answered, whether it waits for that or works on meanwhile. */
+  asks?: true;
 }
 
 /**

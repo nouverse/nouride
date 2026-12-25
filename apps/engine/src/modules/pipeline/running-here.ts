@@ -16,6 +16,7 @@
 import { oneLine } from "@nouride/shared";
 import type { MissionRowState, RunningJob, WaitState } from "@nouride/wire";
 import type { JobRecord, JobsPort } from "@/modules/jobs/jobs.store.ts";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
@@ -132,6 +133,7 @@ function missionRow(mission: Mission, missions: Pick<Missions, "retryAttempt" | 
       ...(mission.startedAt !== null ? { workedMs: workedMs(mission, now) } : {}),
       ...(triesAt !== null ? { retryInMs: Math.max(0, triesAt - now) } : {}),
       ...(queuedFor ? { queuedFor } : {}),
+      ...(openQuestion(mission) ? { asks: true } : {}),
     },
   };
 }
