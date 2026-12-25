@@ -272,7 +272,10 @@ sekaligus": dia mencari setelannya, dan sebelum ada yang disimpan, kamu ditanya 
 - **Kredensial gak pernah ditampilkan dan gak pernah diterima.** Setelan yang butuh kredensial diisi nama
   penyimpanannya.
 - **Yang punya perintah sendiri tetap lewat perintahnya**: koneksi, folder, grup mesin, siapa yang boleh menulis ke
-  agent. Agent diberi tahu perintah yang mana.
+  agent. Agent diberi tahu perintah yang mana, dan perintah itu bertanya sesuai [daftar tetap](#daftar-tetap): di
+  `trusted`, folder dan grup mesin ditanyakan, koneksi dan siapa yang boleh menulis gak.
+- **Model dan effort milik agent sendiri juga punya tool sendiri**, `agent_configure`. Tool itu bertanya di `careful` dan
+  `balanced`, tapi gak di `trusted`.
 
 Kebanyakan perubahan langsung berlaku. Setelan yang dibaca Nouride waktu start menunggu restart: pertanyaannya bilang
 begitu, dan sesudahnya agent menawarkan restart. Setiap perubahan ada di [audit log](#audit-log) sebagai

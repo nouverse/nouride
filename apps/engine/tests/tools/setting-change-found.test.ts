@@ -8,8 +8,10 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { settingCommand, usageFor } from "@nouride/cli-kit";
-import type { ToolContext } from "@nouride/shared";
+import { skipsApproval } from "@nouride/policy";
+import type { GateDecision, HardlineClass, ToolContext } from "@nouride/shared";
 import { createExecTool } from "@/modules/tools/builtins/exec.ts";
+import { createAgentConfigureTool } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { rulesWith } from "@/modules/tools/builtins/nouride-rules.ts";
 import { settingsBench, type SettingsBench } from "../config/settings-bench.ts";
@@ -24,9 +26,12 @@ beforeAll(async () => {
   bench = await settingsBench();
 });
 
+/** An agent's own `nouride` tool over the bench. Nothing here starts a command. */
+const ownTool = () => createNourideCliTool({ exec: createExecTool({ timeoutMs: 1_000, maxOutputBytes: 1_000, blocked: [], policy: { blocked: [] } }), installDir: bench.dir, command: "nouride", settings: bench.keys });
+
 describe("an agent asked to let nix run four missions finds the command", () => {
   test("from the tool's own words to `help`, whose lines say it asks a person", () => {
-    const tool = createNourideCliTool({ exec: createExecTool({ timeoutMs: 1_000, maxOutputBytes: 1_000, blocked: [], policy: { blocked: [] } }), installDir: bench.dir, command: "nouride", settings: bench.keys });
+    const tool = ownTool();
     expect(tool.definition.description).toMatch(/\bconfig\b/);
     expect(tool.definition.description).toContain("`help`");
     const lines = usageFor("config")!.split("\n");
@@ -55,4 +60,26 @@ test("the manual quotes the question as it is asked, in both languages", () => {
   const verdict = bench.keys.verdict("nouva", { action: "set", key: "missions.per_agent", value: "4", agent: "nix" });
   if (verdict.action !== "ask") throw new Error(`not asked: ${JSON.stringify(verdict)}`);
   for (const language of ["en", "id"]) expect({ language, quoted: flowed(read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`)).includes(verdict.reason) }).toEqual({ language, quoted: true });
+});
+
+test("what changes a setting without its key asks where the manual says it does, in both languages", () => {
+  const ctx = { agentId: "nouva", workspaceRoots: [bench.dir] } as unknown as ToolContext;
+  const asked = (line: string) => (ownTool().gate!({ args: line.split(" ") }, ctx) as Extract<GateDecision, { action: "ask" }>).hardlineClass;
+  const classes: Record<string, HardlineClass | undefined> = {
+    folder: asked("agent folder add nix /srv/photos"),
+    "machine group": asked("agent machine-group add nix docker"),
+    connection: asked("gateway add telegram main"),
+    "who may write": asked("access mode open"),
+    "own model": createAgentConfigureTool({} as never).fixedList!({ model: "m-2" }, ctx)?.class,
+  };
+  const at = (level: "balanced" | "trusted") => Object.keys(classes).filter((what) => !skipsApproval(level, classes[what]));
+  expect({ balanced: at("balanced"), trusted: at("trusted") }).toEqual({ balanced: Object.keys(classes), trusted: ["folder", "machine group"] });
+  const said = {
+    en: ["at `trusted`, a folder and a machine group ask, a connection and who may write do not", "`agent_configure`. It asks at `careful` and `balanced`, and not at `trusted`"],
+    id: ["di `trusted`, folder dan grup mesin ditanyakan, koneksi dan siapa yang boleh menulis gak", "`agent_configure`. Tool itu bertanya di `careful` dan `balanced`, tapi gak di `trusted`"],
+  };
+  for (const [language, sentences] of Object.entries(said)) {
+    const page = read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`).replace(/\n\s*/g, " ");
+    for (const sentence of sentences) expect({ language, sentence, there: page.includes(sentence) }).toEqual({ language, sentence, there: true });
+  }
 });

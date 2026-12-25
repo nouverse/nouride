@@ -258,7 +258,10 @@ it finds the setting, and the question comes to you before anything is saved:
 - **A value Nouride does not take asks nobody.** The agent is told what the setting takes instead.
 - **A credential is never shown, and never taken.** A setting that needs one takes the name it is saved under.
 - **What has a command of its own stays with it**: a connection, a folder, a machine group, who may write to the
-  agents. The agent is told which command.
+  agents. The agent is told which command, and that one asks as [the fixed list](#the-fixed-list) says: at `trusted`, a
+  folder and a machine group ask, a connection and who may write do not.
+- **An agent's own model and effort have a tool of their own too**, `agent_configure`. It asks at `careful` and
+  `balanced`, and not at `trusted`.
 
 Most changes apply at once. One that Nouride reads as it starts waits for a restart: the question says so, and the
 agent offers the restart afterwards. Each change is in the [audit log](#the-audit-log) as `setting_changed`: who asked,
