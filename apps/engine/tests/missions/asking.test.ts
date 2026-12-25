@@ -19,7 +19,8 @@ import { OptionPresses } from "@/modules/missions/options.ts";
 import type { SteerOutcome } from "@/modules/missions/tell.ts";
 import { questionId, type Mission, type Told } from "@/modules/missions/types.ts";
 import { missionQuestions } from "@/modules/pipeline/mission-questions.ts";
-import { createMissionTools, keepsWorking } from "@/modules/tools/builtins/mission.ts";
+import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
+import { keepsWorking } from "@/modules/tools/builtins/mission-check.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
@@ -461,12 +462,12 @@ describe("`mission` ask, as the agent calls it", () => {
     const { tool, h, mission } = await setup();
     const description = tool.definition.description;
     expect(description).toContain('"ask": one `question` for the person, with `options` when the answer is a pick; it reaches them at once and the mission waits for the answer, or with `keep_working` goes on with what does not depend on it.');
-    expect(description).toContain("Each ends this turn, but an `ask` with `keep_working`.");
+    expect(description).toContain("Each ends this turn, but a question with `keep_working`.");
     const { keep_working, question } = (tool.definition.parameters as { properties: Record<string, { type: string; description: string }> }).properties;
-    expect(question!.description).toBe("ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line.");
+    expect(question!.description).toStartWith("ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line.");
     expect(keep_working).toEqual({
       type: "boolean",
-      description: "ask: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer.",
+      description: "ask, replace_check: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer.",
     });
     expect(h.turn(mission)!.text).toContain(
       '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',

@@ -170,7 +170,7 @@ export const NOBODY_JUDGES = "A mission with no checks needs the reviewer: nothi
 export type CheckJudges = Pick<MissionsDeps, "checkProse" | "checkRefusal">;
 
 /** Why this command cannot be a mission's check, in words for whoever wrote it, or null. */
-function checkWrong(request: Pick<StartRequest, "agentId" | "workdir">, check: string, judges: CheckJudges): string | null {
+export function checkWrong(request: Pick<StartRequest, "agentId" | "workdir">, check: string, judges: CheckJudges): string | null {
   const prose = judges.checkProse?.(request, check);
   if (prose) return prose;
   const why = judges.checkRefusal?.(request, check);

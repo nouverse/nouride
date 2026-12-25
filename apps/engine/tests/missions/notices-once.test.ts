@@ -66,8 +66,8 @@ describe("what the daemon says and what somebody wrote are paragraphs of their o
 
   test("a question, in each of the notices that carry one", () => {
     expect(asksMeanwhileNotice(one, "Mermaid?")).toBe(`❓ The audit (msn_012345) asks, and works on meanwhile:\n\nMermaid?${how}`);
-    expect(nowWaitsNotice(one, "Mermaid?")).toBe(`⏸ The audit (msn_012345) has done what it could without your answer, and waits for it now:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
-    expect(finishedWaitsNotice(one, "Mermaid?")).toBe(`⏸ The audit (msn_012345) has finished everything else, and waits for your answer before it says it is done:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
+    expect(nowWaitsNotice(one, { question: "Mermaid?" })).toBe(`⏸ The audit (msn_012345) has done what it could without your answer, and waits for it now:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
+    expect(finishedWaitsNotice(one, { question: "Mermaid?" })).toBe(`⏸ The audit (msn_012345) has finished everything else, and waits for your answer before it says it is done:\n\nMermaid?${how} · or accept it as it is: /mission accept msn_012345`);
     expect(followUpNotice(one, "Mermaid?", "your answer")).toBe("⏰ The audit (msn_012345) is still waiting for you:\n\nMermaid?");
     // With nothing of anybody's to quote, one sentence.
     expect(followUpNotice(one, null, "you to accept its result")).toBe("⏰ The audit (msn_012345) is still waiting for you to accept its result.");

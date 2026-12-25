@@ -7,7 +7,8 @@
  *
  * Now: a check is handed none of the secrets bound to its program, so a `git` check reads like any other; one that would
  * still ask is refused at the start, while whoever wrote it can write another; and one refused when it is checked —
- * started before this, or judged differently since — goes to a person, never back to the agent.
+ * started before this, or judged differently since — goes back to the agent to propose another, which its person agrees
+ * to (`check-change.ts`), and to the person where nothing is put in its place.
  */
 
 import { afterAll, describe, expect, test } from "bun:test";
@@ -17,7 +18,8 @@ import { join } from "node:path";
 import type { ExecSecret, ToolContext } from "@nouride/shared";
 import { childEnvFor } from "@/boot/child-env.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
-import { checkRefusal, runChecks } from "@/modules/missions/checks.ts";
+import { checkRefusal, runChecks, type CheckResult } from "@/modules/missions/checks.ts";
+import { SAME_CHECK } from "@/modules/missions/limits.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { closeAllSessions } from "@/modules/tools/builtins/sessions.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
@@ -146,18 +148,38 @@ describe("refused at the start", () => {
 });
 
 describe("refused when it is checked", () => {
-  test("goes to a person as stuck — no turn for the agent, which could only call done into it again", async () => {
+  const refusal = async (): Promise<CheckResult> => ({ passed: false, failed: { command: "git fetch -q origin", output: "Not run as a check: it is one even `balanced` asks a person about.", refused: true } });
+
+  test("goes back to its agent, told no work can pass it and what to do: propose one that only reads", async () => {
     const h = await missionsHarness();
-    h.setChecks(async () => ({ passed: false, failed: { command: "git fetch -q origin", output: "Not run as a check: it is one even `balanced` asks a person about.", refused: true } }));
-    const mission = await h.start("ship it", { checks: ["git fetch -q origin"] });
+    h.setChecks(refusal);
+    const mission = await h.start("ship it", { checks: ["git fetch -q origin"], review: false });
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "merged 4dd2a07a", files: [] }));
-    const queued = h.queued.length;
     await h.settle();
     const after = h.store.get(mission.id)!;
-    expect(after).toMatchObject({ status: "waiting", waitKind: "stuck" });
-    expect(after.reason).toContain("its check `git fetch -q origin` cannot run with nobody to ask");
+    expect(after.status).toBe("running");
+    expect(after.lastCheck).toBe("$ git fetch -q origin\nNot run as a check: it is one even `balanced` asks a person about.");
+    expect(h.queued.at(-1)!.text).toBe('a check could not run, since it would have asked a person. Why is on this page. No work can pass it: propose one that only reads, with `mission` action "replace_check".');
+    // Agreed, the one that reads judges what it handed back, and the mission is done with no accept.
+    h.turn(after, {}, () => void h.missions.ask(mission.id, { question: "This check asks a person.", check: { old: "git fetch -q origin", new: "git merge-base --is-ancestor a b" } }));
+    h.setChecks(async () => ({ passed: true, failed: null }));
+    h.missions.answer(mission.id, "agree", { name: "Sam" });
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ status: "done", report: "merged 4dd2a07a", checks: ["git merge-base --is-ancestor a b"] });
+  });
+
+  test("called done into again and again with nothing put in its place, it goes to a person, who may accept it", async () => {
+    const h = await missionsHarness();
+    h.setChecks(refusal);
+    const mission = await h.start("ship it", { checks: ["git fetch -q origin"] });
+    for (let round = 1; round <= SAME_CHECK; round += 1) {
+      expect(h.store.get(mission.id)!.status).toBe("running");
+      h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "merged 4dd2a07a", files: [] }));
+      await h.settle();
+    }
+    const after = h.store.get(mission.id)!;
+    expect(after).toMatchObject({ status: "waiting", waitKind: "stuck", reason: "the check `git fetch -q origin` cannot run with nobody to ask, and nothing was put in its place" });
     expect(after.lastCheck).toContain("Not run as a check");
-    expect(h.queued.length).toBe(queued);
     const notice = h.told.at(-1)!;
     expect(notice.text).toContain(`/mission accept ${mission.id.slice(0, 10)} to accept it as it is`);
     expect(notice.buttons?.map((button) => button.label)).toEqual(["Continue", "Accept as it is", "Stop"]);
@@ -181,13 +203,15 @@ describe("refused when it is checked", () => {
 
   test("continued after it, the same refusal stops it again rather than looping on its own", async () => {
     const h = await missionsHarness();
-    h.setChecks(async () => ({ passed: false, failed: { command: "git fetch", output: "Not run as a check", refused: true } }));
-    const mission = await h.start("ship it", { checks: ["git fetch"] });
-    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "r", files: [] }));
-    await h.settle();
+    h.setChecks(refusal);
+    const mission = await h.start("ship it", { checks: ["git fetch -q origin"] });
+    const saysDone = async () => {
+      h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "r", files: [] }));
+      await h.settle();
+    };
+    for (let round = 1; round <= SAME_CHECK; round += 1) await saysDone();
     h.missions.continueMission(mission.id, { name: "Gading" });
-    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "r", files: [] }));
-    await h.settle();
+    for (let round = 1; round <= SAME_CHECK; round += 1) await saysDone();
     expect(h.store.get(mission.id)).toMatchObject({ status: "waiting", waitKind: "stuck" });
   });
 });

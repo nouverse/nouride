@@ -29,6 +29,11 @@ export function questionShown(asked: { question: string; at: number }): string {
   return `"${clip(asked.question.trim(), 600)}" (question_id \`${questionId(asked)}\`)`;
 }
 
+/** Where a person agrees to a change of a check themselves, as an agent tells them: no agent passes that on. */
+export function theirOwnWord(mission: Pick<Mission, "id">): string {
+  return `They say so themselves: the buttons under its notice, the mission's page, or /mission answer ${shortId(mission.id)} agree (or refuse).`;
+}
+
 /**
  * Whether this turn is one a person's message started, whose words an agent may pass on: not a mission's own turn, whose
  * context carries its starter's id, so it could say anything as them; not an agent asking another; and not a schedule's,
@@ -76,6 +81,9 @@ export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: 
   const whose = text(args.whose) || (isMissionChat(ctx) ? "own" : "");
   const named = text(args.question_id).replaceAll("`", "");
   const open = openQuestion(mission);
+  // Its checks are what "done" means, so a new one is agreed to by the person's own press: never by the agent that
+  // proposed it, and never as words an agent says they said.
+  if (open?.check) return refused(`Mission ${shortId(mission.id)} asks its person to replace a check, and only they can agree to that or refuse it. ${theirOwnWord(mission)} Nothing was answered.`);
   if (open && (!named || !WHOSE.some((one) => one === whose))) {
     return refused(
       `Mission ${shortId(mission.id)} asks: ${questionShown(open)}. Call "answer" again with that \`question_id\`` +

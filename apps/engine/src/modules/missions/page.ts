@@ -249,6 +249,9 @@ export function missionPage(input: PageInput): string {
     // and from where no answer could have come back to it. The first line: a question that began with what had been done
     // was a card and a notice of half a sentence, with what was asked nowhere in it.
     '- Need the person? `mission` action "ask", one question, never `send`: what they answer in another chat does not come back to this mission. Its first line is the question itself, clear on its own: a notice and a list show no more of it. What they need to know to answer goes under it, after an empty line. It reaches them at once and the mission waits for the answer. With work left that does not depend on it, add `keep_working`: you go on, and the answer comes into your turn. Cannot be done? action "fail", with why and what is left.',
+    ...(mission.checks.length > 0
+      ? ["- The checks in \"Done when\" are not yours to change. One that no work could ever pass, because it tests the wrong thing, is not worked around: `mission` action \"replace_check\" proposes another, and your person agrees or refuses."]
+      : []),
     "- Three turns in a row that call no tool and move no step stop the mission as stuck.",
   );
   return lines.join("\n");

@@ -19,6 +19,7 @@
 import type { MissionDetail, MissionVerb, MissionView } from "@nouride/wire";
 import { relative } from "@nouride/runtime";
 import { missionLimitRefusal, sessionIdFor } from "@nouride/shared";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import type { DraftChange } from "@/modules/missions/drafts.ts";
@@ -365,12 +366,16 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     if (sent.given.length > 0 && !TAKES_FILES.has(verb)) return c.json({ error: `${verb} takes no files`, plain: "Files go with a note or an answer. Nothing was changed." }, 400);
     const who: SaidBy = { name: principal.user?.displayName?.trim() || principal.actor, ...(principal.user ? { from: `web:${principal.user.id}` } : {}) };
     let files: CameWith["files"];
+    // The question open now is the one an answer is taken for, whether or not it names it.
+    const answered = openQuestion(mission)?.at;
     const acted = await missions.bringing(mission.id, sent.given, (came) => {
       files = came.files;
       return said(missions, verb, mission.id, who, sent, came, principal.user?.id);
     });
     if ("refused" in acted) return c.json({ error: acted.refused, plain: refusedPlain(acted, verb) }, 409);
-    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
+    // A check replaced, or not, on this word: both commands and which, since a check is what "done" means.
+    const change = verb === "answer" ? missions.get(mission.id)?.answers.find((one) => one.at === answered)?.check : undefined;
+    deps.audit.record({ action: `mission_${verb}`, actor: principal.actor, agentId: acted.mission.agentId, details: { mission: acted.mission.id, ...(verb === "tell" ? { chars: (sent.text ?? "").trim().length } : {}), ...(change ? { check: change } : {}), ...(sent.outside !== undefined ? { outside: sent.outside } : {}), ...(files?.length ? { files: files.length } : {}) } });
     // Where words to one that was not waiting for them went, which the dashboard says as the toast; and what about them
     // or what came with them changes what the person does next. The CLI prints the mission's own sentence of the same.
     const went = acted.where ? (verb === "tell" ? toldPlain(acted.where) : answeredPlain(acted.where)) : "";

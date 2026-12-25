@@ -29,6 +29,10 @@ export function missionQuestions(missions: readonly Mission[], agentId: string, 
       const question = open.question.trim();
       const shown = clip(question, QUESTION_CHARS, QUESTION_CHARS);
       const waits = mission.status === "waiting" && mission.waitKind === "input";
+      // The person's own word alone changes a check: an agent that takes "ok" here for it could only be refused.
+      if (open.check) {
+        return [`[Your mission ${mission.id} asks this person to replace one of its checks: "${shown}" Only they can agree or refuse, and you cannot pass it on: the buttons under its notice, its page, or /mission answer ${mission.id} agree (or refuse). If this message is about it, tell them that.]`];
+      }
       const pass = own
         ? `pass the answer on with mission (action "answer", id ${mission.id}) and say that you did`
         : `tell them to send it with /mission answer ${mission.id} <answer> (you cannot pass it on)`;

@@ -47,6 +47,7 @@ function answerShown(one: Answered, reader: ReaderIds): MissionAnswered {
     at: one.at,
     ...(one.asked ? { asked: one.asked } : {}),
     ...(one.finished ? { finished: one.finished } : {}),
+    ...(one.check ? { check: one.check } : {}),
     ...(one.answer !== undefined ? { answer: one.answer } : {}),
     ...who(one, reader),
     ...(one.answeredAt !== undefined ? { answeredAt: one.answeredAt } : {}),

@@ -282,7 +282,7 @@ describe("what was `work`'s and is `mission`'s", () => {
     const piece = await h.start("a piece of it", { agentId: "nox", byAgent: "nova" });
     const turn = { gatewayId: "web:mission", chatId: own.id };
     const actions = (missions.inside.definition.parameters as { properties: { action: { enum: string[] } } }).properties.action.enum;
-    expect(actions).toEqual(["done", "ask", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
+    expect(actions).toEqual(["done", "ask", "replace_check", "fail", "start", "list", "show", "stop", "pause", "resume", "answer", "accept_outside"]);
     expect((await inside("nova", { action: "list" }, turn)).content).toContain(piece.id.slice(0, 10));
     expect((await inside("nova", { action: "show", id: piece.id }, turn)).content).toContain("Goal: a piece of it");
     expect((await inside("nova", { action: "stop", id: piece.id }, turn)).isError).toBe(false);

@@ -88,6 +88,12 @@ export function claimDone(missions: Missions, mission: Mission, args: Record<str
   missions.claim(mission.id, { kind: "done", summary, report, files });
   // Its question still open: said now, while the agent that asked is the one reading.
   const open = openQuestion(missions.get(mission.id) ?? mission);
+  if (open?.check) {
+    return claimed(
+      "Noted. The person has not said yet whether they agree to the check you proposed. Once they do, the checks run on this result at once; refused, the old check stays and your next turn says so.",
+      `Done: ${summary}`,
+    );
+  }
   if (open) {
     return claimed(
       `Noted, but your question has no answer yet: "${clip(open.question.trim(), 300)}". If the answer comes before this turn ends, the mission goes on to be checked. If not, the mission waits for the answer, this \`done\` is not kept, and the answer starts your next turn: do what it changes, then call done again.`,

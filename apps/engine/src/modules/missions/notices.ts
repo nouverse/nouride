@@ -12,7 +12,7 @@ import { worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { retryRhythm } from "./decide.ts";
 import { shortId } from "./page.ts";
-import type { Mission } from "./types.ts";
+import type { Answered, Mission } from "./types.ts";
 import { worksOnLine } from "./works-on.ts";
 
 /**
@@ -143,19 +143,40 @@ export function asksMeanwhileNotice(mission: Pick<Mission, "id" | "title">, ques
   return `${then(`❓ ${called(mission)} asks, and works on meanwhile:`, questionShown(id, question))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer>`;
 }
 
+/** How a change of a check is answered from a chat: by the person's own word, which no agent there passes on. */
+const agreeOrRefuse = (id: string): string => `Answer: /mission answer ${id} agree, or /mission answer ${id} refuse`;
+
+/**
+ * Its agent proposes one check in place of another (`check-change.ts`). `question` names both, whole: what is agreed to
+ * is never cut. An automation's run says whose check changes, since the automation starts the next run with its own.
+ */
+export function changeNotice(mission: Pick<Mission, "id" | "title" | "jobId">, agent: string, question: string, meanwhile: boolean): string {
+  const asks = `❓ ${called(mission)}: ${agent} wants to replace a check${meanwhile ? ", and works on meanwhile" : ""}.`;
+  const run = mission.jobId ? "Agreed, it is replaced for this run. The automation keeps its own check for the next one." : "";
+  return [then(asks, question.trim()), run, agreeOrRefuse(shortId(mission.id))].filter(Boolean).join(GAP);
+}
+
+/** A question said again, with how it is answered: cut to its start, but a change of a check, which is agreed to whole. */
+function askedAgain(id: string, asked: Pick<Answered, "question" | "check">): { words: string; answer: string } {
+  const words = asked.question.trim();
+  return asked.check ? { words, answer: agreeOrRefuse(id) } : { words: clip(words, 400), answer: `Answer: reply to this in your own words, or /mission answer ${id} <your answer>` };
+}
+
 /** Its turn ended with that question still open: what it could do without the answer is done, and it waits now. Said once. */
-export function nowWaitsNotice(mission: Pick<Mission, "id" | "title">, question: string): string {
+export function nowWaitsNotice(mission: Pick<Mission, "id" | "title">, asked: Pick<Answered, "question" | "check">): string {
   const id = shortId(mission.id);
-  return `${then(`⏸ ${called(mission)} has done what it could without your answer, and waits for it now:`, clip(question.trim(), 400))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer> · or accept it as it is: /mission accept ${id}`;
+  const { words, answer } = askedAgain(id, asked);
+  return `${then(`⏸ ${called(mission)} has done what it could without your answer, and waits for it now:`, words)}${GAP}${answer} · or accept it as it is: /mission accept ${id}`;
 }
 
 /**
  * It said it was done with that question still open: nothing is checked and nothing is offered for acceptance until the
  * answer, which may change the work. Said once, in place of the result the person would otherwise be asked to accept.
  */
-export function finishedWaitsNotice(mission: Pick<Mission, "id" | "title">, question: string): string {
+export function finishedWaitsNotice(mission: Pick<Mission, "id" | "title">, asked: Pick<Answered, "question" | "check">): string {
   const id = shortId(mission.id);
-  return `${then(`⏸ ${called(mission)} has finished everything else, and waits for your answer before it says it is done:`, clip(question.trim(), 400))}${GAP}Answer: reply to this in your own words, or /mission answer ${id} <your answer> · or accept it as it is: /mission accept ${id}`;
+  const { words, answer } = askedAgain(id, asked);
+  return `${then(`⏸ ${called(mission)} has finished everything else, and waits for your answer before it says it is done:`, words)}${GAP}${answer} · or accept it as it is: /mission accept ${id}`;
 }
 
 /** A mission held up for its model answered again (`retry`): said once, so the person knows it is no longer stalled. */

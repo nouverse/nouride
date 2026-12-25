@@ -5,7 +5,8 @@
  * when work is mission-sized and drafts it, and the person starts it (0.8.11, `missions/drafts.ts`) — nobody has to type
  * `/mission`. Inside a mission's turn it adds what the mission says about itself: `done`, `ask`, `fail` — each ends the
  * turn there, and is acted on then. A question leaves at the call (`missions/asking.ts`), and with `keep_working` the
- * turn goes on. In both it reads and acts on the agent's own missions (`mission-own.ts`).
+ * turn goes on; `replace_check` is such a question, for a check that can never pass (`missions/check-change.ts`). In
+ * both it reads and acts on the agent's own missions (`mission-own.ts`).
  */
 
 import { given } from "@/modules/tools/arguments.ts";
@@ -17,13 +18,13 @@ import { BRIEF_FILE, isDraft, signedOffBy, type DraftChange } from "@/modules/mi
 import type { Missions } from "@/modules/missions/missions.ts";
 import { LIMIT_FIELDS, LIMIT_KEYS, type StartRequest } from "@/modules/missions/start.ts";
 import type { Mission } from "@/modules/missions/types.ts";
-import type { AnswerReach } from "@/modules/missions/asking.ts";
 import { MAX_OPTIONS } from "@/modules/missions/options.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { SENT_MAX } from "@/modules/missions/results.ts";
 import { INPUTS_DIR, type GivenFile } from "@/modules/missions/inputs.ts";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
+import { askToReplace, keepsWorking } from "./mission-check.ts";
 import { givenToDraft, givenWith, type GivenFiles } from "./mission-given.ts";
 import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
 
@@ -129,24 +130,6 @@ function said(answer: ToolResult, args: Record<string, unknown>, ctx: ToolContex
 
 function strings(value: unknown): string[] | undefined {
   return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : undefined;
-}
-
-/**
- * What a turn is told after `ask` with `keep_working`: where the question is, what it may go on with, how the answer
- * will reach it, and how the mission comes to wait. The last by what its turn takes while it works: told "the answer
- * comes into your turn", a CLI that takes no words mid-prompt would wait in a turn the answer cannot enter.
- */
-export function keepsWorking(reach: AnswerReach | null): string {
-  const answer =
-    reach === "after_prompt"
-      ? "Your CLI takes no words while it works: the answer reaches you only once this turn has ended."
-      : reach === null
-        ? "The answer reaches this turn when they give it, or your next one."
-        : "The answer comes into this turn as soon as they give it.";
-  return (
-    "Asked: the question is in their chat now, and this mission stays at work. Go on with what does not depend on the answer, and do nothing that does until it comes. " +
-    `${answer} When nothing is left that can move without it, end your turn: the mission then waits for the answer.`
-  );
 }
 
 /** `ask`'s options: none when left out or empty, null when they are not a pick a person can tap (one, too many, not text). */
@@ -374,16 +357,17 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         'This mission\'s own actions. "done": the goal is met, with its result as `summary`, its whole `report` and the `files` ' +
         'it hands back, inside its folder; the daemon then runs the checks. "ask": one `question` for the ' +
         'person, with `options` when the answer is a pick; it reaches them at once and the mission waits for the answer, ' +
-        'or with `keep_working` goes on with what does not depend on it. "fail": it cannot be done, ' +
-        'with the `reason`, a `report` of what is left and its `files`. ' +
-        'Each ends this turn, but an `ask` with `keep_working`. "start": hand a separate piece to another agent as a mission ' +
+        'or with `keep_working` goes on with what does not depend on it. "replace_check": a `check` is wrong and no work ' +
+        'could ever pass it: `new_check` in its place, with why as the `question`; the person agrees or refuses. ' +
+        '"fail": it cannot be done, with the `reason`, a `report` of what is left and its `files`. ' +
+        'Each ends this turn, but a question with `keep_working`. "start": hand a separate piece to another agent as a mission ' +
         `of its own (one level: it starts none). ${ONE_OWNER} ` +
         'Your own missions, the ones you started too: "list", "show", "stop", "pause", "resume", "answer" (`text`, `question_id`) and ' +
         '"accept_outside" (`text`), each but "list" by `id`.',
       parameters: {
         type: "object",
         properties: {
-          action: { type: "string", enum: ["done", "ask", "fail", "start", ...INSIDE_OWN] },
+          action: { type: "string", enum: ["done", "ask", "replace_check", "fail", "start", ...INSIDE_OWN] },
           summary: { type: "string", description: "done: the result (what the mission achieved) in two or three sentences, the chat's message when it ends. In English, formally." },
           report: { type: "string", description: "done, fail: the whole account of the work, markdown, as long as it needs: what was done and how, what was checked, what was not done, what a person should look at. The person receives it whole as `report.md`. In English, formally, as the brief is." },
           files: {
@@ -392,7 +376,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
             description:
               `done, fail: what you hand back, each a \`path\` inside the mission's folder. Every one is on the mission's page, where the report draws a picture by naming it. \`send: true\` also sends it to the person's chat: what they asked to receive ("send me screenshots", "a PDF report") and what the work was for (a document, an export, a finished picture). What you made to check your work (evidence, stills, an answer key) stays on the page unless they asked for it. Not the report, sent as \`report.md\` already. What git tracks in its worktree stays on its branch and is not sent. At most ${FILES_MAX}, ${SENT_MAX} sent.`,
           },
-          question: { type: "string", description: "ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line." },
+          question: { type: "string", description: "ask: one question for the person, in their language. Its first line is the question itself, clear on its own; what they need to know to answer goes under it, after an empty line. replace_check: why no work can pass the old check, and what the new one proves." },
           options: {
             type: "array",
             items: { type: "string" },
@@ -401,7 +385,9 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
               "becomes a button, and they are listed under the question: do not write them in it too. Leave it out for an open " +
               "answer. Steps for the person to follow, or any list to read, stay in the question and are never options.",
           },
-          keep_working: { type: "boolean", description: "ask: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer." },
+          keep_working: { type: "boolean", description: "ask, replace_check: true when work is left that does not depend on the answer. The question goes out now, you go on with that work, and the answer comes into your turn. Left out: the mission stops here and waits for the answer." },
+          check: { type: "string", description: "replace_check: the check that is wrong, exactly as \"Done when\" has it." },
+          new_check: { type: "string", description: "replace_check: the command to put in its place, on one line; held to the rules of `checks`." },
           reason: { type: "string", description: "fail: why it cannot be done." },
           ...START_FIELDS,
           brief: { type: "string", description: `start: that mission's ${BRIEF_IS}.` },
@@ -435,12 +421,14 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         if (asked.meanwhile) return ok(keepsWorking(asked.reach));
         return claimed("Asked. This turn ends here and the mission waits for the answer; it comes back as the next turn.", `Asked: ${question}`);
       }
+      case "replace_check":
+        return askToReplace(missions, mission, args);
       case "fail":
         return claimFail(missions, mission, args);
       case "start":
         return (await startChecked(missions, { ...startFields(args, ctx), startedBy: mission.startedBy, owner: mission.owner, gatewayId: mission.gatewayId, chatId: mission.chatId, parentId: mission.id, ...(mission.untrusted ? { untrusted: true } : {}) })).answer;
       default:
-        return refused(`\`action\` is one of "done", "ask", "fail", "start", ${INSIDE_OWN.map((one) => `"${one}"`).join(", ")}.`);
+        return refused(`\`action\` is one of "done", "ask", "replace_check", "fail", "start", ${INSIDE_OWN.map((one) => `"${one}"`).join(", ")}.`);
     }
   }
 

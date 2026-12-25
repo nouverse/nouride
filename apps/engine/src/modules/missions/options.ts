@@ -12,6 +12,7 @@
 import { type ButtonPress, clip, type MessageButton, type PressAnswer } from "@nouride/shared";
 import { pressRefusal } from "./actions.ts";
 import { openQuestion } from "./asking.ts";
+import { AGREE, withoutChange } from "./check-change.ts";
 import type { Missions } from "./missions.ts";
 import { called } from "./notices.ts";
 import { inChat, questionId, type Answered } from "./types.ts";
@@ -42,7 +43,8 @@ function listed(options: readonly string[]): string {
 }
 
 /** The question alone, without that list: for a page, which draws the options as buttons of its own beside it. */
-export function questionAlone(asked: Pick<Answered, "question" | "options">): string {
+export function questionAlone(asked: Pick<Answered, "question" | "options" | "check">): string {
+  if (asked.check) return withoutChange(asked.question, asked.check);
   const list = asked.options?.length ? listed(asked.options) : "";
   return list && asked.question.endsWith(list) ? asked.question.slice(0, -list.length) : asked.question;
 }
@@ -63,15 +65,16 @@ const DATA = /^mission:answer:(msn_[A-Za-z0-9]+):([0-9a-z]+):([A-F1-6])$/;
  * A button per option, naming the question it answers by when it was asked: named by the letter alone, a button left
  * under an earlier question answered the one asked after it with that one's option of the same letter.
  */
-export function optionButtons(missionId: string, options: readonly AnswerOption[], asked: Pick<Answered, "at">): MessageButton[] {
+export function optionButtons(missionId: string, options: readonly AnswerOption[], asked: Pick<Answered, "at" | "check">): MessageButton[] {
   return options.map((option) => {
-    const label = `${option.key}: ${option.text}`;
+    // Agree and Refuse say what they do, and no list above letters them.
+    const label = asked.check ? option.text : `${option.key}: ${option.text}`;
     return { label: clip(label, LABEL_CHARS), data: `mission:answer:${missionId}:${questionId(asked)}:${option.key}` };
   });
 }
 
 /** The buttons under a question's notice: one per option it names, none for a free answer. */
-export function buttonsOf(missionId: string, asked: Pick<Answered, "options" | "at">): MessageButton[] | undefined {
+export function buttonsOf(missionId: string, asked: Pick<Answered, "options" | "at" | "check">): MessageButton[] | undefined {
   const options = optionsOf(asked);
   return options.length > 0 ? optionButtons(missionId, options, asked) : undefined;
 }
@@ -114,7 +117,13 @@ export class OptionPresses {
     if (!option) return { notice: "That option is not on its question: answer it in your own words.", settled: `❓ ${name}: that option is not on its question. Answer it in your own words.` };
     const acted = this.deps.missions.answer(mission.id, `${option.key}) ${option.text}`, inChat(press.senderName || press.senderId, press), { question: asked.at });
     if ("refused" in acted) return { notice: acted.refused };
+    const who = press.senderName || press.senderId;
+    // The line takes the place of the notice that named both checks, so it names the one that holds now.
+    if (asked.check) {
+      const agreed = option.text === AGREE;
+      return { notice: acted.said ?? (agreed ? "Agreed." : "Refused."), settled: `❓ ${name}: ${who} ${agreed ? "agreed to replace a check, which is now" : "refused to replace a check, which stays"} \`${agreed ? asked.check.new : asked.check.old}\`.` };
+    }
     // One that was not waiting for it says where the answer went, as a `tell` does.
-    return { notice: acted.said ?? `Answered ${option.key}.`, settled: `❓ ${name}, answered by ${press.senderName || press.senderId}: ${option.key}) ${option.text}` };
+    return { notice: acted.said ?? `Answered ${option.key}.`, settled: `❓ ${name}, answered by ${who}: ${option.key}) ${option.text}` };
   }
 }

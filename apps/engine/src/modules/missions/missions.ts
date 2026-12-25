@@ -9,15 +9,17 @@
  */
 
 import { createLogger, newId, type Attachment, type MessageEnvelope } from "@nouride/shared";
-import { changeInputs, givenPictures, type KeptInput } from "./inputs.ts";
+import { changeInputs, type KeptInput } from "./inputs.ts";
 import type { MissionFile, MissionWaitKind } from "@nouride/wire";
 import { describeToolCall } from "@/commons/activity.ts";
 import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { TurnOutcome, TurnShape, TurnShaper } from "@/modules/pipeline/turn-shape.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { buttonsFor } from "./actions.ts";
-import { Asking, openQuestion, type Asked } from "./asking.ts";
-import { briefOf, sendBrief, StartBriefs } from "./brief-sent.ts";
+import { Asking, openQuestion, type Asked, type Question } from "./asking.ts";
+import { beginMission } from "./begin.ts";
+import { briefOf, StartBriefs } from "./brief-sent.ts";
+import { changeRefusal } from "./check-change.ts";
 import { Checking, type Reviewing } from "./checking.ts";
 import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
 import type { MissionJob, MissionsDeps } from "./deps.ts";
@@ -29,7 +31,7 @@ import { acceptMission, acceptOutside, answerMission, continueMission, deleteMis
 import { bringing, notePictures, type CameWith, type GivenToNote, type NotKept } from "./note-keeping.ts";
 import { markRead, readAtStart, tellMission, type TellAnswer } from "./tell.ts";
 import { MissionStore } from "./missions.store.ts";
-import { goesOnNotice, needsYouNotice, paged, queuedNotice, startedNotice } from "./notices.ts";
+import { goesOnNotice, needsYouNotice, paged, queuedNotice } from "./notices.ts";
 import { announceDraft, editDraft, type DraftEdited } from "./draft-edit.ts";
 import { briefPath, isDraft, ownLimits, type DraftChange, type DraftEditor } from "./drafts.ts";
 import { sendReport, tellEnded } from "./results.ts";
@@ -297,44 +299,11 @@ export class Missions implements TurnShaper {
       mission.updatedAt = now;
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
-      void this.begin(mission);
+      void beginMission(this, this.deps, this.startBriefs, mission);
     }
     // Asked after the rest are decided: a wait schedules again, and inside the pass above that second pass would start
     // what this one was about to.
     askEach(open, first, (id) => this.deps.store.get(id), (mission, why) => (this.toldQueued.delete(mission.id), this.wait(mission, "after", why)));
-  }
-
-  private async begin(started: Mission): Promise<void> {
-    let moved: string | void = undefined;
-    // Its brief is in its folder before its first turn names it.
-    await this.startBriefs.written(started.id);
-    try {
-      moved = await this.deps.prepare(started);
-    } catch (err) {
-      log.warn("a mission's folder could not be made: its first command will make it", { mission: started.id, error: String(err) });
-    }
-    // Read again: stopped or deleted while its worktree was made, the copy it began with was saved over that, and ran on.
-    const mission = this.deps.store.get(started.id);
-    if (!mission || mission.status !== "running") {
-      log.info("a mission ended while its folder was made, so it was not begun", { mission: started.id, status: mission?.status ?? "deleted" });
-      // Its row names the folder it was given, so nothing else would ever remove the worktree made for it.
-      if (moved) void this.deps.remove?.({ ...(mission ?? started), workdir: moved }).catch((err: unknown) => log.warn("an ended mission's worktree could not be removed", { mission: started.id, error: String(err) }));
-      return;
-    }
-    if (moved && moved !== mission.workdir) {
-      mission.workdir = moved;
-      mission.updatedAt = this.now();
-      this.deps.store.save(mission);
-      this.deps.changed?.(mission);
-    }
-    log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
-    // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
-    if (!mission.jobId) {
-      const said = this.deps.tell(mission, paged(startedNotice(mission, this.worksOn(mission), mission.after ? this.deps.store.get(mission.after) : null), this.deps.pageOf?.(mission)));
-      // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
-      if (this.startBriefs.owes(mission.id)) void said.then(() => sendBrief(this.deps, mission));
-    }
-    this.queueTurn(mission, "the mission starts. Write the checklist with `notes` (`steps`) first, then begin.", false, givenPictures(this.deps, mission));
   }
 
   // ── Turns ────────────────────────────────────────────────────────────────
@@ -484,17 +453,11 @@ export class Missions implements TurnShaper {
     }
     if (claim?.kind === "stuck") return this.wait(mission, "stuck", claim.reason);
     if (claim?.kind === "done") {
-      // Its question still open: it waits for the answer, and nothing it claimed is kept or checked (`asking.ts`).
-      if (this.asking.waitsOn(mission, true)) return;
-      mission.summary = claim.summary;
-      mission.report = claim.report;
-      mission.files = claim.files;
-      mission.status = "checking";
-      this.deps.store.save(mission);
-      this.deps.changed?.(mission);
-      void this.checking.run(mission.id);
-      // Its agent's slot is free while it is checked (`blockedBy`): one queued behind it starts now.
-      this.schedule();
+      // Its question still open: it waits for the answer, and what it claimed is not kept, since the answer may change
+      // the work. A change of a check changes none of it: kept, it is what the new check judges once agreed.
+      const open = openQuestion(mission);
+      if (!open || open.check) Object.assign(mission, { summary: claim.summary, report: claim.report, files: claim.files });
+      if (!this.asking.waitsOn(mission, true)) this.judge(mission);
       return;
     }
     // Its question still open and nothing claimed: it waits for the answer, whether it stopped to or worked on until
@@ -532,6 +495,16 @@ export class Missions implements TurnShaper {
     if (next.kind === "continue") this.queueTurn(mission, next.why);
   }
 
+  /** Its result is in, and what judges it runs now: after its `done`, and once a check it waited on was replaced. */
+  judge(mission: Mission): void {
+    mission.status = "checking";
+    this.deps.store.save(mission);
+    this.deps.changed?.(mission);
+    void this.checking.run(mission.id);
+    // Its agent's slot is free while it is checked (`blockedBy`): one queued behind it starts now.
+    this.schedule();
+  }
+
   /**
    * The turn its end cut short, counted: a stop, an accept as it stood and a close outside its checks end the mission
    * first and its turn after, and the turn's end then found a mission that had ended and counted nothing. A coding CLI's
@@ -563,13 +536,17 @@ export class Missions implements TurnShaper {
 
   /**
    * `ask` from inside a mission's turn (`asking.ts`): its question to the chat now. The turn then ends and the mission
-   * waits, as a claim; with `meanwhile` it goes on, and nothing is claimed.
+   * waits, as a claim; with `meanwhile` it goes on, and nothing is claimed. A change of a check is asked for the same way,
+   * once it is one that could be made (`check-change.ts`).
    */
-  ask(missionId: string, asked: { question: string; options?: readonly string[]; meanwhile?: boolean }): Asked {
+  ask(missionId: string, asked: Question): Asked {
     const mission = this.deps.store.get(missionId);
     if (!mission || isFinal(mission.status)) return { refused: "This mission has ended." };
+    const wrong = asked.check ? changeRefusal(mission, asked.check, this.deps) : null;
+    if (wrong) return { refused: wrong };
     const meanwhile = asked.meanwhile === true;
-    const outcome = this.asking.ask(mission, { question: asked.question, options: asked.options ?? [], meanwhile });
+    const finished = asked.check !== undefined && !meanwhile && this.checking.justFailed(mission, asked.check.old);
+    const outcome = this.asking.ask(mission, asked, finished);
     if ("stuck" in outcome) this.claim(missionId, { kind: "stuck", reason: outcome.stuck });
     else if ("asked" in outcome && !meanwhile) this.claim(missionId, { kind: "ask" });
     return outcome;

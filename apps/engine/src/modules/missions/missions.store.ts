@@ -145,6 +145,7 @@ function answered(text: string): Answered[] {
             ...saidAlike(one),
             ...(one.asked === "wait" || one.asked === "meanwhile" ? { asked: one.asked } : {}),
             ...(one.finished === true ? { finished: true as const } : {}),
+            ...(one.check && typeof one.check.old === "string" && typeof one.check.new === "string" ? { check: { old: one.check.old, new: one.check.new, ...(typeof one.check.agreed === "boolean" ? { agreed: one.check.agreed } : {}) } } : {}),
           },
         ]
       : [];

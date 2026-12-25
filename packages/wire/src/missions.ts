@@ -40,6 +40,13 @@ export interface MissionCame {
   gone?: true;
 }
 
+/** One of its checks and the one its agent proposes in its place; `agreed` once a person has said. */
+export interface MissionCheckChange {
+  old: string;
+  new: string;
+  agreed?: boolean;
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface MissionAnswered {
   /** The question alone: what it offers to pick from is beside it. */
@@ -62,6 +69,11 @@ export interface MissionAnswered {
   asked?: "wait" | "meanwhile";
   /** The mission finished everything else and waits for this answer before it says it is done. Absent otherwise. */
   finished?: true;
+  /**
+   * It asks for a yes to one check in place of another, and `question` is why. Its two `options` are Agree and Refuse,
+   * and it is answered with one of them. The check that stands is among the mission's own once agreed.
+   */
+  check?: MissionCheckChange;
 }
 
 /** A note to it: what a person told it, and the turn it read it in, absent while unread. */

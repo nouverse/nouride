@@ -64,9 +64,16 @@ export function saidBy(who: SaidBy): Pick<Told, "by" | "from" | "via"> {
   return { by: who.name, ...(who.from ? { from: who.from } : {}), ...(who.via ? { via: who.via } : {}) };
 }
 
+/** One of its checks and the one its agent proposes in its place; `agreed` once its person has said (`check-change.ts`). */
+export interface CheckChange {
+  old: string;
+  new: string;
+  agreed?: boolean;
+}
+
 /** A question the mission asked, and the answer once there is one. */
 export interface Answered {
-  /** As the person reads it, with its options listed under it (`options.ts` `withOptions`). */
+  /** As the person reads it, with its options listed under it (`options.ts` `withOptions`), or the change it asks for. */
   question: string;
   /** The answers the agent offered to pick from, a button each; none for a free answer. */
   options?: string[];
@@ -90,9 +97,12 @@ export interface Answered {
   asked?: "wait" | "meanwhile";
   /**
    * The mission said it was done while this was still open, and waits for the answer instead of going to its checks:
-   * the answer may change the work. That `done` is not kept; the turn the answer starts is told to say it again.
+   * the answer may change the work. That `done` is not kept; the turn the answer starts is told to say it again. On a
+   * change of a check, which changes none of the work, it is kept, and is what the new check judges.
    */
   finished?: true;
+  /** It asks for a yes to one check in place of another: answered with `AGREE` or `REFUSE`, by the person alone. */
+  check?: CheckChange;
 }
 
 /** A question's id, as a button and an agent's `answer` name it: when it was asked, in base 36. */

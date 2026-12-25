@@ -1,0 +1,46 @@
+/**
+ * A mission begun, once `Missions.schedule` gave it a slot: its folder made ready, its chat told, and its first turn
+ * queued. Its brief is in the folder before that turn names it.
+ */
+
+import { createLogger } from "@nouride/shared";
+import { sendBrief, type StartBriefs } from "./brief-sent.ts";
+import type { MissionsDeps } from "./deps.ts";
+import { givenPictures } from "./inputs.ts";
+import type { Missions } from "./missions.ts";
+import { paged, startedNotice } from "./notices.ts";
+import type { Mission } from "./types.ts";
+
+const log = createLogger("missions");
+
+export async function beginMission(missions: Missions, deps: MissionsDeps, briefs: StartBriefs, started: Mission): Promise<void> {
+  let moved: string | void = undefined;
+  await briefs.written(started.id);
+  try {
+    moved = await deps.prepare(started);
+  } catch (err) {
+    log.warn("a mission's folder could not be made: its first command will make it", { mission: started.id, error: String(err) });
+  }
+  // Read again: stopped or deleted while its worktree was made, the copy it began with was saved over that, and ran on.
+  const mission = deps.store.get(started.id);
+  if (!mission || mission.status !== "running") {
+    log.info("a mission ended while its folder was made, so it was not begun", { mission: started.id, status: mission?.status ?? "deleted" });
+    // Its row names the folder it was given, so nothing else would ever remove the worktree made for it.
+    if (moved) void deps.remove?.({ ...(mission ?? started), workdir: moved }).catch((err: unknown) => log.warn("an ended mission's worktree could not be removed", { mission: started.id, error: String(err) }));
+    return;
+  }
+  if (moved && moved !== mission.workdir) {
+    mission.workdir = moved;
+    mission.updatedAt = missions.now();
+    deps.store.save(mission);
+    deps.changed?.(mission);
+  }
+  log.info("mission started", { mission: mission.id, agent_id: mission.agentId, job: mission.jobId });
+  // A job's run starts on its schedule, which its chat already knows: it is told when it is done or needs someone.
+  if (!mission.jobId) {
+    const said = deps.tell(mission, paged(startedNotice(mission, missions.worksOn(mission), mission.after ? deps.store.get(mission.after) : null), deps.pageOf?.(mission)));
+    // A draft's brief went under its draft; one started with none is sent it here, under the notice that it started.
+    if (briefs.owes(mission.id)) void said.then(() => sendBrief(deps, mission));
+  }
+  missions.queueTurn(mission, "the mission starts. Write the checklist with `notes` (`steps`) first, then begin.", false, givenPictures(deps, mission));
+}

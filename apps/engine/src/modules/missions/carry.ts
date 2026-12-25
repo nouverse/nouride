@@ -76,7 +76,7 @@ const QUOTED = 400;
  * The question comes last and is what is cut: cut as a whole, a line with a long question kept the question and lost
  * how it is answered.
  */
-export async function carryWait(notes: NotesPort, mission: Mission, asked: Pick<Answered, "question" | "at"> | null): Promise<void> {
+export async function carryWait(notes: NotesPort, mission: Mission, asked: Pick<Answered, "question" | "at" | "check"> | null): Promise<void> {
   if (mission.gatewayId === MISSION_GATEWAY_ID) return;
   const key: NotesKey = { agentId: mission.byAgent ?? mission.agentId, gatewayId: mission.gatewayId, chatId: mission.chatId };
   const task = notes.tasks(key).find((one) => one.body.startsWith(marker(mission)));
@@ -85,9 +85,10 @@ export async function carryWait(notes: NotesPort, mission: Mission, asked: Pick<
     return;
   }
   const id = shortId(mission.id);
-  const line =
-    `${marker(mission)} ${WAITING}. Where they give it to you here, pass it on: \`mission\` action "answer", ` +
-    `question_id "${questionId(asked)}", whose "person". They can also write /mission answer ${id} <answer>. ` +
-    `It asked: "${clip(asked.question.trim(), QUOTED)}"`;
+  // A new check is agreed to by the person themselves, so an agent that reads their yes here says where to give it.
+  const how = asked.check
+    ? `It asks to replace a check, which only they can agree to or refuse, never you for them: the buttons under its notice, its page, or /mission answer ${id} agree (or refuse).`
+    : `Where they give it to you here, pass it on: \`mission\` action "answer", question_id "${questionId(asked)}", whose "person". They can also write /mission answer ${id} <answer>.`;
+  const line = `${marker(mission)} ${WAITING}. ${how} It asked: "${clip(asked.question.trim(), QUOTED)}"`;
   await notes.write(key, task?.title ?? `Mission ${id}`, line);
 }

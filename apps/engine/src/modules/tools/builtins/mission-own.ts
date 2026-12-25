@@ -22,7 +22,7 @@ import { doneWhen, shortId } from "@/modules/missions/page.ts";
 import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
-import { passAnswer, passNote, questionShown, startedByAPerson, WHOSE } from "./mission-passed.ts";
+import { passAnswer, passNote, questionShown, startedByAPerson, theirOwnWord, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
   missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept">;
@@ -142,7 +142,8 @@ function missionDetail(mission: Mission, limits: string, plan: KeptPlan | undefi
   if (mission.parentId) lines.push(`Part of: ${shortId(mission.parentId)}`);
   if (mission.reason) lines.push(`${mission.status === "waiting" ? "Waiting for" : "Why"}: ${mission.reason}`);
   const asked = mission.answers.at(-1);
-  if (asked && openQuestion(mission)) lines.push(`It asks, and waits for the answer: ${questionShown(asked)}`);
+  if (asked?.check && openQuestion(mission)) lines.push(`It asks its person to replace a check, which only they can agree to: "${asked.question}" ${theirOwnWord(mission)}`);
+  else if (asked && openQuestion(mission)) lines.push(`It asks, and waits for the answer: ${questionShown(asked)}`);
   else if (asked) lines.push(`Last question: "${asked.question}" → ${asked.answer ? `"${asked.answer}"` : "not answered"}`);
   if (mission.lastCheck) lines.push(`Last check failed:\n${mission.lastCheck}`);
   if (mission.report) lines.push(`Report: ${mission.report}`);

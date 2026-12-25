@@ -31,6 +31,8 @@ export function refusedPlain(refused: Refused | Exclude<Deleted, { mission: Miss
       return "This question is already answered.";
     case "asked-since":
       return "This question no longer waits: the mission has asked another one since. Answer that one.";
+    case "agree-or-refuse":
+      return "This one is answered with Agree or Refuse. Anything else you want it to know goes in the box below, as a note.";
     case "empty":
       return EMPTY[verb] ?? "Write your answer first.";
     case "command":

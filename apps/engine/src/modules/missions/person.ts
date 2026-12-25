@@ -7,6 +7,7 @@
 import { clip, createLogger, ownerIdentity } from "@nouride/shared";
 import { openQuestion } from "./asking.ts";
 import { carryWait } from "./carry.ts";
+import { answerChange } from "./check-change.ts";
 import { limitsNear } from "./decide.ts";
 import { outsideReason } from "./notices.ts";
 import { missionOffRefusal } from "./start.ts";
@@ -35,6 +36,7 @@ export type RefusedWhy =
   | "no-question"
   | "answered"
   | "asked-since"
+  | "agree-or-refuse"
   | "empty"
   | "command"
   | "not-started"
@@ -298,6 +300,8 @@ export function answerMission(missions: Missions, deps: MissionsDeps, id: string
     return { refused: `That is a command, not an answer. Send it as a message of its own. To accept mission ${named(mission)} as it is: /mission accept ${named(mission)}.`, why: "command" };
   }
   const files = filesOf(how);
+  // A check put in place of another: its two answers are its own, and what follows from them.
+  if (open.check) return answerChange(missions, deps, mission, open, open.check, answer, who, files);
   const also = alsoSaid(how.files, kept.masked);
   Object.assign(open, { answer, answeredAt: (deps.now ?? Date.now)(), ...saidBy(who), ...files });
   if (mission.status === "waiting" && mission.waitKind === "input") {

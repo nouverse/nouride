@@ -43,7 +43,7 @@ describe("the reviewer's answer", () => {
   });
 
   test("its brief holds the report as the claim under review, and tells it to change nothing", () => {
-    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: [{ path: "/w/KK.xlsx", send: true }, { path: "/w/shot.png", send: false }], workdir: "/w", checks: ["test -f KK.xlsx"], told: [] });
+    const brief = reviewBrief({ goal: "mark 52 rows", review: "every row marked with a reason", report: "Done, all marked.", files: [{ path: "/w/KK.xlsx", send: true }, { path: "/w/shot.png", send: false }], workdir: "/w", checks: ["test -f KK.xlsx"], told: [], answers: [] });
     expect(brief.context).toContain("The agent's report (the claim under review, not evidence): Done, all marked.");
     expect(brief.context).toContain("They may be weaker than the goal");
     // Every file it handed back, evidence too, and which the person was sent.
@@ -55,7 +55,7 @@ describe("the reviewer's answer", () => {
   });
 
   test("a pass after one that ran out of time is handed its notes, to go on from them and judge the whole", () => {
-    const mission = { goal: "write Part C", review: "every path:line exists", report: "Done.", files: [], workdir: "/w", checks: [], told: [] };
+    const mission = { goal: "write Part C", review: "every path:line exists", report: "Done.", files: [], workdir: "/w", checks: [], told: [], answers: [] };
     const notes = "Not a PASS. I ran out of time before finishing. C.1–C.4 hold up; C.5–C.9 unchecked.";
     expect(reviewBrief(mission, notes).context).toContain(
       `An earlier pass of this review ran out of time before it judged the work. What it checked and found is below: take what it checked as checked, go on with what it left, then judge the whole.\n${notes}`,
@@ -69,7 +69,7 @@ describe("the reviewer's answer", () => {
   test("it is shown what a person told the mission while it worked, the later word the work followed (0.8.10)", () => {
     // Without it, work that followed "use the sheet's second tab" reads as work that strayed from "mark 52 rows".
     const told = [{ id: "tel_1", by: "Gading", at: 1, text: "use the second tab, not the first", read: 2 }, { id: "tel_2", by: "Gading", via: "nouva", at: 2, text: "x".repeat(800) }];
-    const brief = reviewBrief({ goal: "mark 52 rows", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told });
+    const brief = reviewBrief({ goal: "mark 52 rows", review: null, report: "Done.", files: [], workdir: "/w", checks: [], told, answers: [] });
     expect(brief.context).toContain("What a person told it while it worked (their later word, which wins over the details of the goal): judge the work against the goal with these applied.");
     expect(brief.context).toContain('Gading: "use the second tab, not the first"');
     // Who passed it on is named, and a long one is whole (0.8.11): cut to 500 characters, an instruction was judged by its
