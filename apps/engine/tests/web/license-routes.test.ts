@@ -17,7 +17,7 @@ import { UserStore } from "@/modules/users/users.store.ts";
 import { mountControlRoutes } from "@/modules/web/control/index.ts";
 import type { ControlDeps } from "@/modules/web/control/types.ts";
 import { cheapPasswords } from "../helpers.ts";
-import { ANSWERS, dataDirectory, nouverse } from "../license/nouverse.ts";
+import { ANSWERS, dataDirectory, JPEG, nouverse, PRO } from "../license/nouverse.ts";
 
 const TOKEN = "control-token-for-tests-0000000000";
 const PASSWORD = "operator-password-1";
@@ -99,7 +99,7 @@ const operator = async () => {
   return (res.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
 };
 
-const ROUTES = [["GET", "/license"], ["POST", "/license/code"], ["POST", "/license/connect"], ["DELETE", "/license/connect"], ["POST", "/license/upgrade"]] as const;
+const ROUTES = [["GET", "/license"], ["GET", "/license/picture/pro"], ["POST", "/license/code"], ["POST", "/license/connect"], ["DELETE", "/license/connect"], ["POST", "/license/upgrade"]] as const;
 const paths = () => there.asked.map((one) => new URL(one.url).pathname.replace("/api/licenses/nouride", ""));
 
 describe("who may", () => {
@@ -125,7 +125,23 @@ describe("what each answers", () => {
   test("the page as it is: this machine, how it is installed, and what Nouverse has for it", async () => {
     const res = await call("GET", "/license");
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ edition: "community", machine: "attic", install: "self", license: null, connect: null, change: null, build: "available", product: { name: "Nouride Pro" }, unreachable: false });
+    expect(res.body).toMatchObject({ edition: "community", machine: "attic", install: "self", license: null, connect: null, change: null, build: "available", community: { price: null }, pro: { price: { credits: "500" } }, unreachable: false });
+  });
+
+  test("an edition's picture, from here and to be kept by the browser that asked; and none where there is none", async () => {
+    const picture = (edition: string) => app.request(`/api/control/license/picture/${edition}?v=0123456789abcdef`, { headers: { "x-nouride-token": TOKEN } }, { clientAddress: "203.0.113.10" });
+    answers[new URL(PRO.picture.url).pathname] = { status: 200, body: JPEG };
+    const res = await picture("pro");
+    expect(res.status).toBe(200);
+    expect(Object.fromEntries(res.headers)).toMatchObject({ "content-type": "image/jpeg", "cache-control": "private, max-age=86400" });
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(JPEG);
+    for (const edition of ["enterprise", "__proto__", "build", "targets"]) expect({ edition, status: (await picture(edition)).status }).toEqual({ edition, status: 404 });
+    // Where it is kept has it no more, or Nouverse is away: the page is drawn without one, and nothing breaks here.
+    answers[new URL(PRO.picture.url).pathname] = { status: 404, body: "gone" };
+    expect((await picture("pro")).status).toBe(404);
+    answers["/offer"] = { status: 503, body: "<html>bad gateway</html>" };
+    await call("GET", "/license?force=1");
+    expect((await picture("pro")).status).toBe(502);
   });
 
   test("Nouverse is asked again when the person asks for it, and not each time the page is read", async () => {
@@ -155,7 +171,7 @@ describe("what each answers", () => {
   test("an account: the code to look for there, and none once it is stopped", async () => {
     const begun = await call("POST", "/license/connect");
     expect(begun.status).toBe(200);
-    expect(begun.body.connect).toMatchObject({ userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect" });
+    expect(begun.body.connect).toMatchObject({ userCode: "Y0FT-J72N", link: "https://app.nouverse.tech/connect?code=Y0FT-J72N", url: "https://app.nouverse.tech/connect" });
     const stopped = await call("DELETE", "/license/connect");
     expect(stopped.status).toBe(200);
     expect(stopped.body.connect).toBeNull();

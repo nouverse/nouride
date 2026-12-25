@@ -1,29 +1,31 @@
 /**
- * License: the license this Nouride has, and how it gets one.
+ * License: the two editions there are, the one this Nouride has, and how it gets the other.
  *
- * One card says where things stand, and the rest is what can be done about it here. Community is shown what Pro adds,
- * where to have it, and the two ways to put a license to use; a Pro without one the same without the pitch, as it has
- * what a license would bring it; a licensed one whose the license is and how it is moved. While Community changes to
- * Pro that is all there is to see, and what a machine cannot do is said where its button would have been.
+ * Community and Pro stand beside each other in the Vault's own words, with its pictures and prices as they are now, so
+ * nobody has to go there to know what Pro is; the press that goes there buys. Under them is the license this Nouride
+ * has, and over them what is wrong with it. While Nouverse is waited for, and while Community changes to Pro, that is
+ * all there is to see.
  */
 
 import { RefreshCw } from "lucide-react";
 import type { LicenseStatus } from "@nouride/wire";
+import { Bone, Loading } from "@/commons/components/ui/Skeleton";
 import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
-import { CardLoading } from "@/commons/components/ui/Skeleton";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { ChangeCard, FailedCard } from "./components/ChangeCard";
-import { GetLicense } from "./components/GetLicense";
+import { CodeCard } from "./components/CodeCard";
+import { ConnectCard } from "./components/ConnectCard";
+import { Editions } from "./components/Editions";
 import { HeldCard } from "./components/HeldCard";
-import { ProCard } from "./components/ProCard";
-import { ConnectCard, TakeCard } from "./components/TakeCard";
+import { Note, Panel, WriteTo } from "./components/Panel";
 import { useLicense, type LicenseActions } from "./use-license";
-import { hasRoom, wantsNew } from "./words";
+import { chooses, connectSaid, editionNow, hasRoom, stillHere, takesOne, troubleSaid, vaultAway } from "./words";
 
 export default function LicensePage() {
   const admin = isAdmin(useMe().data ?? null);
   const actions = useLicense(admin);
   const { license, again } = actions;
+  const status = license.data;
 
   if (!admin) {
     return (
@@ -37,82 +39,84 @@ export default function LicensePage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-[900px] space-y-5">
       <PageHeader
         title="License"
-        description="The license this Nouride has, and how it gets one."
+        {...(status && !underWay(status) ? { description: ON[editionNow(status)] } : {})}
         actions={
-          license.data && atRest(license.data) ? (
-            <button type="button" className="btn btn-ghost btn-sm gap-2" disabled={again.isPending} onClick={() => again.mutate()}>
-              <RefreshCw size={14} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> Check again
+          status && !underWay(status) && !vaultAway(status) ? (
+            <button type="button" className="btn btn-ghost h-11 gap-2 px-4 max-sm:w-11 max-sm:px-0" aria-label="Check again" disabled={again.isPending} onClick={() => again.mutate()}>
+              <RefreshCw size={18} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> <span className="max-sm:hidden">Check again</span>
             </button>
           ) : undefined
         }
       />
-      {license.isPending && (
-        <>
-          <CardLoading lines={4} />
-          <CardLoading lines={3} />
-        </>
-      )}
-      <ErrorNote error={license.data ? again.error : license.error} />
-      {license.data && <Standing status={license.data} actions={actions} />}
+      {license.isPending && <EditionsLoading />}
+      <ErrorNote error={status ? again.error : license.error} />
+      {status && <Standing status={status} actions={actions} />}
     </div>
   );
 }
 
-/** Nothing moves here by itself, and no card asks for the same: then the page can be told to ask Nouverse again. */
-const atRest = ({ change, connect, unreachable }: LicenseStatus): boolean => !unreachable && connect?.state !== "waiting" && (!change || change.step === "failed");
+const ON = { community: "You are on Community.", pro: "You are on Pro." } as const;
+
+/** Something goes on by itself, and is all the page is about until it is done. */
+const underWay = ({ change, connect, license }: LicenseStatus): boolean => (change !== null && change.step !== "failed") || (connect?.state === "waiting" && hasRoom(license));
 
 function Standing({ status, actions }: { status: LicenseStatus; actions: LicenseActions }) {
-  const { license, change, connect, unreachable } = status;
-  if (change && change.step !== "failed") return <ChangeCard change={change} />;
+  const { license, change, connect } = status;
+  if (change && change.step !== "failed") return <ChangeCard step={change.step} percent={change.percent} />;
+  if (connect?.state === "waiting" && hasRoom(license)) return <ConnectCard connect={connect} actions={actions} />;
 
-  const room = hasRoom(license);
-  if (room && connect?.state === "waiting") return <ConnectCard connect={connect} machine={status.machine} actions={actions} />;
-
-  const community = status.edition === "community";
-  // Community takes one where it can become Pro by itself; a Pro is what a license is for already.
-  const takes = room && !unreachable && (!community || (status.install === "self" && status.build === "available"));
-  // Where there is one to bring back, that is the main thing to do, and what Pro adds is not news to its owner.
-  const buys = status.product !== null && wantsNew(license);
-  const pitch = room && community && !unreachable && (wantsNew(license) || !takes);
+  const trouble = troubleSaid(status);
+  const away = vaultAway(status);
+  const canTryAgain = license?.state === "active" && status.build === "available" && !status.unreachable;
   return (
     <>
-      {change?.failed && <FailedCard failed={change.failed} again={license?.state === "active" && status.build === "available" && !unreachable ? actions.change : null} />}
-      {unreachable && <Unreachable known={license !== null} again={actions.again} />}
-      {license && <HeldCard license={license} status={status} actions={actions} />}
-      {pitch && <ProCard status={status} />}
-      {license === null && !community && <NoLicense status={status} />}
-      {takes && <TakeCard status={status} actions={actions} main={!buys} />}
+      {trouble && (
+        <Note title={trouble.title}>
+          {trouble.said}
+          {trouble.write && <WriteTo after={trouble.write} />}
+        </Note>
+      )}
+      {change?.failed && <FailedCard failed={change.failed} again={canTryAgain ? actions.change : null} />}
+      {connect && connect.state !== "waiting" && <Note title="Nothing was connected">{connectSaid[connect.state]}</Note>}
+      {away ? <VaultAway again={actions.again} /> : chooses(status) && <Editions status={status} actions={actions} />}
+      {!away && takesOne(status) && <CodeCard actions={actions} />}
+      {license && stillHere(license) && <HeldCard license={license} status={status} actions={actions} />}
     </>
   );
 }
 
-/** A Pro with no license: it has everything Pro is, so what is said is what a license does for it. */
-function NoLicense({ status }: { status: LicenseStatus }) {
+function VaultAway({ again }: { again: LicenseActions["again"] }) {
   return (
-    <Card title="This Nouride has no license">
-      <div className="space-y-4">
-        <p className="text-sm leading-relaxed text-base-content/80">It runs Pro, and everything on it works. A license is what brings it Pro updates.</p>
-        <GetLicense status={status} />
-      </div>
-    </Card>
+    <Panel
+      title="The Vault could not be reached"
+      said="Nouride itself works as usual. What each edition has, and its price, are read from the Vault. Check this machine's internet connection, then try again."
+    >
+      <button type="button" className="btn btn-primary mt-4 h-11 gap-2 px-5" disabled={again.isPending} onClick={() => again.mutate()}>
+        <RefreshCw size={16} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> Try again
+      </button>
+    </Panel>
   );
 }
 
-function Unreachable({ known, again }: { known: boolean; again: LicenseActions["again"] }) {
+/** The two cards on their way, each with its picture's place. */
+function EditionsLoading() {
   return (
-    <Card title="Nouverse could not be reached" className="border-warning/40 bg-warning/5">
-      <div className="space-y-4">
-        <p className="text-sm leading-relaxed text-base-content/80">
-          {known ? "What is shown here is what was known before." : "It says whether there is a Pro for this machine, and it gives out the licenses."} Check this machine's
-          internet connection, then try again.
-        </p>
-        <button type="button" className="btn btn-primary btn-sm gap-2" disabled={again.isPending} onClick={() => again.mutate()}>
-          <RefreshCw size={14} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> Try again
-        </button>
-      </div>
-    </Card>
+    <Loading inside="grid grid-cols-1 gap-5 md:grid-cols-2">
+      {["community", "pro"].map((which) => (
+        <div key={which} className="overflow-hidden rounded-[22px] border border-base-content/[0.06]">
+          <div className="aspect-video bg-base-content/[0.06] max-md:aspect-[2/1]" />
+          <div className="space-y-3.5 p-5 sm:p-6">
+            <Bone className="h-5 w-1/3 bg-base-content/10" />
+            <Bone className="h-7 w-2/5" />
+            <Bone className="w-11/12" />
+            <Bone className="w-4/5" />
+            <Bone className="w-2/3" />
+          </div>
+        </div>
+      ))}
+    </Loading>
   );
 }

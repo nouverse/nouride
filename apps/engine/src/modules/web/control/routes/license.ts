@@ -51,6 +51,16 @@ const UNREACHABLE = "Nouverse could not be reached. Check this machine's interne
 export function registerLicenseRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/license", (c) => answer(c, deps, async () => {}, c.req.query("force") === "1"));
 
+  /** An edition's picture in the Vault. The `v` it is asked with names the picture, so a browser may keep what it got. */
+  control.get("/license/picture/:edition", (c) =>
+    held(c, deps, async (licenses) => {
+      const edition = c.req.param("edition");
+      const picture = edition === "community" || edition === "pro" ? await licenses.picture(edition) : null;
+      if (!picture) return c.json({ error: "no such picture" }, 404);
+      return new Response(picture.bytes, { headers: { "content-type": picture.type, "cache-control": "private, max-age=86400" } });
+    }),
+  );
+
   /** A code from the Library. */
   control.post("/license/code", async (c) => {
     const code = (await jsonBody(c))?.code;
@@ -66,14 +76,20 @@ export function registerLicenseRoutes(control: ControlApp, deps: ControlDeps): v
   control.post("/license/upgrade", (c) => answer(c, deps, (licenses, actor) => licenses.upgrade(actor)));
 }
 
-/** What every one of them does: hold it to an admin, do it, and answer with the page as it is then, or with why not. */
-async function answer(c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<void>, force = false): Promise<Response> {
+/** What most of them do: the work, and then the page as it is after it. */
+const answer = (c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<void>, force = false): Promise<Response> =>
+  held(c, deps, async (licenses, actor) => {
+    await work(licenses, actor);
+    return c.json((await licenses.status(force)) satisfies LicenseStatus);
+  });
+
+/** Held to an admin, and answered with why not where it could not be done. */
+async function held(c: LicenseContext, deps: ControlDeps, work: (licenses: Service, actor: string) => Promise<Response>): Promise<Response> {
   const principal = c.get("principal");
   if (!atLeast(principal, "admin")) return c.json({ error: "admin only" }, 403);
   if (!deps.licenses) return c.json({ error: "licenses are not available in this process", plain: NOT_RUNNING }, 501);
   try {
-    await work(deps.licenses, principal.actor);
-    return c.json((await deps.licenses.status(force)) satisfies LicenseStatus);
+    return await work(deps.licenses, principal.actor);
   } catch (err) {
     if (err instanceof LicenseRefused) return c.json({ error: err.message, plain: REFUSED[err.refusal] }, 409);
     if (err instanceof LicenseNotNow) return c.json({ error: err.message, plain: NOT_NOW[err.why] }, 409);

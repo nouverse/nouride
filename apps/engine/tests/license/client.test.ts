@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { createLicenseService, LicenseRefused, LicenseUnreachable, licenseServiceUrl, type Refusal } from "@/modules/license/index.ts";
-import { ANSWERS, BUILD, ID, nouverse, SECRET } from "./nouverse.ts";
+import { ANSWERS, BUILD, COMMUNITY, ID, JPEG, nouverse, PRO, SECRET } from "./nouverse.ts";
 
 const BASE = "https://service.nouverse.tech";
 const MACHINE = { secret: SECRET, name: "home-server", version: "0.8.72", target: "linux-x64" };
@@ -19,21 +19,69 @@ async function failure(call: Promise<unknown>): Promise<Error> {
   ) as Promise<Error>;
 }
 
-describe("what Pro there is for this machine", () => {
-  test("asked by what runs here, with nothing of the machine but that", async () => {
+describe("the two editions, and what Pro there is for this machine", () => {
+  const offered = (payload: object) => createLicenseService(BASE, nouverse({ "/offer": { status: 200, body: { ...ANSWERS.offer.body, payload: { ...ANSWERS.offer.body.payload, ...payload } } } }).fetchImpl).offer(ASKING);
+
+  test("asked by what runs here, with nothing of the machine but that; both read as the Vault has them", async () => {
     const { asked, fetchImpl } = nouverse({ "/offer": ANSWERS.offer });
     const offer = await createLicenseService(BASE, fetchImpl).offer(ASKING);
-    expect(offer).toEqual({ product: { name: "Nouride Pro", url: "https://app.nouverse.tech/vault/products/nouride-pro" }, build: "none", targets: [], libraryUrl: "https://app.nouverse.tech/vault/library" });
+    expect(offer).toEqual({ community: COMMUNITY, pro: PRO, build: "none", targets: [], libraryUrl: "https://app.nouverse.tech/vault/library" });
     expect(asked.map(({ method, url, body }) => ({ method, url, body }))).toEqual([{ method: "GET", url: `${BASE}/api/licenses/nouride/offer?version=0.8.72&target=linux-x64&track=latest`, body: null }]);
   });
 
-  test("not on sale is no product, and an address that is no web address is none to press", async () => {
-    const offered = (payload: object) => createLicenseService(BASE, nouverse({ "/offer": { status: 200, body: { ...ANSWERS.offer.body, payload: { ...ANSWERS.offer.body.payload, ...payload } } } }).fetchImpl).offer(ASKING);
-    expect((await offered({ product: null })).product).toBeNull();
-    expect(await offered({ product: { name: "Nouride Pro", url: "javascript:alert(1)" }, libraryUrl: "file:///etc/passwd" })).toMatchObject({ product: null, libraryUrl: null });
+  test("one that is not on sale is none, and an address that is no web address is none to press", async () => {
+    expect(await offered({ community: null })).toMatchObject({ community: null, pro: { url: PRO.url } });
+    expect(await offered({ pro: { ...PRO, url: "javascript:alert(1)" }, libraryUrl: "file:///etc/passwd" })).toMatchObject({ community: { url: COMMUNITY.url }, pro: null, libraryUrl: null });
     expect(await offered({ build: { state: "available", tag: "v0.8.99" }, targets: ["linux-x64", 7, "darwin-arm64"] })).toMatchObject({ build: "available", targets: ["linux-x64", "darwin-arm64"] });
     // A state from a later Nouverse: nothing is offered on a guess.
     expect((await offered({ build: { state: "soon" } })).build).toBe("none");
+  });
+
+  test("a price that cannot be read is no edition to show: with none beside it, it would be said to be free", async () => {
+    for (const price of [undefined, {}, { ...PRO.price, credits: 500 }, { ...PRO.price, credits: "5.00" }, { ...PRO.price, credits: "" }, { ...PRO.price, unit: "" }]) {
+      expect({ price, pro: (await offered({ pro: { ...PRO, price } })).pro }).toEqual({ price, pro: null });
+    }
+    // The higher one it had is only shown beside the one it has, and is left out where it cannot be.
+    expect((await offered({ pro: { ...PRO, price: { ...PRO.price, was: "1000" } } })).pro!.price).toMatchObject({ credits: "500", was: "1000" });
+    expect((await offered({ pro: { ...PRO, price: { ...PRO.price, was: "a thousand" } } })).pro!.price).toMatchObject({ credits: "500", was: null });
+  });
+
+  test("the rest is left out where it is not there, and the edition is shown without it", async () => {
+    const bare = await offered({ pro: { url: PRO.url, price: PRO.price } });
+    expect(bare.pro).toEqual({ url: PRO.url, description: null, benefits: [], picture: null, price: PRO.price, moves: null });
+    expect((await offered({ pro: { ...PRO, benefits: ["one", "", 7, null, "two"] } })).pro!.benefits).toEqual(["one", "two"]);
+    for (const moves of [{ limit: 0, months: 3 }, { limit: 3 }, { limit: "3", months: 3 }, { limit: 1.5, months: 3 }]) expect((await offered({ pro: { ...PRO, moves } })).pro!.moves).toBeNull();
+    // This machine asks for a picture itself, so its address is over HTTPS or it is none.
+    expect((await offered({ pro: { ...PRO, picture: { ...PRO.picture, url: "http://192.168.0.1/pro.jpg" } } })).pro!.picture).toBeNull();
+  });
+});
+
+describe("a picture of the Vault's", () => {
+  const picture = (answer: { status: number; body: object | string | Uint8Array }) => createLicenseService(BASE, nouverse({ "/vault-images/1.jpg": answer }).fetchImpl).picture("https://files.example/vault-images/1.jpg?signed=1");
+
+  test("is what its bytes are, whatever it is called", async () => {
+    expect(await picture({ status: 200, body: JPEG })).toEqual({ type: "image/jpeg", bytes: JPEG });
+    const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+    expect((await picture({ status: 200, body: PNG }))!.type).toBe("image/png");
+  });
+
+  test("a page, a drawing that can run something, one that is gone or one that is too large is none", async () => {
+    const large = new Uint8Array(5 * 1024 * 1024 + 1);
+    large.set(JPEG);
+    const none = [{ status: 200, body: "<html>Sign in to this Wi-Fi</html>" }, { status: 200, body: '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>' }, { status: 403, body: JPEG }, { status: 200, body: large }];
+    for (const answer of none) expect(await picture(answer)).toBeNull();
+    expect((await picture({ status: 200, body: large.subarray(0, 5 * 1024 * 1024) }))!.bytes).toHaveLength(5 * 1024 * 1024);
+  });
+
+  test("is asked of the address that was named and no other, by nothing that says who asks", async () => {
+    const { asked, fetchImpl } = nouverse({ "/vault-images/1.jpg": { status: 200, body: JPEG } });
+    await createLicenseService(BASE, fetchImpl).picture("https://files.example/vault-images/1.jpg?signed=1");
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatchObject({ method: "GET", url: "https://files.example/vault-images/1.jpg?signed=1", body: null });
+    expect(asked[0]!.init.redirect).toBe("error");
+    expect(asked[0]!.init.signal).toBeInstanceOf(AbortSignal);
+    expect(asked[0]!.init.headers).toBeUndefined();
+    expect(await failure(createLicenseService(BASE, nouverse({ "/vault-images/1.jpg": async () => Promise.reject(new Error("ENOTFOUND")) }).fetchImpl).picture("https://files.example/vault-images/1.jpg"))).toBeInstanceOf(LicenseUnreachable);
   });
 });
 
@@ -89,21 +137,33 @@ describe("a license taken by its code", () => {
 });
 
 describe("a license taken through an account", () => {
-  test("a code for the person, one for this machine, and how often to ask", async () => {
+  test("a code for the person, one for this machine, the pages that carry it, and how often to ask", async () => {
     const { asked, fetchImpl } = nouverse({ "/connect": ANSWERS.connect });
     expect(await createLicenseService(BASE, fetchImpl).connect(MACHINE)).toEqual({
       deviceCode: "W3-3EguLgVeEL8MBOdckGigJOtYUYBD2QAeUFPQqXxc",
       userCode: "Y0FT-J72N",
+      link: "https://app.nouverse.tech/connect?code=Y0FT-J72N",
       url: "https://app.nouverse.tech/connect",
+      buyUrl: "https://app.nouverse.tech/vault/products/nouride-pro?connect=Y0FT-J72N",
       expiresAt: Date.parse("2026-12-23T05:30:22.498Z"),
       pollMs: 5000,
     });
     expect(asked[0]!.body).toEqual({ machine: MACHINE });
   });
 
+  test("with nothing on sale there is no page to buy on, and with no page about this machine there is nothing to press", async () => {
+    const connect = (payload: object) => createLicenseService(BASE, nouverse({ "/connect": { status: 200, body: { ...ANSWERS.connect.body, payload: { ...ANSWERS.connect.body.payload, ...payload } } } }).fetchImpl).connect(MACHINE);
+    expect(await connect({ buyUrl: null })).toMatchObject({ link: "https://app.nouverse.tech/connect?code=Y0FT-J72N", buyUrl: null });
+    expect((await connect({ buyUrl: "javascript:alert(1)" })).buyUrl).toBeNull();
+    expect((await connect({ interval: 0 })).pollMs).toBe(5000);
+    for (const wrong of [{ link: "javascript:alert(1)" }, { link: null }, { url: null }, { expiresAt: "soon" }, { deviceCode: "" }]) expect(await failure(connect(wrong))).toBeInstanceOf(LicenseUnreachable);
+  });
+
   test("asked about: waiting, turned away, over, or approved with the license", async () => {
     const poll = (answer: { status: number; body: object }) => createLicenseService(BASE, nouverse({ "/connect/poll": answer }).fetchImpl).poll("d");
-    expect(await poll(ANSWERS.pending)).toEqual({ state: "pending" });
+    expect(await poll(ANSWERS.pending)).toEqual({ state: "pending", waiting: { expiresAt: Date.parse("2026-12-23T05:30:22.498Z"), pollMs: 5000 } });
+    // Nothing said of the wait, or nothing that can be read, leaves it as it was.
+    for (const said of [{}, { expiresAt: "later", interval: "often" }]) expect(await poll({ status: 200, body: { ...ANSWERS.pending.body, payload: { state: "pending", ...said } } })).toEqual({ state: "pending", waiting: {} });
     expect(await poll(ANSWERS.denied)).toEqual({ state: "denied" });
     expect(await poll(ANSWERS.expired)).toEqual({ state: "expired" });
     expect(await poll(ANSWERS.approved)).toMatchObject({ state: "approved", taken: { identity: { deviceId: ID }, owner: { email: "ana@example.com" } } });

@@ -1,6 +1,6 @@
 /**
- * What Nouride asks Nouverse about a license: whether Pro is on sale and made for this machine, a license taken by its
- * code or through its owner's account, and the Pro build a license brings.
+ * What Nouride asks Nouverse about a license: the two editions as the Vault has them, whether Pro is made for this
+ * machine, a license taken by its code or through its owner's account, and the Pro build a license brings.
  *
  * Asked when an admin opens the License page or takes a license, and never on its own. A refusal is told apart from an
  * answer that never came, since a person does something else about each. Nothing answered is trusted for what it leads
@@ -8,12 +8,16 @@
  * carries before any of it runs (`packages/update`).
  */
 
-import type { LicenseBuild, LicenseHeld, LicenseProduct } from "@nouride/wire";
+import { sniffImageMime } from "@nouride/shared";
+import type { LicenseBuild, LicenseEdition, LicenseHeld } from "@nouride/wire";
+import { readAtMost } from "@/commons/read-at-most.ts";
 
 /** Nouverse's service. `NOURIDE_LICENSE_SERVICE_URL` names another one, for a test against a copy of it. */
 const LICENSE_SERVICE_URL = "https://service.nouverse.tech";
 /** Someone is waiting on a page. */
 const TIMEOUT_MS = 15_000;
+/** As large as a picture in the Vault may be. */
+const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 
 /** The machine a license is asked for. The secret is made here, kept here, and what the license answers to from then on. */
 export interface Machine {
@@ -26,8 +30,14 @@ export interface Machine {
 /** What a build is asked for: what runs here, on what, and which releases it follows. */
 export type Asking = { version: string; target: string; track: "latest" | "lts" };
 
+/** An edition as the Vault has it: its picture is at an address that opens for a day or two, and is another one then. */
+export interface Edition extends Omit<LicenseEdition, "picture"> {
+  picture: { url: string; alt: string } | null;
+}
+
 export interface Offered {
-  product: LicenseProduct | null;
+  community: Edition | null;
+  pro: Edition | null;
   build: LicenseBuild;
   targets: string[];
   libraryUrl: string | null;
@@ -39,16 +49,26 @@ export interface Taken {
   owner: { email: string; name: string } | null;
 }
 
-/** A connection to an account that has begun: the code only this machine holds, and the one its person looks for. */
-export interface Connecting {
-  deviceCode: string;
-  userCode: string;
-  url: string;
+/** How long a connection is waited for, and how often it is asked about. */
+export interface Waiting {
   expiresAt: number;
   pollMs: number;
 }
 
-export type Polled = { state: "pending" | "denied" | "expired" } | { state: "approved"; taken: Taken };
+/**
+ * A connection to an account that has begun: the code only this machine holds, the one its person looks for, and the
+ * addresses that carry it: the page about this machine, the one where it is typed, and Pro in the Vault.
+ */
+export interface Connecting extends Waiting {
+  deviceCode: string;
+  userCode: string;
+  link: string;
+  url: string;
+  buyUrl: string | null;
+}
+
+/** `waiting`: what Nouverse says of the wait now, which is longer once somebody signed in has opened it. */
+export type Polled = { state: "pending"; waiting: Partial<Waiting> } | { state: "denied" | "expired" } | { state: "approved"; taken: Taken };
 
 /** A Pro build, at addresses that open until `expiresAt`. */
 export interface Build {
@@ -88,6 +108,8 @@ export class LicenseUnreachable extends Error {
 
 export interface LicenseService {
   offer(asking: Asking): Promise<Offered>;
+  /** The picture at an address the offer named, or null where there is none a browser draws. */
+  picture(url: string): Promise<{ type: string; bytes: Uint8Array } | null>;
   take(code: string, machine: Machine): Promise<Taken>;
   connect(machine: Machine): Promise<Connecting>;
   poll(deviceCode: string): Promise<Polled>;
@@ -104,6 +126,42 @@ function webAddress(value: unknown, secure = false): string | null {
   if (typeof value !== "string" || !URL.canParse(value)) return null;
   const { protocol } = new URL(value);
   return protocol === "https:" || (protocol === "http:" && !secure) ? value : null;
+}
+
+/** A date an answer gives, in milliseconds. */
+function moment(value: unknown): number | null {
+  const at = Date.parse(text(value));
+  return Number.isNaN(at) ? null : at;
+}
+
+/** How long to leave between two asks, in the seconds Nouverse says it in. */
+const interval = (value: unknown): number | null => (typeof value === "number" && value >= 1 ? value * 1000 : null);
+
+/** A whole number of credits: digits, as it is more than a number holds exactly. */
+const credits = (value: unknown): string | null => (typeof value === "string" && /^\d{1,30}$/.test(value) ? value : null);
+const whole = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
+
+/**
+ * An edition as its product in the Vault tells of it. One with no page is none, and so is one whose price cannot be
+ * read: without a price it would be said to be free.
+ */
+function readEdition(said: unknown, secure: boolean): Edition | null {
+  const { url, description, benefits, picture, price, moves } = raw(said);
+  const page = webAddress(url);
+  const asked = raw(price);
+  const cost = credits(asked.credits);
+  if (!page || (price !== null && (cost === null || !text(asked.unit)))) return null;
+  // This machine asks for it, where a page's address is a person's to press.
+  const drawn = webAddress(raw(picture).url, secure);
+  const { limit, months } = raw(moves);
+  return {
+    url: page,
+    description: text(description) || null,
+    benefits: Array.isArray(benefits) ? benefits.filter((line) => text(line)) : [],
+    picture: drawn ? { url: drawn, alt: text(raw(picture).alt) } : null,
+    price: cost === null ? null : { credits: cost, was: credits(asked.was), unit: text(asked.unit), fiat: text(asked.fiat) },
+    moves: whole(limit) && whole(months) ? { limit, months } : null,
+  };
 }
 
 const BUILDS: readonly LicenseBuild[] = ["available", "older", "update_first", "none"];
@@ -139,8 +197,8 @@ function readTaken(said: unknown, secure: boolean): Taken {
 
 function readBuild(said: Raw, secure: boolean): Build {
   const [url, checksumUrl, signatureUrl] = [said.url, said.checksumUrl, said.signatureUrl].map((address) => webAddress(address, secure));
-  const expiresAt = Date.parse(text(said.expiresAt));
-  if (!text(said.tag) || !text(said.artifact) || !text(said.checksumFile) || !url || !checksumUrl || !signatureUrl || Number.isNaN(expiresAt)) {
+  const expiresAt = moment(said.expiresAt);
+  if (!text(said.tag) || !text(said.artifact) || !text(said.checksumFile) || !url || !checksumUrl || !signatureUrl || expiresAt === null) {
     throw new LicenseUnreachable("Nouverse named a build this Nouride cannot read");
   }
   return { tag: text(said.tag), notesUrl: webAddress(said.notesUrl), artifact: text(said.artifact), checksumFile: text(said.checksumFile), url, checksumUrl, signatureUrl, expiresAt };
@@ -187,30 +245,40 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
   return {
     async offer(asking) {
       const said = await given(`/offer?${new URLSearchParams(asking)}`);
-      const product = raw(said.product);
-      const url = webAddress(product.url);
       const state = raw(said.build).state;
       return {
-        product: url && text(product.name) ? { name: text(product.name), url } : null,
+        community: readEdition(said.community, secure),
+        pro: readEdition(said.pro, secure),
         build: BUILDS.find((known) => known === state) ?? "none",
         targets: Array.isArray(said.targets) ? said.targets.filter((target) => typeof target === "string") : [],
         libraryUrl: webAddress(said.libraryUrl),
       };
+    },
+    async picture(url) {
+      const response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((err: unknown) => {
+        throw new LicenseUnreachable(`could not read a picture of the Vault: ${err instanceof Error ? err.message : String(err)}`);
+      });
+      const bytes = response.ok ? await readAtMost(response, PICTURE_MAX_BYTES) : null;
+      // By its bytes, whatever it is said to be: it is answered from the dashboard's own address.
+      const type = bytes && sniffImageMime(bytes);
+      return type ? { type, bytes } : null;
     },
     async take(code, machine) {
       return readTaken(await given("/take", { code, machine }), secure);
     },
     async connect(machine) {
       const said = await given("/connect", { machine });
-      const url = webAddress(said.url);
-      const expiresAt = Date.parse(text(said.expiresAt));
-      if (!text(said.deviceCode) || !text(said.userCode) || !url || Number.isNaN(expiresAt)) throw new LicenseUnreachable("Nouverse gave a code this Nouride cannot read");
-      return { deviceCode: text(said.deviceCode), userCode: text(said.userCode), url, expiresAt, pollMs: Math.max(1, Number(said.interval) || 5) * 1000 };
+      const [link, url] = [webAddress(said.link), webAddress(said.url)];
+      const expiresAt = moment(said.expiresAt);
+      if (!text(said.deviceCode) || !text(said.userCode) || !link || !url || expiresAt === null) throw new LicenseUnreachable("Nouverse gave a code this Nouride cannot read");
+      return { deviceCode: text(said.deviceCode), userCode: text(said.userCode), link, url, buyUrl: webAddress(said.buyUrl), expiresAt, pollMs: interval(said.interval) ?? 5_000 };
     },
     async poll(deviceCode) {
       const said = await given("/connect/poll", { deviceCode });
       if (said.state === "approved") return { state: "approved", taken: readTaken(said.taken, secure) };
-      return { state: said.state === "denied" || said.state === "expired" ? said.state : "pending" };
+      if (said.state === "denied" || said.state === "expired") return { state: said.state };
+      const [expiresAt, pollMs] = [moment(said.expiresAt), interval(said.interval)];
+      return { state: "pending", waiting: { ...(expiresAt !== null && { expiresAt }), ...(pollMs !== null && { pollMs }) } };
     },
     async build(license, asking) {
       const { status, said } = await ask("/build", { ...license, ...asking });

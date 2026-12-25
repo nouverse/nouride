@@ -10,7 +10,7 @@
 
 import type { LicenseChange, LicenseHeld } from "@nouride/wire";
 import { ensureDir, fileExistsSync, join, readTextFileSync, removePath, renamePath, writeTextFileAtomic } from "@nouride/runtime";
-import type { Taken } from "./client.ts";
+import type { Connecting, Taken } from "./client.ts";
 
 export interface LicenseIdentity {
   deviceId: string;
@@ -25,7 +25,7 @@ export type Identity = { kind: "box" } | ({ kind: "server" } & LicenseIdentity);
 /** A license on its way: the secret it will answer to, and the account it is asked of, when it is. */
 export interface Attempt {
   secret: string;
-  connect: { deviceCode: string; userCode: string; url: string; expiresAt: number; pollMs: number; actor: string } | null;
+  connect: (Connecting & { actor: string }) | null;
 }
 
 export type ChangeFailure = NonNullable<LicenseChange["failed"]>;
@@ -74,9 +74,11 @@ export async function keepLicense(dataDir: string, taken: Taken, secret: string)
   forgetAttempt(dataDir);
 }
 
+/** A connection that names no page to open is none, as one begun before an update is: what it was given is had by asking again. */
 export function attemptOn(dataDir: string): Attempt | null {
   const said = read(dataDir, "taking.json");
-  return typeof said?.secret === "string" ? { secret: said.secret, connect: (said.connect as Attempt["connect"]) ?? null } : null;
+  const connect = (said?.connect as Attempt["connect"] | undefined) ?? null;
+  return typeof said?.secret === "string" ? { secret: said.secret, connect: connect?.link ? connect : null } : null;
 }
 
 export const keepAttempt = (dataDir: string, attempt: Attempt): Promise<void> => keep(dataDir, "taking.json", attempt);

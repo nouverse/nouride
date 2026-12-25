@@ -3250,9 +3250,44 @@
     "unreachable": false,
     "connect": null,
     "change": null,
-    "product": {
-      "name": "Nouride Pro",
-      "url": "https://app.nouverse.tech/vault/products/nouride-pro"
+    "community": {
+      "url": "https://app.nouverse.tech/vault/products/nouride-community",
+      "description": "For one person, with agents on their own machine.",
+      "benefits": [
+        "All your agents, with memory, automations and missions",
+        "Telegram, Discord, WhatsApp and your browser",
+        "Your own subscription or API key for the models",
+        "One account on the dashboard"
+      ],
+      "picture": {
+        "v": "2cd83389bfb6ea6d",
+        "alt": "Nouride Community: one Nouride just for you"
+      },
+      "price": null,
+      "moves": null
+    },
+    "pro": {
+      "url": "https://app.nouverse.tech/vault/products/nouride-pro",
+      "description": "For a family or a team that shares one Nouride.",
+      "benefits": [
+        "An account for each person",
+        "Their own chats, automations and missions",
+        "Admin, operator and viewer roles"
+      ],
+      "picture": {
+        "v": "1027e475d111ab52",
+        "alt": "Nouride Pro: one Nouride for all of you"
+      },
+      "price": {
+        "credits": "500",
+        "was": null,
+        "unit": "NOU",
+        "fiat": "≈ $50"
+      },
+      "moves": {
+        "limit": 3,
+        "months": 3
+      }
     },
     "targets": [
       "darwin-arm64",

@@ -182,7 +182,7 @@ export interface ControlDeps {
   /** What the `/update` routes do to the update module; the module itself when absent — see `routes/update.ts`. */
   updates?: UpdateOps;
   /** The License page's service (`routes/license.ts`). Absent in a process that is not a whole daemon. */
-  licenses?: Pick<Licenses, "status" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
+  licenses?: Pick<Licenses, "status" | "picture" | "enterCode" | "connect" | "stopConnecting" | "upgrade">;
   /** Free bytes on the disk a path is on, for an upload's room; the machine's own when absent. A test hands in its own. */
   freeDisk?: (path: string) => number | null;
   /** Dashboard accounts. Absent in processes that only ever speak to the CLI. */

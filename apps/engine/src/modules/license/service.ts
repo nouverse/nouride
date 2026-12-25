@@ -12,12 +12,12 @@
  */
 
 import { contained, createLogger } from "@nouride/shared";
-import { randomBytes } from "@nouride/runtime";
-import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseHeld, LicenseStatus, ProOff } from "@nouride/wire";
+import { randomBytes, sha256Text } from "@nouride/runtime";
+import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseEdition, LicenseHeld, LicenseStatus, ProOff } from "@nouride/wire";
 import { failureOutcome } from "@/modules/update/failure.ts";
 import { EditionNotOffered, type DownloadSnapshot, type EditionChange, type UpdatePlan } from "@/modules/update/index.ts";
 import { installTarget, type InstallFacts } from "@/modules/update/facts.ts";
-import { LicenseRefused, LicenseUnreachable, type Asking, type Brought, type LicenseService, type Machine, type Offered, type Taken } from "./client.ts";
+import { LicenseRefused, LicenseUnreachable, type Asking, type Brought, type Edition, type LicenseService, type Machine, type Offered, type Taken, type Waiting } from "./client.ts";
 import { attemptOn, failureOn, forgetFailure, identityOn, keepAttempt, keepFailure, keepLicense, ownerOn, type Attempt, type ChangeFailure } from "./files.ts";
 import { installKind } from "./install-kind.ts";
 import { keptAnswer } from "./kept-answer.ts";
@@ -112,8 +112,14 @@ export class Licenses {
   /** What the page shows. `force` asks Nouverse again, as a person who pressed for it. */
   async status(force = false): Promise<LicenseStatus> {
     const facts = await this.facts(force);
+    const chooses = this.chooses();
+    // Asked for beside the license, not after it: two answers that take their time are waited for once.
+    const offering = chooses ? this.offered(force).catch(() => null) : null;
+    const inTime = soon(offering);
     const standing = await this.standing(force);
-    const offer = hasRoom(standing.license) ? await this.offered(force).catch(() => null) : null;
+    const room = hasRoom(standing.license);
+    // With no license here it is what the page is for. Beside one that holds it is there to read, and is not waited out.
+    const offer = await (room ? offering : inTime);
     return {
       edition: this.deps.edition,
       proOff: this.deps.plugin()?.proOff() ?? null,
@@ -122,12 +128,19 @@ export class Licenses {
       ...standing,
       connect: this.connecting(),
       change: this.changing(),
-      product: offer?.product ?? null,
-      build: standing.build ?? offer?.build ?? null,
+      community: shown(offer?.community),
+      pro: shown(offer?.pro),
+      build: standing.build ?? (room ? (offer?.build ?? null) : null),
       targets: offer?.targets ?? [],
-      unreachable: standing.unreachable || (hasRoom(standing.license) && offer === null),
+      unreachable: standing.unreachable || (chooses && !offer),
       libraryUrl: standing.license?.libraryUrl ?? offer?.libraryUrl ?? LIBRARY_URL,
     };
+  }
+
+  /** An edition's picture, handed on from the Vault: the dashboard asks no other host for one by itself. */
+  async picture(edition: LicenseStatus["edition"]): Promise<{ type: string; bytes: Uint8Array } | null> {
+    const url = this.chooses() ? (await this.offered())[edition]?.picture?.url : undefined;
+    return url ? this.deps.service.picture(url) : null;
   }
 
   /** Take the license a code from its owner's Library opens. */
@@ -186,6 +199,13 @@ export class Licenses {
 
   // ─── What there is ───
 
+  /** Whether there is an edition to choose here: a Box's license came with it, and Nouverse chose for one it runs. */
+  private chooses(): boolean {
+    if (this.deps.edition === "community") return true;
+    const plugin = this.deps.plugin();
+    return plugin ? plugin.license().kind === "server" : this.deps.hostedFor() === undefined;
+  }
+
   private async asking(): Promise<Asking> {
     const facts = await this.facts();
     // The C library in a container is its image's, and Pro goes on the machine under it, about which it says nothing.
@@ -225,7 +245,7 @@ export class Licenses {
         .catch((err: unknown) => log.warn("could not ask about the license", { error: String(err) }))
         .finally(() => (this.synced.under = null));
     }
-    if (this.synced.under) await Promise.race([this.synced.under, new Promise((resolve) => setTimeout(resolve, PAGE_WAITS_MS).unref?.())]);
+    await soon(this.synced.under);
   }
 
   private async standingOnCommunity(force: boolean): Promise<Standing> {
@@ -259,7 +279,8 @@ export class Licenses {
   private connecting(): LicenseConnect | null {
     if (!this.connection) return null;
     const { of, state } = this.connection;
-    return { userCode: of.userCode, url: of.url, expiresAt: of.expiresAt, state: state === "waiting" && this.now() > of.expiresAt ? "expired" : state };
+    const { userCode, link, url, buyUrl, expiresAt } = of;
+    return { userCode, link, url, buyUrl, expiresAt, state: state === "waiting" && this.now() > expiresAt ? "expired" : state };
   }
 
   private changing(): LicenseChange | null {
@@ -338,11 +359,20 @@ export class Licenses {
       return { state: "expired" as const };
     });
     // Stopped while the answer was on its way: what it says is had by asking again, with the same secret.
-    if (this.connection?.of !== connection || polled === null || polled.state === "pending") return;
+    if (this.connection?.of !== connection || polled === null) return;
+    if (polled.state === "pending") return this.waits(secret, connection, polled.waiting);
     if (polled.state === "approved") return this.took(polled.taken, secret, "account", connection.actor);
     this.connection.stop();
     this.connection.state = polled.state;
     await this.attempt(null);
+  }
+
+  /** Go on as long and as often as Nouverse says now: a payment takes longer than its code lived at first. */
+  private async waits(secret: string, connection: Connection, waiting: Partial<Waiting>): Promise<void> {
+    const next = { ...connection, ...waiting };
+    if (next.expiresAt === connection.expiresAt && next.pollMs === connection.pollMs) return;
+    this.watch(secret, next);
+    await this.attempt(next);
   }
 
   private async took(taken: Taken, secret: string, via: "code" | "account", actor: string): Promise<void> {
@@ -378,6 +408,17 @@ export class Licenses {
         await keepFailure(this.deps.dataDir, failed);
       });
   }
+}
+
+/** What a page waits for no longer than it does for anything here: null where it is not there by then. */
+const soon = <T>(answer: Promise<T> | null): Promise<T | null> =>
+  answer === null ? Promise.resolve(null) : Promise.race([answer, new Promise<null>((resolve) => setTimeout(resolve, PAGE_WAITS_MS, null).unref?.())]);
+
+/** An edition for the page, its picture by what names it there: where it is kept, less what opens it for a day. */
+function shown(edition: Edition | null | undefined): LicenseEdition | null {
+  if (!edition) return null;
+  const { picture } = edition;
+  return { ...edition, picture: picture && { v: sha256Text(picture.url.split("?")[0]!).slice(0, 16), alt: picture.alt } };
 }
 
 /** Where a license stands by what it brings: held back or over by Nouverse's word, moved when its secret is not its own any more. */

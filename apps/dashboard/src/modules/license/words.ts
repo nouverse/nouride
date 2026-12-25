@@ -1,68 +1,90 @@
 /**
- * What the License page says of the license this Nouride has, a state at a time.
+ * What the License page says of itself: of the license this Nouride has, a state at a time, and of what can be done
+ * about Pro on this machine. What each edition brings and costs is the Vault's to say (`LicenseEdition`).
  *
  * Whatever happened to a license, the first thing its owner asks is whether their Nouride still works, so every state
  * that is not a good one says that it does before it says what to do. Nothing here names a day releases end or a
  * renewal: what the page can tell is whose the license is, where it is, and how to have one here.
  */
 
-import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseHeld, LicenseStatus } from "@nouride/wire";
+import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseEdition, LicenseHeld, LicenseStatus } from "@nouride/wire";
+import { PRO_OFF_ACCOUNTS, PRO_OFF_SAID } from "@/commons/lib/pro-off";
 
 /** Where a person writes about a license that is suspended, or was ended and should not have been. */
 export const CONTACT = "contact@nouverse.tech";
 
-export interface Said {
-  badge: string;
-  tone: "good" | "warn" | "plain";
-  said: string;
-  /** The address to write to follows the sentence. */
-  write?: string;
-}
+type EditionName = LicenseStatus["edition"];
+
+/** The edition this Nouride has today: Pro switched off is Community, to everyone who uses it. */
+export const editionNow = ({ edition, proOff }: Pick<LicenseStatus, "edition" | "proOff">): EditionName => (proOff ? "community" : edition);
 
 /** "23 December 2026", in the reader's own language and order. */
 const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });
 
 /** What it changes here when a license is not in force: nothing that is on it, and on Pro, that no newer Pro comes. */
-const GOES_ON: Readonly<Record<LicenseStatus["edition"], string>> = {
-  pro: "Nouride keeps running with everything on it, and takes no more Pro updates.",
-  community: "Nouride keeps running as it is, with everything on it.",
+const GOES_ON: Readonly<Record<EditionName, string>> = {
+  pro: "This Nouride keeps running with everything on it, and takes no more Pro updates.",
+  community: "This Nouride keeps running as it is, with everything on it.",
 };
-const keepsRunning = (edition: LicenseStatus["edition"]): string => `This ${GOES_ON[edition]}`;
 
-/** Under the way to another machine: where it is done, and what becomes of this one. */
-export const moveSaid = (edition: LicenseStatus["edition"]): string => `You move it in your Nouverse Library. After that, this ${GOES_ON[edition]}`;
+/** What is wrong with the license here, over everything else on the page. */
+export interface Trouble {
+  title: string;
+  said: string;
+  /** The address to write to follows the sentence. */
+  write?: string;
+}
 
-function endedSaid({ reason, at }: NonNullable<LicenseHeld["ended"]>, edition: LicenseStatus["edition"]): Said {
+function overSaid({ reason, at }: NonNullable<LicenseHeld["ended"]>): Omit<Trouble, "said"> {
   const on = at ? ` on ${day(at)}` : "";
   switch (reason) {
     case "refunded":
-      return { badge: "Refunded", tone: "warn", said: `This license was refunded${on}. ${keepsRunning(edition)}` };
+      return { title: `This license was refunded${on}` };
     case "moved":
-      return { badge: "Moved", tone: "warn", said: `This license is on another machine now. ${keepsRunning(edition)}` };
+      return { title: "This license is on another machine now" };
     case "revoked":
     case "retired":
-      return { badge: "Ended", tone: "warn", said: `Nouverse ended this license${on}. ${keepsRunning(edition)}`, write: "If that looks wrong, write to" };
+      return { title: `Nouverse ended this license${on}`, write: "If that looks wrong, write to" };
   }
 }
 
-/** The license as its card says it. */
-export function heldSaid(license: LicenseHeld, edition: LicenseStatus["edition"]): Said {
-  if (license.kind === "hosted") return { badge: "Run by Nouverse", tone: "good", said: "Nouverse runs this Nouride for you and keeps it up to date. There is no license to add or to move here." };
-  switch (license.state) {
-    case "active":
-      if (license.kind === "box") return { badge: "Licensed", tone: "good", said: "This is a Nouride Box, and its license came with it." };
-      return edition === "pro"
-        ? { badge: "Licensed", tone: "good", said: "This Nouride runs Pro with this license." }
-        : { badge: "Licensed", tone: "good", said: "This license is for Pro, and this Nouride runs Community." };
-    case "pending":
-      return { badge: "Checking", tone: "plain", said: "The license is here, and Nouverse has not confirmed it yet. That goes on by itself." };
+/** Null where the license holds, waits for Nouverse's word, or was never there. */
+export function troubleSaid({ license, edition, proOff }: Pick<LicenseStatus, "license" | "edition" | "proOff">): Trouble | null {
+  if (proOff) return { title: PRO_OFF_SAID[proOff], said: PRO_OFF_ACCOUNTS };
+  const said = GOES_ON[edition];
+  switch (license?.state) {
     case "suspended":
-      return { badge: "Suspended", tone: "warn", said: `Nouverse has suspended this license. ${keepsRunning(edition)}`, write: "To have that lifted, write to" };
+      return { title: "Nouverse has suspended this license", said, write: "To have that lifted, write to" };
     case "mismatch":
-      return { badge: "Another machine's", tone: "warn", said: `This license was set up on another machine. ${keepsRunning(edition)}` };
+      return { title: "This license was set up on another machine", said };
     case "ended":
-      return endedSaid(license.ended ?? { reason: "retired", at: null }, edition);
+      return { ...overSaid(license.ended ?? { reason: "retired", at: null }), said };
+    default:
+      return null;
   }
+}
+
+/** Whether the license is still worth showing: one that is gone from here for good says nothing its note does not. */
+export const stillHere = ({ state, ended }: LicenseHeld): boolean => state !== "ended" || (ended?.reason !== "moved" && ended?.reason !== "refunded");
+
+/** What the license's own card says over its rows, where they do not say it all. */
+export function heldSaid({ kind, state }: LicenseHeld, edition: EditionName): string | null {
+  if (kind === "hosted") return "Nouverse runs this Nouride for you and keeps it up to date. There is no license to add or to move here.";
+  if (kind === "box") return "This is a Nouride Box, and its license came with it.";
+  if (state === "pending") return "The license is here, and Nouverse has not confirmed it yet. That goes on by itself.";
+  return state === "active" && edition === "community" ? "This license is for Pro, and this Nouride runs Community." : null;
+}
+
+/** `up to 3 times in 3 months`, `up to once a month`, as the Vault says it. */
+export function howOften({ limit, months }: NonNullable<LicenseEdition["moves"]>): string {
+  const times = limit === 1 ? "once" : limit === 2 ? "twice" : `${limit} times`;
+  return `up to ${times} ${months === 1 ? "a month" : `in ${months} months`}`;
+}
+
+/** Beside the way to another machine: where it is done, how often, and what becomes of this one. */
+export function moveSaid(edition: EditionName, moves: LicenseEdition["moves"]): string {
+  const said = `One license is for one machine at a time. You can move it in your Nouverse Library${moves ? `, ${howOften(moves)}` : ""}.`;
+  return edition === "pro" ? `${said} This Nouride then goes back to one account, and keeps everything on it.` : said;
 }
 
 /**
@@ -71,17 +93,29 @@ export function heldSaid(license: LicenseHeld, edition: LicenseStatus["edition"]
  */
 export const hasRoom = (license: LicenseHeld | null): boolean => license === null || (license.kind === "server" && (license.state === "ended" || license.state === "mismatch"));
 
-/**
- * Whether a new one is what is wanted here: there is none, or it is over for good. One that was moved, or was set up on
- * other hardware, is still its owner's: they bring it back rather than pay for another.
- */
-export const wantsNew = (license: LicenseHeld | null): boolean => license === null || (license.kind === "server" && license.state === "ended" && license.ended?.reason !== "moved");
+/** Whether this Nouride takes one from this page: a Pro anywhere, and a Community that can become Pro by itself. */
+export const takesOne = ({ license, edition, install, build }: LicenseStatus): boolean => hasRoom(license) && (edition === "pro" || (install === "self" && build === "available"));
 
-/** What the card that takes one is called, under what was said of the one there was. */
-export function takeTitle(license: LicenseHeld | null): string {
-  if (license === null) return "Already have a license?";
-  if (wantsNew(license)) return "Have another license?";
-  return license.state === "mismatch" ? "Use it here, or use another license" : "Bring it back, or use another license";
+/** Whether there are editions to choose from at all: a Box and a Nouride that Nouverse runs came as what they are. */
+export const chooses = ({ license }: LicenseStatus): boolean => license === null || license.kind === "server";
+
+/** Nothing of the Vault could be read: what each edition brings and costs is not on the page then. */
+export const vaultAway = (status: LicenseStatus): boolean => chooses(status) && status.unreachable && !status.community && !status.pro;
+
+/** Where a press sent somebody for a license, and whether a tab was opened for it. */
+export interface Sent {
+  to: "nouverse" | "vault";
+  tab: boolean;
+}
+
+/** What to do there, over the code to compare. */
+export function yesSaid({ to, tab }: Sent): string {
+  if (to === "vault") {
+    return tab
+      ? "The Vault opened in a new tab. Once you have bought it, check that it shows this same code, and press yes."
+      : "Open the Vault and buy it there. Then check that it shows this same code, and press yes.";
+  }
+  return tab ? "It opened in a new tab. Sign in there, check that it shows this same code, and press yes." : "Open Nouverse and sign in, check that it shows this same code, and press yes.";
 }
 
 /** How connecting an account ended without one. */

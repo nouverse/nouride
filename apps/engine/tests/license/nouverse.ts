@@ -31,9 +31,31 @@ export const BUILD = {
   expiresAt: "2026-12-23T06:15:00.000Z",
 };
 
+/** What the Vault had of the two. A picture's address opens for two days, by what follows its `?`. */
+export const COMMUNITY = {
+  url: "https://app.nouverse.tech/vault/products/nouride-community",
+  description: "For one person, with agents on their own machine.",
+  benefits: ["All your agents, with memory, automations and missions", "Telegram, Discord, WhatsApp and your browser", "Your own subscription or API key for the models", "One account on the dashboard"],
+  picture: { url: "https://files.example/vault-images/29c81023/31484a1f.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Expires=172800&X-Amz-Signature=1", alt: "Nouride Community: one Nouride just for you" },
+  price: null,
+  moves: null,
+};
+export const PRO = {
+  url: "https://app.nouverse.tech/vault/products/nouride-pro",
+  description: "For a family or a team that shares one Nouride.",
+  benefits: ["An account for each person", "Their own chats, automations and missions", "Admin, operator and viewer roles"],
+  picture: { url: "https://files.example/vault-images/4be2bff7/b1b6fe33.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Expires=172800&X-Amz-Signature=2", alt: "Nouride Pro: one Nouride for all of you" },
+  price: { credits: "500", was: null, unit: "NOU", fiat: "≈ $50" },
+  moves: { limit: 3, months: 3 },
+};
+/** The smallest picture there is: its format's own mark, and nothing after it. */
+export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
+
 export const ANSWERS = {
   offer: said({
-    product: { name: "Nouride Pro", url: "https://app.nouverse.tech/vault/products/nouride-pro" },
+    community: { name: "Nouride Community", ...COMMUNITY },
+    pro: { name: "Nouride Pro", ...PRO },
+    product: { name: "Nouride Pro", url: PRO.url },
     build: { state: "none", tag: null },
     targets: [],
     libraryUrl: "https://app.nouverse.tech/vault/library",
@@ -43,8 +65,16 @@ export const ANSWERS = {
   taken: said(TAKEN, "License taken"),
   unknownCode: refused(404, "No license has this code. Check it, or make a new one in your Nouverse Library", { license: "NOT_FOUND" }),
   onMachine: refused(409, "This license is on another machine. Move it in your Nouverse Library first", { license: "ON_MACHINE" }),
-  connect: said({ deviceCode: "W3-3EguLgVeEL8MBOdckGigJOtYUYBD2QAeUFPQqXxc", userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect", expiresAt: "2026-12-23T05:30:22.498Z", interval: 5 }),
-  pending: said({ state: "pending" }),
+  connect: said({
+    deviceCode: "W3-3EguLgVeEL8MBOdckGigJOtYUYBD2QAeUFPQqXxc",
+    userCode: "Y0FT-J72N",
+    url: "https://app.nouverse.tech/connect",
+    link: "https://app.nouverse.tech/connect?code=Y0FT-J72N",
+    buyUrl: "https://app.nouverse.tech/vault/products/nouride-pro?connect=Y0FT-J72N",
+    expiresAt: "2026-12-23T05:30:22.498Z",
+    interval: 5,
+  }),
+  pending: said({ state: "pending", expiresAt: "2026-12-23T05:30:22.498Z", interval: 5 }),
   denied: said({ state: "denied" }),
   expired: said({ state: "expired" }),
   approved: said({ state: "approved", taken: TAKEN }),
@@ -61,7 +91,8 @@ export interface Asked {
   init: RequestInit;
 }
 
-type Answer = { status: number; body: object | string };
+/** `body`: an answer in its envelope, a page of a proxy's, or a file. */
+type Answer = { status: number; body: object | string | Uint8Array };
 
 /** A Nouverse that answers by path: the same each time, or what a function says of the ask. An unnamed path is a test's mistake. */
 export function nouverse(answers: Record<string, Answer | ((asked: Asked) => Answer | Promise<Answer>)>) {
@@ -73,6 +104,7 @@ export function nouverse(answers: Record<string, Answer | ((asked: Asked) => Ans
     const answer = answers[path];
     if (!answer) throw new Error(`nothing answers ${path} in this test`);
     const { status, body } = typeof answer === "function" ? await answer(one) : answer;
+    if (body instanceof Uint8Array) return new Response(new Blob([Uint8Array.from(body)]), { status });
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": typeof body === "string" ? "text/html" : "application/json" } });
   }) as unknown as typeof fetch;
   return { asked, fetchImpl };

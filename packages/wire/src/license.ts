@@ -40,9 +40,15 @@ export type LicenseInstall = "self" | "container" | "home_app" | "by_hand";
 
 /** Connecting a Nouverse account: the code to look for there, while it waits, or how it ended without a license. */
 export interface LicenseConnect {
-  /** `MPJ8-GWJ9`: the same code is shown at `url`, or typed there from another device. */
+  /** `MPJ8-GWJ9`: Nouverse shows the same one, and its person compares the two before they say yes. */
   userCode: string;
+  /** Nouverse's page about this machine, which is named in the address: nothing is typed there. */
+  link: string;
+  /** Where the code is typed, on another device than this one. */
   url: string;
+  /** Pro in the Vault, which puts what is bought there on this machine. Null while it is not on sale. */
+  buyUrl: string | null;
+  /** When the code stops working. It moves once, to a day from its start, when somebody signed in has opened it. */
   expiresAt: number;
   state: "waiting" | "denied" | "expired";
 }
@@ -59,10 +65,25 @@ export interface LicenseChange {
   failed?: { what: "download" | "check" | "install" | "start"; detail: string };
 }
 
-/** Nouride Pro in the Nouverse Vault. */
-export interface LicenseProduct {
-  name: string;
+/**
+ * One of the two editions as the Nouverse Vault has it now: none of its words, its picture or its price is written in
+ * this program, so what is changed there is on the page at once.
+ */
+export interface LicenseEdition {
+  /** Its page in the Vault. */
   url: string;
+  description: string | null;
+  /** What it brings, a line each. */
+  benefits: string[];
+  /**
+   * `v` stands for the picture it has now, in the address this Nouride hands it on at (`/license/picture/<edition>?v=`):
+   * the dashboard asks no other host for a picture by itself, and another picture is another address.
+   */
+  picture: { v: string; alt: string } | null;
+  /** Null: it is free. `credits` and the higher price before it, `was`, are whole numbers; `fiat` is about how much money that is, `≈ $50`. */
+  price: { credits: string; was: string | null; unit: string; fiat: string } | null;
+  /** How often its license can be moved to another machine: `limit` times in any `months`. Null when it needs none. */
+  moves: { limit: number; months: number } | null;
 }
 
 /**
@@ -82,8 +103,12 @@ export interface LicenseStatus {
   license: LicenseHeld | null;
   connect: LicenseConnect | null;
   change: LicenseChange | null;
-  /** Null while it is not on sale, with a license that holds, and where Nouverse could not be asked. */
-  product: LicenseProduct | null;
+  /**
+   * The two editions there are to have. Null for one the Vault does not have on sale; both, where Nouverse could not be
+   * asked, and on a Nouride whose license came with it (a Box, one Nouverse runs), which has none to choose.
+   */
+  community: LicenseEdition | null;
+  pro: LicenseEdition | null;
   /** With a license, what that one brings. Null on a Pro whose license holds, and where Nouverse could not be asked. */
   build: LicenseBuild | null;
   /** The machines Pro is made for: `linux-x64`, `darwin-arm64`. */

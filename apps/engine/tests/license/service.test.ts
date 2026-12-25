@@ -13,13 +13,18 @@ import { LicenseNotNow, Licenses, type LicensedPlugin, type LicensesDeps } from 
 import type { InstallFacts } from "@/modules/update/facts.ts";
 import { EditionNotOffered, type DownloadSnapshot, type EditionChange, type UpdatePlan } from "@/modules/update/index.ts";
 import { eventually } from "../wait.ts";
-import { dataDirectory, ID, SECRET } from "./nouverse.ts";
+import { COMMUNITY, dataDirectory, ID, JPEG, PRO, SECRET } from "./nouverse.ts";
 
 const SERVER: InstallFacts = { version: "0.8.72", edition: "basic", installDir: "/srv/nouride", installDirWritable: true, supervisor: "systemd", restartsOnExit: true, compiled: true, platform: "linux", arch: "x64", musl: false };
-const OFFER: Offered = { product: { name: "Nouride Pro", url: "https://app.nouverse.tech/vault/products/nouride-pro" }, build: "available", targets: ["linux-x64"], libraryUrl: "https://app.nouverse.tech/vault/library" };
+const OFFER: Offered = { community: COMMUNITY, pro: PRO, build: "available", targets: ["linux-x64"], libraryUrl: "https://app.nouverse.tech/vault/library" };
+/** Both as the page is given them, and neither. */
+const EDITIONS = { community: { price: null }, pro: { price: { credits: "500" } } };
+const NO_EDITIONS = { community: null, pro: null };
+const PAGES = { link: "https://app.nouverse.tech/connect?code=Y0FT-J72N", url: "https://app.nouverse.tech/connect", buyUrl: "https://app.nouverse.tech/vault/products/nouride-pro?connect=Y0FT-J72N" };
 const TAKEN: Taken = { identity: { deviceId: ID, endpoint: "https://service.nouverse.tech", appUrl: "https://app.nouverse.tech/", edition: "pro" }, owner: { email: "ana@example.com", name: "Ana" } };
 const BUILD: Brought = { state: "build", build: { tag: "v0.8.99", notesUrl: null, artifact: "nouride-pro-linux-x64", checksumFile: "CHECKSUMS-pro", url: "https://b/1", checksumUrl: "https://b/2", signatureUrl: "https://b/3", expiresAt: Number.MAX_SAFE_INTEGER } };
 const HELD: LicenseHeld & { unreachable: boolean } = { kind: "server", id: ID, state: "active", owner: TAKEN.owner, ended: null, checkedAt: 1_000_000, libraryUrl: "https://app.nouverse.tech/vault/library", automaticUpdates: true, unreachable: false };
+const PENDING: Polled = { state: "pending", waiting: {} };
 const IDLE: DownloadSnapshot = { status: "idle", tag: null, artifact: null, path: null, received: 0, total: null, error: null };
 
 let at: ReturnType<typeof dataDirectory>;
@@ -44,8 +49,9 @@ function daemon(over: Partial<Omit<LicensesDeps, "service">> & { service?: Parti
   const service: LicenseService = {
     offer: async () => (seen.push("offer"), OFFER),
     take: async (code, machine) => (seen.push(`take ${code}`), secrets.push(secretOf(machine)), TAKEN),
-    connect: async (machine) => (seen.push("connect"), secrets.push(secretOf(machine)), { deviceCode: "device-code", userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect", expiresAt: (over.now ?? Date.now)() + 600_000, pollMs: 2 }),
-    poll: async () => (seen.push("poll"), { state: "pending" }),
+    connect: async (machine) => (seen.push("connect"), secrets.push(secretOf(machine)), { deviceCode: "device-code", userCode: "Y0FT-J72N", ...PAGES, expiresAt: (over.now ?? Date.now)() + 600_000, pollMs: 2 }),
+    poll: async () => (seen.push("poll"), PENDING),
+    picture: async (url) => (seen.push(`picture ${url}`), { type: "image/jpeg", bytes: JPEG }),
     build: async () => (seen.push("build"), BUILD),
     ...over.service,
   };
@@ -218,11 +224,11 @@ describe("a license with nowhere to go is not asked for", () => {
 
 describe("a Nouverse account connected", () => {
   test("shows the code to look for there, asks until it is approved, and goes on as a code does", async () => {
-    const polls: Polled[] = [{ state: "pending" }, { state: "pending" }, { state: "approved", taken: TAKEN }];
-    const { licenses, seen, audited } = daemon({ service: { poll: async (deviceCode) => (seen.push(`poll ${deviceCode}`), polls.shift() ?? { state: "pending" }) } });
+    const polls: Polled[] = [PENDING, PENDING, { state: "approved", taken: TAKEN }];
+    const { licenses, seen, audited } = daemon({ service: { poll: async (deviceCode) => (seen.push(`poll ${deviceCode}`), polls.shift() ?? PENDING) } });
     await licenses.connect("ana");
     const { connect } = await licenses.status();
-    expect(connect).toMatchObject({ userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect", state: "waiting" });
+    expect(connect).toMatchObject({ userCode: "Y0FT-J72N", ...PAGES, state: "waiting" });
     // Pressed again, it is the same one: a second code would leave the person looking for the first.
     await licenses.connect("ana");
     expect(seen.filter((one) => one === "connect")).toHaveLength(1);
@@ -270,6 +276,28 @@ describe("a Nouverse account connected", () => {
     await eventually(() => attemptOn(at.dataDir)?.connect === null, 2_000, "given up on");
   });
 
+  test("somebody signed in has opened it: it is waited for as long, and asked about as seldom, as Nouverse then says", async () => {
+    let now = 1_000;
+    const said: Polled[] = [{ state: "pending", waiting: { expiresAt: 601_000, pollMs: 2 } }, { state: "pending", waiting: { expiresAt: 86_401_000, pollMs: 3 } }];
+    let polled = 0;
+    const { licenses } = daemon({ now: () => now, service: { poll: async () => said[Math.min(polled++, 1)]! } });
+    await licenses.connect("ana");
+    await eventually(() => attemptOn(at.dataDir)?.connect?.expiresAt === 86_401_000, 2_000, "the longer wait on file");
+    expect(attemptOn(at.dataDir)!.connect).toMatchObject({ userCode: "Y0FT-J72N", ...PAGES, deviceCode: "device-code", pollMs: 3, actor: "ana" });
+    // Past what the code lived at first, and an hour into a payment: the page still waits, with the same code.
+    now = 3_600_000;
+    expect((await licenses.status()).connect).toMatchObject({ userCode: "Y0FT-J72N", expiresAt: 86_401_000, state: "waiting" });
+    const before = polled;
+    await eventually(() => polled > before + 2, 2_000, "asked about still");
+    // One wait, and none left of the shorter one: with the newest stopped, nothing asks any more.
+    clearInterval(timers.at(-1));
+    const last = polled;
+    let ticks = 0;
+    timers.push(setInterval(() => (ticks += 1), 2));
+    await eventually(() => ticks > 5, 2_000, "the time an earlier one would have asked in");
+    expect(polled).toBe(last);
+  });
+
   test("stopped, it is asked about no more, and an answer on its way then changes nothing", async () => {
     let answer!: (polled: Polled) => void;
     let polled = 0;
@@ -288,8 +316,8 @@ describe("a Nouverse account connected", () => {
     let begun = 0;
     const { licenses } = daemon({
       service: {
-        connect: async () => ({ deviceCode: `code ${(begun += 1)}`, userCode: "Y0FT-J72N", url: "https://app.nouverse.tech/connect", expiresAt: Date.now() + 600_000, pollMs: 2 }),
-        poll: async (deviceCode) => (polled.push(deviceCode), { state: "pending" }),
+        connect: async () => ({ deviceCode: `code ${(begun += 1)}`, userCode: "Y0FT-J72N", ...PAGES, expiresAt: Date.now() + 600_000, pollMs: 2 }),
+        poll: async (deviceCode) => (polled.push(deviceCode), PENDING),
       },
     });
     const times = (code: string) => polled.filter((one) => one === code).length;
@@ -361,7 +389,7 @@ describe("Pro with no license", () => {
   test("takes one where it runs: the plugin goes on with it, and nothing is downloaded or restarted", async () => {
     let held: LicensedPlugin | undefined;
     const { licenses, seen, audited } = daemon({ edition: "pro", facts: async () => ({ ...SERVER, supervisor: "docker" }), plugin: () => held });
-    expect(await licenses.status()).toMatchObject({ edition: "pro", license: null, product: OFFER.product, change: null });
+    expect(await licenses.status()).toMatchObject({ edition: "pro", license: null, ...EDITIONS, change: null });
     let syncs = 0;
     licenses.begin(async () => {
       expect(identityOn(at.dataDir)).toMatchObject({ kind: "server", deviceId: ID });
@@ -372,7 +400,7 @@ describe("Pro with no license", () => {
     await licenses.enterCode("the-code", "ana");
     expect(seen).toEqual(["offer", "take the-code", "taken up"]);
     expect(audited).toEqual([{ action: "license_taken", actor: "ana", details: { license: ID, via: "code" } }]);
-    expect(await licenses.status()).toMatchObject({ license: { id: ID, state: "pending" }, build: null, product: null });
+    expect(await licenses.status()).toMatchObject({ license: { id: ID, state: "pending" }, build: null });
     // The plugin asks about a license it takes up by itself, and the page need not ask with it.
     expect(syncs).toBe(0);
   });
@@ -385,17 +413,17 @@ test("a change that failed is Community's to say: a Pro put here some other way 
 });
 
 describe("Pro with a license", () => {
-  function pro(over: { held?: Partial<typeof HELD>; proOff?: ProOff; sync?: () => Promise<void> } = {}) {
+  function pro(over: { held?: Partial<typeof HELD>; proOff?: ProOff; sync?: () => Promise<void>; service?: Partial<LicenseService> } = {}) {
     let now = 1_000_000;
     let syncs = 0;
     const held = plugin({ ...HELD, ...over.held }, { proOff: () => over.proOff ?? null, sync: async () => ((syncs += 1), over.sync?.()) });
-    const made = daemon({ edition: "pro", plugin: () => held, now: () => now });
+    const made = daemon({ edition: "pro", plugin: () => held, now: () => now, service: over.service ?? {} });
     return { ...made, syncs: () => syncs, at: (time: number) => (now = time) };
   }
 
   test("is the plugin's to say, asked about again when nobody has for a minute, or when pressed for", async () => {
     const { licenses, seen, syncs, at: set } = pro();
-    expect(await licenses.status()).toMatchObject({ license: { id: ID, state: "active", automaticUpdates: true }, build: null, product: null, unreachable: false });
+    expect(await licenses.status()).toMatchObject({ license: { id: ID, state: "active", automaticUpdates: true }, build: null, ...EDITIONS, unreachable: false });
     expect(syncs()).toBe(0);
     set(1_000_000 + 60_001);
     await licenses.status();
@@ -403,24 +431,37 @@ describe("Pro with a license", () => {
     expect(syncs()).toBe(1);
     await licenses.status(true);
     expect(syncs()).toBe(2);
-    // Whether Pro is on sale is nothing to one that has it.
-    expect(seen).toEqual([]);
+    // The two editions are read once in five minutes, and again when pressed for.
+    expect(seen).toEqual(["offer", "offer"]);
   });
 
   test("a sync that fails, or that takes long, does not keep the page from what is known", async () => {
     const failing = pro({ held: { unreachable: true }, sync: async () => Promise.reject(new Error("away")) });
     failing.at(9_000_000);
     expect(await failing.licenses.status()).toMatchObject({ license: { state: "active" }, unreachable: true });
-    const slow = pro({ sync: () => new Promise(() => {}) });
+    // Nor do the two editions, which are asked for beside it: waited for one after the other, it would be six seconds.
+    const slow = pro({ sync: () => new Promise(() => {}), service: { offer: () => new Promise(() => {}) } });
     slow.at(9_000_000);
     const asked = Date.now();
-    expect(await slow.licenses.status()).toMatchObject({ license: { state: "active" } });
+    expect(await slow.licenses.status()).toMatchObject({ license: { state: "active" }, ...NO_EDITIONS, unreachable: true });
     expect(Date.now() - asked).toBeLessThan(4_500);
+  });
+
+  test("the editions that could not be read are that, with the license as it is", async () => {
+    const { licenses } = pro({ service: { offer: async () => Promise.reject(new LicenseUnreachable("away")) } });
+    expect(await licenses.status()).toMatchObject({ license: { state: "active" }, ...NO_EDITIONS, unreachable: true });
+  });
+
+  test("a Box's came with it: it has no edition to choose, and nothing is asked about one", async () => {
+    const { licenses, seen } = pro({ held: { kind: "box" } });
+    expect(await licenses.status()).toMatchObject({ license: { kind: "box", state: "active" }, ...NO_EDITIONS, unreachable: false });
+    expect(await licenses.picture("pro")).toBeNull();
+    expect(seen).toEqual([]);
   });
 
   test("one that is over is offered another, and is what Nouverse is asked about Pro for", async () => {
     const { licenses } = pro({ held: { state: "ended", ended: { reason: "refunded", at: "2026-12-23T03:42:41.960Z" } } });
-    expect(await licenses.status()).toMatchObject({ license: { state: "ended", ended: { reason: "refunded" } }, product: OFFER.product });
+    expect(await licenses.status()).toMatchObject({ license: { state: "ended", ended: { reason: "refunded" } }, ...EDITIONS, build: "available" });
   });
 
   test("whether Pro is on here is the plugin's word, not read off how the license stands", async () => {
@@ -433,7 +474,8 @@ describe("Pro with a license", () => {
 
   test("where Nouverse runs it, it is hosted, for whom, and nothing is asked", async () => {
     const { licenses, seen } = daemon({ edition: "pro", hostedFor: () => ({ email: "ana@example.com", name: "" }) });
-    expect(await licenses.status()).toMatchObject({ license: { kind: "hosted", id: null, state: "active", owner: { email: "ana@example.com" } }, product: null });
+    expect(await licenses.status()).toMatchObject({ license: { kind: "hosted", id: null, state: "active", owner: { email: "ana@example.com" } }, ...NO_EDITIONS, unreachable: false });
+    expect(await licenses.picture("pro")).toBeNull();
     expect(seen).toEqual([]);
   });
 });
@@ -450,7 +492,8 @@ describe("Community as the page shows it", () => {
       license: null,
       connect: null,
       change: null,
-      product: OFFER.product,
+      community: { ...COMMUNITY, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: COMMUNITY.picture.alt } },
+      pro: { ...PRO, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: PRO.picture.alt } },
       build: "available",
       targets: ["linux-x64"],
       unreachable: false,
@@ -461,6 +504,24 @@ describe("Community as the page shows it", () => {
     const { licenses: other } = daemon({ service: { offer: async (asking) => (asked.push(asking), OFFER) }, facts: async () => ({ ...SERVER, arch: "arm" }) });
     await other.status();
     expect(asked[1]).toMatchObject({ target: "linux-arm" });
+  });
+
+  test("a picture is handed on from where the Vault keeps it, and named here by that place alone", async () => {
+    const seenAs = async (url: string) => {
+      const { licenses, seen } = daemon({ service: { offer: async () => ({ ...OFFER, community: { ...COMMUNITY, picture: null }, pro: { ...PRO, picture: { url, alt: "" } } }) } });
+      const { community, pro } = await licenses.status();
+      expect(community!.picture).toBeNull();
+      expect(await licenses.picture("community")).toBeNull();
+      expect(await licenses.picture("pro")).toEqual({ type: "image/jpeg", bytes: JPEG });
+      expect(seen).toEqual([`picture ${url}`]);
+      return pro!.picture!.v;
+    };
+    const today = await seenAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1");
+    // Tomorrow's address of the same picture is another one, and what a browser kept of it still counts.
+    expect(await seenAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261226T000000Z&X-Amz-Signature=2")).toBe(today);
+    expect(await seenAs("https://files.example/vault-images/2.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1")).not.toBe(today);
+    // What opens it for a day is not the page's to have.
+    expect(JSON.stringify(await daemon().licenses.status())).not.toMatch(/files\.example|X-Amz/);
   });
 
   test("a container asks for the machine under it, whatever C library its image has", async () => {
@@ -474,7 +535,7 @@ describe("Community as the page shows it", () => {
 
   test("Nouverse out of reach is said, with nothing to buy and the Library where it always is", async () => {
     const { licenses } = daemon({ service: { offer: async () => Promise.reject(new LicenseUnreachable("away")) } });
-    expect(await licenses.status()).toMatchObject({ product: null, build: null, unreachable: true, libraryUrl: "https://app.nouverse.tech/vault/library" });
+    expect(await licenses.status()).toMatchObject({ ...NO_EDITIONS, build: null, unreachable: true, libraryUrl: "https://app.nouverse.tech/vault/library" });
   });
 
   test("a license it holds is what that license brings, and the last word on it while Nouverse is away", async () => {
@@ -514,7 +575,7 @@ describe("Community as the page shows it", () => {
       [{ state: "none" }, { license: { state: "active" }, build: "none" }],
       // Another machine has it now: Nouverse knows no such secret, and has nothing to say about it.
       [{ state: "unknown" }, { license: { state: "ended", ended: { reason: "moved", at: null } }, build: "available" }],
-      [{ state: "ended", ended: { reason: "revoked", at: "2026-12-23T03:42:41.960Z" } }, { license: { state: "ended", ended: { reason: "revoked", at: "2026-12-23T03:42:41.960Z" } }, build: "available", product: OFFER.product }],
+      [{ state: "ended", ended: { reason: "revoked", at: "2026-12-23T03:42:41.960Z" } }, { license: { state: "ended", ended: { reason: "revoked", at: "2026-12-23T03:42:41.960Z" } }, build: "available", ...EDITIONS }],
     ];
     for (const [brought, shown] of cases) expect(await daemon({ service: { build: async () => brought } }).licenses.status()).toMatchObject(shown);
   });

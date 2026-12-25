@@ -34,14 +34,14 @@ const OUTSIDE: Record<string, [count: number, what: string]> = {
   "commons/components/providers/KeyHints.tsx": [1, "where a provider hands out its keys"],
   "commons/components/ui/markdown/Picture.tsx": [1, "a picture an agent's text names on the web"],
   "commons/components/ui/markdown/inline.tsx": [2, "a link an agent wrote to the web, as a link and as an address in code"],
+  "commons/lib/open-in-tab.ts": [1, "the tab itself, for whoever asks for one ahead of its address: each of them is listed here too"],
   "modules/home/components/BoxStatus.tsx": [1, "the docs page a daemon warning on Home points to, on nouride.com"],
   "modules/automations/components/Reach.tsx": [1, "the manual"],
   "modules/box/components/LocalCard.tsx": [1, "this box by its name on the local network"],
   "modules/box/index.page.tsx": [2, "the box's own pages at Nouverse"],
-  "modules/license/components/GetLicense.tsx": [1, "Nouride Pro in the Nouverse Vault"],
+  "modules/license/components/ConnectCard.tsx": [1, "the page at Nouverse where a license is given to this machine"],
   "modules/license/components/HeldCard.tsx": [1, "the license in its owner's Nouverse Library, where it is moved"],
-  "modules/license/components/ProCard.tsx": [3, "Nouride Pro in the Nouverse Vault, the manual, and the owner's Nouverse Library"],
-  "modules/license/components/TakeCard.tsx": [1, "the page at Nouverse where an account is connected"],
+  "modules/license/components/ProFoot.tsx": [3, "Nouride Pro in the Nouverse Vault, and the page there that gives this machine a license; the manual, or the owner's Nouverse Library"],
   "modules/llm-gateway/index.page.tsx": [2, "the gateway's console and its manual"],
   "modules/login/index.page.tsx": [1, "the manual"],
   "modules/memories/knowledge/pending.tsx": [1, "the web page a document was read from"],
@@ -61,7 +61,7 @@ function sources(folder: string): string[] {
 test("a new tab is opened only where it is listed, for an address outside Nouride", () => {
   const found: Record<string, number> = {};
   for (const file of sources(SRC)) {
-    const opens = readFileSync(file, "utf8").match(/target="_blank"|window\.open\(/g)?.length ?? 0;
+    const opens = readFileSync(file, "utf8").match(/target="_blank"|window\.open\(|(?<!function )openTabAhead\(/g)?.length ?? 0;
     if (opens > 0) found[relative(SRC, file)] = opens;
   }
   // Fail-open guards: the walk found the sources, and the list is not everything.

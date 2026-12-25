@@ -1,64 +1,73 @@
 /**
- * What the License page says of a license, a state at a time (`modules/license/words.ts`), and how often it looks
- * again. The page around the words is `mount-license.test.ts`.
+ * What the License page says of a license, a state at a time (`modules/license/words.ts`), what can be done about it
+ * there, and how often the page looks again. The page around the words is `mount-license.test.ts`.
  */
 
 import { describe, expect, test } from "bun:test";
 import type { LicenseHeld, LicenseStatus } from "@nouride/wire";
+import { PRO_OFF_ACCOUNTS } from "@/commons/lib/pro-off";
 import { lookAgainIn } from "@/modules/license/use-license";
-import { buildSaid, connectSaid, CONTACT, failedSaid, hasRoom, heldSaid, madeFor, moveSaid, takeTitle, wantsNew } from "@/modules/license/words";
-import { STATES } from "./license-states.ts";
+import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, madeFor, moveSaid, stillHere, takesOne, troubleSaid, vaultAway, yesSaid } from "@/modules/license/words";
+import { STATES, type StateName } from "./license-states.ts";
 
-const states = Object.entries(STATES) as [string, LicenseStatus][];
-const licenses = states.flatMap(([name, status]) => (status.license ? [[name, status.license, status.edition] as [string, LicenseHeld, LicenseStatus["edition"]]] : []));
+const states = Object.entries(STATES) as [StateName, LicenseStatus][];
+/** The states a rule holds for, by name. */
+const those = (rule: (status: LicenseStatus) => boolean): string[] => states.filter(([, status]) => rule(status)).map(([name]) => name).sort();
 const FAILURES = ["download", "check", "install", "start"] as const;
+const MOVES = { limit: 3, months: 3 };
 /** Every sentence the page can say from here, so a rule about all of them is asked of all of them. */
 const EVERY = [
-  ...licenses.flatMap(([, license, edition]) => {
-    const { badge, said, write } = heldSaid(license, edition);
-    return [badge, said, write ?? "", takeTitle(license)];
+  ...states.flatMap(([, status]) => {
+    const trouble = troubleSaid(status);
+    return [trouble?.title, trouble?.said, trouble?.write, status.license && heldSaid(status.license, status.edition)].filter((said) => typeof said === "string");
   }),
   ...(["older", "update_first", "none"] as const).map((build) => buildSaid(build, ["linux-x64"])!),
   ...FAILURES.map(failedSaid),
   ...Object.values(connectSaid),
-  moveSaid("pro"),
-  moveSaid("community"),
+  ...(["nouverse", "vault"] as const).flatMap((to) => [true, false].map((tab) => yesSaid({ to, tab }))),
+  moveSaid("pro", MOVES),
+  moveSaid("community", MOVES),
 ];
 
-describe("what is said of a license", () => {
-  test("one that holds, and one Nouverse has not confirmed yet, are no trouble to anyone", () => {
-    expect(heldSaid(STATES.licensed.license!, "pro")).toEqual({ badge: "Licensed", tone: "good", said: "This Nouride runs Pro with this license." });
-    expect(heldSaid(STATES.heldOnCommunity.license!, "community")).toEqual({ badge: "Licensed", tone: "good", said: "This license is for Pro, and this Nouride runs Community." });
-    expect(heldSaid(STATES.pending.license!, "pro")).toMatchObject({ badge: "Checking", tone: "plain" });
-    expect(heldSaid(STATES.box.license!, "pro")).toMatchObject({ badge: "Licensed", tone: "good", said: "This is a Nouride Box, and its license came with it." });
-    expect(heldSaid(STATES.hosted.license!, "pro")).toMatchObject({ badge: "Run by Nouverse", tone: "good" });
+describe("which edition this Nouride has", () => {
+  test("the one that runs, and Community while Pro is off: that is what everyone on it has", () => {
+    expect(editionNow(STATES.community)).toBe("community");
+    expect(editionNow(STATES.licensed)).toBe("pro");
+    expect(editionNow(STATES.moved)).toBe("pro");
+    expect([STATES.movedAndOff, STATES.refundedAndOff].map(editionNow)).toEqual(["community", "community"]);
+  });
+});
+
+describe("what is said is wrong with a license", () => {
+  test("nothing of one that holds, that waits for Nouverse's word, or that was never there", () => {
+    for (const state of ["community", "unlicensedPro", "licensed", "heldOnCommunity", "pending", "box", "hosted"] as const) expect({ state, trouble: troubleSaid(STATES[state]) }).toEqual({ state, trouble: null });
   });
 
-  test("every state that is not a good one says first that this Nouride keeps running, and what a Pro is without", () => {
-    const troubled = licenses.filter(([, license, edition]) => heldSaid(license, edition).tone === "warn");
-    expect(troubled.map(([name]) => name)).toEqual(expect.arrayContaining(["suspended", "otherHardware", "moved", "refunded", "revoked", "refundedOnCommunity", "movedOnCommunity"]));
-    for (const [name, license, edition] of troubled) {
-      const { said } = heldSaid(license, edition);
-      expect({ name, keeps: said.includes("This Nouride keeps running"), updates: said.includes("takes no more Pro updates") }).toEqual({ name, keeps: true, updates: edition === "pro" });
+  test("Pro off is said as it is everywhere: what happened, who still signs in, and that nothing was lost", () => {
+    expect(troubleSaid(STATES.movedAndOff)).toEqual({ title: "This license is on another machine now, so Pro is off here", said: PRO_OFF_ACCOUNTS });
+    expect(troubleSaid(STATES.refundedAndOff)).toEqual({ title: "This license was refunded, so Pro is off here", said: PRO_OFF_ACCOUNTS });
+  });
+
+  test("every other state says that this Nouride keeps running, and of a Pro that no newer one comes", () => {
+    const troubled = states.flatMap(([name, status]) => (status.proOff || !troubleSaid(status) ? [] : [{ name, edition: status.edition, said: troubleSaid(status)!.said }]));
+    expect(troubled.map(({ name }) => name)).toEqual(expect.arrayContaining(["suspended", "otherHardware", "moved", "revoked", "refundedOnCommunity", "movedOnCommunity"]));
+    for (const { name, edition, said } of troubled) {
+      expect({ name, keeps: said.startsWith("This Nouride keeps running"), updates: said.includes("takes no more Pro updates") }).toEqual({ name, keeps: true, updates: edition === "pro" });
     }
   });
 
   test("why it is over, each in its own words, with the day where Nouverse gave one", () => {
-    const over = (reason: NonNullable<LicenseHeld["ended"]>["reason"], at: string | null) => heldSaid({ ...STATES.refunded.license!, ended: { reason, at } }, "pro");
+    const over = (reason: NonNullable<LicenseHeld["ended"]>["reason"], at: string | null) => troubleSaid({ ...STATES.revoked, license: { ...STATES.revoked.license!, ended: { reason, at } } })!;
     const day = new Date("2026-12-20T08:00:00.000Z").toLocaleDateString(undefined, { dateStyle: "long" });
-    expect(over("refunded", "2026-12-20T08:00:00.000Z")).toMatchObject({ badge: "Refunded", said: expect.stringContaining(`This license was refunded on ${day}.`) });
-    expect(over("refunded", null).said).toStartWith("This license was refunded. ");
-    for (const reason of ["revoked", "retired"] as const) {
-      const ended = over(reason, "2026-12-20T08:00:00.000Z");
-      expect(ended).toMatchObject({ badge: "Ended", write: "If that looks wrong, write to" });
-      expect(ended.said).toStartWith(`Nouverse ended this license on ${day}.`);
-    }
+    expect(over("refunded", "2026-12-20T08:00:00.000Z").title).toBe(`This license was refunded on ${day}`);
+    expect(over("refunded", null).title).toBe("This license was refunded");
+    for (const reason of ["revoked", "retired"] as const) expect(over(reason, "2026-12-20T08:00:00.000Z")).toMatchObject({ title: `Nouverse ended this license on ${day}`, write: "If that looks wrong, write to" });
     // Moved is its owner's own doing: no day, and nobody to write to about it.
-    expect(over("moved", null)).toMatchObject({ badge: "Moved", said: expect.stringContaining("This license is on another machine now.") });
-    expect(over("moved", null).write).toBeUndefined();
+    expect(over("moved", "2026-12-20T08:00:00.000Z")).toEqual({ title: "This license is on another machine now", said: expect.any(String) as string });
     // Over, with no reason given: Nouverse's word all the same.
-    expect(heldSaid({ ...STATES.refunded.license!, ended: null }, "pro").badge).toBe("Ended");
-    expect(heldSaid(STATES.suspended.license!, "pro")).toMatchObject({ badge: "Suspended", write: "To have that lifted, write to" });
+    expect(troubleSaid({ ...STATES.revoked, license: { ...STATES.revoked.license!, ended: null } })!.title).toBe("Nouverse ended this license");
+    expect(troubleSaid(STATES.suspended)).toMatchObject({ title: "Nouverse has suspended this license", write: "To have that lifted, write to" });
+    expect(troubleSaid(STATES.otherHardware)!.title).toBe("This license was set up on another machine");
     expect(CONTACT).toBe("contact@nouverse.tech");
   });
 
@@ -68,31 +77,61 @@ describe("what is said of a license", () => {
   });
 });
 
+describe("the license's own card", () => {
+  test("is there while its number is any use: to its owner, or to whoever writes to Nouverse about it", () => {
+    const licenses = states.flatMap(([name, { license }]) => (license ? [[name, license] as const] : []));
+    const gone = licenses.filter(([, license]) => !stillHere(license)).map(([name]) => name);
+    expect(gone.sort()).toEqual(["moved", "movedAndContainer", "movedAndOff", "movedAndOlder", "movedOnCommunity", "refundedAndOff", "refundedAndUnreachable", "refundedOnCommunity"]);
+    expect(stillHere({ ...STATES.revoked.license!, ended: null })).toBe(true);
+  });
+
+  test("says over its rows only what they do not", () => {
+    const said = (state: StateName) => heldSaid(STATES[state].license!, STATES[state].edition);
+    expect(said("licensed")).toBeNull();
+    expect(said("suspended")).toBeNull();
+    expect(said("heldOnCommunity")).toBe("This license is for Pro, and this Nouride runs Community.");
+    expect(said("pending")).toBe("The license is here, and Nouverse has not confirmed it yet. That goes on by itself.");
+    expect(said("box")).toBe("This is a Nouride Box, and its license came with it.");
+    expect(said("hosted")).toStartWith("Nouverse runs this Nouride for you");
+  });
+
+  test("moving it says how often, as the Vault set it, and what becomes of this machine", () => {
+    expect(moveSaid("pro", MOVES)).toBe(
+      "One license is for one machine at a time. You can move it in your Nouverse Library, up to 3 times in 3 months. This Nouride then goes back to one account, and keeps everything on it.",
+    );
+    // Community has one account already.
+    expect(moveSaid("community", MOVES)).toBe("One license is for one machine at a time. You can move it in your Nouverse Library, up to 3 times in 3 months.");
+    expect(moveSaid("community", null)).toBe("One license is for one machine at a time. You can move it in your Nouverse Library.");
+    expect([{ limit: 1, months: 1 }, { limit: 2, months: 1 }, { limit: 2, months: 3 }, { limit: 5, months: 12 }].map(howOften)).toEqual(["up to once a month", "up to twice a month", "up to twice in 3 months", "up to 5 times in 12 months"]);
+  });
+});
+
 describe("what can be done about it", () => {
-  test("there is room for one where there is none, or the one there is counts for this machine no more", () => {
-    const room = licenses.filter(([, license]) => hasRoom(license)).map(([name]) => name);
-    expect(room.sort()).toEqual(["moved", "movedAndContainer", "movedAndOlder", "movedOnCommunity", "otherHardware", "refunded", "refundedAndUnreachable", "refundedOnCommunity", "revoked"]);
-    expect(hasRoom(null)).toBe(true);
+  test("one is taken here where there is room for it: on any Pro, and on a Community that can become Pro by itself", () => {
+    expect(those(takesOne)).toEqual(
+      ["community", "communityNotListed", "connecting", "movedAndOff", "moved", "movedOnCommunity", "notOnSale", "otherHardware", "ranOut", "refundedAndOff", "refundedAndUnreachable", "refundedOnCommunity", "revoked", "turnedDown", "unlicensedAndNotOnSale", "unlicensedAndUnreachable", "unlicensedPro"].sort(),
+    );
     // A Box's own, over or not, is not replaced from this page.
-    expect(hasRoom({ ...STATES.box.license!, state: "ended", ended: { reason: "retired", at: null } })).toBe(false);
+    expect(takesOne({ ...STATES.box, license: { ...STATES.box.license!, state: "ended", ended: { reason: "retired", at: null } } })).toBe(false);
   });
 
-  test("a new one is wanted only where the last is over: one that moved, or is another machine's, is still its owner's", () => {
-    expect(wantsNew(null)).toBe(true);
-    expect(wantsNew(STATES.refunded.license)).toBe(true);
-    expect(wantsNew(STATES.revoked.license)).toBe(true);
-    for (const state of ["moved", "otherHardware", "licensed", "suspended", "pending", "box", "hosted"] as const) expect({ state, new: wantsNew(STATES[state].license) }).toEqual({ state, new: false });
-    expect([null, STATES.refunded.license, STATES.moved.license, STATES.otherHardware.license].map(takeTitle)).toEqual([
-      "Already have a license?",
-      "Have another license?",
-      "Bring it back, or use another license",
-      "Use it here, or use another license",
-    ]);
+  test("there are editions to choose from everywhere but on a Box and on a Nouride that Nouverse runs", () => {
+    expect(those((status) => !chooses(status))).toEqual(["box", "hosted"]);
   });
 
-  test("moving it says what becomes of this one: on Pro that no newer Pro comes, on Community nothing of the kind", () => {
-    expect(moveSaid("pro")).toBe("You move it in your Nouverse Library. After that, this Nouride keeps running with everything on it, and takes no more Pro updates.");
-    expect(moveSaid("community")).toBe("You move it in your Nouverse Library. After that, this Nouride keeps running as it is, with everything on it.");
+  test("the Vault is away where nothing of it could be read; where only the license was not asked about, it is not", () => {
+    expect(those(vaultAway)).toEqual(["didNotStartAndUnreachable", "heldAndUnreachable", "licensedAndUnreachable", "refundedAndUnreachable", "unlicensedAndUnreachable", "unreachable"]);
+    // Nothing to choose, so nothing of the Vault's is missing.
+    expect(vaultAway({ ...STATES.box, unreachable: true })).toBe(false);
+    // Both off the shelf, and Nouverse answered.
+    expect(vaultAway({ ...STATES.community, community: null, pro: null })).toBe(false);
+  });
+
+  test("whoever was sent for one is told where the page with the button is: the code is compared in every case", () => {
+    expect(yesSaid({ to: "nouverse", tab: true })).toBe("It opened in a new tab. Sign in there, check that it shows this same code, and press yes.");
+    expect(yesSaid({ to: "nouverse", tab: false })).toBe("Open Nouverse and sign in, check that it shows this same code, and press yes.");
+    expect(yesSaid({ to: "vault", tab: true })).toBe("The Vault opened in a new tab. Once you have bought it, check that it shows this same code, and press yes.");
+    expect(yesSaid({ to: "vault", tab: false })).toBe("Open the Vault and buy it there. Then check that it shows this same code, and press yes.");
   });
 
   test("a change that failed says what it stopped at, and that nothing was lost", () => {
