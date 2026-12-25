@@ -19,6 +19,7 @@ import {
   type ApprovalPreview,
   type ApprovalRequest,
   clip,
+  commandOf,
   createLogger,
   type Gateway,
   type HardlineClass,
@@ -455,7 +456,7 @@ export function approvalSettledLine(
           ? `⌛ Nobody answered in time: ${agent} did not run ${tool}`
           : `⌛ No longer waiting: ${agent} did not run ${tool}`;
   // What it was about, on one short line: the summary a person decided from, else the command.
-  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request.params).split("\n")[0]!).replace(/`/g, "'");
+  const about = (request.preview ? previewHeadline(request.preview) : describeParams(request.params)).split("\n")[0]!.replace(/`/g, "'");
   return about ? `${head}\n\`${clip(about, 120)}\`` : head;
 }
 
@@ -475,12 +476,7 @@ const fileLines = (named: { paths: string[]; clipped: boolean }) => [...named.pa
  * anything else falls back to compact JSON.
  */
 function describeParams(params: Record<string, unknown>): string {
-  const command = params.command;
-  const rendered = Array.isArray(command)
-    ? command.map(String).join(" ")
-    : typeof command === "string"
-      ? command
-      : JSON.stringify(params);
+  const rendered = commandOf(params) ?? JSON.stringify(params);
 
   const cwd = typeof params.cwd === "string" ? `\n(in ${params.cwd})` : "";
   const shown = clip(rendered, MAX_COMMAND_CHARS, MAX_COMMAND_CHARS);

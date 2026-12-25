@@ -4,9 +4,11 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import type { PermissionOption, RequestPermissionParams } from "@nouride/acp";
 import { askPermission, chosen, lentToolNamed, lentToolOf } from "@/modules/external-agents/permission.ts";
 import type { ApprovalAsk, ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
+import { tempDir } from "../helpers.ts";
 
 const OPTIONS: PermissionOption[] = [
   { optionId: "a1", name: "Allow", kind: "allow_once" },
@@ -81,6 +83,45 @@ describe("the question", () => {
     const { approvals, asks } = gate({ status: "approved", by: "555" });
     await askPermission({ cli: "omp", cliName: "omp", request: request(OPTIONS.filter((option) => option.kind !== "allow_always")), asked: ASKED, approvals, waiting: () => {} });
     expect(asks[0]?.grantable).toBe(false);
+  });
+});
+
+describe("what is asked, shown as a call of Nouride's own is", () => {
+  const shown = async (name: string, rawInput: Record<string, unknown>, folder?: string) => {
+    const { approvals, asks } = gate({ status: "approved", by: "555", decision: "allow-once" });
+    await askPermission({ cli: "claude-code", cliName: "Claude Code", request: { ...request(), toolCall: { toolCallId: "t1", name, title: name, rawInput } }, asked: ASKED, approvals, waiting: () => {}, ...(folder ? { folder } : {}) });
+    return asks[0]?.preview;
+  };
+
+  test("a command, with the folder it runs in, and a file that is read: not the call's JSON", async () => {
+    // As Codex, Claude Code and Antigravity each sent theirs in the dev sandbox.
+    expect(await shown("execute", { command: `/bin/bash -lc "curl -s https://example.com"`, cwd: "/srv/codex" })).toEqual({ kind: "command", command: `/bin/bash -lc "curl -s https://example.com"`, cwd: "/srv/codex", clipped: false });
+    expect(await shown("Bash", { command: "cat /etc/hostname", description: "Read the machine's name" })).toMatchObject({ kind: "command", command: "cat /etc/hostname" });
+    expect(await shown("run_command", { CommandLine: "date -u", WaitMsBeforeAsync: 500, toolSummary: "Read the clock" })).toMatchObject({ kind: "command", command: "date -u" });
+    expect(await shown("Read", { file_path: "/etc/hostname" })).toEqual({ kind: "files", paths: ["/etc/hostname"], clipped: false });
+    // A call of another shape is decided on by all it says, never by its first lines.
+    expect(await shown("WebFetch", { url: "https://example.com", prompt: "Its title" })).toBeUndefined();
+  });
+
+  test("a file it writes: what is lost where one is there, looked for in the folder it works in, and a change by its lines", async () => {
+    const dir = tempDir("permission-shown");
+    writeFileSync(`${dir}/menu.txt`, "kopi\nteh\nroti\n");
+    expect(await shown("Write", { file_path: `${dir}/menu.txt`, content: "kopi\n" })).toEqual({ kind: "overwrite", path: `${dir}/menu.txt`, lines: 1, bytes: 5, wasLines: 3, wasBytes: 14 });
+    expect(await shown("Write", { file_path: "menu.txt", content: "kopi\n" }, dir)).toMatchObject({ kind: "overwrite", path: "menu.txt", wasLines: 3 });
+    expect(await shown("Write", { file_path: `${dir}/hours.txt`, content: "08.00\n" })).toMatchObject({ kind: "new_file", path: `${dir}/hours.txt`, lines: 1 });
+    expect(await shown("Edit", { file_path: `${dir}/menu.txt`, old_string: "teh", new_string: "teh manis", replace_all: false })).toMatchObject({ kind: "edit", path: `${dir}/menu.txt`, hunk: [{ sign: "-", text: "teh" }, { sign: "+", text: "teh manis" }] });
+  });
+
+  test.skipIf(process.getuid?.() === 0)("a file the daemon may not look at is never said to be a new one", async () => {
+    const dir = tempDir("permission-unseen");
+    mkdirSync(`${dir}/closed`);
+    writeFileSync(`${dir}/closed/menu.txt`, "kopi\n");
+    chmodSync(`${dir}/closed`, 0o000);
+    try {
+      expect(await shown("Write", { file_path: `${dir}/closed/menu.txt`, content: "teh\n" })).toBeUndefined();
+    } finally {
+      chmodSync(`${dir}/closed`, 0o700);
+    }
   });
 });
 

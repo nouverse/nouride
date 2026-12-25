@@ -143,6 +143,7 @@ describe("a yes its agent wants", () => {
 
   test("what its CLI says the command is for stands over it; why it is asked is left out only where the card says it already", () => {
     expect(commandFor(yes({ params: { command: "x", description: " Restart the shop " } }))).toBe("Restart the shop");
+    expect(commandFor(yes({ params: { CommandLine: "x", toolSummary: "Restart the shop" } }))).toBe("Restart the shop");
     expect(commandFor(yes({ params: { description: "What the note is about" }, preview: { kind: "params", json: "{}", clipped: false } }))).toBeNull();
     expect(whyAsked("Claude Code asks to run this command", command)).toBeNull();
     expect(whyAsked("Claude Code asks to run this command: it opens Nouva's own folder", command)).toBe("Claude Code asks to run this command: it opens Nouva's own folder");

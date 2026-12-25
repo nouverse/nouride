@@ -79,6 +79,29 @@ export interface DiffLine {
   text: string;
 }
 
+/**
+ * Where a call names its file. Nouride's own tools have `path`; a coding CLI has a name of its own: `file_path` (Claude
+ * Code, Grok Build), `Path`, `AbsolutePath` and `TargetFile` (Antigravity).
+ */
+const PATH_KEYS = ["path", "file_path", "Path", "AbsolutePath", "TargetFile"] as const;
+
+/** The file a call is on, by whichever of those names it has it under. */
+export function fileOf(params: Record<string, unknown>): string | undefined {
+  return PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+}
+
+/** What a call writes into that file, whole: `content`, or Antigravity's `Content`. */
+export function contentOf(params: Record<string, unknown>): string | undefined {
+  const content = params.content ?? params.Content;
+  return typeof content === "string" ? content : undefined;
+}
+
+/** The command a call runs, as a terminal has it: `command`, a line or its words, or Antigravity's `CommandLine`. */
+export function commandOf(params: Record<string, unknown>): string | undefined {
+  const command = params.command ?? params.CommandLine;
+  return Array.isArray(command) ? command.map(String).join(" ") : typeof command === "string" ? command : undefined;
+}
+
 /** Beyond this a hunk stops being glanceable and becomes the dump this exists to replace. */
 const MAX_HUNK_LINES = 14;
 /** A command longer than this cannot meaningfully be approved from a chat bubble. */
@@ -141,15 +164,16 @@ export interface PreviewContext {
  * The one fact about a tool call worth putting in front of a human.
  *
  * Keyed on the tool's own parameter shape rather than a list of tool names: `path` + `content` is a whole
- * file, `old_string` + `new_string` is a replacement, `command` is a command, `path` or `paths` alone is files.
- * A new tool that borrows one of those shapes gets a readable prompt without being added here.
+ * file, `old_string` + `new_string` is a replacement, `command` is a command, `path` or `paths` alone is files, each
+ * by the coding CLIs' own names for it too. A new tool that borrows one of those shapes gets a readable prompt without
+ * being added here.
  */
 export function buildApprovalPreview(
   _tool: string,
   params: Record<string, unknown>,
   ctx: PreviewContext,
 ): ApprovalPreview {
-  const path = typeof params.path === "string" ? params.path : undefined;
+  const path = fileOf(params);
 
   if (path !== undefined && typeof params.old_string === "string" && typeof params.new_string === "string") {
     const { hunk, clipped } = buildHunk(params.old_string, params.new_string);
@@ -163,8 +187,8 @@ export function buildApprovalPreview(
     };
   }
 
-  if (path !== undefined && typeof params.content === "string") {
-    const content = params.content;
+  const content = contentOf(params);
+  if (path !== undefined && content !== undefined) {
     const existing = ctx.statFile(path);
     // `write` with `append` (0.7.25): lines added to the end and none taken away — an edit, said as one. Read as a
     // whole file it said "replaces 400 lines with 12", the most alarming reading of the least destructive call.
@@ -185,11 +209,7 @@ export function buildApprovalPreview(
     return { kind: "new_file", path, lines: countLines(content), bytes: byteLength(content) };
   }
 
-  const command = Array.isArray(params.command)
-    ? params.command.map(String).join(" ")
-    : typeof params.command === "string"
-      ? params.command
-      : undefined;
+  const command = commandOf(params);
   if (command !== undefined) {
     return {
       kind: "command",
@@ -209,9 +229,9 @@ export function buildApprovalPreview(
 
 /** The files a call names, where it says nothing else: anything beside them is shown too, so those arguments stay whole. */
 function filesNamed(params: Record<string, unknown>): string[] {
-  const { path, paths, ...rest } = params;
-  const named = [path ?? [], paths ?? []].flat();
-  const plain = Object.keys(rest).length === 0 && named.every((one): one is string => typeof one === "string" && one !== "");
+  const keys: readonly string[] = [...PATH_KEYS, "paths"];
+  const named = keys.flatMap((key) => params[key] ?? []);
+  const plain = Object.keys(params).every((key) => keys.includes(key)) && named.every((one): one is string => typeof one === "string" && one !== "");
   return plain ? [...new Set(named)] : [];
 }
 

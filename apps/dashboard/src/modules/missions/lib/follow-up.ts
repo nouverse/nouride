@@ -137,9 +137,12 @@ export function wantsSaid(wants: { tool: string; hardlineClass?: string | undefi
   return `${want} to use ${wants.tool.split(":").at(-1)?.trim() || wants.tool}`;
 }
 
-/** What the agent itself says a command is for, where its coding CLI hands that over ("Restart the shop service"). */
+/**
+ * What the agent itself says a command is for, where its coding CLI hands that over ("Restart the shop service"):
+ * Claude Code's and Grok Build's `description`, Antigravity's `toolSummary`.
+ */
 export function commandFor(request: Pick<ApprovalRequest, "params" | "preview">): string | null {
-  const said = request.params["description"];
+  const said = request.params["description"] ?? request.params["toolSummary"];
   return request.preview?.kind === "command" && typeof said === "string" ? said.trim() || null : null;
 }
 

@@ -173,6 +173,20 @@ describe("summarising everything else", () => {
     }
   });
 
+  test("a coding CLI's own names for a file, what it writes and a command are read as Nouride's are", () => {
+    const there = { statFile: () => ({ lines: 3, bytes: 30 }) };
+    // Claude Code and Grok Build, then Antigravity.
+    expect(buildApprovalPreview("Write", { file_path: "/srv/a.txt", content: "x\n" }, there)).toMatchObject({ kind: "overwrite", path: "/srv/a.txt", lines: 1, wasLines: 3 });
+    expect(buildApprovalPreview("edit", { variant: "SearchReplace", file_path: "/srv/a.txt", old_string: "a", new_string: "b", replace_all: false }, there)).toMatchObject({ kind: "edit", path: "/srv/a.txt", added: 1, removed: 1 });
+    expect(buildApprovalPreview("write_file", { Path: "/srv/halo.txt", Content: "halo" }, noFiles)).toMatchObject({ kind: "new_file", path: "/srv/halo.txt", bytes: 4 });
+    expect(buildApprovalPreview("run_command", { CommandLine: "sleep 30 && echo done", WaitMsBeforeAsync: 500, toolSummary: "Wait" }, noFiles)).toEqual({ kind: "command", command: "sleep 30 && echo done", clipped: false });
+    for (const key of ["path", "file_path", "Path", "AbsolutePath", "TargetFile"]) {
+      expect(buildApprovalPreview("read", { [key]: "/etc/hostname" }, noFiles)).toEqual({ kind: "files", paths: ["/etc/hostname"], clipped: false });
+    }
+    // A part of a file is asked for by more than its name.
+    expect(buildApprovalPreview("read_file", { Path: "/etc/hosts", StartLine: 1, EndLine: 9 }, noFiles)).toMatchObject({ kind: "params" });
+  });
+
   test("shape decides, not the tool name", () => {
     // A future tool that takes path + content gets a readable prompt without being listed anywhere.
     const preview = buildApprovalPreview("scaffold_project", { path: "a.txt", content: "hi\n" }, noFiles);

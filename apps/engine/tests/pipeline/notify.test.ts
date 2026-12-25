@@ -305,6 +305,14 @@ describe("approvalPrompt", () => {
     expect(asked.map((one) => one.split("```").length - 1)).toEqual([2, 2]);
   });
 
+  test("a command reads the same whichever coding CLI asks to run it, and its end names it by its first line", () => {
+    const request = { id: "apr_12", agentId: "nouva", tool: "antigravity:run_command", params: { CommandLine: "cd /srv\nls -la", WaitMsBeforeAsync: 500, toolSummary: "List it" }, preview: { kind: "command", command: "cd /srv\nls -la", clipped: false } } as const;
+    const asked = notice({ request });
+    expect(asked).toContain("```\ncd /srv\nls -la\n```");
+    expect(asked).not.toContain("WaitMsBeforeAsync");
+    expect(approvalSettledLine({ ...request, reason: "Antigravity asks to run this command", grantable: false, status: "denied", decision: "deny" } as never, "Mira").split("\n").slice(1)).toEqual(["`cd /srv`"]);
+  });
+
   test("a command keeps its own line and the folder it runs in, though it has a summary too", () => {
     const text = notice({
       request: { id: "apr_7", agentId: "nouva", tool: "exec", params: { command: ["ls"], cwd: "/srv/app" }, preview: { kind: "command", command: "ls", cwd: "/srv/app", clipped: false } },

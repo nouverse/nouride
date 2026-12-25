@@ -21,7 +21,9 @@
 
 import type { PermissionOption, PermissionOutcome, RequestPermissionParams, ToolCall } from "@nouride/acp";
 import { anothersFolder, anothersFolderSaid, type OwnFolders } from "@nouride/policy";
-import type { GatewayName } from "@nouride/shared";
+import { folderReach, lookedUpWithin, privacyAsks, resolve, statFile } from "@nouride/runtime";
+import { buildApprovalPreview, commandOf, contentOf, fileOf, type ApprovalPreview, type GatewayName } from "@nouride/shared";
+import { countFileLines } from "@/modules/llm/executor/workspace-view.ts";
 import type { ApprovalGate, ApprovalOutcome } from "@/modules/tools/approval.ts";
 import { insideDelete, type DeleteScope } from "./inside-delete.ts";
 
@@ -118,6 +120,7 @@ export async function askPermission(input: {
   const params = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : { title };
   const offersAlways = whose === null && request.options.some((option) => option.kind === "allow_always");
   const reason = reasonFor(input.cliName, title, params, request.toolCall.kind, lentToolOf(request.toolCall));
+  const preview = await shownAs(tool, params, input.folder);
   const outcome = await input.approvals.request({
     agentId: asked.agentId,
     chatId: asked.chatId,
@@ -132,6 +135,7 @@ export async function askPermission(input: {
     autoCoverable: false,
     ...(whose !== null ? { hardlineClass: "agent-copy" as const } : input.admin ? { hardlineClass: "orchestrator-cli" as const } : {}),
     reason: whose === null ? reason : `${reason}: it ${anothersFolderSaid(whose)}`,
+    ...(preview ? { preview } : {}),
     ...(asked.signal ? { signal: asked.signal } : {}),
     ...(asked.waitMs !== undefined ? { waitMs: asked.waitMs } : {}),
     ...(asked.answerableMs !== undefined ? { answerableMs: asked.answerableMs } : {}),
@@ -140,6 +144,27 @@ export async function askPermission(input: {
   // A question its turn was stopped under is `cancelled`, as ACP asks of a cancelled prompt — not a person's no.
   if (asked.signal?.aborted) return { outcome: "cancelled" };
   return chosen(outcome, request.options);
+}
+
+/** How long the file a call writes is looked for: the question waits on it, and a drive may not answer. */
+const FILE_LOOK_MS = 1_000;
+
+/**
+ * What is asked, as a question about one of Nouride's own tools shows it: the command, the change to a file, the file
+ * that is read. A person was shown the call's JSON instead, cut off at a phone's edge.
+ *
+ * None where the daemon cannot see the file a call writes, or would be asked for it itself (`privacyAsks`) or held up
+ * (`lookedUpWithin`): called a new file, it could be one that is lost.
+ */
+async function shownAs(tool: string, params: Record<string, unknown>, folder: string | undefined): Promise<ApprovalPreview | undefined> {
+  const file = fileOf(params);
+  const written = file !== undefined && contentOf(params) !== undefined ? resolve(folder ?? "", file) : null;
+  if (written !== null && (privacyAsks(written) || !(await lookedUpWithin(written, FILE_LOOK_MS)))) return undefined;
+  const there = written === null ? null : statFile(written);
+  if (written !== null && !there && folderReach(written) !== "missing") return undefined;
+  const preview = buildApprovalPreview(tool, params, { statFile: () => (there && !there.isDirectory ? { lines: countFileLines(written!, there.size), bytes: there.size } : null) });
+  // A shape it does not know is shown whole, as the call has it: that summary is its first lines alone.
+  return preview.kind === "params" ? undefined : preview;
 }
 
 /**
@@ -169,9 +194,6 @@ export function chosen(outcome: ApprovalOutcome, options: readonly PermissionOpt
 /** What a CLI's call of each kind does to the file it names, as the reason says it. */
 const FILE_VERBS: Readonly<Record<string, string>> = { read: "read", edit: "edit", delete: "delete", move: "move" };
 
-/** Where a CLI's call names its file: Claude Code's `file_path`, Antigravity's `Path` and `AbsolutePath`, others' `path`. */
-export const PATH_KEYS = ["file_path", "Path", "AbsolutePath", "TargetFile", "path"] as const;
-
 /** A command without its shell's quoting: a title has it bare, `printf '%s\n' a`, and the input as a shell is handed it, `bash -lc "printf '%s\\n' a"`. */
 const unquoted = (command: string): string => command.replace(/["'\\\s]+/g, "");
 
@@ -185,12 +207,11 @@ export function reasonFor(cliName: string, title: string, params: Record<string,
   // One of Nouride's own tools, said alike whatever the CLI calls it: `Run mcp_nouride_2441f750_ask_agent`,
   // `nouride__ask_agent`, `mcp.nouride.ask_agent`, `nouride: ask_agent`.
   if (lent) return `${cliName} asks to use Nouride's ${lent}`;
-  const command = params.command ?? params.CommandLine;
-  const line = typeof command === "string" ? command.trim() : Array.isArray(command) ? command.map(String).join(" ").trim() : "";
+  const line = commandOf(params)?.trim();
   const said = title.replace(/^`+|`+$/g, "").trim();
   if (line && (unquoted(line).includes(unquoted(said)) || unquoted(said).includes(unquoted(line)))) return `${cliName} asks to run this command`;
   const verb = kind ? FILE_VERBS[kind] : undefined;
-  const path = PATH_KEYS.map((key) => params[key]).find((value): value is string => typeof value === "string" && value.trim() !== "");
+  const path = fileOf(params);
   if (verb && path) return `${cliName} asks to ${verb} ${path.trim()}`;
   return `${cliName} asks to ${title}`;
 }

@@ -47,6 +47,16 @@ describe("a late answer to an approval", () => {
     expect(h.gateway.sent.map((message) => [message.chatId, message.text])).toContainEqual(["5550001111", "Ran it."]);
   });
 
+  test("a coding CLI's call is named to it as one of Nouride's is: its command or its file, under that CLI's own names", async () => {
+    const h = await daemon();
+    for (const [tool, params] of [["antigravity:run_command", { CommandLine: "systemctl restart caddy", WaitMsBeforeAsync: 500 }], ["claude-code:Write", { file_path: "/srv/hours.txt", content: "08.00" }]] as const) {
+      expect(h.pipeline.resumeAfterApproval({ ...asked(h.gateway.id), tool, params }, "allow-once", "Mira")).toBe(true);
+      await h.pipeline.idle();
+    }
+    expect(JSON.stringify(h.requests[0])).toContain("the `antigravity:run_command` call you asked about and stopped waiting for: `systemctl restart caddy`");
+    expect(JSON.stringify(h.requests[1])).toContain("the `claude-code:Write` call you asked about and stopped waiting for: `/srv/hours.txt`");
+  });
+
   test("a refusal wakes it too, told not to look for another way", async () => {
     const h = await daemon();
     expect(h.pipeline.resumeAfterApproval(asked(h.gateway.id), "deny", "Gading")).toBe(true);

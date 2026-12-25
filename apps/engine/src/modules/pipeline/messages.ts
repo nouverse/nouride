@@ -15,6 +15,8 @@ import {
   type ChatMessage,
   clip,
   clipTrimmed,
+  commandOf,
+  fileOf,
   type ImageRefPart,
   type MessageContent,
   type MessageEnvelope,
@@ -238,14 +240,10 @@ export function withQuotedContext(envelope: MessageEnvelope, text: string): stri
  * dumping a JSON blob into the prompt.
  */
 export function describeApprovalParams(request: Pick<ApprovalRequest, "params">): string {
-  const argv = request.params?.command;
-  // A command arrives as argv or as one line for the shell — the same call either way.
-  const line = typeof argv === "string" ? argv : Array.isArray(argv) && argv.every((part) => typeof part === "string") ? argv.join(" ") : null;
-  if (line !== null) {
-    return `\`${clip(line, 200, 200)}\``;
-  }
-  const path = request.params?.path;
-  return typeof path === "string" ? `\`${path}\`` : "";
+  const line = commandOf(request.params);
+  if (line !== undefined) return `\`${clip(line, 200, 200)}\``;
+  const path = fileOf(request.params);
+  return path ? `\`${path}\`` : "";
 }
 
 export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): MessageEnvelope {
