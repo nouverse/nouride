@@ -369,6 +369,7 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   let toast = "";
   let there: boolean[] = [];
   let limits = { hours: "", turns: "", tokens: "" };
+  let before: unknown[] = [];
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
     // Nothing of a draft has run: no line of how far it is, no tabs, no box to tell it something, and no "Needs you".
@@ -378,6 +379,8 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     openBrief(host);
     await eventually(() => host.textContent?.includes("The owner's answers, first.") === true, 2_000, "the brief, opened");
     shown = host.textContent ?? "";
+    // What will be asked of it and what it is held to, both before the form is opened.
+    before = [shown.includes("1 check passes, then a reviewer signs it off."), host.querySelector("[data-asks-after]")?.textContent ?? ""];
     press(host, "Change the draft");
     await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
     const checks = [...host.querySelectorAll("textarea")].find((area) => area.value === "test -s RFC.md") as HTMLTextAreaElement;
@@ -402,6 +405,7 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     sent = record.posts;
   });
   expect(shown).toContain("Nothing has run. Change it here, then start it, or delete it.");
+  expect(before).toEqual([true, "It asks you whether to go on after 8h of work, 50 turns or 50M tokens, whichever comes first."]);
   expect(there).toEqual([false, false, false, false]);
   expect(shown).toContain("drafted");
   // Its badge says Draft, as its card on the board does: a draft is no call on the reader.

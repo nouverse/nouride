@@ -2,7 +2,7 @@
  * One mission: whose it is and what can be said to it, what it does this moment and how far it is, then three tabs.
  * Progress is its checklist and its turns; Follow-up what its agent asks, what it is told and all that was said; Details
  * what it was set up with. A finished one shows its result first. A draft has no tabs: nothing of it has run, and what it
- * will do is changed here before it starts.
+ * will do, and what will decide that it is done, is read and changed here before it starts.
  *
  * Two sources. The record (`useMission`). And its conversation, read exactly as the chat reads one
  * (`useConversation`): the same live loop and event stream, so the "now" line and the turns are what the chat would
@@ -33,6 +33,7 @@ import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { AskPanel } from "./components/AskPanel";
 import { BriefCard } from "./components/BriefCard";
 import { Checklist } from "./components/Checklist";
+import { DoneWhenCard } from "./components/DoneWhenCard";
 import { DraftForm } from "./components/DraftForm";
 import { FollowUp, reads } from "./components/FollowUp";
 import { MissionActions } from "./components/MissionActions";
@@ -50,7 +51,7 @@ import { noSuchMission, useMission, useReadMissionAgain } from "./hooks/use-miss
 import { useMissionDelete } from "./hooks/use-mission-delete";
 import { useMissionTab } from "./hooks/use-mission-tab";
 import { waitsOf, type MissionTab } from "./lib/follow-up";
-import { briefShown, capitalised, doneSaid, progressOf } from "./lib/mission";
+import { asksAfter, briefShown, capitalised, doneSaid, progressOf } from "./lib/mission";
 
 /** The page's own width, in rems, from which its goal and its model stand in its header: `@2xl`, as its classes ask. */
 const ROOMY = 42;
@@ -180,9 +181,12 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
         <>
           <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
             {/* Told before the press, not after it: Start it then puts it in the queue, and it says "queued" as if nothing came of it. */}
-            {detail.behind && <p className="mb-4 text-sm text-base-content/80 [overflow-wrap:anywhere]" data-behind>{`Started now, it waits its turn: ${detail.behind}. It then starts by itself.`}</p>}
+            {detail.behind && <p className="mb-3 text-sm text-base-content/80 [overflow-wrap:anywhere]" data-behind>{`Started now, it waits its turn: ${detail.behind}. It then starts by itself.`}</p>}
+            <p className="mb-4 text-sm text-base-content/80" data-asks-after>{asksAfter(mission)}</p>
             <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
           </Card>
+          {/* Who signs it off is read before the start, not only in the form: the notice that leads here leaves it to the page. */}
+          <DoneWhenCard mission={mission} />
           {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
         </>
       ) : (

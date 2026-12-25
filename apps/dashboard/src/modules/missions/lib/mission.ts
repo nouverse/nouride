@@ -236,6 +236,13 @@ export function meters(
   ];
 }
 
+/** The limits a draft will stop at, in words: nothing of them is used yet, so there is no meter to draw. */
+export function asksAfter(mission: Pick<MissionView, "limits" | "shown">): string {
+  const { hours, turns, tokens: spent } = mission.limits;
+  const first = [`${hoursLimit(hours)} of work`, ...(mission.shown.turns ? [`${turns} turns`] : [])].join(", ");
+  return `It asks you whether to go on after ${first} or ${tokens(spent)} tokens, whichever comes first.`; // plain-words-ok: tokens, the unit a model's use is billed in
+}
+
 /** How far it is, in one line: the steps settled, and how long it has worked or the limit it is near. */
 export interface Progress {
   /** "4 of 7 done"; null before it wrote a checklist. */

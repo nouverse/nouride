@@ -64,7 +64,7 @@ describe("a card", () => {
   });
 
   test("what a mission takes to be done: its checks, a reviewer, or both; and a person only for one that ended before that was so", () => {
-    expect(doneWhen({ checks: ["a"], reviewOn: true })).toBe("1 check pass, then a reviewer signs it off");
+    expect(doneWhen({ checks: ["a"], reviewOn: true })).toBe("1 check passes, then a reviewer signs it off");
     expect(doneWhen({ checks: ["a", "b"], reviewOn: false })).toBe("2 checks pass");
     expect(doneWhen({ checks: [], reviewOn: true })).toBe("a reviewer signs it off");
     expect(doneWhen({ checks: [], reviewOn: false })).toBe("a person accepts it");

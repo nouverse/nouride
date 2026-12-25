@@ -79,7 +79,7 @@ export function badgeOf(mission: MissionView): string {
 export function doneWhen(mission: Pick<MissionView, "checks" | "reviewOn">): string {
   const checks = mission.checks.length;
   if (checks === 0) return mission.reviewOn ? "a reviewer signs it off" : "a person accepts it";
-  const passing = `${checks} check${checks === 1 ? "" : "s"} pass`;
+  const passing = checks === 1 ? "1 check passes" : `${checks} checks pass`;
   return mission.reviewOn ? `${passing}, then a reviewer signs it off` : passing;
 }
 
