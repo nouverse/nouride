@@ -23,7 +23,7 @@ const agent = (id: string, extra: Partial<AgentSummary> = {}) => ({ id, displayN
 /** No step of an automation waits: these cases say what else does, and the engine's own fixture has one waiting (`mount-waiting-steps.test.ts`). */
 const NO_STEPS = { "/automations/waiting": ok({ waiting: [] }) };
 const approval = { id: "ap1", agentId: "nix", chatId: "web:usr_1", tool: "exec", params: { command: "git push" }, grantable: false, requestedAt: 0, timeoutMs: 60_000 };
-const mission = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, agentId: "nix", goal: `Goal ${id}`, status, seen: status === "waiting" ? "needs_you" : "working", waitKind: null, checklist: null, ...extra });
+const mission = (id: string, status: string, extra: Record<string, unknown> = {}) => ({ id, agentId: "nix", goal: `Goal ${id}`, status, seen: status === "waiting" ? "needs_you" : "working", waitKind: null, startedAt: status === "queued" ? null : 1_760_000_000_000, checklist: null, ...extra });
 
 describe("the words", () => {
   test("the greeting follows the hour, and late is the night's, with its own cat", () => {
@@ -65,14 +65,16 @@ describe("the words", () => {
   });
 
   test("a road's row says who and where it is: the step it is at of how many, held up how far, or how long with no steps", () => {
-    const at = { status: "running" as const, workedMs: 31 * 60_000, checklist: { done: 4, total: 9, active: "the CLI  matrix" } };
+    const at = { status: "running" as const, startedAt: 1_760_000_000_000 as number | null, workedMs: 31 * 60_000, checklist: { done: 4, total: 9, active: "the CLI  matrix" } };
     expect(roadRowLine(at, "Nix")).toBe("Nix · at step 5 of 9");
     // All done and not yet ended: the last step, not a tenth of nine.
     expect(roadRowLine({ ...at, checklist: { done: 9, total: 9, active: null } }, "Nix")).toBe("Nix · at step 9 of 9");
     expect(roadRowLine({ ...at, status: "waiting" as const, checklist: { done: 3, total: 10, active: null } }, "AGP Project")).toBe("AGP Project · 3 of 10 steps");
     expect(roadRowLine({ ...at, checklist: null }, "Nix")).toBe("Nix · 31 min so far");
     expect(roadRowLine({ ...at, status: "checking" as const }, "Nix")).toBe("Nix · checking the work");
-    expect(roadRowLine({ ...at, status: "queued" as const }, "Nix")).toBe("Nix · starts soon");
+    expect(roadRowLine({ ...at, status: "queued" as const, startedAt: null }, "Nix")).toBe("Nix · starts soon");
+    // Opened again after its end, it waits its turn too, and had started long before.
+    expect(roadRowLine({ ...at, status: "queued" as const }, "Nix")).toBe("Nix · goes on soon");
   });
 
   test("an agent's chip says what it is doing with the status pill's dot, its word read aloud", async () => {

@@ -357,7 +357,7 @@ describe("on the road", () => {
     const bare = mission("msn_bare", { agentId: "nero", title: "Tidy the logs", status: "running", seen: "working", workedMs: 0, checklist: null });
     // Queued behind the one at work, and told why: the row says it, as the mission's page and its chat do.
     const queued = mission("msn_queued", { agentId: "nero", title: "Sort the photos", status: "queued", seen: "working", workedMs: 0, checklist: null, queuedFor: 'Nero works on one mission at a time and is on "Tidy the notes"' });
-    const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", workedMs: 0, checklist: null });
+    const fourth = mission("msn_fourth", { agentId: "nero", title: "A fourth", status: "queued", seen: "working", startedAt: null, workedMs: 0, checklist: null });
     answer({ ...FULL, "/missions": ok({ missions: [queued, bare, ROAD, fourth] }) });
     let seen = { ids: [] as string[], bare: {} as ReturnType<typeof read>, queued: {} as ReturnType<typeof read>, more: "" };
     await renderPage("/work", async (host) => {
@@ -376,6 +376,8 @@ describe("on the road", () => {
     expect(seen.queued).toMatchObject({ line: 'queued: Nero works on one mission at a time and is on "Tidy the notes"', rider: "0" });
     // One nothing holds back yet (the daemon has said no reason) keeps its short word.
     expect(roadRowLine(fourth, "Nero")).toBe("Nero · starts soon");
+    // Opened again after its end, it had started long before.
+    expect(roadRowLine({ ...fourth, startedAt: 1_760_000_000_000 }, "Nero")).toBe("Nero · goes on soon");
     expect(seen.more).toBe("and 1 more on the road: /dashboard/missions?tab=working");
   });
 });

@@ -36,11 +36,12 @@ export function askedLine(askers: readonly string[], answers: number, facts: num
 
 /**
  * A row of Home's road, after the agent's name: where it is, "Nix · at step 5 of 9". Held up says only how far, its
- * mark saying the rest; one that has stated no steps says how long it has worked.
+ * mark saying the rest; one that has stated no steps says how long it has worked. One opened again after its end waits
+ * its turn as a new one does, and had started long before.
  */
-export function roadRowLine(mission: Pick<MissionView, "status" | "workedMs" | "checklist">, name: string): string {
+export function roadRowLine(mission: Pick<MissionView, "status" | "startedAt" | "workedMs" | "checklist">, name: string): string {
   const list = mission.checklist;
-  if (mission.status === "queued") return `${name} · starts soon`;
+  if (mission.status === "queued") return `${name} · ${mission.startedAt === null ? "starts" : "goes on"} soon`;
   if (mission.status === "checking") return `${name} · checking the work`;
   if (list && list.total > 0) return mission.status === "waiting" ? `${name} · ${list.done} of ${list.total} steps` : `${name} · at step ${Math.min(list.done + 1, list.total)} of ${list.total}`;
   return `${name} · ${howLong(mission.workedMs ?? 0)} so far`;
