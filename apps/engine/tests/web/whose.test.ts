@@ -33,7 +33,8 @@ describe("the reader", () => {
   test("is read again as it is now: demoted, moved to another person, or gone, it is not the reader the stream opened for", () => {
     let account: { id: string; username: string; role: string } | null = { id: "u2", username: "rina", role: "admin" };
     const people = { current: PEOPLE as { key: string; name: string; ids: string[] }[] };
-    const deps = { users: { byId: () => account }, ctx: { config: { get people() { return people.current; } } } };
+    const pro = { on: true };
+    const deps = { users: { byId: () => account, comesIn: () => pro.on }, ctx: { config: { get people() { return people.current; } } } };
     const opened = readerNow(deps as never, rina as never)!;
     expect(opened.everyone).toBe(true);
     expect(sameReader(opened, readerNow(deps as never, rina as never)!)).toBe(true);
@@ -42,6 +43,10 @@ describe("the reader", () => {
     account = { id: "u2", username: "rina", role: "admin" };
     people.current = [{ key: "rina", name: "Rina", ids: ["web:u2"] }];
     expect(sameReader(opened, readerNow(deps as never, rina as never)!)).toBe(false);
+    // An account that does not come in while Pro is off reads nothing, though it is still there.
+    pro.on = false;
+    expect(readerNow(deps as never, rina as never)).toBeNull();
+    pro.on = true;
     account = null;
     expect(readerNow(deps as never, rina as never)).toBeNull();
   });
