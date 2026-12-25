@@ -15,6 +15,7 @@ import type { MissionsInForce } from "@/modules/missions/slots.ts";
 import type { AnswerReach } from "@/modules/missions/asking.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { NotesStore, type PlanStep } from "@/modules/notes/store.ts";
+import { ownReason } from "../../../dashboard/src/modules/missions/lib/reasons.ts";
 import { tempDir } from "../helpers.ts";
 
 /** Let what was started settle — a mission's first turn and its checks are queued from promises, not timers. */
@@ -30,6 +31,16 @@ async function drain(): Promise<void> {
 export const STARTERS_CTX = {
   config: { people: [{ key: "starter", name: "Starter", ids: ["web:usr_admin", "web:usr_operator", "web:usr_viewer", "web:usr_1", "web:usr_op", "telegram:8142"] }] },
 };
+
+/**
+ * A turn queued, for a reason the mission's page has words for: one it has none for is read out to a person as what the
+ * agent was told to do about it, so a reason new here needs its words there first.
+ */
+function takeTurn(queued: MessageEnvelope[], envelope: MessageEnvelope): boolean {
+  if (!ownReason(envelope.text)) throw new Error(`The mission's page has no words for why this turn starts (apps/dashboard/src/modules/missions/lib/reasons.ts): ${envelope.text}`);
+  queued.push(envelope);
+  return true;
+}
 
 /** The approvals' record as the missions' routes read it, with nothing asked and nothing answered. */
 export const NO_APPROVALS = { pending: () => [], recentlySettledForChat: () => [] };
@@ -151,7 +162,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     letGoCli: (mission) => void letGo.push(mission.id),
     endLeft: (mission) => void endedLeft.push(`${mission.id} ${mission.status}`),
     tell: async (mission, text, how) => void (told.push({ ...how, mission: mission.id, text }), sent.push("notice")),
-    queueTurn: (envelope) => (queued.push(envelope), true),
+    queueTurn: (envelope) => takeTurn(queued, envelope),
     stopTurn: (mission) => {
       stopped.push(mission.id);
       options.stopTurn?.(mission);

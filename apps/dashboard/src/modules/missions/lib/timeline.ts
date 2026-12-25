@@ -7,14 +7,7 @@
 
 import type { ChatTurn } from "@nouride/wire";
 import { whyStarted } from "./mission";
-
-/** What started a turn, as the timeline marks it. */
-export type ReasonKind = "start" | "next" | "person" | "told" | "answer" | "job" | "approval" | "working" | "retry" | "restart" | "other";
-
-export interface Reason {
-  kind: ReasonKind;
-  text: string;
-}
+import { ownReason, type Reason } from "./reasons";
 
 /** The mission page's "Why this turn:" — every line of it, up to the checklist's line that follows it (`page.ts`). */
 function whyBlock(prompt: string): string | null {
@@ -22,10 +15,13 @@ function whyBlock(prompt: string): string | null {
   return block?.trim() || null;
 }
 
+/** One nobody wrote words for here: its first sentence, which says what happened. */
+const firstSentence = (said: string): string => (/^.*?[.!?](?=\s)/.exec(said)?.[0] ?? said).replace(/\.$/, "");
+
 /**
  * Why a turn started, read from what the daemon wrote it — its page's "Why this turn:", which for a wake-up is the
- * wake-up's whole text. Each pattern is a sentence the daemon writes (`jobs/*-wake-text.ts`, `missions/*`); a turn none
- * matches reads as `whyStarted` says it.
+ * wake-up's whole text. Each pattern is a sentence the daemon writes (`jobs/*-wake-text.ts`; a mission's own, in
+ * `reasons.ts`); a turn none matches reads as `whyStarted` says it, up to its first sentence.
  */
 export function reasonOf(turn: Pick<ChatTurn, "prompt" | "cause" | "system">): Reason {
   const why = whyBlock(turn.prompt) ?? "";
@@ -38,17 +34,11 @@ export function reasonOf(turn: Pick<ChatTurn, "prompt" | "cause" | "system">): R
   // "[still working \u2014 not finished]" before 0.8.16, in the turns stored then.
   const working = /^\[still working(?: \u2014|,) not finished\] (\S+) has been working on .* for ([^(]+?) \(/.exec(why);
   if (working) return { kind: "working", text: `${working[1]} still working, ${working[2]} in` };
-  const approval = /^\[system\] \S+ has just (approved|refused) the `([^`]+)` call/.exec(why);
-  if (approval) return { kind: "approval", text: `${approval[2]} ${approval[1]}` };
+  // Not by the name the call has: "claude-code:mcp__nouride__mission approved" is no word a person reads.
+  const approval = /^\[system\] \S+ has just (approved|refused) the `[^`]+` call/.exec(why);
+  if (approval) return { kind: "approval", text: `what it asked for was ${approval[1]}` };
   const said = whyStarted(turn);
-  if (/^the mission starts/i.test(said)) return { kind: "start", text: "the mission started" };
-  if (/^continue/i.test(said)) return { kind: "next", text: "on to the next step" };
-  if (/ said to go on| answered your question/.test(said)) return { kind: "person", text: said };
-  // `checking.ts` (0.8.10): its checks passed with a person's words still unread.
-  if (/while they ran a person told you something/.test(said)) return { kind: "told", text: "to read what a person told it during its checks" };
-  if (/model could not answer/.test(said)) return { kind: "retry", text: "tried again after its model failed" };
-  if (/the daemon restarted/.test(said)) return { kind: "restart", text: "after a restart" };
-  return { kind: "other", text: said.startsWith("[") ? "a system event" : said };
+  return ownReason(said) ?? { kind: "other", text: said.startsWith("[") ? "a system event" : firstSentence(said) };
 }
 
 /** A wait before a turn shorter than this is the daemon's own pace between turns, not worth a line. */

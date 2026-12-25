@@ -12,7 +12,7 @@ import { badgeOf, cardLine, columnOf, timeLine, whenLines } from "@/modules/miss
 import { waitingLine, waitsForReader } from "@/commons/lib/mission-waits";
 import { missionName } from "@/commons/lib/mission-name";
 import { isHeldUp } from "@/commons/lib/mission-road";
-import { actionsFor, afterSaid, briefShown, inFolder, isPaused, meters, needsYouSaid, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted, worksOnSaid } from "@/modules/missions/lib/mission";
+import { actionsFor, afterSaid, briefShown, inFolder, isPaused, meters, needsYouSaid, refusedLast, rowLine, searchedIn, seenAs, seenTone, triesAgain, whyStarted, worksOnSaid } from "@/modules/missions/lib/mission";
 import { ownPicture } from "@/modules/missions/components/MissionResult";
 import { startInput } from "@/modules/missions/components/NewMissionForm";
 import { limitsAreNumbers } from "@/modules/missions/components/OwnLimits";
@@ -258,6 +258,14 @@ describe("the four meters", () => {
     expect(meters({ ...cli, tokensUsed: 45_000_000, shown: { turns: false, tokens: "partial" } }, null)[3]).toMatchObject({ said: "at least 45M of 50M", near: true });
     // A model's mission keeps its bars.
     expect(meters(MISSION, null).filter((meter) => meter.bar === false)).toEqual([]);
+  });
+});
+
+describe("what refused its last result", () => {
+  test("a check, with its output as it was printed; or the reviewer, by its words and not as a check that failed", () => {
+    expect(refusedLast("$ grep -q hello out.txt\n[no output, exit code 1]")).toEqual({ by: "check", title: "Last check failed", said: "$ grep -q hello out.txt\n[no output, exit code 1]" });
+    expect(refusedLast("Reviewer: It names no shade.\nNor who chose it.")).toEqual({ by: "reviewer", title: "Why the reviewer sent it back", said: "It names no shade.\nNor who chose it." });
+    expect(refusedLast("Reviewer, out of time before it judged the work: checked half of it")).toEqual({ by: "reviewer", title: "What the reviewer found before its time ran out", said: "checked half of it" });
   });
 });
 

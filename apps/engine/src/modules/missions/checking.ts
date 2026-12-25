@@ -50,6 +50,17 @@ export interface Reviewing {
 /** How a failed command is said on the mission's page, up to what it printed: also how it is told apart from another's. */
 export const failedAs = (command: string): string => `$ ${command}\n`;
 
+/**
+ * What its agent is told the next turn is for, by what refused the result it handed back. The mission's page shows a
+ * person how it starts (the dashboard's `missions/lib/reasons.ts`), so each says first which of them it was.
+ */
+const SENT_BACK = {
+  check: 'a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, and no work could ever pass it, propose another with action "replace_check".',
+  // A check that never ran: no work can pass it.
+  unrun: 'a check could not run, since it would have asked a person. Why is on this page. No work can pass it: propose one that only reads, with `mission` action "replace_check".',
+  reviewer: "the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.",
+} as const;
+
 export class Checking {
   /** The same failure in a row, by mission; and the turns it had run when it failed last. */
   private readonly same = new Map<string, { count: number; last: string; turn: number }>();
@@ -108,7 +119,7 @@ export class Checking {
       // One that would ask a person was started before checks were judged at the start (`start.ts`), or is judged
       // differently since. No work passes it, so its agent is told to propose another. Handed back with nothing it could
       // do, it went round "done", refused, ask the person, until it gave up (live box, 0.8.6).
-      return this.failed(checked, `${failedAs(command)}${output}`, `the check \`${command}\``, refused === true);
+      return this.failed(checked, `${failedAs(command)}${output}`, `the check \`${command}\``, refused ? "unrun" : "check");
     }
     log.info("a mission's checks passed", { mission: id, checks: checked.checks.length });
     // An earlier round's failure is not this one's: shown through a review that then could not run, it read as the
@@ -177,7 +188,7 @@ export class Checking {
           reviewedNow.lastCheck = `Reviewer: ${review.findings}`;
           return this.missions.wait(reviewedNow, "stuck", `the reviewer failed it ${REVIEW_REJECTIONS} times in a row, each time for what it found then. Its last finding is on the page`);
         }
-        return this.failed(reviewedNow, `Reviewer: ${review.findings}`, "the reviewer's same finding");
+        return this.failed(reviewedNow, `Reviewer: ${review.findings}`, "the reviewer's same finding", "reviewer");
       }
       reviewedNow.reviewed = true;
       return this.passed(reviewedNow);
@@ -217,24 +228,19 @@ export class Checking {
     this.missions.end(mission, "done");
   }
 
-  /** Back to its agent, with what failed on its page. `refused`: a check that never ran, which no work can pass. */
-  private failed(mission: Mission, text: string, what: string, refused = false): void {
+  /** Back to its agent, with what failed on its page and what refused it as the reason of its next turn. */
+  private failed(mission: Mission, text: string, what: string, by: keyof typeof SENT_BACK): void {
     mission.status = "running";
     mission.lastCheck = text;
     mission.updatedAt = (this.deps.now ?? Date.now)();
     const before = this.same.get(mission.id);
     const count = before?.last === text ? before.count + 1 : 1;
     this.same.set(mission.id, { count, last: text, turn: mission.turnsUsed });
-    if (count >= SAME_CHECK) return this.missions.wait(mission, "stuck", refused ? `${what} cannot run with nobody to ask, and nothing was put in its place` : `${what} failed the same way ${SAME_CHECK} times in a row`);
+    if (count >= SAME_CHECK) return this.missions.wait(mission, "stuck", by === "unrun" ? `${what} cannot run with nobody to ask, and nothing was put in its place` : `${what} failed the same way ${SAME_CHECK} times in a row`);
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     const reached = limitReached(mission, (this.deps.now ?? Date.now)(), this.missions.inForce(mission));
     if (reached) return this.missions.limitHit(mission, reached);
-    this.missions.queueTurn(
-      mission,
-      refused
-        ? "a check could not run, since it would have asked a person. Why is on this page. No work can pass it: propose one that only reads, with `mission` action \"replace_check\"."
-        : "a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, and no work could ever pass it, propose another with action \"replace_check\".",
-    );
+    this.missions.queueTurn(mission, SENT_BACK[by]);
   }
 }

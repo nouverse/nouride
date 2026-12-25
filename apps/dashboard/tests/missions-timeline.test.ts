@@ -25,8 +25,9 @@ describe("why a turn started", () => {
     // `budget-nudges.ts`'s lead nudge, as 0.8.16 writes it and as turns stored before it carry it.
     expect(reasonOf({ prompt: page('[still working, not finished] nox has been working on "Code review…" for 10 min (job_23ae); it was asked') })).toEqual({ kind: "working", text: "nox still working, 10 min in" });
     expect(reasonOf({ prompt: page('[still working — not finished] nox has been working on "Code review…" for 10 min (job_23ae); it was asked') })).toEqual({ kind: "working", text: "nox still working, 10 min in" });
-    expect(reasonOf({ prompt: page("[system] 5550001111 has just approved the `claude-code:Bash` call you asked about") })).toEqual({ kind: "approval", text: "claude-code:Bash approved" });
-    expect(reasonOf({ prompt: page("[system] 5550001111 has just refused the `nouride` call you asked about") })).toEqual({ kind: "approval", text: "nouride refused" });
+    // Not by the call's own name: "claude-code:mcp__nouride__mission approved" was on a mission's page (live).
+    expect(reasonOf({ prompt: page("[system] 5550001111 has just approved the `claude-code:mcp__nouride__mission` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was approved" });
+    expect(reasonOf({ prompt: page("[system] 5550001111 has just refused the `nouride` call you asked about") })).toEqual({ kind: "approval", text: "what it asked for was refused" });
   });
 
   test("the mission's own reasons: its start, the next step, a person, a retry, a restart", () => {
@@ -35,6 +36,7 @@ describe("why a turn started", () => {
     expect(reasonOf({ prompt: page("Gading said to go on.") })).toEqual({ kind: "person", text: "Gading said to go on" });
     expect(reasonOf({ prompt: page("its model could not answer at the last try (overloaded). Trying again — carry on from the page.") })).toEqual({ kind: "retry", text: "tried again after its model failed" });
     expect(reasonOf({ prompt: page("the daemon restarted. Carry on from the page.") })).toEqual({ kind: "restart", text: "after a restart" });
+    expect(reasonOf({ prompt: page("the daemon restarted while this mission was running. It was cut off in `exec`. Carry on from the page.") })).toEqual({ kind: "restart", text: "after a restart" });
     // `checking.ts` (0.8.10): its checks passed with a person's words unread — the sentence the daemon writes.
     expect(reasonOf({ prompt: page("your checks passed, but while they ran a person told you something you have not read — it is on this page. If it changes the work, do it; if not, call `mission` done again.") })).toEqual({
       kind: "told",
@@ -42,9 +44,42 @@ describe("why a turn started", () => {
     });
   });
 
-  test("a wake-up none of these name reads as a system event, never its raw text; anything else as it was written", () => {
+  // The whole sentence stood on its chip, instructions to the agent and all: "a check failed. What it said is on this
+  // page. Fix it, then call mission done again…" of a mission with no check, which its reviewer had sent back (live).
+  test("a result refused says who refused it, and not what its agent was told to do about it", () => {
+    expect(reasonOf({ prompt: page("the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.") })).toEqual({ kind: "review", text: "the reviewer sent it back" });
+    expect(reasonOf({ prompt: page('a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, and no work could ever pass it, propose another with action "replace_check".') })).toEqual({ kind: "check", text: "a check failed" });
+    expect(reasonOf({ prompt: page('a check could not run, since it would have asked a person. Why is on this page. No work can pass it: propose one that only reads, with `mission` action "replace_check".') })).toEqual({ kind: "check", text: "a check could not run" });
+  });
+
+  test("a person's word: whose, and what they said of it, in words about the agent and not to it", () => {
+    const person = (text: string) => ({ kind: "person", text }) as const;
+    expect(reasonOf({ prompt: page("Rina answered your question: the blue one.") })).toEqual(person("Rina answered its question: the blue one"));
+    expect(reasonOf({ prompt: page("Rina answered your question: the blue one. You said the mission was done while this question was open, and that was not taken. Do what the answer changes, then call `mission` done again.") })).toEqual(person("Rina answered its question: the blue one."));
+    expect(reasonOf({ prompt: page("Rina answered your question: this one\n\nWith it: inputs/note-1/card.png") })).toEqual(person("Rina answered its question: this one"));
+    expect(reasonOf({ prompt: page("Rina said to go on and left you a note, marked NEW on this page: follow it.") })).toEqual(person("Rina said to go on, with a note"));
+    expect(reasonOf({ prompt: page("Rina said to go on after a pause (agent nouva paused it). The turn you were in was cut off and your background jobs were ended. Go on from your checklist.") })).toEqual(person("Rina said to go on after a pause"));
+    expect(reasonOf({ prompt: page("Rina said to go on after a pause (Rina paused it) and left you a note, marked NEW on this page: follow it. The turn you were in was cut off.") })).toEqual(person("Rina said to go on after a pause, with a note"));
+    expect(reasonOf({ prompt: page("Rina sent its result back without saying what is missing. Check the work against the goal again, then call `mission` done.") })).toEqual(person("Rina sent its result back"));
+    expect(reasonOf({ prompt: page("Rina opened this mission again after it had ended (failed: gave up: no tool to write with), and left you a note, marked NEW on this page: follow it. What it did is in its folder.") })).toEqual(person("Rina opened it again, with a note"));
+    expect(reasonOf({ prompt: page("Rina agreed to replace a check: `test -s b.md` is the mission's check now, in place of `test -s a.md`. Go on, and call `mission` done once the work is done.") })).toEqual(person("Rina agreed to replace a check"));
+    expect(reasonOf({ prompt: page("Rina refused to replace a check: `test -s a.md` stays, and `test -s b.md` is not used. Do not propose that one again.") })).toEqual(person("Rina refused to replace a check"));
+  });
+
+  test("what it handed out, what it waited for, and what the clock did", () => {
+    expect(reasonOf({ prompt: page("the mission you handed to nova, msn_1ab, is done: The menu has twelve lines.") })).toEqual({ kind: "answer", text: "the mission it gave nova is done" });
+    expect(reasonOf({ prompt: page("the mission you handed to nova, msn_1ab, ended (failed): gave up: no menu") })).toEqual({ kind: "answer", text: "the mission it gave nova failed" });
+    expect(reasonOf({ prompt: page("the mission you handed to nova, msn_1ab, ended (stopped): stopped by Rina") })).toEqual({ kind: "answer", text: "the mission it gave nova was stopped" });
+    expect(reasonOf({ prompt: page("the approvals it parked were not answered in time and are refused. Do what can be done without them, or fail with what is left.") })).toEqual({ kind: "approval", text: "nobody answered what it asked for" });
+    expect(reasonOf({ prompt: page("you have waited an hour for a job still running: job_1 (`bun run dev`). If it serves until it is stopped (a server, a watcher), it never ends.") })).toEqual({ kind: "working", text: "a background job still running after an hour" });
+    expect(reasonOf({ prompt: page("the agent was asleep and has woken. Carry on from the page.") })).toEqual({ kind: "other", text: "its agent woke up" });
+    expect(reasonOf({ prompt: page("nothing has happened in this mission for an hour. Carry on with the next step; if it cannot move, ask or fail.") })).toEqual({ kind: "other", text: "nothing had happened for an hour" });
+  });
+
+  test("a wake-up none of these name reads as a system event, never its raw text; anything else by its first sentence", () => {
     expect(reasonOf({ prompt: page("[System event — not a message from a person.]\nsomething new") }).text).toBe("a system event");
     expect(reasonOf({ prompt: page("the reviewer found gaps: tests missing") })).toEqual({ kind: "other", text: "the reviewer found gaps: tests missing" });
+    expect(reasonOf({ prompt: page("its folder moved to v1.2 of the disk. Read `mission` show before you go on.") })).toEqual({ kind: "other", text: "its folder moved to v1.2 of the disk" });
     // A turn of no page at all: what started it, as the chat says it.
     expect(reasonOf({ prompt: "x", system: true, cause: { via: "job completion", outcome: "finished" } }).text).toBe("a background job finished");
   });

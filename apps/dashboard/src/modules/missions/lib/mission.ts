@@ -292,6 +292,16 @@ export function doneSaid(mission: Pick<MissionView, "checks" | "reviewed" | "rea
 }
 
 /**
+ * What refused its last result, over what that said: a check's output as it was printed, or its reviewer's words, which
+ * the daemon keeps with their sayer in front ("Reviewer: …").
+ */
+export function refusedLast(lastCheck: string): { by: "check" | "reviewer"; title: string; said: string } {
+  const [, late, found] = /^Reviewer(, out of time before it judged the work)?: ([\s\S]*)$/.exec(lastCheck) ?? [];
+  if (found === undefined) return { by: "check", title: "Last check failed", said: lastCheck };
+  return { by: "reviewer", title: late ? "What the reviewer found before its time ran out" : "Why the reviewer sent it back", said: found };
+}
+
+/**
  * Why a turn of a mission started. Each starts from the mission's page, whose `Why this turn:` line the daemon writes
  * from what woke it — the start, a *continue*, an answer, a failed check, a restart. A turn a job's end woke says so in
  * its cause, as a chat's would; and the page's line is read before it, being the more exact.

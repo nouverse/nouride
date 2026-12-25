@@ -3,7 +3,7 @@
  * reviewer signs it off") until opened, as the brief is. Open, it is the daemon's start notice in full: the commands
  * that must pass, and the reviewer. Ten commands open at the top of the page pushed the result down it.
  *
- * A check that failed last time opens it by itself: that is the one thing here a person came to read. A check put in
+ * What refused its last result opens it by itself, a check or the reviewer: that is the one thing here a person came to read. A check put in
  * place of another on the way has that one under it, with who agreed.
  */
 
@@ -14,6 +14,7 @@ import { ago } from "@/commons/lib/format";
 import { fullWhen } from "@/commons/lib/when";
 import { doneWhen } from "../lib/board";
 import { answerTitle, stoodBefore } from "../lib/follow-up";
+import { refusedLast } from "../lib/mission";
 import { useCalled } from "./MissionFace";
 
 /** The check one took the place of, and whose yes that was. */
@@ -28,6 +29,21 @@ function InPlaceOf({ old, asked }: { old: string; asked: MissionAnswered }) {
       </time>
       .
     </p>
+  );
+}
+
+/** What refused its last result: a check's output as a terminal shows it, the reviewer's words as words. */
+function RefusedLast({ lastCheck }: { lastCheck: string }) {
+  const { by, title, said } = refusedLast(lastCheck);
+  return (
+    <div className="space-y-1" data-refused-last={by}>
+      <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-error">{title}</p>
+      {by === "reviewer" ? (
+        <p className="max-h-48 overflow-auto rounded-lg bg-base-200/70 px-2.5 py-2 leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{said}</p>
+      ) : (
+        <pre className="max-h-48 overflow-auto rounded-lg bg-base-200/70 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">{said}</pre>
+      )}
+    </div>
   );
 }
 
@@ -57,12 +73,7 @@ export function DoneWhenCard({ mission }: { mission: MissionView }) {
           <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-base-content/65">Reviewer · </span>
           {mission.reviewOn ? (mission.review ?? "checks the result against the goal") : "none"}
         </p>
-        {mission.lastCheck && (
-          <div className="space-y-1">
-            <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-error">Last check failed</p>
-            <pre className="max-h-48 overflow-auto rounded-lg bg-base-200/70 p-2.5 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all">{mission.lastCheck}</pre>
-          </div>
-        )}
+        {mission.lastCheck && <RefusedLast lastCheck={mission.lastCheck} />}
       </div>
     </Card>
   );

@@ -537,7 +537,8 @@ describe("done means checked", () => {
     done("Blue.");
     await h.settle();
     expect(h.store.get(mission.id)).toMatchObject({ status: "running", waitKind: null, lastCheck: "Reviewer: It names no shade." });
-    expect(h.queued.at(-1)!.text).toContain("a check failed");
+    // Said "a check failed", with how to replace one, to a mission that had none.
+    expect(h.queued.at(-1)!.text).toBe("the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.");
     done("Blue, #1d4ed8.");
     await h.settle();
     expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: true });

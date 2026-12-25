@@ -11,6 +11,7 @@ import {
   ChevronDown,
   ChevronRight,
   Circle,
+  ClipboardX,
   Flag,
   Hourglass,
   Loader2,
@@ -18,6 +19,7 @@ import {
   MessageSquareReply,
   Power,
   RotateCw,
+  ScanSearch,
   ShieldCheck,
   StepForward,
   Terminal,
@@ -31,13 +33,16 @@ import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { formatDuration, splitThinking } from "@/commons/lib/steps";
 import { cn } from "@/commons/lib/utils";
-import { reasonOf, timelineOf, turnsShown, type ReasonKind, type TimelineEntry } from "../lib/timeline";
+import type { ReasonKind } from "../lib/reasons";
+import { reasonOf, timelineOf, turnsShown, type TimelineEntry } from "../lib/timeline";
 
 const REASON_ICON: Record<ReasonKind, LucideIcon> = {
   start: Flag,
   // Forward, not down: the newest turn is at the top, and an arrow down read as pointing at the turn before.
   next: StepForward,
   person: User,
+  check: ClipboardX,
+  review: ScanSearch,
   told: MessageSquarePlus,
   answer: MessageSquareReply,
   job: Terminal,
@@ -52,12 +57,14 @@ const REASON_ICON: Record<ReasonKind, LucideIcon> = {
 const REASON_SAID: Record<ReasonKind, string> = {
   start: "The mission's first turn: it writes its checklist, then begins.",
   next: "The turn before ended with work left, so the mission went on with its checklist.",
-  person: "A person told it to go on, or answered its question.",
+  person: "A person's word started this turn: to go on, an answer, or what was still missing.",
+  check: "It said it was done, but not every check passed, so it went on.",
+  review: "It said it was done, but the reviewer did not agree yet, so it went on.",
   told: "Its checks passed while a person had told it something it had not read yet, so it went one more turn to read it.",
-  answer: "Another agent it asked answered, and this turn read the answer.",
+  answer: "Another agent it asked answered, or a mission it gave one ended: this turn read what came of it.",
   job: "A command or a helper it left running in the background ended.",
-  approval: "A person answered a call it had asked them about.",
-  working: "An agent it asked is still at work; this turn was told how long it has run.",
+  approval: "It had asked a person before it went on, and this turn read what came of it.",
+  working: "What it waits for is still at work; this turn was told how long it has run.",
   retry: "Its model could not answer last time, so it tried again.",
   restart: "Nouride restarted while it worked, and it carried on from where it was.",
   other: "Nouride started this turn for a reason of its own.",

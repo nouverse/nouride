@@ -247,6 +247,25 @@ test("each reason says what it means on hovering it — \"the next step\" with a
   expect(tips).toContain("The turn before ended with work left, so the mission went on with its checklist.");
 });
 
+test("a turn after a refused result says who refused it, by the reviewer or by a check, and shows nothing its agent was told to do", async () => {
+  missionTurns([
+    missionTurn(1, { prompt: why('a check failed. What it said is on this page. Fix it, then call `mission` done again. Only where the check itself is wrong, propose another with action "replace_check".') }),
+    missionTurn(2, { prompt: why("the reviewer sent it back. What it found is on this page. Do what is missing, then call `mission` done again.") }),
+  ]);
+  const seen: string[] = [];
+  let text = "";
+  await renderPage("/missions/msn_1", async (host) => {
+    await eventually(() => host.querySelector("ul.timeline > li") !== null, 2_000, "the timeline");
+    for (const tip of host.querySelectorAll("ul.timeline .tooltip")) seen.push(`${tip.querySelector(".truncate")?.textContent}: ${tip.getAttribute("data-tip")}`);
+    text = host.querySelector("ul.timeline")?.textContent ?? "";
+  });
+  expect(seen).toEqual([
+    "the reviewer sent it back: It said it was done, but the reviewer did not agree yet, so it went on.",
+    "a check failed: It said it was done, but not every check passed, so it went on.",
+  ]);
+  expect(text).not.toMatch(/done again|on this page|replace_check/);
+});
+
 test("its result is across the page, above its turns; no question asked is no Questions card", async () => {
   const shown = WIRE["/missions/msn_1"] as { mission: Record<string, unknown> };
   missionTurns([missionTurn(1, {})], { "/missions/msn_1": { status: 200, body: { ...shown, mission: { ...shown.mission, report: "All three fixes are merged.", answers: [] } } } });
@@ -616,6 +635,18 @@ test("what decides it is done is one line until opened, and open by itself once 
   expect(seen.folded).toEqual(["false", false, false, true]);
   expect(seen.opened).toEqual(["true", true, true]);
   expect(seen.failed).toEqual(["true", true, true, true]);
+});
+
+test("a result its reviewer refused says the reviewer's words, as words: a mission with no checks read \"Last check failed\"", async () => {
+  // Live: sent back for a phrase said twice, under "LAST CHECK FAILED" and in the letters a terminal prints.
+  answer({ "/missions/msn_1": detailOf({ checks: [], reviewOn: true, lastCheck: "Reviewer: It says the same thing twice." }) });
+  const seen: unknown[] = [];
+  await renderPage("/missions/msn_1?tab=details", async (host) => {
+    await eventually(() => host.querySelector("[data-refused-last]") !== null, 2_000, "what refused it");
+    const card = host.querySelector("[data-refused-last]")!;
+    seen.push(card.getAttribute("data-refused-last"), [...card.children].map((one) => `${one.tagName} ${one.textContent}`), host.textContent?.includes("Last check failed"));
+  });
+  expect(seen).toEqual(["reviewer", ["P Why the reviewer sent it back", "P It says the same thing twice."], false]);
 });
 
 /** The Brief card's header, which opens and closes it. */
