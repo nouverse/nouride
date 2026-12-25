@@ -41,7 +41,7 @@ describe("an asked agent's answer, in the chat", () => {
       seen.closed = line.textContent ?? "";
       seen.expanded = toggle(line).getAttribute("aria-expanded") ?? "";
       seen.words = host.textContent?.includes("an unused import in the router") === true;
-      seen.face = line.querySelector('button > span[aria-hidden="true"] > span.grid') !== null;
+      seen.face = line.querySelector('button > span[aria-hidden="true"] canvas') !== null;
       seen.reply = host.textContent?.includes("Nox found it: an unused import.") === true;
       toggle(line).click();
       await eventually(() => toggle(line).getAttribute("aria-expanded") === "true", 2_000, "opened");

@@ -4,6 +4,7 @@
  */
 
 import { compose, type Grid, type Pose } from "./compose";
+import { faceGrid, paintFitted } from "./face";
 import type { Look } from "./look";
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -32,13 +33,21 @@ function gridCanvas(grid: Grid): HTMLCanvasElement {
   return canvasOf(grid[0]?.length ?? 0, grid.length, (image) => grid.forEach((row, y) => row.forEach((color, x) => color && setPixel(image, x, y, color))));
 }
 
-/** A cat, as its look in this pose. */
-export function catSprite(look: Look, pose: Pose, blink = false): HTMLCanvasElement {
-  const key = `${JSON.stringify(look)}:${pose}:${blink}`;
+function kept(key: string, make: () => HTMLCanvasElement): HTMLCanvasElement {
   let sprite = cache.get(key);
   if (!sprite) {
-    sprite = gridCanvas(compose(look, pose, blink));
+    sprite = make();
     cache.set(key, sprite);
   }
   return sprite;
+}
+
+/** A cat, as its look in this pose. */
+export function catSprite(look: Look, pose: Pose, blink = false): HTMLCanvasElement {
+  return kept(`${JSON.stringify(look)}:${pose}:${blink}`, () => gridCanvas(compose(look, pose, blink)));
+}
+
+/** A cat's face, on a square of this many pixels. */
+export function faceSprite(look: Look, size: number): HTMLCanvasElement {
+  return kept(`${JSON.stringify(look)}:face:${size}`, () => canvasOf(size, size, (image) => paintFitted(image, faceGrid(look))));
 }

@@ -101,7 +101,7 @@ export function FloatingChat({ pathname }: { pathname: string }) {
       >
         {look ? (
           <>
-            <AgentAvatar look={look} name={name} size="xs" className="size-11 rounded-full" />
+            <AgentAvatar look={look} name={name} size="button" />
             {/* The face says who; the mark on its corner says what the button is. */}
             <span aria-hidden="true" className="absolute -right-0.5 -bottom-0.5 grid size-6 place-items-center rounded-full bg-secondary text-secondary-content ring-2 ring-base-100">
               <MessageCircle size={13} />

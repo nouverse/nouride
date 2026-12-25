@@ -40,7 +40,6 @@
   "apps/dashboard/src/commons/cat/compose.ts": { "version": 1 },
   "apps/dashboard/src/commons/cat/look.ts": { "version": 2 },
   "apps/dashboard/src/commons/cat/sprite.ts": { "version": 1 },
-  "apps/dashboard/src/commons/components/agents/AgentAvatar.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/agents/AskAgentButton.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/agents/CliSignIn.tsx": { "version": 2 },
   "apps/dashboard/src/commons/components/agents/CliStanding.tsx": { "version": 1 },

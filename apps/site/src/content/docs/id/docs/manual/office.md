@@ -97,7 +97,8 @@ tidak. Gak ada yang bergerak kalau sistem kamu minta gerakan dikurangi, dan di H
 
 Halaman tiap agent punya tab **Look** dengan kucingnya digambar seperti nanti. Pilih bagian mana pun; bagian yang
 kamu biarkan diambil dari id agent itu, jadi agent yang gak pernah diatur tetap punya tampilan yang sama, dan gak ada
-dua agent kembar dalam satu kantor.
+dua agent kembar dalam satu kantor. Seluruh badan kucingnya kelihatan di kantor, di tab ini, dan di chat yang masih
+kosong. Di tempat lain di dashboard yang tampil wajahnya: kepala dan bahu kucing yang sama (0.8.73).
 
 | Bagian | Key | Kata |
 |---|---|---|

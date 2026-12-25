@@ -54,7 +54,7 @@ describe("what the conversation waits on", () => {
         id: row.dataset.waiting!,
         text: row.textContent ?? "",
         state: row.dataset.state!,
-        face: row.querySelector('span[aria-hidden="true"] > span.grid') !== null,
+        face: row.querySelector('span[aria-hidden="true"] canvas') !== null,
         stop: stopOf(row)?.getAttribute("aria-label") ?? null,
       }));
     });

@@ -91,6 +91,8 @@ It moves nothing if your system asks for reduced motion, and on a phone it shrin
 
 An agent's page has a **Look** tab with its cat drawn as it will be. Pick any part; a part you leave is the one its id
 gives, so an agent nobody styled keeps the look it always had, and no two agents in one office are twins.
+The office, this tab and an empty chat show the whole cat. Everywhere else on the dashboard an agent is its
+face, the head and shoulders of the same cat (0.8.73).
 
 | Part | Key | Words |
 |---|---|---|
