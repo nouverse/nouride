@@ -1,6 +1,6 @@
 /**
  * A new mission from the dashboard: who does it, on which model and at what effort, what it is, and how it is judged
- * done (commands that must pass, a reviewer's criteria, a person's accept), with its brief and its own limits, the
+ * done (commands that must pass, a reviewer's criteria), with its brief and its own limits, the
  * fields a draft is changed with: they were only there, so a mission could be given neither as it was made. Its model
  * and its effort are picked as a chat's and a mission's page pick theirs (`ModelEffort`), from what its agent's
  * provider or coding CLI offers; left alone, it takes its agent's stronger model and that model's effort. Saved to the backlog it is a draft that
@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { checksIn } from "@/commons/lib/mission-checks";
 import type { AgentSummary, MissionStart, MissionView } from "@nouride/wire";
 import { useOrchestrator } from "@/commons/components/agents/AgentName";
 import { useToast } from "@/commons/components/ui/toast";
@@ -19,6 +20,7 @@ import { ErrorNote, Field } from "@/commons/components/ui/ui";
 import { MissionWorker, switchedOn } from "./MissionWorker";
 import { limitsAreNumbers, limitsTyped, MILLION, OwnLimits, type OwnLimitValues } from "./OwnLimits";
 import { GivenFiles } from "./GivenFiles";
+import { SkipReviewer } from "./SkipReviewer";
 
 /** The form's fields as the route takes them: checks one per line, blanks dropped; a reviewer's words or none at all. */
 export function startInput(draft: {
@@ -29,7 +31,6 @@ export function startInput(draft: {
   checks: string;
   review: string;
   noReview: boolean;
-  accept: boolean;
   workdir: string;
   /** Its brief; left empty, it has none and each turn starts from its goal alone. */
   brief?: string;
@@ -39,15 +40,14 @@ export function startInput(draft: {
   model?: string;
   effort?: string;
 }): MissionStart {
-  const checks = draft.checks.split("\n").map((line) => line.trim()).filter(Boolean);
+  const checks = checksIn(draft.checks);
   const limits = draft.limits ? limitsTyped(draft.limits) : {};
   return {
     agent: draft.agent,
     ...(draft.title?.trim() ? { title: draft.title.trim() } : {}),
     goal: draft.goal.trim(),
     ...(checks.length > 0 ? { checks } : {}),
-    ...(draft.noReview ? { noReview: true } : draft.review.trim() ? { review: draft.review.trim() } : {}),
-    ...(draft.accept ? { accept: true } : {}),
+    ...(draft.noReview && checks.length > 0 ? { noReview: true } : draft.review.trim() ? { review: draft.review.trim() } : {}),
     ...(draft.workdir.trim() ? { workdir: draft.workdir.trim() } : {}),
     ...(draft.brief?.trim() ? { brief: draft.brief.trim() } : {}),
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
@@ -77,7 +77,6 @@ export function NewMissionForm({
   const [checks, setChecks] = useState("");
   const [review, setReview] = useState("");
   const [noReview, setNoReview] = useState(false);
-  const [accept, setAccept] = useState(false);
   const [workdir, setWorkdir] = useState("");
   const [brief, setBrief] = useState("");
   const [limits, setLimits] = useState<OwnLimitValues>({ hours: "", turns: "", tokens: "" });
@@ -96,7 +95,7 @@ export function NewMissionForm({
   const start = useMutation({
     mutationFn: async (draft: boolean) => {
       // With files it is made a draft first, given them, and started after: a started mission's files are fixed.
-      const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, accept, workdir, brief, limits, model, effort }), ...(draft || given.length > 0 ? { draft: true } : {}) });
+      const made = await api.startMission({ ...startInput({ agent: chosen, title, goal, checks, review, noReview, workdir, brief, limits, model, effort }), ...(draft || given.length > 0 ? { draft: true } : {}) });
       if (given.length === 0) return made;
       await api.addMissionInputs(made.mission.id, given);
       if (draft) return made;
@@ -110,6 +109,7 @@ export function NewMissionForm({
       else onStarted(mission);
     },
   });
+  const skips = noReview && checksIn(checks).length > 0;
   const numbers = limitsAreNumbers(limits);
   const ready = Boolean(chosen && goal.trim()) && numbers;
 
@@ -158,19 +158,12 @@ export function NewMissionForm({
             <input
               className="input input-sm w-full rounded-xl"
               value={review}
-              disabled={noReview}
+              disabled={skips}
               placeholder="The changelog lists what breaks"
               onChange={(e) => setReview(e.target.value)}
             />
           </Field>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-base-content/80">
-            <input type="checkbox" className="checkbox checkbox-xs" checked={noReview} onChange={(e) => setNoReview(e.target.checked)} />
-            Skip the reviewer
-          </label>
-          <label className="flex cursor-pointer items-center gap-2 text-xs text-base-content/80">
-            <input type="checkbox" className="checkbox checkbox-xs" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
-            I accept the result before it counts as done
-          </label>
+          <SkipReviewer checks={checks} skipped={noReview} onChange={setNoReview} />
         </div>
       </div>
 

@@ -107,7 +107,8 @@ function doesSaid(step: Raw): Raw {
       return {
         mission: text(step.goal),
         ...(checks.length > 0 ? { checks } : {}),
-        ...(step.review === false ? { no_review: true } : text(step.review) ? { review: text(step.review) } : {}),
+        // Saved with neither a check nor the reviewer, its runs have the reviewer: said so, or its next save is refused.
+        ...(step.review === false && checks.length > 0 ? { no_review: true } : text(step.review) ? { review: text(step.review) } : {}),
         ...(step.draft === true ? { draft: true } : {}),
         ...(text(step.agentId) ? { agent: text(step.agentId) } : {}),
       };

@@ -239,6 +239,6 @@ export interface MissionsDeps {
   /** What a person allowed a job's runs to send without asking again (`Job.allowed`'s keys) — a job's mission reads it each turn. */
   jobAllowed?: (jobId: string) => readonly string[];
   /** The reviewer: a fresh context on the agent's high tier, holding only the tools that read (`checking.ts`); `earlier`, the notes of a pass that ran out of time. */
-  review?: (mission: Mission, earlier?: string) => Promise<Review>;
+  review: (mission: Mission, earlier?: string) => Promise<Review>;
   now?: () => number;
 }

@@ -125,12 +125,11 @@ export function limitsLine(mission: Pick<Mission, "turnsUsed" | "limits" | "toke
 }
 
 /** How a mission is judged done, in one sentence — the same on the page and in the start notice. */
-export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review" | "accept" | "jobId">): string {
+export function doneWhen(mission: Pick<Mission, "checks" | "reviewOn" | "review">): string {
   const commands = mission.checks.length > 0 ? `the commands pass (${mission.checks.map((check) => `\`${check}\``).join(", ")})` : "";
   const reviewer = mission.reviewOn ? `the reviewer agrees: "${mission.review ?? "the goal is met"}"` : "";
-  // A job's run ends at the reviewer: its person accepted the work when they turned the job on.
-  const person = mission.accept || (mission.checks.length === 0 && mission.jobId === null) ? "a person accepts" : "";
-  return [commands, reviewer, person].filter(Boolean).join(", then ") || (mission.jobId ? "you call it done" : "a person accepts");
+  // Neither is one that ended while a person's accept was still what closed such a mission.
+  return [commands, reviewer].filter(Boolean).join(", then ") || "a person accepts";
 }
 
 function checklistLine(plan: KeptPlan | undefined): string {

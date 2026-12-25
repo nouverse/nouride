@@ -13,7 +13,7 @@ import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
 
-const BASE = { id: "msn_0123456789abcdef0123", title: "The login bug", goal: "Fix the login bug\nThe brief goes on for pages: …", checks: ["bun test", "bun run lint"], reviewOn: true, accept: false, jobId: null };
+const BASE = { id: "msn_0123456789abcdef0123", title: "The login bug", goal: "Fix the login bug\nThe brief goes on for pages: …", checks: ["bun test", "bun run lint"], reviewOn: true };
 
 describe("started", () => {
   test("the goal whole, then the checks counted, the reviewer, how to stop it — the checks themselves are in /mission show", () => {
@@ -21,9 +21,9 @@ describe("started", () => {
     expect(startedNotice(BASE)).not.toContain("bun test");
   });
 
-  test("no checks and no reviewer: the person accepts; one check is one", () => {
-    expect(startedNotice({ ...BASE, checks: [], reviewOn: false })).toEndWith("\n\nyou accept · stop: /mission stop msn_012345");
-    expect(startedNotice({ ...BASE, checks: ["x"], reviewOn: false, accept: true })).toContain("\n\n1 check + you accept ·");
+  test("no checks: the reviewer alone; no reviewer: its checks alone, and one check is one", () => {
+    expect(startedNotice({ ...BASE, checks: [] })).toEndWith("\n\nreviewer · stop: /mission stop msn_012345");
+    expect(startedNotice({ ...BASE, checks: ["x"], reviewOn: false })).toEndWith("\n\n1 check · stop: /mission stop msn_012345");
   });
 
   test("a goal of 1,900 characters is carried whole (0.8.11): cut to its first line, a person read half of what was asked", () => {

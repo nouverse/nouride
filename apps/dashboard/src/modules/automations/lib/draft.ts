@@ -65,10 +65,17 @@ function stepOfOne(payload: AutomationSummary["payload"]): Step {
   }
 }
 
+/** A mission saved with neither a check nor the reviewer has the reviewer, as each run of it does: its form says so, and saves it so. */
+function judged(step: Step): Step {
+  if (step.kind !== "mission" || step.review !== false || step.checks?.length) return step;
+  const { review: _off, ...rest } = step;
+  return rest;
+}
+
 /** The steps an automation runs, whichever way it holds them. */
 export function stepsOf(payload: AutomationSummary["payload"]): Step[] {
-  if (payload.kind === "steps") return Array.isArray(payload.steps) ? (payload.steps as Step[]) : [];
-  return [stepOfOne(payload)];
+  if (payload.kind === "steps") return Array.isArray(payload.steps) ? (payload.steps as Step[]).map(judged) : [];
+  return [judged(stepOfOne(payload))];
 }
 
 export function draftOf(automation: AutomationSummary, timezone: string): Draft {

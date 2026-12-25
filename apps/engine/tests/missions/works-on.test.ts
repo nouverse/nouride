@@ -99,7 +99,7 @@ describe("the effort a mission works at, as it is said", () => {
 });
 
 describe("the start notice names the model", () => {
-  const BASE = { id: "msn_0123456789abcdef", title: "The login bug", goal: "Fix the login bug", checks: ["bun test"], reviewOn: false, accept: true, jobId: null };
+  const BASE = { id: "msn_0123456789abcdef", title: "The login bug", goal: "Fix the login bug", checks: ["bun test"], reviewOn: false };
 
   test("the stronger model, with what it costs; the agent's own, with why", () => {
     expect(worksOnLine({ model: "strong-model", stronger: true })).toBe("Works on its stronger model, `strong-model`, which costs more than its own.");
@@ -112,14 +112,14 @@ describe("the start notice names the model", () => {
   test("a model chosen for the mission is said as chosen, and one its CLI could not switch to as that", () => {
     expect(worksOnLine({ model: "picked", stronger: false, chosen: true, own: "strong-model" })).toBe("Works on `picked`, chosen for this mission.");
     expect(worksOnLine({ model: "sonnet", cli: "Claude Code", stronger: false, kept: "haiku", chosen: true })).toBe("Works on its own model, `sonnet`: Claude Code could not switch to `haiku`, chosen for this mission.");
-    expect(startedNotice(BASE, { model: "picked", stronger: false, chosen: true })).toContain("\n\nWorks on `picked`, chosen for this mission.\n1 check + you accept");
+    expect(startedNotice(BASE, { model: "picked", stronger: false, chosen: true })).toContain("\n\nWorks on `picked`, chosen for this mission.\n1 check · stop");
   });
 
   test("on a line of its own above how it is judged, and absent where the daemon cannot say", () => {
     expect(startedNotice(BASE, { model: "strong-model", stronger: true })).toBe(
-      "▶ The login bug (msn_012345)\n\nFix the login bug\n\nWorks on its stronger model, `strong-model`, which costs more than its own.\n1 check + you accept · stop: /mission stop msn_012345",
+      "▶ The login bug (msn_012345)\n\nFix the login bug\n\nWorks on its stronger model, `strong-model`, which costs more than its own.\n1 check · stop: /mission stop msn_012345",
     );
-    expect(startedNotice(BASE, null)).toBe("▶ The login bug (msn_012345)\n\nFix the login bug\n\n1 check + you accept · stop: /mission stop msn_012345");
+    expect(startedNotice(BASE, null)).toBe("▶ The login bug (msn_012345)\n\nFix the login bug\n\n1 check · stop: /mission stop msn_012345");
   });
 
   test("a mission that starts tells its chat the model, as the daemon says it for that mission", async () => {

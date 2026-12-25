@@ -1,7 +1,7 @@
 /**
- * What decides a mission is done, beside its work and under its folder: folded to one line ("10 checks pass, then you
- * accept") until opened, as the brief is. Open, it is the daemon's start notice in full: the commands that must pass,
- * the reviewer, a person's accept. Ten commands open at the top of the page pushed the result down it.
+ * What decides a mission is done, beside its work and under its folder: folded to one line ("10 checks pass, then a
+ * reviewer signs it off") until opened, as the brief is. Open, it is the daemon's start notice in full: the commands
+ * that must pass, and the reviewer. Ten commands open at the top of the page pushed the result down it.
  *
  * A check that failed last time opens it by itself: that is the one thing here a person came to read.
  */
@@ -34,7 +34,6 @@ export function DoneWhenCard({ mission }: { mission: MissionView }) {
           <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-base-content/65">Reviewer · </span>
           {mission.reviewOn ? (mission.review ?? "checks the result against the goal") : "none"}
         </p>
-        {(mission.accept || mission.checks.length === 0) && <p className="text-base-content/80">A person accepts the result before it is done.</p>}
         {mission.lastCheck && (
           <div className="space-y-1">
             <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-error">Last check failed</p>

@@ -122,6 +122,7 @@ describe("a mission's notices: *started*, *needs you* and *done* carry its page"
     const mission = await h.start("decide it");
     const page = `\n\nPage: ${BASE}/dashboard/missions/${mission.id}`;
     expect(h.told.at(-1)!.text).toEndWith(page);
+    h.reviewerDown();
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Blue it is.", report: "Why blue.", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");

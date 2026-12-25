@@ -228,7 +228,7 @@ describe("a question and what else a turn's end finds", () => {
     const { h } = await taking();
     let checked = 0;
     h.setChecks(async () => (checked++, { passed: true, failed: null }));
-    const mission = await h.start("write it", { checks: ["test -s out.txt"], review: false, accept: true });
+    const mission = await h.start("write it", { checks: ["test -s out.txt"], review: false });
     h.turn(mission, {}, () => {
       h.missions.ask(mission.id, { question: QUESTION, options: ["take it", "leave it out"], meanwhile: true });
       h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "Wrote it.", files: [] });
@@ -436,7 +436,7 @@ describe("`mission` ask, as the agent calls it", () => {
     );
     // Answered, the same call says what it always said.
     h.missions.answer(mission.id, "take it", { name: "Gading" });
-    expect((await done()).content).toBe("Noted. This turn ends here and it goes to the person to accept.");
+    expect((await done()).content).toBe("Noted. This turn ends here and a reviewer judges the result against the goal.");
   });
 
   test("a second question is an error the agent reads; the same one a third time ends the turn unsent", async () => {

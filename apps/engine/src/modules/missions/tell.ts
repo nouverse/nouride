@@ -36,7 +36,6 @@ export type TellWhere =
   | "turn_full"
   | "next_turn"
   | "queued"
-  | "checks_then_accept"
   | "checks_then_turn"
   | "answer"
   | "limit"
@@ -122,7 +121,7 @@ function delivered(mission: Mission, told: Told, deps: MissionsDeps, pictures?: 
   }
   // Held back unstarted, the one it was to follow not done: its first turn reads them, as a queued one's does.
   if (mission.status === "queued" || mission.waitKind === "after") return "queued";
-  if (mission.status === "checking") return waitsForAccept(mission) ? "checks_then_accept" : "checks_then_turn";
+  if (mission.status === "checking") return "checks_then_turn";
   switch (mission.waitKind) {
     case "input":
       return "answer";
@@ -156,8 +155,6 @@ function chatWords(where: TellWhere, id: string): string {
       return "Kept for its next turn, which reads it first.";
     case "queued":
       return "Kept: it has not started yet, and its first turn reads this.";
-    case "checks_then_accept":
-      return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it waits for your accept, with this shown.";
     case "checks_then_turn":
       return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it goes one more turn to read this before it ends.";
     case "answer":
@@ -181,11 +178,6 @@ function chatWords(where: TellWhere, id: string): string {
     case "kept":
       return "Kept for its next turn.";
   }
-}
-
-/** Where a pass leaves it waiting for a person rather than done (`checking.ts` `passed`). */
-export function waitsForAccept(mission: Pick<Mission, "accept" | "checks" | "jobId">): boolean {
-  return mission.accept || (mission.checks.length === 0 && mission.jobId === null);
 }
 
 /** What it was told and has not read. */

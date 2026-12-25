@@ -210,7 +210,8 @@ describe("a note's words", () => {
     expect(b.h.store.get(parked.id)).toMatchObject({ status: "waiting", waitKind: "approval" });
 
     // One that says it is done, and is a person's to accept: the words are kept beside its result, and it waits still.
-    const done = await b.h.start("sort the receipts", { agentId: "nox", checks: ["test -f receipts.csv"], accept: true });
+    b.h.reviewerDown();
+    const done = await b.h.start("sort the receipts", { agentId: "nox", checks: ["test -f receipts.csv"] });
     b.h.turn(done, {}, () => b.h.missions.claim(done.id, { kind: "done", summary: "Sorted.", report: "Sorted.", files: [] }));
     await b.h.settle();
     expect(b.h.store.get(done.id)).toMatchObject({ status: "waiting", waitKind: "accept" });

@@ -38,11 +38,12 @@ describe("what reaches the chat when a mission hands back its result", () => {
 
   test("a result waiting for the person's accept: `report.md` with the wait, read first, and not again when accepted", async () => {
     const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide it");
     h.turn(mission, {}, () => h.missions.claim(mission.id, done("Blue it is.", "Why blue, at length.")));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
-    expect(h.told.at(-1)!.text).toContain("\n\nBlue it is.\n\nAccept:");
+    expect(h.told.at(-1)!.text).toContain("\n\nBlue it is.\n\n(The reviewer could not run, so this waits for you.)\n\nAccept:");
     expect(h.reports.map((one) => one.report)).toEqual(["Why blue, at length."]);
     expect(h.sent.slice(-2)).toEqual(["notice", "report.md"]);
     h.missions.accept(mission.id, "Gading");
@@ -53,6 +54,7 @@ describe("what reaches the chat when a mission hands back its result", () => {
 
   test("sent back with continue, its next report is its own `report.md`; stopped at the wait, nothing is sent twice", async () => {
     const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide it");
     h.turn(mission, {}, () => h.missions.claim(mission.id, done("Blue it is.", "First report.")));
     await h.settle();
@@ -182,7 +184,7 @@ describe("kept on the record", () => {
 describe("nothing a person wrote is cut", () => {
   test("a draft carries its goal whole", () => {
     const goal = `${"Collect every invoice from the shared inbox. ".repeat(30)}Then file them.`;
-    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true, accept: false, jobId: null }, false);
+    const notice = draftNotice({ id: "msn_0123456789", title: "The invoices", goal, agentId: "nova", byAgent: null, checks: [], reviewOn: true }, false);
     expect(notice).toContain(goal);
     // Its name first, then the goal: what it is called, and what it will do.
     expect(notice).toStartWith("📝 Draft msn_012345 · nova: The invoices\n\nCollect every invoice");

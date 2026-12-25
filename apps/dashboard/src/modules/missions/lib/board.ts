@@ -75,11 +75,12 @@ export function badgeOf(mission: MissionView): string {
   return { approval: "Needs you · approval", limit: "Needs you · a limit", accept: "Needs you · accept", stuck: "Needs you · stuck", unknown_outcome: "Needs you · check", retry: "Needs you", input: "Needs you · a question", paused: "Paused", after: "Needs you · start it?" }[mission.waitKind ?? "retry"];
 }
 
-/** What it takes to be done, said for a draft: its checks, then the person's accept or the reviewer, where either is on. */
-export function doneWhen(mission: Pick<MissionView, "checks" | "accept" | "reviewOn">): string {
+/** What it takes to be done, said for a draft: its checks, then the reviewer where it is on; the reviewer alone with no checks. */
+export function doneWhen(mission: Pick<MissionView, "checks" | "reviewOn">): string {
   const checks = mission.checks.length;
-  const passing = checks === 0 ? "it says it is done" : `${checks} check${checks === 1 ? "" : "s"} pass`;
-  return mission.accept ? `${passing}, then you accept` : mission.reviewOn ? `${passing}, then a reviewer signs it off` : passing;
+  if (checks === 0) return mission.reviewOn ? "a reviewer signs it off" : "a person accepts it";
+  const passing = `${checks} check${checks === 1 ? "" : "s"} pass`;
+  return mission.reviewOn ? `${passing}, then a reviewer signs it off` : passing;
 }
 
 /** The one line that matters on a card, by its column: when it is done, what it does now, what it asks, how it ended. */

@@ -405,7 +405,7 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           mission: { type: "string", description: "Long work: each run's goal, as `mission` takes one." },
           checks: { type: "array", items: { type: "string" }, description: "Mission: commands that say a run is done." },
           review: { type: "string", description: "Mission: what the reviewer checks." },
-          no_review: { type: "boolean", description: "Mission: no reviewer." },
+          no_review: { type: "boolean", description: "Mission: no reviewer, its `checks` alone." },
           draft: { type: "boolean", description: "Mission, or a step's: drafted for the person to start from their Backlog, not started; the run goes on." },
           steps: {
             type: "array",

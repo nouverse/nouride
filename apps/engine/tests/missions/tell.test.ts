@@ -137,10 +137,10 @@ describe("telling a mission something while it works", () => {
 });
 
 describe("words told while its checks run (§3.4)", () => {
-  async function checkingWith(h: Awaited<ReturnType<typeof missionsHarness>>, extra: Parameters<typeof h.start>[1] = {}) {
+  async function checkingWith(h: Awaited<ReturnType<typeof missionsHarness>>) {
     let release: () => void = () => {};
     h.setChecks(() => new Promise((resolve) => (release = () => resolve({ passed: true, failed: null }))));
-    const mission = await h.start("write the report", { checks: ["test -f report.md"], ...extra });
+    const mission = await h.start("write the report", { checks: ["test -f report.md"] });
     h.turn(mission, {}, () => h.missions.claim(mission.id, done));
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("checking");
@@ -167,17 +167,6 @@ describe("words told while its checks run (§3.4)", () => {
     expect(next.text).toContain('- NEW, 0m ago, from Gading: "also the summary"');
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("done");
-  });
-
-  test("a pass a person accepts anyway waits for them, the words shown beside the result", async () => {
-    const h = await missionsHarness({ steerTurn: () => ({ taken: false, why: "none" }) });
-    const { mission, release } = await checkingWith(h, { accept: true });
-    expect(h.missions.tell(mission.id, "it should be in Indonesian", { name: "Gading" })).toMatchObject({ said: expect.stringContaining("it waits for your accept, with this shown") });
-    await release();
-    const now = h.store.get(mission.id)!;
-    expect(now).toMatchObject({ status: "waiting", waitKind: "accept" });
-    expect(now.reason).toStartWith(`Told while it was being checked, and not read yet. /mission continue ${mission.id.slice(0, 10)} has it work on this:\nGading: "it should be in Indonesian"`);
-    expect(h.told.at(-1)!.text).toContain('Gading: "it should be in Indonesian"');
   });
 
   test("a pass with nothing unread ends as it always did", async () => {

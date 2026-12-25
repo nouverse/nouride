@@ -363,7 +363,7 @@ function detailOf(mission: Record<string, unknown>, extra: Record<string, unknow
 }
 
 test("a draft (0.8.11): its brief shown, and changed before it starts — only what changed is sent", async () => {
-  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checks: ["test -s RFC.md"], reviewOn: true, accept: false }, { brief: "## What to read\nThe owner's answers, first." }) });
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checks: ["test -s RFC.md"], reviewOn: true }, { brief: "## What to read\nThe owner's answers, first." }) });
   let sent: { path: string; body: unknown }[] = [];
   let shown = "";
   let toast = "";
@@ -382,8 +382,6 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
     const checks = [...host.querySelectorAll("textarea")].find((area) => area.value === "test -s RFC.md") as HTMLTextAreaElement;
     type(checks, "test -s RFC.md\nbun run check-paths");
-    const accept = [...host.querySelectorAll("label")].find((label) => label.textContent?.includes("I accept the result"))!.querySelector("input") as HTMLInputElement;
-    accept.click();
     // Its own limits, the three of them: tokens typed in millions, as the Limits card takes them.
     const limit = (label: string) => [...host.querySelectorAll("label")].find((one) => one.querySelector("span")?.textContent === label)!.querySelector("input") as HTMLInputElement;
     limits = { hours: limit("Hours").value, turns: limit("Turns").value, tokens: limit("Tokens").value };
@@ -416,7 +414,7 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   const kept = (WIRE["/missions/msn_1"] as { mission: { limits: { hours: number; turns: number; tokens: number } } }).mission.limits;
   expect(limits).toEqual({ hours: String(kept.hours), turns: String(kept.turns), tokens: String(kept.tokens / 1_000_000) });
   expect(shown).not.toContain("Where this mission stops to ask you");
-  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { checks: ["test -s RFC.md", "bun run check-paths"], accept: true, limits: { hours: 24, tokens: 400_000_000 } } }]);
+  expect(sent).toEqual([{ path: "/missions/msn_1/edit", body: { checks: ["test -s RFC.md", "bun run check-paths"], limits: { hours: 24, tokens: 400_000_000 } } }]);
   // The page's words (0.8.23): neither the chat's list, a path in it, nor the server's error.
   expect(toast).toContain("Saved, but its brief could not be written, so it has none for now.");
   expect(toast).not.toContain("/srv/work/rfc");
@@ -583,12 +581,12 @@ test("what decides it is done is one line until opened, and open by itself once 
   // Ten commands open at the top of the page pushed the result down it (live).
   const checks = Array.from({ length: 10 }, (_, at) => `test -s part-${at}.md`);
   const page = "/missions/msn_1?tab=details";
-  answer({ "/missions/msn_1": detailOf({ checks, accept: true, lastCheck: null }, { brief: "The brief it works from." }) });
+  answer({ "/missions/msn_1": detailOf({ checks, reviewOn: true, lastCheck: null }, { brief: "The brief it works from." }) });
   const seen = { folded: [] as unknown[], opened: [] as unknown[], failed: [] as unknown[] };
   const state = (host: HTMLElement) => [doneWhen(host)?.getAttribute("aria-expanded"), host.querySelector("[data-done-when]") !== null, host.textContent?.includes("test -s part-9.md") === true];
   await renderPage(page, async (host) => {
     await eventually(() => doneWhen(host) !== undefined, 2_000, "the card");
-    seen.folded = [...state(host), doneWhen(host)!.textContent?.includes("10 checks pass, then you accept.") === true];
+    seen.folded = [...state(host), doneWhen(host)!.textContent?.includes("10 checks pass, then a reviewer signs it off.") === true];
     doneWhen(host)!.click();
     await eventually(() => host.querySelector("[data-done-when]") !== null, 2_000, "opened");
     seen.opened = state(host);
@@ -734,7 +732,7 @@ test("one still working has no Delete — Stop comes first", async () => {
 });
 
 test("a draft's name is changed in its form: only the name is sent, and no more than a name holds can be typed", async () => {
-  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, title: "The RFC", checks: [], reviewOn: true, accept: false }) });
+  answer({ "/missions/msn_1": detailOf({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, title: "The RFC", checks: [], reviewOn: true }) });
   let sent: { path: string; body: unknown }[] = [];
   let most = "";
   await renderPage("/missions/msn_1", async (host) => {

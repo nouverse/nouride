@@ -85,6 +85,7 @@ async function missionDaemon(turns = PARKS, pack = PACK, extraTools: Tool[] = []
         branchRefusal: async () => null,
         prepare,
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
       });
       return { approvals: gate, notes, shaper: missions, missionTools: createMissionTools(missions), ...(externalAgents ? { externalAgents } : {}) };
     },

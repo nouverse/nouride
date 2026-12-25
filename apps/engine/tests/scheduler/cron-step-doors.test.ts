@@ -337,6 +337,10 @@ describe("an agent proposes a list", () => {
     expect((await propose({ mission: "Sum up the week.", draft: true })).isError).toBe(false);
     expect(posted[1]!.payload).toEqual({ kind: "mission", goal: "Sum up the week.", draft: true });
     expect(proposalCard(posted[1]!, "cron 0 9 * * 1", { buttons: true })).toContain('Does: drafts a mission, which waits in the Backlog until a person starts it, for nouva: "Sum up the week.", then a reviewer agrees');
+    // No reviewer is said only of a run that has checks: one kept with neither, from before that was refused, has the reviewer.
+    const alone = (more: Record<string, unknown>) => proposalCard({ ...posted[1]!, payload: { kind: "mission", goal: "Sum up the week.", review: false, ...more } } as never, "cron 0 9 * * 1", { buttons: true });
+    expect(alone({})).toContain('Does: a mission for nouva: "Sum up the week.", then a reviewer agrees');
+    expect(alone({ checks: ["test -s week.md"] })).toContain('Does: a mission for nouva: "Sum up the week.", done when `test -s week.md` pass, no reviewer');
     // What the agent reads: the field, for a job and for a step, and what it does to the run.
     const fields = (made.definition.parameters as { properties: Record<string, { description?: string; items?: { properties: Record<string, unknown> } }> }).properties;
     expect(fields.draft!.description).toBe("Mission, or a step's: drafted for the person to start from their Backlog, not started; the run goes on.");

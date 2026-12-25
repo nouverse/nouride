@@ -48,7 +48,7 @@ function doesLine(agentId: string, payload: JobPayload | JobStep | TogetherStep)
       return payload.script ? scriptLine(payload) : `runs \`${payload.argv.join(" ")}\` on this machine, with no model`;
     case "mission": {
       const checks = payload.checks?.length ? `, done when \`${payload.checks.join("`, `")}\` pass` : "";
-      const review = payload.review === false ? ", no reviewer" : ", then a reviewer agrees";
+      const review = payload.review === false && payload.checks?.length ? ", no reviewer" : ", then a reviewer agrees";
       // A draft starts nothing: said first, since it is what the person turning this on would be surprised by.
       const what = payload.draft ? "drafts a mission, which waits in the Backlog until a person starts it, for" : "a mission for";
       return `${what} ${("agentId" in payload && payload.agentId) || agentId}: "${payload.goal}"${checks}${review}`;

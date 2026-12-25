@@ -85,6 +85,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
         branchRefusal: async () => null,
         prepare: async () => {},
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
         // What the daemon says each mission works on, as boot wires it: the pick read from the mission's conversation.
         worksOn: worksOnPort({
           agent: (agentId) => bench.registry.get(agentId),

@@ -44,10 +44,9 @@ export function briefPath(privateDir: string, missionId: string): string {
   return `${ownFolderOf(privateDir, missionId)}/${BRIEF_FILE}`;
 }
 
-/** Who signs its result off, as the person reads it: the reviewer, they themselves, or its checks alone. */
-export function signedOffBy(mission: Pick<Mission, "checks" | "reviewOn" | "accept" | "jobId">): string {
-  const person = mission.accept || (mission.checks.length === 0 && mission.jobId === null);
-  return [mission.reviewOn ? "the reviewer" : "", person ? "you" : ""].filter(Boolean).join(", then ") || "its checks";
+/** Who signs its result off, as the person reads it: the reviewer, or its checks alone. */
+export function signedOffBy(mission: Pick<Mission, "reviewOn">): string {
+  return mission.reviewOn ? "the reviewer" : "its checks";
 }
 
 /** The settings a draft's own limits are read against. */
@@ -75,7 +74,7 @@ export function ownLimits(mission: Pick<Mission, "limits">, settings: LimitSetti
  * words. A person who wanted two drafts to follow the mission at work left them unstarted, since nothing said that
  * a start then is a place in the queue and not a second mission at once.
  */
-export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn" | "accept" | "jobId">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
+export function draftNotice(mission: Pick<Mission, "id" | "title" | "goal" | "agentId" | "byAgent" | "checks" | "reviewOn">, brief: boolean, changed: readonly string[] = [], behind: string | null = null, limits: string | null = null): string {
   const id = shortId(mission.id);
   const who = mission.byAgent && mission.byAgent !== mission.agentId ? `${mission.agentId}, drafted by ${mission.byAgent}` : mission.agentId;
   const checks = mission.checks.length === 0 ? "no checks" : `${mission.checks.length} ${plural(mission.checks.length, "check")}`;
@@ -113,7 +112,6 @@ export interface DraftChange {
   checks?: readonly string[];
   /** Criteria in words; false for no reviewer; true for the reviewer on the goal. */
   review?: string | boolean;
-  accept?: boolean;
   /** A folder to work in, or null for the mission's own. */
   workdir?: string | null;
   branch?: string | null;
@@ -174,10 +172,6 @@ export function changedDraft(
       next.review = on ? (typeof change.review === "string" ? criteria : mission.review) : null;
       changed.push(on ? "the reviewer's criteria" : "no reviewer");
     }
-  }
-  if (change.accept !== undefined && change.accept !== mission.accept) {
-    next.accept = change.accept;
-    changed.push(change.accept ? "you accept it" : "no accept of yours");
   }
   if (change.workdir !== undefined) {
     const workdir = change.workdir?.trim() || deps.ownFolder;

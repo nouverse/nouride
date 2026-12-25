@@ -651,7 +651,7 @@
   "apps/engine/src/modules/tools/builtins/memory-keep.ts": { "version": 5 },
   "apps/engine/src/modules/tools/builtins/memory-search.ts": { "version": 1 },
   "apps/engine/src/modules/tools/builtins/mission-fields.ts": { "version": 2, "date": 1 },
-  "apps/engine/src/modules/tools/builtins/mission.ts": { "version": 6, "date": 2 },
+  "apps/engine/src/modules/tools/builtins/mission.ts": { "version": 6 },
   "apps/engine/src/modules/tools/builtins/notes.ts": { "version": 1, "date": 2 },
   "apps/engine/src/modules/tools/builtins/nouride-cli.ts": { "version": 2, "date": 2 },
   "apps/engine/src/modules/tools/builtins/people.ts": { "date": 1 },

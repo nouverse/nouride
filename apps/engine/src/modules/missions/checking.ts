@@ -3,13 +3,14 @@
  *
  * 1. **The commands**, run by the daemon in the mission's folder (`checks.ts`). One failing is the next turn, with its
  *    output on the page.
- * 2. **The reviewer**, on every mission unless turned off: a helper with a fresh context and no part in the work, on the
- *    agent's high tier, holding only the tools that read. The commands are written by the agent doing the work and can
- *    be as lenient as its word; a separate reader is easier to make sceptical. It never overrides a failed command —
- *    it runs only once they pass — and its fail is a failed check like any other. A review that runs out of its clock
- *    has not judged the work, and is no fail: the next pass goes on from its notes, `REVIEW_PASSES` in all, and then a
- *    person decides.
- * 3. **A person**, where nothing could check: no commands, or a mission that asked for an accept.
+ * 2. **The reviewer**, on every mission unless turned off, and on one with no commands always: a helper with a fresh
+ *    context and no part in the work, on the agent's high tier, holding only the tools that read. The commands are
+ *    written by the agent doing the work and can be as lenient as its word; a separate reader is easier to make
+ *    sceptical. It never overrides a failed command, since it runs only once they pass, and its fail is a failed check
+ *    like any other. A review that runs out of its clock has not judged the work, and is no fail: the next pass goes on
+ *    from its notes, `REVIEW_PASSES` in all, and then a person decides.
+ * 3. **A person**, where the reviewer could not judge it: it could not run, or no pass of it finished. Passed by both, it
+ *    is done, and waits for nobody's accept: the person reads what came of it, and sends it back with what is missing.
  *
  * The same failure three times in a row — a command failing the same way, or the reviewer's same finding — is a loop the
  * turns would only pay for: the mission waits as stuck, and a person decides. So is the reviewer failing it three times in
@@ -23,8 +24,7 @@ import { limitReached } from "./decide.ts";
 import { REVIEW_PASSES, REVIEW_REJECTIONS, SAME_CHECK } from "./limits.ts";
 import type { Missions } from "./missions.ts";
 import type { MissionsDeps } from "./deps.ts";
-import { shortId } from "./page.ts";
-import { unreadTold, waitsForAccept } from "./tell.ts";
+import { unreadTold } from "./tell.ts";
 import type { Mission } from "./types.ts";
 
 const log = createLogger("missions");
@@ -107,7 +107,7 @@ export class Checking {
       checked.lastCheck = null;
       this.deps.store.save(checked);
     }
-    if (checked.reviewOn && this.deps.review) return await this.review(id, checked);
+    if (checked.reviewOn) return await this.review(id, checked);
     this.passed(checked);
   }
 
@@ -182,7 +182,7 @@ export class Checking {
 
   private async reviewed(mission: Mission, earlier?: string): Promise<Review | null> {
     try {
-      return await this.deps.review!(mission, earlier);
+      return await this.deps.review(mission, earlier);
     } catch (err) {
       log.warn("a mission's reviewer could not run, so a person accepts it instead", { mission: mission.id, error: String(err) });
       return null;
@@ -193,26 +193,17 @@ export class Checking {
     mission.lastCheck = null;
     this.same.delete(mission.id);
     this.rejected.delete(mission.id);
-    // Where no command could tell, or it asked for one, a person has the last word — but not on a job's run, whose
-    // person accepted the work when they turned the job on: a run every Monday must not wait for a tap.
-    const accept = waitsForAccept(mission);
-    // Told something while it was being checked, and not read (0.8.10): never closed over a person's words. Where a
-    // person decides anyway, they are shown them beside the result and decide; where it would end by itself, it goes one
+    // Told something while it was being checked, and not read (0.8.10): never closed over a person's words. It goes one
     // more turn to read them, and its next `done` is checked again.
     const unread = unreadTold(mission);
     if (unread.length > 0) {
       log.info("a mission's checks passed with words told to it unread", { mission: mission.id, unread: unread.length });
-      if (accept) {
-        const said = unread.map((one) => `${one.by}: "${one.text}"`).join("\n");
-        return this.missions.wait(mission, "accept", `Told while it was being checked, and not read yet. /mission continue ${shortId(mission.id)} has it work on this:\n${said}`);
-      }
       mission.status = "running";
       mission.updatedAt = (this.deps.now ?? Date.now)();
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
       return this.missions.queueTurn(mission, "your checks passed, but while they ran a person told you something you have not read. It is on this page. If it changes the work, do it; if not, call `mission` done again.");
     }
-    if (accept) return this.missions.wait(mission, "accept", "");
     this.missions.end(mission, "done");
   }
 

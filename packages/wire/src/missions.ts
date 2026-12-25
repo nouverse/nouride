@@ -162,9 +162,8 @@ export interface MissionView {
   checks: string[];
   /** The reviewer's criteria; null is the goal itself. */
   review: string | null;
+  /** Whether the reviewer judges it once its checks pass: always for one with no checks. */
   reviewOn: boolean;
-  /** A person accepts the result before it is done. */
-  accept: boolean;
   status: MissionStatus;
   waitKind: MissionWaitKind | null;
   /** What it waits for, or why it ended. */
@@ -275,7 +274,6 @@ export interface MissionEdit {
   checks?: string[];
   review?: string;
   noReview?: boolean;
-  accept?: boolean;
   workdir?: string | null;
   branch?: string | null;
   /** The mission it starts after, by its whole id; null for none. */
@@ -298,9 +296,8 @@ export interface MissionStart {
   goal: string;
   checks?: string[];
   review?: string;
-  /** No reviewer at all: checks, and a person when there are none. */
+  /** No reviewer: its checks alone, so one with no checks is refused with it. */
   noReview?: boolean;
-  accept?: boolean;
   workdir?: string;
   /** The mission it starts after, by its whole id: queued until that one is done. */
   after?: string;

@@ -29,7 +29,7 @@ const USAGE = [
   uses([
     ["/mission", "what needs you, what is at work and the backlog"],
     ["/mission show <id>", "one in full, an ended one too"],
-    ["/mission accept <id>", "start a draft, or accept a result"],
+    ["/mission accept <id>", "start a draft, or accept one that waits as it is"],
     ["/mission answer <id> <answer>", "answer its question"],
     ["/mission tell <id> <words>", "tell it something while it works; read before its next step, never a new goal. A picture or file sent with it, or replied to, goes along"],
     ["/mission pause <id>", "stop its work for now and keep everything"],

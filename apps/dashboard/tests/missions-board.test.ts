@@ -10,7 +10,7 @@ import { stepsShown } from "@/modules/missions/components/Checklist";
 import { badgeOf, barFill, cardLine, columnOf, dayBeside, doneWhen, FINISHED_SPAN, FINISHED_SPANS, fromLink, phoneOpening, SHOWN, STAGES, timeLine, whenLines, whenTip } from "@/modules/missions/lib/board";
 
 const NOW = 1_800_000_000_000;
-const base = { status: "running", seen: "working", waitKind: null, startedAt: 1, changeable: true, answers: [], checks: [], accept: false, reviewOn: false, reason: null, report: null, createdAt: NOW - 60_000, updatedAt: NOW - 60_000, endedAt: null, checklist: null, person: undefined } as unknown as MissionView;
+const base = { status: "running", seen: "working", waitKind: null, startedAt: 1, changeable: true, answers: [], checks: [], reviewOn: false, reason: null, report: null, createdAt: NOW - 60_000, updatedAt: NOW - 60_000, endedAt: null, checklist: null, person: undefined } as unknown as MissionView;
 const m = (more: Partial<MissionView>): MissionView => ({ ...base, ...more });
 const DRAFT = m({ status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null });
 
@@ -55,7 +55,7 @@ describe("one held up because its model could not answer", () => {
 
 describe("a card", () => {
   test("its line by its column: when a draft is done, what one at work does, what one asks, why one failed, who stopped one", () => {
-    expect(cardLine(m({ ...DRAFT, checks: ["a", "b"], accept: true }))).toEqual({ label: "Done when", text: "2 checks pass, then you accept" });
+    expect(cardLine(m({ ...DRAFT, checks: ["a", "b"], reviewOn: true }))).toEqual({ label: "Done when", text: "2 checks pass, then a reviewer signs it off" });
     expect(cardLine(m({ checklist: { done: 1, total: 3, active: "Write report.md" } }))).toEqual({ label: "Now", text: "Write report.md" });
     expect(cardLine(m({ status: "waiting", seen: "needs_you", waitKind: "input", answers: [{ question: "Keep it?\n\nIt is a week old.", at: 1 }] }))).toEqual({ label: "Asks", text: "Keep it?" });
     expect(cardLine(m({ status: "failed", seen: "ended", reason: "no key" }))).toEqual({ label: "Why", text: "no key" });
@@ -63,9 +63,11 @@ describe("a card", () => {
     expect(cardLine(m({ status: "done", seen: "done", report: "All tidy." }))).toBeNull();
   });
 
-  test("what a draft takes to be done: its checks, then the person or a reviewer", () => {
-    expect(doneWhen({ checks: [], accept: false, reviewOn: false })).toBe("it says it is done");
-    expect(doneWhen({ checks: ["a"], accept: false, reviewOn: true })).toBe("1 check pass, then a reviewer signs it off");
+  test("what a mission takes to be done: its checks, a reviewer, or both; and a person only for one that ended before that was so", () => {
+    expect(doneWhen({ checks: ["a"], reviewOn: true })).toBe("1 check pass, then a reviewer signs it off");
+    expect(doneWhen({ checks: ["a", "b"], reviewOn: false })).toBe("2 checks pass");
+    expect(doneWhen({ checks: [], reviewOn: true })).toBe("a reviewer signs it off");
+    expect(doneWhen({ checks: [], reviewOn: false })).toBe("a person accepts it");
   });
 
   test("one time line each", () => {

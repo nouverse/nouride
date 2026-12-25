@@ -277,6 +277,7 @@ async function missions(bench: Bench, notes: NotesStore, account: string): Promi
     branchRefusal: async () => null,
     prepare: async () => {},
     check: async () => ({ passed: true, failed: null }),
+    review: async () => ({ pass: true, findings: "", tokens: 0 }),
     now: () => INSTANT,
   });
   const start = (goal: string, workdir: string) => {

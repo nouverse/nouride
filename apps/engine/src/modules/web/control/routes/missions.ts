@@ -4,7 +4,7 @@
  *
  *   GET  /missions                      the list, *needs you* first, then working, then the rest — each with its checklist's count
  *   GET  /missions/:id                  one mission, with its checklist, its parked approvals and its conversation's id
- *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, accept?, workdir?, after? }
+ *   POST /missions                      start one { agent, goal, checks?, review?, noReview?, workdir?, after? }
  *   POST /missions/:id/stop|pause|continue|accept|answer   { text?, question?, outside? } — what a person says to it;
  *                                       answer names its `question` by when it was asked; accept with `outside` closes
  *                                       it as done outside its checks, the note saying where (0.8.7)
@@ -27,12 +27,12 @@ import type { Missions } from "@/modules/missions/missions.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import type { CameWith } from "@/modules/missions/note-keeping.ts";
 import type { Acted } from "@/modules/missions/person.ts";
-import { LIMIT_KEYS, saysMissionOff } from "@/modules/missions/start.ts";
+import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
 import { jsonBody } from "../payloads.ts";
-import { alsoPlain, answeredPlain, refusedPlain, toldPlain } from "../mission-plain.ts";
+import { alsoPlain, answeredPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
 import { choicePlain } from "../plain.ts";
 import { leftOut } from "../system-files.ts";
@@ -130,7 +130,6 @@ function draftChangeOf(body: Record<string, unknown>): DraftChange {
     ...(typeof body.goal === "string" ? { goal: body.goal } : {}),
     ...(checks ? { checks } : {}),
     ...(body.noReview === true ? { review: false } : typeof body.review === "string" ? { review: body.review } : body.noReview === false ? { review: true } : {}),
-    ...(typeof body.accept === "boolean" ? { accept: body.accept } : {}),
     ...(typeof body.workdir === "string" || body.workdir === null ? { workdir: body.workdir as string | null } : {}),
     ...(typeof body.branch === "string" || body.branch === null ? { branch: body.branch as string | null } : {}),
     ...(typeof body.after === "string" || body.after === null ? { after: (body.after as string | null) || null } : {}),
@@ -187,7 +186,6 @@ function startOf(body: Record<string, unknown> & { agent: string; goal: string }
     goal: body.goal,
     ...(checks ? { checks } : {}),
     ...(body.noReview === true ? { review: false as const } : typeof body.review === "string" && body.review.trim() ? { review: body.review } : {}),
-    ...(body.accept === true ? { accept: true } : {}),
     ...(typeof body.workdir === "string" && body.workdir.trim() ? { workdir: body.workdir.trim() } : {}),
     ...(typeof body.after === "string" && body.after.trim() ? { after: body.after.trim() } : {}),
     ...(Object.keys(limits).length > 0 ? { limits } : {}),
@@ -282,7 +280,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const chosen = await chosenFor(deps, missions, body.agent, body);
     if ("refused" in chosen) return c.json({ error: choiceRefused(chosen.refused), plain: choicePlain(chosen.refused) }, 400);
     const started = missions.start({ ...startOf(body as Record<string, unknown> & { agent: string; goal: string }, limits.own, chosen), startedBy: principal.user?.id ?? principal.actor, owner: principal.user ? `web:${principal.user.id}` : null });
-    if ("refused" in started) return c.json({ error: started.refused, plain: saysMissionOff(started.refused) ? "This agent's mission tool is off, so it cannot be given a mission. Turn it on in its Tools tab." : "The mission was not started. Check its goal, its checks and its folder, and try again." }, 400);
+    if ("refused" in started) return c.json({ error: started.refused, plain: notMadePlain(started.refused, "start") }, 400);
     deps.audit.record({ action: body.draft === true ? "mission_drafted" : "mission_started", actor: principal.actor, agentId: started.mission.agentId, details: { mission: started.mission.id } });
     // Its brief is in its folder before the page that opens next reads it; one that could not be written is said.
     const briefFailed = started.drafted ? await started.drafted : null;
@@ -310,7 +308,7 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const body = await jsonBody(c);
     if (!body) return c.json({ error: "send the fields to change" }, 400);
     const edited = await missions.edit(c.req.param("id"), draftChangeOf(body), {});
-    if ("refused" in edited) return c.json({ error: edited.refused, plain: "The draft was not changed. Reload it, check what you entered, and try again." }, 409);
+    if ("refused" in edited) return c.json({ error: edited.refused, plain: notMadePlain(edited.refused, "edit") }, 409);
     deps.audit.record({ action: "mission_edited", actor: principal.actor, agentId: edited.mission.agentId, details: { mission: edited.mission.id, changed: edited.changed } });
     // What changed is the chat's list (a folder by its path among it), and a brief's failure an exception's message: the
     // page says what it means (0.8.23), and the chat it began in has the list.

@@ -84,6 +84,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
         branchRefusal: async () => null,
         prepare: async () => {},
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
       });
       if (options.cli) {
         const row = fakeCli(options.cli);

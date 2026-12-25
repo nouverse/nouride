@@ -18,7 +18,7 @@ const ok = (body: unknown) => ({ status: 200, body });
 const FIRST = (WIRE["/missions"] as { missions: MissionView[] }).missions[0]!;
 const NOW = Date.now();
 const one = (id: string, title: string, more: Partial<MissionView>): MissionView => ({ ...FIRST, id, title, goal: `${title}, whole`, ...more });
-const DRAFT = one("msn_d", "The small ones", { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checklist: null, checks: ["a", "b", "c"], accept: true, createdAt: NOW - 12 * 60_000 });
+const DRAFT = one("msn_d", "The small ones", { status: "waiting", seen: "needs_you", waitKind: "accept", startedAt: null, checklist: null, checks: ["a", "b", "c"], reviewOn: true, createdAt: NOW - 12 * 60_000 });
 const RUNNING = one("msn_w", "Downloads in Home", { status: "running", seen: "working", checklist: { done: 5, total: 8, active: "running the Android tests" }, activeAt: NOW - 2 * 60_000 });
 const ASKS = one("msn_q", "Metrics to Postgres", { status: "waiting", seen: "needs_you", waitKind: "input", reason: "Keep the SQLite file?", answers: [{ question: "Keep the SQLite file?", at: NOW - 9 * 60_000 }], updatedAt: NOW - 9 * 60_000, checklist: { done: 2, total: 5, active: null } });
 const DONE = one("msn_ok", "Home monorepo", { status: "done", seen: "done", endedAt: NOW - 86_400_000, checklist: { done: 9, total: 9, active: null } });
@@ -117,7 +117,7 @@ describe("the board", () => {
       seen.agent = [row.querySelector("[data-agent]")?.textContent, row.querySelector("[data-agent] img, [data-agent] svg, [data-agent] canvas") !== null || row.querySelector("[data-agent]")!.children.length > 1];
     });
     expect(seen).toEqual({
-      msn_d: { badge: "Draft", bar: null, line: "Done when3 checks pass, then you accept", time: "drafted 12 min ago" },
+      msn_d: { badge: "Draft", bar: null, line: "Done when3 checks pass, then a reviewer signs it off", time: "drafted 12 min ago" },
       msn_w: { badge: "Working", bar: "bg-primary", line: "Nowrunning the Android tests", time: "last step 2 min ago" },
       msn_q: { badge: "Needs you · a question", bar: "bg-primary", line: "AsksKeep the SQLite file?", time: "asked 9 min ago" },
       // A finished one is a row: no bar, its steps in words.

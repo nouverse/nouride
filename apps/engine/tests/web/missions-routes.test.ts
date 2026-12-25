@@ -425,13 +425,27 @@ describe("a draft on the dashboard", () => {
     const audited: unknown[] = [];
     const { h, get, post } = await app("operator", { audit: { record: (entry: unknown) => void audited.push(entry) } });
     const draft = await draftOf(h);
-    const res = await post(`/missions/${draft.id}/edit`, { checks: ["test -s RFC.md"], noReview: true, accept: true, limits: { hours: 2 }, brief: "Read the owner's answers first." });
+    const res = await post(`/missions/${draft.id}/edit`, { checks: ["test -s RFC.md"], noReview: true, limits: { hours: 2 }, brief: "Read the owner's answers first." });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { changed: string[]; mission: { checks: string[]; limits: { hours: number } } };
-    expect(body.changed).toEqual(["checks (1)", "no reviewer", "you accept it", "its hours limit", "the brief"]);
-    expect(body.mission).toMatchObject({ checks: ["test -s RFC.md"], limits: { hours: 2 }, reviewOn: false, accept: true });
+    expect(body.changed).toEqual(["checks (1)", "no reviewer", "its hours limit", "the brief"]);
+    expect(body.mission).toMatchObject({ checks: ["test -s RFC.md"], limits: { hours: 2 }, reviewOn: false });
     expect(audited).toEqual([{ action: "mission_edited", actor: "operator", agentId: "nova", details: { mission: draft.id, changed: body.changed } }]);
     expect(((await get(`/missions/${draft.id}`)) as { brief: string | null }).brief).toBe("Read the owner's answers first.");
+  });
+
+  test("with no checks and no reviewer, a new one and a draft are refused in words that say what to do", async () => {
+    const { h, post } = await app();
+    const refused = {
+      error: "A mission with no checks needs the reviewer: nothing else would judge its result. Add a check, or keep the reviewer.",
+      plain: "With no checks, the reviewer is what judges its result. Add a check, or keep the reviewer.",
+    };
+    const made = await post("/missions", { agent: "nova", goal: "tidy the notes", noReview: true, draft: true });
+    expect([made.status, await made.json()]).toEqual([400, refused]);
+    const draft = await draftOf(h);
+    const edited = await post(`/missions/${draft.id}/edit`, { noReview: true });
+    expect([edited.status, await edited.json()]).toEqual([409, refused]);
+    expect(h.store.get(draft.id)).toMatchObject({ checks: [], reviewOn: true });
   });
 
   test("refused once it has started, a limit that is no number above zero, and a viewer", async () => {

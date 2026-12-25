@@ -123,6 +123,8 @@ describe("what the turn reads", () => {
       no_review: true,
       draft: true,
     });
+    // Saved with neither a check nor the reviewer, its runs have the reviewer: said without `no_review`, which its next save would refuse.
+    expect(one({ kind: "mission", goal: "Audit the backups.", review: false })).toEqual({ name: "Morning email summary", when: "every 15m", mission: "Audit the backups." });
     // Nothing written for when it starts: said without one, and the agent's `when` is then a start, not a repeat.
     expect("when" in one({ kind: "agentTurn", message: "x" }, { every: undefined })).toBe(false);
   });
@@ -212,7 +214,7 @@ describe("written back as it was read, nothing is lost", () => {
           case "script":
             return { id, kind: "command", argv: pick([["sh"], ["python3"], ["bun", "run"]]), script: { text: `print(${at})\n# two\tlines`, about: `Counts to ${at}`, ...maybe({ secrets: ["A_TOKEN", "B_KEY"] }) }, ...maybe({ cwd: "/srv" }), ...maybe({ timeoutMs: 9_000 }), ...named, ...exits };
           case "mission":
-            return { id, kind, goal: `Audit ${at}.`, ...maybe({ checks: ["test -f a", "true"] }), ...pick([{}, { review: false }, { review: "It names every disk." }]), ...maybe({ draft: true }), ...maybe({ agentId: "nox" }), ...named, ...exits };
+            return { id, kind, goal: `Audit ${at}.`, ...pick([{ checks: ["test -f a", "true"], ...maybe({ review: false }) }, {}, { review: "It names every disk." }]), ...maybe({ draft: true }), ...maybe({ agentId: "nox" }), ...named, ...exits };
           case "approval":
             return { id, kind, ask: `Go on with ${at}?`, ...maybe({ timeoutMs: 600_000 }), ...named, ...exits };
           case "parallel":

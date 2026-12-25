@@ -151,6 +151,8 @@ describe("validation happens at create, not at fire time", () => {
     // With nowhere to say it is done or needs someone, nobody would ever hear of a run.
     expect(() => store.create(mission({}, { delivery: { mode: "none" } }))).toThrow(/reports to a chat/);
     expect(() => store.create(mission({ checks: ["test -s summary.md"], review: false }))).not.toThrow();
+    // Nothing would judge a run with neither.
+    expect(() => store.create(mission({ review: false }))).toThrow("A mission with no checks needs the reviewer: nothing else would judge its result.");
   });
 
   test("the job ceiling is enforced", () => {
@@ -190,6 +192,7 @@ describe("validation happens at create, not at fire time", () => {
     expect(fieldOf(() => store.create(mission({ goal: "  " })))).toBe("goal");
     expect(fieldOf(() => store.create(mission({ checks: Array.from({ length: 11 }, () => "true") })))).toBe("checks");
     expect(fieldOf(() => store.create(mission({ review: "x".repeat(1001) })))).toBe("review");
+    expect(fieldOf(() => store.create(mission({ review: false })))).toBe("review");
     expect(fieldOf(() => store.create(mission({}, { delivery: { mode: "none" } })))).toBe("delivery");
     for (let i = 0; i < CONFIG.maxJobs; i++) store.create(input({ name: `job ${i}` }));
     expect(fieldOf(() => store.create(input()))).toBe("none");

@@ -12,6 +12,7 @@ import { Field } from "@/commons/components/ui/ui";
 import { SearchSelect } from "@/commons/components/ui/SearchSelect";
 import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 import { MissionFields, missionDraft, type MissionDraft } from "@/commons/components/jobs/MissionFields";
+import { checksIn } from "@/commons/lib/mission-checks";
 import type { Then } from "../lib/draft";
 import { ScriptFields } from "./ScriptFields";
 import { APPROVAL_WAIT_MS, TOGETHER_MAX, TOGETHER_MIN, argvOf, asPart, blankPart, parted, shellLine, type Part, type Step } from "../lib/steps";
@@ -76,13 +77,13 @@ function MissionStep({ step, own, agents, onChange }: { step: Of<"mission">; own
   const [draft, setDraft] = useState<MissionDraft>(() => missionDraft({ ...step }));
   const write = (next: MissionDraft) => {
     setDraft(next);
-    const checks = next.checks.split("\n").map((line) => line.trim()).filter(Boolean);
+    const checks = checksIn(next.checks);
     const { checks: _checks, review: _review, ...rest } = step;
     onChange({
       ...rest,
       goal: next.goal,
       ...(checks.length > 0 ? { checks } : {}),
-      ...(next.review === "off" ? { review: false as const } : next.review === "criteria" && next.criteria.trim() ? { review: next.criteria.trim() } : {}),
+      ...(next.review === "off" && checks.length > 0 ? { review: false as const } : next.review === "criteria" && next.criteria.trim() ? { review: next.criteria.trim() } : {}),
     });
   };
   // Started, or left as a draft for a person to start: what the run does at this step, so it is asked first.

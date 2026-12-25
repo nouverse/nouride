@@ -6,6 +6,7 @@
 
 import { NOTE_FILES_MAX, type NotKept } from "@/modules/missions/note-keeping.ts";
 import type { Deleted, Refused } from "@/modules/missions/person.ts";
+import { NOBODY_JUDGES, saysMissionOff } from "@/modules/missions/start.ts";
 import type { TellAnswer, TellWhere } from "@/modules/missions/tell.ts";
 import type { Mission, NoteFile } from "@/modules/missions/types.ts";
 
@@ -53,6 +54,13 @@ export function refusedPlain(refused: Refused | Exclude<Deleted, { mission: Miss
     case "files":
       return filesPlain(refused);
   }
+}
+
+/** Why a mission was not made, or a draft of one not changed: the two a person can put right by name, or where to look. */
+export function notMadePlain(refused: string, what: "start" | "edit"): string {
+  if (saysMissionOff(refused)) return "This agent's mission tool is off, so it cannot be given a mission. Turn it on in its Tools tab.";
+  if (refused === NOBODY_JUDGES) return "With no checks, the reviewer is what judges its result. Add a check, or keep the reviewer.";
+  return what === "start" ? "The mission was not started. Check its goal, its checks and its folder, and try again." : "The draft was not changed. Reload it, check what you entered, and try again.";
 }
 
 /** What to write, by what was sent with nothing written. A Continue needs no words, but files do. */
@@ -124,8 +132,6 @@ export function toldPlain(where: TellWhere): string {
       return "Kept for its next turn, which reads it first.";
     case "queued":
       return "Kept: it has not started yet, and its first turn reads this.";
-    case "checks_then_accept":
-      return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it waits for you to accept it, with this shown.";
     case "checks_then_turn":
       return "Kept: its checks are running. If they fail, its next turn reads this; if they pass, it goes one more turn to read this.";
     case "answer":

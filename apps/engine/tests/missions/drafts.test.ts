@@ -43,12 +43,12 @@ async function setup(settings: Parameters<typeof missionsHarness>[0] = {}) {
 describe("D1 — a chat's mission is a draft", () => {
   test("waiting for the person's start, nothing queued, its notice with what they decide on and Start it / Drop it", async () => {
     const { h, draft } = await setup();
-    const { answer, mission } = await draft({ accept: true, no_review: true });
+    const { answer, mission } = await draft({ no_review: true });
     expect(mission).toMatchObject({ status: "waiting", waitKind: "accept", startedAt: null });
     expect(h.queued).toHaveLength(0);
     const id = mission!.id.slice(0, 10);
     const notice = h.told.at(-1)!;
-    expect(notice.text).toBe(`📝 Draft ${id} · nova: A test mission\n\nRevise the RFC to the owner's answers\n\n1 check · signed off by: you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(notice.text).toBe(`📝 Draft ${id} · nova: A test mission\n\nRevise the RFC to the owner's answers\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
     expect(answer.content).toStartWith(`Drafted mission ${id}, "A test mission": Revise the RFC`);
     expect(answer.content).toContain('Nothing runs until the person starts it: their tap, /mission accept');
@@ -62,7 +62,7 @@ describe("D1 — a chat's mission is a draft", () => {
     const { mission } = await draft({ goal: "the room" });
     const id = mission!.id.slice(0, 10);
     expect(h.told.at(-1)!.text).toBe(
-      `📝 Draft ${id} · nova: A test mission\n\nthe room\n\n1 check · signed off by: you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: Nova works on one mission at a time and is on "${first.title}". It then starts by itself.`,
+      `📝 Draft ${id} · nova: A test mission\n\nthe room\n\n1 check · signed off by: its checks · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}\n\nStarted now, it waits its turn: Nova works on one mission at a time and is on "${first.title}". It then starts by itself.`,
     );
     // And it does: started, it is queued behind the first, and runs when that one ends.
     h.missions.accept(mission!.id, "Gading");
@@ -76,32 +76,49 @@ describe("D1 — a chat's mission is a draft", () => {
     await draft({ review: "Each answer of the owner's is in the RFC." });
     expect(h.told.at(-1)!.text).toContain("signed off by: the reviewer ·");
     await draft();
-    expect(h.told.at(-1)!.text).toContain("1 check · signed off by: you ·");
-    await draft({ checks: [], no_review: true });
-    expect(h.told.at(-1)!.text).toContain("no checks · signed off by: you");
-    await draft({ accept: true });
-    expect(h.told.at(-1)!.text).toContain("signed off by: the reviewer, then you");
+    expect(h.told.at(-1)!.text).toContain("1 check · signed off by: its checks ·");
+    await draft({ checks: [] });
+    expect(h.told.at(-1)!.text).toContain("no checks · signed off by: the reviewer ·");
   });
 
-  test("named by nobody, a draft is the person's after its checks — named, as named", async () => {
-    // Nouva on Gemini Flash filled no optional field: every long job it drafted for the person in the chat went to the
-    // reviewer, the rule in front of it.
+  test("named by nobody, a draft is signed off by its checks, and by the reviewer where it has none; named, as named", async () => {
+    // A model that fills no optional field drafted every long job for the person in the chat with the reviewer, the rule
+    // in front of it.
     const { draft } = await setup();
     const { mission: unnamed, answer } = await draft();
-    expect(unnamed).toMatchObject({ accept: true, reviewOn: false });
-    expect(answer.content).toContain("signed off by you.");
-    expect((await draft({ review: "Each page reads as Javanese." })).mission).toMatchObject({ accept: false, reviewOn: true });
-    expect((await draft({ accept: false })).mission).toMatchObject({ accept: false, reviewOn: true });
-    expect((await draft({ no_review: false })).mission).toMatchObject({ accept: false, reviewOn: true });
+    expect(unnamed).toMatchObject({ reviewOn: false });
+    expect(answer.content).toContain("signed off by its checks.");
+    for (const none of [{ checks: undefined }, { checks: [] }, { checks: ["  "] }]) expect((await draft(none)).mission).toMatchObject({ checks: [], reviewOn: true });
+    expect((await draft({ review: "Each page reads as Javanese." })).mission).toMatchObject({ reviewOn: true, review: "Each page reads as Javanese." });
+    expect((await draft({ no_review: false })).mission).toMatchObject({ reviewOn: true });
   });
 
-  test("the fields it is chosen with say the rule: no reviewer where the person following it accepts, not only where checks are the whole answer", async () => {
-    // `no_review` read "Skip the reviewer: the checks are the whole answer" — which no check of a translation is — and
-    // Nouva, the rule in front of it, still drafted 43 pages with the reviewer for the person who had asked in the chat.
+  test("`no_review` with no checks is refused at the start and at an edit, and nothing changes: nothing would judge its result", async () => {
+    const { h, tools, draft } = await setup();
+    const why = "A mission with no checks needs the reviewer: nothing else would judge its result. Add a check, or keep the reviewer.";
+    const { answer, mission } = await draft({ checks: [], no_review: true });
+    expect(answer).toMatchObject({ isError: true, content: why });
+    expect(mission).toBeNull();
+    // A line with nothing on it is no check.
+    expect((await draft({ checks: ["  "], no_review: true })).answer).toMatchObject({ isError: true, content: why });
+    // Its checks taken away from one that has no reviewer, and its reviewer from one that has no checks.
+    const checked = (await draft({ no_review: true })).mission!;
+    expect(await tools.chat.execute({ action: "edit", id: checked.id, checks: [] }, person())).toMatchObject({ isError: true, content: why });
+    const judged = (await draft({ checks: [] })).mission!;
+    expect(await tools.chat.execute({ action: "edit", id: judged.id, no_review: true }, person())).toMatchObject({ isError: true, content: why });
+    expect([h.store.get(checked.id), h.store.get(judged.id)]).toMatchObject([{ checks: ["test -s RFC.md"], reviewOn: false }, { checks: [], reviewOn: true }]);
+    // Both at once is a change that leaves it judged.
+    expect((await tools.chat.execute({ action: "edit", id: checked.id, checks: [], no_review: false }, person())).isError).toBe(false);
+    expect(h.store.get(checked.id)).toMatchObject({ checks: [], reviewOn: true });
+  });
+
+  test("the field it is chosen with says the rule: no reviewer for the person following the work, and never without checks; no accept is offered", async () => {
     const { tools } = await setup();
-    const fields = (tools.chat.definition.parameters as { properties: Record<string, { description: string }> }).properties;
-    expect(fields.no_review!.description).toContain("No reviewer: the person following the work in this chat accepts it (`accept`), or the checks are the whole answer.");
-    expect(fields.accept!.description).toContain("the sign-off when they follow the work in this chat");
+    for (const tool of [tools.chat, tools.inside]) {
+      const fields = (tool.definition.parameters as { properties: Record<string, { description: string }> }).properties;
+      expect(fields.no_review!.description).toBe("No reviewer: the checks alone, for the person following the work in this chat. Never without `checks`.");
+      expect(Object.keys(fields)).not.toContain("accept");
+    }
   });
 });
 
@@ -151,11 +168,11 @@ describe("D4 — a draft changed before it runs", () => {
   test("its agent changes the checks and who signs it off; the notice is sent again saying what changed", async () => {
     const { h, tools, draft } = await setup();
     const { mission } = await draft({ review: "Each answer of the owner's is in the RFC." });
-    const answer = await tools.chat.execute({ action: "edit", id: mission!.id, checks: ["test -s RFC.md", "bun run check-paths"], accept: true, no_review: true }, person());
-    expect(answer.content).toBe(`Draft ${mission!.id.slice(0, 10)} changed: checks (2), no reviewer, you accept it. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.`);
-    expect(h.store.get(mission!.id)).toMatchObject({ checks: ["test -s RFC.md", "bun run check-paths"], accept: true, reviewOn: false, status: "waiting" });
+    const answer = await tools.chat.execute({ action: "edit", id: mission!.id, checks: ["test -s RFC.md", "bun run check-paths"], no_review: true }, person());
+    expect(answer.content).toBe(`Draft ${mission!.id.slice(0, 10)} changed: checks (2), no reviewer. Its notice in this chat says so now: it was rewritten where it stands, or one line was added under it.`);
+    expect(h.store.get(mission!.id)).toMatchObject({ checks: ["test -s RFC.md", "bun run check-paths"], reviewOn: false, status: "waiting" });
     const notice = h.told.at(-1)!;
-    expect(notice.text).toStartWith(`✎ Draft ${mission!.id.slice(0, 10)} changed: checks (2), no reviewer, you accept it.\n\n📝 Draft`);
+    expect(notice.text).toStartWith(`✎ Draft ${mission!.id.slice(0, 10)} changed: checks (2), no reviewer.\n\n📝 Draft`);
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
   });
 
@@ -249,7 +266,7 @@ describe("a draft's own limits", () => {
 
   test("started, the mission stops at its own limit and not the settings'", async () => {
     const { h, work, draft } = await setup();
-    const { mission } = await draft({ limit_turns: 2, accept: true, no_review: true });
+    const { mission } = await draft({ limit_turns: 2, no_review: true });
     await work.execute({ action: "run", id: mission!.id, text: "go, start it" }, person());
     await h.settle();
     const running = h.store.get(mission!.id)!;

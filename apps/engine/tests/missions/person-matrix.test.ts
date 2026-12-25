@@ -81,7 +81,8 @@ async function inState(state: State): Promise<{ h: Harness; mission: Mission }> 
       return { h, mission };
     }
     case "accept": {
-      const mission = await h.start("ship the report", { checks: CHECKS, accept: true });
+      h.reviewerDown();
+      const mission = await h.start("ship the report", { checks: CHECKS });
       h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "Done.", report: "wrote out.md", files: [] }));
       await h.settle();
       return { h, mission };

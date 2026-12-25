@@ -3,7 +3,7 @@
  * and each turn's end leading where §3 and §7 of the design say — the checks, a person, a limit, or the next turn.
  */
 
-import { workedMs } from "@/modules/missions/page.ts";
+import { doneWhen, workedMs } from "@/modules/missions/page.ts";
 import { describe, expect, test } from "bun:test";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
@@ -81,7 +81,7 @@ describe("starting", () => {
     expect(h.queued).toHaveLength(0);
     // Said as what it is — a draft nothing has run of — not as a result that passed its checks (0.8.11, `drafts.ts`).
     const id = mission.id.slice(0, 10);
-    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer, then you · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
+    expect(h.told.at(-1)!.text).toBe(`📝 Draft ${id} · nova: tidy the logs\n\ntidy the logs\n\nno checks · signed off by: the reviewer · brief: none\n\nStart it: /mission accept ${id} · drop it: /mission stop ${id}`);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
     expect(h.store.get(mission.id)!.status).toBe("running");
@@ -430,6 +430,13 @@ describe("a turn", () => {
 });
 
 describe("done means checked", () => {
+  test("it is said as what decides it: its checks, the reviewer or both, and a person only of one that ended while their accept did", () => {
+    expect(doneWhen({ checks: ["test -s a"], reviewOn: false, review: null })).toBe("the commands pass (`test -s a`)");
+    expect(doneWhen({ checks: ["test -s a"], reviewOn: true, review: null })).toBe('the commands pass (`test -s a`), then the reviewer agrees: "the goal is met"');
+    expect(doneWhen({ checks: [], reviewOn: true, review: "It names every disk." })).toBe('the reviewer agrees: "It names every disk."');
+    expect(doneWhen({ checks: [], reviewOn: false, review: null })).toBe("a person accepts");
+  });
+
   test("`done` runs the checks; passed, the mission is done: its result told, then its report as `report.md`, then its files", async () => {
     const h = await missionsHarness();
     const mission = await h.start("write it", { checks: ["test -s out.md"] });
@@ -471,14 +478,44 @@ describe("done means checked", () => {
     expect(h.store.get(mission.id)!.waitKind).toBe("stuck");
   });
 
-  test("no commands: a person accepts", async () => {
+  test("its checks pass and it has no reviewer: done, and nobody is asked to accept it", async () => {
     const h = await missionsHarness();
+    let reviewed = 0;
+    h.setReview(async () => ((reviewed += 1), { pass: true, findings: "", tokens: 0 }));
+    const mission = await h.start("write it", { checks: ["test -s out.txt"], review: false });
+    h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "It is written.", report: "Wrote it.", files: [] }));
+    await h.settle();
+    expect(reviewed).toBe(0);
+    expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: false });
+    expect(h.told.at(-1)!.text).toBe(`✓ write it (${mission.id.slice(0, 10)}) done (checks passed).\n\nIt is written.`);
+    expect(h.told.at(-1)!.buttons).toBeUndefined();
+  });
+
+  test("no commands: the reviewer judges it against the goal, sends it back with what is missing, and passed it is done with no accept", async () => {
+    const h = await missionsHarness();
+    const verdicts = [{ pass: false, findings: "It names no shade.", tokens: 0 }, { pass: true, findings: "", tokens: 0 }];
+    h.setReview(async () => verdicts.shift()!);
+    const mission = await h.start("decide the colours");
+    const done = (report: string) => h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The colours are blue.", report, files: [] }));
+    done("Blue.");
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ status: "running", waitKind: null, lastCheck: "Reviewer: It names no shade." });
+    expect(h.queued.at(-1)!.text).toContain("a check failed");
+    done("Blue, #1d4ed8.");
+    await h.settle();
+    expect(h.store.get(mission.id)).toMatchObject({ status: "done", waitKind: null, reviewed: true });
+    expect(h.told.at(-1)!.text).toBe(`✓ decide the colours (${mission.id.slice(0, 10)}) done (reviewed).\n\nThe colours are blue.`);
+  });
+
+  test("no commands and a reviewer that cannot run: nothing judged it, so a person accepts", async () => {
+    const h = await missionsHarness();
+    h.reviewerDown();
     const mission = await h.start("decide the colours");
     h.turn(mission, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The colours are blue.", report: "Blue, for the reasons below.", files: [] }));
     await h.settle();
     expect(h.store.get(mission.id)!.waitKind).toBe("accept");
     // It had no checks, so it passed none: it is done, and waits for a yes — its report sent with the wait, read first.
-    expect(h.told.at(-1)!.text).toStartWith(`☑ decide the colours (${mission.id.slice(0, 10)}) is done.\n\nThe colours are blue.\n\nAccept:`);
+    expect(h.told.at(-1)!.text).toStartWith(`☑ decide the colours (${mission.id.slice(0, 10)}) is done.\n\nThe colours are blue.\n\n(The reviewer could not run, so this waits for you.)\n\nAccept:`);
     expect(h.reports.map((one) => one.report)).toEqual(["Blue, for the reasons below."]);
     h.missions.accept(mission.id, "Gading");
     await h.settle();
@@ -490,10 +527,11 @@ describe("done means checked", () => {
 
   test("in a worktree of its own, the yes it waits for names the branch its work is on (0.8.1)", async () => {
     const h = await missionsHarness({ prepare: async (mission) => `/srv/agents/nova/missions/${mission.id}/worktree` });
+    h.reviewerDown();
     const mission = await h.start("fix the parser");
     h.turn(h.store.get(mission.id)!, {}, () => h.missions.claim(mission.id, { kind: "done", summary: "The parser is fixed.", report: "Fixed.", files: [] }));
     await h.settle();
-    expect(h.told.at(-1)!.text).toContain(`The parser is fixed.\n\nBranch: mission/${mission.id}\n\nAccept:`);
+    expect(h.told.at(-1)!.text).toContain(`The parser is fixed.\n\n(The reviewer could not run, so this waits for you.)\n\nBranch: mission/${mission.id}\n\nAccept:`);
   });
 });
 

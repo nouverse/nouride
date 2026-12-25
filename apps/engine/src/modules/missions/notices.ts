@@ -52,18 +52,17 @@ export function called(mission: Pick<Mission, "id" | "title">): string {
  * is whole since 0.8.11: cut to its first hundred characters, a person read half of what they had asked for. It is at
  * most `GOAL_MAX`, and a gateway splits a long message itself.
  */
-export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn" | "accept" | "jobId">, worksOn?: MissionWorksOn | null, after?: Pick<Mission, "id" | "title"> | null): string {
+export function startedNotice(mission: Pick<Mission, "id" | "title" | "goal" | "checks" | "reviewOn">, worksOn?: MissionWorksOn | null, after?: Pick<Mission, "id" | "title"> | null): string {
   const id = shortId(mission.id);
   const judged = [
     mission.checks.length > 0 ? `${mission.checks.length} ${plural(mission.checks.length, "check")}` : "",
     mission.reviewOn ? "reviewer" : "",
-    mission.accept || (mission.checks.length === 0 && mission.jobId === null) ? "you accept" : "",
   ].filter(Boolean);
   // Its name, then the goal whole, as before: a person who typed a goal reads it back, and one who read a draft knows it.
   // Then the model it works on, where the daemon can say: a stronger model costs more, and this is where a person learns it.
   // Told to start after another, it says that one is done: nobody pressed anything now, so why it began is said.
   const followed = after ? `It was to start after ${after.title.trim() || shortId(after.id)}, which is done.${GAP}` : "";
-  return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ") || "you accept"} · stop: /mission stop ${id}`;
+  return `▶ ${called(mission)}${GAP}${followed}${mission.goal.trim()}${GAP}${worksOn ? `${worksOnLine(worksOn)}\n` : ""}${judged.join(" + ")} · stop: /mission stop ${id}`;
 }
 
 /**

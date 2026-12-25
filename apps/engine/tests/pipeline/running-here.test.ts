@@ -80,6 +80,7 @@ async function install(options: { members?: string[] } = {}) {
         branchRefusal: async () => null,
         prepare: async () => {},
         check: async () => ({ passed: true, failed: null }),
+        review: async () => ({ pass: true, findings: "", tokens: 0 }),
         now: () => (clock += 1_000),
       });
       return { jobs, missionCommands: missions };

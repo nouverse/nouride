@@ -94,7 +94,7 @@ export function claimDone(missions: Missions, mission: Mission, args: Record<str
       `Done: ${summary}`,
     );
   }
-  return claimed(mission.checks.length > 0 ? `Noted. This turn ends here and the daemon runs the checks: ${mission.checks.join("; ")}.` : "Noted. This turn ends here and it goes to the person to accept.", `Done: ${summary}`);
+  return claimed(mission.checks.length > 0 ? `Noted. This turn ends here and the daemon runs the checks: ${mission.checks.join("; ")}.` : "Noted. This turn ends here and a reviewer judges the result against the goal.", `Done: ${summary}`);
 }
 
 

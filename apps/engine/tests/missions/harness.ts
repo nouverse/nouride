@@ -74,6 +74,16 @@ function handedOver(options: Pick<MissionsDeps, "sourceRepository" | "runsOnCli"
   };
 }
 
+/** The message that would start a mission's next turn: the last one queued for it, or one that says to go on. */
+function lastQueued(queued: readonly MessageEnvelope[], mission: Mission): MessageEnvelope {
+  return [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
+}
+
+/** A reviewer that cannot run. */
+async function noReviewer(): Promise<Review> {
+  throw new Error("the model is down");
+}
+
 export async function missionsHarness(options: { workbenchSince?: () => { at: number; first: boolean }; settings?: Partial<MissionsInForce>; agents?: string[]; jobAllowed?: (jobId: string) => readonly string[]; prepare?: (mission: Mission) => Promise<string | void>; branchRefusal?: (request: { agentId: string; workdir: string; branch: string }) => Promise<string | null>; sourceRepository?: (workdir: string) => string; runsOnCli?: (agentId: string) => boolean; worksOn?: MissionsDeps["worksOn"]; freeToDelete?: (agentId: string) => boolean; readBrief?: (path: string) => string | null; goalBriefOf?: (mission: Mission) => string | null; stopTurn?: (mission: Mission) => void; helperTokens?: (missionId: string, since: number) => number; runningTokens?: (missionId: string) => number; personSaid?: (mission: Mission) => string | null; turnStartedAt?: (turnId: string) => number | null; checkRefusal?: (request: { agentId: string; workdir?: string }, command: string) => string | null; steerTurn?: MissionsDeps["steerTurn"]; pageOf?: (mission: Mission) => string | null; diskLow?: () => number | null; left?: () => { agentId: string; id: string; changedAt: number }[]; unsavedInLeft?: (missionId: string) => string[]; unsavedIn?: (mission: Mission) => string[]; leftUncommitted?: (mission: Mission) => Promise<string[]>; answerReach?: AnswerReach | null; noFolder?: (mission: Mission) => boolean; tellDraft?: MissionsDeps["tellDraft"]; /** Ports as a test has them, in place of the ones faked here. */ ports?: Partial<MissionsDeps>; /** Awaited before a brief is written to its folder: held, a test sees what waits for it; thrown from, a brief that could not be written. */ briefWritten?: (mission: Mission) => Promise<void> } = {}) {
   const db = await openAndMigrate(join(tempDir("missions"), "nouride.db"));
   const store = new MissionStore(db);
@@ -236,6 +246,8 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     settings,
     setChecks: (fn: (mission: Mission) => Promise<CheckResult>) => void (checks = fn),
     setReview: (fn: (mission: Mission, earlier?: string) => Promise<Review>) => void (review = fn),
+    /** From here on the reviewer cannot run: a mission that says it is done comes to its person, to accept or send back. */
+    reviewerDown: () => void (review = noReviewer),
     tick: (ms: number) => void (now += ms),
     now: () => now,
     /** A checklist for a mission, as `notes` would keep it from its `steps`. */
@@ -251,8 +263,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     },
     /** Run the turn its last queued message would start, and end it as given. */
     turn(mission: Mission, outcome: Partial<{ toolCalls: number; worked: number; tokens: number; tokensUnknown: boolean; failed: boolean; error: string; interrupted: boolean; readOutside: boolean }> = {}, during?: () => void) {
-      const envelope = [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
-      const shape = missions.shapeFor(mission.agentId, envelope);
+      const shape = missions.shapeFor(mission.agentId, lastQueued(queued, mission));
       if (!shape) return null;
       // What the agent says through `mission` comes while its turn runs.
       during?.();
@@ -261,8 +272,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     },
     /** A turn in which the agent writes its checklist — kept on disk, so awaited before the turn ends. */
     async turnPlanning(mission: Mission, steps: PlanStep[], outcome: { worked: number }) {
-      const envelope = [...queued].reverse().find((one) => one.chatId === mission.id) ?? ({ gatewayId: "web:mission", chatId: mission.id, text: "continue.", senderId: "nouride:system", raw: { via: "mission" } } as MessageEnvelope);
-      const shape = missions.shapeFor(mission.agentId, envelope);
+      const shape = missions.shapeFor(mission.agentId, lastQueued(queued, mission));
       if (!shape) return null;
       await notes.keepPlan({ agentId: mission.agentId, gatewayId: "web:mission", chatId: mission.id }, "Mission", steps);
       shape.ended({ toolCalls: outcome.worked, worked: outcome.worked, tokens: 1000, failed: false, interrupted: false, readOutside: false });

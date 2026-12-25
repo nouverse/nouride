@@ -32,7 +32,6 @@ const MISSION: MissionView = {
   checks: ["bun test"],
   review: null,
   reviewOn: true,
-  accept: false,
   status: "running",
   waitKind: null,
   reason: null,
@@ -305,10 +304,12 @@ describe("the list row's line", () => {
 
 describe("the new mission form", () => {
   test("checks one per line with blanks dropped, the reviewer's words or none at all, and only what was set", () => {
-    const base = { agent: "nova", goal: "  Upgrade the client  ", checks: "bun test\n\n  bun run lint \n", review: "  the changelog says it ", noReview: false, accept: false, workdir: " " };
+    const base = { agent: "nova", goal: "  Upgrade the client  ", checks: "bun test\n\n  bun run lint \n", review: "  the changelog says it ", noReview: false, workdir: " " };
     expect(startInput(base)).toEqual({ agent: "nova", goal: "Upgrade the client", checks: ["bun test", "bun run lint"], review: "the changelog says it" });
     // Skipping the reviewer wins over criteria typed before the box was ticked.
-    expect(startInput({ ...base, noReview: true, accept: true, workdir: "/srv/api" })).toEqual({ agent: "nova", goal: "Upgrade the client", checks: ["bun test", "bun run lint"], noReview: true, accept: true, workdir: "/srv/api" });
+    expect(startInput({ ...base, noReview: true, workdir: "/srv/api" })).toEqual({ agent: "nova", goal: "Upgrade the client", checks: ["bun test", "bun run lint"], noReview: true, workdir: "/srv/api" });
+    // Ticked while it had checks, and they were taken away again: with none, the reviewer is what decides, by the words typed for it.
+    expect(startInput({ ...base, checks: " \n ", noReview: true })).toEqual({ agent: "nova", goal: "Upgrade the client", review: "the changelog says it" });
     expect(startInput({ ...base, checks: "", review: "" })).toEqual({ agent: "nova", goal: "Upgrade the client" });
     // Its name where one was typed; left empty, none is sent and the daemon names it from its goal.
     expect(startInput({ ...base, checks: "", review: "", title: "  The client upgrade  " })).toEqual({ agent: "nova", title: "The client upgrade", goal: "Upgrade the client" });
@@ -316,7 +317,7 @@ describe("the new mission form", () => {
   });
 
   test("its brief where one was typed, and its own limits as numbers: tokens typed in millions are sent whole, a field left empty is not sent", () => {
-    const base = { agent: "nova", goal: "Upgrade the client", checks: "", review: "", noReview: false, accept: false, workdir: "" };
+    const base = { agent: "nova", goal: "Upgrade the client", checks: "", review: "", noReview: false, workdir: "" };
     expect(startInput({ ...base, brief: "  Read the changelog first.\nThen the tests.  ", limits: { hours: " 24 ", turns: "", tokens: "400" } })).toEqual({
       agent: "nova",
       goal: "Upgrade the client",

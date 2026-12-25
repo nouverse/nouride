@@ -29,7 +29,6 @@ interface Row {
   checks: string;
   review: string | null;
   review_on: number;
-  accept: number;
   status: string;
   wait_kind: string | null;
   reason: string | null;
@@ -73,16 +72,16 @@ interface Row {
 
 /** Every column, written whole — `toRow` gives the values in this order. */
 const UPSERT = `INSERT INTO missions (
-  id, agent_id, started_by, by_agent, gateway_id, chat_id, goal, checks, review, review_on, accept, status,
+  id, agent_id, started_by, by_agent, gateway_id, chat_id, goal, checks, review, review_on, status,
   wait_kind, reason, report, files, last_check, answers, workdir, parent_id, untrusted, job_id, request, reviewed,
   limit_hours, limit_turns, limit_tokens, turns_used, tokens_used, resumes, waited_ms, waiting_since, warned_at,
   followed_up_at, progress_at, progress_done, nudged_at, created_at, started_at, updated_at, ended_at, branch, told,
   summary, cli_turns, cli_unreported, helpers_since, owner, title, paused_by, paused_by_agent, after_id
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   agent_id = excluded.agent_id, started_by = excluded.started_by, by_agent = excluded.by_agent,
   gateway_id = excluded.gateway_id, chat_id = excluded.chat_id, goal = excluded.goal, checks = excluded.checks,
-  review = excluded.review, review_on = excluded.review_on, accept = excluded.accept, status = excluded.status,
+  review = excluded.review, review_on = excluded.review_on, status = excluded.status,
   wait_kind = excluded.wait_kind, reason = excluded.reason, report = excluded.report, files = excluded.files,
   last_check = excluded.last_check, answers = excluded.answers, workdir = excluded.workdir,
   parent_id = excluded.parent_id, untrusted = excluded.untrusted, job_id = excluded.job_id,
@@ -176,7 +175,6 @@ function fromRow(row: Row): Mission {
     checks: strings(row.checks),
     review: row.review,
     reviewOn: row.review_on === 1,
-    accept: row.accept === 1,
     status: row.status as MissionStatus,
     waitKind: row.wait_kind as MissionWaitKind | null,
     reason: row.reason,
@@ -220,7 +218,7 @@ function fromRow(row: Row): Mission {
 function toRow(mission: Mission): unknown[] {
   return [
     mission.id, mission.agentId, mission.startedBy, mission.byAgent, mission.gatewayId, mission.chatId, mission.goal,
-    JSON.stringify(mission.checks), mission.review, mission.reviewOn ? 1 : 0, mission.accept ? 1 : 0, mission.status,
+    JSON.stringify(mission.checks), mission.review, mission.reviewOn ? 1 : 0, mission.status,
     mission.waitKind, mission.reason, mission.report, JSON.stringify(mission.files), mission.lastCheck,
     JSON.stringify(mission.answers), mission.workdir, mission.parentId, mission.untrusted ? 1 : 0, mission.jobId,
     mission.request, mission.reviewed ? 1 : 0, mission.limits.hours,

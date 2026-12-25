@@ -159,8 +159,8 @@ export interface Mission {
   checks: string[];
   /** The reviewer's criteria in words; null = the goal itself. */
   review: string | null;
+  /** Whether the reviewer judges it once its checks pass: always for one with no checks (`start.ts`). */
   reviewOn: boolean;
-  accept: boolean;
   status: MissionStatus;
   waitKind: MissionWaitKind | null;
   /** What it waits for, or why it ended. */

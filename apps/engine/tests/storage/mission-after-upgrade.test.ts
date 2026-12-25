@@ -41,9 +41,9 @@ describe("upgrading a database from before a mission could follow another", () =
     try {
       expect(db.userVersion()).toBe(MIGRATIONS.at(-1)!.version);
       expect(MIGRATIONS.find((one) => one.version === 101)?.name).toBe("101_mission_after.sql");
-      // Every column that was there holds what it held; the new one is empty.
+      // Every column that was there holds what it held, but the one a later migration took away; the new one is empty.
       const after = db.prepare<Record<string, unknown>>("SELECT * FROM missions ORDER BY id").all();
-      expect(after.map(({ after_id: _after, ...row }) => row)).toEqual(before);
+      expect(after.map(({ after_id: _after, ...row }) => row)).toEqual(before.map(({ accept: _gone, ...row }) => row));
       expect(after.map((row) => row.after_id)).toEqual([null, null]);
 
       const store = new MissionStore(db);

@@ -79,15 +79,15 @@ export const WHEN_TO_START =
 
 /**
  * Who signs a draft's result off, chosen by who is there: a person following the work reads it sooner than a
- * reviewer's ten minutes a pass. Both wrong guesses are harmless — gone, it waits at Accept; there, the reviewer runs.
- * Said where the rule is read — the harness's TOOLS and a coding CLI's instructions — as well as here: in the
- * description alone, Nouva (live, 2026-10-31) drafted with the reviewer for a person who had just asked in the chat. And
- * said by the fields it is chosen with: `no_review` read "Skip the reviewer: the checks are the whole answer", which no
- * check of a translation is, so Nouva, with the rule in front of it in both places, still drafted with the reviewer.
+ * reviewer's ten minutes a pass, and sends it back with what is missing. Both wrong guesses are harmless: gone, they
+ * read it when they are back; there, the reviewer runs. What no command can prove has the reviewer either way, since
+ * nothing else would judge it. Said where the rule is read (the harness's TOOLS and a coding CLI's instructions), and
+ * by the field it is chosen with: in the description alone, an agent drafted with the reviewer for a person who had
+ * just asked in the chat.
  */
 export const WHO_SIGNS =
-  "Who signs it off: the person in this chat following the work gets checks, then `accept`, with `no_review`; the person " +
-  "away or leaving (\"do it, I'm off to sleep\") gets checks and the reviewer.";
+  "Who signs it off: the person following the work in this chat gets checks with `no_review`; away or leaving (\"I'm off " +
+  "to sleep\"), checks and the reviewer; what no command proves, the reviewer alone.";
 
 /**
  * A draft's own limits, the words that carry the rule (asserted by a test): left out is the rule, so a model that fills
@@ -183,7 +183,6 @@ function startFields(args: Record<string, unknown>, ctx: ToolContext): Omit<Star
     goal: text(args.goal),
     ...(checks ? { checks } : {}),
     ...(review !== undefined ? { review } : {}),
-    ...(args.accept === true ? { accept: true } : {}),
     ...(workdir ? { workdir } : {}),
     ...(branch ? { branch } : {}),
     ...(limits ? { limits } : {}),
@@ -207,7 +206,6 @@ async function editOwn(missions: Missions, args: Record<string, unknown>, ctx: T
     ...(typeof args.goal === "string" ? { goal: args.goal } : {}),
     ...(checks ? { checks } : {}),
     ...(args.no_review === true ? { review: false } : typeof args.review === "string" ? { review: args.review } : args.no_review === false ? { review: true } : {}),
-    ...(typeof args.accept === "boolean" ? { accept: args.accept } : {}),
     ...(typeof args.workdir === "string" ? { workdir: args.workdir } : {}),
     ...(typeof args.branch === "string" ? { branch: args.branch } : {}),
     ...(typeof args.brief === "string" ? { brief: args.brief.trim() } : {}),
@@ -342,25 +340,25 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
     }
     // The chat's task goes with it — its notes and its plan, the ones this turn wrote (`missions/carry.ts`).
     const from = { agentId: ctx.agentId, gatewayId: ctx.gatewayId, chatId: ctx.chatId, ...(ctx.turnId ? { turnId: ctx.turnId } : {}) };
-    // A draft whose call names nobody to sign it off is the person's, after its checks — `WHO_SIGNS`'s own answer, as a
-    // draft waits for them to start it. Left to the defaults, a model that fills no optional field (Nouva on Gemini
-    // Flash, live, 2026-10-31) drafted every long job with the reviewer for the person following it in the chat. Started
-    // at once, the person may be leaving: the reviewer, as before.
-    const named = args.accept !== undefined || args.no_review !== undefined || text(args.review) !== "";
+    // A draft whose call names nobody to sign it off is signed off by its checks, where it has any (`WHO_SIGNS`'s own
+    // answer: a draft waits for the person to start it, so they are there). Left to the defaults, a model that fills no
+    // optional field drafted every long job with the reviewer for the person following it in the chat.
+    const asked = startFields(args, ctx);
+    const itsChecks = args.no_review === undefined && asked.review === undefined && (asked.checks ?? []).some((check) => check.trim());
     const first = text(args.after) ? followed(missions, text(args.after)) : null;
     if (first && typeof first === "object") return first;
     // Read before anything is drafted: one that cannot be given drafts nothing.
     const given = await givenToDraft(args.attachments, ctx, options.files);
     if (!Array.isArray(given)) return given;
     const request: StartRequest = {
-      ...startFields(args, ctx),
+      ...asked,
       ...(first ? { after: first } : {}),
       startedBy: ctx.senderId,
       gatewayId: ctx.gatewayId,
       chatId: ctx.chatId,
       from,
       proposed: true,
-      ...(named ? {} : { review: false as const, accept: true }),
+      ...(itsChecks ? { review: false as const } : {}),
     };
     const { answer, mission } = await startChecked(missions, request, (id) => options.linkFor?.(ctx, { kind: "mission", id }) ?? null);
     if (!mission) return answer;

@@ -19,9 +19,8 @@ export interface StartRequest {
   title?: string;
   goal: string;
   checks?: readonly string[];
-  /** The reviewer's criteria in words, or false for none. */
+  /** The reviewer's criteria in words, or false for no reviewer, which only a mission with checks may go without. */
   review?: string | false;
-  accept?: boolean;
   workdir?: string;
   /** The worktree's branch instead of `mission/<id>` — checked with git before it gets here (`Missions.branchRefusal`). */
   branch?: string;
@@ -158,6 +157,12 @@ export const missionOffRefusal = (name: string): string => `${name}'s \`mission\
 export const saysMissionOff = (refusal: string): boolean => refusal.endsWith(TURN_IT_ON);
 
 /**
+ * What is said of a mission with neither a check nor the reviewer: nothing would judge its result, and "done" would be
+ * its agent's own word. An agent reads it and a page shows it, so it names no field.
+ */
+export const NOBODY_JUDGES = "A mission with no checks needs the reviewer: nothing else would judge its result. Add a check, or keep the reviewer.";
+
+/**
  * What judges a check before it runs: whether it is a command at all, and whether it would run with nobody to ask. The
  * daemon's own ports of those names, handed on together: named one by one at each place, a mission's start was handed
  * one of them and not the other, and took a check that was a sentence.
@@ -207,6 +212,8 @@ export function startRefusal(
     const why = check.trim() ? checkWrong(request, check.trim(), deps.judges) : null;
     if (why) return why;
   }
+  // A job's run is not refused for how its job was saved: it has the reviewer (`newMission`).
+  if (request.review === false && request.jobId === undefined && checks.every((check) => !check.trim())) return NOBODY_JUDGES;
   if (typeof request.review === "string" && request.review.length > REVIEW_MAX) return `Keep the review criteria under ${REVIEW_MAX} characters.`;
   if (request.byAgent && (!workTextIsEnglish(goal) || (typeof request.review === "string" && !workTextIsEnglish(request.review)))) {
     return WRITE_MISSION_IN_ENGLISH;
@@ -252,6 +259,7 @@ export function newMission(
 ): Mission {
   const { id, settings, now } = at;
   const proposed = request.proposed === true;
+  const checks = (request.checks ?? []).map((check) => check.trim()).filter(Boolean);
   return {
     id,
     agentId: request.agentId,
@@ -262,10 +270,9 @@ export function newMission(
     chatId: request.chatId,
     title: request.title?.trim() || titleFromGoal(request.goal),
     goal: request.goal.trim(),
-    checks: (request.checks ?? []).map((check) => check.trim()).filter(Boolean),
+    checks,
     review: typeof request.review === "string" && request.review.trim() ? request.review.trim() : null,
-    reviewOn: request.review !== false,
-    accept: request.accept === true,
+    reviewOn: request.review !== false || checks.length === 0,
     status: proposed ? "waiting" : "queued",
     waitKind: proposed ? "accept" : null,
     // A person's own draft (the dashboard's form) is nobody's proposal.

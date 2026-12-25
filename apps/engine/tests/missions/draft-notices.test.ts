@@ -111,7 +111,8 @@ describe("a draft, made and changed by its agent", () => {
     expect(h.store.get(draft.id)).toMatchObject({ status: "waiting", waitKind: "accept", followedUpAt: null });
 
     // One that ran and waits for its person's accept is theirs to answer: named again once, as before.
-    const ran = await h.start("a report", { agentId: "nox", accept: true });
+    h.reviewerDown();
+    const ran = await h.start("a report", { agentId: "nox" });
     h.turn(ran, { worked: 1 }, () => h.missions.claim(ran.id, { kind: "done", summary: "Done.", report: "Done.", files: [] }));
     await h.settle();
     expect(h.store.get(ran.id)).toMatchObject({ status: "waiting", waitKind: "accept" });
