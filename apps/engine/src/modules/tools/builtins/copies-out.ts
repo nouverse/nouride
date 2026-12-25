@@ -39,7 +39,7 @@ const NEXT = `${BETWEEN}(?:--(?:json)?${BETWEEN})*`;
  * One of these commands in a program's text that is no shell's. Never over a line's end alone: `export` is a word of the
  * shell's own, and one that follows `cd /srv/nouride` on the next line sets a variable.
  */
-const IN_A_PROGRAM = new RegExp(`nouride(?:\\.bundle\\.js)?${NEXT}(?:export|chat|acp|secrets?${NEXT}(?:decrypt|unseal)|auth${NEXT}device)\\b`);
+const IN_A_PROGRAM = new RegExp(`nouride(?:\\.bundle\\.js)?${NEXT}(?:export|chat|acp|secrets?${NEXT}(?:decrypt|unseal)|auth${NEXT}device)(?![\\w.-])`);
 
 /**
  * Why a line or a script an agent proposes for later is not taken: turned on once, by whoever may answer in that chat,

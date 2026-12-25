@@ -365,6 +365,7 @@ describe("reaching this daemon's own CLI", () => {
     [["bun", "nouride.bundle.js", "--version"]],
     // Looked at, and not run.
     [["cat", "/app/nouride", "/app/nouride.bundle.js"]],
+    [["bun", "scripts/check-bundle.ts", "/srv/other/dist/nouride.bundle.js"]],
     [["sh", "/app/check.sh", "nouride"]],
     // The other sixty audit lines that merely contain the word. A substring rule would have refused
     // every one of them — which is why `findBlocked`'s substring half is not reused here.

@@ -225,7 +225,9 @@ const BUNDLE = "nouride.bundle.js";
 export function ownCliIn(argv: readonly string[]): { named: string; args: string[] } | null {
   const program = programName(argv[0] ?? "");
   const at = program === "nouride" ? 0 : program === "bun" ? argv.findIndex((word) => programName(word) === BUNDLE) : -1;
-  return at < 0 ? null : { named: argv[at]!, args: argv.slice(at + 1) };
+  // Bun runs the first file named to it. Before that stand its options, what an option may take, and `run`.
+  const runsAnother = argv.slice(1, Math.max(at, 0)).some((word, i) => word !== "run" && !word.startsWith("-") && !argv[i]!.startsWith("-"));
+  return at < 0 || runsAnother ? null : { named: argv[at]!, args: argv.slice(at + 1) };
 }
 
 /** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */

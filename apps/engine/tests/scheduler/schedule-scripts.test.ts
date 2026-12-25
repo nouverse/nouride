@@ -287,6 +287,8 @@ describe("a job changes no setting", () => {
 
   test("a program that writes of the settings, and changes none, is proposed", async () => {
     expect((await propose({ script: 'print("The nouride config settings are read at the start.")', run: "python3", about: "Says so" })).isError).toBe(false);
+    // The words side by side, and no command of theirs.
+    for (const command of ['echo "nouride [setup] done"', "grep nouride.bundle.js setup.log", "cp nouride export.tar /tmp", "ls nouride chat-logs"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
   });
 });
 

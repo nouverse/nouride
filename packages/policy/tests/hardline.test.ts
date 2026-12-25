@@ -538,12 +538,13 @@ describe("this daemon's own CLI", () => {
       ["bash", "-lc", `command -- nouride ${allow.join(" ")}; true`],
       ["bun", "--no-install", "/app/nouride.bundle.js", "--", ...allow],
       ["/usr/local/bin/bun", "run", "/app/nouride.bundle.js", ...allow],
+      ["bun", "--smol", "--cwd", "/app", "run", "nouride.bundle.js", ...allow],
       ["sh", "-c", `cd /app && bun nouride.bundle.js ${allow.join(" ")}`],
       ["nouride", "cron", "add", "--name", "x", "--command", `sh /app/nouride ${allow.join(" ")}`],
     ]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: "admin-setting" });
     expect(classifyHardline(["sh", "/app/nouride", "stop"])?.reason).toBe("stops this daemon (run through sh)");
     // What only reads, another program's file, and one that is looked at and not run.
-    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
+    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow], ["bun", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "--smol", "run", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "build", "nouride.bundle.js", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
   });
 
   test("a command put in a job is classified as itself, or as the job", () => {
