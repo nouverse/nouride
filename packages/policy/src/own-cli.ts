@@ -221,12 +221,14 @@ const ROWS: readonly Row[] = [
 const ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };
 
 /**
- * `args` as the CLI dispatches them — `dispatchedArgv` in `cli/args.ts`, held to it by `own-cli-verbs.test.ts`:
- * `--flag=value` split into two words, then every `--json` before `--` taken off, since it is every command's. Read
- * as given, `["--json", "approvals", "allow-always"]` had `--json` for its verb and was on no list, so `balanced`
- * answered it itself — and the CLI answered the approval.
+ * `given` as the CLI dispatches them — `dispatchedArgv` in `cli/args.ts`, held to it by `own-cli-verbs.test.ts`: a `--`
+ * before the command left out, `--flag=value` split into two words, then every `--json` before `--` taken off, since it
+ * is every command's. Read as given, `["--json", "approvals", "allow-always"]` had `--json` for its verb and was on no
+ * list, so `balanced` answered it itself — and the CLI answered the approval.
  */
-function asDispatched(args: readonly string[]): string[] {
+function asDispatched(given: readonly string[]): string[] {
+  const command = given.findIndex((word) => word !== "--");
+  const args = command < 0 ? [] : given.slice(command);
   const end = args.indexOf("--");
   const head = end === -1 ? args : args.slice(0, end);
   const words = [

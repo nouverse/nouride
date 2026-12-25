@@ -1,8 +1,9 @@
 /**
  * What is judged is what is run, and what is shown is what is asked. An empty word among a `nouride` call's arguments is
  * left out by `exec`, so the command that runs is the one without it: read with it, `["", "cron", "add", …]` was no
- * command this tool knows, refused nothing, asked nobody at `balanced`, and made the job. A person asked about a command
- * reads all of it: one too long to read is refused, and a character nobody sees is written out.
+ * command this tool knows, refused nothing, asked nobody at `balanced`, and made the job. So was one after a `--`, which
+ * Bun takes for its own where it runs the CLI from a file, as in the container image. A person asked about a command
+ * reads all of it: one too long to read is refused, and what nobody sees in it is written out.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -10,6 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolContext } from "@nouride/shared";
+import { dispatchedArgv } from "@nouride/cli-kit";
 import { approvalPrompt } from "@/commons/notify.ts";
 import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
 import { novaRuns, nourideIn, type Level } from "./nouride-run.ts";
@@ -110,6 +112,36 @@ describe("an empty word among the arguments", () => {
       expect({ words, asked: asks.length, said: result.content, ran }).toEqual({ words, asked: 0, said: '`args` must be a non-empty array, e.g. ["help"].', ran: null });
     }
   });
+});
+
+describe("a `--` before the command", () => {
+  const withDashes = (args: string[]) => [["--", ...args], ["--", "--", ...args], ["", "--", "", ...args], ["--", "--json", ...args]];
+
+  test.each(LEVELS)("at %s: what is refused without it is refused with it, in the same words, nobody asked and nothing run", async (level) => {
+    for (const args of REFUSED) {
+      const said = (await novaRuns(dir, args, { level, answer: "approved", options: OPTIONS })).result.content;
+      for (const words of withDashes(args)) {
+        const { asks, result, ran } = await novaRuns(dir, words, { level, answer: "approved", options: OPTIONS });
+        expect({ words, asked: asks.length, failed: result.isError, said: result.content, ran }).toEqual({ words, asked: 0, failed: true, said, ran: null });
+      }
+    }
+  }, 60_000);
+
+  test.each(LEVELS)("at %s: what is asked without it is asked with it, and a yes runs that command, whether Bun takes the `--` or the CLI does", async (level) => {
+    for (const args of ASKED) {
+      const [ask] = (await novaRuns(dir, args, { level })).asks;
+      for (const words of withDashes(args)) {
+        expect({ words, ran: (await novaRuns(dir, words, { level })).ran }).toEqual({ words, ran: null });
+        const { asks, ran } = await novaRuns(dir, words, { level, answer: "approved" });
+        const given = words.filter((word) => word !== "");
+        expect({ words, asks: asks.map(({ reason, preview, hardlineClass }) => ({ reason, preview, hardlineClass })) }).toEqual({
+          words,
+          asks: [{ reason: ask!.reason, preview: { kind: "command", command: `nouride ${given.join(" ")}`, clipped: false }, hardlineClass: ask!.hardlineClass }],
+        });
+        expect({ words, ran, read: [ran!, ran!.slice(1)].map((one) => dispatchedArgv(one).argv) }).toEqual({ words, ran: given, read: [args, args] });
+      }
+    }
+  }, 60_000);
 });
 
 /** The question as a chat has it. */

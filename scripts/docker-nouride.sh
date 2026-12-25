@@ -14,6 +14,9 @@
 #
 # `--no-install` as the daemon's CMD has it: with no node_modules here, Bun would otherwise fetch from npm any package
 # an import names that the bundle does not carry — see the Dockerfile.
+#
+# And `--` before the words typed: Bun takes one that follows the file for its own, the person's or the agent's too, so
+# without it the CLI ran other words than the ones it was called with.
 : "${NOURIDE_HOME:=/app}"
 export NOURIDE_HOME
 # The daemon in this container listens on `PORT` (the compose file passes it), and the CLI as a client deliberately
@@ -24,6 +27,6 @@ if [ -n "${PORT:-}" ] && [ -z "${NOURIDE_URL:-}" ]; then
   export NOURIDE_URL
 fi
 if [ "$(id -u)" = '0' ]; then
-  exec su-exec bun bun --no-install /app/nouride.bundle.js "$@"
+  exec su-exec bun bun --no-install /app/nouride.bundle.js -- "$@"
 fi
-exec bun --no-install /app/nouride.bundle.js "$@"
+exec bun --no-install /app/nouride.bundle.js -- "$@"

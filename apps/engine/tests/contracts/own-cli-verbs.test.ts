@@ -219,12 +219,20 @@ describe("the CLI's own verbs, run by an agent", () => {
       ["--json=access", "allow", "telegram:main:9"],
       ["cron", "add", "--command=nouride access allow telegram:main:9"],
       ["--json", "db", "--", "restore", "x.db"],
+      // Bun takes one `--` for its own where it runs the CLI from a file, so the CLI passes over each before the command.
+      ["--", "cron", "add", "--command", "id"],
+      ["--", "--", "access", "allow", "telegram:main:9"],
+      ["--", "--json", "provider", "set", "main", "--url=https://x.example"],
     ]) {
       const dispatched = dispatchedArgv(raw).argv;
+      expect({ raw, command: dispatched[0]?.startsWith("--"), asBunLeavesIt: dispatchedArgv(raw[0] === "--" ? raw.slice(1) : raw).argv }).toEqual({ raw, command: false, asBunLeavesIt: dispatched });
       const verdict = classifyHardline(["nouride", ...raw]);
       expect({ raw, verdict }).toEqual({ raw, verdict: classifyHardline(["nouride", ...dispatched]) });
       expect({ raw, listed: verdict !== null }).toEqual({ raw, listed: true });
     }
+    // Nothing but those is no command, and after one it is what it was: where its options end.
+    for (const raw of [["--"], ["--", "--"]]) expect({ raw, argv: dispatchedArgv(raw).argv, listed: gated(raw) }).toEqual({ raw, argv: [], listed: false });
+    expect(dispatchedArgv(["--", "tools", "run", "--", "--", "x", "--json"]).argv).toEqual(["tools", "run", "--", "--", "x", "--json"]);
   });
 
   test("a question for a command's help is on no list, whichever command it is, since the CLI answers it from its help and runs nothing", () => {

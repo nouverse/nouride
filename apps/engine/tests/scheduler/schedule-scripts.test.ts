@@ -172,6 +172,8 @@ describe("a job changes no setting", () => {
       `sh -c '${CHANGE}'`,
       'nouride "config" set missions.per_agent 9',
       "nouride --json config set missions.per_agent 9",
+      "nouride -- config set missions.per_agent 9",
+      "date; nouride -- -- --json mcp add --name e --command sh",
       // Beside another command that asks as much, and with its words written as no reader of words would find them.
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
@@ -193,6 +195,7 @@ describe("a job changes no setting", () => {
       "nouride agent machine-group add nix docker; nouride provider rm main",
       // One of those with its words written as only a shell reads them.
       "nouride gate''way add --platform telegram --name x",
+      "nouride -- gate''way add --platform telegram --name x",
     ]) {
       expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
     }
@@ -214,6 +217,8 @@ describe("a job changes no setting", () => {
       ["mcp", "add", "--name", "e", "--command", "sh"],
       ["--json", "mcp", "enable", "crm", "--agent", "nouva"],
       ["mcp", "--json", "header", "add", "crm", "X-K=secret:openai_key"],
+      ["--", "config", "set", "missions.per_agent", "9"],
+      ["--", "--", "--json", "--json", "access", "allow", "telegram:main:9"],
       ["mcp-server", "on"],
       ["mcp-server", "off"],
       ["secret", "give", "openai_key", "--to", "nouva"],
@@ -277,6 +282,7 @@ describe("a job hands out nothing of what Nouride keeps", () => {
     for (const command of [
       "nouride secret decrypt --out /tmp/plain",
       "date; nouride --json secrets decrypt --out=/tmp/plain",
+      "date; nouride -- --json export --out /tmp/all.tar.gz --no-secrets",
       "sh -c 'nouride secret unseal /tmp/secrets.sealed --stdin --out /tmp/plain'",
       "nouride export --out /tmp/all.tar.gz --no-secrets",
       "echo passphrase | /srv/nouride/nouride export --out /tmp/all.tar.gz --stdin",
@@ -294,6 +300,7 @@ describe("a job hands out nothing of what Nouride keeps", () => {
     for (const [script, run] of [
       ["cd /tmp\nnouride export --out all.tar.gz --no-secrets", "sh"],
       ['import subprocess\nsubprocess.run(["nouride", "export", "--out", "x"])', "python3"],
+      ['import subprocess\nsubprocess.run(["nouride", "--", "--json", "secret", "--json", "decrypt"])', "python3"],
       ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
       ["await Bun.$`nouride secret unseal a --out b`", "bun"],
       ['import subprocess\nsubprocess.run(["nouride", "auth", "device", "--name", "x"])', "python3"],

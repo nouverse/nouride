@@ -69,8 +69,8 @@ export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, 
   return changes && ctx.approved ? { NOURIDE_APPROVAL_ID: ctx.approved.id } : {};
 }
 
-/** What stands between two of a command's words in a program's text that is no shell's, with `--json` where the CLI takes it. */
-const NEXT = "[\"'`\\s,]+(?:--json[\"'`\\s,]+)?";
+/** What stands between two of a command's words in a program's text that is no shell's, with `--json` and `--` where the CLI passes over them. */
+const NEXT = "[\"'`\\s,]+(?:--(?:json)?[\"'`\\s,]+)*";
 /**
  * The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their
  * words one after another. Two of `mcp`'s do so by a flag alone.
