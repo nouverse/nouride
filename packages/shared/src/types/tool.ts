@@ -486,8 +486,9 @@ export type HardlineClass =
    * A copy of one agent's sign-in at a site, or of a file of its private folder, given to another (`agent_copy`): with
    * the sign-in the other can do there all that account can, and every new one reaches it unasked. Asked at every level,
    * `trusted` too, and answered in a chat by an admin only: agents asking for each other's is how one agent's reach
-   * would become every agent's. And every agent's at once: what this daemon's own CLI writes to a file of what Nouride
-   * keeps (`export`, `secret decrypt|unseal`, a snapshot of the daemon's memory).
+   * would become every agent's. And every agent's at once: what this daemon's own CLI hands out of what Nouride keeps, in
+   * a file (`export`, `secret decrypt|unseal`, a snapshot of the daemon's memory) or by a sign-in as an admin (`auth
+   * device`).
    */
   | "agent-copy"
   /**

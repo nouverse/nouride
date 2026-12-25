@@ -295,7 +295,8 @@ kedaluwarsa; aplikasinya menukarnya dengan sesi dashboard biasa (`POST /api/cont
 setiap kali ia keluar, dan penukaran yang gagal dihitung di batas masuk yang sama dengan password yang
 salah. Admin melihat tiap token di halaman Users dashboard dan mencabutnya di sana, yang sekaligus
 mengakhiri sesi yang sedang dipakai aplikasinya. `nouride users reset` menghapusnya bersama akun-akun;
-ganti password gak menyentuhnya.
+ganti password gak menyentuhnya. Siapa pun yang memegang token itu masuk sebagai admin tersebut, jadi
+buatnya di terminal: agent ditolak untuk perintah ini (0.8.73).
 
 ## Artifact
 

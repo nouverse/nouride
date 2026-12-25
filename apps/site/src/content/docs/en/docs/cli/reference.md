@@ -287,7 +287,8 @@ does not expire; the app trades it for an ordinary dashboard session (`POST /api
 whenever it is signed out, and a failed trade counts against the same sign-in limit as a wrong
 password. An admin sees each one on the dashboard's Users page and takes it off there, which also ends
 the session the app is using. `nouride users reset` removes them with the accounts; changing a password
-leaves them.
+leaves them. Whoever holds the token is signed in as that admin, so it is made in a terminal: an agent is
+refused the command (0.8.73).
 
 ## Artifacts
 

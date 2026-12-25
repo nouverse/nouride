@@ -118,6 +118,11 @@ describe("the CLI's own verbs, run by an agent", () => {
       expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: `copies every agent's chats, memory and files to one file, ${secrets}, which an admin alone answers` } });
       expect({ args, without: hasFlag(dispatchedArgv(args).argv, "--no-secrets") }).toEqual({ args, without: secrets === "without the saved secrets" });
     }
+    // Not a file, and it opens the same: whoever holds it reads all of that as an admin, and downloads it.
+    for (const args of [["auth", "device", "--name", "x"], ["--json", "auth", "device", "--name=x"], ["auth", "--json", "device", "--name", "x"]]) {
+      expect({ args, verdict: verdict(args) }).toEqual({ args, verdict: { class: "agent-copy", reason: "makes a sign-in as the dashboard's first admin, for whoever holds it, which an admin alone answers" } });
+    }
+    expect(gated(["auth"])).toBe(false);
     expect(verdict(["doctor", "--heap", "--snapshot"])?.class).toBe("agent-copy");
     for (const args of [["doctor"], ["doctor", "--heap"], ["doctor", "--fix"], ["db", "backup"], ["db", "list"], ["db", "verify"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });

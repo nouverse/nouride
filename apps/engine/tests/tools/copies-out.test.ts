@@ -1,5 +1,5 @@
 /**
- * What Nouride keeps does not leave in a file by an agent's own doing. An agent's `nouride` tool runs the CLI as the
+ * What Nouride keeps does not leave by an agent's own doing. An agent's `nouride` tool runs the CLI as the
  * daemon's user, which reads every agent's chats, and the saved secrets where the store's key is not root's: what takes
  * the secrets out is refused before anybody is asked, in every form the CLI takes it, and the rest is an admin's to
  * answer at every approval level.
@@ -59,6 +59,17 @@ describe("the saved secrets are a person's to take out", () => {
     }
   });
 
+  // Traded for a session, it answers what is asked of an admin alone: the agent's own questions too.
+  test("nor is an agent handed a sign-in as an admin: that is a person's to make, in a terminal", async () => {
+    const reason = "A sign-in for an app is a person's to make, since whoever holds it is signed in here as an admin: `nouride auth device` in a terminal on this machine";
+    for (const args of [["auth", "device", "--name", "Nouride Home"], ["--json", "auth", "device", "--name=x"], ["auth", "--json", "device", "--name", "x"], ["auth", "device"]]) {
+      expect({ args, gate: tool.gate!({ args }, ctx()) }).toEqual({ args, gate: { action: "refuse", reason } });
+      const run = await tool.execute({ args }, ctx());
+      expect({ args, said: run.content, isError: run.isError, ran: ran() }).toEqual({ args, said: `${reason}.`, isError: true, ran: null });
+    }
+    expect(usageFor("auth")!.replace(/\s+/g, " ")).toContain("revoked on the Users page. Refused to an agent");
+  });
+
   test("the command's own help says so, where an agent looks first", () => {
     const said = (verb: string) => usageFor(verb)!.replace(/\s+/g, " ");
     expect(said("secret")).toMatch(/nouride secret decrypt --out <path> [^<]*This and unseal are a person's: refused to an agent/);
@@ -99,6 +110,6 @@ test("the manual says which of these an admin answers and which an agent is refu
     const rows = readFileSync(join(REPO, `apps/site/src/content/docs/${language}/docs/manual/approvals.md`), "utf8").split("\n");
     const row = rows.filter((line) => line.startsWith("| `agent-copy`"));
     expect(row).toHaveLength(1);
-    for (const command of ["`nouride export --no-secrets`", "`nouride doctor --heap --snapshot`", "`secret decrypt`", "`secret unseal`"]) expect({ language, command, said: row[0]!.includes(command) }).toEqual({ language, command, said: true });
+    for (const command of ["`nouride export --no-secrets`", "`nouride doctor --heap --snapshot`", "`secret decrypt`", "`secret unseal`", "`nouride auth device`"]) expect({ language, command, said: row[0]!.includes(command) }).toEqual({ language, command, said: true });
   }
 });

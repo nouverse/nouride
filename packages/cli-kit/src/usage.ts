@@ -361,7 +361,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]
   nouride mcp-server token list|revoke <id>
   nouride auth device --name "<label>"   A sign-in for a Home app on this machine that does not expire:
-                                   printed once, traded for a session, revoked on the dashboard's Users page
+                                   printed once, traded for a session, revoked on the Users page. Refused to an agent
   nouride sessions                 Stored conversations
   nouride turns [--agent <id>] [--limit N]   The newest turns, with what each cost
   nouride turns show <id>          One turn whole: every model call (tokens, cost, latency, retries),
