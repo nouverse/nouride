@@ -136,7 +136,7 @@ describe("opening and closing", () => {
     });
   });
 
-  test("an Escape that is somebody else's leaves it open: one pressed in the page under it, one for a picture open over it", async () => {
+  test("an Escape that is somebody else's leaves it open: one pressed in the page under it, one the box's own menu took, one for a picture open over it", async () => {
     answer(AT_REST);
     await renderPage("/skills", async (host) => {
       await open(host);
@@ -146,17 +146,29 @@ describe("opening and closing", () => {
       pressKey("Escape");
       await drawn();
       expect(staying()).toBe(true);
-      // A picture opened from the conversation lies over the page as a dialog of its own, and closes by its own Escape.
       boxIn(card())!.focus();
+      boxIn(card())!.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+      pressKey("Escape");
+      await drawn();
+      expect(staying()).toBe(true);
+      // A picture opened from the conversation lies over the page as a dialog of its own, and closes by its own Escape.
       const picture = dom.document.createElement("div");
       picture.setAttribute("role", "dialog");
       dom.document.body.appendChild(picture);
+      // Gone by its own hand before the chat is told of the key: it was the picture's all the same.
+      dom.document.body.addEventListener("keydown", () => picture.remove(), { once: true });
       pressKey("Escape");
       await drawn();
-      picture.remove();
+      expect(picture.isConnected).toBe(false);
       expect(staying()).toBe(true);
+      // Still drawn while it goes, a picture takes no key any more.
+      const going = dom.document.createElement("div");
+      going.setAttribute("inert", "");
+      going.appendChild(picture);
+      dom.document.body.appendChild(going);
       pressKey("Escape");
       await eventually(() => card() === null, 2_000, "its own Escape puts it away");
+      going.remove();
     });
   });
 });
@@ -631,7 +643,7 @@ describe("the model and effort its conversation is answered with", () => {
     });
   });
 
-  test("on a phone the picker is a sheet over the chat's sheet, and putting it away leaves the chat up", async () => {
+  test("on a phone the picker is a sheet over the chat's sheet, and putting it away leaves the chat up: by its close, and by Escape", async () => {
     answer(PICKER);
     phone();
     await renderPage("/skills", async (host) => {
@@ -644,6 +656,14 @@ describe("the model and effort its conversation is answered with", () => {
       (pickerSheet()!.querySelector('button[aria-label^="Close"]') as HTMLButtonElement).click();
       await eventually(() => pickerSheet() === null, 3_000, "the picker's sheet put away");
       expect(sheet()).not.toBeNull();
+      picker(sheet)!.click();
+      await eventually(() => pickerSheet() !== null, 3_000, "the picker's sheet again");
+      pressKey("Escape");
+      await eventually(() => pickerSheet() === null, 3_000, "the picker's sheet put away by Escape");
+      await drawn();
+      expect(sheet()).not.toBeNull();
+      pressKey("Escape");
+      await eventually(() => sheet() === null, 3_000, "the chat's sheet put away by the next");
     });
   });
 });

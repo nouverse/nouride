@@ -17,6 +17,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
+import { useEscape } from "@/commons/hooks/use-escape";
 import { useWide } from "@/commons/hooks/use-wide";
 import { cn } from "@/commons/lib/utils";
 
@@ -100,27 +101,23 @@ export function Drawer({
 }
 
 /**
- * While a drawer or a sheet is open: Escape closes it, it takes the focus — its first field when `field`, else the
- * panel itself — and as it closes it gives the focus back to whatever had it.
+ * While a drawer or a sheet is open: Escape closes it (`useEscape`), it takes the focus — its first field when `field`,
+ * else the panel itself — and as it closes it gives the focus back to whatever had it.
  */
 export function useOpenFocus(open: boolean, panel: RefObject<HTMLElement | null>, onClose: () => void, field: boolean): void {
+  useEscape(open, panel, onClose);
   useEffect(() => {
     if (!open) return undefined;
     const before = document.activeElement as HTMLElement | null;
     // Visible from the frame it opens in (visibility turns on at once and off only at the end), so it can take it now.
     const first = field ? panel.current?.querySelector<HTMLElement>("input, textarea, button, a[href]") : null;
     (first ?? panel.current)?.focus();
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("keydown", escape);
       // Back to whatever had it, when the focus was still in here: not when it had moved on by itself.
       const inside = panel.current?.contains(document.activeElement) || document.activeElement === document.body;
       if (inside && before?.isConnected) before.focus();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening; `onClose` is read when it fires
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [open]);
 }
 

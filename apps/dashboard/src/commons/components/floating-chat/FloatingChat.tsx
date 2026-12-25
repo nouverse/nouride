@@ -18,6 +18,7 @@ import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { Sheet } from "@/commons/components/ui/Sheet";
 import { Leaving, overPage } from "@/commons/components/ui/OverPage";
 import { useChatAgents } from "@/commons/hooks/use-chat-agents";
+import { useEscape } from "@/commons/hooks/use-escape";
 import { useKept } from "@/commons/hooks/use-kept";
 import { useWide } from "@/commons/hooks/use-wide";
 import { agentAtOpen, agentOfPage, closeFloatingChat, openFloatingChat, useFloatingChat } from "@/commons/lib/floating-chat";
@@ -129,11 +130,6 @@ export function FloatingChat({ pathname }: { pathname: string }) {
   );
 }
 
-/** Whether a dialog other than `card` is open over the page: a picture opened from the chat, a question, a preview. */
-function dialogOver(card: HTMLElement | null): boolean {
-  return [...document.querySelectorAll('[role="dialog"], dialog[open]')].some((one) => one !== card && !one.closest("[inert]"));
-}
-
 /**
  * The panel as a card over the button, drawn at the body (`overPage`) and through `Leaving`, so it is seen to go. Not a
  * dialog that takes the page away: nothing is shaded and a press outside it closes nothing, since the page under it is
@@ -142,6 +138,11 @@ function dialogOver(card: HTMLElement | null): boolean {
  */
 function FloatingCard({ open, label, button, place, onClose, children }: { open: boolean; label: string; button: RefObject<HTMLButtonElement | null>; place: number | null; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  // An Escape pressed in a field of the page under it is that page's.
+  useEscape(open, box, () => {
+    const at = document.activeElement;
+    if (!at || at === document.body || box.current?.contains(at) || button.current?.contains(at)) onClose();
+  });
 
   useEffect(() => {
     if (!open) return undefined;
@@ -151,22 +152,13 @@ function FloatingCard({ open, label, button, place, onClose, children }: { open:
     // The box to write in, where the conversation is drawn already (from what was read last); else the card itself,
     // and the box once the conversation is drawn (`FloatingPanel`).
     (box.current?.querySelector<HTMLElement>("textarea:not(:disabled)") ?? box.current)?.focus();
-    const escape = (event: KeyboardEvent) => {
-      // One a menu of the box took (`Composer`) is not the card's; nor one for a picture or a question open over the
-      // page, which closes first, by its own; nor one pressed in a field of the page under it.
-      if (event.key !== "Escape" || event.defaultPrevented || dialogOver(box.current)) return;
-      const at = document.activeElement;
-      if (!at || at === document.body || box.current?.contains(at) || button.current?.contains(at)) onClose();
-    };
-    document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("keydown", escape);
       // Back to whatever had it, when the focus was still in here: not when it had moved on by itself. To the button
       // where nothing had it: a browser that does not focus a button it is pressed with.
       const inside = box.current?.contains(document.activeElement) || document.activeElement === document.body;
       if (inside) (before && before !== document.body && before.isConnected ? before : button.current)?.focus();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening; `onClose` is read when it fires
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [open]);
 
   return overPage(

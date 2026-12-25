@@ -132,6 +132,44 @@ describe("deleting the chat or room on screen", () => {
     expect(recorded.deletes).toEqual(["/sessions/ses_old"]);
   });
 
+  // One Escape closed the row's menu, or the question, and the History they were opened from with it.
+  test("Escape in the menu of a row, and in the question it asks, leaves History open; the next one closes it", async () => {
+    const at = Date.now() - 60_000;
+    const sessions = [{ id: "ses_1", agentId: "nouva", chatId: "web-1", gatewayId: "web:dashboard", updatedAt: at, title: "on screen" }];
+    answer({ "/sessions?agent=nouva": { status: 200, body: { sessions, total: 1 } } });
+    const escape = () => void dom.document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    const history = () => dom.document.body.querySelector('[data-drawer="left"]')?.hasAttribute("data-open") === true;
+    const menu = () => dom.document.body.querySelector('[role="menu"]');
+    const question = () => dom.document.body.querySelector("dialog[open]") as unknown as HTMLDialogElement | null;
+    await renderPage("/chat/ses_1", async (host) => {
+      await eventually(() => host.querySelector('button[aria-label$="\'s conversations"]') !== null, 3_000, "History");
+      (host.querySelector('button[aria-label$="\'s conversations"]') as HTMLElement).click();
+      const rowMenu = () => dom.document.body.querySelector('[data-drawer] button[aria-label="More for “on screen”"]') as HTMLButtonElement | null;
+      await eventually(() => rowMenu() !== null, 3_000, "the row's menu");
+      rowMenu()!.click();
+      await eventually(() => menu() !== null, 2_000, "the menu open");
+      escape();
+      await eventually(() => menu() === null, 2_000, "the menu closed by its own Escape");
+      expect(history()).toBe(true);
+      rowMenu()!.click();
+      await eventually(() => bodyButton("Delete conversation") !== undefined, 2_000, "the menu open again");
+      bodyButton("Delete conversation")!.click();
+      await eventually(() => question() !== null, 2_000, "the question");
+      escape();
+      // A browser closes its own dialog on that key; this one is told to.
+      question()?.close();
+      await eventually(() => question() === null, 2_000, "the question closed");
+      // The menu opens again from the row, so whatever that key had changed is drawn by now.
+      rowMenu()!.click();
+      await eventually(() => menu() !== null, 2_000, "the menu open a third time");
+      expect(history()).toBe(true);
+      escape();
+      await eventually(() => menu() === null, 2_000, "the menu closed");
+      escape();
+      await eventually(() => !history(), 2_000, "History closed by the next one");
+    });
+  });
+
   // After one conversation was deleted from History, Delete on the next row did nothing: the question is one kept
   // object, asked again unchanged, and the dialog opened only when its question changed.
   test("a second row deleted from History is asked about too, and deleted", async () => {
