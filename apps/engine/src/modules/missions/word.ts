@@ -102,11 +102,11 @@ export class Words {
     mission.wordOwedAt = this.deps.word && isMoment(mission, mission.parentId ? this.deps.store.get(mission.parentId) : null) ? now : null;
   }
 
-  /** Its agent woken to say it, once `told`, the notice, has gone. */
-  after(mission: Mission, told: Promise<void> = Promise.resolve()): void {
-    if (mission.wordOwedAt === null) return;
-    const wake = () => this.wake(mission.id);
-    void told.then(wake, wake);
+  /** Its agent woken to say it, once what the chat is sent of it has `gone`: the notice, and at its end the report and the files. */
+  after(mission: Mission, gone: Promise<void> = Promise.resolve()): void {
+    const owed = mission.wordOwedAt !== null;
+    const wake = () => (owed ? this.wake(mission.id) : undefined);
+    void gone.then(wake, wake);
   }
 
   /** What a restart lost on its way: the newest few of the last hours, since what is older is no news by now. */

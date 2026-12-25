@@ -51,8 +51,11 @@ export async function tellWait(deps: Tells & Pick<MissionsDeps, "parked" | "send
  * closes already sent it), its files. One that worked has what it left uncommitted in its own folder read before its
  * notice goes, so the notice names it and the day the folder is removed; a draft dropped has no work. Its result files
  * are not among them: they are sent. A look that fails leaves the notice as it was.
+ *
+ * `told` once the notice is there, `handed` once the last file is: seven files take a chat a few seconds, and the
+ * agent's own word on the mission stood between the fifth and the sixth.
  */
-export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver" | "heldBack">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): Promise<void> {
+export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayOf" | "pageOf" | "sendReport" | "deliver" | "heldBack">, mission: Mission, how: { why?: string; accepted: boolean; reportShown: boolean }): { told: Promise<void>; handed: Promise<void> } {
   const done = mission.status === "done";
   const goes = (mission.endedAt ?? Date.now()) + KEEP_MS;
   const notice = (files: readonly string[]): Notice => {
@@ -62,13 +65,12 @@ export function tellEnded(deps: Pick<MissionsDeps, "tell" | "leftBehind" | "dayO
     return { typed: endedNotice(mission, why, left), card: endedCard(mission, why, left) };
   };
   const left = mission.startedAt === null ? undefined : deps.leftBehind?.(mission);
-  const said = left
+  const told = left
     ? left
         .catch((err: unknown) => (log.warn("what an ended mission left uncommitted could not be read", { mission: mission.id, error: String(err) }), [] as string[]))
         .then((files) => tellNotice(deps, mission, notice(notResults(mission, files))))
     : tellNotice(deps, mission, notice([]));
-  void said.then(() => (how.reportShown ? undefined : sendReport(deps, mission))).then(() => sendFiles(deps, mission));
-  return said;
+  return { told, handed: told.then(() => (how.reportShown ? undefined : sendReport(deps, mission))).then(() => sendFiles(deps, mission)) };
 }
 
 /** The uncommitted files that are not the mission's own results: those are sent to its chat, and are not left behind. */

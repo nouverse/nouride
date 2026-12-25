@@ -799,10 +799,10 @@ export class Missions implements TurnShaper {
     // A draft dropped — never started — takes its folder with it: its brief, and nothing else was ever written there.
     if (mission.startedAt === null) void this.deps.remove?.(mission).catch((err: unknown) => log.warn("a dropped draft's folder could not be removed", { mission: mission.id, error: String(err) }));
     log.info("mission ended", { mission: mission.id, status, turns: mission.turnsUsed, tokens: mission.tokensUsed, reason: why });
-    const told = tellEnded(this.deps, mission, { why, accepted, reportShown });
+    const { told, handed } = tellEnded(this.deps, mission, { why, accepted, reportShown });
     this.endsTold.set(mission.id, told);
     void told.finally(() => this.endsTold.delete(mission.id)).catch(() => undefined);
-    this.words.after(mission, told);
+    this.words.after(mission, handed);
     afterEnd(this, this.deps, mission);
     this.schedule();
   }

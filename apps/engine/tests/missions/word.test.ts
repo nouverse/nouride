@@ -86,6 +86,21 @@ describe("as a mission ends", () => {
     expect(word!.outsideContent).toBeUndefined();
   });
 
+  test("its files go first: the agent speaks once the last of them is in the chat, and all the same where one could not be sent", async () => {
+    const ways: Record<string, () => Promise<string[]>> = { sent: async () => [], "not sent": async () => Promise.reject(new Error("the chat did not take it")) };
+    for (const [name, end] of Object.entries(ways)) {
+      let arrive: () => void = () => undefined;
+      const onItsWay = new Promise<void>((resolve) => (arrive = resolve));
+      const { h, woken, finish } = await spoken({ ports: { deliver: async () => (await onItsWay, end()) } });
+      const mission = await h.start("write the menu", { title: "The menu" });
+      await finish(mission, { ...DONE, files: [{ path: `${mission.workdir}/menu.pdf`, send: true }] });
+      expect({ name, notice: h.told.at(-1)!.text.startsWith("✓ The menu"), woken: woken.length }).toEqual({ name, notice: true, woken: 0 });
+      arrive();
+      await h.settle();
+      expect({ name, woken: woken.length }).toEqual({ name, woken: 1 });
+    }
+  });
+
   test("failed and stopped: why, what there is of a report, and what the person needs to hear", async () => {
     const { h, words, now } = await spoken();
     const failed = await h.start("put the shop online", { title: "The shop" });
