@@ -1,17 +1,19 @@
 /**
  * A mission's own folder as boot hands it to the missions (`boot/mission-folders.ts`), on real folders: what a removal
- * takes is the folder the daemon made for the mission and never one a person named, wherever the mission worked; and
- * what its end reads of files nobody committed is its own folder's alone.
+ * takes is the folder the daemon made for the mission and never one a person named, wherever the mission worked;
+ * what its end reads of files nobody committed is its own folder's alone; and what a turn is shown of its files is read
+ * where it lies in that folder, through no link.
  */
 
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCommand } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
-import { ownFolderPorts, workbenchSince } from "@/boot/mission-folders.ts";
+import { givenFilePorts, ownFolderPorts, workbenchSince } from "@/boot/mission-folders.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { givenPictures } from "@/modules/missions/inputs.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import type { AsAgent } from "@/modules/missions/worktree.ts";
 
@@ -36,9 +38,10 @@ function bench() {
   writeFileSync(join(named, "index.html"), "<p>theirs</p>\n");
   const registry = { get: (id: string) => (id === "nova" ? { config: { id } } : undefined), enabled: () => [] };
   const ports = ownFolderPorts({ config: () => config, registry: registry as never }, () => run);
+  const given = givenFilePorts({ config: () => config }, () => run);
   const own = (id: string) => join(config.daemon.workspaceDir, "private", "nova", "missions", id);
   const mission = (id: string, workdir: string): Mission => ({ id, agentId: "nova", workdir, startedAt: 1, files: [] }) as unknown as Mission;
-  return { ports, named, own, mission };
+  return { root, ports, given, named, own, mission };
 }
 
 test("removed: the folder the daemon made for it, wherever it worked; a folder a person named is not touched", async () => {
@@ -68,6 +71,33 @@ test("what its end reads of files nobody committed is its own folder's: none of 
   // The same folder is there for a mission that worked elsewhere: it is not read for that one.
   expect(await b.ports.leftBehind!(b.mission("msn_b1", b.named))).toEqual([]);
 }, GIT_MS);
+
+test("a picture it was given is read where it lies in its folder, never through a link its agent put there", () => {
+  const b = bench();
+  const mission = b.mission("msn_c1", b.named);
+  const inputs = join(b.own("msn_c1"), "inputs");
+  mkdirSync(inputs, { recursive: true });
+  writeFileSync(join(inputs, "plan.png"), "the plan");
+  const shown = () => givenPictures(b.given, mission).map((picture) => new TextDecoder().decode(picture.buffer!));
+  expect(shown()).toEqual(["the plan"]);
+  // A picture of somebody else's, which this mission's agent cannot read and the daemon can.
+  const theirs = join(b.root, "private", "nash");
+  mkdirSync(theirs, { recursive: true });
+  writeFileSync(join(theirs, "plan.png"), "nobody else's to see");
+  // The whole folder made a link to theirs: what is listed there has the name of a picture that was given.
+  rmSync(inputs, { recursive: true });
+  symlinkSync(theirs, inputs);
+  expect(shown()).toEqual([]);
+  // The file made one.
+  rmSync(inputs);
+  mkdirSync(inputs);
+  symlinkSync(join(theirs, "plan.png"), join(inputs, "plan.png"));
+  expect(b.given.ownBytes!(mission, join(inputs, "plan.png"), 1024)).toBeNull();
+  // One larger than a turn is shown goes by its path alone.
+  writeFileSync(join(b.own("msn_c1"), "large.png"), "more than ten bytes");
+  expect(b.given.ownBytes!(mission, join(b.own("msn_c1"), "large.png"), 10)).toBeNull();
+  expect(b.given.ownBytes!(mission, b.own("msn_c1"), 1024)).toBeNull();
+});
 
 test("since when a folder is a workbench here: set at the first asking, the same after a restart, and set anew where the row cannot be read", () => {
   const rows = new Map<string, string>();

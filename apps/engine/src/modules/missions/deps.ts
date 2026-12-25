@@ -202,8 +202,8 @@ export interface MissionsDeps {
   dropInput?: (mission: Mission, name: string) => Promise<boolean>;
   /** What it was given, as kept in `inputs/`, by name. */
   inputsOf?: (mission: Mission) => KeptInput[];
-  /** A given picture's bytes, for its first turn; null where it is gone. */
-  inputBytes?: (path: string) => Uint8Array | null;
+  /** A file's bytes, only while it lies in the mission's own folder, is no link and is at most `max`; null else. */
+  ownBytes?: (mission: Pick<Mission, "agentId" | "id">, path: string, max: number) => Uint8Array | null;
   /** A file it handed back whose name says it may hold credentials (the files listing's `leftOut`): named, never sent. */
   heldBack?: (mission: Mission, path: string) => boolean;
   /**

@@ -36,6 +36,9 @@ export interface KeptInput {
   size: number;
 }
 
+/** A picture past this goes by its path alone: 20 MB, what the pages draw, and well past what a model is sent. */
+const PICTURE_BYTES = 20 * 1024 * 1024;
+
 /** What a picture is, by its ending: given to the first turn as a picture. */
 const PICTURES: Readonly<Record<string, string>> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
 
@@ -57,10 +60,10 @@ export function keptName(name: string): string | null {
  * does, so a model that sees pictures is shown them, one that does not has them read, and a coding CLI has their paths
  * (the intake's, `pipeline/attachments.ts`). Its later turns have them by path in `BRIEF.md`.
  */
-export function givenPictures(deps: Pick<MissionsDeps, "inputsOf" | "inputBytes">, mission: Parameters<NonNullable<MissionsDeps["inputsOf"]>>[0]): Attachment[] {
+export function givenPictures(deps: Pick<MissionsDeps, "inputsOf" | "ownBytes">, mission: Parameters<NonNullable<MissionsDeps["inputsOf"]>>[0]): Attachment[] {
   return (deps.inputsOf?.(mission) ?? []).flatMap((input) => {
     const type = pictureType(input.name);
-    const bytes = type ? deps.inputBytes?.(input.path) : null;
+    const bytes = type ? deps.ownBytes?.(mission, input.path, PICTURE_BYTES) : null;
     return type && bytes ? [{ type: "image" as const, buffer: bytes, mimeType: type, filename: input.name, size: bytes.byteLength }] : [];
   });
 }

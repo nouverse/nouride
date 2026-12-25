@@ -184,7 +184,7 @@ export async function missionsHarness(options: { workbenchSince?: () => { at: nu
     keepInput: async (mission, name, bytes) => void (given.get(mission.id) ?? given.set(mission.id, new Map()).get(mission.id)!).set(name, bytes),
     dropInput: async (mission, name) => given.get(mission.id)?.delete(name) === true,
     inputsOf: (mission) => [...(given.get(mission.id) ?? new Map<string, Uint8Array>()).entries()].map(([name, bytes]) => ({ name, path: givenPath(mission, name), size: bytes.byteLength })).sort((a, b) => a.name.localeCompare(b.name)),
-    inputBytes: (path) => [...given.entries()].flatMap(([, files]) => [...files.entries()]).find(([name]) => path.endsWith(`/inputs/${name}`))?.[1] ?? null,
+    ownBytes: (_mission, path) => [...given.entries()].flatMap(([, files]) => [...files.entries()]).find(([name]) => path.endsWith(`/inputs/${name}`))?.[1] ?? null,
     sendReport: async (mission) => (reports.push({ mission: mission.id, report: mission.report ?? "" }), sent.push("report.md"), reportRefused),
     sendBrief: async (mission, text) => (briefsSent.push({ mission: mission.id, text }), sent.push("BRIEF.md"), briefRefused),
     now: () => now,

@@ -3,7 +3,7 @@
  * its agent's own, and what is asked of it once the mission has ended or been stopped.
  */
 
-import { freeDiskBytes, join, listDir, readBytesSync, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
+import { closeBeneath, freeDiskBytes, join, listDir, openBeneath, readBeneath, statFile, writeFileAsAgent, type SqliteDb } from "@nouride/runtime";
 import type { GlobalConfig } from "@nouride/shared";
 import { privateWorkspace, type AgentRegistry } from "@nouride/persona";
 import { localTime } from "@/commons/clock.ts";
@@ -94,8 +94,9 @@ function parsed(value: string | null): unknown {
 export function givenFilePorts(
   params: { config: () => GlobalConfig },
   asTheAgent: (agentId: string) => AsAgent,
-): Pick<MissionsDeps, "keepInput" | "dropInput" | "inputsOf" | "inputBytes"> {
-  const inputsOf = (mission: Pick<Mission, "agentId" | "id">) => join(ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id), INPUTS_DIR);
+): Pick<MissionsDeps, "keepInput" | "dropInput" | "inputsOf" | "ownBytes"> {
+  const ownOf = (mission: Pick<Mission, "agentId" | "id">) => ownFolderOf(privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), mission.id);
+  const inputsOf = (mission: Pick<Mission, "agentId" | "id">) => join(ownOf(mission), INPUTS_DIR);
   return {
     keepInput: async (mission, name, bytes) => {
       const dir = inputsOf(mission);
@@ -117,9 +118,17 @@ export function givenFilePorts(
         .map((entry) => ({ name: entry.name, path: join(dir, entry.name), size: statFile(join(dir, entry.name))?.size ?? 0 }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
-    inputBytes: (path) => {
+    ownBytes: (mission, path, max) => {
       try {
-        return readBytesSync(path);
+        // Its agent writes this folder: read through what was opened, so a link put there since, or one where a folder on
+        // the way was, is never followed out of it with the daemon's rights.
+        const opened = openBeneath([ownOf(mission)], path);
+        if (typeof opened === "string") return null;
+        try {
+          return opened.isDirectory || opened.size > max ? null : readBeneath(opened);
+        } finally {
+          closeBeneath(opened);
+        }
       } catch {
         return null;
       }
