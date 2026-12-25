@@ -115,6 +115,8 @@ export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
   /** The connection an agent speaks on in a chat — the notices go out under its own name. */
   voice: (agentId: string, gatewayId: string, chatId?: string) => string;
+  /** An agent woken in a chat to say how a mission stands, once it is free there (`WakeUps.wakeForMission`). */
+  wakeForMission: Pipeline["wakeForMission"];
   cancelTurn: (agentId: string, chatId: string) => void;
   /** Words into an agent's turn at work in a chat, and how they reach it (`Pipeline.steerInto`, `steerReach`). */
   steerInto: (agentId: string, chatId: string, gatewayId: string, envelope: MessageEnvelope) => "taken" | "full" | "ending" | "none";
@@ -194,7 +196,7 @@ export function buildMissions(params: {
   const similar = new SimilarAllowed();
   /** The chat a mission reports to, on the connection its agent speaks on there. */
   const reportsTo = (mission: Mission) => ({ gatewayId: late ? late.voice(mission.agentId, mission.gatewayId, mission.chatId) : mission.gatewayId, chatId: mission.chatId });
-  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor });
+  const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
 
@@ -424,6 +426,7 @@ export function buildMissions(params: {
         mayNot,
         queueTurn: (envelope) => pipeline.queueTurn(envelope),
         voice: (agentId, gatewayId, chatId) => pipeline.voiceGatewayId(agentId, gatewayId, chatId),
+        wakeForMission: (...woken) => pipeline.wakeForMission(...woken),
         cancelTurn: (agentId, chatId) => void pipeline.cancelTurnFor(agentId, chatId),
         steerInto: (agentId, chatId, gatewayId, envelope) => pipeline.steerInto(agentId, chatId, gatewayId, envelope),
         steerReach: (agentId) => pipeline.steerReach(agentId),
@@ -448,6 +451,8 @@ export function buildMissions(params: {
      * was cut off in, from the turns the restart closed — and the timer starts.
      */
     begin(recovered: readonly { chatId: string; gatewayId: string; cut: readonly CutCall[] }[]): ReturnType<typeof setInterval> {
+      // What the last process still owed, before anything of this one is.
+      missions.words.sendOwed(missions.now());
       missions.afterRestart(new Map(recovered.filter((turn) => turn.gatewayId === MISSION_GATEWAY_ID).map((turn) => [turn.chatId, turn.cut])));
       log.info("missions resumed", { open: store.open().length });
       return setInterval(contained(log, "a mission timer tick failed", () => missions.tick()), TICK_MS);

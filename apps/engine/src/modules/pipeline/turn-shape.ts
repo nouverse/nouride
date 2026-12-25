@@ -72,6 +72,11 @@ export interface TurnShaper {
   shapes(envelope: Pick<MessageEnvelope, "gatewayId">): boolean;
   /** The shape of this turn, or null when it should not run: the mission is waiting, ended, or gone. */
   shapeFor(agentId: string, envelope: MessageEnvelope): TurnShape | null;
+  /**
+   * A message of any chat comes up for its turn: false for the daemon's own word on a mission that has moved on while it
+   * waited there, which is not run then.
+   */
+  stillDue(envelope: Pick<MessageEnvelope, "senderId" | "raw">): boolean;
 }
 
 /** The calls of a turn that ran and did not fail, `notes` aside (a plan, where the work stands) — what `TurnOutcome.worked` counts. */

@@ -8,7 +8,7 @@
  * dedup all apply without a second code path.
  */
 
-import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type ChatType, type GatewayName, type MessageEnvelope } from "@nouride/shared";
 import { maskSecrets } from "@nouride/secrets";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
@@ -25,6 +25,9 @@ const log = createLogger("pipeline");
 
 /** A chat an external agent's CLI spoke in, or had a command running in. */
 type CliChat = { agentId: string; gatewayId: string; chatId: string };
+
+/** What an agent is woken in a chat with, made once it is free there; null where there is nothing to say by then. */
+type Made = (chat: CliChat, gateway: GatewayName, chatType: ChatType) => MessageEnvelope | null;
 
 export class WakeUps {
   /** Wake-ups waiting for a turn to finish before they are pushed — the pipeline's `idle()` and `drain()` wait for them. */
@@ -66,10 +69,13 @@ export class WakeUps {
   }
 
   /** An external agent's CLI said something by itself, between turns: a turn in its chat reads it (`own-words-wake.ts`). */
-  wakeForOwnWords(chat: CliChat, made = ownWordsEnvelope): void {
+  wakeForOwnWords(chat: CliChat, made: Made = ownWordsEnvelope): void {
     const gateway = this.o.deps.gateways.get(chat.gatewayId);
     if (!gateway) return;
-    const push = () => void this.o.queue.push(made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm"));
+    const push = () => {
+      const envelope = made(chat, gateway.platform, this.o.chatTypes.of(chat.gatewayId, chat.chatId) ?? "dm");
+      if (envelope) this.o.queue.push(envelope);
+    };
     const wake = this.o.turnContext.waitUntilFree(chat.agentId, chat.chatId, chat.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
@@ -103,6 +109,19 @@ export class WakeUps {
     const wake = this.o.turnContext.waitUntilFree(update.to, update.chatId, update.gatewayId).then(push);
     this.pending.add(wake);
     void wake.then(() => this.pending.delete(wake));
+  }
+
+  /**
+   * A mission ended, or waits on its person: the agent they talk with is woken in that chat to say so (`missions/word.ts`).
+   * Masked of `by`'s credentials as well, the agent whose work it tells of. Not counted as a wake-up of the chain
+   * (`noteJobWake`): a mission starts on a person's word, so nothing a turn it starts does leads back here.
+   */
+  wakeForMission(chat: CliChat, by: string, made: () => Pick<MessageEnvelope, "text" | "raw" | "outsideContent"> | null): void {
+    const env = { ...this.o.deps.childEnv?.(chat.agentId), ...this.o.deps.childEnv?.(by), ...this.o.deps.ownSecrets?.() };
+    this.wakeForOwnWords(chat, (to, gateway, chatType) => {
+      const word = made();
+      return word && { id: newId("msg"), timestamp: Date.now(), gateway, gatewayId: to.gatewayId, chatId: to.chatId, chatType, senderId: SYSTEM_SENDER, senderName: "Nouride", mentions: [to.agentId], ...word, text: maskSecrets(word.text, env) };
+    });
   }
 
   /** People came to a group that asked to be told, or went from it: a line there, for its agent (`group-people.ts`). */

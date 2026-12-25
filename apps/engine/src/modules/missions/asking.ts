@@ -144,9 +144,9 @@ export class Asking {
     const open = openQuestion(mission);
     if (!open) return false;
     if (finished) open.finished = true;
-    this.missions.wait(mission, "input", open.question, false);
     const typed = finished ? finishedWaitsNotice(mission, open) : open.asked === "meanwhile" ? nowWaitsNotice(mission, open) : null;
-    if (typed) void tellNotice(this.deps, mission, { typed, card: waitsOnCard(mission, open, finished) }, buttonsOf(mission.id, open));
+    const said = () => tellNotice(this.deps, mission, { typed: typed ?? "", card: waitsOnCard(mission, open, finished) }, buttonsOf(mission.id, open));
+    this.missions.wait(mission, "input", open.question, typed ? said : false);
     return true;
   }
 

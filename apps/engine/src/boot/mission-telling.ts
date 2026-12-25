@@ -1,7 +1,8 @@
 /**
  * What the missions say in the chats they report to, bound to the daemon's parts: the notifier sends it, with its buttons
  * where the chat draws them and the page it opens, and the dashboard's conversation keeps it, drawn there as a card and
- * read back by the mission's agent with the next message in that chat (`ChatEventStore.toldByMissions`).
+ * read back by the mission's agent with the next message in that chat (`ChatEventStore.toldByMissions`). And the agent
+ * its person talks with there is woken, to say how it stands in its own words.
  */
 
 import type { Notifier } from "@/commons/notify.ts";
@@ -12,6 +13,7 @@ import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { openLink } from "@/modules/missions/telling.ts";
 import type { Mission } from "@/modules/missions/types.ts";
+import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
 
 interface Where {
@@ -26,16 +28,18 @@ export interface MissionTellingParts {
   reportsTo: (mission: Mission) => Where;
   /** Dashboard links for a chat (`web/links.ts`). Absent: none goes anywhere. */
   linkFor?: LinkFor | undefined;
+  /** An agent woken in a chat once it is free there (`WakeUps.wakeForMission`). */
+  wake: Pipeline["wakeForMission"];
 }
 
-export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "tellDraft" | "progress" | "pageOf">> {
+export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "tellDraft" | "progress" | "pageOf" | "word">> {
   /** The messages kept to be rewritten where they stand, let go: the mission started, or ended. */
   forget: (missionId: string) => void;
 }
 
 const wordsOf = (said: Said, buttons: boolean): string => (buttons ? (said.buttoned ?? said.text) : said.text);
 
-export function missionTelling({ notifier, chatEvents, reportsTo, linkFor }: MissionTellingParts): MissionTelling {
+export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake }: MissionTellingParts): MissionTelling {
   const send = (to: Where, said: Said) => notifier.ask(to, (buttons) => wordsOf(said, buttons), said.buttons ?? [], { links: openLink(said.link) });
   /** Kept with its mission and its agent. A progress line says it is one: only a mission's newest is read back. */
   const keep = (mission: Mission, said: Said, progress = false): void => {
@@ -72,6 +76,13 @@ export function missionTelling({ notifier, chatEvents, reportsTo, linkFor }: Mis
     progress: async (mission, text) => {
       await progressed.say(mission.id, reportsTo(mission), text);
       keep(mission, { text }, true);
+    },
+    // Its own agent says it where that speaks there on a connection of its own; else the one that gave it the work, whose
+    // chat with the person it is.
+    word: (mission, made) => {
+      const at = reportsTo(mission);
+      const agentId = at.gatewayId === mission.gatewayId && mission.byAgent ? mission.byAgent : mission.agentId;
+      wake({ agentId, ...at }, mission.agentId, () => made(agentId));
     },
     // Its starter is who a DM's link is for: the person it reports to. The dashboard's own chat needs no address: it is
     // where the page is.

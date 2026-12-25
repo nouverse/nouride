@@ -35,6 +35,8 @@ export interface MissionBenchOptions extends Pick<BenchOptions, "turns" | "confi
   opens?: readonly string[];
   /** The agent on a stand-in coding CLI, by what the fake is told (`external-agents/fixtures/fake-cli.ts`). */
   cli?: Record<string, string>;
+  /** As a mission ends or waits, its agent says so in the chat too (`missions/word.ts`): turns more than a test of the mission's own counts. */
+  words?: true;
 }
 
 function fakeCli(env: Record<string, string>): CliRow {
@@ -77,6 +79,7 @@ export async function missionBench(options: MissionBenchOptions = {}) {
         parked: () => [],
         tell: async (_mission, text) => void told.push(text),
         queueTurn: (envelope: MessageEnvelope) => bench.pipeline.queueTurn(envelope),
+        ...(options.words ? { word: (mission, made) => bench.pipeline.wakeForMission(mission, mission.agentId, () => made(mission.agentId)) } : {}),
         stopTurn: (mission) => void bench.pipeline.cancelTurnFor(mission.agentId, mission.id),
         ...wordsIntoTurn(() => bench.pipeline),
         ...givenFilePorts(ports, () => asAgent),

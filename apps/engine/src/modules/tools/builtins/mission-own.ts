@@ -25,7 +25,7 @@ import type { LinkFor } from "@/modules/web/links.ts";
 import { passAnswer, passNote, questionShown, startedByAPerson, theirOwnWord, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
-  missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept">;
+  missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept"> & { words: Pick<Missions["words"], "saidIn"> };
   /** What a call's `attachments` names, opened (`mission-given.ts`): what goes with a note or an answer. */
   given: (value: unknown, ctx: ToolContext) => Promise<GivenToNote[] | ToolResult>;
   /** The orchestrator's id, where the install names one: the one agent that may pause a mission that is not its own. */
@@ -200,7 +200,10 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         const mission = ownMission(id, ctx);
         if (!("id" in mission)) return mission;
         const acted = deps.missions.stop(mission.id, by);
-        return "refused" in acted ? refused(acted.refused) : ok(`Mission ${shortId(mission.id)} stopped.`);
+        if ("refused" in acted) return refused(acted.refused);
+        // This turn says it: the agent is not woken after it to say it again.
+        deps.missions.words.saidIn(mission.id, ctx);
+        return ok(`Mission ${shortId(mission.id)} stopped.`);
       }
       case "pause":
       case "resume":
@@ -213,7 +216,9 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         const mission = ownMission(id, ctx);
         if (!("id" in mission)) return mission;
         const acted = deps.missions.acceptOutside(mission.id, text(args.text), by);
-        return "refused" in acted ? refused(acted.refused) : ok(`Mission ${shortId(mission.id)} closed as done outside its checks.`);
+        if ("refused" in acted) return refused(acted.refused);
+        deps.missions.words.saidIn(mission.id, ctx);
+        return ok(`Mission ${shortId(mission.id)} closed as done outside its checks.`);
       }
       case "run": {
         // A draft started on the person's "go": their words, passed on in the turn their

@@ -17,14 +17,14 @@ import { commandForAnotherBot } from "./command-for-another.ts";
 import { jobsOfCompletionWake } from "./job-wakes.ts";
 import { answerGroupCommand } from "./room-mention.ts";
 import { conversationSlots, strangerSlots } from "./fair-share.ts";
-import { strangerCommand } from "./open-door.ts";import { keepAgentWords } from "./archive-said.ts";
+import { strangerCommand } from "./open-door.ts";
+import { keepAgentWords } from "./archive-said.ts";
 import { turnSource } from "@/modules/memory/index.ts";
-
 
 const log = createLogger("pipeline");
 
 export function chatQueue(parts: {
-  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory">;
+  deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory" | "shaper">;
   hooks: HookRegistry;
   turnContext: Pick<TurnContext, "returned">;
   inbound: Pick<InboundRouter, "handle">;
@@ -113,7 +113,9 @@ export function chatQueue(parts: {
      * message whose turn the daemon could not finish is closed with its work kept and its person told,
      * which is handled too: it must not be answered again from the inbox after a restart.
      */
-    handler: (envelope) => {
+    handler: async (envelope) => {
+      // Its agent's word on a mission that has gone on since: nothing to say, and no turn for it.
+      if (deps.shaper?.stillDue(envelope) === false) return;
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
       for (const woken of jobsOfCompletionWake(envelope)) deps.jobWakes?.markWoken(woken, Date.now());
       // A command about the group (`/mention`) before routing: untagged in a shared room, routing would answer nobody.

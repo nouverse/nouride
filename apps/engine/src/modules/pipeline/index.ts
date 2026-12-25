@@ -451,6 +451,7 @@ export class Pipeline {
   queueTurn(...args: Parameters<WakeUps["queueTurn"]>) { return this.wakes.queueTurn(...args); }
   wakeForOwnWords(...args: Parameters<WakeUps["wakeForOwnWords"]>) { return this.wakes.wakeForOwnWords(...args); }
   wakeForCliStopped(...args: Parameters<WakeUps["wakeForCliStopped"]>) { return this.wakes.wakeForCliStopped(...args); }
+  wakeForMission(...args: Parameters<WakeUps["wakeForMission"]>) { return this.wakes.wakeForMission(...args); }
   resumeAfterApproval(...args: Parameters<WakeUps["resumeAfterApproval"]>) { return this.wakes.resumeAfterApproval(...args); }
   resumeTurn(...args: Parameters<WakeUps["resumeTurn"]>) { return this.wakes.resumeTurn(...args); }
 

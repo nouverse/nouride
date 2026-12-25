@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 /** The missions told through the daemon's wiring. `publicUrl`: the dashboard's address, "" for none; `edits`: the chat rewrites a message. */
-async function daemon({ publicUrl = BASE, edits = true, account = true }: { publicUrl?: string; edits?: boolean; account?: boolean } = {}) {
+async function daemon({ publicUrl = BASE, edits = true, account = true, speaksOn = (_agentId, gatewayId) => gatewayId }: { publicUrl?: string; edits?: boolean; account?: boolean; /** The connection an agent speaks on in a chat, as `Pipeline.voiceGatewayId` says it. */ speaksOn?: (agentId: string, gatewayId: string) => string } = {}) {
   const chat: FakeGateway = edits ? new FakeGateway("telegram:nova") : new (class extends FakeGateway { override async settleButtons(): Promise<boolean> { return false; } })("telegram:nova");
   chat.buttons = true;
   const local = new LocalGateway();
@@ -37,18 +37,21 @@ async function daemon({ publicUrl = BASE, edits = true, account = true }: { publ
   const events = new ChatEventStore(db);
   const notifier = new Notifier({ gateways: new Map<string, Gateway>([[chat.id, chat], [local.id, local]]) });
   let at = 0;
+  /** Who was woken to speak of a mission, where, whose work it tells of, and what with. */
+  const woken: { agentId: string; gatewayId: string; chatId: string; by: string; text: string | undefined }[] = [];
   const { forget, ...ports } = missionTelling({
     notifier,
     // A moment for each, as a mission's notices have: two in one millisecond have no order of their own.
     chatEvents: { record: (event) => events.record({ ...event, at: (at += 1) }) },
-    reportsTo: (mission) => ({ gatewayId: mission.gatewayId, chatId: mission.chatId }),
+    reportsTo: (mission) => ({ gatewayId: speaksOn(mission.agentId, mission.gatewayId), chatId: mission.chatId }),
+    wake: (chat, by, made) => void woken.push({ ...chat, by, text: made()?.text }),
     // The daemon's own rule for a link: an address, and a person who holds an account (the dashboard's chat always does).
     linkFor: linksFor({ dashboard: () => ({ publicUrl }), hasAccount: (who) => account || who.gatewayId === LOCAL_GATEWAY_ID, chatTypeOf: () => "dm" }),
   });
   const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ports });
   /** What the dashboard's conversation of a chat holds, oldest first. */
   const kept = (gatewayId: string, chatId = "8142") => events.toldByMissions({ gatewayId, chatId, agentId: "nova", after: 0, before: 1_000, limit: 50 });
-  return { h, chat, kept, forget, ports };
+  return { h, chat, kept, forget, ports, woken };
 }
 
 describe("a mission's notice in a chat app", () => {
@@ -166,4 +169,28 @@ test("a progress line is one message, rewritten where it stands, and is kept as 
   forget(mission.id);
   await ports.progress(mission, "3 of 4 steps done");
   expect(chat.sent).toHaveLength(3);
+});
+
+describe("the agent woken to say it in its own words", () => {
+  const ended = async (extra: Record<string, unknown>, speaksOn?: (agentId: string, gatewayId: string) => string) => {
+    const { h, woken } = await daemon(speaksOn ? { speaksOn } : {});
+    const mission = await h.start("Put the product on the shop.", { title: TITLE, ...extra });
+    h.missions.stop(mission.id, "Sam");
+    await h.settle();
+    return woken.map(({ text, ...where }) => ({ ...where, to: text?.split("\n")[1] }));
+  };
+  // Nox gave Nova the work from Nox's own chat with the person.
+  const given = { byAgent: "nox", gatewayId: "telegram:nox" };
+
+  test("is the mission's own, in the chat it reports to", async () => {
+    expect(await ended({})).toEqual([{ agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", by: "nova", to: "@nova" }]);
+  });
+
+  test("is the one that gave it the work, where the mission's own agent has no connection of its own there", async () => {
+    expect(await ended(given)).toEqual([{ agentId: "nox", gatewayId: "telegram:nox", chatId: "8142", by: "nova", to: "@nox" }]);
+  });
+
+  test("is the mission's own, on its own connection, where it has one there: the notice went out under its name", async () => {
+    expect(await ended(given, (agentId) => `telegram:${agentId}`)).toEqual([{ agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", by: "nova", to: "@nova" }]);
+  });
 });

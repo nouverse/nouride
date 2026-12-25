@@ -40,6 +40,7 @@ import { afterEnd } from "./after-end.ts";
 import { carryTask, carryWait } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
 import { isFinal, seenAs, type Answered, type Mission, type SaidBy } from "./types.ts";
+import { Words } from "./word.ts";
 import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
 
@@ -83,6 +84,8 @@ export class Missions implements TurnShaper {
   private readonly checking: Checking;
   /** Its questions: asked at the call, counted when alike, waited on at a turn's end (`asking.ts`). */
   private readonly asking: Asking;
+  /** What its agent says of it to its person, beside its notices (`word.ts`). */
+  readonly words: Words;
   /** What it counts beside its turns: a CLI's tokens, its helpers' (0.8.7) — kept on the mission's record. */
   private readonly counts: MissionCounts;
   /**
@@ -96,6 +99,7 @@ export class Missions implements TurnShaper {
     this.timers = new MissionTimers(this, deps);
     this.checking = new Checking(this, deps);
     this.asking = new Asking(this, deps);
+    this.words = new Words(deps);
     this.counts = new MissionCounts(deps);
   }
 
@@ -337,6 +341,10 @@ export class Missions implements TurnShaper {
 
   shapes(envelope: Pick<MessageEnvelope, "gatewayId">): boolean {
     return isMissionChat(envelope);
+  }
+
+  stillDue(envelope: Pick<MessageEnvelope, "senderId" | "raw">): boolean {
+    return this.words.taken(envelope);
   }
 
   shapeFor(agentId: string, envelope: MessageEnvelope): TurnShape | null {
@@ -675,6 +683,7 @@ export class Missions implements TurnShaper {
     mission.status = "running";
     mission.waitKind = null;
     mission.reason = null;
+    mission.wordOwedAt = null;
     mission.followedUpAt = null;
     mission.updatedAt = this.now();
   }
@@ -708,7 +717,8 @@ export class Missions implements TurnShaper {
     this.queueTurn(mission, `its model could not answer at the last try (${why}). Trying again: carry on from the page.`);
   }
 
-  wait(mission: Mission, kind: MissionWaitKind, detail: string, tellPerson = true, gives?: string): void {
+  /** `tells`: whether its chat is told, or, where the wait has words of its own, what tells it. */
+  wait(mission: Mission, kind: MissionWaitKind, detail: string, tells: boolean | (() => Promise<void>) = true, gives?: string): void {
     const now = this.now();
     this.waited(mission, now);
     mission.status = "waiting";
@@ -717,14 +727,15 @@ export class Missions implements TurnShaper {
     mission.waitingSince = now;
     mission.followedUpAt = null;
     mission.updatedAt = now;
+    this.words.owe(mission, now);
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     log.info("a mission waits for a person", { mission: mission.id, wait: kind });
     if (kind === "input") this.carryWait(mission, openQuestion(mission));
-    const say = () => tellWait(this.deps, mission, kind, detail, gives);
+    const say = typeof tells === "function" ? tells : () => tellWait(this.deps, mission, kind, detail, gives);
     // Asked because the one it followed ended: after that one's own notice, which waits on its folder being read first.
     const after = kind === "after" && mission.after ? this.endsTold.get(mission.after) : undefined;
-    if (tellPerson) void (after ? after.then(say, say) : say());
+    this.words.after(mission, tells ? (after ? after.then(say, say) : say()) : undefined);
 
     // Waiting for a person holds no slot.
     this.schedule();
@@ -763,6 +774,7 @@ export class Missions implements TurnShaper {
     if (report !== undefined) mission.report = report;
     mission.endedAt = now;
     mission.updatedAt = now;
+    this.words.owe(mission, now);
     for (const job of this.jobsOf(mission)) this.deps.jobs?.kill(job.id, `mission ${mission.id} ${status}`);
     this.deps.withdraw?.(mission);
     this.deps.letGoCli?.(mission);
@@ -783,6 +795,7 @@ export class Missions implements TurnShaper {
     const told = tellEnded(this.deps, mission, { why, accepted, reportShown });
     this.endsTold.set(mission.id, told);
     void told.finally(() => this.endsTold.delete(mission.id)).catch(() => undefined);
+    this.words.after(mission, told);
     afterEnd(this, this.deps, mission);
     this.schedule();
   }

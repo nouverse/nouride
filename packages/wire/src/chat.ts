@@ -129,8 +129,10 @@ export interface TurnCause {
   job?: string;
   /** A delegate's own turn: the turn whose call started it — where its model calls and audit rows are counted. */
   parent?: string;
-  /** How the job ended, for a completion. */
-  outcome?: "finished" | "failed" | "stopped" | "interrupted";
+  /** The mission an agent says its own word on (`via` "mission word"): it ended, or it waits on its person. */
+  mission?: string;
+  /** How the job ended, for a completion; or how the mission stands, for a word on one. */
+  outcome?: "finished" | "failed" | "stopped" | "interrupted" | "waiting";
   /** For an edit: the platform id of the message edited — the turn's own message when it was edited while it waited. */
   of?: string;
   /** The job was a helper `delegate` started in the background (0.7.15), whose report this turn gives. */

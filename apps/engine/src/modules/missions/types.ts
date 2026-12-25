@@ -194,6 +194,8 @@ export interface Mission {
   pausedByAgent: string | null;
   /** Opened again after it had ended, and no turn of it queued since; null for every other (`again.ts`). */
   again: OpenedAgain | null;
+  /** Since when its agent owes its person a word on how it stands now (`word.ts`); null once that turn starts, or none is owed. */
+  wordOwedAt: number | null;
   /** The whole account of the work `done` or `fail` handed back: sent to its chat as `report.md`, never cut (0.8.11). */
   report: string | null;
   /** Its result, two or three sentences from `done`: the chat's text when it ends (0.8.11). Null before then. */

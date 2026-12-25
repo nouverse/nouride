@@ -288,6 +288,7 @@ export function newMission(
     pausedBy: null,
     pausedByAgent: null,
     again: null,
+    wordOwedAt: null,
     report: null,
     summary: null,
     files: [],

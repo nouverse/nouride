@@ -261,12 +261,7 @@ export class MissionTimers {
     // answered — none parked read as all expired, and a check between a yes and the turn it queues said "refused".
     const answered = (this.deps.settled?.(mission, since) ?? []).some((status) => status === "approved" || status === "denied");
     if (mission.waitKind === "approval" && !answered && this.deps.parked(mission).length === 0) {
-      mission.status = "running";
-      mission.waitedMs += Math.max(0, now - since);
-      mission.waitingSince = null;
-      mission.waitKind = null;
-      mission.reason = null;
-      mission.updatedAt = now;
+      this.missions.resume(mission);
       this.deps.store.save(mission);
       this.deps.changed?.(mission);
       this.missions.queueTurn(mission, "the approvals it parked were not answered in time and are refused. Do what can be done without them, or fail with what is left.");

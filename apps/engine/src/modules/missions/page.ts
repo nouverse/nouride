@@ -161,7 +161,8 @@ function toldLines(told: readonly Told[], now: number): string[] {
   ];
 }
 
-function saidLine(said: string): string {
+/** What a person said, on one line and short: quoted for the language it is in. */
+export function saidLine(said: string): string {
   return clip(oneLine(said), SAID_CHARS);
 }
 

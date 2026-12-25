@@ -66,6 +66,12 @@ export const WARN_AT = 0.8;
 export const GOAL_MAX = 2000;
 /** How much of a draft's summary for its person is kept, for its notice to say whole: a few sentences. */
 export const GIST_MAX = 800;
+/**
+ * A word its agent owes on a mission, lost by a restart on its way, is still said this long after its moment, and this
+ * many at most, the newest: as an ended job's are. A crash loop is no flood, and yesterday's end is no news.
+ */
+export const WORD_LATE_MS = 6 * HOUR;
+export const WORDS_LATE = 3;
 export const CHECKS_MAX = 10;
 export const CHECK_MAX = 500;
 export const REVIEW_MAX = 1000;

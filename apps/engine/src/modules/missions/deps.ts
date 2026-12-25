@@ -17,6 +17,7 @@ import type { AnswerReach } from "./asking.ts";
 import type { SteerOutcome } from "./tell.ts";
 import type { KeptInput } from "./inputs.ts";
 import type { Mission, Told } from "./types.ts";
+import type { MissionWord } from "./word.ts";
 
 /** A running job of an agent, as a mission reads it. */
 export interface MissionJob {
@@ -96,6 +97,12 @@ export interface MissionsDeps {
    * rather than a new one sent each time. Absent: `tell`.
    */
   progress?: (mission: Mission, text: string) => Promise<void>;
+  /**
+   * The agent its person talks with, woken in that chat to say in its own words how the mission stands (`word.ts`):
+   * `made`, asked for the agent that speaks there once it is free, is what it is woken with, or null where there is
+   * nothing to say by then. Absent: nobody is.
+   */
+  word?: (mission: Mission, made: (agentId: string) => MissionWord | null) => void;
   /** The model a mission's work runs on, from its agent as set up now (`works-on.ts`); null for an agent that is gone. */
   worksOn?: (mission: Mission) => MissionWorksOn | null;
   /**

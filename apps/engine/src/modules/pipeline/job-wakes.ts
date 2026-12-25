@@ -45,12 +45,13 @@ export interface JobWakesDeps {
 /** Why the daemon pushed this envelope, when it did — what its turn is headed with (`TurnCause`). */
 export function wakeCause(envelope: MessageEnvelope): TurnCause | undefined {
   if (envelope.senderId !== SYSTEM_SENDER) return undefined;
-  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown; update?: unknown } | null | undefined;
+  const raw = envelope.raw as { via?: unknown; job?: unknown; jobs?: unknown; mission?: unknown; outcome?: unknown; helper?: unknown; asked?: unknown; update?: unknown } | null | undefined;
   if (typeof raw?.via !== "string") return undefined;
   const outcome = OUTCOMES.find((known) => known === raw.outcome);
   return {
     via: raw.via,
     ...(typeof raw.job === "string" ? { job: raw.job } : {}),
+    ...(typeof raw.mission === "string" ? { mission: raw.mission } : {}),
     ...(outcome ? { outcome } : {}),
     ...(raw.helper === true ? { helper: true } : {}),
     ...(typeof raw.asked === "string" ? { asked: raw.asked } : {}),
@@ -64,7 +65,7 @@ function jobsOf(raw: unknown): string[] {
   return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
-const OUTCOMES = ["finished", "failed", "stopped", "interrupted"] as const satisfies readonly NonNullable<TurnCause["outcome"]>[];
+const OUTCOMES = ["finished", "failed", "stopped", "interrupted", "waiting"] as const satisfies readonly NonNullable<TurnCause["outcome"]>[];
 
 /** How a job ended, in the words its turn is headed by: a deadline's stop is a stop, whatever the row says. */
 function outcomeOf(completion: JobCompletion): NonNullable<TurnCause["outcome"]> {

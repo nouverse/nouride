@@ -24,7 +24,7 @@ import { openQuestion } from "@/modules/missions/asking.ts";
 import { choiceRefused, type ChoiceRefusal } from "@/modules/missions/choice.ts";
 import { retryAt, stepsDone } from "@/modules/missions/decide.ts";
 import type { DraftChange } from "@/modules/missions/drafts.ts";
-import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
+import { MISSION_GATEWAY_ID, MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { workedMs } from "@/modules/missions/page.ts";
 import type { CameWith } from "@/modules/missions/note-keeping.ts";
@@ -45,8 +45,6 @@ import { openSaid, saidOf, settledOf } from "./mission-said.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
 import { registerMissionFileRoute } from "./mission-files.ts";
 
-/** Where a mission started from the dashboard reports, when the page names no chat. */
-const DASHBOARD_MISSIONS_CHAT = "missions";
 const ORDER = { needs_you: 0, working: 1, done: 2, ended: 3 } as const;
 const DAY_MS = 24 * 60 * 60_000;
 /**
@@ -64,7 +62,7 @@ const LISTED_DAYS = { usual: 7, most: 30 } as const;
 function view(missions: Missions, mission: Mission, things: Things, turns?: ControlDeps["turns"], said: (mission: Mission, reader: Things["reader"]) => Pick<MissionView, "answers" | "told"> = saidOf) {
   // Its owner goes out as the person, never as the id it is kept under.
   // Who paused it goes out as the name alone, while it is paused.
-  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, again: _again, gist: _gist, ...shown } = mission;
+  const { owner: _owner, pausedBy, pausedByAgent: _pausedByAgent, again: _again, gist: _gist, wordOwedAt: _wordOwedAt, ...shown } = mission;
   const active = activeAt(turns, mission);
   const triesAt = retryAt(mission, missions.retryAttempt(mission.id));
   // The model it works on, while it is open: read from its agent as set up now, which says nothing of one that ended.
@@ -196,7 +194,7 @@ function startOf(body: Record<string, unknown> & { agent: string; goal: string }
     // Saved to the backlog: a draft, which waits there until someone starts it.
     ...(body.draft === true ? { proposed: true } : {}),
     gatewayId: typeof body.gatewayId === "string" ? body.gatewayId : LOCAL_GATEWAY_ID,
-    chatId: typeof body.chatId === "string" ? body.chatId : DASHBOARD_MISSIONS_CHAT,
+    chatId: typeof body.chatId === "string" ? body.chatId : MISSIONS_PAGE_CHAT,
   };
 }
 
