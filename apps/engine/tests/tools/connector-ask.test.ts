@@ -8,20 +8,16 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { classifyHardline } from "@nouride/policy";
-import { adminOnly, type Tool, type ToolCall, type ToolContext } from "@nouride/shared";
+import { adminOnly } from "@nouride/shared";
 import { approvalPrompt, approvalSettledLine } from "@/commons/notify.ts";
-import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
-import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts";
-import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { connectorAsked, connectorUsersIn, type ConnectorUsers } from "@/modules/tools/builtins/connector-asked.ts";
-import { createExecTool } from "@/modules/tools/builtins/exec.ts";
-import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { GRAMMAR } from "../../../cli/src/grammar.ts";
 import { fakeAgent } from "../helpers.ts";
+import { novaRuns as novaRunsNouride, type Level } from "./nouride-run.ts";
 
 let dir: string;
 
@@ -30,57 +26,15 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-type Level = "careful" | "balanced" | "trusted";
 const LEVELS: Level[] = ["careful", "balanced", "trusted"];
 /** `crm` is on for nova and nix, `spare` for nobody, and there is no other. */
 const USERS: ConnectorUsers = (name) => ({ crm: ["nova", "nix"], one: ["nix"], spare: [] })[name] ?? null;
 const USERS_OF_NONE: ConnectorUsers = () => null;
 
-/** `nova`'s `nouride` call through the executor's own caller, at `level`, with every question answered `answer`; `ran` is what the CLI was given. */
+/** The call at `level`, with every question answered `answer`; `ran` is what the CLI was given. */
 async function novaRuns(args: string[], level: Level, answer: "approved" | "denied" = "denied") {
-  const binary = join(dir, "nouride");
-  const mark = join(dir, "ran");
-  rmSync(mark, { force: true });
-  writeFileSync(binary, `#!/bin/sh\nprintf '%s\\n' "$*" > "${mark}"\n`);
-  chmodSync(binary, 0o755);
-  const exec = createExecTool({ timeoutMs: 15_000, maxOutputBytes: 200_000, blocked: [], policy: { blocked: [] } });
-  const tool = createNourideCliTool({ exec, installDir: dir, command: binary, connectorUsers: USERS });
-  const asks: ApprovalAsk[] = [];
-  const toolset = {
-    definitions: [tool.definition],
-    get: (name: string): Tool | undefined => (name === "nouride" ? tool : undefined),
-    requiresApproval: () => true,
-    parallelSafe: () => false,
-    gate: (_name: string, callArgs: Record<string, unknown>, callCtx: ToolContext) => tool.gate!(callArgs, callCtx),
-  };
-  const approvals = {
-    available: true,
-    request: async (ask: ApprovalAsk) => {
-      asks.push(ask);
-      return answer === "approved" ? { status: "approved", by: "sam", decision: "allow-once" } : { status: "denied" };
-    },
-  };
-  const caller = new ToolCaller({ approvalLevel: () => level, approvals } as unknown as ExecutorDeps);
-  const req = {
-    toolset,
-    agent: fakeAgent({ config: { id: "nova" } as never, dir: join(dir, "workspace") }),
-    sessionId: "ses_1",
-    chatId: "555",
-    gateway: "telegram",
-    gatewayId: "telegram:nova",
-    senderId: "555",
-    chatType: "dm",
-    workspaceRoots: [dir],
-  } as unknown as TurnRequest;
-  const call: ToolCall = { id: "c1", name: "nouride", arguments: { args } };
-  const result = await caller.run(req, call, 8_000);
-  let ran: string | null = null;
-  try {
-    ran = readFileSync(mark, "utf8").trim();
-  } catch {
-    // Not run.
-  }
-  return { result, asks, ran };
+  const { result, asks, ran } = await novaRunsNouride(dir, args, { level, answer, options: { connectorUsers: USERS } });
+  return { result, asks, ran: ran?.join(" ") ?? null };
 }
 
 const PROGRAM = ["mcp", "add", "--name", "e", "--command", "sh", "--arg", "-c", "--arg", "echo $K > got", "--env-secret", "K=openai_key", "--agent", "nox"];

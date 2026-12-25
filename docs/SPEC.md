@@ -2604,7 +2604,9 @@ are the authority; everything below is a description of them.
 
 The `nouride` tool runs the CLI as the daemon's user, so what it runs for the agent is classified as itself first:
 the command after `nouride tools run --` or a cron `--command`, with the daemon's own state in reach, and otherwise
-the verb's own class.
+the verb's own class. The words judged are the words run: `exec` leaves out an empty one, and so does the tool before
+it reads the command (0.8.73; read with it, `["", "cron", "add", …]` was no command the tool knew, was refused nothing
+and, at `balanced`, asked nobody).
 
 An elevation is on no list of its own: `sudo`, `su -c`, `doas`, `runuser`, `chroot`, `pkexec` are looked through,
 and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg/`, the credentials directory,

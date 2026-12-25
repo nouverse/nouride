@@ -129,14 +129,24 @@ const OWN_CLI_WAITS = "This is the coding CLI you answer through, so it waits fo
 const INSTALL_TIMEOUT_MS = 240_000;
 
 /**
+ * The call's words as the command is run with them: `exec` leaves out an empty one (`normalizeCommand`), so nothing here
+ * reads one either. Read as given, `["", "cron", "add", …]` was no command this tool knows: refused nothing, asked of
+ * nobody at `balanced`, and run as the `cron add` that is a person's.
+ */
+function wordsOf(args: Record<string, unknown>): string[] | null {
+  return Array.isArray(args.args) ? args.args.map(String).filter((word) => word !== "") : null;
+}
+
+/**
  * The words the CLI will run, as it reads them (`dispatchedArgv`): read as given, a `--json` anywhere before `--` stood
  * where the verb was looked for, and `["--json", "tools", "run", …]` passed every refusal below while the CLI ran it.
  * A command asked for its help is `help` and no more: the CLI prints it and runs nothing, so nothing of it is refused
  * and nobody is asked.
  */
 function cliArgv(args: Record<string, unknown>): string[] | null {
-  if (!Array.isArray(args.args)) return null;
-  const { argv } = dispatchedArgv(args.args.map(String));
+  const words = wordsOf(args);
+  if (!words) return null;
+  const { argv } = dispatchedArgv(words);
   return helpAsked(argv) === null ? argv : ["help"];
 }
 
@@ -314,7 +324,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
   /** One place that turns this tool's arguments into `exec`'s, used by both gate and execute. */
   const asExecArgs = (args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown> => ({
     caller_env: { ...callerEnv(ctx), ...approvalBrought(cliArgv(args) ?? [], ctx) },
-    command: [options.command, ...(Array.isArray(args.args) ? args.args.map(String) : [])],
+    command: [options.command, ...(wordsOf(args) ?? [])],
     cwd: options.installDir,
     // An install takes longer than a command's 30 seconds: `npm i -g` of a coding CLI was cut off at them on the live
     // box, reported as failed, and finished all the same (0.8.1). The longest a foreground command may have, unless asked.
@@ -340,7 +350,10 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
     requiresApproval: options.exec.requiresApproval,
 
     // A secret typed where its name belongs is refused, and is not kept by the refusal's row either.
-    auditArgs: (args) => auditableArgs(Array.isArray(args.args) ? { ...args, args: recordedWords(args.args.map(String), options.settings) } : args),
+    auditArgs: (args) => {
+      const words = wordsOf(args);
+      return auditableArgs(words ? { ...args, args: recordedWords(words, options.settings) } : args);
+    },
 
     definition: {
       name: "nouride",
@@ -398,10 +411,10 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
      * the list's ("adds a connector, gives one to an agent …") stood in a chat with no word of which. None for a setting
      * by its key: its question says all of it, and is shown alone (`commons/notify.ts`, the dashboard's `askedAs`).
      */
-    preview: (args, ctx) =>
-      settingVerdict(cliArgv(args) ?? [], ctx.agentId, options.settings) || !Array.isArray(args.args)
-        ? null
-        : { kind: "command", command: typedLine(["nouride", ...args.args.map(String)]), clipped: false },
+    preview: (args, ctx) => {
+      const words = settingVerdict(cliArgv(args) ?? [], ctx.agentId, options.settings) ? null : wordsOf(args);
+      return words && { kind: "command", command: typedLine(["nouride", ...words]), clipped: false };
+    },
 
     /**
      * Forwarded, including the hardline flags.
@@ -433,7 +446,7 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
       : {}),
 
     async execute(args, ctx) {
-      if (!Array.isArray(args.args) || args.args.length === 0) {
+      if (!wordsOf(args)?.length) {
         // Not silently turned into bare `nouride`, which prints usage and looks like it worked.
         return { content: '`args` must be a non-empty array, e.g. ["help"].', isError: true };
       }
