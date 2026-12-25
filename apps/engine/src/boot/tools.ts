@@ -11,7 +11,6 @@
  * closure rather than the object.
  */
 
-import { everyDaemonValue } from "@/modules/tools/credential-files.ts";
 import { filesRoot } from "@/modules/web/control/system-files.ts";
 import { workspaceFileLink, type LinkFor } from "@/modules/web/links.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
@@ -34,7 +33,8 @@ import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
 import { createSkillHub, type SkillsCatalog } from "@/modules/skills-hub/index.ts";
 import { peersFrom } from "@/modules/tools/builtins/ask-agent.ts";
-import { filesToSend, type FileChecks } from "@/modules/tools/builtins/attach.ts";
+import { filesToSend } from "@/modules/tools/builtins/attach.ts";
+import { fileChecksFor } from "./file-checks.ts";
 import { createBuiltinTools, type ToolsetDeps } from "@/modules/tools/registry.ts";
 import type { HarnessToolOptions } from "@/modules/tools/builtins/harness.ts";
 import { changesSharedTools } from "@/modules/toolchain/shared-tools.ts";
@@ -127,18 +127,8 @@ export function buildTools(deps: {
   // A fallback's own key, under the name its service's key is kept by: `search_api_key` is the primary's alone.
   const fallbackKeys = resolveFallbackKeys(config.security.web, (name) => secrets.resolve(name));
   const attachmentRead = pipeline.attachmentReader();
-  /**
-   * What a file is checked with before it leaves, into this chat or carried to another by `send`: one set,
-   * so the two cannot drift.
-   */
-  const fileChecks: FileChecks = {
-    // The same knob that bounds what this install accepts. "How big a file this daemon moves" is
-    // one question, and two numbers would drift until one of them was wrong.
-    maxBytes: config.attachments.maxSizeMb * 1024 * 1024,
-    // So a file holding one of the agent's credentials, or one of the daemon's own, is refused rather than posted unmasked.
-    childEnv,
-    daemonValues: everyDaemonValue(() => secrets.knownValues(), ownSecrets, heldSecrets),
-  };
+  // Into this chat, or carried to another by `send`: checked alike (`file-checks.ts`).
+  const fileChecks = fileChecksFor(config, { secrets, childEnv, ...(ownSecrets ? { ownSecrets } : {}), ...(heldSecrets ? { heldSecrets } : {}) });
   // A picture an MCP server returns is shown the way one `read` opens is: the same `[media]` answers.
   if (attachmentRead) deps.mcp?.showImagesWith(readImagesFrom(attachmentRead));
   return createBuiltinTools({

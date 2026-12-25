@@ -46,13 +46,14 @@ import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
+import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
 import type { GivenFiles } from "@/modules/tools/builtins/mission.ts";
 import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { reviewBrief, reviewOf } from "@/modules/missions/review.ts";
 import { repositoryOf, sourceRepositoryOf } from "@/modules/missions/decide.ts";
 import { branchRefusal, helperWorktreeFor, makeWorktree, ownFolderOf, type AsAgent } from "@/modules/missions/worktree.ts";
-import { sendTextFile, type SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import type { SendFileOptions } from "@/modules/tools/builtins/attach.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { BRIEF_FILE, goalBrief } from "@/modules/missions/drafts.ts";
@@ -233,8 +234,8 @@ export function buildMissions(params: {
   lastSaid?: (gatewayId: string, chatId: string, senderId: string) => string | null;
   /** When a turn started (`TurnStore.get`). */
   turnStartedAt?: (turnId: string) => number | null;
-  /** An agent's credentials, which a `report.md` holding one is refused for, as `send` refuses a file (0.8.11). */
-  childEnv?: (agentId: string) => Record<string, string>;
+  /** What a file is checked with before it leaves an agent's folders (`file-checks.ts`): a `report.md` sent. */
+  fileChecks: () => FileChecks;
   /** Dashboard links for a chat (`web/links.ts`, 0.8.11): a mission's page in its notices and its tools' answers. */
   linkFor?: LinkFor;
   /** Where a mission started on a person's words is recorded, with the words (`now`, and `mission` run). */
@@ -303,14 +304,6 @@ export function buildMissions(params: {
 
   /** Who else hears a mission change: the scheduler, for a job's step that waits for one. Named once it exists. */
   let heard: ((mission: Mission) => void) | undefined;
-  // A text of the mission's into its chat as a file, under the connection its agent speaks on there: its report when it
-  // ends and its brief when it is drafted go the same way, held to the same size and the same search for a credential.
-  const sendAsFile = async (mission: Mission, name: string, text: string): Promise<string | null> => {
-    const ctx = commandContext(mission);
-    if (!late || !ctx) return "this daemon cannot send files for that agent.";
-    const at = { ...ctx, gatewayId: late.voice(mission.agentId, mission.gatewayId, mission.chatId), chatId: mission.chatId };
-    return await sendTextFile({ send: late.sendAttachment, maxBytes: params.config().attachments.maxSizeMb * 1024 * 1024, ...(params.childEnv ? { childEnv: params.childEnv } : {}) }, at, name, text);
-  };
   const missions = new Missions({
     store,
     changed: (mission) => heard?.(mission),
@@ -426,7 +419,7 @@ export function buildMissions(params: {
       if (handoff.status === "failed") throw new Error(handoff.reason ?? "the reviewer failed");
       return reviewOf(handoff, late.spent(ctx.sessionId, since));
     },
-    ...deliveryPorts({ sendFile: () => late?.tools.get("send"), voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
+    ...deliveryPorts({ sendFile: () => late?.tools.get("send"), sendAttachment: () => late?.sendAttachment, fileChecks: params.fileChecks, voice: (mission) => late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? null, commandContext, asTheAgent }),
     ...givenFilePorts(params, asTheAgent),
     // A draft's folder, made as its agent, and its brief written there (0.8.11, `missions/drafts.ts`). Its worktree waits
     // for the start: `prepare`'s `mkdir -p` takes the folder as it finds it, and the worktree goes inside it.
@@ -445,8 +438,6 @@ export function buildMissions(params: {
     goalBriefOf: (mission) => goalBrief(mission.goal, privateWorkspace(params.config().daemon.workspaceDir, mission.agentId), realPathStrict),
     // Its starter is who a DM's link is for: the person it reports to (0.8.11).
     pageOf: (mission) => params.linkFor?.({ gatewayId: mission.gatewayId, chatId: mission.chatId, senderId: mission.startedBy }, { kind: "mission", id: mission.id }) ?? null,
-    sendReport: async (mission) => (mission.report ? await sendAsFile(mission, "report.md", mission.report) : "this daemon cannot send files for that agent."),
-    sendBrief: (mission, text) => sendAsFile(mission, BRIEF_FILE, text),
     // Its first word looked for where the agent's own commands look: its own programs, then every agent's.
     checkProse: (request, command) => proseCheck(command, (word) => whichBinary(word, ownUserEnv(privateWorkspace(params.config().daemon.workspaceDir, request.agentId), process.env.NOURIDE_PATH ?? process.env.PATH ?? "").PATH!) !== null),
     checkRefusal: (request, command) => {

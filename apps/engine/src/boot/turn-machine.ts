@@ -66,6 +66,7 @@ import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
+import { fileChecksFor } from "./file-checks.ts";
 import { wireJobs } from "./jobs.ts";
 import { buildMissions } from "./missions.ts";
 import { buildProposals, scriptFacts } from "./proposals.ts";
@@ -79,7 +80,7 @@ import { buildTools } from "./tools.ts";
 const log = createLogger("daemon");
 
 /** What the parts read of the stores. */
-type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "childEnv" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions">;
+type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets">;
 
 /** The parts the turn machine is built from, and the timers sweep. */
 export type TurnParts = ReturnType<typeof buildTurnParts>;
@@ -123,7 +124,7 @@ export function buildTurnParts(
     cliOffered: (agentId) => ({ models: externalAgents.models.of(agentId).map((one) => one.value), efforts: externalAgents.efforts.of(agentId).map((one) => one.value) }),
     lastSaid: (gatewayId, chatId, senderId) => turns.lastSaid(gatewayId, chatId, senderId),
     turnStartedAt: (turnId) => turns.get(turnId)?.startedAt ?? null,
-    childEnv: stores.childEnv,
+    fileChecks: () => fileChecksFor(input.contextConfig(), stores),
     linkFor,
     audit,
     // Built below, and read when a mission ends, which is long after: its own conversation's id is how learning tells

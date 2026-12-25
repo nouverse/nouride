@@ -1,14 +1,18 @@
 /**
- * What reaches a mission's chat of the files it hands back, as boot gives it to the missions: those its agent marked
- * to send, through `send` in the mission's chat under its agent's own name, and the rule for one never sent.
+ * What reaches a mission's chat as files, as boot gives it to the missions: those it hands back and its agent marked to
+ * send, through `send` in the mission's chat under its agent's own name, with the rule for one never sent; and the
+ * mission's own texts, its brief when it is drafted and its report when it ends.
  */
 
 import { basename, relative } from "@nouride/runtime";
 import { createLogger, type Tool, type ToolContext } from "@nouride/shared";
 import type { MissionsDeps } from "@/modules/missions/deps.ts";
+import { BRIEF_FILE } from "@/modules/missions/drafts.ts";
 import { albumAndRest } from "@/modules/missions/results.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { trackedIn, worktreeBranch, type AsAgent } from "@/modules/missions/worktree.ts";
+import { sendTextFile, type SendFileOptions } from "@/modules/tools/builtins/attach.ts";
+import type { FileChecks } from "@/modules/tools/builtins/local-file.ts";
 import { leftOut } from "@/modules/web/control/system-files.ts";
 
 const log = createLogger("boot.missions");
@@ -16,12 +20,27 @@ const log = createLogger("boot.missions");
 export function deliveryPorts(o: {
   /** `send`, once the tools exist. */
   sendFile: () => Tool | undefined;
+  /** What puts one file into a chat (`Pipeline.sendAttachment`), once the pipeline exists. */
+  sendAttachment: () => SendFileOptions["send"] | undefined;
+  /** What a file is checked with before it leaves an agent's folders (`file-checks.ts`). */
+  fileChecks: () => FileChecks;
   /** The connection its agent speaks on in the mission's chat; null before the pipeline exists. */
   voice: (mission: Mission) => string | null;
   commandContext: (mission: Mission) => ToolContext | null;
   asTheAgent: (agentId: string) => AsAgent;
-}): Pick<MissionsDeps, "deliver" | "heldBack"> {
+}): Pick<MissionsDeps, "deliver" | "heldBack" | "sendReport" | "sendBrief"> {
+  // Under the connection its agent speaks on there, held to the same size and the same search for a credential as any
+  // file it sends: a report is the agent's own writing, and holds what the agent read.
+  const asFile = async (mission: Mission, name: string, text: string | null): Promise<string | null> => {
+    const send = o.sendAttachment();
+    const ctx = o.commandContext(mission);
+    const voice = o.voice(mission);
+    if (!send || !ctx || !voice || !text) return "this daemon cannot send files for that agent.";
+    return await sendTextFile({ send, ...o.fileChecks() }, { ...ctx, gatewayId: voice, chatId: mission.chatId }, name, text);
+  };
   return {
+    sendReport: (mission) => asFile(mission, "report.md", mission.report),
+    sendBrief: (mission, text) => asFile(mission, BRIEF_FILE, text),
     deliver: async (mission, marked) => {
       const sendFile = o.sendFile();
       const ctx = o.commandContext(mission);

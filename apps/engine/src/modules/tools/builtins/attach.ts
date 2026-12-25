@@ -23,22 +23,14 @@
  * because "how big a file this install moves" is one question and two numbers would drift.
  */
 
-import { basename, closeBeneath, dirname, extname, isAbsolute, join, movedWhileRead, openBeneath, readBeneath, resolveWithin, statFile, type Beneath } from "@nouride/runtime";
-import {
-  createLogger,
-  looksLikeHtml,
-  sniffImageMime,
-  type Attachment,
-  type AttachmentType,
-  type ToolContext,
-  type ToolResult, formatBytes} from "@nouride/shared";
+import { basename, extname } from "@nouride/runtime";
+import { createLogger, formatBytes, type Attachment, type AttachmentType, type ToolContext, type ToolResult } from "@nouride/shared";
 import { readAtMost } from "@/commons/read-at-most.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
-import { rootsFor } from "@/modules/tools/builtins/files.ts";
-import { looksBinary } from "@/modules/tools/builtins/document-kind.ts";
+import { checkBytes, checkedFile, localFile, type FileChecks } from "@/modules/tools/builtins/local-file.ts";
 import { EXTENSION_BY_MIME, MIME_BY_EXTENSION, TYPE_BY_EXTENSION } from "@/modules/tools/builtins/sent-file-types.ts";
 import { captionWithPage, readsAsPage } from "@/modules/tools/builtins/file-page.ts";
-import { credentialKind, credentialSendRefusal, holdsCredential } from "@/modules/tools/credential-files.ts";
+import { holdsCredential } from "@/modules/tools/credential-files.ts";
 import { checkUrl, judgedFetch, type UrlPolicy } from "@/modules/tools/url-safety.ts";
 
 const log = createLogger("tools.attach");
@@ -73,7 +65,7 @@ function wentTo(ctx: ToolContext): string {
   return to.gatewayId === ctx.gatewayId && to.chatId === ctx.chatId ? "to this conversation" : "to the chat this job reports to";
 }
 
-export interface SendFileOptions {
+export interface SendFileOptions extends FileChecks {
   /**
    * Puts the file on the wire and says whether it arrived.
    *
@@ -88,7 +80,6 @@ export interface SendFileOptions {
    * one after another, which is what a platform with no albums does with a set anyway.
    */
   sendTogether?: (ctx: ToolContext, attachments: readonly Attachment[]) => Promise<{ ids: string[]; delivered: boolean; refused?: string }>;
-  maxBytes: number;
   /**
    * A document kept in the knowledge base, as its own file: by the id a search gave it, and only one the chat this is
    * asked from may be answered from. Absent where there is no knowledge base, and `document` is then not offered. The
@@ -106,18 +97,6 @@ export interface SendFileOptions {
    * the same override for the same reason.
    */
   checkUrlImpl?: typeof checkUrl;
-  /**
-   * This agent's credentials, to check a text file for before it leaves (`exec_secrets` values).
-   *
-   * A file on a chat platform cannot be masked the way a tool result is — it goes byte for byte — so a
-   * script or a log that picked up a key is refused here instead of being posted. Absent: not checked.
-   */
-  childEnv?: (agentId: string) => Record<string, string>;
-  /**
-   * The daemon's own secrets' values, checked for as the agent's are: an agent that may read the shared credentials
-   * folder could copy a key there into a text file and send it to a chat as it is. Absent: not checked.
-   */
-  daemonValues?: () => Record<string, string>;
   /**
    * The dashboard link that opens a file of the workspace as a page, for the person in this chat, or null where none
    * goes (`web/links.ts`). Asked of a markdown file sent alone, and written under its caption (`file-page.ts`).
@@ -197,37 +176,6 @@ async function fetchRemote(
   }
 
   return { error: "That URL redirected too many times." };
-}
-
-/**
- * What the bytes say, against what the name said.
- *
- * Returns a refusal when the two disagree in the way that actually happens — a file named like a
- * picture whose contents are a web page — and a corrected mime type when they disagree harmlessly.
- *
- * The case, in full: an agent asked to find a photo picked a URL ending in `.jpg`, the host was
- * behind Cloudflare, and 5KB of `Just a moment...` came back. This tool named the file from the
- * extension, sent it as `image/jpeg`, and reported `Sent shiba-inu.jpg` — so the chat showed a broken
- * image, the operator was told it had arrived, and the next agent to open it blamed its own vision
- * model for a 400. Refusing here is the only place that reads as the truth.
- */
-function checkBytes(
-  bytes: Uint8Array,
-  named: { filename: string; type: AttachmentType; mimeType: string },
-): { error: string } | { mimeType: string } {
-  if (named.type === "image" && looksLikeHtml(bytes)) {
-    return {
-      error:
-        `That is not an image: it is an HTML page (${formatBytes(bytes.byteLength)}), even though it ` +
-        `is named \`${named.filename}\`. A Cloudflare check or a login wall answers that way. Nothing ` +
-        `was sent; try a different source, or open the page with \`web_fetch\` if the picture's real URL ` +
-        `is inside it.`,
-    };
-  }
-  // A real image whose extension lies is corrected rather than refused: the file works, only the
-  // label was wrong, and a platform decides how to render from the label.
-  const sniffed = sniffImageMime(bytes);
-  return { mimeType: sniffed && named.type === "image" ? sniffed : named.mimeType };
 }
 
 /**
@@ -317,116 +265,6 @@ function captionOf(args: Record<string, unknown>): string | undefined {
   return typeof args.text === "string" && args.text.trim() ? args.text.trim() : undefined;
 }
 
-/**
- * A file of the workspace, read and checked as every file `send` sends is, or why it is not sent: inside the
- * directories the agent may read, there, not empty, under the install's limit, no credential file, none of the
- * agent's credentials in its text, and what its name says it is.
- */
-async function localFile(raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
-  // The same sandbox and the same root list `read` uses — reached through `rootsFor` rather than
-  // rebuilt here, so a change to what an agent may open cannot apply to reading and miss sending.
-  // Read mode: putting a file on the wire is a read, and it must reach read-only roots such as
-  // the background-job log directory, which is exactly where a long build log lives.
-  const roots = rootsFor(ctx, "read");
-  const within = roots.flatMap((root) => {
-    try {
-      return [resolveWithin(root, raw)];
-    } catch {
-      return []; // Not under this root.
-    }
-  });
-  if (within.length === 0) return { error: `\`${raw}\` is outside the directories you may use (${roots.length} configured).` };
-  // A relative path names the file in the first of the agent's folders that holds it. Read against the first folder
-  // alone, the path the daemon itself gives for a page of the agent's (`artifacts/menu/menu.pdf`, in its own folder)
-  // was a file that "does not exist" to an agent whose first folder is the one it shares.
-  const resolved = within.find((path) => statFile(path) !== null);
-  if (!resolved) return { error: `\`${raw}\` does not exist.${elsewhere(raw, roots)}` };
-  return await checkedFile(resolved, raw, ctx, options, roots);
-}
-
-/**
- * For a relative path in none of the agent's folders: where the file is when the path was written from a folder above
- * one of them (`private/<agent>/report.pdf`, as seen from the folder that holds every agent's), said with the path to
- * give. An agent that named its PDF so was told only that it did not exist, and found the full path by trying.
- */
-function elsewhere(raw: string, roots: readonly string[]): string {
-  if (isAbsolute(raw)) return "";
-  for (const above of roots.flatMap((root) => [dirname(root), dirname(dirname(root))])) {
-    const at = join(above, raw);
-    if (!statFile(at)) continue;
-    for (const root of roots) {
-      try {
-        return ` A relative path is looked for in each folder you work in, and that one is written from above them: the file is at \`${resolveWithin(root, at)}\`. Give that path.`;
-      } catch {
-        // Not in this folder: the next.
-      }
-    }
-  }
-  return "";
-}
-
-/**
- * A file at a path the daemon has already decided this turn may send from, read and checked: one of the agent's own
- * directories (`localFile`), or a kept document's (`SendFileOptions.documentFile`). `raw` is how the agent named it.
- */
-async function checkedFile(
-  resolved: string,
-  raw: string,
-  ctx: ToolContext,
-  options: FileChecks,
-  roots: readonly string[] = [resolved],
-): Promise<{ file: Attachment; at: string } | { error: string }> {
-  // Opened once and read through what was opened, beneath `roots` (the file itself where the daemon named it): a link
-  // swapped in after the check is never followed to another file (`openBeneath`).
-  const opened = openBeneath(roots, resolved);
-  if (opened === "missing") return { error: `\`${raw}\` does not exist.` };
-  if (opened === "moved") return { error: movedWhileRead(raw) };
-  try {
-    return await checkedOpened(opened, resolved, raw, ctx, options);
-  } finally {
-    closeBeneath(opened);
-  }
-}
-
-async function checkedOpened(opened: Beneath, resolved: string, raw: string, ctx: ToolContext, options: FileChecks): Promise<{ file: Attachment; at: string } | { error: string }> {
-  const stat = { size: opened.size };
-  if (opened.isDirectory) return { error: `\`${raw}\` is a directory.` };
-  if (stat.size === 0) {
-    // Platforms reject a zero-byte upload, and the refusal reads as a network fault. Saying so
-    // here turns it into something the model can act on — usually the command wrote nothing.
-    return { error: `\`${raw}\` is empty, so there is nothing to send.` };
-  }
-  if (stat.size > options.maxBytes) {
-    return { error: `\`${raw}\` is ${formatBytes(stat.size)}, over the ${formatBytes(options.maxBytes)} limit for this install. Send an excerpt, or compress it first.` };
-  }
-
-  // A credential file is never put on a chat platform, where nothing masks it — see `credential-files.ts`. Judged on the
-  // file as opened: a folder on the way swapped for a link after the check led to `.docker/config.json`, sent unmasked.
-  if (credentialKind(opened.at)) return { error: credentialSendRefusal(raw) };
-
-  const filename = basename(resolved);
-  const extension = extname(filename).toLowerCase();
-  const buffer = Buffer.from(readBeneath(opened));
-  if (!looksBinary(buffer.subarray(0, 4096)) && holdsCredential(new TextDecoder().decode(buffer), options.childEnv?.(ctx.agentId), options.daemonValues?.())) {
-    return { error: `\`${raw}\` contains the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there. Take the value out, or send the file without it.` };
-  }
-  /**
-   * The same check as the URL path, and needed for the same reason.
-   *
-   * A file on disk is not more trustworthy than a URL when the thing that put it there was a
-   * download: the agent that hit the Cloudflare page saved it to its workspace first and sent it
-   * from there, which is exactly this branch.
-   */
-  const checked = checkBytes(buffer, {
-    filename,
-    type: TYPE_BY_EXTENSION[extension] ?? "file",
-    mimeType: MIME_BY_EXTENSION[extension] ?? "application/octet-stream",
-  });
-  if ("error" in checked) return { error: checked.error };
-
-  return { file: { type: TYPE_BY_EXTENSION[extension] ?? "file", buffer, mimeType: checked.mimeType, filename, size: stat.size, readFrom: resolved }, at: resolved };
-}
-
 /** A set through the port for one file, in order, stopping at the first that does not arrive. */
 async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options: SendFileOptions): Promise<{ ids: string[]; delivered: boolean; refused?: string }> {
   const ids: string[] = [];
@@ -440,9 +278,6 @@ async function oneByOne(files: readonly Attachment[], ctx: ToolContext, options:
 
 /** How many files one call sends together: two albums' worth where a platform shows ten as one. A choice, to keep a call from emptying a folder into a chat. */
 const TOGETHER_MAX = 20;
-
-/** What a file of the agent's folders is checked with before it leaves: the size cap, and the credentials looked for in it. */
-export type FileChecks = Pick<SendFileOptions, "maxBytes" | "childEnv" | "daemonValues">;
 
 /**
  * Files of the agent's folders, each read through this tool's own checks (its folders, the size cap, a credential's
@@ -568,7 +403,7 @@ export async function sendHere(args: Record<string, unknown>, ctx: ToolContext, 
  * file on disk. The same limit on its size, the same refusal of a text holding one of the agent's credentials — a chat
  * cannot mask it — and the same `send`. Null once it arrived, else why not.
  */
-export async function sendTextFile(options: Pick<SendFileOptions, "send" | "maxBytes" | "childEnv" | "daemonValues">, ctx: ToolContext, filename: string, text: string): Promise<string | null> {
+export async function sendTextFile(options: Pick<SendFileOptions, "send"> & FileChecks, ctx: ToolContext, filename: string, text: string): Promise<string | null> {
   const buffer = new TextEncoder().encode(text);
   if (buffer.byteLength > options.maxBytes) return `it is ${formatBytes(buffer.byteLength)}, over the ${formatBytes(options.maxBytes)} limit for this install.`;
   if (holdsCredential(text, options.childEnv?.(ctx.agentId), options.daemonValues?.())) return "it holds the value of a credential, and a file sent to a chat goes as it is: nothing can mask it there.";
