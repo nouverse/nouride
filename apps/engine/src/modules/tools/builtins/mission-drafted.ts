@@ -51,15 +51,15 @@ function ofDraft(missions: Missions, mission: Mission, briefFailed: string | nul
   return `Drafted mission ${id}, "${mission.title}": ${mission.goal}\nDone when ${doneWhen(mission)}; signed off by ${signedOffBy(mission)}.${briefOfDraft(missions, mission, briefFailed, onPage)}${limits}${pageLine}\n${notice}`;
 }
 
-function ofStart(missions: Missions, mission: Mission, queued: string | undefined, briefFailed: string | null, pageLine: string): string {
+function ofStart(missions: Missions, mission: Mission, queued: string | undefined, briefFailed: string | null): string {
   // Why it waits is the dispatcher's own decision (`blockedBy`), not guessed again here.
   const waits = queued ? `\nIt waits because ${queued}; it starts by itself once that clears.` : "";
   const read = missions.opensFrom(mission) ? "and the person reads it on its page" : "and the person is sent it under the notice that it started";
   const brief = briefFailed ? `\nIts brief could not be written (${briefFailed}): it starts from its goal alone.` : missions.brief(mission) ? `\nIts brief is in its folder as ${BRIEF_FILE}, ${read}.` : "";
-  return `Mission ${shortId(mission.id)} ${mission.status === "queued" ? "queued" : "started"}, "${mission.title}": ${mission.goal}${waits}\nDone when ${doneWhen(mission)}.${brief}${pageLine}\nIt runs on its own and reports to this chat. Tell the person you started it; do not do the work here as well.`;
+  return `Mission ${shortId(mission.id)} ${mission.status === "queued" ? "queued" : "started"}, "${mission.title}": ${mission.goal}${waits}\nDone when ${doneWhen(mission)}.${brief}\nIt runs on its own and reports to this chat. Tell the person you started it; do not do the work here as well.`;
 }
 
-/** What the agent is told it started or drafted, with the mission's page where a link goes into its chat. */
+/** What the agent is told it started or drafted; a draft with its page, where a link goes into its chat and none is there yet. */
 export function started(missions: Missions, result: ReturnType<Missions["start"]>, pageOf?: (id: string) => string | null, briefFailed: string | null = null): ToolResult {
   if ("refused" in result) return refused(result.refused);
   const { mission } = result;
@@ -67,8 +67,8 @@ export function started(missions: Missions, result: ReturnType<Missions["start"]
   // of work ended with two owners. Starting it separately is still the agent's call.
   const beside = missions.sameRepository(mission);
   const reminder = beside.length > 0 ? `\n${beside.map((one) => shortId(one.id)).join(", ")} ${beside.length === 1 ? "is" : "are"} still running in this repo; make it a sub-mission, or start separately? If it belongs to that work, stop this one (action "stop") and hand it out from there.` : "";
-  const page = pageOf?.(mission.id);
-  const pageLine = page ? `\nPage: ${page}` : "";
-  const said = isDraft(mission) ? ofDraft(missions, mission, briefFailed, pageLine) : ofStart(missions, mission, result.queued, briefFailed, pageLine);
+  // A draft's card has Open over the agent's words: handed the address as well, it wrote it out under the card.
+  const page = missions.opensFrom(mission) ? null : pageOf?.(mission.id);
+  const said = isDraft(mission) ? ofDraft(missions, mission, briefFailed, page ? `\nPage: ${page}` : "") : ofStart(missions, mission, result.queued, briefFailed);
   return { content: `${said}${reminder}`, isError: false };
 }

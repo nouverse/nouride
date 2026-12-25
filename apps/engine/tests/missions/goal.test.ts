@@ -44,7 +44,7 @@ describe("/mission <goal>, and /goal as its other name", () => {
 
   test("the turn is asked for a draft from the goal as written: read first, brief and checks, ask when unclear, runs once started", () => {
     const words = draftAsked("move the metrics to Postgres");
-    for (const rule of ['"move the metrics to Postgres"', "Draft a mission", "action \"start\"", "read what you need first", "brief and checks", "If the goal is unclear, ask in this chat first", "only when the person starts it"]) {
+    for (const rule of ['"move the metrics to Postgres"', "Draft a mission", "action \"start\"", "read what you need first", "brief and checks", "If the goal is unclear, ask in this chat first", "only when the person starts it", "in the language they wrote the goal in"]) {
       expect(words).toContain(rule);
     }
   });

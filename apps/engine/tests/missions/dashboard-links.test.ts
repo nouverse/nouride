@@ -96,6 +96,19 @@ describe("`mission` start: the page in what it answers", () => {
     expect((await pageIn(dm("555"))).answer).not.toContain("Page:");
   });
 
+  test("a draft whose card opens that page: its address is not handed over as well, to be written out under the card", async () => {
+    const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, pageOf: (mission) => ({ link: `${BASE}/dashboard/missions/${mission.id}` }) });
+    const { chat } = createMissionTools(h.missions, { linkFor: rule() });
+    const ask = async (args: Record<string, unknown>) => (await chat.execute(args, dm("8142"))).content;
+    const drafted = await ask({ action: "start", title: "A test mission", goal: "count the lines", summary: "It counts the lines.", checks: ["true"] });
+    expect(drafted).toStartWith("Drafted mission");
+    expect(drafted).toContain("Open, which leads to its page");
+    expect(drafted).not.toContain(BASE);
+    // Asked for the link itself, the agent has it.
+    const { id } = h.store.open().at(-1)!;
+    expect(await ask({ action: "show", id })).toContain(`Page: ${BASE}/dashboard/missions/${id}`);
+  });
+
   test("a start's result says the mission's page as a path, where the chat gets no link too; a refused start says none", async () => {
     const h = await missionsHarness();
     const { chat } = createMissionTools(h.missions, { linkFor: () => null });
