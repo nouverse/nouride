@@ -395,7 +395,7 @@ lewat **Use for …**), dan yang ditulis ke `[external]` di `config.toml` agent:
 | Preset | `permissions` | Mode Claude Code | Mode Codex | Mode Antigravity |
 |---|---|---|---|---|
 | Free in its folder | `folder` | `bypassPermissions` | `agent-full-access` | `auto` |
-| Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
+| Ask when risky | `risky` | `acceptEdits` | `workspace-write` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
 Grok Build belum punya mode yang diatur Nouride: dia mulai di mode-nya sendiri. Di *Free in its
@@ -688,16 +688,21 @@ ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembu
 dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
 **Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan dan folder lain sampai ia memintanya.** Di *Ask
-when risky* dan *Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan
-cuma membolehkan sebuah perintah menulis paling banyak di folder tempat ia bekerja dan di `/tmp`: gak di folder bersama
-atau folder sebuah proyek, walaupun itu milik agent-nya sendiri. Perintah yang butuh lebih, misalnya helper sebuah skill
-yang membaca halaman, sebuah instalasi, atau file untuk folder bersama, gagal di sana pada percobaan pertama, lalu Codex
-memintanya untuk satu perintah itu. Di *Ask for everything* pertanyaannya muncul di chat seperti pertanyaan lain, dan
-perintahnya jalan setelah kamu bilang ya. Di *Ask when risky* reviewer milik Codex sendiri, sebuah model, membacanya
-dulu, dan yang menurutnya aman jalan tanpa bertanya ke kamu (dilihat di codex-acp 2.17.0). Nouride memberi tahu agent di
-Codex untuk meminta di awal percakapan, untuk jaringan dan, sejak 0.8.73, untuk folder lain: kalau dibiarkan, Codex
-lebih sering bilang halamannya gak bisa dijangkau daripada bertanya, dan menyerah di sebuah misi yang file-nya harus ada
-di folder bersama. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+when risky* dan *Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan. Di
+*Ask when risky* sebuah perintah cuma bisa menulis di folder tempat ia bekerja dan di `/tmp`: gak di folder bersama atau
+folder sebuah proyek, walaupun itu milik agent-nya sendiri. Di *Ask for everything* ia gak bisa menulis di mana pun, jadi
+edit pun ditanyakan. Perintah yang butuh lebih, misalnya helper sebuah skill yang membaca halaman, sebuah instalasi, atau
+file untuk folder bersama, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu,
+pertanyaannya muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Kalau kamu bilang
+gak, Codex berhenti di situ tanpa bilang apa-apa lagi: tulis apa yang harus ia lakukan sebagai gantinya. Nouride memberi
+tahu agent di Codex untuk meminta di awal percakapan, untuk jaringan dan, sejak 0.8.73, untuk folder lain: kalau
+dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada bertanya, dan menyerah di sebuah misi yang
+file-nya harus ada di folder bersama. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+
+Sebelum 0.8.73, *Ask when risky* di Codex memakai *Auto review* miliknya (`agent`). Di sana sebuah model milik Codex
+sendiri yang menjawab apa yang Codex minta, menggantikan kamu: sebuah perintah yang menghapus folder di luar folder
+agent-nya jalan tanpa bertanya ke siapa pun. Mulai 0.8.73 agent di tingkat itu lebih sering bertanya ke kamu, juga di
+misinya.
 
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not

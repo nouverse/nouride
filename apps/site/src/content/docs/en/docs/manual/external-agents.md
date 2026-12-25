@@ -378,7 +378,7 @@ another is picked with **Use for …**), and what is set in `[external]` in its 
 | Preset | `permissions` | Claude Code's mode | Codex's mode | Antigravity's mode |
 |---|---|---|---|---|
 | Free in its folder | `folder` | `bypassPermissions` | `agent-full-access` | `auto` |
-| Ask when risky | `risky` | `acceptEdits` | `agent` | `accept-edits` |
+| Ask when risky | `risky` | `acceptEdits` | `workspace-write` | `accept-edits` |
 | Ask for everything | `all` | `default` | `read-only` | `default` |
 
 Grok Build has no modes Nouride sets yet: it starts in its own. On *Free in its folder*, whatever a
@@ -656,15 +656,19 @@ and counts against its limits. What a subscription may be used for is its maker'
 reading before you pair a second person or add the bot to a group.
 
 **Codex, set to ask, keeps a command from the network and from other folders until it asks.** On *Ask when risky* and
-*Ask for everything* Codex runs each command in its own sandbox, which has no network and lets a command write at most
-in the folder it works in and in `/tmp`: not in the shared folder or a project's, though they are the agent's own. A
-command that needs more, a skill's helper that reads a page, an install, a file for the shared folder, fails there the
-first time, and Codex then asks for that one command. On *Ask for everything* the question comes to the chat like any
-other, and the command runs on your yes. On *Ask when risky* a reviewer of Codex's own, a model, reads it first, and
-what it finds safe runs without a question to you (seen with codex-acp 2.17.0). Nouride tells an agent on Codex to ask
-as a conversation starts, for the network and, from 0.8.73, for other folders: left to itself, Codex more often said the
-page could not be reached than asked, and gave up a mission whose file belonged in the shared folder. On *Free in its
-folder* there is no sandbox, and nothing is asked.
+*Ask for everything* Codex runs each command in its own sandbox, which has no network. On *Ask when risky* a command
+writes only in the folder it works in and in `/tmp`: not in the shared folder or a project's, though they are the
+agent's own. On *Ask for everything* it writes nowhere, so an edit is asked for too. A command that needs more, a
+skill's helper that reads a page, an install, a file for the shared folder, fails there the first time; Codex then asks
+for that one command, the question comes to the chat like any other, and the command runs on your yes. On your no Codex
+stops there with nothing more said: write what it should do instead. Nouride tells an agent on Codex to ask as a
+conversation starts, for the network and, from 0.8.73, for other folders: left to itself, Codex more often said the page
+could not be reached than asked, and gave up a mission whose file belonged in the shared folder. On *Free in its folder*
+there is no sandbox, and nothing is asked.
+
+Before 0.8.73, *Ask when risky* on Codex was its *Auto review* (`agent`). There a model of Codex's own answers what
+Codex asks, in your place: a command that deleted a folder outside the agent's own ran with nobody asked. An agent on
+that level asks you more often from 0.8.73 on, in its missions too.
 
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command

@@ -22,7 +22,7 @@ const FREE_WITH_NO_WALL = "Works without asking. On this server it is not held t
 
 const PRESETS: { id: CliPreset; label: string; summary: string }[] = [
   { id: "folder", label: "Free in its folder", summary: "Works without asking inside its own folder." },
-  { id: "risky", label: "Ask when risky", summary: "Asks before what changes things outside a read or an edit." },
+  { id: "risky", label: "Ask when risky", summary: "Reads and edits its files by itself, and asks before what goes further." },
   { id: "all", label: "Ask for everything", summary: "Asks before every action it takes." },
 ];
 

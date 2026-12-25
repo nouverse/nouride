@@ -138,13 +138,23 @@ describe("the built-in coding CLIs", () => {
     expect(said).toContain("a command writes at most in the folder you work in and in /tmp, not in your other folders or the one every agent shares.");
     expect(said).toContain("When a command needs the network or writes elsewhere, or failed for want of either, run it again");
     expect(said).toContain("run it again asking for escalated permissions for that one command, with a line saying why");
-    expect(said).toContain("Do that before you say something could not be reached or done.");
+    expect(said).toContain("the person is asked, and it runs on their yes. Do that before you say something could not be reached or done.");
     expect(sandboxSaid(codex, "all")).toBe(said);
     expect(sandboxSaid(codex, "folder")).toBe("");
     // Its modes are the same on a host read as refusing its sandbox, so its commands are still run in one.
     expect([sandboxSaid(codex, "risky", true), sandboxSaid(codex, "all", true), sandboxSaid(codex, "folder", true)]).toEqual([said, said, ""]);
     // A row with a sandbox and nothing to say of it: nothing is made up for it.
     expect(sandboxSaid({ ownSandbox: ["folder"] }, "folder")).toBe("");
+  });
+
+  test("Codex asks the person on both levels that ask, never a reviewer of its own", () => {
+    // Who answers what each of its modes asks, as `codex-acp` declares it (2.3.0 to 2.17.0, `AgentMode.ts`). On its
+    // "Auto review" a command that deleted a folder outside the agent's own ran in the dev sandbox with nobody asked.
+    const answers: Record<string, string> = { "read-only": "user", "workspace-write": "user", agent: "auto_review", "agent-full-access": "never asked" };
+    const { modes } = BUILT_IN_CLIS.find((row) => row.id === "codex")!;
+    expect({ risky: answers[String(modes!.risky)], all: answers[String(modes!.all)], folder: answers[String(modes!.folder)] }).toEqual({ risky: "user", all: "user", folder: "never asked" });
+    // And each asks less than the one after it: every write on the last, on the other only one outside the agent's folder.
+    expect([modes!.risky, modes!.all]).toEqual(["workspace-write", "read-only"]);
   });
 
   test("a use reader asks over HTTPS, by a method of the CLI's own, or by words of its own, and parses what it is answered", () => {

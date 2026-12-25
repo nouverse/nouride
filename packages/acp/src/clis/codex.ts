@@ -41,8 +41,10 @@ export const codex: CliRow = {
   // The folder must exist before it starts, or the handshake itself fails.
   profileEnv: "CODEX_HOME",
   profileFiles: { "config.toml": 'check_for_update_on_startup = false\ncli_auth_credentials_store = "file"\n' },
-  modes: { folder: "agent-full-access", risky: "agent", all: "read-only" },
-  // `agent` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
+  // On the two that ask, a mode in which Codex asks the person. Its `agent` mode ("Auto review") is not one: a model of
+  // Codex's own answers there, and it let a delete outside the agent's folder run with nobody asked.
+  modes: { folder: "agent-full-access", risky: "workspace-write", all: "read-only" },
+  // `workspace-write` and `read-only` run each command in Codex's bubblewrap sandbox; `agent-full-access` runs it without one.
   ownSandbox: ["risky", "all"],
   // Codex's own `sandbox` command, through the connector's `cli`. One that does not take a command as it is fails the
   // try, and the kernel's answer stands.
@@ -52,7 +54,7 @@ export const codex: CliRow = {
     "Your commands run in Codex's own sandbox on this level: it has no network, and a command writes at most in the folder you work in and in /tmp, " +
     "not in your other folders or the one every agent shares. " +
     "When a command needs the network or writes elsewhere, or failed for want of either, run it again asking for escalated permissions for that one command, with a line saying why: " +
-    "it runs once that is allowed. Do that before you say something could not be reached or done.",
+    "the person is asked, and it runs on their yes. Do that before you say something could not be reached or done.",
   steering: true,
   // Its transport's own warnings, passed on as the agent's words above its answer, and as the chat's preview line.
   notice: /^\s*(?:Warning: )?(?:Falling back from WebSockets to HTTPS transport|stream disconnected before completion)[^\n]*(?:\n|$)/,
