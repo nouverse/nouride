@@ -56,9 +56,10 @@ export interface ApprovalPromptsDeps {
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /**
    * Where a request asked in a conversation nobody reads is put in front of a person instead — a mission's, whose
-   * questions go to the chat it began in (0.8.0). Null for every other request: its own conversation.
+   * questions go to the chat it began in (0.8.0), on the connection its notices are heard on there (`voice`). Null for
+   * every other request: its own conversation.
    */
-  askedIn?: (request: ApprovalRequest) => { gatewayId: string; chatId: string } | null;
+  askedIn?: (request: ApprovalRequest) => { gatewayId: string; chatId: string; voice?: string } | null;
   /** The mission whose turn asked, named on its prompt (0.8.7). Null for any other request. */
   missionOf?: (request: ApprovalRequest) => { id: string; title: string } | null;
   /**
@@ -130,7 +131,7 @@ export class ApprovalPrompts {
       ...(notice.kept ? { kept_across_restart: true } : {}),
     });
     const where = this.where(notice.request);
-    const target = { gatewayId: this.deps.voice(notice.request.agentId, where.gatewayId, where.chatId), chatId: where.chatId };
+    const target = { gatewayId: where.voice, chatId: where.chatId };
     const mission = this.deps.missionOf?.(notice.request) ?? null;
     // Only where *Always* could be offered: a command that always asks — a hardline one — is not covered by a kind either.
     const similar = mission && notice.grantable ? (this.deps.similar?.kindOf(notice.request) ?? null) : null;
@@ -246,10 +247,9 @@ export class ApprovalPrompts {
     // Where it was asked: its conversation, on the connection that raised it or the one its prompt went through — the
     // scope `/approve` keeps, so a request is never answered from a chat that did not see it.
     const where = this.where(request);
-    const asker = this.deps.voice(request.agentId, where.gatewayId, where.chatId);
     // Or its copy in an admin's own chat (0.8.10): put there to be answered, by the same rule for who may.
     const copied = this.copies.get(request.id)?.some((one) => one.chatId === press.chatId && one.gatewayId === press.gatewayId) === true;
-    if (!copied && (where.chatId !== press.chatId || (press.gatewayId !== where.gatewayId && press.gatewayId !== asker))) {
+    if (!copied && (where.chatId !== press.chatId || (press.gatewayId !== where.gatewayId && press.gatewayId !== where.voice))) {
       return { notice: "That request was not asked here." };
     }
     if (request.status !== "pending") return this.alreadySettled(request, press);
@@ -274,9 +274,11 @@ export class ApprovalPrompts {
     return { notice, settled: approvalSettledLine(now, name, forJob) };
   }
 
-  /** The chat a request is put in front of a person in: its own, unless it was asked where nobody reads. */
-  private where(request: ApprovalRequest): { gatewayId: string; chatId: string } {
-    return this.deps.askedIn?.(request) ?? { gatewayId: request.gateway, chatId: request.chatId };
+  /** The chat a request is put in front of a person in: its own, unless it was asked where nobody reads. And the connection its prompt goes out on, and so a press on it comes from. */
+  private where(request: ApprovalRequest): { gatewayId: string; chatId: string; voice: string } {
+    const asked = this.deps.askedIn?.(request);
+    const { gatewayId, chatId } = asked ?? { gatewayId: request.gateway, chatId: request.chatId };
+    return { gatewayId, chatId, voice: asked?.voice ?? this.deps.voice(request.agentId, gatewayId, chatId) };
   }
 
   /** Settled before this press — answered elsewhere, expired, or pressed twice: said to the presser, and the prompt says how. */

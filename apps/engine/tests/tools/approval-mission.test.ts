@@ -36,9 +36,12 @@ afterEach(() => {
 const CHAT = { gatewayId: "telegram:main", chatId: "8142" } as const;
 const MISSION = "msn_0123456789abcdef";
 
-/** The gate and prompts, with a mission's question routed to its chat and *Approve similar* kept as boot does it. */
-function process(gateway: FakeGateway, open = () => true) {
-  const gateways = new Map([[gateway.id, gateway]]);
+/**
+ * The gate and prompts, with a mission's question routed to its chat and *Approve similar* kept as boot does it. `own`: a
+ * connection of the agent's own, beside the one its mission is heard on.
+ */
+function process(gateway: FakeGateway, own?: FakeGateway) {
+  const gateways = new Map([gateway, ...(own ? [own] : [])].map((one) => [one.id, one]));
   const similar = new SimilarAllowed();
   const audit = new AuditLog(db);
   let gate!: SqliteApprovalGate;
@@ -47,15 +50,15 @@ function process(gateway: FakeGateway, open = () => true) {
     gateways,
     notifier: new Notifier({ gateways }),
     approvals: () => gate,
-    voice: (_agentId, gatewayId) => gatewayId,
+    voice: (_agentId, gatewayId) => own?.id ?? gatewayId,
     isAdmin: () => false,
-    askedIn: (request) => (ofMission(request) ? CHAT : null),
+    askedIn: (request) => (ofMission(request) ? { ...CHAT, ...(own ? { voice: gateway.id } : {}) } : null),
     missionOf: (request) => (ofMission(request) ? { id: MISSION.slice(0, 10), title: "The *fix* for issue_42" } : null),
     similar: {
       kindOf: (request) => (ofMission(request) ? similarKind(request.tool, request.params)?.split(" ").slice(1).join(" ") ?? null : null),
       allow: (request) => {
         const kind = similarKind(request.tool, request.params);
-        if (kind && open()) similar.allow(request.chatId, kind);
+        if (kind) similar.allow(request.chatId, kind);
       },
     },
   });
@@ -116,6 +119,18 @@ describe("a mission's prompt", () => {
     const { prompt } = await asked(gateway, gate);
     expect(prompt.buttons?.map((button) => button.label)).toEqual(["Approve", "Approve similar from this mission", "Always", "Deny"]);
     expect(prompt.text).toContain("**Approve similar** allows `bun test` commands again for this mission only, until it ends.");
+  });
+
+  test("goes out on the connection its mission is heard on, not on its agent's own, whose chat with that person is another; a press there answers it", async () => {
+    const gateway = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+    const own = Object.assign(new FakeGateway("telegram:own"), { buttons: true });
+    const { gate } = process(gateway, own);
+    const { id, messageId, outcome } = await asked(gateway, gate);
+    expect(own.sent).toEqual([]);
+    await gateway.press({ chatId: CHAT.chatId, chatType: "dm", messageId, data: `approval:once:${id}`, senderId: "8142", senderName: "Rina" });
+    expect(await outcome).toMatchObject({ status: "approved", decision: "allow-once" });
+    // What the agent asks in a chat of its own is still asked on its own connection.
+    await asked(own, gate, { gatewayId: "telegram:main", chatId: "8142", gateway: "telegram" });
   });
 
   test("no Approve similar outside a mission, for a command that always asks, or for one with no kind", async () => {

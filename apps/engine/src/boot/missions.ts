@@ -26,7 +26,7 @@ import { gateSide } from "@/modules/missions/gate-side.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
 import { missionLeft } from "./mission-left.ts";
-import { missionTelling } from "./mission-telling.ts";
+import { heardOn, missionTelling } from "./mission-telling.ts";
 import { missionTools } from "./mission-tools.ts";
 import { wordsIntoTurn } from "./mission-words.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
@@ -113,8 +113,8 @@ function gitFile(path: string): string | null {
 /** What the missions reach once the pipeline and the tools exist. */
 export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
-  /** The connection an agent speaks on in a chat — the notices go out under its own name. */
-  voice: (agentId: string, gatewayId: string, chatId?: string) => string;
+  /** The connection an agent's mission is heard on in a chat (`heardOn`). */
+  voice: (agentId: string, gatewayId: string, chatId: string) => string;
   /** An agent woken in a chat to say how a mission stands, once it is free there (`WakeUps.wakeForMission`). */
   wakeForMission: Pipeline["wakeForMission"];
   cancelTurn: (agentId: string, chatId: string) => void;
@@ -194,8 +194,8 @@ export function buildMissions(params: {
   const store = new MissionStore(params.db);
   /** What *Approve similar from this mission* allowed, per open mission (0.8.7, `missions/similar.ts`). */
   const similar = new SimilarAllowed();
-  /** The chat a mission reports to, on the connection its agent speaks on there. */
-  const reportsTo = (mission: Mission) => ({ gatewayId: late ? late.voice(mission.agentId, mission.gatewayId, mission.chatId) : mission.gatewayId, chatId: mission.chatId });
+  /** The chat a mission reports to, on the connection it is heard on there. */
+  const reportsTo = (mission: Mission) => ({ gatewayId: late?.voice(mission.agentId, mission.gatewayId, mission.chatId) ?? mission.gatewayId, chatId: mission.chatId });
   const { forget, ...telling } = missionTelling({ notifier: params.notifier, chatEvents: params.chatEvents, reportsTo, linkFor: params.linkFor, wake: (...woken) => late?.wakeForMission(...woken) });
   const gateway = new MissionGateway();
   let late: MissionsLate | undefined;
@@ -419,13 +419,13 @@ export function buildMissions(params: {
       return [new OptionPresses({ missions, isAdmin, pageOf: telling.pageOf }), new ActionPresses({ missions, isAdmin, pageOf: telling.pageOf })];
     },
     // What the approval gate and its prompts ask of a mission's turn (`missions/gate-side.ts`).
-    ...gateSide(store, similar),
+    ...gateSide(store, similar, (mission) => reportsTo(mission).gatewayId),
     /** The pipeline and the tools, once both exist — what a mission's turns, checks and reviewer go through. */
     connect(pipeline: Pipeline, tools: Map<string, Tool>, usage: Pick<UsagePort, "forSession" | "helperTokens">, mayNot: MissionsLate["mayNot"]): void {
       late = {
         mayNot,
         queueTurn: (envelope) => pipeline.queueTurn(envelope),
-        voice: (agentId, gatewayId, chatId) => pipeline.voiceGatewayId(agentId, gatewayId, chatId),
+        voice: (agentId, gatewayId, chatId) => heardOn(pipeline, agentId, gatewayId, chatId),
         wakeForMission: (...woken) => pipeline.wakeForMission(...woken),
         cancelTurn: (agentId, chatId) => void pipeline.cancelTurnFor(agentId, chatId),
         steerInto: (agentId, chatId, gatewayId, envelope) => pipeline.steerInto(agentId, chatId, gatewayId, envelope),

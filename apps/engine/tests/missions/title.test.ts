@@ -215,7 +215,7 @@ describe("every place that names a mission to a person", () => {
     expect((await work.execute({ action: "show", id: mission.id }, ctx)).content).toContain(`Title: The viewers for 0.8.39\nGoal: ${LONG}`);
 
     // The approval prompt of its turn names it by its title too.
-    expect(gateSide(h.store, new SimilarAllowed()).missionOf({ gateway: "web:mission", chatId: mission.id })).toEqual({ id, title: "The viewers for 0.8.39" });
+    expect(gateSide(h.store, new SimilarAllowed(), (one) => one.gatewayId).missionOf({ gateway: "web:mission", chatId: mission.id })).toEqual({ id, title: "The viewers for 0.8.39" });
   });
 
   test("the dashboard's routes: the view carries it, a start may give it, a draft's edit changes it", async () => {

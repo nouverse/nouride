@@ -24,7 +24,7 @@ interface Where {
 export interface MissionTellingParts {
   notifier: Pick<Notifier, "ask" | "edit" | "settle" | "fitsOne">;
   chatEvents: Pick<ChatEventsPort, "record">;
-  /** The chat a mission reports to, on the connection its agent speaks on there. */
+  /** The chat a mission reports to, on the connection it is heard on there (`heardOn`). */
   reportsTo: (mission: Mission) => Where;
   /** Dashboard links for a chat (`web/links.ts`). Absent: none goes anywhere. */
   linkFor?: LinkFor | undefined;
@@ -35,6 +35,16 @@ export interface MissionTellingParts {
 export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "tellDraft" | "progress" | "pageOf" | "word">> {
   /** The messages kept to be rewritten where they stand, let go: the mission started, or ended. */
   forget: (missionId: string) => void;
+}
+
+/**
+ * The connection a mission is heard on in its chat. In a room its agent's own, so that it speaks there as itself. In a
+ * one-to-one chat the one that chat is with: another agent's bot has a chat of its own with that person, or none yet, and
+ * all that a mission given to that agent said went there, or nowhere.
+ */
+export function heardOn(pipeline: Pick<Pipeline, "voiceGatewayId" | "chatTypeOf">, agentId: string, gatewayId: string, chatId: string): string {
+  const type = pipeline.chatTypeOf(gatewayId, chatId);
+  return type === "group" || type === "channel" ? pipeline.voiceGatewayId(agentId, gatewayId, chatId) : gatewayId;
 }
 
 const wordsOf = (said: Said, buttons: boolean): string => (buttons ? (said.buttoned ?? said.text) : said.text);

@@ -2307,7 +2307,8 @@ finished mission ran eighteen hours, each at a whole core.
   person holds an account), a notice is a card: the title, how it stands, a few lines, Open, and the buttons that answer
   it. Anywhere else it is written out, with the commands that answer it and with `BRIEF.md` and `report.md` as files. A
   draft's card says the brief as the agent told it for the person (`summary`). The dashboard opens the page beside the
-  chat (`?pane=mission:<id>`).
+  chat (`?pane=mission:<id>`). In a room it goes out on the connection of the mission's own agent; in a one-to-one chat
+  on the one that chat is with, whichever agent works on it (`heardOn`), and so do its files and its approvals.
 - **Its agent's own word** (`missions/word.ts`). As a mission ends or comes to wait on its person, the agent they talk
   with in that chat is woken once, with the result and the report before it, to say it in their language: one turn of
   its model for each such moment. It is owed on the mission's record until that turn starts, for six hours at most, so a
