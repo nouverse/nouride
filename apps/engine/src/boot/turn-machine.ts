@@ -61,6 +61,7 @@ import { McpManager } from "@/modules/tools/mcp.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
 import { DaemonRestart } from "@/modules/update/restart.ts";
 import { busyWith, workingJobs } from "@/modules/update/self-update.ts";
+import { actorInChat, mayNotAct } from "@/modules/web/control/whose.ts";
 import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
@@ -474,7 +475,9 @@ export async function buildTurnMachine(
     ...(builtinSkillsDir ? { builtinSkillsDir } : {}),
   });
   pipeline.setTools(tools);
-  missions.connect(pipeline, tools, usage);
+  // Who may have an agent tell a mission something or answer it is asked as the mission's page asks it.
+  const whose = { ctx, users: stores.accounts, rooms: stores.rooms, roomMessages: stores.roomMessages, sessions: stores.sessions, pipeline };
+  missions.connect(pipeline, tools, usage, (who, mission) => mayNotAct(whose, actorInChat(whose, who), mission));
   pipeline.attach();
   // Every connection's presses: an approval's to its prompt, a proposal's to its card, and Continue under the question
   // a boot asks about a turn cut off a while ago.

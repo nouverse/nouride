@@ -141,7 +141,7 @@ describe("options the agent names", () => {
 
   test("buttons carry the mission, the question and the letter, within Telegram's 64 bytes", () => {
     const askedAt = Date.UTC(2099, 11, 31);
-    const buttons = optionButtons(BASE.id, optionsOf({ options: ["merge now", "a very long option text that goes on and on past the label"] }), askedAt);
+    const buttons = optionButtons(BASE.id, optionsOf({ options: ["merge now", "a very long option text that goes on and on past the label"] }), { at: askedAt });
     const stamp = askedAt.toString(36);
     expect(buttons.map((button) => button.data)).toEqual([`mission:answer:${BASE.id}:${stamp}:A`, `mission:answer:${BASE.id}:${stamp}:B`]);
     for (const button of buttons) expect(new TextEncoder().encode(button.data).length).toBeLessThanOrEqual(64);

@@ -19,14 +19,15 @@
  * conversation (`conversation.ts`), and a contract holds each route to asking it (`whose-doors.test.ts`).
  */
 
-import type { Job, Person } from "@nouride/shared";
+import { ownerIdentity, type Job, type Person } from "@nouride/shared";
 import { chatPlace } from "@/modules/chat-events/room-messages.store.ts";
 import { deliveryTarget } from "@/modules/cron/addressing.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
+import { LOCAL_GATEWAY_ID, TERMINAL_SENDER } from "@/modules/gateways/local.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
-import type { Mission } from "@/modules/missions/types.ts";
-import { idsOf } from "@/modules/people/match.ts";
+import type { MayNot, Mission } from "@/modules/missions/types.ts";
+import { idsOf, personIdMatches, senderIsAdmin } from "@/modules/people/match.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlDeps } from "./types.ts";
 
@@ -277,6 +278,48 @@ export function jobFor(deps: KindSources & Pick<ControlDeps, "ctx">, principal: 
   const things = thingsFor(deps, principal);
   const thing = thingOfJob(job);
   return things.sees(thing) ? { job, things, changeable: things.changes(thing), owned: things.owns(thing) } : null;
+}
+
+/** Somebody who acts on a mission: who they are, and whether they may act on anything at all. */
+export interface Actor {
+  reader: Reader;
+  acts: boolean;
+}
+
+export function actorOf(principal: Principal, people: readonly Person[]): Actor {
+  return { reader: readerOf(principal, people), acts: atLeast(principal, "operator") };
+}
+
+/**
+ * The same person where they write to an agent, known by who their message is from.
+ *
+ * In the dashboard's chat that is their account, which acts as it does on the dashboard's pages: not while it may only
+ * read, and not once it is gone or Pro no longer lets it in, though a turn it began still runs. The command line is the
+ * host's operator, as its token is there. A name a caller of the API gives is no account, and acts on nothing. On a chat
+ * app it is whoever People says writes from that id, or the id alone; an admin is one by the account People links to it.
+ */
+export function actorInChat(deps: Pick<ControlDeps, "users" | "ctx">, who: { gatewayId: string; senderId: string }): Actor {
+  const people = deps.ctx.config.people;
+  if (who.gatewayId === LOCAL_GATEWAY_ID) {
+    if (who.senderId === TERMINAL_SENDER) return { reader: { everyone: true, ids: [] }, acts: true };
+    const user = deps.users?.byId(who.senderId);
+    if (!user || !deps.users?.comesIn(user)) return { reader: { everyone: false, ids: [] }, acts: false };
+    return actorOf({ kind: "user", actor: user.username, role: user.role, user }, people);
+  }
+  const person = people.find((one) => idsOf(one).some((id) => personIdMatches(id, who)));
+  const alone = ownerIdentity(who.gatewayId, who.senderId);
+  const everyone = senderIsAdmin(people, who, (id) => deps.users?.byId(id)?.role);
+  return { reader: { everyone, ids: person ? idsOf(person) : alone ? [alone] : [] }, acts: true };
+}
+
+/**
+ * Why somebody may not act on this mission, or null where they may: the one rule for telling, answering, stopping and
+ * accepting it on its page, and for an agent that passes on what a person said to it in a chat (`mission`'s `tell` and
+ * `answer`). It is its owner's person's and an admin's; and a draft nobody owns yet, whoever's chat it waits in.
+ */
+export function mayNotAct(deps: KindSources & Pick<ControlDeps, "ctx">, actor: Actor, mission: Mission): MayNot | null {
+  if (!actor.acts) return "reads-only";
+  return new Things(deps, actor.reader, deps.ctx.config.people).changes(thingOfMission(mission)) ? null : "not-theirs";
 }
 
 /**

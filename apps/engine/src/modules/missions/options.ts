@@ -14,7 +14,7 @@ import { pressRefusal } from "./actions.ts";
 import { openQuestion } from "./asking.ts";
 import type { Missions } from "./missions.ts";
 import { called } from "./notices.ts";
-import { inChat, type Answered } from "./types.ts";
+import { inChat, questionId, type Answered } from "./types.ts";
 
 export interface AnswerOption {
   key: string;
@@ -63,17 +63,17 @@ const DATA = /^mission:answer:(msn_[A-Za-z0-9]+):([0-9a-z]+):([A-F1-6])$/;
  * A button per option, naming the question it answers by when it was asked: named by the letter alone, a button left
  * under an earlier question answered the one asked after it with that one's option of the same letter.
  */
-export function optionButtons(missionId: string, options: readonly AnswerOption[], askedAt: number): MessageButton[] {
+export function optionButtons(missionId: string, options: readonly AnswerOption[], asked: Pick<Answered, "at">): MessageButton[] {
   return options.map((option) => {
     const label = `${option.key}: ${option.text}`;
-    return { label: clip(label, LABEL_CHARS), data: `mission:answer:${missionId}:${askedAt.toString(36)}:${option.key}` };
+    return { label: clip(label, LABEL_CHARS), data: `mission:answer:${missionId}:${questionId(asked)}:${option.key}` };
   });
 }
 
 /** The buttons under a question's notice: one per option it names, none for a free answer. */
 export function buttonsOf(missionId: string, asked: Pick<Answered, "options" | "at">): MessageButton[] | undefined {
   const options = optionsOf(asked);
-  return options.length > 0 ? optionButtons(missionId, options, asked.at) : undefined;
+  return options.length > 0 ? optionButtons(missionId, options, asked) : undefined;
 }
 
 export interface OptionPressDeps {
@@ -101,7 +101,7 @@ export class OptionPresses {
     const name = called(mission);
     const asked = mission.answers.at(-1);
     // Its own question, not one asked after it.
-    if (!asked || asked.at.toString(36) !== match[2]) return { notice: "It has asked another question since: answer that one.", settled: `❓ ${name}: asked something else since.` };
+    if (!asked || questionId(asked) !== match[2]) return { notice: "It has asked another question since: answer that one.", settled: `❓ ${name}: asked something else since.` };
     if (asked.answer !== undefined) return { notice: "That question is already answered.", settled: `❓ ${name}: already answered.` };
     // Closed or stopped since it asked (accepted from the chat, say): the buttons go, as an action button's do
     // (`actions.ts`), rather than staying under a question nobody can answer any more. A mission at work with its

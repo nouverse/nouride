@@ -26,7 +26,7 @@ import type { ChatAttachment } from "@/modules/attachments/chat-attachments.stor
 import type { OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import { BRIEF_IS, CHAT_FIELDS, START_FIELDS } from "./mission-fields.ts";
 import { claimDone, claimed, claimFail, FILES_MAX, refused, text } from "./mission-claims.ts";
-import { FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, type OwnMissionsDeps } from "./mission-own.ts";
+import { ANSWER_WHOSE, FROM_A_CHAT, OWN_ACTIONS, OWN_SAID, OWN_TEXT, ownMissions, QUESTION_ID, type OwnMissionsDeps } from "./mission-own.ts";
 
 /**
  * How joint work is shaped (0.8.7), in the start's description: one owner. Two missions on one piece of work each merged
@@ -343,7 +343,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
       description: `${MISSION_TOOL} ${ONE_OWNER} ${OWN_LIMITS} Action "start" drafts one; "edit" changes your draft before it starts. ${OWN_SAID}`,
       parameters: {
         type: "object",
-        properties: { action: { type: "string", enum: ["start", "edit", ...OWN_ACTIONS] }, ...START_FIELDS, ...CHAT_FIELDS, text: OWN_TEXT },
+        properties: { action: { type: "string", enum: ["start", "edit", ...OWN_ACTIONS] }, ...START_FIELDS, ...CHAT_FIELDS, text: OWN_TEXT, question_id: QUESTION_ID, whose: ANSWER_WHOSE },
         required: ["action"],
       },
     },
@@ -406,7 +406,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
         'with the `reason`, a `report` of what is left and its `files`. ' +
         'Each ends this turn, but an `ask` with `keep_working`. "start": hand a separate piece to another agent as a mission ' +
         `of its own (one level: it starts none). ${ONE_OWNER} ` +
-        'Your own missions, the ones you started too: "list", "show", "stop", "pause", "resume", "answer" (`text`) and ' +
+        'Your own missions, the ones you started too: "list", "show", "stop", "pause", "resume", "answer" (`text`, `question_id`) and ' +
         '"accept_outside" (`text`), each but "list" by `id`.',
       parameters: {
         type: "object",
@@ -435,6 +435,7 @@ export function createMissionTools(missions: Missions, options: MissionToolOptio
           brief: { type: "string", description: `start: that mission's ${BRIEF_IS}.` },
           id: { type: "string", description: "show, stop, pause, resume, answer, accept_outside: the mission's id (its short id works)." },
           text: { type: "string", description: "answer: the answer. accept_outside: the note saying where it was done." },
+          question_id: QUESTION_ID,
         },
         required: ["action"],
       },

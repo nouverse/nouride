@@ -17,7 +17,7 @@ import type { HookContext } from "@/modules/hooks/types.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
 import { OptionPresses } from "@/modules/missions/options.ts";
 import type { SteerOutcome } from "@/modules/missions/tell.ts";
-import type { Mission, Told } from "@/modules/missions/types.ts";
+import { questionId, type Mission, type Told } from "@/modules/missions/types.ts";
 import { missionQuestions } from "@/modules/pipeline/mission-questions.ts";
 import { createMissionTools, keepsWorking } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
@@ -169,7 +169,8 @@ describe("a question asked with keep_working", () => {
     h.missions.shapeFor("nova", h.queued.at(-1)!);
     h.missions.ask(mission.id, { question: QUESTION, meanwhile: true });
     await h.settle();
-    expect(lines()).toContain(`waits for the person's answer: "${QUESTION}"`);
+    expect(lines()).toContain("waits for the person's answer");
+    expect(lines()).toContain(`It asked: "${QUESTION}"`);
     h.missions.answer(mission.id, "ya", { name: "Gading" });
     await h.settle();
     expect(lines()).not.toContain("waits for the person's answer");
@@ -501,10 +502,11 @@ describe("the ways an answer comes in, to a mission at work", () => {
 
   test("the agent passes the answer on with `mission`, and is told where it went to say so", async () => {
     const { h, mission } = await asking();
-    const { chat } = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }) });
-    const passed = await chat.execute({ action: "answer", id: mission.id, text: "ya, masukin" }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
+    const { chat } = createMissionTools(h.missions, { speaker: () => ({ name: "Gading", admin: false }), mayNot: () => null });
+    const question_id = questionId(h.store.get(mission.id)!.answers.at(-1)!);
+    const passed = await chat.execute({ action: "answer", id: mission.id, text: "ya, masukin", question_id, whose: "person" }, { agentId: "nova", gatewayId: "telegram:nova", chatId: "8142", senderId: "8142" } as ToolContext);
     expect(passed.isError).toBe(false);
-    expect(passed.content).toBe("Answered. It reads this before its next step.");
+    expect(passed.content).toBe("Answered. It reads this before its next step. It is on the mission as Gading's answer. Say in the chat that you passed it on.");
     expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBe("ya, masukin");
   });
 

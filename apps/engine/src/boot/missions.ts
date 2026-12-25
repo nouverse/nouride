@@ -28,6 +28,7 @@ import { OptionPresses } from "@/modules/missions/options.ts";
 import { ActionPresses } from "@/modules/missions/actions.ts";
 import { DraftNotices } from "@/modules/missions/draft-notices.ts";
 import { missionLeft } from "./mission-left.ts";
+import { missionTools } from "./mission-tools.ts";
 import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { noteWords } from "@/modules/missions/note-files.ts";
 import { worksOnPort, type WorksOnCli } from "@/modules/missions/works-on.ts";
@@ -35,7 +36,7 @@ import type { MissionChoice, Offered } from "@/modules/missions/choice.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { inForceFor } from "@/modules/missions/slots.ts";
 import { atOnceBy, type Machine } from "@/commons/machine.ts";
-import type { Mission } from "@/modules/missions/types.ts";
+import type { MayNot, Mission } from "@/modules/missions/types.ts";
 import type { NotesPort } from "@/modules/notes/store.ts";
 import type { CutCall } from "@/modules/turns/cut-calls.ts";
 import { describeApprovalParams } from "@/modules/pipeline/messages.ts";
@@ -45,8 +46,8 @@ import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
-import { createMissionTools, type GivenFiles } from "@/modules/tools/builtins/mission.ts";
-import { createWorkTool, type SessionStatus } from "@/modules/tools/builtins/work.ts";
+import type { GivenFiles } from "@/modules/tools/builtins/mission.ts";
+import type { SessionStatus } from "@/modules/tools/builtins/work.ts";
 import type { SubagentRequest, SubagentResult } from "@/modules/tools/builtins/delegate.ts";
 import { reviewBrief, reviewOf } from "@/modules/missions/review.ts";
 import { repositoryOf, sourceRepositoryOf } from "@/modules/missions/decide.ts";
@@ -165,7 +166,7 @@ function draftTelling(notifier: Pick<Notifier, "toChat" | "ask" | "settle" | "fi
 }
 
 /** What the missions reach once the pipeline and the tools exist. */
-interface MissionsLate {
+export interface MissionsLate {
   queueTurn: (envelope: MessageEnvelope) => boolean;
   /** The connection an agent speaks on in a chat — the notices go out under its own name. */
   voice: (agentId: string, gatewayId: string, chatId?: string) => string;
@@ -173,8 +174,10 @@ interface MissionsLate {
   /** Words into an agent's turn at work in a chat, and how they reach it (`Pipeline.steerInto`, `steerReach`). */
   steerInto: (agentId: string, chatId: string, gatewayId: string, envelope: MessageEnvelope) => "taken" | "full" | "ending" | "none";
   steerReach: (agentId: string) => "next_step" | "into_cli" | "after_prompt";
-  /** An admin by People — who besides a mission's starter may tell it something through an agent. */
+  /** An admin by People: who besides the person who drafted a mission may have an agent start it in a room. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
+  /** Why somebody in a chat may not act on a mission: its page's own rule (`web/control/whose.ts` `mayNotAct`). */
+  mayNot: (who: { gatewayId: string; senderId: string }, mission: Mission) => MayNot | null;
   /** `exec`, for the checks and the folder — the agents' own command path. */
   exec: () => Tool | undefined;
   /** The built tools — `send` puts a done mission's results in its chat. */
@@ -493,25 +496,7 @@ export function buildMissions(params: {
     /** The table itself, for what reads across missions — the morning lines (0.8.0). */
     store,
     gateway,
-    tools: {
-      // `mission`, an agent's own missions among its actions, answered from the daemon's table.
-      ...createMissionTools(missions, {
-        ...(params.linkFor ? { linkFor: params.linkFor } : {}),
-        ...(params.audit ? { audit: params.audit } : {}),
-        files: { find: (ctx, ref) => late?.files?.find(ctx, ref) ?? null, open: async (ctx, file) => (late?.files ? await late.files.open(ctx, file) : { error: "this daemon is still starting" }) },
-        plan: (mission) => params.notes.plan({ agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id }),
-        // Who a `tell` it passes on is from (0.8.10): their People name — their id where People does not know them.
-        speaker: (who) => ({ name: personFor(params.config().people, who.gatewayId, who.senderId)?.name, admin: late?.isAdmin(who) === true }),
-        orchestrator: () => params.config().daemon.orchestrator,
-      }),
-      // An agent's own jobs and approvals, and the session it answers in, from the daemon's tables.
-      work: createWorkTool({
-        ...{ now: () => missions.now(), jobs: params.jobs },
-        approvals: { pending: (agentId) => params.approvals().pending(agentId), settled: (options) => params.approvals().settled(options), get: (id) => params.approvals().get(id) },
-        status: (ctx) => late?.status(ctx),
-        ...(params.linkFor ? { linkFor: params.linkFor } : {}),
-      }),
-    },
+    tools: missionTools(missions, params, () => late),
     /** A `mission` job's run (0.8.0): the scheduler's `startMission`. */
     runJob: (job: Job, body: string | undefined) => startJobRun({ missions, store }, job, body),
     /** Told each time a mission changes status. */
@@ -526,8 +511,9 @@ export function buildMissions(params: {
     // What the approval gate and its prompts ask of a mission's turn (`missions/gate-side.ts`).
     ...gateSide(store, similar),
     /** The pipeline and the tools, once both exist — what a mission's turns, checks and reviewer go through. */
-    connect(pipeline: Pipeline, tools: Map<string, Tool>, usage: Pick<UsagePort, "forSession" | "helperTokens">): void {
+    connect(pipeline: Pipeline, tools: Map<string, Tool>, usage: Pick<UsagePort, "forSession" | "helperTokens">, mayNot: MissionsLate["mayNot"]): void {
       late = {
+        mayNot,
         queueTurn: (envelope) => pipeline.queueTurn(envelope),
         voice: (agentId, gatewayId, chatId) => pipeline.voiceGatewayId(agentId, gatewayId, chatId),
         cancelTurn: (agentId, chatId) => void pipeline.cancelTurnFor(agentId, chatId),

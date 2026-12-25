@@ -16,7 +16,7 @@ import { cutLine, worstCut, type CutCall } from "@/modules/turns/cut-calls.ts";
 import type { TurnOutcome, TurnShape, TurnShaper } from "@/modules/pipeline/turn-shape.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { buttonsFor } from "./actions.ts";
-import { Asking, type Asked } from "./asking.ts";
+import { Asking, openQuestion, type Asked } from "./asking.ts";
 import { briefOf, sendBrief, StartBriefs } from "./brief-sent.ts";
 import { Checking, type Reviewing } from "./checking.ts";
 import { choiceAtStart, choiceRefusal, keepChoice } from "./choice.ts";
@@ -36,7 +36,7 @@ import { limitsLine, missionPage, shortId, type LimitsShown } from "./page.ts";
 import { MissionCounts } from "./counts.ts";
 import { carryBack, carryInto, carryWait, closePlan } from "./carry.ts";
 import { MissionTimers } from "./timers.ts";
-import { isFinal, seenAs, type Mission, type SaidBy } from "./types.ts";
+import { isFinal, seenAs, type Answered, type Mission, type SaidBy } from "./types.ts";
 import { MISSION_TIER } from "./works-on.ts";
 import { worktreeBranch } from "./worktree.ts";
 
@@ -720,7 +720,7 @@ export class Missions implements TurnShaper {
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     log.info("a mission waits for a person", { mission: mission.id, wait: kind });
-    if (kind === "input") this.carryWait(mission, detail);
+    if (kind === "input") this.carryWait(mission, openQuestion(mission));
     // A question that names its options gets a button for each (0.8.7, `options.ts`), a free answer still working; the
     // other waits, what a person can do about them (`actions.ts`).
     // A result waiting for the person's accept has its whole report after it (0.8.11): read before they decide.
@@ -734,9 +734,9 @@ export class Missions implements TurnShaper {
   }
 
   /** The chat's notes say its mission waits on the person's answer, or no longer does (`carry.ts` `carryWait`). */
-  private carryWait(mission: Mission, question: string | null): void {
+  private carryWait(mission: Mission, asked: Answered | null): void {
     if (!this.deps.notes) return;
-    void carryWait(this.deps.notes, mission, question).catch((err: unknown) => log.warn("a chat's line for its waiting mission could not be written", { mission: mission.id, error: String(err) }));
+    void carryWait(this.deps.notes, mission, asked).catch((err: unknown) => log.warn("a chat's line for its waiting mission could not be written", { mission: mission.id, error: String(err) }));
   }
 
   /**

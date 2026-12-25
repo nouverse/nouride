@@ -6,12 +6,12 @@
  * it (0.8.8): a task untouched since before it is other work.
  */
 
-import { createLogger } from "@nouride/shared";
+import { clip, createLogger } from "@nouride/shared";
 import { sameTitle } from "@/modules/notes/format.ts";
 import type { NotesKey, NotesPort } from "@/modules/notes/store.ts";
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import { shortId } from "./page.ts";
-import type { Mission } from "./types.ts";
+import { questionId, type Answered, type Mission } from "./types.ts";
 
 const log = createLogger("missions.carry");
 
@@ -64,22 +64,30 @@ export async function closePlan(notes: NotesPort, mission: Mission): Promise<voi
 
 /** The words of a waiting line — what `carryWait` looks for to put the line back once the answer came. */
 const WAITING = "waits for the person's answer";
+/** How much of the question that line quotes: the chat's notes are read at every request, and `show` has the whole. */
+const QUOTED = 400;
 
 /**
  * The chat's line for the mission while it waits on a question (0.8.7): the chat's agent reads its notes at every request,
  * so when the person writes in that chat it knows its mission is waiting on them and can say so. Before, the question
  * reached the chat as a notice the agent never saw, and it answered the person as if nothing were open. A mission with
- * no line there gets one. `question` null: answered — the line says it runs again.
+ * no line there gets one. `asked` null: answered — the line says it runs again.
+ *
+ * The question comes last and is what is cut: cut as a whole, a line with a long question kept the question and lost
+ * how it is answered.
  */
-export async function carryWait(notes: NotesPort, mission: Mission, question: string | null): Promise<void> {
+export async function carryWait(notes: NotesPort, mission: Mission, asked: Pick<Answered, "question" | "at"> | null): Promise<void> {
   if (mission.gatewayId === MISSION_GATEWAY_ID) return;
   const key: NotesKey = { agentId: mission.byAgent ?? mission.agentId, gatewayId: mission.gatewayId, chatId: mission.chatId };
   const task = notes.tasks(key).find((one) => one.body.startsWith(marker(mission)));
-  if (question === null) {
+  if (asked === null) {
     if (task?.body.includes(WAITING)) await notes.write(key, task.title, `${marker(mission)}, running`);
     return;
   }
   const id = shortId(mission.id);
-  const line = `${marker(mission)} ${WAITING}: "${question}". They answer with /mission answer ${id} <answer>; you may answer for them with \`mission\` action "answer" only if they told you the answer.`;
-  await notes.write(key, task?.title ?? `Mission ${id}`, line.slice(0, 600));
+  const line =
+    `${marker(mission)} ${WAITING}. Where they give it to you here, pass it on: \`mission\` action "answer", ` +
+    `question_id "${questionId(asked)}", whose "person". They can also write /mission answer ${id} <answer>. ` +
+    `It asked: "${clip(asked.question.trim(), QUOTED)}"`;
+  await notes.write(key, task?.title ?? `Mission ${id}`, line);
 }

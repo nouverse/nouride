@@ -59,7 +59,7 @@ export function buttonsFor(mission: Pick<Mission, "id" | "status" | "waitKind" |
   if (mission.status !== "waiting" || !mission.waitKind) return undefined;
   const asked = mission.waitKind === "input" ? mission.answers.at(-1) : undefined;
   const options = asked ? optionsOf(asked) : [];
-  const buttons = asked && options.length > 0 ? optionButtons(mission.id, options, asked.at) : actionButtons(mission, mission.waitKind);
+  const buttons = asked && options.length > 0 ? optionButtons(mission.id, options, asked) : actionButtons(mission, mission.waitKind);
   return buttons.length > 0 ? buttons : undefined;
 }
 

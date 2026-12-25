@@ -45,6 +45,12 @@ export interface SaidBy {
   via?: string;
 }
 
+/**
+ * Why somebody may not act on a mission: their account may only read, or the mission is another person's. Decided in one
+ * place (`web/control/whose.ts` `mayNotAct`), for its page and for the agent that passes a person's words on.
+ */
+export type MayNot = "reads-only" | "not-theirs";
+
 /** Somebody in a chat, as what they say is kept: by the name that chat has for them, and who they are on its connection. */
 export function inChat(name: string, who: { gatewayId: string; senderId: string }): SaidBy {
   const from = ownerIdentity(who.gatewayId, who.senderId);
@@ -85,6 +91,11 @@ export interface Answered {
    * the answer may change the work. That `done` is not kept; the turn the answer starts is told to say it again.
    */
   finished?: true;
+}
+
+/** A question's id, as a button and an agent's `answer` name it: when it was asked, in base 36. */
+export function questionId(asked: Pick<Answered, "at">): string {
+  return asked.at.toString(36);
 }
 
 /**

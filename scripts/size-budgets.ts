@@ -64,7 +64,7 @@ export const BUDGET: Record<string, Budget> = {
   },
 
   "apps/engine/src/boot/missions.ts": {
-    lines: 422,
+    lines: 409,
     why: "the missions' wiring: every port of the service bound to the daemon's parts, where to read what a mission reaches: learning, a CLI's leftovers, its model and effort, report, brief sent, its tool off",
   },
   "apps/engine/src/modules/tools/registry.ts": {

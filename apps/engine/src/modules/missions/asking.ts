@@ -88,7 +88,7 @@ export class Asking {
     log.info("a mission asked its person", { mission: mission.id, meanwhile: asked.meanwhile, options: asked.options.length });
     const notice = asked.meanwhile ? asksMeanwhileNotice(mission, question) : needsYouNotice(mission, "input", question);
     void this.deps.tell(mission, paged(notice, this.deps.pageOf?.(mission)), buttonsOf(mission.id, entry));
-    this.carry(mission, question);
+    this.carry(mission, entry);
     return { asked: question, meanwhile: asked.meanwhile, reach: this.deps.answerReach?.(mission) ?? null };
   }
 
@@ -113,8 +113,8 @@ export class Asking {
   }
 
   /** The chat's notes say its mission asked, so its agent there knows an answer when it reads one (`carry.ts`). */
-  private carry(mission: Mission, question: string): void {
+  private carry(mission: Mission, asked: Answered): void {
     if (!this.deps.notes) return;
-    void carryWait(this.deps.notes, mission, question).catch((err: unknown) => log.warn("a chat's line for its mission's question could not be written", { mission: mission.id, error: String(err) }));
+    void carryWait(this.deps.notes, mission, asked).catch((err: unknown) => log.warn("a chat's line for its mission's question could not be written", { mission: mission.id, error: String(err) }));
   }
 }

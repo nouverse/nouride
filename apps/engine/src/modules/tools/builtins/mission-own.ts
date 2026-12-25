@@ -14,14 +14,14 @@
 import { clip, type ToolContext, type ToolResult } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { pressRefusal } from "@/modules/missions/actions.ts";
+import { openQuestion } from "@/modules/missions/asking.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
-import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { Missions } from "@/modules/missions/missions.ts";
 import { doneWhen, shortId } from "@/modules/missions/page.ts";
-import { inChat, isFinal, type Mission } from "@/modules/missions/types.ts";
+import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
-import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
+import { passAnswer, passNote, questionShown, startedByAPerson, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
   missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "now" | "limitsLine" | "accept">;
@@ -29,11 +29,13 @@ export interface OwnMissionsDeps {
   orchestrator?: () => string | undefined;
   /** Who is speaking in the chat a turn answers: their name in People, if it has them, and whether they are an admin. */
   speaker?: (who: { gatewayId: string; senderId: string }) => { name?: string; admin: boolean };
+  /** Why somebody in a chat may not act on this mission, by the rule of its page; null where they may (`mission-passed.ts`). */
+  mayNot?: (who: { gatewayId: string; senderId: string }, mission: Mission) => MayNot | null;
   /** A mission's checklist, as its turns keep it: where it stands, step by step. */
   plan?: (mission: Mission) => KeptPlan | undefined;
   /** A dashboard link for this chat (`web/links.ts`): a mission's page. */
   linkFor?: LinkFor;
-  /** Where a draft started on a person's word passed on is recorded, with the words. */
+  /** Where what a person has their agent do here is recorded: a draft started, a note, an answer. */
   audit?: Pick<AuditPort, "record">;
 }
 
@@ -61,12 +63,19 @@ export const OWN_SAID =
   'are talking to says to; "stop" ends one; "pause" holds one where it is, its work kept, and ' +
   '"resume" goes on with one you paused yourself (the orchestrator may pause any agent\'s mission by its id; a pause a ' +
   'person made is theirs to end); "answer" answers its question; "accept_outside" closes one as done outside ' +
-  'its checks, when the work landed another way; "tell" passes on, word for word, what the person ' +
-  "you are talking to wants a running mission to know: only their words, from their own message; it " +
-  "is read before the mission's next step and never changes its goal.";
+  'its checks, when the work landed another way, and is never the person\'s accept; "tell" sends one a note for the ' +
+  "person you are talking to: what they asked, written out so that somebody who has not read this chat can do it (what " +
+  "is wanted, the context, where to look), with nothing they did not ask for or agree to. Say in the chat what you " +
+  "sent. It is read before the mission's next step, and is never a new goal, an answer or a yes.";
 
 /** `text`, as each action that takes it reads it. */
-export const OWN_TEXT = { type: "string", description: "answer: the answer. accept_outside: the note saying where it was done. tell, run: the person's own words." } as const;
+export const OWN_TEXT = { type: "string", description: "tell: the note. answer: the answer. accept_outside: where it was done. run: the person's own words." } as const;
+
+/** What names the question an `answer` is for: as "show" prints it, and the chat's own line of a mission that waits. */
+export const QUESTION_ID = { type: "string", description: 'answer: its question\'s id, as "show" gives it.' } as const;
+
+/** Whose answer it is, which only a chat has two of. */
+export const ANSWER_WHOSE = { type: "string", enum: WHOSE, description: 'answer: "person" where the person you are talking to gave it in this turn, kept as theirs; "own" where it is yours.' } as const;
 
 const LISTED = 20;
 
@@ -129,7 +138,8 @@ function missionDetail(mission: Mission, limits: string, plan: KeptPlan | undefi
   if (mission.parentId) lines.push(`Part of: ${shortId(mission.parentId)}`);
   if (mission.reason) lines.push(`${mission.status === "waiting" ? "Waiting for" : "Why"}: ${mission.reason}`);
   const asked = mission.answers.at(-1);
-  if (asked) lines.push(`Last question: "${asked.question}" → ${asked.answer ? `"${asked.answer}"` : "no answer yet"}`);
+  if (asked && openQuestion(mission)) lines.push(`It asks, and waits for the answer: ${questionShown(asked)}`);
+  else if (asked) lines.push(`Last question: "${asked.question}" → ${asked.answer ? `"${asked.answer}"` : "not answered"}`);
   if (mission.lastCheck) lines.push(`Last check failed:\n${mission.lastCheck}`);
   if (mission.report) lines.push(`Report: ${mission.report}`);
   return lines.join("\n");
@@ -192,11 +202,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         return pauseOrResume(deps, action, id, ctx);
       case "answer": {
         const mission = ownMission(id, ctx);
-        if (!("id" in mission)) return mission;
-        const acted = deps.missions.answer(mission.id, text(args.text), { name: by });
-        if ("refused" in acted) return refused(acted.refused);
-        // One that went on working says where the answer went, as a `tell` does; one that waited goes on with it.
-        return ok(acted.said ?? `Answered; mission ${shortId(mission.id)} goes on.`);
+        return "id" in mission ? passAnswer(deps, mission, args, ctx) : mission;
       }
       case "accept_outside": {
         const mission = ownMission(id, ctx);
@@ -207,7 +213,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
       case "run": {
         // A draft started on the person's "go": their words, passed on in the turn their
         // own message started, under `tell`'s guards — never the agent's own decision, which is what a draft waits out.
-        if (ctx.gatewayId === MISSION_GATEWAY_ID || ctx.askedBy || ctx.unattended || ctx.senderId === SYSTEM_SENDER) {
+        if (!startedByAPerson(ctx)) {
           return refused("A draft starts on a person's word, passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
         }
         const mission = ownMission(id, ctx);
@@ -227,24 +233,11 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         return ok(`Mission ${shortId(mission.id)} started on ${speaker.name}'s word: "${words}". It runs on its own and reports to this chat; do not do the work here as well.`);
       }
       case "tell": {
-        // A person's words passed on, never the agent's own: not from a mission's own
-        // turn — whose context carries its starter's id, so it could tell itself as them — not an agent asking another,
-        // not a schedule's, a job's or anybody's turn nobody watches.
-        if (ctx.gatewayId === MISSION_GATEWAY_ID || ctx.askedBy || ctx.unattended || ctx.senderId === SYSTEM_SENDER) {
-          return refused("Only a person's words are told to a mission, passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
+        if (!startedByAPerson(ctx)) {
+          return refused("Only a person's note is told to a mission, sent in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
         }
         const mission = ownMission(id, ctx);
-        if (!("id" in mission)) return mission;
-        const known = deps.speaker?.({ gatewayId: ctx.gatewayId, senderId: ctx.senderId });
-        if (!known) return refused("Who is speaking cannot be told here. The person can use /mission tell where the mission reports.");
-        // As People names them, else as the chat does — `/mission tell` writes the chat's name — and the id last.
-        const speaker = { ...known, name: known.name ?? ctx.senderName?.trim() ?? ctx.senderId };
-        // The rule `/mission` holds every verb to: the person who started it, or an admin.
-        if (mission.startedBy !== ctx.senderId && !speaker.admin) {
-          return refused(`Only the person who started mission ${shortId(mission.id)}, or an admin, can tell it something, and ${speaker.name} is neither.`);
-        }
-        const told = deps.missions.tell(mission.id, text(args.text), { ...inChat(speaker.name, ctx), via: ctx.agentId });
-        return "refused" in told ? refused(told.refused) : ok(`${told.said} Recorded as ${speaker.name}'s words, passed on by you.`);
+        return "id" in mission ? passNote(deps, mission, args, ctx) : mission;
       }
     }
   };

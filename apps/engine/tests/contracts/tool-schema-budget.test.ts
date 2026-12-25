@@ -94,7 +94,10 @@ const size = (name: string) => JSON.stringify(tools.get(name)!.definition).lengt
 // automation, never a mission (5,090): asked for a small mission, a coding CLI agent proposed one of these and called it
 // a mission draft. 5,250 for `schedule` saying an agent's own promise to come back later is kept by an automation
 // (measured at 5,244): the nightly pass no longer files it as the person's follow-up, which reminded nobody.
-const PER_TOOL = 5_250;
+// 5,560 for `mission`'s `tell` and `answer` in a person's name (measured at 5,551): what a note says and leaves out,
+// whose answer it is, and the question it is for. "Word for word" sent a mission "gas, put it in the mission" and
+// nothing about what; and an answer named no question, and was kept as the agent's whoever had given it.
+const PER_TOOL = 5_560;
 /** All of them together, which no single agent holds but the default-rich ones come close to. */
 // 32,500 since exec's `service`: a server started as an ordinary job ended the turn and never woke it,
 // and the parameter that fixes it has to say when to use it instead of `background`. 32,800 since
@@ -266,8 +269,9 @@ const PER_TOOL = 5_250;
 // 52,210 with `agent_search` (measured at 52,204): an agent's prompt names the agents of its chat and no longer every
 // agent of the daemon, and this is the tool that finds the ones it was not told of.
 // 52,370 with `schedule`'s line that an agent's own promise is kept by an automation (measured at 52,367). 52,380 with
-// a mission's brief written formally, as its report is (measured at 52,377).
-const TOTAL = 52_380;
+// a mission's brief written formally, as its report is (measured at 52,377). 52,830 with a note and an answer sent to a
+// mission in the person's name (measured at 52,829): at `PER_TOOL`.
+const TOTAL = 52_830;
 
 /**
  * What a provider is sent for the same set: the skill tools as the one entry that stands for them (`tools/fold.ts`).
@@ -304,9 +308,10 @@ const TOTAL = 52_380;
  * sentences the harness handed to `web_fetch` and `skill_write` (measured at 34,304 against 51,615): 108 characters
  * here for about 3,000 fewer in the harness. 34,350 with `edit` for every change to a file (measured at 34,340): the
  * reason is at `TOTAL`. 34,450 with `agent_search` behind `use_tool` (measured at 34,445 against 52,204): its line in
- * that entry, where the tool itself is 553. 34,460 with a mission's brief written formally (measured at 34,455).
+ * that entry, where the tool itself is 553. 34,460 with a mission's brief written formally (measured at 34,455). 34,910
+ * with a note and an answer sent to a mission in the person's name (measured at 34,907): at `PER_TOOL`.
  */
-const SENT = 34_460;
+const SENT = 34_910;
 /**
  * Every built-in tool and one MCP server of 18 tools of about 1,100 characters each (`tests/tools/mcp-folded-fixture.ts`,
  * the reference filesystem server's size), as a provider is sent them. 54,383 with the 18 whole, which is what an MCP
@@ -314,8 +319,9 @@ const SENT = 34_460;
  * server (34,304): a line in the entry's words, a `tool` that is no longer an enum, and the 18 gone from the list.
  * 34,400 with `edit` for every change to a file (measured at 34,392), as `TOTAL` says. 34,490 with `agent_search`'s
  * line behind `use_tool` (measured at 34,482). 34,500 with a mission's brief written formally (measured at 34,492).
+ * 34,950 with a note and an answer sent to a mission (measured at 34,944), as `SENT` says.
  */
-const SENT_WITH_MCP = 34_500;
+const SENT_WITH_MCP = 34_950;
 
 describe("tool schema budget", () => {
   test("every conditional tool was built, so the total means what it says", () => {

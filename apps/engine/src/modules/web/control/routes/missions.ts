@@ -34,7 +34,7 @@ import { jsonBody } from "../payloads.ts";
 import { choicePlain } from "../plain.ts";
 import { leftOut } from "../system-files.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
-import { thingOfMission, thingsFor, type Things } from "../whose.ts";
+import { actorOf, mayNotAct, thingOfMission, thingsFor, type Things } from "../whose.ts";
 import { inputsShown, registerMissionInputRoutes } from "./mission-inputs.ts";
 import { openSaid, saidOf } from "./mission-said.ts";
 import { listedFirst, registerMissionModelRoute } from "./mission-model.ts";
@@ -461,10 +461,11 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
     const body = (await jsonBody(c)) ?? {};
     const text = typeof body.text === "string" ? body.text : undefined;
     const who: SaidBy = { name: principal.user?.displayName?.trim() || principal.actor, ...(principal.user ? { from: `web:${principal.user.id}` } : {}) };
-    // Its owner's to tell, stop, answer and accept, or an admin's: another person's is not there for this reader.
+    // Its owner's to tell, stop, answer and accept, or an admin's: another person's is not there for this reader. The
+    // agent that passes a person's words on asks the same (`tools/builtins/mission-passed.ts`).
     const things = thingsFor(deps, principal);
     const mine = missions.find(id);
-    if (mine && !things.changes(thingOfMission(mine))) return c.json(missing, 404);
+    if (mine && mayNotAct(deps, actorOf(principal, deps.ctx.config.people), mine)) return c.json(missing, 404);
     // Words for it while it works (0.8.10), with where they went — the dashboard says it as the toast.
     if (verb === "tell") {
       const told = missions.tell(id, text ?? "", who);
