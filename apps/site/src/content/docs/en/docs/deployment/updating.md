@@ -125,7 +125,9 @@ sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 
 An install that became Pro on the License page has no such tarball. Open your Library at Nouverse, press
 **Move to another machine** on its license, and run the command it then shows on this same machine: it
-installs the newest Pro as root and puts the license back.
+installs the newest Pro as root and puts the license back. This counts as one of
+[the license's moves](/en/docs/deployment/pro/#move-it-to-another-machine), and from 0.8.73 Pro is off
+here until the command has run, so run it right away.
 
 **Check it worked:** the warning is gone from Home, and `nouride doctor` says "what root installed
 (the root helper, the units) is release" followed by your version.

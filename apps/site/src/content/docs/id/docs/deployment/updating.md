@@ -130,7 +130,9 @@ sudo sh install.sh --tarball nouride-pro-linux-x64.tar.gz --variant pro
 
 Install yang jadi Pro lewat halaman License gak punya tarball itu. Buka Library-mu di Nouverse, tekan
 **Move to another machine** pada lisensinya, lalu jalankan perintah yang muncul di mesin yang sama ini:
-perintah itu memasang Pro terbaru sebagai root dan memasang lagi lisensinya.
+perintah itu memasang Pro terbaru sebagai root dan memasang lagi lisensinya. Ini dihitung sebagai
+[satu kali pindah](/id/docs/deployment/pro/#memindahkannya-ke-mesin-lain), dan mulai 0.8.73 Pro mati di
+sini sampai perintahnya selesai, jadi langsung jalankan.
 
 **Cek berhasil:** peringatannya hilang dari Home, dan `nouride doctor` bilang "what root installed
 (the root helper, the units) is release" diikuti versi kamu.
