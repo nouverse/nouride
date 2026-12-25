@@ -58,6 +58,15 @@ test("a command is shown whole, past what a chat has room for, with its own line
   expect(plain(block({ ...asked, params: { command: ["ls", "-la"] } })?.[2])).toBe("ls -la");
 });
 
+test("a path wraps wherever the card is narrower than it, in the question and in why it is asked", () => {
+  const long = "/srv/nouride/.nouride/workspace/private/nova/README.md";
+  const said = (one: ApprovalRequest) => [...drawn(one).matchAll(/<p class="([^"]*)">(.*?)<\/p>/g)].filter((found) => found[2]!.includes(long)).map((found) => found[1]!);
+  const why = said({ ...request, tool: "claude-code:Read", params: { file_path: long }, reason: `Claude Code asks to read ${long}: it names nova's private folder` });
+  const question = said({ ...request, tool: "folder", params: { path: long }, hardlineClass: "folder", reason: `Nova asks to read ${long}. A yes opens it for good.` });
+  expect([why.length, question.length]).toEqual([1, 1]);
+  for (const drawnAs of [...why, ...question]) expect(drawnAs).toContain("[overflow-wrap:anywhere]");
+});
+
 test("a call of no known shape shows all it says, however long", () => {
   const params = { url: "https://example.com", prompt: "Its title. ".repeat(60).trim() };
   const card = drawn({ ...request, tool: "claude-code:WebFetch", params, preview: { kind: "params", json: JSON.stringify(params).slice(0, 300), clipped: true } });
@@ -79,7 +88,7 @@ test("the files an agent asks to read are lines under its question, not the call
 describe("the words of what an agent asks to do", () => {
   test("a name between backticks is drawn as code, and the sentence keeps no backtick", () => {
     const card = renderToStaticMarkup(createElement(QueryClientProvider, { client: new QueryClient() }, createElement(ApprovalCard, { request, onAnswer: () => {}, pending: false })));
-    const reason = /<p class="text-sm text-base-content\/70">(.*?)<\/p>/.exec(card)?.[1] ?? "";
+    const reason = /<p class="text-sm text-base-content\/70[^"]*">(.*?)<\/p>/.exec(card)?.[1] ?? "";
     expect(text(reason)).toBe('it sends a message with laporan.pdf to the telegram group "Keluarga", outside this conversation');
     expect(reason).toContain('<code class="font-mono text-base-content/70">laporan.pdf</code>');
   });

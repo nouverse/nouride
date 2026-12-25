@@ -40,14 +40,15 @@ export function ApprovalCard({
             <Tag tone="needs">Needs you</Tag>
             {request.queued && <Tag>Not in the chat yet</Tag>}
           </div>
-          <p className="font-display text-lg leading-snug font-medium text-base-content">
+          {/* Both wrap inside a path: a phone's width holds less than one, and its end ran out of the card. */}
+          <p className="font-display text-lg leading-snug font-medium text-base-content [overflow-wrap:anywhere]">
             {question ?? (
               <>
                 {agent} asks to use <span className="font-mono text-base">{request.tool}</span>
               </>
             )}
           </p>
-          {more && <p className="text-sm text-base-content/70"><Words text={more} /></p>}
+          {more && <p className="text-sm text-base-content/70 [overflow-wrap:anywhere]"><Words text={more} /></p>}
           {/* A chat is asked one question at a time, and every pending one is listed here: without this, the ones
               still waiting their turn there read as prompts lost on the way. */}
           {request.queued && (
