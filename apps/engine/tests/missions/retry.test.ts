@@ -16,7 +16,7 @@ import { buttonsFor } from "@/modules/missions/actions.ts";
 import { retryAfter, retryAt } from "@/modules/missions/decide.ts";
 import { RETRY_AFTER_MS, RETRY_ATTEMPTS } from "@/modules/missions/limits.ts";
 import type { Mission } from "@/modules/missions/types.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 type Harness = Awaited<ReturnType<typeof missionsHarness>>;
 
@@ -223,7 +223,7 @@ describe("when it tries again, said", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator", displayName: "operator" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, sessions: { openerOfChat: () => "telegram:8142" }, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, sessions: { openerOfChat: () => "telegram:8142" }, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const heldUp = await h.start();
     const atWork = await h.start("at work", { agentId: "nox" });
     fail(h, heldUp);

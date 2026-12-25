@@ -31,6 +31,9 @@ export const STARTERS_CTX = {
   config: { people: [{ key: "starter", name: "Starter", ids: ["web:usr_admin", "web:usr_operator", "web:usr_viewer", "web:usr_1", "web:usr_op", "telegram:8142"] }] },
 };
 
+/** The approvals' record as the missions' routes read it, with nothing asked and nothing answered. */
+export const NO_APPROVALS = { pending: () => [], recentlySettledForChat: () => [] };
+
 export const SETTINGS: MissionsInForce = { perAgent: 1, maxRunning: 2, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 };
 
 /** The ports for folders no mission names, where a test lists some: each one asked about, and the ones removed. */

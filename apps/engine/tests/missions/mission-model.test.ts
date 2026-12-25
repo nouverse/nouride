@@ -29,7 +29,7 @@ import { stderrSaid } from "../external-agents/fixtures/stderr.ts";
 import { envelope, FakeGateway, stateRows } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
-import { STARTERS_CTX } from "./harness.ts";
+import { NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const FAKE_CLI = join(import.meta.dir, "../external-agents/fixtures/fake-cli.ts");
 const ACCOUNTS = {
@@ -110,7 +110,7 @@ async function daemon(pack: string, options: { cli?: boolean | Record<string, st
     c.set("principal", ACCOUNTS[as]);
     await next();
   });
-  registerMissionRoutes(app as never, { ctx: STARTERS_CTX, missions, registry: bench.registry, pipeline: bench.pipeline, notes: undefined, approvals: { pending: () => [] }, audit: { record: (row: Record<string, unknown>) => void audits.push(row) }, ...(service ? { externalAgents: service } : {}) } as never);
+  registerMissionRoutes(app as never, { ctx: STARTERS_CTX, missions, registry: bench.registry, pipeline: bench.pipeline, notes: undefined, approvals: NO_APPROVALS, audit: { record: (row: Record<string, unknown>) => void audits.push(row) }, ...(service ? { externalAgents: service } : {}) } as never);
   /** A pick from the mission's page, as `who`. */
   const send = async (path: string, body: unknown) => {
     const res = await app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

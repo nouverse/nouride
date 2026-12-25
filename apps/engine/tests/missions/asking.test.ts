@@ -21,7 +21,7 @@ import { questionId, type Mission, type Told } from "@/modules/missions/types.ts
 import { missionQuestions } from "@/modules/pipeline/mission-questions.ts";
 import { createMissionTools, keepsWorking } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const short = (mission: Pick<Mission, "id">) => mission.id.slice(0, 10);
 const QUESTION = "Mermaid adds 735 KB for one flowchart. Take it?";
@@ -518,7 +518,7 @@ describe("the ways an answer comes in, to a mission at work", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator", displayName: "Gading" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const answered = await control.request(`/missions/${mission.id}/answer`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ya" }) });
     expect(answered.status).toBe(200);
     expect(await answered.json()).toMatchObject({ plain: "Answered. It reads this before its next step.", mission: { status: "running", answers: [{ question: QUESTION, answer: "ya", asked: "meanwhile" }] } });

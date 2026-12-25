@@ -11,7 +11,7 @@ import type { MissionWorksOn } from "@nouride/wire";
 import { startedNotice } from "@/modules/missions/notices.ts";
 import { worksOnLine, worksOnOf, worksOnPort } from "@/modules/missions/works-on.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const install = { provider: "main", highModel: "install-strong" };
 const llm = { provider: "main", model: "own-model" };
@@ -140,7 +140,7 @@ describe("the mission's page reads the model", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_1", username: "op", displayName: "op" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const read = async (id: string) => ((await (await control.request(`/missions/${id}`)).json()) as { mission: { worksOn?: MissionWorksOn } }).mission.worksOn;
     const listed = async () => Object.fromEntries(((await (await control.request("/missions")).json()) as { missions: { id: string; worksOn?: MissionWorksOn }[] }).missions.map((one) => [one.id, one.worksOn]));
     return { h, read, listed };

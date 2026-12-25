@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import type { MessageEnvelope } from "@nouride/shared";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const cli = (agentId: string) => agentId === "nova";
 const HOUR = 3_600_000;
@@ -286,7 +286,7 @@ describe("what the dashboard reads", () => {
       await next();
     });
     registerMissionRoutes(control as never, {
-      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const onCli = await h.start("on the CLI");
     const onModel = await h.start("on a model", { agentId: "nox" });
     h.turn(onCli, { tokens: 3000 });

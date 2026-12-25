@@ -23,7 +23,7 @@ import { registerAutomationRoutes } from "@/modules/web/control/routes/automatio
 import { registerCronRoutes } from "@/modules/web/control/routes/cron.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { registerWebhookRoutes } from "@/modules/web/control/routes/webhooks.ts";
-import { missionsHarness } from "../missions/harness.ts";
+import { missionsHarness, NO_APPROVALS } from "../missions/harness.ts";
 
 const LOCAL = "web:dashboard";
 const PEOPLE = [
@@ -136,7 +136,7 @@ async function house() {
     },
     missions: h.missions,
     notes: h.notes,
-    approvals: { pending: () => [] },
+    approvals: NO_APPROVALS,
     audit: { record: () => {} },
     registry: { get: () => ({ config: { id: "nova" } }) },
     sessions: { openerOfChat: (gatewayId: string, chatId: string) => OPENERS[`${gatewayId}|${chatId}`] },

@@ -21,7 +21,7 @@ import { workedMs } from "@/modules/missions/page.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 type Harness = Awaited<ReturnType<typeof missionsHarness>>;
 const HOUR = 60 * 60_000;
@@ -341,7 +341,7 @@ describe("the ways a person pauses one", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator", displayName: "Gading" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: (row: { action: string }) => void audited.push(row) } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: (row: { action: string }) => void audited.push(row) } } as never);
     const post = (verb: string) => control.request(`/missions/${mission.id}/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
 
     const paused = await post("pause");

@@ -21,7 +21,7 @@ import { SimilarAllowed } from "@/modules/missions/similar.ts";
 import { titleRefusal } from "@/modules/missions/start.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const LONG = "Nouride v0.8.39 groups A, C and E: the viewers, what is taken out, and the HTML preview (RFC items 1-8 and the reply table), pushed to releases/v0.8.39. Brief: BRIEF.md in the mission folder.";
 
@@ -225,7 +225,7 @@ describe("every place that names a mission to a person", () => {
       c.set("principal", { kind: "user", actor: "operator", role: "operator", user: { id: "usr_operator", username: "operator", displayName: "Gading" } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     const post = (path: string, body: unknown) => control.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const listed = (await (await control.request("/missions")).json()) as { missions: { id: string; title: string }[] };
     expect(listed.missions.find((one) => one.id === mission.id)!.title).toBe("The viewers for 0.8.39");

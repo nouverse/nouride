@@ -12,7 +12,7 @@ import { Hono } from "hono";
 import { sessionIdFor } from "@nouride/shared";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "../missions/harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "../missions/harness.ts";
 
 /** Where a link leads, or null where it is gone: a descriptor closed since the folder was listed is. */
 function leadsTo(link: string): string | null {
@@ -38,7 +38,7 @@ async function app(role: "admin" | "operator" | "viewer" = "operator", extra: Re
     sessions: { openerOfChat: () => "telegram:8142" },
     // The checklist the route reads is the one `notes` keeps for the mission's conversation.
     notes: h.notes,
-    approvals: { pending: () => [] },
+    approvals: NO_APPROVALS,
     audit: { record: () => {} },
     ...extra,
   } as never);

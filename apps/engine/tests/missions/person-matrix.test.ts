@@ -18,7 +18,7 @@ import { FOLLOW_UP_MS } from "@/modules/missions/limits.ts";
 import { called } from "@/modules/missions/notices.ts";
 import type { Mission } from "@/modules/missions/types.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 type Harness = Awaited<ReturnType<typeof missionsHarness>>;
 
@@ -643,7 +643,7 @@ describe("from the dashboard's API", () => {
       await next();
     });
     registerMissionRoutes(control as never, {
-      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+      ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     return (mission: Mission, verb: string, body: unknown = {}) => control.request(`/missions/${mission.id}/${verb}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   }
 

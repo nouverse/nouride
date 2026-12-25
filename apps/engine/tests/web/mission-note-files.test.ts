@@ -18,7 +18,7 @@ import { registerMissionFileRoute } from "@/modules/web/control/routes/mission-f
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { tempDir } from "../helpers.ts";
 import { asAgent } from "../missions/as-agent.ts";
-import { missionsHarness } from "../missions/harness.ts";
+import { missionsHarness, NO_APPROVALS } from "../missions/harness.ts";
 
 const PEOPLE = [
   { key: "gading", name: "Gading", ids: ["web:usr_gading", "telegram:814"] },
@@ -64,7 +64,7 @@ async function house() {
     sessions: { openerOfChat: (_: string, chatId: string) => `telegram:${chatId}` },
     missions: h.missions,
     notes: h.notes,
-    approvals: { pending: () => [] },
+    approvals: NO_APPROVALS,
     audit: { record: (entry: (typeof audited)[number]) => audited.push(entry) },
     secrets: { knownValues: () => ({ SHOP_KEY: KEPT }) },
     folders: { reach: (path: string) => (existsSync(path) ? "writable" : "missing") },

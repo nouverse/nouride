@@ -13,7 +13,7 @@ import type { ChatAttachment } from "@/modules/attachments/chat-attachments.stor
 import type { GivenFiles } from "@/modules/tools/builtins/mission-given.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const PDF = new TextEncoder().encode("%PDF-1.7 a spec");
@@ -149,7 +149,7 @@ describe("uploaded on its page", () => {
       c.set("principal", { kind: "user", actor: role, role, user: { id: `usr_${role}`, username: role, displayName: role } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: { ...STARTERS_CTX, config: { ...STARTERS_CTX.config, attachments: { maxSizeMb: 1 } } }, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: (row: Record<string, unknown>) => void audits.push(row) } } as never);
+    registerMissionRoutes(control as never, { ctx: { ...STARTERS_CTX, config: { ...STARTERS_CTX.config, attachments: { maxSizeMb: 1 } } }, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: (row: Record<string, unknown>) => void audits.push(row) } } as never);
     const upload = async (id: string, names: [string, Uint8Array][]) => {
       const form = new FormData();
       for (const [name, bytes] of names) form.append("files", new File([bytes], name));

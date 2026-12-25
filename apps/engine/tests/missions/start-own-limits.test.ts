@@ -11,7 +11,7 @@ import { Hono } from "hono";
 import type { ToolContext } from "@nouride/shared";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 async function setup(options: Parameters<typeof missionsHarness>[0] = {}) {
   const h = await missionsHarness({ settings: { perAgent: 5, maxRunning: 5 }, ...options });
@@ -20,7 +20,7 @@ async function setup(options: Parameters<typeof missionsHarness>[0] = {}) {
     c.set("principal", { kind: "user", actor: "gading", role: "operator", user: { id: "usr_1", username: "gading" } });
     await next();
   });
-  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+  registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
   const make = async (body: Record<string, unknown>) => {
     const answer = await control.request("/missions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ agent: "nova", goal: "Upgrade the client", ...body }) });
     await h.settle();

@@ -16,7 +16,7 @@ import { OptionPresses } from "@/modules/missions/options.ts";
 import type { SteerOutcome } from "@/modules/missions/tell.ts";
 import type { Mission, SaidBy } from "@/modules/missions/types.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
-import { missionsHarness, STARTERS_CTX } from "./harness.ts";
+import { missionsHarness, NO_APPROVALS, STARTERS_CTX } from "./harness.ts";
 
 type Harness = Awaited<ReturnType<typeof missionsHarness>>;
 const GADING: SaidBy = { name: "Gading", from: "telegram:8142" };
@@ -202,7 +202,7 @@ describe("what a page is sent of it", () => {
       c.set("principal", { kind: "user", actor: account.id, role, user: { ...account, username: account.id } });
       await next();
     });
-    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: { pending: () => [] }, audit: { record: () => {} } } as never);
+    registerMissionRoutes(control as never, { ctx: STARTERS_CTX, missions: h.missions, notes: h.notes, approvals: NO_APPROVALS, audit: { record: () => {} } } as never);
     return {
       page: async (id: string) => (await (await control.request(`/missions/${id}`)).json()) as MissionDetail,
       list: async () => ((await (await control.request("/missions")).json()) as { missions: MissionView[] }).missions,

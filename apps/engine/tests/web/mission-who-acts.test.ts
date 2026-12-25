@@ -12,7 +12,7 @@ import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { questionId } from "@/modules/missions/types.ts";
 import { registerMissionRoutes } from "@/modules/web/control/routes/missions.ts";
 import { actorInChat, mayNotAct } from "@/modules/web/control/whose.ts";
-import { missionsHarness } from "../missions/harness.ts";
+import { missionsHarness, NO_APPROVALS } from "../missions/harness.ts";
 
 const DASHBOARD = "web:dashboard";
 const TELEGRAM = "telegram:nova";
@@ -36,7 +36,7 @@ async function house() {
     sessions: { openerOfChat: (_: string, chatId: string) => `telegram:${chatId}` },
     missions: h.missions,
     notes: h.notes,
-    approvals: { pending: () => [] },
+    approvals: NO_APPROVALS,
     audit: { record: (entry: (typeof audited)[number]) => audited.push(entry) },
   };
   let principal: unknown;
