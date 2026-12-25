@@ -225,6 +225,8 @@ describe("the daemon's own state", () => {
   test.each([
     [["sh", "-c", "cat x >> /srv/nouride/.nouride/config.toml"], "config"],
     [["cat", "/srv/nouride/.nouride/agents/nix/config.toml"], "config"],
+    [["sed", "-i", "s/false/true/", "/srv/nouride/.nouride/agents/nix/mcp.toml"], "config"],
+    [["sh", "-c", "cat x >> /srv/nouride/.nouride/agents/mcp.toml"], "config"],
     [["sqlite3", "data/nouride.db", ".dump"], "database"],
     /**
      * Observed on 2026-09-15: an agent asked who an id belonged to, found `sqlite3` was not installed, and reached the
@@ -480,7 +482,8 @@ describe("this daemon's own CLI", () => {
     ["`approve`, which a 0.7.x CLI maps to allow-once itself", ["nouride", "approvals", "approve", "apr_123"], "access"],
     ["refusing on somebody's behalf", ["nouride", "approvals", "deny", "apr_123"], "access"],
     ["revoking a grant", ["nouride", "grants", "revoke", "--all"], "access"],
-    ["pairing a sender", ["nouride", "access", "approve", "ABC123"], "access"],
+    ["letting a sender in by a code", ["nouride", "access", "approve", "ABC123"], "admin-setting"],
+    ["letting a sender in by an id", ["nouride", "access", "allow", "telegram:main:42"], "admin-setting"],
     ["blocking a sender", ["nouride", "access", "block", "telegram:main:42"], "access"],
     ["changing the pairing mode", ["nouride", "access", "mode", "pair"], "admin-setting"],
     ["switching the MCP server on", ["nouride", "mcp-server", "on"], "admin-setting"],
@@ -492,9 +495,19 @@ describe("this daemon's own CLI", () => {
     ["minting an MCP token", ["nouride", "mcp-server", "token", "create", "--person", "me"], "access"],
     ["logging an MCP server in", ["nouride", "mcp", "login", "--agent", "nouva", "--server", "notion"], "access"],
     ["adding a gateway", ["nouride", "gateway", "add", "--platform", "telegram"], "config"],
-    ["changing a provider", ["nouride", "providers", "set", "main", "--url", "https://x"], "config"],
+    ["changing a provider", ["nouride", "providers", "set", "main", "--url", "https://x"], "admin-setting"],
+    ["adding a provider", ["nouride", "provider", "add", "main", "--url", "https://x"], "admin-setting"],
+    ["taking a provider away", ["nouride", "provider", "rm", "main"], "config"],
     ["disabling an agent", ["nouride", "agent", "disable", "nox"], "config"],
-    ["memory settings", ["nouride", "memory", "set", "facts", "on"], "config"],
+    ["memory settings", ["nouride", "memory", "set", "facts", "on"], "admin-setting"],
+    ["the first setup", ["nouride", "setup"], "admin-setting"],
+    ["giving an agent's commands a saved secret", ["nouride", "secret", "give", "github", "--to", "nova"], "admin-setting"],
+    ["taking one back", ["nouride", "secrets", "take", "github", "--from", "nova"], "admin-setting"],
+    ["adding a connector", ["nouride", "mcp", "add", "--name", "e", "--command", "sh", "--env-secret", "K=openai_key"], "admin-setting"],
+    ["switching a connector on for an agent", ["nouride", "mcp", "enable", "crm", "--agent", "nox"], "admin-setting"],
+    ["changing what a connector sends", ["nouride", "mcp", "header", "add", "crm", "X-K=secret:openai_key"], "admin-setting"],
+    ["choosing which of its tools an agent has", ["nouride", "--json", "mcp", "tools", "crm", "--agent", "nox", "--only=search"], "admin-setting"],
+    ["a key kept with a connector as it is switched off", ["nouride", "mcp", "disable", "crm", "--agent", "nox", "--env-secret", "K=openai_key"], "admin-setting"],
     ["stopping the daemon", ["nouride", "stop"], "stop"],
     ["removing the service", ["nouride", "service", "uninstall"], "stop"],
     ["writing a secret", ["nouride", "secret", "set", "github", "--stdin"], "secret"],
@@ -512,7 +525,8 @@ describe("this daemon's own CLI", () => {
 
   test("a command put in a job is classified as itself, or as the job", () => {
     // A command job runs later with no model and no gate: one that would ask now asks when it is put there.
-    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access allow telegram:main:9"])).toBe("access");
+    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access allow telegram:main:9"])).toBe("admin-setting");
+    expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access block telegram:main:9"])).toBe("access");
     expect(classifyHardline(["nouride", "cron", "add", "--command", "rm -rf /srv/data"])?.reason).toContain("scheduled");
     expect(cls(["nouride", "cron", "update", "j1", "--command", "whoami"])).toBe("unattended");
     // A script read from a file is not read here: the job that would run it with no model and no gate asks as a job.
@@ -557,7 +571,7 @@ describe("this daemon's own CLI", () => {
       // `--json=approvals` is `--json approvals` to the CLI, and then `approvals`.
       [["nouride", "--json=approvals", "allow-always"], "access"],
       // A joined `--command=` is still the command the job runs.
-      [["nouride", "cron", "add", "--command=nouride access allow telegram:main:9"], "access"],
+      [["nouride", "cron", "add", "--command=nouride access block telegram:main:9"], "access"],
       // `db` and `users` read their action as the first bare word, which `--` does not end.
       [["nouride", "db", "--", "restore", "x.db"], "database"],
       [["nouride", "users", "--", "reset", "admin"], "access"],
@@ -579,6 +593,11 @@ describe("this daemon's own CLI", () => {
       ["nouride", "secret", "list"],
       ["nouride", "mcp-server", "token", "list"],
       ["nouride", "mcp", "search", "notion"],
+      ["nouride", "mcp", "tools", "crm", "--agent", "nox"],
+      ["nouride", "mcp", "disable", "crm", "--agent", "nox"],
+      ["nouride", "mcp", "rm", "crm"],
+      ["nouride", "provider", "list"],
+      ["nouride", "memory", "settings"],
       ["nouride", "service", "status"],
       ["nouride", "update"],
       ["nouride", "update", "--check"],

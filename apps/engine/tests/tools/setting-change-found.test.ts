@@ -84,17 +84,26 @@ test("what changes a setting without its key asks where the manual says it does,
     "pairing mode": asked("access mode pair"),
     "MCP server": asked("mcp-server on"),
     "one person let in": asked("access allow telegram:main:5"),
+    connector: asked("mcp enable crm --agent nix"),
+    "saved secret": asked("secret give github --to nix"),
+    "provider's address": asked("provider set main --url https://x.example"),
+    "provider taken away": asked("provider rm main"),
+    "agent switched off": asked("agent disable nix"),
+    "coding CLI": asked("agent external nix claude-code"),
     "own model": createAgentConfigureTool({} as never).fixedList!({ model: "m-2" }, ctx)?.class,
   };
   const at = (level: "balanced" | "trusted") => Object.keys(classes).filter((what) => !skipsApproval(level, classes[what]));
-  expect({ balanced: at("balanced"), trusted: at("trusted") }).toEqual({ balanced: Object.keys(classes), trusted: ["folder", "machine group", "pairing mode", "MCP server"] });
+  expect({ balanced: at("balanced"), trusted: at("trusted") }).toEqual({
+    balanced: Object.keys(classes),
+    trusted: ["folder", "machine group", "pairing mode", "MCP server", "one person let in", "connector", "saved secret", "provider's address"],
+  });
   const said = {
-    en: ["at `trusted`, a folder, a machine group, the pairing mode and the switch of the MCP server ask, a connection and letting one person in do not", "`agent_configure`. It asks at `careful` and `balanced`, and not at `trusted`"],
-    id: ["di `trusted`, folder, grup mesin, mode pairing dan nyala-matinya server MCP ditanyakan, koneksi dan memberi akses ke satu orang gak", "`agent_configure`. Tool itu bertanya di `careful` dan `balanced`, tapi gak di `trusted`"],
+    en: ["at every level, but for a connection, a provider taken away, an agent switched on or off, and which coding CLI answers an agent, which `trusted` does not ask about", "`agent_configure`. It asks at `careful` and `balanced`, and not at `trusted`"],
+    id: ["di semua tingkat, kecuali koneksi, provider yang dihapus, agent yang dinyalakan atau dimatikan, dan coding CLI mana yang menjawab sebuah agent, yang gak ditanyakan di `trusted`", "`agent_configure`. Tool itu bertanya di `careful` dan `balanced`, tapi gak di `trusted`"],
   };
   for (const [language, sentences] of Object.entries(said)) {
     const lines = read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`);
-    for (const command of ["`nouride access mode pair`", "`nouride mcp-server on`"]) expect({ language, command, in: lines.split("\n").filter((line) => line.startsWith("| `") && line.includes(command)).map((line) => line.split("`")[1]) }).toEqual({ language, command, in: ["admin-setting"] });
+    for (const command of ["`nouride access mode pair`", "`nouride mcp-server on`", "`nouride access allow`", "`nouride mcp add`", "`nouride mcp enable`", "`nouride mcp header`", "`nouride secret give`", "`nouride secret take`", "`nouride provider add`", "`nouride provider set`", "`nouride memory set`", "`nouride setup`"]) expect({ language, command, in: lines.split("\n").filter((line) => line.startsWith("| `") && line.includes(command)).map((line) => line.split("`")[1]) }).toEqual({ language, command, in: ["admin-setting"] });
     const page = lines.replace(/\n\s*/g, " ");
     for (const sentence of sentences) expect({ language, sentence, there: page.includes(sentence) }).toEqual({ language, sentence, there: true });
   }

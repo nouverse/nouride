@@ -79,9 +79,9 @@ describe("in the `nouride` tool's gate", () => {
     secretHolders: facts.holders,
   });
 
-  test("asked on the config.toml row, never granted for good, in the call's own sentence", () => {
+  test("asked of an admin, never granted for good, in the call's own sentence", () => {
     const decision = tool.gate!({ args: ["secret", "give", "nougate_nix", "--to", "nouva", "--only", "curl"] }, ctx) as { action: string; reason: string; grantable: boolean; hardlineClass: string };
-    expect({ action: decision.action, grantable: decision.grantable, cls: decision.hardlineClass }).toEqual({ action: "ask", grantable: false, cls: "config" });
+    expect({ action: decision.action, grantable: decision.grantable, cls: decision.hardlineClass }).toEqual({ action: "ask", grantable: false, cls: "admin-setting" });
     expect(decision.reason).toBe("nouva asks for `nougate_nix` in its commands: only curl gets it, as `$NOUGATE_NIX`, and its first run here is not asked again. It is nix's now; nix keeps it too");
   });
 

@@ -69,17 +69,20 @@ export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, 
   return changes && ctx.approved ? { NOURIDE_APPROVAL_ID: ctx.approved.id } : {};
 }
 
-/** The settings command in a program's text that is no shell's: its words one after another, whatever stands between them. */
-const IN_A_PROGRAM = /nouride["'`\s,]+(?:--json["'`\s,]+)?config["'`\s,]+(?:--json["'`\s,]+)?(?:set|reset)\b/;
+/** What stands between two of a command's words in a program's text that is no shell's, with `--json` where the CLI takes it. */
+const NEXT = "[\"'`\\s,]+(?:--json[\"'`\\s,]+)?";
+/** The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their words one after another. */
+const CHANGES = [["config", "(?:set|reset)"], ["mcp", "(?:add|enable|header)"], ["mcp-server", "(?:on|off)"], ["secrets?", "(?:give|take)"], ["providers?", "(?:add|set)"], ["access", "(?:approve|allow)"], ["access", "mode", "(?:pair|allowlist)"], ["memory", "set"]];
+const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride${NEXT}${words.join(NEXT)}\\b`).join("|"));
 
 /**
- * Why a line or a script an agent proposes for later is not taken: run by a job, a change of a setting would be made
- * each time on the one yes the job was given, with the value it had that day in nobody's question.
+ * Why a line or a script an agent proposes for later is not taken: run by a job, such a change would be made each time
+ * on the one yes the job was given, by whoever may answer in that chat, with what it changes that day in nobody's question.
  */
 export function changesSettingLater(text: string): string | null {
   const told = classifyHardline(["sh", "-c", text]);
   if (told?.class !== "admin-setting" && !told?.also?.includes("admin-setting") && !IN_A_PROGRAM.test(text)) return null;
-  return "A job does not change a setting: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
+  return "A job does not change a setting, nor hand on a connector, a saved secret or access: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
 }
 
 /** The call's words as the audit log keeps them: what was typed for a secret's name and is no name is left out. */

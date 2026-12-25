@@ -29,6 +29,7 @@ import type { GrantsPort } from "@/modules/tools/grants.store.ts";
 import type { ToolGrantsPort } from "@/modules/tools/tool-grants.store.ts";
 import type { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import type { NourideCliOptions } from "@/modules/tools/builtins/nouride-cli.ts";
+import { connectorUsersIn } from "@/modules/tools/builtins/connector-asked.ts";
 import type { MachineGroups } from "@/modules/setup/machine-groups.ts";
 import type { SettingKeys } from "@/modules/config/by-key/index.ts";
 import type { ReflectionEngine } from "@/modules/reflection/index.ts";
@@ -215,6 +216,7 @@ export function buildTools(deps: {
       ownCli: (agentId) => registry.get(agentId)?.config.external?.cli,
       secretHolders: (name) => registry.all().filter((agent) => agent.config.execSecrets.some((secret) => secret.name === name)).map((agent) => agent.config.id),
       approval: (id) => approvals.get(id),
+      connectorUsers: connectorUsersIn(config.daemon.agentsDir, registry),
       ...(deps.cronJob ? { cronJob: deps.cronJob } : {}),
       ...(deps.machineGroups ? { machineGroupRefused: (agentId, group, change) => deps.machineGroups!.check(agentId, group, change)?.error ?? null } : {}),
       ...(deps.settingKeys ? { settings: deps.settingKeys } : {}),

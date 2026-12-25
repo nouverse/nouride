@@ -21,7 +21,7 @@ export interface GiveFacts {
 const VALUED = new Set(["--to", "--only", "--from"]);
 
 /** `a`, `a and b`, `a, b and c`. */
-function listed(words: readonly string[]): string {
+export function listed(words: readonly string[]): string {
   return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
 }
 

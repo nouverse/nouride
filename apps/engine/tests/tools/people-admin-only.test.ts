@@ -119,11 +119,12 @@ describe("an agent's change to People, at trusted", () => {
     expect(ran).toBe(true);
   });
 
-  test("and what names nobody stays where it was: trusted runs a plain pairing or a block without asking", async () => {
-    for (const args of [["access", "approve", "K7Q2MX"], ["access", "block", "telegram:nouva:42"]]) {
-      const { asks, ran } = await agentRuns(args, "trusted");
-      expect({ args, asked: asks.length, ran }).toEqual({ args, asked: 0, ran: true });
-    }
+  test("and what names nobody: somebody let in to write is an admin's to say as well, and a block runs without asking", async () => {
+    const letIn = await agentRuns(["access", "approve", "K7Q2MX"], "trusted");
+    expect(letIn.asks.map((ask) => ask.hardlineClass)).toEqual(["admin-setting"]);
+    expect(letIn.ran).toBe(false);
+    const block = await agentRuns(["access", "block", "telegram:nouva:42"], "trusted");
+    expect({ asked: block.asks.length, ran: block.ran }).toEqual({ asked: 0, ran: true });
   });
 
   test("balanced asks it too", async () => {

@@ -147,6 +147,8 @@ const OWN_STATE: readonly { pattern: RegExp; class: HardlineClass; what: string 
    */
   { pattern: /(^|\/)\.nouride\/agents\/[^/\s'"]+\/(?:SOUL|IDENTITY|AGENTS)\.md\b/, class: "persona", what: "an agent's persona: its SOUL.md, IDENTITY.md or AGENTS.md, which an admin alone changes" },
   { pattern: /(^|\/)\.nouride\/(agents\/[^/\s'"]+\/)?config\.toml/, class: "config", what: "a config.toml that decides what agents may do" },
+  // The connectors' library and each agent's word on it: which it has, and the saved secrets that go with them.
+  { pattern: /(^|\/)\.nouride\/agents\/([^/\s'"]+\/)?mcp\.toml/, class: "config", what: "an mcp.toml that says which connectors agents have" },
   { pattern: /secrets\.json|\.control-token|(^|\/)\.nouride\/agents\b/, class: "own-state", what: "Nouride's own state" },
   /**
    * What is remembered and the documents kept for reference (0.8.20): memory's tools open them only
@@ -1003,13 +1005,13 @@ function matchedLine(value: string): string {
 export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; examples: string[] }[] = [
   {
     class: "config",
-    what: "A config.toml changed: the daemon's, the agent's own, another agent's (a pack's skills.toml and mcp.toml are not)",
-    examples: ["nouride gateway|provider add|set|rm, agent enable|disable, memory set, secret give|take", "edit or write of a .nouride config.toml"],
+    what: "A config.toml changed: the daemon's, the agent's own, another agent's (a pack's skills.toml is not)",
+    examples: ["nouride gateway add|set|rm, provider rm, agent enable|disable|external|internal", "edit or write of a .nouride config.toml or mcp.toml"],
   },
   {
     class: "access",
-    what: "Someone given access, or a person's answer given for them",
-    examples: ["nouride access approve|allow|block …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell|delete", "nouride mcp-server token create|revoke, mcp login|logout"],
+    what: "Someone's access changed, or a person's answer given for them (somebody let in to write is admin-setting)",
+    examples: ["nouride access deny|block|revoke …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell|delete", "nouride mcp-server token create|revoke, mcp login|logout"],
   },
   { class: "stop", what: "This daemon stopped, killed or uninstalled (a restart is not)", examples: ["nouride stop, service install|uninstall", "systemctl stop|disable nouride, pkill nouride", "shutdown, halt, poweroff"] },
   { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm|restore", "secret_save over a name already kept"] },
@@ -1087,8 +1089,12 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   },
   {
     class: "admin-setting",
-    what: "Any other setting changed, by its key or by a command of its own: who may write, what an agent may do or reach, what is asked first; asked under trusted too, each time, and answered in a chat by an admin only",
-    examples: ["nouride config set|reset security.approvals …", "nouride access mode pair|allowlist, mcp-server on|off, knowledge in-groups <collection> on|off"],
+    what: "Any other setting changed, by its key or by a command of its own: who may write, what an agent may do or reach, what is asked first, which connectors it has, where a saved secret goes; asked under trusted too, each time, and answered in a chat by an admin only",
+    examples: [
+      "nouride config set|reset security.approvals …",
+      "nouride access approve|allow …, access mode pair|allowlist, mcp-server on|off, knowledge in-groups <collection> on|off",
+      "nouride mcp add|enable|header …, secret give|take …, provider add|set …, memory set …, setup",
+    ],
   },
 ];
 

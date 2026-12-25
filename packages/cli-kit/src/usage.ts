@@ -203,7 +203,7 @@ ${BOLD}Talking to a running daemon${RESET}
                                    Change what is said about a secret; its value stays as it is
   nouride secret give <name> --to <agent> [--only curl,gh]
                                    Hand a stored secret to that agent's commands: every one, or only the programs
-                                   named. From an agent, a person answers it first, except at trusted
+                                   named. From an agent it asks an admin first
   nouride secret take <name> --from <agent>
                                    That agent's commands are handed it no more
   nouride secret rm <name>

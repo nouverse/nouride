@@ -39,8 +39,9 @@ Kalau agent yang kamu ajak bicara di DM minta bantuan agent lain, dan agent itu 
 muncul di DM yang sama, dari bot yang sedang kamu ajak bicara, dan menyebut agent mana yang bertanya (0.8.73).
 
 **Pertanyaan yang cuma bisa dijawab admin** (perubahan persona agent, agent yang dihapus, perubahan siapa seseorang menurut People,
-program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, [setelan](#saat-agent-minta-mengubah-setelan)
-yang bukan setelan sehari-hari) bilang begitu di tempat ia ditanyakan. Sejak 0.8.10 pertanyaan itu juga
+program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, konektor atau secret tersimpan yang
+diminta agent, seseorang yang diizinkan masuk, [setelan](#saat-agent-minta-mengubah-setelan) yang bukan setelan
+sehari-hari) bilang begitu di tempat ia ditanyakan. Sejak 0.8.10 pertanyaan itu juga
 dikirim ke chat pribadi setiap admin, atas nama agent yang bertanya, lengkap dengan tombolnya: chat yang terakhir dia
 pakai, di platform yang tersambung ke daemon. Admin menjawabnya di sana lewat tombol, atau di dashboard (`/approve`
 yang diketik di chat itu gak menemukan apa-apa, karena ia cuma menjawab yang ditanyakan di chat itu), dan begitu sudah
@@ -78,7 +79,7 @@ daftar tetap berisi apa yang selalu bertanya.
 |---|---|
 | `careful` | Perintah atau perubahan baru bertanya sekali, dan *allow always* mengingatnya. Semua yang ada di [daftar tetap](#daftar-tetap) bertanya setiap kali |
 | `balanced` | Cuma mengubah `config.toml`, memberi seseorang akses, menghentikan daemon ini, mengganti atau menghapus secret yang tersimpan, kredensial yang keluar dari mesin ini, dan mengubah paket sistemnya yang bertanya, begitu juga semua yang ditanyakan `trusted`; di tempat agent berbagi user daemon, hapus rekursif di luar workspace juga. Sisanya jalan. Ini yang dipakai instalasi baru, dan setiap agent yang dibuat setup |
-| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), agent yang [menghapus agent lain, menjawabkan skill atau fakta yang menunggu, atau melupakan seseorang](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), [sign-in atau file milik satu agent](/id/docs/manual/sign-ins/) yang disalin ke agent lain, isi Nouride yang [ditulis agent ke file](#daftar-tetap), perubahan agent pada [setelan](#saat-agent-minta-mengubah-setelan) lewat kuncinya, pada mode pairing, atau pada nyala-matinya server MCP, dan perubahannya pada [siapa seseorang menurut People](#daftar-tetap) |
+| `trusted` | Gak ada yang bertanya, kecuali yang ditahan [second look](#second-look) di tempat ia nyala, program yang di-install untuk semua agent, perubahan agent pada [persona-nya sendiri](#daftar-tetap), agent yang [menghapus agent lain, menjawabkan skill atau fakta yang menunggu, atau melupakan seseorang](#daftar-tetap), permintaan agent atas [folder di luar miliknya](/id/docs/manual/folders/#saat-agent-memintanya), agent yang memberi dirinya atau agent lain [salah satu grup mesin ini](#daftar-tetap), [sign-in atau file milik satu agent](/id/docs/manual/sign-ins/) yang disalin ke agent lain, isi Nouride yang [ditulis agent ke file](#daftar-tetap), perubahan agent pada [setelan](#saat-agent-minta-mengubah-setelan), lewat kuncinya atau lewat [perintahnya sendiri](#daftar-tetap) (seseorang diizinkan masuk, konektor, secret tersimpan yang diberikan ke perintah agent), dan perubahannya pada [siapa seseorang menurut People](#daftar-tetap) |
 
 Instalasi baru `balanced` seluruhnya: agent yang dibuat `nouride setup` dan dashboard menyebutnya sendiri, dan tingkat
 milik instalasinya, yang dipakai agent yang tidak menyebut tingkat apa pun, juga `balanced`. Sampai 0.8.34 setup
@@ -191,8 +192,8 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 
 | | Bertanya di `balanced` | Contoh |
 |---|---|---|
-| `config`: `config.toml` diubah | ✔ | `nouride gateway add`, `provider set`, `agent disable`, `memory set`; `agent_create`, `agent_configure`; menulis `config.toml` daemon atau pack (`skills.toml` dan `mcp.toml` milik pack gak termasuk) |
-| `access`: seseorang diberi akses, atau dijawabkan | ✔ | `nouride access approve` (tanpa menyebut siapa), `access block`, `users reset`, `approvals allow-once`, `grants revoke`, `mcp-server token create`, `mcp login`; dan `nouride mission delete` (mulai 0.8.73), sedangkan `accept`, `answer`, `continue` dan `tell`-nya ditolak dari agent: itu kata orangnya sendiri |
+| `config`: `config.toml` diubah | ✔ | `nouride gateway add`, `provider rm`, `agent disable`; `agent_create`, `agent_configure`; menulis `config.toml` daemon atau pack, atau sebuah `mcp.toml` (`skills.toml` milik pack gak termasuk) |
+| `access`: akses seseorang diubah, atau dijawabkan | ✔ | `nouride access block`, `deny`, `revoke`, `reset` atau `unblock`, `users reset`, `approvals allow-once`, `grants revoke`, `mcp-server token create`, `mcp login`; dan `nouride mission delete` (mulai 0.8.73), sedangkan `accept`, `answer`, `continue` dan `tell`-nya ditolak dari agent: itu kata orangnya sendiri |
 | `stop`: daemon ini dihentikan | ✔ | `nouride stop`, `service uninstall`, `systemctl stop nouride`, `pkill nouride`, `shutdown` (restart gak termasuk) |
 | `secret`: secret tersimpan diganti atau dihapus | ✔ | `nouride secret set` / `rm` / `restore`, `secret_save` atas nama yang sudah ada |
 | `credential-out`: kredensial keluar | ✔ | `scp .env host:`, perintah yang diberi secret oleh entri `exec_secrets`, [secret guard](#secret-guard) |
@@ -212,7 +213,7 @@ menjalankannya sekali dan gak mengingat apa pun. Mana yang bertanya tergantung t
 | `agent-copy`: sign-in atau file milik satu agent, disalin ke agent lain, atau isi Nouride, ditulis ke file | ✔ | agent yang meminta [sign-in agent lain ke sebuah situs](/id/docs/manual/sign-ins/) atau file di folder pribadinya, atau memberikan miliknya sendiri. Di tempat agent berbagi user daemon, juga perintah yang menyebut folder pribadi agent lain (di bawah). Dan sejak 0.8.73, `nouride export --no-secrets`, yang file-nya berisi chat dan memory semua agent, dan `nouride doctor --heap --snapshot`, yang dijalankan lewat tool `nouride` agent. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.72). Mengeluarkan secret yang tersimpan dan membuat sign-in sebagai admin cuma bisa dilakukan orang: agent ditolak untuk `secret decrypt`, `secret unseal`, ekspor yang berisi secret, dan `nouride auth device`. Agent juga gak berbicara sebagai orang di terminal, karena daemon membuka file apa pun yang disebut di sana: `nouride chat` dan `nouride acp` ikut ditolak |
 | `people`: siapa seseorang menurut People diubah, atau yang diingat tentangnya dijawabkan atau dilupakan | ✔ | `nouride people set`, `people remove`, dan `access approve <kode>` dengan `--as <key>`, `--me` atau `--new`, yang menaruh pengirim kode itu pada seseorang. Admin adalah orang di People yang memegang akun dashboard admin, jadi chat yang tertaut ke mereka menjawab sebagai admin. Dan, mulai 0.8.73, `nouride memory approve`, `deny` dan `forget`: fakta yang menunggu ya dari seseorang, dan semua yang diingat tentang seseorang, dihapus. Ditanyakan di `trusted` juga, dan cuma admin yang menjawabnya: di chat, di chat satu-satu juga, dan di dashboard, tempat akun operator gak bisa (sejak 0.8.9) |
 | `setting`: setelan sehari-hari diubah lewat kuncinya | ✔ | `nouride config set` atau `reset` yang dijalankan lewat tool `nouride` agent, untuk model, effort, batas, atau tampilan agent ([di bawah](#saat-agent-minta-mengubah-setelan)). Ditanyakan di `trusted` juga, setiap kali (sejak 0.8.73) |
-| `admin-setting`: setelan lain diubah lewat kuncinya, dan tiga yang punya perintah sendiri | ✔ | perintah yang sama untuk sisanya: `[security]`, tingkat approval agent, tool-nya, dan setiap setelan yang bukan setelan sehari-hari. Juga `nouride access mode pair` atau `allowlist`, `nouride mcp-server on` atau `off`, dan `nouride knowledge in-groups <koleksi>` dengan `on`, `off` atau `default`. Ditanyakan di `trusted` juga, setiap kali, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.73) |
+| `admin-setting`: setelan lain diubah, lewat kuncinya atau lewat perintahnya sendiri | ✔ | perintah yang sama untuk sisanya: `[security]`, tingkat approval agent, tool-nya, dan setiap setelan yang bukan setelan sehari-hari. Dan, lewat tool `nouride` agent: seseorang diizinkan masuk (`nouride access approve <kode>`, `nouride access allow`), dan `nouride access mode pair` atau `allowlist`; konektor yang ditambah, diberikan ke agent, atau diubah apa yang dikirim atau ditawarkannya (`nouride mcp add`, `nouride mcp enable`, `nouride mcp header`, dan `nouride mcp tools` dengan `--only` atau `--all`); secret tersimpan yang diberikan ke perintah agent atau diambil kembali (`nouride secret give`, `nouride secret take`); alamat tempat provider dipanggil (`nouride provider add`, `nouride provider set`); dan `nouride memory set`, `nouride setup`, `nouride mcp-server on` atau `off`, serta `nouride knowledge in-groups <koleksi>` dengan `on`, `off` atau `default`. Ditanyakan di `trusted` juga, setiap kali, dan cuma admin yang menjawabnya, di chat satu-satu juga (sejak 0.8.73) |
 
 Di instalasi tempat agent berjalan sebagai user daemon, perintah yang menyebut state daemon sendiri juga bertanya
 di `careful` dan `balanced` (`own-state`): folder secret store, pack agent lain. Secret store dan control token
@@ -274,10 +275,10 @@ sekaligus": dia mencari setelannya, dan sebelum ada yang disimpan, kamu ditanya 
 - **Nilai yang gak diterima Nouride gak ditanyakan ke siapa pun.** Agent diberi tahu apa yang diterima setelan itu.
 - **Kredensial gak pernah ditampilkan dan gak pernah diterima.** Setelan yang butuh kredensial diisi nama
   penyimpanannya.
-- **Yang punya perintah sendiri tetap lewat perintahnya**: koneksi, folder, grup mesin, siapa yang boleh menulis ke
-  agent. Agent diberi tahu perintah yang mana, dan perintah itu bertanya sesuai [daftar tetap](#daftar-tetap): di
-  `trusted`, folder, grup mesin, mode pairing dan nyala-matinya server MCP ditanyakan, koneksi dan memberi akses ke satu
-  orang gak.
+- **Yang punya perintah sendiri tetap lewat perintahnya**: koneksi, konektor, folder, grup mesin, siapa yang boleh
+  menulis ke agent. Agent diberi tahu perintah yang mana, dan perintah itu bertanya sesuai [daftar tetap](#daftar-tetap):
+  di semua tingkat, kecuali koneksi, provider yang dihapus, agent yang dinyalakan atau dimatikan, dan coding CLI mana yang
+  menjawab sebuah agent, yang gak ditanyakan di `trusted`.
 - **Model dan effort milik agent sendiri juga punya tool sendiri**, `agent_configure`. Tool itu bertanya di `careful` dan
   `balanced`, tapi gak di `trusted`.
 
@@ -286,6 +287,21 @@ begitu, dan sesudahnya agent menawarkan restart. Setiap perubahan ada di [audit 
 `setting_changed`: siapa yang meminta, siapa yang bilang ya, serta nilai sebelum dan sesudahnya. Orang bisa
 mengubahnya dengan cara yang sama di terminal, pakai [`nouride config set`](/id/docs/cli/reference/#konfigurasi), dan
 di sana gak ada yang ditanya.
+
+### Saat agent meminta konektor atau secret tersimpan
+
+Konektor diberi secret tersimpan lewat namanya, dan sebagian konektor adalah program yang jalan di mesin ini. Karena itu
+agent yang menambah konektor, menyalakannya untuk sebuah agent, atau mengubah apa yang dikirimnya bertanya dulu ke admin,
+di semua tingkat approval (0.8.73). Pertanyaannya menyebut untuk siapa, di mana konektor itu atau program apa yang
+dijalankannya, dan secret tersimpan mana yang ikut:
+
+> nouva asks to add the connector `crm` for nix, at `crm.example.com`. The saved secret `crm_token` is sent there.
+
+Kalau konektor dengan nama itu sudah ada, pertanyaannya menyebut siapa yang memakainya sekarang, dan bahwa kunci yang
+disimpan untuknya dikirim ke alamat baru.
+[Secret tersimpan yang diberikan ke perintah agent](#secret-yang-boleh-dipakai-agent-tapi-gak-pernah-dibacanya) menanyakan
+admin dengan cara yang sama, begitu juga alamat tempat provider model dipanggil, ke mana kunci tersimpannya dikirim. Tool
+file milik agent gak menulis file tempat semua ini disimpan, di tingkat mana pun.
 
 ## Memeriksa sebelum terjadi
 

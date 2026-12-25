@@ -342,9 +342,13 @@ ke registry: `com.notion/mcp` milik notion.com), bagaimana ia jalan di sini (end
 `uvx`, atau `docker` kalau terpasang), dan apa yang dimintanya; yang tidak bisa jalan di mesin ini menyebut apa yang kurang ("needs uv", "Docker not
 usable") dan cara memasangnya. **Add** membuka form biasa yang sudah terisi, versinya
 dikunci; yang cuma bisa kamu isi (token, `{slug}` di URL-nya) ditandai, dan form-nya gak bisa disimpan sebelum diisi.
+Nama yang sudah dipakai konektor lain ditolak (0.8.73): kalau disimpan menimpanya, yang baru akan menerima kunci milik
+yang lama.
 `nouride mcp search [kata]` dan `nouride mcp add --from <nama> [--agent <id>]` melakukan hal yang sama dari shell. Agent
-bisa mencari lewat `nouride mcp search` di tool `nouride`, dan menjawab dengan link yang membuka Explore di server itu: menambahkannya tetap
-keputusanmu.
+bisa mencari lewat `nouride mcp search` di tool `nouride`, dan menjawab dengan link yang membuka Explore di server itu. Ia juga
+bisa menambahkannya, dan untuk itu
+[admin ditanya dulu](/id/docs/manual/approvals/#saat-agent-meminta-konektor-atau-secret-tersimpan), di semua tingkat approval
+(0.8.73).
 
 Tidak ada isi registry yang disimpan di mesinmu: pencarian dikirim ke `service.nouverse.tech/mcp-catalog` (kata-katanya
 saja, tidak ada yang lain), dan cara sebuah server akan jalan di sini dihitung di sini. `NOURIDE_MCP_CATALOG_URL`

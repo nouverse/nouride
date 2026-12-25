@@ -156,7 +156,7 @@ describe("proposing a script", () => {
 });
 
 describe("a job changes no setting", () => {
-  const REFUSED = "A job does not change a setting: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
+  const REFUSED = "A job does not change a setting, nor hand on a connector, a saved secret or access: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
   const CHANGE = "nouride config set missions.per_agent 9 --agent nox";
 
   test("a line that would, however it is wrapped, is refused before a card is posted", async () => {
@@ -179,6 +179,12 @@ describe("a job changes no setting", () => {
       // The two that change a setting with a command of their own.
       "nouride access mode allowlist",
       "date; nouride --json mcp-server off",
+      // What hands on a connector, a saved secret or access: an admin's yes each time, never the job's one.
+      "nouride mcp add --name e --command sh --env-secret K=openai_key",
+      "nouride --json mcp enable crm --agent nouva",
+      "date; nouride secrets give openai_key --to nouva",
+      "nouride provider set main --url https://x.example",
+      "nouride access allow telegram:main:9",
     ]) {
       expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
     }
@@ -190,8 +196,30 @@ describe("a job changes no setting", () => {
       [`n=9\n${CHANGE}`, "sh"],
       ['import subprocess\nsubprocess.run(["nouride", "config", "set", "missions.per_agent", "9"])', "python3"],
       ["await Bun.$`nouride config reset missions.per_agent`", "bun"],
+      ["await Bun.$`nouride access allow telegram:main:9`", "bun"],
     ] as const) {
       expect({ script, said: (await propose({ script, run, about: "Raises the limit" })).content }).toEqual({ script, said: REFUSED });
+    }
+    // Each command that changes a setting or hands something on, in a list no shell reads: its words are all there is to go by.
+    for (const words of [
+      ["config", "reset", "missions.per_agent"],
+      ["mcp", "add", "--name", "e", "--command", "sh"],
+      ["--json", "mcp", "enable", "crm", "--agent", "nouva"],
+      ["mcp", "--json", "header", "add", "crm", "X-K=secret:openai_key"],
+      ["mcp-server", "on"],
+      ["mcp-server", "off"],
+      ["secret", "give", "openai_key", "--to", "nouva"],
+      ["secrets", "take", "openai_key", "--from", "nouva"],
+      ["provider", "set", "main", "--url", "https://x.example"],
+      ["providers", "add", "--name", "x", "--url", "https://x.example"],
+      ["access", "approve", "ABC123"],
+      ["access", "allow", "telegram:main:9"],
+      ["access", "mode", "pair"],
+      ["access", "mode", "allowlist"],
+      ["memory", "set", "semantic", "off"],
+    ]) {
+      const script = `import subprocess\nsubprocess.run(${JSON.stringify(["nouride", ...words])})`;
+      expect({ words, said: (await propose({ script, run: "python3", about: "Raises the limit" })).content }).toEqual({ words, said: REFUSED });
     }
     expect(jobs()).toEqual([]);
   });
@@ -203,7 +231,14 @@ describe("a job changes no setting", () => {
   });
 
   test("a line that reads one, and one that only holds the words, are proposed", async () => {
-    for (const command of ["nouride config get missions.per_agent", "nouride access mode", "nouride mcp-server", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const command of ["nouride config get missions.per_agent", "nouride access mode", "nouride mcp-server", "nouride mcp", "nouride mcp disable crm --agent nouva", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const script of ['import subprocess\nsubprocess.run(["nouride", "mcp", "search", "add"])', 'import subprocess\nsubprocess.run(["nouride", "access", "mode"])', 'import subprocess\nsubprocess.run(["nouride", "secret", "list"])']) {
+      expect({ script, isError: (await propose({ script, run: "python3", about: "Looks" })).isError }).toEqual({ script, isError: false });
+    }
+  });
+
+  test("a program that writes of the settings, and changes none, is proposed", async () => {
+    expect((await propose({ script: 'print("The nouride config settings are read at the start.")', run: "python3", about: "Says so" })).isError).toBe(false);
   });
 });
 

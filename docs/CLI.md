@@ -1308,6 +1308,13 @@ them, since the agent's user cannot read that folder: sign it in again for each 
 `--env-secret` where it reads one, or copy what it saved into the agent's own folder (`workspace/private/<id>/`, the
 agent's HOME). In a container, on macOS or without the helper, it runs as the daemon's user, as before.
 
+`--from` never takes the name of a server that is there: an entry is somebody else's server, and it would be handed the
+keys kept for the one it replaced. Say another with `--name`.
+
+An agent that runs one of these through its `nouride` tool asks an admin first, at every approval level (0.8.73): `add`,
+`enable`, `header`, `tools` with `--only` or `--all`, and `disable` with a key. The question says which server, for whom,
+its address or the program it runs, and which saved secrets go with it. Looking, listing, `disable` and `rm` ask nobody.
+
 Every change reloads the agents it reaches, which connects or closes the server — nothing restarts. A pack's own
 `[[mcp_servers]]`, from before the library, is refused since 0.8.0: that agent does not load until the server is added
 here and the block removed. A server's own tools that change while it runs are taken up without a reload, when it declared `tools.listChanged`

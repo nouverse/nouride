@@ -124,7 +124,8 @@ Both are commands of the `nouride` tool, not tools of their own:
   off for every agent is turned back on in the Skills Workshop first: one agent's switch does not
   override that, and the command says so.
 - `mcp search <words>` looks a server up in the registry, best first; `mcp add --agent <id> --from
-  <name>` adds the one found, as the registry describes it.
+  <name>` adds the one found, as the registry describes it. Adding one, switching one on for an agent and
+  changing what it sends or offers each ask an admin, every time: say what it is for, then run it.
 
 ## Setting the daemon up for the first time
 

@@ -35,6 +35,26 @@ const APPROVAL_ANSWERS = new Set(["approve", "allow-once", "allow-always", "alwa
  */
 const ACCESS_CHANGES = new Set(["approve", "allow", "deny", "block", "revoke", "reset", "unblock"]);
 
+/**
+ * The forms of `nouride mcp` that add a connector (an MCP server), give one to an agent, or change what it sends or which
+ * of its tools an agent has, and the flags without which one only shows or only takes away. `disable` reads the flags
+ * of a key as `enable` does: a key given with it would be there, unsaid, once the connector is switched on. Taking one
+ * out, listing and looking for one are not here.
+ */
+const GIVES_CONNECTOR: ReadonlyMap<string, readonly string[]> = new Map([
+  ["add", []],
+  ["enable", []],
+  ["header", []],
+  ["tools", ["--only", "--all"]],
+  ["disable", ["--env-secret", "--token", "--stdin", "--own-login", "--library-credential"]],
+]);
+
+/** Whether these words of `nouride mcp` do. The flags wherever they stand, as `every` in `cli/commands/mcp.ts` reads them. */
+function givesConnector([action = "", ...rest]: readonly string[]): boolean {
+  const flags = GIVES_CONNECTOR.get(action);
+  return flags !== undefined && (flags.length === 0 || flags.some((flag) => rest.includes(flag)));
+}
+
 interface Row {
   verb: string;
   /** The words after the verb that act. */
@@ -62,12 +82,9 @@ function flagged(rest: readonly string[], flag: string): boolean {
 }
 
 const ROWS: readonly Row[] = [
-  // 1. A config.toml changed. A pack's `skills.toml` and `mcp.toml` are not: `skills on|off` and `mcp …` stay off.
-  // Whose commands a saved secret is handed to is the pack's `[security.exec_secrets]`, whoever asks and for whichever
-  // agent. The `nouride` tool says it to the person in a sentence of the call's own (`secret-give-asked.ts`).
-  { verb: "secret", acts: actions("give", "take"), class: "config", reason: "changes which of an agent's commands get a saved secret, in its config.toml" },
+  // 1. A config.toml changed. A pack's `skills.toml` is not: `skills on|off` stays off.
   { verb: "gateway", acts: (rest) => ["add", "set", "rm", "delete"].includes(rest[0] ?? "") || (rest[0] === "rename" && rest.includes("--apply")), class: "config", reason: "changes the daemon's config.toml: which chats it answers in, and with which token" },
-  { verb: "provider", acts: actions("add", "set", "rm", "delete"), class: "config", reason: "changes the daemon's config.toml: which model provider is called, with which key" },
+  { verb: "provider", acts: actions("rm", "delete"), class: "config", reason: "changes the daemon's config.toml: which model provider is called, with which key" },
   { verb: "agent", acts: actions("enable", "disable"), class: "config", reason: "changes the daemon's config.toml: which agents run" },
   // Whether a coding CLI answers an agent (0.8.1): its own config.toml, and who it then is.
   { verb: "agent", acts: actions("external", "internal"), class: "config", reason: "changes an agent's config.toml: whether a coding CLI answers it instead of a model" },
@@ -95,9 +112,18 @@ const ROWS: readonly Row[] = [
   { verb: "update", acts: (rest) => rest.includes("--track"), class: "admin-setting", reason: "changes which releases this install follows" },
   { verb: "secret", acts: actions("seal"), class: "admin-setting", reason: "changes whether the backups hold the secrets, and the passphrase that opens them" },
   // Two settings an agent does change with their own command, since the key sends it here (`config/by-key/elsewhere.ts`):
-  // asked as the key would be. Letting one person in is `access`, below. `access mode` alone says which mode is on.
+  // asked as the key would be. `access mode` alone says which mode is on.
   { verb: "access", acts: (rest) => rest[0] === "mode" && rest[1] !== undefined, class: "admin-setting", reason: "changes whether somebody new who writes to the agents here may ask to be let in, which an admin alone answers" },
   { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
+  // How memory is kept and which model reads it, which the key sends here too, and the first setup.
+  { verb: "memory", acts: actions("set"), class: "admin-setting", reason: "changes how memory is kept, or which model reads it, which an admin alone answers" },
+  { verb: "setup", acts: () => true, class: "admin-setting", reason: "writes the daemon's config.toml, which an admin alone answers" },
+  // What hands a saved secret on, by its name: to an agent's commands (the pack's `[security.exec_secrets]`), or to an
+  // address or a program the agent chose. Asked of whoever was there, or at `trusted` of nobody, an agent took any key
+  // that was kept from it. The `nouride` tool says which, to whom and where (`secret-give-asked.ts`, `connector-asked.ts`).
+  { verb: "secret", acts: actions("give", "take"), class: "admin-setting", reason: "changes which of an agent's commands get a saved secret, which an admin alone answers" },
+  { verb: "provider", acts: actions("add", "set"), class: "admin-setting", reason: "changes the address a model provider is called at, where its saved key is sent, which an admin alone answers" },
+  { verb: "mcp", acts: givesConnector, class: "admin-setting", reason: "adds a connector, gives one to an agent, or changes what it signs in with, which an admin alone answers" },
   // Whether what a collection keeps to some people is used in a group: for the whole of memory it is a setting, an admin's.
   { verb: "knowledge", acts: (rest) => rest[0] === "in-groups" && rest[2] !== undefined, class: "admin-setting", reason: "changes whether a collection kept to some people is used in a group, which an admin alone answers" },
   // What Nouride keeps, written to a file by the daemon's user, who reads every agent's chats and files whichever of them
@@ -123,8 +149,6 @@ const ROWS: readonly Row[] = [
   { verb: "pkg", acts: actions("install", "remove", "upgrade"), class: "system-packages", reason: "changes this machine's installed packages, as root, through nouride-pkg" },
   // Asleep (0.8.0) is a person's to set: an agent does not silence another, nor wake one a person put to sleep.
   { verb: "agent", acts: actions("sleep", "wake", "pause", "resume"), class: "access", reason: "puts an agent to sleep or wakes it: a person's decision, not another agent's" },
-  { verb: "memory", acts: actions("set"), class: "config", reason: "changes the daemon's config.toml: how memory is kept" },
-  { verb: "setup", acts: () => true, class: "config", reason: "writes the daemon's config.toml" },
 
   // 2. Someone given access, or answered for.
   /**
@@ -144,8 +168,8 @@ const ROWS: readonly Row[] = [
    * Who People says a person is (0.8.9): an admin is a person there holding an admin's dashboard account, so a chat id
    * linked to their entry answers what only an admin may. `access approve --as <key>` and `--me` link the sender to a
    * person, and `--new` makes one for them — taking their id off whoever held it, an admin too (`linkIdentity`); `people
-   * set` renames one or makes one of an account, and `people remove` takes an admin's chats away. Above the `access` row,
-   * which would take them otherwise. A plain `access approve` names nobody, and stays there.
+   * set` renames one or makes one of an account, and `people remove` takes an admin's chats away. Above the two rows of
+   * `access`, which would take them otherwise.
    */
   { verb: "access", acts: (rest) => rest[0] === "approve" && ["--as", "--me", "--new"].some((flag) => rest.includes(flag)), class: "people", reason: "links whoever sent this code to a person in People; linked to an admin, that chat answers what only an admin may" },
   { verb: "people", acts: actions("set", "remove"), class: "people", reason: "changes who the agents know a person to be, and an admin is one" },
@@ -153,6 +177,9 @@ const ROWS: readonly Row[] = [
   // as well, since it cannot be undone.
   { verb: "memory", acts: actions("approve", "deny"), class: "people", reason: "answers for a person what is to be remembered of somebody, which an admin alone answers" },
   { verb: "memory", acts: actions("forget"), class: "people", reason: "forgets a person: the conversations with them and what is remembered of them are deleted or stripped of their name, which cannot be undone and an admin alone answers" },
+  // Somebody let in to write to the agents here, by a code or by an id: what `[security.access]` holds, so it is asked as
+  // that is, and the key sends an agent here. Kept out, or made to ask again, lets nobody in.
+  { verb: "access", acts: actions("approve", "allow"), class: "admin-setting", reason: "lets somebody write to the agents on this daemon, which an admin alone answers" },
   { verb: "access", acts: (rest) => ACCESS_CHANGES.has(rest[0] ?? ""), class: "access", reason: "changes who may talk to the agents on this daemon" },
   { verb: "users", acts: (rest) => bare(rest)[0] === "reset", class: "access", reason: "resets a dashboard login" },
   // A bearer token for this daemon's MCP server is a credential for memory and personas that outlives the turn.

@@ -113,7 +113,7 @@ export function describeApprovalLevel(resolution: ApprovalResolution): string {
   const what: Record<ApprovalLevel, string> = {
     careful: "a new command or change asks once, and deletes, teardowns, force-pushes and the rest of the fixed list every time",
     balanced: "only a config.toml changed, someone given access, the daemon stopped, a secret replaced, a credential leaving and this machine's packages changed ask, besides the few every level asks; where the agents share this machine's user, a recursive delete outside the workspace asks too",
-    trusted: "nothing asks, but a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting changed, and a change to who People says a person is still do",
+    trusted: "nothing asks, but a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a saved secret given to an agent's commands, a connector added or given to one, somebody let in to write, a setting changed, and a change to who People says a person is still do",
   };
   const who: Record<ApprovalResolution["source"], string> = {
     agent: "set on this agent, so it applies to everyone talking to it",

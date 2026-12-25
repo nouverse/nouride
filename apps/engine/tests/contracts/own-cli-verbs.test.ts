@@ -52,7 +52,8 @@ const ORDINARY: Readonly<Record<string, readonly string[]>> = {
   policy: ["", "check"],
   audit: ["", "*"],
   logs: [""],
-  mcp: ["", "ls", "list", "add", "enable", "disable", "search", "rm", "remove", "tools", "header"],
+  // Adding one, giving one to an agent and changing what it sends or offers are on the list.
+  mcp: ["", "ls", "list", "disable", "search", "rm", "remove", "tools"],
   auth: [""],
   "mcp-server": ["", "token", "token list"],
   sessions: ["", "*"],
@@ -76,8 +77,10 @@ describe("the CLI's own verbs, run by an agent", () => {
     }
   });
 
-  test("every `nouride access` verb that changes somebody's standing does too, as access given or taken", () => {
-    for (const action of ACCESS_CHANGES) expect({ action, cls: classifyHardline(["nouride", "access", action, "telegram:bot:1"])?.class }).toEqual({ action, cls: "access" });
+  test("every `nouride access` verb that changes somebody's standing does too: letting them in as a setting an admin alone answers, the rest as access taken", () => {
+    const letsIn = ["approve", "allow"];
+    expect([...ACCESS_CHANGES]).toEqual(expect.arrayContaining(letsIn));
+    for (const action of ACCESS_CHANGES) expect({ action, cls: classifyHardline(["nouride", "access", action, "telegram:bot:1"])?.class }).toEqual({ action, cls: letsIn.includes(action) ? "admin-setting" : "access" });
   });
 
   test("the pairing mode and the MCP server's switch are settings, asked as one changed by its key is; a token of that server is access given", () => {
@@ -90,13 +93,13 @@ describe("the CLI's own verbs, run by an agent", () => {
     for (const args of [["access", "mode"], ["mcp-server"], ["mcp-server", "token", "list"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
 
-  test("which of an agent's commands get a saved secret is its config.toml: giving and taking are asked, listing is not", () => {
+  test("which of an agent's commands get a saved secret is a setting an admin alone answers: giving and taking are asked at every level, listing is not", () => {
     // An agent that needs a key already in the store asks for it with the command, and a person answers: without the
     // command it asked its person, in a paragraph, to press a menu that did not exist.
     for (const args of [["secret", "give", "nougate_nix", "--to", "nouva", "--only", "curl,gh"], ["secrets", "give", "x", "--to=nix"], ["secret", "take", "nougate_nix", "--from", "nouva"], ["--json", "secret", "take", "x", "--from", "nix"]]) {
-      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "config" });
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
     }
-    expect(classifyHardline(["nouride", "secret", "give", "x", "--to", "nix"])?.reason).toBe("changes which of an agent's commands get a saved secret, in its config.toml");
+    expect(classifyHardline(["nouride", "secret", "give", "x", "--to", "nix"])?.reason).toBe("changes which of an agent's commands get a saved secret, which an admin alone answers");
     expect(classifyHardline(["nouride", "secret", "list"])).toBeNull();
   });
 

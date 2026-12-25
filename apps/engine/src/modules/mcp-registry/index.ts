@@ -9,7 +9,7 @@
  * what the registry's publishers wrote.
  *
  * Nothing here installs anything. An entry becomes an agent's server only through `saveMcpServer`, from a person on the
- * MCP page or `nouride mcp add --from` — an agent can find one and say where to add it, never add it itself.
+ * MCP page, or from `nouride mcp add --from`, which asks an admin first where an agent runs it.
  */
 
 import { oneLine } from "@nouride/shared";

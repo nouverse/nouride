@@ -42,6 +42,7 @@ import { rulesWith } from "./nouride-rules.ts";
 import { takesSecretsOut } from "./copies-out.ts";
 import { secretGiveAsked, secretGiven } from "./secret-give-asked.ts";
 import { machineGroupAsked, machineGroupWords } from "./machine-group-asked.ts";
+import { connectorAsked, type ConnectorUsers } from "./connector-asked.ts";
 import { approvalBrought, askedInstead, notSaidYesTo, recordedWords, settingVerdict, type SettingsAsked } from "./setting-asked.ts";
 import { auditableArgs } from "@/modules/tools/audited.ts";
 import { noteGiven } from "@/modules/tools/given-once.ts";
@@ -91,6 +92,8 @@ export interface NourideCliOptions {
    * said before an admin is asked about it. Absent: the command says it, after the answer.
    */
   machineGroupRefused?: (agentId: string, group: string, change: "add" | "rm") => string | null;
+  /** The agents a connector is on for now: said in the question before one is written over. Absent: each is taken for a new one. */
+  connectorUsers?: ConnectorUsers;
   /** The settings by their key (`config get|set|reset`): what an agent may, and what a person is asked. Absent: the tool reads and changes none. */
   settings?: SettingsAsked;
 }
@@ -403,8 +406,12 @@ export function createNourideCliTool(options: NourideCliOptions): Tool {
             if (setting) return askedInstead(decision, setting);
             if (decision.action !== "ask") return decision;
             // Giving a saved secret is asked in a sentence of the call's own: whose commands get which, and where. And a
-            // group of this machine's: which agent gets or loses it, and what it may do with it.
-            const said = secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ?? machineGroupAsked(argv, ctx.agentId);
+            // group of this machine's: which agent gets or loses it, and what it may do with it. And a connector: for
+            // whom, where it is, and which saved secrets go there.
+            const said =
+              secretGiveAsked(argv, ctx.agentId, { cli: (agent) => options.ownCli?.(agent), holders: (name) => options.secretHolders?.(name) ?? [] }) ??
+              machineGroupAsked(argv, ctx.agentId) ??
+              connectorAsked(argv, ctx.agentId, options.connectorUsers ?? (() => null));
             return said ? { ...decision, reason: said } : decision;
           },
         }

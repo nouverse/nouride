@@ -411,9 +411,9 @@ export interface Tool {
  * nothing, and `policy` reads it from here.
  */
 export type HardlineClass =
-  /** A `config.toml` changed — the daemon's, the agent's own, or another agent's. A pack's `skills.toml` and `mcp.toml` are not. */
+  /** A `config.toml` or an `mcp.toml` changed: the daemon's, the agent's own, or another agent's. A pack's `skills.toml` is not. */
   | "config"
-  /** Someone given access — a pairing approved, a person or an admin added, the allowlist — or answered for. */
+  /** Someone's access changed (kept out, a sign-in reset, a token made), or a person answered for. Somebody let in to write is `admin-setting`. */
   | "access"
   /** The daemon stopped, killed or uninstalled. A restart is not. */
   | "stop"
@@ -511,8 +511,9 @@ export type HardlineClass =
   | "setting"
   /**
    * The same for every other setting: who may write, what an agent may do or reach, what is asked first, how the
-   * install runs, and any setting nobody has sorted yet. And the few changed by a command of their own (`access mode`,
-   * `mcp-server on|off`, `knowledge in-groups`). Asked at every level, and answered in a chat by an admin only.
+   * install runs, and any setting nobody has sorted yet. And those changed by a command of their own: somebody let in, a
+   * connector added or given to an agent, a saved secret given to an agent's commands, a provider's address. Asked at
+   * every level, and answered in a chat by an admin only.
    * The policy puts the command here whichever setting it names, so one it is not sure of is never asked of less.
    */
   | "admin-setting"

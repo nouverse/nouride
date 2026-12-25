@@ -49,7 +49,7 @@ const OPTIONS: {
     value: "trusted",
     label: "Trusted: never ask",
     detail:
-      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a setting an agent asks to change, and a change to who People says a person is. Anyone who can message this agent can have it run anything else it is able to run.",
+      "Nothing asks, including the changes above, except a program installed for every agent, a change to an agent's own persona, an agent deleted, a skill or a fact that waits for a yes answered, a person forgotten, a folder or one of this machine's groups given to an agent, a sign-in or a file of one agent's copied to another, a saved secret or a connector an agent asks for, somebody let in to write, a setting an agent asks to change, and a change to who People says a person is. Anyone who can message this agent can have it run anything else it is able to run.",
     icon: ShieldOff,
     danger: true,
   },
@@ -128,9 +128,9 @@ export function ApprovalLevel({ agent }: { agent: AgentSummary }) {
         <div className="border-error/30 bg-error/5 mt-4 rounded-xl border p-3">
           <p className="text-sm font-medium">Turn every gate off for {agent.displayName}?</p>
           <p className="text-base-content/70 mt-1 text-xs">
-            Nothing but those few will ask again: not giving someone access, not replacing a stored secret, not
-            stopping Nouride. Anyone who can message this agent inherits that. It stays off until you change
-            it here.
+            Nothing but those few will ask again: not replacing a stored secret, not changing this machine's
+            system packages, not stopping Nouride. Anyone who can message this agent inherits that. It stays off
+            until you change it here.
           </p>
           <div className="mt-3 flex gap-2">
             <button

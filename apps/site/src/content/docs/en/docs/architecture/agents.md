@@ -326,9 +326,12 @@ result says who published it (the namespace the registry made them prove: `com.n
 would run here (a remote endpoint, or a package through `npx`, `uvx` or `docker` when that is installed), and what it
 asks for; one this machine cannot run says what it lacks ("needs uv", "Docker not usable") and how to get it.
 **Add** opens the ordinary form filled in, the version pinned; something only you can give (a token, a
-`{slug}` in its URL) is marked, and the form will not save until it is filled. `nouride mcp search [words]` and
+`{slug}` in its URL) is marked, and the form will not save until it is filled. A name another connector has is refused
+(0.8.73): saved over it, the new one would be handed the keys kept for the old one. `nouride mcp search [words]` and
 `nouride mcp add --from <name> [--agent <id>]` do the same from a shell. An agent can look with `nouride mcp search` through the `nouride` tool, and answers
-with the link that opens Explore on that server: adding one is yours to do.
+with the link that opens Explore on that server. It can also add one, and then
+[an admin is asked first](/en/docs/manual/approvals/#when-an-agent-asks-for-a-connector-or-a-saved-secret), at every approval
+level (0.8.73).
 
 Nothing of the registry is stored on your machine: a search is sent to `service.nouverse.tech/mcp-catalog` (the words,
 nothing else), and what it says about how a server would run here is worked out here. `NOURIDE_MCP_CATALOG_URL` points

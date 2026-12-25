@@ -10,11 +10,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { askedAtEveryLevel, autoApprovable, skipsApproval } from "@nouride/policy";
+import { PACK_FIELDS } from "@nouride/persona";
+import { askedAtEveryLevel, autoApprovable, classifyHardline, skipsApproval } from "@nouride/policy";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
 import { adminOnly, type ApprovalRequest, type GateDecision, type HardlineClass, type Tool, type ToolCall, type ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { changedElsewhere } from "@/modules/config/by-key/elsewhere.ts";
+import { describeConfig } from "@/modules/config/schema.ts";
 import { answerApproval } from "@/modules/hooks/pending.ts";
 import type { HookContext } from "@/modules/hooks/registry.ts";
 import { ToolCaller } from "@/modules/llm/executor/tool-caller.ts";
@@ -310,15 +312,31 @@ describe("a command that changes one setting without its key", () => {
     for (const args of [["access", "mode"], ["mcp-server"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
   });
 
-  test("letting one person in, and a token of the MCP server, ask as they did: at balanced, and not at trusted", async () => {
-    for (const args of [["access", "allow", "telegram:nouva:555"], ["mcp-server", "token", "create", "--person", "sam"]]) {
-      expect({ args, balanced: (await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass), trusted: (await runs(args)).asks }).toEqual({ args, balanced: ["access"], trusted: [] });
+  test("so are somebody let in, a saved secret given or taken, a provider's address and how memory is kept", async () => {
+    for (const args of [["access", "allow", "telegram:nouva:555"], ["access", "approve", "ABC123"], ["secret", "give", "github", "--to", "nouva"], ["secret", "take", "github", "--from", "nix"], ["provider", "set", "main", "--url", "https://x.example"], ["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"], ["setup"]]) {
+      const { asks, ran } = await runs(args);
+      expect({ args, asked: asks.map((ask) => [ask.hardlineClass, ask.grantable, adminOnly(ask)]), ran }).toEqual({ args, asked: [["admin-setting", false, true]], ran: null });
     }
+  });
+
+  /** A command asked less than the key would have been is the way round the key, which names it to the agent itself. */
+  test("each command a setting's key sends to is asked at every level as well, but for the ones named here", () => {
+    const sent = new Set<string>();
+    for (const [scope, fields] of [["install", describeConfig()], ["agent", PACK_FIELDS]] as const) {
+      for (const field of fields) for (const [, line] of (changedElsewhere(field.path, scope) ?? "").matchAll(/`nouride ([^`]+)`/g)) sent.add(line!);
+    }
+    expect(sent.size).toBeGreaterThan(20);
+    const asksLess = [...sent].filter((line) => !askedAtEveryLevel(classifyHardline(["nouride", ...line.split(" ")])?.class));
+    expect(asksLess.map((line) => line.split(" ").slice(0, 2).join(" ")).sort()).toEqual(["agent disable", "agent enable", "agent external", "agent internal", "gateway add", "gateway rm", "provider rm"]);
+  });
+
+  test("a token of the MCP server asks as it did: at balanced, and not at trusted", async () => {
+    const args = ["mcp-server", "token", "create", "--person", "sam"];
+    expect({ balanced: (await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass), trusted: (await runs(args)).asks }).toEqual({ balanced: ["access"], trusted: [] });
   });
 
   test("shown, checked, or with rules of its own, it is as it was", async () => {
     for (const args of [["tool-budget"], ["turn-budget"], ["update"], ["update", "--check"], ["memory", "settings"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
-    for (const args of [["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"]]) expect((await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass)).toEqual(["config"]);
   });
 });
 

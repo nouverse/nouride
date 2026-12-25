@@ -38,8 +38,9 @@ When the agent you talk to in a DM asks another agent for help, and that one nee
 in the same DM, from the bot you are talking to, and names the agent that asks (0.8.73).
 
 **A question only an admin answers** (a change to an agent's persona, an agent deleted, a change to who People says a person is, a
-program installed for every agent, a folder of this machine given to an agent, a [setting](#when-an-agent-asks-to-change-a-setting)
-that is not an everyday one) says so where it is asked. From 0.8.10 it is also put in front of each
+program installed for every agent, a folder of this machine given to an agent, a connector or a saved secret an agent
+asks for, somebody let in to write, a [setting](#when-an-agent-asks-to-change-a-setting) that is not an everyday one)
+says so where it is asked. From 0.8.10 it is also put in front of each
 admin in their own chat, as the asking agent, with its buttons: the chat they last wrote from, on a platform
 the daemon is connected to. An admin answers it there by a button, or on the dashboard (`/approve` typed in
 that chat finds nothing, as it answers only what was asked there), and once it is settled every copy says so.
@@ -76,7 +77,7 @@ fixed list of what always asks.
 |---|---|
 | `careful` | A new command or a change asks once, and *allow always* remembers it. Everything on [the fixed list](#the-fixed-list) asks every time |
 | `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks; where the agents share the daemon's user, a recursive delete outside the workspace too. Everything else runs. What a new install has, and every agent setup makes |
-| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent that [deletes another, answers for a skill or a fact that waits, or forgets a person](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), a [sign-in or a file of one agent's](/en/docs/manual/sign-ins/) copied to another, what Nouride keeps [written to a file](#the-fixed-list) by an agent, an agent's change to [a setting](#when-an-agent-asks-to-change-a-setting) by its key, to the pairing mode or to whether the MCP server is on, and its change to [who People says a person is](#the-fixed-list) |
+| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent that [deletes another, answers for a skill or a fact that waits, or forgets a person](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), a [sign-in or a file of one agent's](/en/docs/manual/sign-ins/) copied to another, what Nouride keeps [written to a file](#the-fixed-list) by an agent, an agent's change to [a setting](#when-an-agent-asks-to-change-a-setting), by its key or by [a command of its own](#the-fixed-list) (somebody let in, a connector, a saved secret given to an agent's commands), and its change to [who People says a person is](#the-fixed-list) |
 
 A new install is `balanced` throughout: the agents that `nouride setup` and the dashboard make say so themselves,
 and the install's own level, which an agent that states none falls to, is `balanced` too. Until 0.8.34 setup wrote
@@ -182,8 +183,8 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 
 | | Asks at `balanced` | Examples |
 |---|---|---|
-| `config`: a `config.toml` changed | ✔ | `nouride gateway add`, `provider set`, `agent disable`, `memory set`; `agent_create`, `agent_configure`; a write to the daemon's or a pack's `config.toml` (a pack's `skills.toml` and `mcp.toml` are not) |
-| `access`: someone given access, or answered for | ✔ | `nouride access approve` (naming nobody), `access block`, `users reset`, `approvals allow-once`, `grants revoke`, `mcp-server token create`, `mcp login`; and `nouride mission delete` (from 0.8.73), whose `accept`, `answer`, `continue` and `tell` an agent is refused: its person says those |
+| `config`: a `config.toml` changed | ✔ | `nouride gateway add`, `provider rm`, `agent disable`; `agent_create`, `agent_configure`; a write to the daemon's or a pack's `config.toml`, or to an `mcp.toml` (a pack's `skills.toml` is not) |
+| `access`: someone's access changed, or answered for | ✔ | `nouride access block`, `deny`, `revoke`, `reset` or `unblock`, `users reset`, `approvals allow-once`, `grants revoke`, `mcp-server token create`, `mcp login`; and `nouride mission delete` (from 0.8.73), whose `accept`, `answer`, `continue` and `tell` an agent is refused: its person says those |
 | `stop`: this daemon stopped | ✔ | `nouride stop`, `service uninstall`, `systemctl stop nouride`, `pkill nouride`, `shutdown` (a restart is not) |
 | `secret`: a stored secret replaced or deleted | ✔ | `nouride secret set` / `rm` / `restore`, `secret_save` over a name already kept |
 | `credential-out`: a credential leaving | ✔ | `scp .env host:`, a command an `exec_secrets` entry hands a secret to, the [secret guard](#the-secret-guard) |
@@ -203,7 +204,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `agent-copy`: a sign-in or a file of one agent's, copied to another, or what Nouride keeps, written to a file | ✔ | an agent asking for [another's sign-in to a site](/en/docs/manual/sign-ins/) or for a file of its private folder, or giving its own. Where agents share the daemon's user, a command that names another agent's private folder too (below). And, from 0.8.73, `nouride export --no-secrets`, whose file holds every agent's chats and memory, and `nouride doctor --heap --snapshot`, run through an agent's `nouride` tool. Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well (from 0.8.72). The saved secrets are a person's to take out, and a sign-in as an admin a person's to make: an agent is refused `secret decrypt`, `secret unseal`, an export with the secrets in it and `nouride auth device`. Nor does it speak as the person at the terminal, for whom the daemon opens any file: `nouride chat` and `nouride acp` are refused too |
 | `people`: who People says a person is, changed, or what is remembered of one answered for or forgotten | ✔ | `nouride people set`, `people remove`, and `access approve <code>` with `--as <key>`, `--me` or `--new`, which put whoever sent the code on a person. An admin is a person in People holding an admin's dashboard account, so a chat linked to them answers as one. And, from 0.8.73, `nouride memory approve`, `deny` and `forget`: a fact that waits for a person's yes, and all that is remembered of one, deleted. Asked at `trusted` too, and only an admin answers it: in a chat, in a one-to-one chat as well, and on the dashboard, where an operator's account cannot (from 0.8.9) |
 | `setting`: an everyday setting changed by its key | ✔ | `nouride config set` or `reset` run through an agent's `nouride` tool, for a model, an effort, a limit or how an agent looks ([below](#when-an-agent-asks-to-change-a-setting)). Asked at `trusted` too, each time (from 0.8.73) |
-| `admin-setting`: any other setting changed by its key, and three that have a command of their own | ✔ | the same command for the rest: `[security]`, an agent's approval level, its tools, and every setting that is not an everyday one. And `nouride access mode pair` or `allowlist`, `nouride mcp-server on` or `off`, and `nouride knowledge in-groups <collection>` with `on`, `off` or `default`. Asked at `trusted` too, each time, and only an admin answers it, in a one-to-one chat as well (from 0.8.73) |
+| `admin-setting`: any other setting changed, by its key or by a command of its own | ✔ | the same command for the rest: `[security]`, an agent's approval level, its tools, and every setting that is not an everyday one. And, run through an agent's `nouride` tool: somebody let in to write (`nouride access approve <code>`, `nouride access allow`), and `nouride access mode pair` or `allowlist`; a connector added, given to an agent, or changed in what it sends or offers (`nouride mcp add`, `nouride mcp enable`, `nouride mcp header`, and `nouride mcp tools` with `--only` or `--all`); a saved secret given to an agent's commands or taken back (`nouride secret give`, `nouride secret take`); the address a provider is called at (`nouride provider add`, `nouride provider set`); and `nouride memory set`, `nouride setup`, `nouride mcp-server on` or `off`, and `nouride knowledge in-groups <collection>` with `on`, `off` or `default`. Asked at `trusted` too, each time, and only an admin answers it, in a one-to-one chat as well (from 0.8.73) |
 
 On an install where agents run as the daemon's user, a command naming the daemon's own state asks at `careful`
 and `balanced` as well (`own-state`): the secret store's folder, another agent's pack. The secret store and the
@@ -260,10 +261,10 @@ it finds the setting, and the question comes to you before anything is saved:
   tools, and any setting that is not on the everyday list, a new one included. No agent answers one.
 - **A value Nouride does not take asks nobody.** The agent is told what the setting takes instead.
 - **A credential is never shown, and never taken.** A setting that needs one takes the name it is saved under.
-- **What has a command of its own stays with it**: a connection, a folder, a machine group, who may write to the
-  agents. The agent is told which command, and that one asks as [the fixed list](#the-fixed-list) says: at `trusted`, a
-  folder, a machine group, the pairing mode and the switch of the MCP server ask, a connection and letting one person in
-  do not.
+- **What has a command of its own stays with it**: a connection, a connector, a folder, a machine group, who may write
+  to the agents. The agent is told which command, and that one asks as [the fixed list](#the-fixed-list) says: at every
+  level, but for a connection, a provider taken away, an agent switched on or off, and which coding CLI answers an agent,
+  which `trusted` does not ask about.
 - **An agent's own model and effort have a tool of their own too**, `agent_configure`. It asks at `careful` and
   `balanced`, and not at `trusted`.
 
@@ -271,6 +272,19 @@ Most changes apply at once. One that Nouride reads as it starts waits for a rest
 agent offers the restart afterwards. Each change is in the [audit log](#the-audit-log) as `setting_changed`: who asked,
 who said yes, and the value before and after. A person changes one the same way in a terminal, with
 [`nouride config set`](/en/docs/cli/reference/#configuration), where nobody is asked.
+
+### When an agent asks for a connector or a saved secret
+
+A connector is handed saved secrets by their names, and some connectors are programs that run on this machine. So an
+agent that adds one, switches one on for an agent, or changes what one sends asks an admin first, at every approval level
+(0.8.73). The question says for whom, where it is or which program it runs, and which saved secrets go with it:
+
+> nouva asks to add the connector `crm` for nix, at `crm.example.com`. The saved secret `crm_token` is sent there.
+
+Where a connector of that name is there already, it says who uses it now, and that a key kept for it goes to the new
+address. [A saved secret given to an agent's commands](#secrets-an-agent-may-spend-but-never-read) asks an admin in the same
+way, and so does the address a model provider is called at, where its saved key is sent. An agent's file tools do not
+write the files these are kept in, at any level.
 
 ## Checking before it happens
 
