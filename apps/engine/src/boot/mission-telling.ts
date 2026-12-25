@@ -37,16 +37,6 @@ export interface MissionTelling extends Required<Pick<MissionsDeps, "tell" | "te
   forget: (missionId: string) => void;
 }
 
-/**
- * The connection a mission is heard on in its chat. In a room its agent's own, so that it speaks there as itself. In a
- * one-to-one chat the one that chat is with: another agent's bot has a chat of its own with that person, or none yet, and
- * all that a mission given to that agent said went there, or nowhere.
- */
-export function heardOn(pipeline: Pick<Pipeline, "voiceGatewayId" | "chatTypeOf">, agentId: string, gatewayId: string, chatId: string): string {
-  const type = pipeline.chatTypeOf(gatewayId, chatId);
-  return type === "group" || type === "channel" ? pipeline.voiceGatewayId(agentId, gatewayId, chatId) : gatewayId;
-}
-
 const wordsOf = (said: Said, buttons: boolean): string => (buttons ? (said.buttoned ?? said.text) : said.text);
 
 export function missionTelling({ notifier, chatEvents, reportsTo, linkFor, wake }: MissionTellingParts): MissionTelling {

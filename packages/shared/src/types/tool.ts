@@ -609,6 +609,11 @@ export interface ApprovalRequest {
    */
   requestedBy?: string;
   /**
+   * The agent that asked this one for the work the call is part of (`ask_agent`). The chat it is asked in is that agent's,
+   * so in a one-to-one chat the question goes out on the connection that chat is with (`boot/heard-on.ts`).
+   */
+  askedBy?: string;
+  /**
    * The entry of the fixed list it was asked under, when it is on one — computed where the class is still in hand and
    * stored with the row (0.8.9). Who may answer reads it: `persona` and `people` are an admin's alone.
    */

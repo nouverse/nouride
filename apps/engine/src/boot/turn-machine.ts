@@ -68,6 +68,7 @@ import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
 import { fileChecksFor } from "./file-checks.ts";
+import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
 import { buildMissions } from "./missions.ts";
 import { buildProposals, scriptFacts } from "./proposals.ts";
@@ -206,7 +207,7 @@ export function buildTurnParts(
     gateways,
     notifier,
     approvals: () => approvals,
-    voice: (agentId, gatewayId, chatId) => input.pipeline().voiceGatewayId(agentId, gatewayId, chatId),
+    voice: (...asked) => questionOn(input.pipeline(), ...asked),
     isAdmin: (who) => input.pipeline().isAdmin(who),
     askedIn: missions.askedIn,
     missionOf: missions.missionOf,

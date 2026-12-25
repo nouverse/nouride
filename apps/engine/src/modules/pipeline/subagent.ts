@@ -119,7 +119,7 @@ export function startSubagent(ctx: TurnContext, request: SubagentRequest, option
     },
     onRequest: (line) => (job ? record?.context(line) : lines?.(line)),
     onText: (delta) => record?.said(delta),
-    approvals: sayingWho(ctx.deps.approvals, () => (job ? helperAsking(job.id, request.brief.goal) : null)),
+    approvals: sayingWho(ctx.deps.approvals, () => (job ? helperAsking(job.id, request.brief.goal) : null), request.ctx.askedBy),
   });
 
   const sessionId = childSessionId(request.ctx.sessionId, "sub");

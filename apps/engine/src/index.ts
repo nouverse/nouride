@@ -65,6 +65,7 @@ import { startApplianceIfPresent } from "@/boot/appliance.ts";
 import { bootLicenses } from "@/boot/license.ts";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { askKeptApprovals } from "@/boot/approvals-kept.ts";
+import { questionOn } from "@/boot/heard-on.ts";
 import { VERSION } from "@/commons/version.ts";
 import { settleAgentHome } from "@/boot/agent-home.ts";
 import { settleToolchain } from "@/boot/toolchain.ts";
@@ -353,7 +354,7 @@ export async function runDaemon(): Promise<void> {
    * and there is nothing further that depends on it — the rows were already corrected above.
    */
   // The approvals it kept, first, so a turn taken up below finds its question already back in front of the person.
-  askKeptApprovals({ approvals, ...keptApprovals, notifier, chatEvents, voice: (agentId, gatewayId, chatId) => pipeline.voiceGatewayId(agentId, gatewayId, chatId) });
+  askKeptApprovals({ approvals, ...keptApprovals, notifier, chatEvents, voice: (...asked) => questionOn(pipeline, ...asked) });
   // Then what else the restart owes: reports, undelivered replies, the inbox — `boot/durable.ts`.
   void resumeAfterBoot({ recovered: recoveredTurns, orphaned: orphanedTurns.conversations, stores: durable, startedAt, pipeline, turns, notifier, chatEvents, keptFor: (turn) => approvals.keptFor(turn) });
   // After the inbox it reopened, so a message from before the restart is ahead of these.

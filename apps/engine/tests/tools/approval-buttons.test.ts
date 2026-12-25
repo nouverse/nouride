@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { removePath, type SqliteDb } from "@nouride/runtime";
 import { addLogSink, type ChatType, type Tool } from "@nouride/shared";
+import { questionOn } from "@/boot/heard-on.ts";
 import { approvalPrompt, Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { approvalButtons, approvalPressed, ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
@@ -112,6 +113,74 @@ describe("the prompt", () => {
     await eventually(() => shop.sent.length + home.sent.length > 0, 2_000, "the prompt posted");
     expect({ shop: shop.sent.length, home: home.sent.length }).toEqual({ shop: 1, home: 0 });
     expect(asked[0]).toEqual(["nouva", "whatsapp:shop", "room-1"]);
+  });
+
+  describe("of an agent with a bot of its own, asked for the work by another agent", () => {
+    /** One process over the test's database: Nova's bot, and Claude's, whose chat with the person this is. */
+    function both(chatType: ChatType) {
+      const nova = Object.assign(new FakeGateway("telegram:nova"), { buttons: true });
+      const claude = Object.assign(new FakeGateway("telegram:claude"), { buttons: true });
+      const gateways = new Map([[nova.id, nova], [claude.id, claude]]);
+      const pipeline = { voiceGatewayId: () => nova.id, chatTypeOf: () => chatType };
+      let gate!: SqliteApprovalGate;
+      const prompts = new ApprovalPrompts({ gateways, notifier: new Notifier({ gateways }), approvals: () => gate, voice: (...asked) => questionOn(pipeline, ...asked), isAdmin: () => false });
+      gate = new SqliteApprovalGate({ db, timeoutMs: 60_000, onRequest: (notice) => void prompts.post(notice), onSettled: (request, settlement) => prompts.settled(request, settlement) });
+      gates.push(gate);
+      routePresses(gateways.values(), [prompts]);
+      return { nova, claude, gate };
+    }
+    const novas = (over: Partial<ApprovalAsk> = {}) => ask({ agentId: "nova", gatewayId: "telegram:claude", chatId: "8142", askedBy: "claude", ...over });
+    const said = (gateway: FakeGateway) => gateway.sent.map((message) => message.text.split("\n")[0]);
+
+    test("stands in the one-to-one chat it was asked in, under that chat's bot, and names whose it is; a press there answers it", async () => {
+      const { nova, claude, gate } = both("dm");
+      const outcome = gate.request(novas());
+      await eventually(() => claude.sent.length + nova.sent.length > 0, 2_000, "the prompt posted");
+      expect([said(claude), said(nova)]).toEqual([["⏸ **nova** is waiting on you before running **exec**."], []]);
+      const id = gate.pending()[0]!.id;
+      expect(await press(claude, "telegram:claude#1", `approval:once:${id}`, "8142", "dm", "8142")).toMatchObject({ notice: "Approved." });
+      expect((await outcome).status).toBe("approved");
+    });
+
+    test("is asked there again after a restart", async () => {
+      const first = both("dm");
+      void first.gate.request(novas());
+      await eventually(() => first.claude.sent.length > 0, 2_000, "the prompt posted");
+      first.gate.shutDown();
+      const second = both("dm");
+      expect(second.gate.carryOver().kept).toHaveLength(1);
+      second.gate.showKept();
+      await eventually(() => second.claude.sent.length + second.nova.sent.length > 0, 2_000, "the prompt posted again");
+      expect([said(second.claude), said(second.nova)]).toEqual([["⏸ **nova** is still waiting on you before running **exec**. It was asked before the daemon restarted, and is still open."], []]);
+    });
+
+    test("what it asks in work of its own there is under its own bot, as its answer is", async () => {
+      const { nova, claude, gate } = both("dm");
+      void gate.request(ask({ agentId: "nova", gatewayId: "telegram:claude", chatId: "8142" }));
+      await eventually(() => claude.sent.length + nova.sent.length > 0, 2_000, "the prompt posted");
+      expect([claude.sent.length, nova.sent.length]).toEqual([0, 1]);
+    });
+
+    test("is under its own bot in a room; where that one cannot write there, under the bot it was asked through, which answers it", async () => {
+      const inRoom = both("group");
+      void inRoom.gate.request(novas({ chatId: "room-1" }));
+      await eventually(() => inRoom.claude.sent.length + inRoom.nova.sent.length > 0, 2_000, "the prompt posted");
+      expect([inRoom.claude.sent.length, inRoom.nova.sent.length]).toEqual([0, 1]);
+
+      const { nova, claude, gate } = both("group");
+      nova.failSend = new Error("Forbidden: bot is not a member of the supergroup chat");
+      const outcome = gate.request(novas({ chatId: "room-1", tool: "write" }));
+      await eventually(() => claude.sent.length > 0, 2_000, "the prompt on the chat's own bot");
+      const id = gate.pending().find((request) => request.tool === "write")!.id;
+      expect(await press(claude, "telegram:claude#1", `approval:deny:${id}`, "alice")).toMatchObject({ notice: "Denied." });
+      expect((await outcome).status).toBe("denied");
+
+      // Answered elsewhere, that prompt says so and its buttons go, on the bot it went out on.
+      void gate.request(novas({ chatId: "room-1", tool: "edit" }));
+      await eventually(() => claude.sent.length > 1 && gate.pending().some((request) => request.tool === "edit"), 2_000, "the next prompt");
+      gate.resolve(gate.pending().find((request) => request.tool === "edit")!.id, "allow-once", { id: "usr_1", name: "Ana" });
+      await eventually(() => claude.settled.some((one) => one.messageId === "telegram:claude#2" && one.text.startsWith("✅ Approved by Ana")), 2_000, "the prompt settled");
+    });
   });
 
   test("carries Approve, Always and Deny where the connection carries buttons — and still says how to answer by command", async () => {

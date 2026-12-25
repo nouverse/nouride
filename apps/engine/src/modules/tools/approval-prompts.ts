@@ -50,8 +50,11 @@ export interface ApprovalPromptsDeps {
   notifier: Pick<Notifier, "ask" | "settle">;
   /** The gate — built after this is, so read when a press or a settlement comes. */
   approvals: () => { get(id: string): ApprovalRequest | null; resolve(id: string, decision: ApprovalDecision, by: Answerer): boolean };
-  /** The connection an agent speaks on in a chat: where its prompt goes, and so where a press on it comes from. */
-  voice: (agentId: string, gatewayId: string, chatId?: string) => string;
+  /**
+   * The connection an agent's question goes out on in a chat, and so where a press on it comes from. `askedBy`: the agent
+   * that asked it for the work, whose chat that is (`boot/heard-on.ts`).
+   */
+  voice: (agentId: string, gatewayId: string, chatId?: string, askedBy?: string) => string;
   /** An admin by People: in a room, who besides the person who asked may answer. */
   isAdmin: (who: { gatewayId: string; senderId: string }) => boolean;
   /**
@@ -118,9 +121,11 @@ export class ApprovalPrompts {
   /**
    * Into the conversation the turn belongs to — without it the agent stops talking for up to the approval timeout, which
    * reads as a crash — under the asking agent's own name: posted on whichever connection received the trigger, Nexa's
-   * question was attributed to Nouva. Not where the gateway's client asks itself: the CLI prompts inline, and a second
-   * copy arriving once the turn ends — after the answer — is noise that reads as a bug. An admin-only question's copies
-   * go out all the same (0.8.10): the dashboard's chat is such a client, and an operator there cannot answer one.
+   * question was attributed to Nouva. One asked in work another agent handed over is named in its words alone, on the
+   * connection of the one-to-one chat it is asked in (`voice`). Not where the gateway's client asks itself: the CLI
+   * prompts inline, and a second copy arriving once the turn ends — after the answer — is noise that reads as a bug. An
+   * admin-only question's copies go out all the same (0.8.10): the dashboard's chat is such a client, and an operator
+   * there cannot answer one.
    */
   async post(notice: ApprovalNotice): Promise<void> {
     log.info("approval waiting for a human", {
@@ -131,14 +136,19 @@ export class ApprovalPrompts {
       ...(notice.kept ? { kept_across_restart: true } : {}),
     });
     const where = this.where(notice.request);
-    const target = { gatewayId: where.voice, chatId: where.chatId };
     const mission = this.deps.missionOf?.(notice.request) ?? null;
     // Only where *Always* could be offered: a command that always asks — a hardline one — is not covered by a kind either.
     const similar = mission && notice.grantable ? (this.deps.similar?.kindOf(notice.request) ?? null) : null;
     const shown = { ...notice, ...(mission ? { mission } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
     const buttons = approvalButtons(shown);
     const asksItself = this.deps.gateways.get(notice.gatewayId)?.promptsApprovals === true;
-    const sent = asksItself ? null : await this.ask(target, shown, buttons);
+    const target = { gatewayId: where.voice, chatId: where.chatId };
+    let sent = asksItself ? null : await this.ask(target, shown, buttons);
+    // Its own bot is not in every room it works for, and cannot write to a person who never opened it: the chat's own can.
+    if (!sent && !asksItself && where.voice !== where.gatewayId) {
+      target.gatewayId = where.gatewayId;
+      sent = await this.ask(target, shown, buttons);
+    }
     // Whether the question reached the chat, said on its own line. "Waiting for a human" above said only that one was
     // asked: a prompt that never arrived looked the same in the journal as one nobody answered (0.7.17, live).
     if (asksItself) {
@@ -278,7 +288,7 @@ export class ApprovalPrompts {
   private where(request: ApprovalRequest): { gatewayId: string; chatId: string; voice: string } {
     const asked = this.deps.askedIn?.(request);
     const { gatewayId, chatId } = asked ?? { gatewayId: request.gateway, chatId: request.chatId };
-    return { gatewayId, chatId, voice: asked?.voice ?? this.deps.voice(request.agentId, gatewayId, chatId) };
+    return { gatewayId, chatId, voice: asked?.voice ?? this.deps.voice(request.agentId, gatewayId, chatId, request.askedBy) };
   }
 
   /** Settled before this press — answered elsewhere, expired, or pressed twice: said to the presser, and the prompt says how. */

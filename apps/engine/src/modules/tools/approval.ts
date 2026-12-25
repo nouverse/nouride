@@ -35,6 +35,8 @@ export interface ApprovalAsk {
   senderId: string;
   /** The turn asking — on the request's audit row, and how a restart finds the turn it takes up waiting on it. */
   turnId?: string;
+  /** The agent that asked this one for the work (`ask_agent`), in such a turn: `ApprovalRequest.askedBy`. */
+  askedBy?: string;
   tool: string;
   params: Record<string, unknown>;
   /**

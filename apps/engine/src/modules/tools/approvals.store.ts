@@ -374,6 +374,7 @@ export class SqliteApprovalGate implements ApprovalGate {
         params: ask.params,
         status: "pending",
         requestedAt,
+        ...(ask.askedBy ? { askedBy: ask.askedBy } : {}),
         grantable: ask.grantable,
         autoCoverable: ask.autoCoverable,
         ...(ask.hardlineClass ? { hardlineClass: ask.hardlineClass } : {}),
@@ -405,9 +406,11 @@ export class SqliteApprovalGate implements ApprovalGate {
     const grant = this.pendingGrants.get(id);
     const toolGrant = this.pendingToolGrants.get(id);
     const jobGrant = this.pendingJobGrants.get(id);
+    const askedBy = this.get(id)?.askedBy;
     const extras: KeptExtras = {
       ...(this.requesters.has(id) ? { requestedBy: this.requesters.get(id)! } : {}),
       ...(this.turnIds.has(id) ? { turnId: this.turnIds.get(id)! } : {}),
+      ...(askedBy ? { askedBy } : {}),
       ...(grant ? { grant } : {}),
       ...(toolGrant ? { toolGrant } : {}),
       ...(jobGrant ? { jobGrant } : {}),

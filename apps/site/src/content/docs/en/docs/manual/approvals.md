@@ -34,6 +34,9 @@ is one), and `/approve all` answers what that sender may: their own requests, or
 admin. Anyone else in the room is told whose it is to answer. An answer has to come from the chat the
 request was asked in, whatever id is typed.
 
+When the agent you talk to in a DM asks another agent for help, and that one needs a yes, the question comes
+in the same DM, from the bot you are talking to, and names the agent that asks (0.8.73).
+
 **A question only an admin answers** (a change to an agent's persona, an agent deleted, a change to who People says a person is, a
 program installed for every agent, a folder of this machine given to an agent, a [setting](#when-an-agent-asks-to-change-a-setting)
 that is not an everyday one) says so where it is asked. From 0.8.10 it is also put in front of each

@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { SqliteDb } from "@nouride/runtime";
-import type { Tool } from "@nouride/shared";
+import type { ApprovalRequest, Tool } from "@nouride/shared";
 import { askKeptApprovals, lapsedNotice } from "@/boot/approvals-kept.ts";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { stopTurns } from "@/boot/interrupted.ts";
@@ -70,6 +70,19 @@ async function boot(previous: Bench | null, turns: Parameters<typeof scriptedOpe
 
 const prompts = (gateway: FakeGateway) => gateway.sent.filter((msg) => msg.text.includes("is waiting on you") || msg.text.includes("still waiting on you"));
 const rows = (db: SqliteDb) => db.prepare<{ id: string; status: string }>("SELECT id, status FROM approvals").all();
+
+test("a question that could not be kept is said to be gone where it was asked: in another agent's chat, on that chat's connection", async () => {
+  const told: unknown[] = [];
+  const request = { id: "apr_1", agentId: "nova", gateway: "telegram:claude", chatId: "8142", tool: "exec", params: {}, askedBy: "claude", status: "expired", requestedAt: 0, timeoutMs: 1 } as unknown as ApprovalRequest;
+  askKeptApprovals({
+    approvals: { showKept: () => 0 },
+    kept: [],
+    lapsed: [request, { ...request, id: "apr_2", askedBy: undefined } as unknown as ApprovalRequest],
+    notifier: { toChat: async (target) => (told.push(target), true) },
+    voice: (agentId, gatewayId, _chatId, askedBy) => (askedBy ? gatewayId : `telegram:${agentId}`),
+  });
+  expect(told).toEqual([{ gatewayId: "telegram:claude", chatId: "8142" }, { gatewayId: "telegram:nova", chatId: "8142" }]);
+});
 
 describe("an approval across a restart", () => {
   test("is asked again after it, and the turn taken up waits on it: one answer, and the call runs once", async () => {

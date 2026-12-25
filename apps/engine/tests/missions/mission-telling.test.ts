@@ -8,7 +8,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { removePath } from "@nouride/runtime";
 import type { Gateway } from "@nouride/shared";
-import { heardOn, missionTelling } from "@/boot/mission-telling.ts";
+import { missionTelling } from "@/boot/mission-telling.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
@@ -169,15 +169,6 @@ test("a progress line is one message, rewritten where it stands, and is kept as 
   forget(mission.id);
   await ports.progress(mission, "3 of 4 steps done");
   expect(chat.sent).toHaveLength(3);
-});
-
-test("a mission is heard in the one-to-one chat it was asked for in, whichever agent works on it; in a room its agent speaks as itself", () => {
-  const types: Record<string, string> = { "8142": "dm", "-100": "group", general: "channel" };
-  const pipeline = { voiceGatewayId: (agentId: string) => `telegram:${agentId}`, chatTypeOf: (_gatewayId: string, chatId: string) => types[chatId] };
-  const on = (chatId: string) => heardOn(pipeline, "nova", "telegram:nox", chatId);
-  expect([on("8142"), on("-100"), on("general")]).toEqual(["telegram:nox", "telegram:nova", "telegram:nova"]);
-  // Not known, as a one-to-one chat is after a restart until somebody writes there: the connection it was asked on reaches it.
-  expect(on("9001")).toBe("telegram:nox");
 });
 
 describe("the agent woken to say it in its own words", () => {

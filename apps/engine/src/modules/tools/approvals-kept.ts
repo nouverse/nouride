@@ -32,6 +32,8 @@ export interface KeptExtras {
   requestedBy?: string;
   /** The turn that asked — the one a restart takes up again. */
   turnId?: string;
+  /** The agent that asked the asking one for the work: `ApprovalRequest.askedBy`, whichever process reads the row. */
+  askedBy?: string;
   /** What `allow-always` writes: without it, an answer of "always" runs the call once. */
   grant?: ExecGrantPayload;
   toolGrant?: ToolGrantPayload;
@@ -44,6 +46,7 @@ export function askedExtras(ask: ApprovalAsk): KeptExtras {
   return {
     requestedBy: ask.senderId,
     ...(ask.turnId ? { turnId: ask.turnId } : {}),
+    ...(ask.askedBy ? { askedBy: ask.askedBy } : {}),
     ...(ask.grant && ask.grantable ? { grant: ask.grant } : {}),
     ...(ask.toolGrant && ask.grantable ? { toolGrant: ask.toolGrant } : {}),
     ...(ask.jobGrant && ask.grantable ? { jobGrant: ask.jobGrant } : {}),

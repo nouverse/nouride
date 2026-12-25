@@ -35,6 +35,9 @@ admin), dan `/approve all` menjawab apa yang boleh dijawab pengirimnya: request 
 semuanya kalau dia admin. Orang lain di room diberi tahu siapa yang berhak menjawabnya. Jawaban
 harus datang dari chat tempat request itu diminta, apa pun id yang diketik.
 
+Kalau agent yang kamu ajak bicara di DM minta bantuan agent lain, dan agent itu butuh izin, pertanyaannya
+muncul di DM yang sama, dari bot yang sedang kamu ajak bicara, dan menyebut agent mana yang bertanya (0.8.73).
+
 **Pertanyaan yang cuma bisa dijawab admin** (perubahan persona agent, agent yang dihapus, perubahan siapa seseorang menurut People,
 program yang dipasang untuk semua agent, folder mesin ini yang diberikan ke agent, [setelan](#saat-agent-minta-mengubah-setelan)
 yang bukan setelan sehari-hari) bilang begitu di tempat ia ditanyakan. Sejak 0.8.10 pertanyaan itu juga

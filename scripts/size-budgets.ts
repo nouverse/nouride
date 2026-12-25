@@ -76,8 +76,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the file tools (`read`, `write`, `edit`), the one `resolve` every path goes through and each read via what it opened, so the guards and a window's answers are in one place",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 535,
-    why: "the approval gate: one table and the requests in flight, asked, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is not asked for again",
+    lines: 538,
+    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is asked for once",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
     lines: 522,

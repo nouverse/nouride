@@ -59,8 +59,9 @@ export function helperAsking(jobId: string, goal: string): string {
 /**
  * The approval gate, saying whose work a question is for — `who()`, when it has an answer, put in front of the reason,
  * which every surface shows and the row keeps. Read per question: an ask says it only once it is in the background.
+ * `askedBy`: the agent that asked for the work, whose chat it is asked in (`ApprovalAsk.askedBy`).
  */
-export function sayingWho(gate: ApprovalGate, who: () => string | null): ApprovalGate {
+export function sayingWho(gate: ApprovalGate, who: () => string | null, askedBy?: string): ApprovalGate {
   return {
     get available() {
       return gate.available;
@@ -73,7 +74,7 @@ export function sayingWho(gate: ApprovalGate, who: () => string | null): Approva
     expireAll: (agentId, chat) => gate.expireAll(agentId, chat),
     request: (ask) => {
       const said = who();
-      return gate.request(said ? { ...ask, reason: ask.reason ? `${said}: ${ask.reason}` : said } : ask);
+      return gate.request({ ...ask, ...(askedBy ? { askedBy } : {}), ...(said ? { reason: ask.reason ? `${said}: ${ask.reason}` : said } : {}) });
     },
   };
 }

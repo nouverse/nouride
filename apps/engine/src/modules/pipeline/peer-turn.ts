@@ -218,8 +218,9 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     llm: ctx.deps.config.llm,
     // In the background it says whose work a question is for: the asking turn is over, and a question from an agent
     // the person is not talking to, with nothing to say what it is for, reads as coming from nowhere.
+    // Waited on or not, it is asked in the chat of the agent that asked (`askedBy`), where the person is.
     approvals: sayingWho(ctx.deps.approvals, () =>
-      job ? `${peer.config.id}, working in the background on what ${request.from} asked (${job.id}: "${quotable(request.task)}"), wants to run this` : null,
+      job ? `${peer.config.id}, working in the background on what ${request.from} asked (${job.id}: "${quotable(request.task)}"), wants to run this` : null, request.from,
     ),
     // The *peer's* posture and the daemon's, and no person's. Nobody is talking to the peer: its task was
     // written by another agent's model, and a person's "stop asking me" was said to the agent they talk to. Read here,
