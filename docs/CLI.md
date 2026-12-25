@@ -974,14 +974,14 @@ for one); the dashboard's Missions page starts one at once; a terminal is not a 
 not start one.
 
 ```bash
-nouride mission                          # what needs you first, then what runs, then the last five ended
+nouride mission                          # what needs you first, then what runs, drafts not started, and the last five ended
 nouride mission --all                    # every ended one too
 nouride mission show <id>                # its goal, checks, checklist, limits, parked approvals, report and folder
 nouride mission answer <id> <answer>     # the answer to the question it waits on
 nouride mission pause <id>               # hold a running or queued one where it is: its turn cut, its jobs ended, its work kept
 nouride mission continue <id> [text]     # on past a limit it reached or after a pause, with a line for it if you like;
                                          # an ended one is opened again, with what to do now (0.8.73)
-nouride mission accept <id>              # done, where it waits for your yes
+nouride mission accept <id>              # starts a draft; done, where one waits for your yes
 nouride mission tell <id> <words>        # words for it while it works (0.8.10): read before its next step, never a new goal
 nouride mission stop <id>
 ```

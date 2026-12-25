@@ -20,11 +20,7 @@ export async function mission(client: Client, args: string[]): Promise<void> {
     say(`${BOLD}${m.title ?? m.id}${RESET}${m.title ? ` · ${m.id}` : ""} · ${m.agentId} · ${statusOf(m)}`);
     say(`  Goal: ${m.goal}`);
     if (m.checks.length > 0) say(`  Checks: ${m.checks.join("; ")}`);
-    // With a coding CLI's turn at work, what it has spent so far, said as the estimate it is; a daemon that sends none, its count.
-    const running = m.shown?.running ?? 0;
-    const spent = running > 0 ? `about ${millions(m.tokensUsed + running)} of ${millions(m.limits.tokens)} tokens so far (an estimate while its turn is at work)` : `${millions(m.tokensUsed)} of ${millions(m.limits.tokens)} tokens`;
-    // A coding CLI's mission is held to no turn limit, and "of at most 100" beside its one turn read as one it had.
-    say(`  ${DIM}${turnsSaid(m, m.shown?.turns ?? true)} · ${hours(m.workedMs)} of ${hoursLimit(m.limits.hours)} · ${spent}${RESET}`);
+    say(`  ${DIM}${isDraft(m) ? limitsLine(m) : spentLine(m)}${RESET}`);
     // Minutes a pass: "checking" alone read as stuck (0.8.10).
     if (detail.reviewing) say(`  ${YELLOW}●${RESET} ${reviewingLine(detail.reviewing, Date.now())}`);
     if (detail.plan) {
@@ -37,7 +33,8 @@ export async function mission(client: Client, args: string[]): Promise<void> {
     if (detail.parked.length > 0) say(`\n  Parked approvals: ${detail.parked.map((request) => request.id).join(", ")} (nouride approvals)`);
     // The one it starts after: what holds it in the queue, or, that one not done, the two ways on.
     if (m.queuedFor) say(`\n  Queued: ${m.queuedFor}`);
-    if (m.status === "waiting" && m.waitKind === "paused") say(`\n  Paused by ${m.pausedBy ?? "someone"}. To go on: nouride mission continue ${m.id}`);
+    if (isDraft(m)) say(`\n  To start it: nouride mission accept ${m.id}; to drop it: nouride mission stop ${m.id}`);
+    else if (m.status === "waiting" && m.waitKind === "paused") say(`\n  Paused by ${m.pausedBy ?? "someone"}. To go on: nouride mission continue ${m.id}`);
     else if (m.status === "waiting" && m.waitKind === "after") say(`\n  Not started: ${m.reason ?? "the one it was to start after did not end done"}. To start it anyway: nouride mission continue ${m.id}; to drop it: nouride mission stop ${m.id}`);
     else if (m.reason) say(`\n  ${m.status === "waiting" ? "Waiting for" : "Why"}: ${m.reason}`);
     if (m.report) say(`\n  Report: ${m.report}`);
@@ -89,15 +86,16 @@ export async function mission(client: Client, args: string[]): Promise<void> {
   const all = hasFlag(args, "--all");
   const { missions } = await client.get<MissionListResponse>(all ? "/missions?limit=500&all=1" : "/missions");
   if (missions.length === 0) return say(`${DIM}no missions yet: an agent starts one when work needs it, or /mission <goal> in a chat${RESET}`);
-  const open = missions.filter((m) => m.seen === "needs_you" || m.seen === "working");
+  const drafts = missions.filter(isDraft);
+  const open = missions.filter((m) => (m.seen === "needs_you" || m.seen === "working") && !isDraft(m));
   const ended = missions.filter((m) => m.seen === "done" || m.seen === "ended");
   const shown = all ? ended : ended.slice(0, RECENT_ENDED);
   if (open.length === 0) say(`${DIM}nothing running${RESET}`);
-  for (const m of [...open, ...shown]) {
-    const mark = m.status === "waiting" && m.waitKind === "retry" ? `${YELLOW}⏳${RESET}` : m.seen === "needs_you" ? `${YELLOW}✋${RESET}` : m.seen === "working" ? `${YELLOW}●${RESET}` : m.seen === "done" ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}`;
+  for (const m of [...open, ...drafts, ...shown]) {
+    const mark = isDraft(m) ? `${DIM}○${RESET}` : m.status === "waiting" && m.waitKind === "retry" ? `${YELLOW}⏳${RESET}` : m.seen === "needs_you" ? `${YELLOW}✋${RESET}` : m.seen === "working" ? `${YELLOW}●${RESET}` : m.seen === "done" ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}`;
     // Its name; a daemon whose missions have none still says its goal's start.
     say(`${mark} ${BOLD}${m.title ?? clip(m.goal, 90)}${RESET}`);
-    say(`    ${DIM}${m.id} · ${m.agentId} · ${statusOf(m)} · turn ${m.turnsUsed}${m.shown?.turns === false ? "" : `/${m.limits.turns}`}${RESET}`);
+    say(`    ${DIM}${m.id} · ${m.agentId} · ${statusOf(m)}${isDraft(m) ? "" : ` · turn ${m.turnsUsed}${m.shown?.turns === false ? "" : `/${m.limits.turns}`}`}${RESET}`);
   }
   const hidden = ended.length - shown.length;
   say();
@@ -113,7 +111,31 @@ function reviewingLine(reviewing: { pass: number; of: number; since: number }, n
   return `The reviewer is looking: pass ${reviewing.pass} of ${reviewing.of}, ${minutes}m so far`;
 }
 
-function statusOf(m: { status: string; waitKind: string | null }): string {
+/** What it has spent of its limits. */
+function spentLine(m: MissionDetailResponse["mission"]): string {
+  // With a coding CLI's turn at work, what it has spent so far, said as the estimate it is; a daemon that sends none, its count.
+  const running = m.shown?.running ?? 0;
+  const spent = running > 0 ? `about ${millions(m.tokensUsed + running)} of ${millions(m.limits.tokens)} tokens so far (an estimate while its turn is at work)` : `${millions(m.tokensUsed)} of ${millions(m.limits.tokens)} tokens`;
+  // A coding CLI's mission is held to no turn limit, and "of at most 100" beside its one turn read as one it had.
+  return `${turnsSaid(m, m.shown?.turns ?? true)} · ${hours(m.workedMs)} of ${hoursLimit(m.limits.hours)} · ${spent}`;
+}
+
+/** A draft's limits, as its page says them: "turn 1 of at most 250" read as one that had begun. */
+function limitsLine(m: MissionDetailResponse["mission"]): string {
+  const turns = m.shown?.turns === false ? "" : `, ${m.limits.turns} ${plural(m.limits.turns, "turn")}`;
+  return `It asks whether to go on after ${hoursLimit(m.limits.hours)} of work${turns} or ${millions(m.limits.tokens)} tokens, whichever comes first.`;
+}
+
+/** Not started yet: it waits for its start, and nothing is asked of anybody. */
+function isDraft(m: Standing): boolean {
+  return m.status === "waiting" && m.waitKind === "accept" && m.startedAt === null;
+}
+
+type Standing = { status: string; waitKind: string | null; startedAt: number | null };
+
+function statusOf(m: Standing): string {
+  // "needs you (accept)" read as a result to accept.
+  if (isDraft(m)) return "draft, not started";
   if (m.status === "waiting" && m.waitKind === "paused") return "paused";
   // Held up for its model: it tries again by itself, and nothing is asked of anybody.
   if (m.status === "waiting" && m.waitKind === "retry") return "held up, tries again by itself";

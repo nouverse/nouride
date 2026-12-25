@@ -225,7 +225,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride grants revoke <id|--all> [--agent <id>]
   nouride jobs [list] [--all]      Background jobs: what runs, and the last five ended; --all for the rest
   nouride jobs log|kill <id>
-  nouride mission [list] [--all]   Missions: what needs you first, then what runs, then the last five ended
+  nouride mission [list] [--all]   Missions: what needs you first, then what runs, drafts, and the last five ended
   nouride mission show <id>        One mission: its goal, checks, checklist, limits and report
   nouride mission stop|pause|continue|accept <id> [text]
   nouride mission answer <id> <answer>
