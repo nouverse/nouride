@@ -16,7 +16,7 @@ Each cat is where its agent's status puts it. When more than one is true, the fi
 
 | Status | Where | Over it | When |
 |---|---|---|---|
-| Waiting for you | At its desk, a hand up | `?` | An approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, stuck, at a limit, or its result to accept. |
+| Waiting for you | At its desk, a hand up | `?` | An approval, or a question from its turn, waits on a person; or one of its missions needs you: a question to answer, stuck, or at a limit. |
 | Working | At its desk, behind its laptop | `…` | It has something running: a turn in a chat, a background job, a command its coding CLI (Claude Code, Codex) left running in the background, or a mission at work, between that mission's turns too, and while it tries its model again by itself. |
 | Asleep | In its bed | `z` | You put it to sleep. An agent that cannot work lies there too, with a red `!` over it in place of the `z` (below). |
 | Idle | On its seat, in the lobby | nothing | Awake, nothing running. |

@@ -1007,7 +1007,7 @@ A pack that names no tools gets the read-only default set: `read`, `glob`, `grep
 | `ask_agent` | Hand a task to another agent behind the chat (§4.3). Waits for the answer up to 45 seconds, then lets the peer carry on in the background and its answer wake the agent; `background: true` returns at once (§13.4). `asks` takes up to four agents in one call, at work at the same time, every answer in one result (§13.4). `tier` picks which of the other agent's models answers (§20). Offered only when there is another agent to ask | Auto — the peer is gated against its own permissions |
 | `agent_search` | Find an agent the prompt does not name, by its name, its id or words of what it is for, each as it is written or in another form ("finance" finds a Financial Strategist, 0.8.72; § the other agents an agent is told of): a list, an agent a line with its id, name, headline and what it is doing now, to ask with `ask_agent`. Where the words find nobody the others are listed all the same, since a headline may be in another language than the words. Comes with `ask_agent`; sent behind `use_tool` | Auto |
 | `agent_copy` | What another agent has, as a copy of the agent's own (0.8.72, below): `sign_ins` lists which agents are signed in at which site and where the agent's own are; `copy` asks for a sign-in (`site`, `account`) or for a file or folder of a private folder (`path`, `from`), or gives the agent's own to those in `to`; `keep_sign_in` writes down one a person has just made (`site`, `account`, `path`). Handed out with `folder`, to every agent with a file tool, `exec` or a coding CLI, whatever its list names; sent behind `use_tool` | `copy` always asks an admin (`agent-copy`, §17.4), and nobody where that sign-in was allowed it before; the rest Auto |
-| `mission` | The agent's own missions (§13.5): `start` drafts one, `edit` changes the draft, `list`, `show`, `run` (starts a draft on the person's word), `stop`, `pause`, `resume`, `answer`, `accept_outside` and `tell`. A mission's own turn has `done`, `ask`, `fail`, `start` (one level) and the rest except `edit`, `run` and `tell` | Auto |
+| `mission` | The agent's own missions (§13.5): `start` drafts one, `edit` changes the draft, `list`, `show`, `run` (starts a draft on the person's word), `stop`, `pause`, `resume`, `answer`, `accept_outside` and `tell`. A mission's own turn has `done`, `ask`, `replace_check` (§13.7), `fail`, `start` (one level) and the rest except `edit`, `run` and `tell` | Auto |
 | `work` | What the agent has running, and only its own: `jobs`, `job` (one, with its log) and `kill`; `approvals` and `approval`; and `status`, the session's model, chat, turns and context | Auto |
 | `agent_create` · `agent_configure` | Create a new agent pack, or change this agent's own provider and model | ✅ Required |
 | `skill_write` | Write a new skill into the pool (on for this agent, checked like a draft), or, with an existing skill's name and `why`, propose a correction to it, which raises a draft for a person to review and changes nothing (§12.4) | ✅ Required for a new skill; Auto for a correction |
@@ -2287,6 +2287,37 @@ finished mission ran eighteen hours, each at a whole core.
   commands cgroup (a container). After a restart nothing is followed until a session opens again.
 - **Said** (`leftEndedNotice`): the mission's chat is told what was ended, by name and count, and what set itself
   apart and was left.
+
+### 13.7 How a Mission Ends, and What Its Person Hears (0.8.73)
+
+- **Signed off by its checks and its reviewer** (`missions/checking.ts`). `done` has the daemon run the checks; where
+  they pass, a mission with a reviewer gets it, a fresh turn that holds the goal, the brief and the report. A mission
+  with no checks has its reviewer whatever it was started or saved with, an automation's included: `no_review` counts
+  only beside `checks`. No mission waits for a person to accept its result any more (one that did at the update still
+  does); one that is stuck or at a limit can still be taken as it is.
+- **A check that is wrong** (`missions/check-change.ts`). The mission's own turn proposes the one to put in its place
+  (`replace_check`). It is a question of its own kind: a person agrees or refuses, by a button, on the mission's page
+  or with `/mission answer`, and no agent passes the word on. Agreed on a result already handed back, the new check runs
+  on that result at once. The record keeps both checks and whose word it was.
+- **Opened again** (`missions/again.ts`). A person's Continue, with what to do now, opens a mission that ended, done,
+  failed or stopped, while its folder is kept (§13.5): the same folder, branch and checklist, queued for a slot like one
+  that starts, the hours since its end not counted. An agent opens none.
+- **What the chat is told** (`missions/cards.ts`, `boot/mission-telling.ts`). Where the mission's page opens from that
+  chat (the dashboard's own chat always; a chat app where `[dashboard] public_url` is set and, in a direct chat, the
+  person holds an account), a notice is a card: the title, how it stands, a few lines, Open, and the buttons that answer
+  it. Anywhere else it is written out, with the commands that answer it and with `BRIEF.md` and `report.md` as files. A
+  draft's card says the brief as the agent told it for the person (`summary`). The dashboard opens the page beside the
+  chat (`?pane=mission:<id>`).
+- **Its agent's own word** (`missions/word.ts`). As a mission ends or comes to wait on its person, the agent they talk
+  with in that chat is woken once, with the result and the report before it, to say it in their language: one turn of
+  its model for each such moment. It is owed on the mission's record until that turn starts, for six hours at most, so a
+  restart in between loses nothing; after one, the three newest are said. A moment that is over by then is not spoken
+  of, and the notice goes either way.
+- **Told and asked** (`missions/tell.ts`, `web/control/ask-chat.ts`). A note is a person's words with up to ten files
+  and folders, sent from the mission's page (a folder by its path is an admin's to name) or by an agent for them, on any
+  coding CLI or none. Asking about a mission from its page opens a chat with its agent, one for each mission and person,
+  where the agent reads how the mission stands (`missions/open-note.ts`): it costs the mission nothing, and what the
+  person wants of the mission goes to it as a note.
 
 ---
 

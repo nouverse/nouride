@@ -207,11 +207,12 @@ dihentikan dihitung sebagai langkah gagal, jadi automation bisa lanjut ke langka
 
 **Mission yang ditinggal sebagai draft** (0.8.46). Di bawah tombol plus, pilih **Draft a mission**, yang ada di samping
 **Start a mission**; atau di langkah mission, atur **When the run gets here** ke **Leave it in the Backlog as a draft**.
-Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu
-mendapat draft-nya dengan **Start it** dan **Drop it**, dan jalan langsung lanjut ke langkah berikutnya, dibekali satu
-baris yang bilang sebuah mission sudah dibuat draft-nya. Mission-nya jalan waktu kamu memulainya, dari pesan itu atau
-dari halamannya, kapan pun. Ubah dulu goal, cek, atau batasnya di sana kalau mau, seperti
-[draft](/id/docs/manual/missions/#memulai) mana pun. Kotaknya di canvas bertuliskan **Draft a mission**.
+Jalan itu lalu gak memulai apa pun: mission-nya masuk ke Backlog kamu, chat automation itu mendapat kartu draft-nya
+dengan **Open**, dan jalan langsung lanjut ke langkah berikutnya, dibekali satu baris yang bilang sebuah mission sudah
+dibuat draft-nya. Mission-nya jalan waktu kamu menekan **Start it** di halamannya, kapan pun. Ubah dulu goal, cek, atau
+batasnya di sana kalau mau, seperti [draft](/id/docs/manual/missions/#memulai) mana pun. Chat yang gak bisa membuka
+halamannya mendapat draft itu dalam bentuk tulisan, dengan **Start it** dan **Drop it** di bawahnya. Kotaknya di canvas
+bertuliskan **Draft a mission**.
 
 Satu draft dari sebuah automation menunggu dalam satu waktu. Jalan yang sampai di langkah itu ketika draft terakhirnya
 belum dimulai atau dibuang berhenti di situ, dan halamannya bilang draft mana yang ditunggu, jadi automation yang jalan
@@ -272,7 +273,7 @@ nouride cron add --name "morning-brief" \
 | `--run <program>` | …dijalankan dengan apa: `sh` kalau gak disebut, `python3`, `bun` |
 | `--secrets <nama,nama>` | …secret milik agent yang diberikan kepadanya, lewat namanya |
 | `--then agent` | …lalu bangunkan agent dengan apa yang dicetaknya, kalau ia mencetak sesuatu |
-| `--mission <goal>` | jalankan setiap kali sebagai mission. Dengan `--check <perintah>` untuk satu cek, `--no-review` tanpa reviewer, `--draft` supaya tiap kali cuma dibuat draft-nya untuk kamu mulai; cek lebih banyak dari dashboard |
+| `--mission <goal>` | jalankan setiap kali sebagai mission. Dengan `--check <perintah>` untuk satu cek, `--no-review` di sampingnya untuk tanpa reviewer, `--draft` supaya tiap kali cuma dibuat draft-nya untuk kamu mulai; cek lebih banyak dari dashboard |
 | `--steps <file.json>` | beberapa hal di atas dengan urutan tetap: daftarnya, dalam JSON (di bawah) |
 | `--session <fresh\|isolated\|chat>` | riwayat apa yang dilihat giliran itu |
 | `--once` | mengabari sekali, lalu mematikan dirinya ([Mengawasi sesuatu](#mengawasi-sesuatu)) |
@@ -342,12 +343,13 @@ Biayanya sama dengan perintah, yaitu nol. Lihat [Skrip](#skrip) untuk apa yang i
 
 **`--mission`** memulai sebuah [mission](/id/docs/manual/missions/) setiap kali jadwalnya tiba: kerja
 panjang yang melebihi satu giliran. Mission ini tahan restart, bertanya di chat job-nya kalau butuh
-orang, dan dianggap selesai begitu cek-nya lolos dan reviewer setuju. Gak ada yang perlu menerima
-setiap run, karena pembuat job sudah menyetujui kerjanya waktu itu. Hanya satu yang jalan dalam satu
+orang, dan dianggap selesai begitu cek-nya lolos dan reviewer setuju. Hanya satu yang jalan dalam satu
 waktu: run yang jatuh tempo selagi run sebelumnya masih bekerja dicatat sebagai skipped. Reviewer
 memakan kira-kira satu giliran per run, jadi job yang cek-nya sudah jadi jawaban lengkap bisa tanpa
-reviewer. Body dari webhook sampai ke halaman run sebagai data, gak pernah sebagai perintah. Chat-nya
-diberi kabar waktu run selesai, butuh orang, atau berakhir, bukan waktu run mulai sesuai jadwal.
+reviewer. Job tanpa cek selalu memakai reviewer di setiap run (0.8.73), juga yang dulu disimpan
+tanpa reviewer: gak ada hal lain yang bisa bilang kerjanya sudah selesai. Body dari webhook sampai ke
+halaman run sebagai data, gak pernah sebagai perintah. Chat-nya diberi kabar waktu run selesai, butuh
+orang, atau berakhir, bukan waktu run mulai sesuai jadwal.
 
 ### Riwayat apa yang dilihat giliran itu
 

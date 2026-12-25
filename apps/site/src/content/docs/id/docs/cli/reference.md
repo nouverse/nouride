@@ -137,7 +137,9 @@ nouride jobs log <id>
 nouride jobs kill <id>
 nouride mission                   # misi: yang butuh kamu dulu, lalu yang jalan, lalu lima terakhir yang selesai
 nouride mission show <id>         # satu misi lengkap: tujuan, cek, checklist, batas, laporan
-nouride mission stop|continue|accept <id> [teks]
+nouride mission stop <id>
+nouride mission continue <id> [teks]  # lanjut melewati batas atau jeda; yang sudah berakhir dibuka lagi, dengan apa yang harus dikerjakan sekarang (0.8.73)
+nouride mission accept <id>       # selesai, di misi yang menunggu persetujuanmu
 nouride mission pause <id>        # tahan misi yang jalan atau antre di tempatnya, kerjanya disimpan; continue melanjutkan
 nouride mission answer <id> <jawaban>
 nouride mission tell <id> <kata>  # pesan untuknya selagi bekerja: dibaca sebelum langkah berikutnya

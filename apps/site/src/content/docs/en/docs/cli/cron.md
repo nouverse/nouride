@@ -41,7 +41,7 @@ nouride cron add --name <name> \
 | `--command <shell>` | run a shell line, no model call |
 | `--script <file> --about <words>` | run a script the job keeps (0.8.44): the file's text, and a line of what it does. No model call. `--run <program>` says what runs it (`sh` unless said, `python3`, `bun`), `--secrets <name,name>` the agent's secrets it is handed. [What it reads and prints](/en/docs/manual/schedule/#a-script) |
 | `--then agent` | …and wake the agent with what it printed. A run that prints nothing wakes nobody and sends nothing |
-| `--mission <goal>` | run each time as a mission; `--check <command>` for one check, `--no-review` for no reviewer |
+| `--mission <goal>` | run each time as a mission; `--check <command>` for one check, `--no-review` beside it for no reviewer |
 | `--steps <file.json>` | several of these in a fixed order, read from a file: [the list, as JSON](/en/docs/manual/schedule/#from-the-cli) |
 | `--session` | `fresh` (default, no history), `isolated` (its own thread), `chat` (the target chat's) |
 | `--once` | tell once, then turn itself off (0.8.35 on the dashboard; here since 0.8.44) |

@@ -193,11 +193,11 @@ go on to a step that tells you about it.
 
 **A mission left as a draft** (0.8.46). Under the plus, pick **Draft a mission**, which stands beside **Start a
 mission**; or in a mission's step, set **When the run gets here** to **Leave it in the Backlog as a draft**. The run
-then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft with
-**Start it** and **Drop it**, and the run goes on to the next step at once, handed one line that says a mission was
-drafted. The mission runs when you start it, from that message or from its page, however much later. Change its goal,
-its checks or its limits there first if you like, as with any [draft](/en/docs/manual/missions/#starting-one). Its box
-on the canvas reads **Draft a mission**.
+then starts nothing: the mission is put in your Backlog, the automation's chat gets the draft's card with **Open**, and
+the run goes on to the next step at once, handed one line that says a mission was drafted. The mission runs when you
+press **Start it** on its page, however much later. Change its goal, its checks or its limits there first if you like,
+as with any [draft](/en/docs/manual/missions/#starting-one). A chat its page cannot be opened from gets the draft written
+out, with **Start it** and **Drop it** under it. Its box on the canvas reads **Draft a mission**.
 
 One draft of an automation waits at a time. A run that reaches the step while the last draft has not been started or
 dropped stops there, and its page says which draft it is waiting on, so an automation that runs every hour does not
@@ -256,7 +256,7 @@ nouride cron add --name "morning-brief" \
 | `--run <program>` | …what runs it: `sh` unless said, `python3`, `bun` |
 | `--secrets <name,name>` | …the agent's secrets it is handed, by name |
 | `--then agent` | …and wake the agent with what it printed, when it printed something |
-| `--mission <goal>` | run each time as a mission. With `--check <command>` for one check, `--no-review` for no reviewer, `--draft` to draft it each time for you to start; more checks from the dashboard |
+| `--mission <goal>` | run each time as a mission. With `--check <command>` for one check, `--no-review` beside it for no reviewer, `--draft` to draft it each time for you to start; more checks from the dashboard |
 | `--steps <file.json>` | several of these in a fixed order: the list, as JSON (below) |
 | `--session <fresh\|isolated\|chat>` | what history the turn sees |
 | `--once` | tell once, then turn itself off ([Watching something](#watching-something)) |
@@ -325,11 +325,12 @@ a command costs, nothing. See [A script](#a-script) for what it reads and prints
 
 **`--mission`** starts a [mission](/en/docs/manual/missions/) every time it fires: long work that
 outlasts a turn. It survives a restart, asks in the job's chat when it needs someone, and counts as
-done once its checks pass and the reviewer agrees. Nobody accepts each run, since whoever made the job
-accepted the work then. One runs at a time: a run due while the last one still works is recorded as
-skipped. The reviewer costs about a turn a run, so a job whose checks are the whole answer can do
-without it. A webhook's body reaches the run's page as data, never as an instruction. Its chat hears
-when a run is done, needs someone or ends, not that it started on schedule.
+done once its checks pass and the reviewer agrees. One runs at a time: a run due while the last one
+still works is recorded as skipped. The reviewer costs about a turn a run, so a job whose checks are
+the whole answer can do without it. A job with no checks has its reviewer every run (0.8.73), also
+one saved without: nothing else would say that the work is done. A webhook's body reaches the run's
+page as data, never as an instruction. Its chat hears when a run is done, needs someone or ends, not
+that it started on schedule.
 
 ### What history the turn sees
 

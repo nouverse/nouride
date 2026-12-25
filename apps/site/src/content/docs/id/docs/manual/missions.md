@@ -16,14 +16,31 @@ dan bagaimana ia dinilai selesai. Yang cuma beberapa menit ia kerjakan langsung 
 dari sejam diserahkan ke helper atau agent lain di background, dan chat tetap bebas untukmu. Sejam itu batas satu
 balasan: kerja yang mungkin lewat dari itu adalah urusan misi, yang gilirannya tahan restart dan jalan sendiri.
 
-Draft tidak menjalankan apa pun sampai kamu memulainya:
+Draft tidak menjalankan apa pun sampai kamu memulainya. Notifikasinya berupa kartu (0.8.73):
+
+```text
+📝 Revise the RFC
+Draft, not started
+
+RFC-nya disesuaikan dengan jawabanmu hari ini, bagian per bagian, dengan satu baris di tiap bagian tentang yang berubah.
+
+[Open]
+```
+
+**Open** membuka halaman misinya: goal, brief, cek dan siapa yang mengesahkannya dibaca di sana, dan **Start it** juga ada
+di sana. Di chat dashboard halaman itu terbuka di samping percakapan, seperti artifact; di aplikasi chat ia terbuka di
+browser. Isi kartunya ringkasan brief dari agent, dalam bahasamu.
+
+Aplikasi chat yang tidak bisa membuka halaman itu (alamat publiknya belum diatur, atau kamu tidak punya akun dashboard:
+[Link dari chat](/id/docs/manual/dashboard/#link-dari-chat)) mendapat notifikasi dalam kata-kata, dengan perintah untuk
+menjawabnya:
 
 ```text
 📝 Draft msn_3f2a91 · nix: Revise the RFC
 
 Revise the RFC to the owner's answers of today, section by section, and say what changed in each.
 
-5 checks · signed off by: you · brief: BRIEF.md, the file below
+5 checks · signed off by: its checks · brief: BRIEF.md, the file below
 
 Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 [Start it] [Drop it]
@@ -35,23 +52,24 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   ia draft atau mulai. Misi yang kamu mulai sendiri memakai **Name** yang kamu isi di form dashboard, atau dinamai dari
   kalimat pertama goal-nya. Misi yang dibuat sebelum 0.8.39 dinamai dengan cara itu waktu 0.8.39 dipasang.
 - **Brief-nya** adalah `BRIEF.md` di folder misi: apa kerjaannya, kenapa, apa yang perlu dibaca, apa arti selesai.
-  Setiap giliran misi dimulai dari situ. Kamu dikirimi brief itu sebagai file di bawah draft (0.8.47), dan lagi tiap
-  kali agent mengubahnya, jadi kamu membaca apa yang akan dikerjakan di tempat kamu diminta memulainya; ia juga ada di
-  halaman misi. Agent menulis brief bersama draft-nya, dan tidak lagi menutup goal dengan path file miliknya sendiri.
-  Chat yang tidak bisa menerima file diberi tahu.
+  Setiap giliran misi dimulai dari situ. Kamu membacanya di halaman misi. Notifikasi yang berupa kata-kata membawanya
+  sebagai file di bawahnya (0.8.47), dan lagi tiap kali agent mengubahnya, jadi kamu membaca apa yang akan dikerjakan di
+  tempat kamu diminta memulainya; chat yang tidak bisa menerima file diberi tahu. Agent menulis brief bersama draft-nya,
+  dan tidak lagi menutup goal dengan path file miliknya sendiri.
 - **File bersama brief** (0.8.64): kirim screenshot atau dokumen dengan "buat misi untuk memperbaiki ini", dan agent
   memberikannya ke draft; di dashboard, **Add files** di form misi baru atau form draft (atau taruh file-nya di sana).
   Setiap file disimpan di `inputs/` di folder misi itu sendiri, di luar repo-nya, dan disebut di `BRIEF.md`; gambar
   ditunjukkan ke giliran pertamanya sebagai gambar. File bisa ditambah dan dihapus sampai misi dimulai. File yang
   namanya menunjukkan bisa berisi kredensial ditolak: simpan di secret store saja.
-- **Ubah dulu** kalau belum pas: bilang ke agent ("cek-nya cuma grep, tambahkan yang menjalankan test") dan ia mengirim
-  draft-nya lagi dengan perubahan yang disebut; atau ubah di halaman misi di dashboard. Setelah jalan, goal dan cek-nya
-  tetap.
-- **Mulai** dengan tombolnya, `/mission accept <id>`, tombol Start it di dashboard, atau dengan bilang ke agent untuk
-  jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya, beserta
+- **Ubah dulu** kalau belum pas: bilang ke agent ("cek-nya cuma grep, tambahkan yang menjalankan test") dan ia mengubah
+  draft-nya, lalu notifikasinya bilang apa yang berubah; atau ubah di halaman misi di dashboard. Setelah jalan, goal-nya
+  tetap, dan cek-nya juga, kecuali kamu setuju dengan [cek yang lebih benar](#cek-yang-salah).
+- **Mulai** di halamannya, dengan tombol di bawah notifikasi yang berupa kata-kata, dengan `/mission accept <id>`, atau
+  dengan bilang ke agent untuk jalan; ia meneruskan kata-katamu, dan kata-kata itu disimpan bersama mulainya. **Drop it** membuangnya, beserta
   foldernya, begitu juga **Delete** di halamannya: draft langsung hilang, karena belum ada yang dijalankan.
-- **Siapa yang mengesahkan** tertulis di draft: kamu, setelah cek-nya lolos, kecuali agent memilih pemeriksa, seperti
-  yang ia lakukan kalau kamu pergi ("kerjakan ya, aku mau tidur"). Itu bisa kamu ubah di draft.
+- **Siapa yang mengesahkan** tertulis di draft: cek-nya, lalu pemeriksa, kecuali agent tidak memakainya karena kamu
+  mengikuti kerjanya di chat. Misi tanpa cek selalu memakai pemeriksa. Itu bisa kamu ubah di draft
+  ([Selesai berarti sudah dicek](#selesai-berarti-sudah-dicek)).
 - **Batasnya sendiri** (0.8.46), kalau ada: satu baris di draft, `Its own limits before it asks you whether to go
   on: 24h of work (usually 12h) · 400M tokens (usually 250M)`. Agent mengisinya kalau kamu minta ("kasih dua hari")
   atau kalau kerjaannya memang butuh lebih banyak atau lebih sedikit; dengan memulainya, kamu setuju dengan batas itu.
@@ -60,7 +78,7 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 - Draft yang tidak dimulai siapa pun tetap ada di Backlog papan, sampai ada yang memulai atau membuangnya, berapa pun
   lamanya: draft tidak pernah kedaluwarsa. Ia tidak dihitung sebagai yang butuh kamu, dan kamu tidak diingatkan soal itu.
 - **Notice sebuah draft itu satu pesan.** Kalau agent mengubah draft-nya, pesan itu ditulis ulang di tempatnya,
-  tombolnya tetap, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord). Di tempat lain satu baris
+  yang ada di bawahnya tetap, di aplikasi chat yang bisa menulis ulang pesan (Telegram, Discord). Di tempat lain satu baris
   bilang apa yang berubah. Dulu seluruh draft dikirim lagi tiap kali berubah.
 
 Bilang "kerjain sekarang, gw tidur dulu"? Setiap misi yang dimulai agent selalu jadi draft dulu (0.8.40): ia membuat
@@ -102,27 +120,40 @@ draft, dan menunggu "ya" dari kamu.
 
 ## Yang kamu dengar
 
-Chat tetap sepi. Misi cuma bilang:
+Chat tetap sepi. Yang dikabarkan misi di sana berupa kartu (0.8.73): namanya, bagaimana keadaannya, beberapa kata, dan
+**Open** yang membuka halamannya. Ia bilang:
 
-- bahwa ia **mulai**, dengan goal-nya utuh, model yang ia pakai (0.8.62) dan cara menghentikannya;
-- bahwa ia **butuh kamu** (approval, pertanyaan, batas yang tercapai, hasil yang perlu diterima), dengan tombol untuk
-  yang bisa kamu jawab: Accept, Continue, Stop, atau satu tombol per pilihan di pertanyaannya. Pertanyaan dikirim saat
-  itu juga ketika ditanyakan (0.8.39), bukan di akhir giliran tempat ia ditanyakan;
+- bahwa ia **mulai**, dengan model yang ia pakai (0.8.62), dan tentang apa misinya kalau kamu belum membaca draft-nya;
+- bahwa ia **butuh kamu** (approval, pertanyaan, batas yang tercapai), dengan satu tombol per pilihan di pertanyaannya,
+  atau untuk yang bisa kamu jawab: Continue, Accept as it is, Stop. Pertanyaan dikirim saat itu juga ketika ditanyakan
+  (0.8.39), bukan di akhir giliran tempat ia ditanyakan;
 - bahwa ia **bertanya, dan lanjut bekerja sambil menunggu** (0.8.39): pertanyaan yang jawabannya gak ditunggu oleh sisa
   pekerjaannya. Misinya jalan terus, dan jawaban kamu diteruskan ke pekerjaan yang sedang berjalan. Kalau gilirannya
   selesai dan pertanyaannya masih terbuka, kamu diberi tahu sekali bahwa ia sudah mengerjakan yang bisa dikerjakan dan
   sekarang menunggu jawabannya. Misi yang sudah menyelesaikan semua yang lain padahal pertanyaannya masih terbuka gak
-  lanjut ke pengecekan, dan kamu belum diminta menerima apa pun (0.8.41): ia memberi tahu sekali bahwa sisanya sudah
-  selesai lalu menunggu jawaban kamu, karena jawabannya bisa mengubah pekerjaannya. Begitu dijawab, ia mengerjakan yang
-  berubah karena jawaban itu dan bilang selesai lagi. Menerimanya apa adanya tetap menutup misinya. Hanya satu
-  pertanyaan yang terbuka dalam satu waktu;
+  lanjut ke pengecekan (0.8.41): ia memberi tahu sekali bahwa sisanya sudah selesai lalu menunggu jawaban kamu, karena
+  jawabannya bisa mengubah pekerjaannya. Begitu dijawab, ia mengerjakan yang berubah karena jawaban itu dan bilang
+  selesai lagi. Menerimanya apa adanya tetap menutup misinya. Hanya satu pertanyaan yang terbuka dalam satu waktu;
 - bahwa ia **tertahan** karena modelnya gak bisa menjawab, dan mencoba lagi sendiri;
 - bahwa ia **di-pause** (0.8.41), oleh siapa, dengan tombol Resume dan Stop;
-- bahwa ia **selesai**, dengan hasilnya dalam dua-tiga kalimat; lalu **laporan** utuhnya sebagai `report.md`, dan file
-  yang ia kirim untukmu. Kode yang ia ubah di repo tetap di branch-nya, yang disebut di notifikasinya, dan tidak
-  dikirim;
-- atau bahwa ia **berakhir**, dengan alasannya, laporannya sebagai `report.md` kalau ia menulisnya, dan file yang ia
-  kirim untukmu, termasuk screenshot error-nya.
+- bahwa ia **selesai**, dengan hasilnya dalam dua-tiga kalimat. Laporan utuhnya, file-nya dan branch-nya ada di
+  halamannya;
+- atau bahwa ia **berakhir**, dengan alasan gagalnya atau siapa yang menghentikannya.
+
+Kalau halamannya gak bisa dibuka dari chat itu, hal yang sama disampaikan dalam kata-kata, dengan perintah untuk
+menjawabnya, dan laporannya menyusul sebagai `report.md`.
+
+### Dengan kata-kata agent-nya sendiri
+
+Notifikasi itu dari Nouride, dan hasil yang disebutnya berbahasa Inggris. Jadi waktu misi berakhir, atau mulai menunggu
+kamu, agent-nya ikut menyampaikan (0.8.73): di chat itu, dalam bahasamu dan dengan kata-katanya sendiri, apa hasilnya,
+apa yang tersisa, dan apa yang ia butuhkan dari kamu. Itu satu giliran model lagi setiap kalinya. Restart di
+tengah-tengah gak menghilangkannya: ia menyampaikannya begitu Nouride kembali, sampai enam jam sesudahnya.
+
+Ia gak bilang apa-apa soal draft yang kamu buang, pause, model yang gak bisa menjawab, atau misi yang dibuat di halaman
+Missions, yang gak punya chat; dan ia boleh diam soal hasil otomasi yang keluar seperti biasanya.
+
+### File, dan bahasanya
 
 Setiap file yang diserahkan misi ada di halamannya (0.8.64): gambar yang disebut laporannya digambar di tempatnya, file
 lain didaftar di bawahnya untuk dibuka atau diunduh, yang dikirim ditandai. Agent-nya yang menentukan mana yang sampai
@@ -134,16 +165,12 @@ bisa berisi kredensial disebut di halaman, tapi tidak pernah dikirim atau dibuka
 misi, seminggu setelah misi berakhir, dan halamannya lalu bilang sejak kapan.
 
 Brief, hasil, dan laporannya ditulis dalam bahasa Inggris, apa pun bahasamu, formal seperti dokumen: hasil atau
-laporan dalam bahasa lain ditolak sebelum sampai ke kamu. Pertanyaan yang diajukan agent selama bekerja memakai
-bahasamu. Hasil yang menunggu persetujuanmu datang bersama `report.md`-nya, supaya kamu membacanya dulu sebelum
-memutuskan, dan tidak dikirim lagi saat kamu menerimanya.
+laporan dalam bahasa lain ditolak sebelum sampai ke kamu. Ringkasan di kartu draft, pertanyaan yang diajukan agent
+selama bekerja, dan kata-kata agent tentang misinya memakai bahasamu.
 Tidak ada yang kamu tulis dipotong di jalan: goal-nya, yang kamu sampaikan saat ia bekerja, dan yang ia laporkan.
 
 Laporan bukan cuma teks (0.8.40). Kalau pekerjaannya punya bentuk, agent menggambarnya, menyerahkan gambarnya di
 antara file-nya, dan menyebutnya di laporan; halaman misi menggambarnya di sana, di tempatnya. Daftar hal beserta statusnya ditulis sebagai tabel.
-
-Notifikasi *mulai*, *butuh kamu*, dan *selesai* diakhiri link ke halaman misinya, di chat yang mendapat link:
-[Link dari chat](/id/docs/manual/dashboard/#link-dari-chat).
 
 Di antara itu, satu baris progres yang ditulis dari checklist-nya ("3 dari 8 langkah selesai"), paling sering tiap
 setengah jam, dan cuma kalau ada langkah yang selesai. Kalau ia menunggu kamu, ia mengingatkan sekali lagi setelah empat
@@ -170,11 +197,26 @@ Hal yang sama bisa ditanyakan ke agent di chat-nya: "apa saja yang ada di backlo
 miliknya sendiri, yang ia kerjakan dan yang ia buatkan draft-nya untuk agent lain: semua yang masih terbuka berapa pun
 umurnya, draft disebut sebagai draft yang belum dimulai, dan dua puluh yang terakhir selesai.
 
-Halaman sebuah mission dimulai dengan apa yang sedang dikerjakannya dan sudah sejauh mana, lalu brief-nya dan hasilnya
-begitu ada, masing-masing selebar halaman, dan checklist-nya di atas turn-turn-nya, dengan foldernya, apa yang
-menentukan ia selesai dan kotak untuk memberi tahu sesuatu di sampingnya. Checklist yang panjang menampilkan lima
-langkah di sekitar yang sedang dikerjakan, dan turn-nya lima yang terbaru, sisanya tinggal ditekan. Halaman draft hanya
-berisi yang bisa kamu ubah sebelum ia dimulai.
+**Halaman sebuah misi** (0.8.73) menampilkan agent-nya di atas, dengan wajah dan namanya, dan satu baris tentang apa yang
+sedang ia kerjakan dan sudah sejauh mana. Misi yang sudah berakhir menampilkan hasilnya di situ, atau kenapa ia berakhir.
+Di bawahnya ada tiga tab:
+
+- **Progress**: checklist-nya, tiap langkah dengan catatannya, dan setiap gilirannya, yang terbaru di atas,
+  masing-masing ditandai apa yang memulainya (langkah berikutnya, jawaban agent lain, job selesai, approval, coba lagi)
+  dan bagaimana hasilnya, dengan jeda sebelumnya, dan kegagalan yang sama berturut-turut ditampilkan sekali. Checklist
+  yang lebih dari delapan langkah menampilkan yang di sekitar langkah yang sedang dikerjakan, dan gilirannya lima yang
+  terbaru; sisanya tinggal ditekan.
+- **Follow-up**: semua yang dibicarakan antara kamu dan agent-nya. Yang menunggu kamu ada paling atas: pertanyaan dengan
+  pilihannya dan kotak untuk kata-katamu sendiri, panggilan yang butuh "ya" dari kamu, cek yang mau ia ganti. Lalu kotak
+  untuk [menyampaikan sesuatu](#menyampaikan-sesuatu-saat-ia-bekerja), dan di bawahnya riwayatnya, yang terbaru di atas:
+  tiap pertanyaan dengan jawabanmu, tiap catatanmu berikut sudah dibaca agent-nya atau belum, tiap ya dan tidak.
+- **Details**: langkah, giliran, jam dan token terhadap batasnya, brief-nya, folder dan branch-nya, dan apa yang
+  menentukan ia selesai.
+
+Halamannya terbuka di Follow-up kalau ada yang menunggu kamu. Pertanyaan yang datang waktu kamu membaca tab lain gak
+memindahkanmu: angka di Follow-up bertambah, dan satu baris di atas Progress mengantarmu ke sana. Stop, Pause, Continue
+dan **Accept as it is** ada di atas kalau berlaku. Halaman draft gak punya tab, cuma yang bisa kamu ubah sebelum ia
+dimulai.
 
 **Yang menunggu kamu bilang apa yang ditunggu** (0.8.39), di Home, di Work dan di daftar: pertanyaan dengan
 pertanyaannya, hasil yang perlu diterima, batas yang tercapai. Misi yang bertanya sambil
@@ -185,15 +227,6 @@ kotak untuk menjawab.
 berupa satu giliran yang berjam-jam. Kartunya bilang kapan langkah terakhirnya ("last step 7 min ago"), dan yang sudah
 dipakai giliran yang sedang jalan ikut dihitung, sebagai perkiraan, di halamannya dan di `nouride mission show`.
 Notifikasi 80% dari sebuah batas juga datang di tengah giliran seperti itu.
-
-Halaman satu misi menunjukkan langkah, giliran, jam dan token terhadap
-batasnya, langkah yang sedang ia kerjakan saat itu juga, checklist dengan catatan tiap langkah, panggilan yang
-diparkir untuk kamu (bisa dijawab langsung di sana), pertanyaannya, laporan dan file-nya di bagian atas begitu ada,
-dan setiap gilirannya sebagai timeline, yang terbaru di atas, masing-masing ditandai apa yang memulainya (langkah
-berikutnya, jawaban agent lain, job selesai, approval, coba lagi) dan bagaimana hasilnya, dengan jeda sebelumnya, dan
-kegagalan yang sama berturut-turut ditampilkan sekali. Stop, Continue, Accept dan Answer muncul kalau berlaku, dan
-**Accept as it is** di misi yang menunggu hal lain. Selama misinya masih terbuka, **Tell it** menerima pesan untuknya, dan
-menampilkan apa saja yang sudah disampaikan berikut sudah dibaca atau belum.
 
 **Misi menunggu job yang selesai, tidak pernah menunggu server** (0.8.38). Build atau tes yang ia tinggalkan di latar
 membangunkannya saat selesai. Server yang ia nyalakan untuk melihat hasil kerjanya (preview, server statis) jalan di
@@ -220,13 +253,32 @@ beserta percakapannya, checklist-nya dan folder yang dibuat Nouride untuknya; fo
 branch-nya tetap ada. Misi yang masih terbuka harus di-stop dulu; tombol Delete baru muncul setelahnya. Kerja di
 foldernya yang belum di-commit menahan penghapusan dan disebutkan; kalau tetap dihapus, kerja itu hilang.
 
+## Bertanya ke agent-nya soal misi itu
+
+**Ask** dan nama agent-nya, di atas halaman setiap misi (0.8.73), membuka chat dengan agent itu di sisi halamannya, di HP
+dari bawah layar, dengan misinya terlampir. Tanya apa yang akan dikerjakan sebuah draft, sudah sejauh mana kerjanya,
+kenapa ia memilih sesuatu, apa yang tersisa untuk kamu: agent-nya tahu bagaimana keadaan misi itu dan menjawab dalam
+bahasa yang kamu pakai bertanya. Pertanyaan gak mengubah apa pun di kerjanya.
+
+- **Instruksi** ("pakai tab kedua") diteruskan ke misi sebagai catatan dari kamu, dan agent-nya bilang sudah
+  meneruskannya. Di draft, itu mengubah draft-nya. Misi yang sudah berakhir gak menerimanya: agent-nya menunjukkan
+  [Continue](#melanjutkan-misi-yang-sudah-berakhir).
+- **Jawaban** atas yang ditanyakan misi sampai sebagai jawabanmu. Kalau kata-katamu belum tentu dimaksudkan sebagai
+  jawaban, agent-nya tanya dulu.
+- **Menghentikan, mem-pause, memulai draft**: kalau kamu bilang dengan jelas. "Ya" untuk sebuah panggilan, penggantian
+  cek dan accept gak pernah diberikan atas namamu: itu tetap di tombol halamannya.
+
+Ini satu percakapan untuk tiap misi dan tiap orang, dinamai dengan nama misinya, dan ia ada di antara chat-chatmu dengan
+agent itu, terpisah dari yang sehari-hari.
+
 ## Menyampaikan sesuatu saat ia bekerja
 
-Sejak 0.8.10, `/mission tell <id> <pesan>` (atau **Tell it** di halamannya, atau `nouride mission tell`) kasih misi
-yang lagi jalan sesuatu untuk diketahui: "pakai tab kedua", "klien maunya PDF", "berhenti setelah langkah tiga terus
+Sejak 0.8.10, `/mission tell <id> <pesan>` (atau **Tell** dan nama agent-nya di halamannya, atau `nouride mission tell`)
+kasih misi yang lagi jalan sesuatu untuk diketahui: "pakai tab kedua", "klien maunya PDF", "berhenti setelah langkah tiga terus
 lapor". Agent-nya mengikutinya: kata-kata kamu yang terbaru menang atas detail tujuannya. Tujuannya sendiri, cek, dan
 batasnya tetap seperti semula: cek tetap yang menentukan kapan misi selesai, dan kalau pesan kamu bikin ceknya gagal,
-atau minta pekerjaan yang sama sekali lain, agent-nya nanya ke kamu. Mau ganti tujuan? Stop, lalu mulai misi baru.
+atau minta pekerjaan yang sama sekali lain, agent-nya nanya ke kamu. Mau ganti tujuan? Stop, lalu mulai misi baru. Satu
+catatan paling panjang 4.000 karakter; yang lebih panjang taruh di file yang ikut dikirim.
 
 - **Lagi bekerja:** dibaca sebelum langkah berikutnya. Misi yang dikerjakan agent ber-Claude Code atau Codex
   menerimanya di tengah prompt yang sedang jalan; kalau ada perintahnya yang lagi jalan, pesan kamu nunggu perintah itu
@@ -234,14 +286,27 @@ atau minta pekerjaan yang sama sekali lain, agent-nya nanya ke kamu. Mau ganti t
 - **Lagi menunggu atau antre:** disimpan untuk giliran berikutnya, dan balasannya bilang apa yang bikin misinya jalan
   lagi: jawaban kamu, continue, atau accept. Tell gak pernah menjawab pertanyaan dan gak pernah bikin misi yang menunggu
   jalan sendiri.
-- **Lagi dicek:** kalau cek gagal, giliran berikutnya membacanya. Kalau lolos, misi yang kamu accept menunggu kamu
-  dengan pesan kamu ditampilkan di samping hasilnya; misi yang bakal selesai sendiri jalan satu giliran lagi untuk
+- **Lagi dicek:** kalau cek gagal, giliran berikutnya membacanya. Kalau lolos, ia jalan satu giliran lagi untuk
   membacanya, lalu dicek ulang.
 
-Setiap tell disimpan di misinya, lengkap dengan giliran yang membacanya, dan muncul di setiap halaman sesudahnya, jadi
-giliran-giliran berikutnya, dan reviewer-nya, tahu apa yang kamu bilang. Agent bisa meneruskan kata-kata kamu dari chat
-kamu ("bilangin ke misi laporan pakai PDF") kalau kamu yang memulai misinya atau kamu admin; agent gak bisa
-menyampaikan apa pun atas kemauannya sendiri.
+Setiap catatan disimpan di misinya, lengkap dengan giliran yang membacanya, dan muncul di setiap halaman sesudahnya, jadi
+giliran-giliran berikutnya, dan pemeriksanya, tahu apa yang kamu bilang.
+
+**Dengan file** (0.8.73). Catatan, dan jawaban, bisa membawa hal yang dibicarakannya:
+
+- **Di halamannya**: gambar atau file, dilampirkan, ditaruh atau di-paste di kotaknya, dan untuk admin file atau folder
+  di mesin Nouride.
+- **Di aplikasi chat**: kirim `/mission tell <id> <pesan>` bersama gambar atau file-nya, atau sebagai balasan ke pesan itu.
+- **Link** ditulis di kata-katanya.
+
+File disalin ke folder misinya, jadi tetap ada walaupun salinan di chat sudah hilang. Folder cuma disebut: kalau agent
+misinya gak boleh membukanya, kamu diberi tahu. Paling banyak sepuluh per catatan.
+
+**Agent bisa menulis dan mengirimkannya untuk kamu** (0.8.73): "bilangin ke misi laporan, bikin kayak di gambar ini". Ia
+menuliskan yang kamu minta supaya bisa diikuti agent yang gak pernah membaca chat-mu, menyertakan file-nya, dan bilang di
+chat apa yang ia kirim. Itu catatanmu, sama seperti yang kamu ketik sendiri. Ini jalan dari agent jenis apa pun ke misi
+jenis apa pun, internal maupun di coding CLI. Agent cuma mengirimnya kalau kamu memintanya di chat itu, cuma untuk misi
+yang boleh kamu atur, dan gak pernah menyampaikan apa pun atas kemauannya sendiri.
 
 ## Model yang ia pakai
 
@@ -296,10 +361,14 @@ Waktu agent bilang selesai:
    yang cuma memegang tool untuk membaca, mengecek hasilnya terhadap tujuan. Laporan agent adalah klaim yang ia cek,
    bukan bukti. Kalau ia bilang gagal, itu juga jadi giliran berikutnya. Tiap pemeriksaan punya waktu sepuluh menit:
    yang kehabisan waktu belum menilai apa-apa, jadi gak pernah dihitung gagal; pemeriksaan berikutnya melanjutkan dari
-   catatannya, tiga kali paling banyak, lalu kamu yang memutuskan, dengan apa yang sudah ia cek. Misi yang dimulai
-   dengan `review = false` melewatinya.
-3. **Kamu menerima,** kalau gak ada perintah yang bisa menilai (ringkasan, draf), atau kalau misinya minta begitu:
-   `/mission accept <id>`, atau `/mission continue <id> <apa yang kurang>`.
+   catatannya, tiga kali paling banyak, lalu kamu yang memutuskan, dengan apa yang sudah ia cek. Misi yang punya cek
+   boleh tanpa pemeriksa, seperti yang dibuat agent waktu kamu mengikuti kerjanya di chat. **Misi tanpa cek selalu
+   memakainya** (0.8.73): kalau gak ada perintah yang bisa membuktikan kerjanya (riset, ringkasan, dokumen), "ya" dari
+   pemeriksa yang membuatnya selesai.
+3. **Selesai** (0.8.73). Gak perlu ada yang menerimanya. Dulu sebuah misi bisa menunggu "ya" dari kamu setelah cek-nya
+   lolos; misi yang sedang menunggu waktu kamu update tetap punya **Accept**.
+
+Ternyata bukan itu maksudmu? [Buka lagi misinya](#melanjutkan-misi-yang-sudah-berakhir) dengan apa yang masih kurang.
 
 Kegagalan yang sama tiga kali berturut-turut menghentikan misi dan bertanya ke kamu, daripada menghabiskan giliran di
 lingkaran yang sama, begitu juga kalau pemeriksa menolaknya tiga kali berturut-turut, apa pun temuannya tiap kali.
@@ -307,6 +376,28 @@ lingkaran yang sama, begitu juga kalau pemeriksa menolaknya tiga kali berturut-t
 **Misi yang menunggu kamu bisa kamu terima apa adanya** (pertanyaan, cek yang gak bisa ia lewati, batas):
 `/mission accept <id>` menutupnya sebagai selesai, dan notifikasinya bilang cek-nya gak lulus. Pekerjaan yang selesai
 lewat jalan lain ditutup dengan catatan: `/mission accept <id> --outside "<di mana>"`.
+
+### Cek yang salah
+
+Cek ditulis sebelum kerja yang dinilainya, dan bisa saja salah: ia membaca halaman yang keliru, atau file yang memang gak
+akan ditinggalkan kerjanya. Agent gak bisa mengubah cek-nya sendiri, karena ia bisa membuatnya lolos. Sejak 0.8.73 ia
+mengusulkan cek lain sebagai gantinya, dan bertanya ke kamu: kenapa, cek yang ada dan cek yang baru, masing-masing utuh,
+dengan **Agree** dan **Refuse**, di halamannya dan di bawah notifikasinya, atau `/mission answer <id> agree` (atau
+`refuse`).
+
+Kalau disetujui, yang baru jadi cek misi itu dan harus lolos seperti yang lain. Kalau ditolak, yang lama tetap. Halaman
+misinya bilang tiap cek menggantikan apa dan siapa yang menyetujuinya. Gak ada agent yang menjawab ini untuk kamu, dan
+di misi yang dijalankan otomasi, penggantinya cuma berlaku untuk kali itu.
+
+## Melanjutkan misi yang sudah berakhir
+
+Sejak 0.8.73, **Continue** di halaman misi yang sudah berakhir, baik selesai, gagal, maupun dihentikan, membukanya lagi
+dengan apa yang menurutmu masih kurang. `/mission continue <id> <apa yang kurang>` sama saja. Ia lanjut di foldernya
+sendiri dan di branch-nya sendiri, masuk antrean seperti yang lain, dicek lagi, dan hasil serta laporannya yang baru
+menggantikan yang terakhir. Jam sejak ia berakhir gak dihitung, dan batas yang hampir tercapai dinaikkan.
+
+Itu bisa selama foldernya masih disimpan, seminggu setelah ia berakhir; lewat dari itu, mulai misi baru. Cuma orang yang
+bisa membukanya lagi: pesan yang disampaikan ke misi yang sudah berakhir gak membukanya, dan agent juga gak bisa.
 
 ## Kalau modelnya gak bisa menjawab
 
@@ -357,7 +448,10 @@ dibagikan oleh misi induknya, dan bagian yang dibagikan dari dalam sebuah misi g
 
 Misi bertanya lewat pertanyaannya sendiri, bukan lewat pesan yang ia kirim. Pertanyaan sampai ke chat tempat misi itu
 melapor, dengan satu tombol per pilihan, dan dijawab di sana dengan kata-katamu sendiri, dengan tombol, dengan
-`/mission answer <id> <jawaban>`, di halaman misinya, atau dengan bilang ke agent-nya.
+`/mission answer <id> <jawaban>`, di halaman misinya, atau dengan bilang ke agent-nya. Agent menaruh yang perlu ia tahu di
+baris pertama dan penjelasannya sesudahnya (0.8.73). Di halamannya kamu bisa memilih satu pilihan dan menambahkan kata-kata,
+dan jawaban untuk pertanyaan yang sudah bukan yang terbuka ditolak di sana, dengan alasannya, bukan dipakai untuk
+pertanyaan berikutnya.
 
 Pesan yang dikirim misi sendiri tetap pesan biasa, dan jawaban atas pesan itu gak kembali ke misinya. Karena itu chat
 tempat misi melapor ada di urutan pertama daftar chat yang bisa dikirimi agent, dan ditandai sebagai milik misi itu
@@ -478,7 +572,7 @@ itu. Cukup lega artinya perintah agent kebagian 512 MiB, sama seperti kebutuhan 
 dua kali ukuran file repositori yang ter-checkout. Yang belum di-commit gak diambil dan gak disentuh, jadi commit dulu
 apa yang mau dijadikan titik mulai misi. Dengan begitu dua misi di repositori yang sama bisa kerja berdampingan.
 
-Notifikasi yang minta persetujuan kamu, notifikasi selesai, dan halaman misi menyebut branch-nya. Merge atau push
+Halaman misi menyebut branch-nya, dan notifikasi yang berupa kata-kata juga. Merge atau push
 branch itu keputusan agent, lewat approval gate seperti push lainnya. Seminggu setelah misi berakhir, folder-nya dihapus
 beserta worktree di dalamnya dan apa pun yang belum di-commit di sana, yang disebut di notifikasi akhir misinya
 (0.8.55). Branch-nya tetap ada di repositori.
@@ -499,11 +593,11 @@ itu, `isolated` ditolak.
 | `/mission` | yang jalan dan menunggu di sini, yang butuh kamu paling atas |
 | `/mission stop <id>` | akhiri |
 | `/mission pause <id>` | tahan di tempatnya: gilirannya dipotong, job-nya dihentikan, kerjanya disimpan |
-| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet, setelah di-pause, atau dengan apa yang kurang setelah dicek; tetap memulai misi yang misi pertamanya gak berakhir done |
-| `/mission accept <id>` | terima hasilnya, atau usulan, yang lalu mulai; di misi yang menunggu hal lain, terima apa adanya |
+| `/mission continue <id> [catatan]` | lanjut melewati batas, keluar dari macet atau setelah di-pause; membuka lagi yang sudah berakhir, dengan apa yang kurang (0.8.73); tetap memulai misi yang misi pertamanya gak berakhir done |
+| `/mission accept <id>` | mulai sebuah draft; di misi yang menunggu apa pun, terima apa adanya |
 | `/mission accept <id> --outside "<di mana>"` | tutup sebagai selesai lewat jalan lain, cek-nya gak dijalankan |
-| `/mission answer <id> <jawaban>` | jawab pertanyaannya |
-| `/mission tell <id> <pesan>` | sampaikan sesuatu saat ia bekerja; dibaca sebelum langkah berikutnya lalu diikuti, bukan tujuan baru |
+| `/mission answer <id> <jawaban>` | jawab pertanyaannya; `agree` atau `refuse` kalau ia mau mengganti sebuah cek |
+| `/mission tell <id> <pesan>` | sampaikan sesuatu saat ia bekerja, dengan gambar atau file kalau perlu; dibaca sebelum langkah berikutnya lalu diikuti, bukan tujuan baru |
 
 Id-nya yang pendek seperti di notifikasi, `msn_3f2a91`. Di grup, orang yang memulai misi atau admin yang bisa
 mengaturnya. Dari shell: `nouride mission [list|show|stop|continue|accept|answer|tell]`.

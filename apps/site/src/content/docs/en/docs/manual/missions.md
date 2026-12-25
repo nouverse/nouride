@@ -15,14 +15,31 @@ done. What takes a few minutes it does in the chat; what takes longer but less t
 another agent in the background, and the chat stays free for you. The hour is the one a reply has: work that may run
 past it is a mission's, whose turns survive a restart and keep going on their own.
 
-A draft runs nothing until you start it:
+A draft runs nothing until you start it. Its notice is a card (0.8.73):
+
+```text
+📝 Revise the RFC
+Draft, not started
+
+The RFC is brought up to your answers of today, section by section, with a line in each on what changed.
+
+[Open]
+```
+
+**Open** leads to the mission's page, where its goal, its brief, its checks and who signs it off are read, and where
+**Start it** is. In the dashboard's chat the page opens beside the conversation, as an artifact does; in a chat app it
+opens in your browser. What the card says is the agent's own summary of the brief, in your language.
+
+A chat app the page cannot be opened from (no public address is set, or you hold no dashboard account:
+[Links from a chat](/en/docs/manual/dashboard/#links-from-a-chat)) gets the notice in words, with the commands that
+answer it:
 
 ```text
 📝 Draft msn_3f2a91 · nix: Revise the RFC
 
 Revise the RFC to the owner's answers of today, section by section, and say what changed in each.
 
-5 checks · signed off by: you · brief: BRIEF.md, the file below
+5 checks · signed off by: its checks · brief: BRIEF.md, the file below
 
 Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 [Start it] [Drop it]
@@ -34,23 +51,25 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
   it drafts or starts. One you start yourself takes the **Name** you give it on the dashboard's form, or is named from
   the first sentence of its goal. The missions made before 0.8.39 were named that way when it was installed.
 - **Its brief** is `BRIEF.md` in the mission's folder: what the work is, why, what to read, what done means. Each turn
-  of the mission starts from it. You are sent it as a file under the draft (0.8.47), and again when the agent changes
-  it, so you read what will be done where you are asked to start it; it is on the mission's page too. An agent writes
-  the brief with the draft, and no longer ends the goal with the path of a file of its own. A chat that cannot take
-  the file is told so.
+  of the mission starts from it. You read it on the mission's page. A notice in words has it under it as a file
+  (0.8.47), and again when the agent changes it, so you read what will be done where you are asked to start it; a chat
+  that cannot take the file is told so. An agent writes the brief with the draft, and no longer ends the goal with the
+  path of a file of its own.
 - **Files with the brief** (0.8.64): send a screenshot or a document with "make a mission to fix this", and the agent
   gives it to the draft; on the dashboard, **Add files** in the new mission form or the draft's (or drop them there).
   Each is kept in `inputs/` in the mission's own folder, outside its repository, and named in `BRIEF.md`; a picture
   is shown to its first turn as a picture. They are added and taken away until it starts. A file whose name says it
   may hold credentials is refused: keep it in the secret store instead.
 - **Change it first** if it is not right: tell the agent ("the checks only grep, add one that runs the tests") and it
-  sends the draft again with the change named; or change it on the mission's page in the dashboard. Once it runs, its
-  goal and checks stay as they are.
-- **Start it** with the button, `/mission accept <id>`, the dashboard's Start it, or by telling the agent to go: it
-  passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
+  changes the draft, whose notice then says what changed; or change it on the mission's page in the dashboard. Once it
+  runs, its goal stays as it is, and its checks unless you agree to
+  [a better one](#a-check-that-is-wrong).
+- **Start it** on its page, with the button under a notice in words, with `/mission accept <id>`, or by telling the
+  agent to go: it passes your words on, and they are kept with the start. **Drop it** removes it, with its folder, and so does
   **Delete** on its page: a draft goes at once, since nothing of it has run.
-- **Who signs it off** is in the draft: you, once its checks pass, unless the agent chose a reviewer for it, as it does
-  when you are away ("do it, I'm off to sleep"). You can change it in the draft.
+- **Who signs it off** is in the draft: its checks, and after them a reviewer, unless the agent left that out because
+  you follow the work in the chat. One with no checks always has the reviewer. You can change it in the draft
+  ([Done means checked](#done-means-checked)).
 - **Its own limits** (0.8.46), when it has any: a line in the draft, `Its own limits before it asks you whether to go
   on: 24h of work (usually 12h) · 400M tokens (usually 250M)`. The agent names them when you ask ("give it two days")
   or when the work is known to need more or less; your start is your yes to them. A draft with no such line follows
@@ -58,7 +77,7 @@ Start it: /mission accept msn_3f2a91 · drop it: /mission stop msn_3f2a91
 - A draft nobody starts stays in the board's Backlog until someone starts or drops it, however long that is: a draft
   never expires. It is not counted among what needs you, and you are not reminded of it.
 - **A draft's notice is one message.** When the agent changes the draft, that message is rewritten where it stands,
-  its buttons kept, in a chat app that can rewrite one (Telegram, Discord). Elsewhere one line says what changed.
+  what is under it kept, in a chat app that can rewrite one (Telegram, Discord). Elsewhere one line says what changed.
   It used to be sent whole again at each change.
 
 Said "do it now, I'm off to sleep"? Every mission an agent starts is a draft first (0.8.40): it drafts it and says so,
@@ -98,25 +117,39 @@ waits for your yes.
 
 ## What you hear
 
-The chat stays quiet. A mission says:
+The chat stays quiet. What a mission says there is a card (0.8.73): its name, how it stands, a few words, and **Open**,
+which leads to its page. It says:
 
-- that it **started**, with its whole goal, the model it works on (0.8.62) and how to stop it;
-- that it **needs you** (an approval, a question, a limit reached, a result to accept), with buttons for what you can
-  say to it: Accept, Continue, Stop, or one per option of a question. A question is sent the moment it is asked
-  (0.8.39), not at the end of the turn it was asked in;
+- that it **started**, with the model it works on (0.8.62), and what it is about where you read no draft of it;
+- that it **needs you** (an approval, a question, a limit reached), with a button for each option of a question, or for
+  what you can say to it: Continue, Accept as it is, Stop. A question is sent the moment it is asked (0.8.39), not at the
+  end of the turn it was asked in;
 - that it **asks, and works on meanwhile** (0.8.39): a question whose answer the rest of the work does not wait for.
   The mission goes on, and your answer is handed to the work in progress. If the turn ends with the question still
   open, you are told once that it has done what it could and waits for the answer now. A mission that finishes
-  everything else while its question is still open does not go on to its checks, and you are not asked to accept
-  anything yet (0.8.41): it tells you once that the rest is finished and waits for your answer, since the answer may
-  change the work. With the answer it does what the answer changes and says it is done again. Accepting it as it
-  stands still closes it. One question is open at a time;
+  everything else while its question is still open does not go on to its checks (0.8.41): it tells you once that the
+  rest is finished and waits for your answer, since the answer may change the work. With the answer it does what the
+  answer changes and says it is done again. Accepting it as it stands still closes it. One question is open at a time;
 - that it is **held up** because its model could not answer, and tries again by itself;
 - that it is **paused** (0.8.41), by whom, with Resume and Stop;
-- that it is **done**, with its result in two or three sentences; then its whole **report** as `report.md`, and the
-  files it sends you. Code it changed in a repository stays on its branch, which the notice names, and is not sent;
-- or that it **ended**, with why, its report as `report.md` if it wrote one, and the files it sends you, a screenshot
-  of the error among them.
+- that it is **done**, with its result in two or three sentences. Its whole report, its files and its branch are on its
+  page;
+- or that it **ended**, with why it failed or who stopped it.
+
+Where the page does not open from the chat, the same is said in words, with the commands that answer it, and the
+report follows as `report.md`.
+
+### In its agent's own words
+
+The notice is Nouride's, and the result it gives is in English. So when a mission ends, or comes to wait for you, its
+agent says it as well (0.8.73): in that chat, in your language and in its own words, what came of it, what is left, and
+what it needs from you. That is one more turn of its model each time. A restart in between loses nothing: it is said
+once Nouride is back, for up to six hours.
+
+It says nothing of a draft you drop, a pause, a model that could not answer, or a mission made on the Missions page,
+which has no chat; and it may stay silent about a run of an automation that came out as it always does.
+
+### Files, and the language
 
 Every file a mission hands back is on its page (0.8.64): a picture its report names drawn there in place, every
 other one listed under it, to open or download, those it sent marked so. Its agent decides which reach the chat, from
@@ -127,17 +160,13 @@ page. A file whose name says it may hold credentials is named on the page and ne
 mission's folder, a week after it ends, and the page then says since when.
 
 The brief, the result and the report are in English, whatever language you speak, written formally, as a document
-is: the agent refuses to hand back a result or a report in another language. A question it asks you while it works is
-in your language. A result that waits for your yes comes with its `report.md`, so you read it before you decide, and it
-is not sent again when you accept. Nothing you wrote is cut on the way: the goal, what you told it while it worked,
-what it reports.
+is: the agent refuses to hand back a result or a report in another language. The summary on a draft's card, a question
+it asks you while it works and what its agent says of it are in your language. Nothing you wrote is cut on the way: the
+goal, what you told it while it worked, what it reports.
 
 A report is not only text (0.8.40). Where the work has a shape, the agent draws it, hands the picture back among its
 files, and names it in the report; the mission's page draws it there, in place.
 A list of things with their state is a table.
-
-*Started*, *needs you* and *done* end with the mission's page, as a link, where the chat gets one:
-[Links from a chat](/en/docs/manual/dashboard/#links-from-a-chat).
 
 Between those, a progress line written from its checklist ("3 of 8 steps done"), at most every half hour, and only
 when a step finished. A wait on you is named again once, after four hours; never a draft, and never a mission
@@ -162,11 +191,23 @@ An agent can be asked the same in its chat: "what is in your backlog?" It answer
 works and the ones it drafted for another agent: every one still open however old, a draft named as a draft that has
 not started, and the last twenty that ended.
 
-A mission's own page starts with what it does now and how far it is, then its brief and its result once it has one,
-each across the page, and its checklist over its turns, with its folder, what decides it is done and the box to tell it
-something beside them. A long checklist shows the five steps around the one at work, and the turns their newest five,
-with the rest a press away.
-A draft's page has only what you can change before it starts.
+**A mission's page** (0.8.73) has its agent at the top, by face and name, and one line on what it does now and how far
+it is. One that ended shows its result there, or why it ended. Under that are three tabs:
+
+- **Progress**: its checklist, each step with its note, and every turn it took, newest first, each marked by what
+  started it (the next step, another agent's answer, a job's end, an approval, a retry) and by how it went, with the
+  wait before it and the same failure in a row shown once. A checklist of more than eight steps shows those around the
+  one at work, and the turns their newest five, with the rest a press away.
+- **Follow-up**: all that is said between the two of you. What waits for you is on top: a question with its options
+  and a box for your own words, a call it needs your yes for, a check it wants to replace. Then the box to
+  [tell it something](#telling-it-something-while-it-works), and under it the history, newest first: each question with
+  your answer, each of your notes with whether its agent has read it, each yes and no.
+- **Details**: its steps, turns, hours and tokens against their limits, its brief, its folder and branch, and what
+  decides that it is done.
+
+The page opens on Follow-up when something waits for you. A question that comes while you read another tab leaves you
+there: the count on Follow-up goes up, and a line on top of Progress leads to it. Stop, Pause, Continue and **Accept as
+it is** stand at the top where they apply. A draft's page has no tabs, only what you can change before it starts.
 
 **What waits for you says what it waits for** (0.8.39), on Home, on Work and in the list: a question with the question,
 a result to accept, a limit reached. A mission that asked and works on meanwhile is among
@@ -176,14 +217,6 @@ them, marked **Working · asked a question**, and its page has the question and 
 of hours. Its card says when its last step was ("last step 7 min ago"), and what the turn at work has spent so far
 is counted in, as an estimate, on its page and in `nouride mission show`. The notice at 80% of a limit comes during
 such a turn too.
-
-A mission's page shows its steps, turns, hours and tokens against their limits, the step it is
-on while it runs, its checklist with each step's note, the calls parked for you (answered right there), its questions,
-its report and files across the top once it has them, and every turn it took as a timeline, newest first, each marked
-by what started it (the next step, another agent's answer, a job's end, an approval, a retry) and by how it went, with
-the wait before it and the same failure in a row shown once. Stop, Continue, Accept and Answer appear where they apply,
-and **Accept as it is** on one waiting for anything else. While it is open, **Tell it** takes words for it, and lists what
-it was told with whether it has read each.
 
 **A mission waits for a job that ends, never for a server** (0.8.38). A build or a test run it left in the background
 wakes it when it ends. A server it started to look at its work (a preview, a static server) runs beside it and holds
@@ -208,24 +241,58 @@ conversation, its checklist and the folder Nouride made for it; a folder you nam
 has to be stopped first: there is no Delete on it until then. Work in its folder nobody committed stops the delete and
 is named; deleting anyway loses it.
 
+## Asking its agent about it
+
+**Ask** and the agent's name, at the top of every mission's page (0.8.73), opens a chat with that agent over the side of
+the page, a sheet on a phone, with the mission attached. Ask what a draft will do, how far the work is, why it chose
+something, what is left for you: the agent knows how the mission stands and answers in the language you ask in. A
+question changes nothing in the work.
+
+- **An instruction** ("use the second tab") is passed to the mission as a note from you, and the agent says that it did.
+  On a draft it changes the draft. A mission that ended takes none: the agent points you to
+  [Continue](#going-on-with-one-that-ended).
+- **An answer** to what the mission asks reaches it as your answer. Where your words may not be meant as one, the agent
+  asks you first.
+- **Stopping it, pausing it, starting a draft**: when you plainly say so. A yes to a call, a check to replace and an
+  accept are never given for you: they stay on the page's own buttons.
+
+It is one conversation for each mission and person, named after the mission, and it is among your chats with that agent,
+apart from your everyday one.
+
 ## Telling it something while it works
 
-From 0.8.10, `/mission tell <id> <words>` (or **Tell it** on its page, or `nouride mission tell`) gives a running
-mission something to know: "use the second tab", "the client wants PDF", "stop after step three and report". The agent
+From 0.8.10, `/mission tell <id> <words>` (or **Tell** and the agent's name on its page, or `nouride mission tell`)
+gives a running mission something to know: "use the second tab", "the client wants PDF", "stop after step three and report". The agent
 follows it: your later word wins over the details of the goal. The goal itself, its checks and its limits stay as they
 were: the checks still decide when it is done, and if your words would fail them, or ask for different work
-altogether, the agent asks you. To change the goal, stop it and start another.
+altogether, the agent asks you. To change the goal, stop it and start another. A note is at most 4,000 characters; more
+belongs in a file that goes with it.
 
 - **Working:** read before its next step. A mission an agent answered by Claude Code or Codex works on takes it into the
   prompt it is in; while a command of its runs, your words wait for that command to end, half a minute at most.
 - **Waiting or queued:** kept for its next turn, and the answer says what moves it: your answer, continue, accept. A tell
   never answers a question and never lets a waiting mission go on by itself.
-- **Being checked:** if the checks fail, its next turn reads it. If they pass, a mission you accept waits for you with
-  your words shown beside its result; one that would end by itself goes one more turn to read them, and is checked again.
+- **Being checked:** if the checks fail, its next turn reads it. If they pass, it goes one more turn to read it, and is
+  checked again.
 
-Each tell is kept on the mission with the turn that read it, and is on every page after, so its later turns, and the
-reviewer, know what you said. An agent can pass your words on from your chat ("tell the report mission to use PDF")
-when you started the mission or are an admin; it cannot tell a mission anything of its own.
+Each note is kept on the mission with the turn that read it, and is on every page after, so its later turns, and the
+reviewer, know what you said.
+
+**With files** (0.8.73). A note, and an answer, can bring what it is about:
+
+- **On its page**: a picture or a file, attached, dropped or pasted in the box, and for an admin a file or a folder on
+  Nouride's machine.
+- **In a chat app**: send `/mission tell <id> <words>` with the picture or the file, or as a reply to it.
+- **A link** is written in the words.
+
+A file is copied into the mission's folder, so it is still there when the chat's copy is gone. A folder is only named:
+where the mission's agent may not open it, you are told. Ten go with one note at most.
+
+**An agent can write and send it for you** (0.8.73): "tell the report mission to do it as in this picture". It writes out
+what you asked for, so that an agent that never read your chat can follow it, puts the files with it, and says in the
+chat what it sent. It is your note, the same as one you typed. It works from an agent of any kind to a mission of any
+kind, internal or on a coding CLI. An agent sends one only when you asked for it in that chat, only for a mission you may
+act on, and never tells a mission anything of its own.
 
 ## The model it works on
 
@@ -277,9 +344,13 @@ When the agent says it is done:
    holding only tools that read, checks the result against the goal. The agent's report is what it is checking, not
    evidence. Its fail is the next turn too. Each look has ten minutes: one that runs out of time has judged nothing,
    so it is never a fail. The next look goes on from its notes, three in all, and then you decide, with what it
-   checked. A mission started with `review = false` skips it.
-3. **You accept,** where no command can tell (a summary, a draft), or when it was started asking for that:
-   `/mission accept <id>`, or `/mission continue <id> <what is missing>`.
+   checked. A mission with checks may go without a reviewer, as an agent drafts it when you follow the work in the
+   chat. **One with no checks always has it** (0.8.73): where no command can prove the work (research, a summary, a
+   document), the reviewer's yes is what makes it done.
+3. **It is done** (0.8.73). Nobody has to accept it. Before, one could wait for your yes after its checks had passed;
+   one that waited when you updated keeps its **Accept**.
+
+Not what you meant after all? [Open it again](#going-on-with-one-that-ended) with what is missing.
 
 The same failure three times in a row stops the mission and asks you, rather than spending turns on a loop, and so
 does the reviewer failing it three times in a row, whatever it found each time.
@@ -287,6 +358,27 @@ does the reviewer failing it three times in a row, whatever it found each time.
 **You can accept any mission that waits on you as it stands** (a question, a check it cannot pass, a limit):
 `/mission accept <id>` closes it as done, and its notice says its checks did not pass. Work that landed another way
 closes with a note: `/mission accept <id> --outside "<where>"`.
+
+### A check that is wrong
+
+A check is written before the work it judges, and one can be wrong: it reads the wrong page, or a file the work was never
+going to leave. An agent cannot change its own checks, since it could make them pass. From 0.8.73 it proposes another
+in the place of the wrong one, and asks you: why, the check there is and the new one, each whole, with **Agree** and
+**Refuse**, on its page and under its notice, or `/mission answer <id> agree` (or `refuse`).
+
+Agreed, the new one is the mission's check and has to pass like any other. Refused, the old one stays. The mission's page
+says what each check stands in place of and who agreed to it. No agent answers this for you, and in a run of an automation
+the change is that run's alone.
+
+## Going on with one that ended
+
+From 0.8.73, **Continue** on the page of a mission that ended, done, failed or stopped, opens it again with what you say
+is still missing. So does `/mission continue <id> <what is missing>`. It goes on in its own folder and on its own branch,
+takes its place in the queue like any other, is checked again, and its new result and report take the place of the last.
+The hours since it ended are not counted, and a limit it had nearly reached is raised.
+
+That is possible for as long as its folder is kept, a week after it ended; past that, start a new one. Only a person opens
+one again: words told to a mission that ended do not, and neither does an agent.
 
 ## When its model cannot answer
 
@@ -336,7 +428,9 @@ and a piece handed out from inside a mission follows none.
 
 A mission asks through its own question, never through a message it sends. A question reaches the chat the mission
 reports to, with a button for each option, and is answered there in your own words, with a button, with
-`/mission answer <id> <answer>`, on the mission's page, or by telling the agent.
+`/mission answer <id> <answer>`, on the mission's page, or by telling the agent. The agent puts what it needs to know in
+the first line and what explains it after (0.8.73). On the page you can pick an option and add words to it, and an answer
+to a question that is no longer the open one is refused there, with the reason, rather than given to the next.
 
 A message a mission sends by itself is a message, and an answer to it does not come back to the mission. So the chat
 the mission reports to is the first in the list an agent sends from, and marked as the mission's (0.8.39), and the
@@ -453,7 +547,7 @@ commit. Room means 512 MiB for the agents' commands, as an external agent needs,
 the repository's checked-out files. What is not committed is neither taken nor touched, so commit what the mission
 should start from. Two missions in one repository then work side by side.
 
-The notice that asks for your yes, the done notice and the mission's page name the branch. Merging it, or pushing it,
+The mission's page names the branch, and so does a notice in words. Merging it, or pushing it,
 is the agent's call, through the approval gate like any push. A week after the mission ends, its folder goes with the
 worktree in it and whatever was never committed there, which the notice of its end names (0.8.55). The branch stays
 in the repository.
@@ -474,11 +568,11 @@ branch of its own, `mission/<id>-helper-<n>`; the result names the branches, for
 | `/mission` | what runs and waits here, needs-you first |
 | `/mission stop <id>` | end it |
 | `/mission pause <id>` | hold it where it is: its turn cut, its jobs ended, its work kept |
-| `/mission continue <id> [note]` | go on past a limit, out of being stuck, after a pause, or with what an accept found missing; start one anyway whose first did not end done |
-| `/mission accept <id>` | accept a result, or a proposal, which starts it; on one waiting for anything else, accept it as it stands |
+| `/mission continue <id> [note]` | go on past a limit, out of being stuck or after a pause; open one again that ended, with what is missing (0.8.73); start one anyway whose first did not end done |
+| `/mission accept <id>` | start a draft; on one waiting for anything, accept it as it stands |
 | `/mission accept <id> --outside "<where>"` | close it as done another way, its checks not run |
-| `/mission answer <id> <answer>` | answer its question |
-| `/mission tell <id> <words>` | tell it something while it works; it is read before its next step and followed, never a new goal |
+| `/mission answer <id> <answer>` | answer its question; `agree` or `refuse` where it wants to replace a check |
+| `/mission tell <id> <words>` | tell it something while it works, with a picture or a file if you like; it is read before its next step and followed, never a new goal |
 
 An id is the short one a notice shows, `msn_3f2a91`. In a group, the person who started a mission or an admin acts on
 it. From a shell: `nouride mission [list|show|stop|continue|accept|answer|tell]`.

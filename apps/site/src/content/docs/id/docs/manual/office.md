@@ -17,7 +17,7 @@ yang dipakai.
 
 | Status | Di mana | Di atasnya | Kapan |
 |---|---|---|---|
-| Nunggu kamu | Di mejanya, angkat tangan | `?` | Ada approval, atau pertanyaan dari turn-nya, yang nunggu jawaban orang; atau salah satu misinya butuh kamu: pertanyaan yang harus dijawab, macet, kena batas, atau hasilnya nunggu di-accept. |
+| Nunggu kamu | Di mejanya, angkat tangan | `?` | Ada approval, atau pertanyaan dari turn-nya, yang nunggu jawaban orang; atau salah satu misinya butuh kamu: pertanyaan yang harus dijawab, macet, atau kena batas. |
 | Kerja | Di mejanya, di balik laptop | `…` | Ada yang jalan: turn di chat, job di latar, perintah yang ditinggal jalan di latar oleh CLI coding-nya (Claude Code, Codex), atau misi yang sedang dikerjakan, termasuk di jeda antar turn misi itu dan saat ia mencoba model-nya lagi sendiri. |
 | Tidur | Di kasurnya | `z` | Kamu menidurkannya. Agent yang gak bisa kerja juga ada di sana, tapi dengan tanda `!` merah di atasnya sebagai ganti `z` (lihat di bawah). |
 | Santai | Di kursinya, di lobi | gak ada | Bangun, gak ada yang jalan. |

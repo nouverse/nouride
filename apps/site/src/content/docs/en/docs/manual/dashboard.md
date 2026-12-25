@@ -785,10 +785,11 @@ with **Continue** and **Stop**, and its card opens the automation. Memory propos
 
 ## Links from a chat
 
-Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and a mission's
-*started*, *needs you* and *done* notices carry one. Links are built from `[dashboard] public_url`, the address the
-dashboard is reached at from outside. Without it there are none: a `localhost` address opens nothing on a phone. An artifact's guest links
-are built from it too.
+Asked about a mission, an automation or an approval, an agent gives you the link to its page here, and what a mission
+tells its chat is a card with **Open**, which leads to the mission's page (0.8.73). Links are built from
+`[dashboard] public_url`, the address the dashboard is reached at from outside. Without it a chat app gets none, since a
+`localhost` address opens nothing on a phone: a mission writes its news out there, with its brief and its report as
+files. An artifact's guest links are built from it too.
 
 - **In a direct chat**, a link goes to a person who holds a dashboard account: an id `web:<account>` in their People
   entry. Anyone else gets the same answer, report and files, without the link.
@@ -992,6 +993,11 @@ what is open (`?pane=file:…` or `?pane=artifact:…`), so a reload brings it b
 screen, with an arrow back to the chat in its bar and the chat's field at its foot; its bar has no **Open in a tab**
 there, since the file has the screen already. The chat that floats over other pages and a room have no panel: what
 they open opens on a page of its own, as before.
+
+**A mission opens there too** (0.8.73). **Open** on a mission's card brings the mission's page into the same panel, and
+its tabs, its buttons and its answers work there as they do on the page itself. The panel's bar says whose mission it is
+and holds the way to the mission's own page. Delete the mission there and the panel closes. The address says it as
+`?pane=mission:…`.
 
 **A file you picked opens before you send it.** On the Chats page at a laptop's width, a file attached to the message
 you are writing opens in the same panel when you press it, read from your browser, under a bar that says "Not sent

@@ -827,9 +827,11 @@ automation itu. Memory proposals tampil sebagai angka di tab *Proposals*.
 
 ## Link dari chat
 
-Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan notifikasi misi
-*mulai*, *butuh kamu*, dan *selesai* juga membawanya. Link dibangun dari `[dashboard] public_url`, alamat dashboard dari
-luar. Tanpa itu tidak ada link: alamat `localhost` tidak bisa dibuka dari HP. Link tamu sebuah artifact juga dibangun darinya.
+Saat ditanya soal misi, automation, atau approval, agent memberimu link ke halamannya di sini, dan yang disampaikan
+sebuah misi ke chat-nya adalah kartu dengan **Open**, yang membawamu ke halaman misi itu (0.8.73). Link dibangun dari
+`[dashboard] public_url`, alamat dashboard dari luar. Tanpa itu aplikasi chat tidak mendapat link, karena alamat
+`localhost` tidak bisa dibuka dari HP: di sana misi menuliskan kabarnya, dengan brief dan laporannya sebagai file. Link
+tamu sebuah artifact juga dibangun darinya.
 
 - **Di chat pribadi**, link hanya diberikan ke orang yang punya akun dashboard: id `web:<akun>` di entri People-nya.
   Yang lain tetap mendapat jawaban, laporan, dan file yang sama, tanpa link.
@@ -1040,6 +1042,11 @@ just now". Alamatnya menyebut apa yang terbuka (`?pane=file:…` atau `?pane=art
 mengembalikannya. Di HP panelnya selayar penuh, dengan panah kembali ke chat di bar-nya dan kolom chat di bawahnya;
 bar-nya di sana gak punya **Open in a tab**, karena filenya sudah selayar penuh. Chat yang mengambang di halaman lain
 dan room gak punya panel: yang mereka buka terbuka di halamannya sendiri, seperti sebelumnya.
+
+**Misi juga terbuka di sana** (0.8.73). **Open** di kartu sebuah misi membawa halaman misi itu ke panel yang sama, dan
+tab, tombol serta jawabannya bekerja di sana seperti di halamannya sendiri. Bar panelnya menyebut misi siapa itu dan
+berisi jalan ke halaman misinya sendiri. Kalau misinya kamu hapus di sana, panelnya tertutup. Alamatnya menyebutnya
+sebagai `?pane=mission:…`.
 
 **File yang kamu pilih bisa dibuka sebelum dikirim.** Di halaman Chats selebar laptop, file yang dilampirkan ke pesan
 yang sedang kamu tulis terbuka di panel yang sama saat ditekan, dibaca dari browser-mu, di bawah bar yang bilang "Not
