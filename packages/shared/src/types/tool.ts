@@ -505,7 +505,8 @@ export type HardlineClass =
   | "setting"
   /**
    * The same for every other setting: who may write, what an agent may do or reach, what is asked first, how the
-   * install runs, and any setting nobody has sorted yet. Asked at every level, and answered in a chat by an admin only.
+   * install runs, and any setting nobody has sorted yet. And the few changed by a command of their own (`access mode`,
+   * `mcp-server on|off`). Asked at every level, and answered in a chat by an admin only.
    * The policy puts the command here whichever setting it names, so one it is not sure of is never asked of less.
    */
   | "admin-setting"

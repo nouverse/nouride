@@ -83,6 +83,10 @@ const ROWS: readonly Row[] = [
   { verb: "turn-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how long one reply may take" },
   { verb: "update", acts: (rest) => rest.includes("--track"), class: "admin-setting", reason: "changes which releases this install follows" },
   { verb: "secret", acts: actions("seal"), class: "admin-setting", reason: "changes whether the backups hold the secrets, and the passphrase that opens them" },
+  // Two settings an agent does change with their own command, since the key sends it here (`config/by-key/elsewhere.ts`):
+  // asked as the key would be. Letting one person in is `access`, below. `access mode` alone says which mode is on.
+  { verb: "access", acts: (rest) => rest[0] === "mode" && rest[1] !== undefined, class: "admin-setting", reason: "changes whether somebody new who writes to the agents here may ask to be let in, which an admin alone answers" },
+  { verb: "mcp-server", acts: actions("on", "off"), class: "admin-setting", reason: "changes whether other programs reach this daemon's MCP server at all, which an admin alone answers" },
   // A program every agent runs, installed as the daemon's user (0.8.1): asked under trusted too (`shared-tools`).
   { verb: "tools", acts: actions("run"), class: "shared-tools", reason: "installs or updates a program every agent runs, as the daemon's user, and its install scripts run as the user that owns every pack and the secret store" },
   // A coding CLI updated (0.8.24) or installed: installed as `tools run` installs, for every agent on it. An install by
@@ -118,11 +122,10 @@ const ROWS: readonly Row[] = [
    */
   { verb: "access", acts: (rest) => rest[0] === "approve" && ["--as", "--me", "--new"].some((flag) => rest.includes(flag)), class: "people", reason: "links whoever sent this code to a person in People; linked to an admin, that chat answers what only an admin may" },
   { verb: "people", acts: actions("set", "remove"), class: "people", reason: "changes who the agents know a person to be, and an admin is one" },
-  // `access mode` alone reports the mode; with a value it changes it.
-  { verb: "access", acts: (rest) => ACCESS_CHANGES.has(rest[0] ?? "") || (rest[0] === "mode" && rest[1] !== undefined), class: "access", reason: "changes who may talk to the agents on this daemon" },
+  { verb: "access", acts: (rest) => ACCESS_CHANGES.has(rest[0] ?? ""), class: "access", reason: "changes who may talk to the agents on this daemon" },
   { verb: "users", acts: (rest) => bare(rest)[0] === "reset", class: "access", reason: "resets a dashboard login" },
   // A bearer token for this daemon's MCP server is a credential for memory and personas that outlives the turn.
-  { verb: "mcp-server", acts: (rest) => rest[0] === "on" || rest[0] === "off" || (rest[0] === "token" && (rest[1] === "create" || rest[1] === "revoke")), class: "access", reason: "changes who can reach this daemon's MCP server" },
+  { verb: "mcp-server", acts: (rest) => rest[0] === "token" && (rest[1] === "create" || rest[1] === "revoke"), class: "access", reason: "changes who can reach this daemon's MCP server" },
   // A login is the person's to give: it is their account at Notion or Linear the agent then acts as.
   { verb: "mcp", acts: actions("login", "logout"), class: "access", reason: "logs an MCP server in or out on a person's account: theirs to do, not an agent's" },
 

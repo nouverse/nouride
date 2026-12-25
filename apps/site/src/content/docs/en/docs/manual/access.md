@@ -102,7 +102,8 @@ nouride access mode pair                # or allowlist
 
 Run by an agent, `approve` with `--me`, `--as` or `--new` asks an admin at every approval level, `trusted` too: it
 puts whoever sent the code on a person, and linked to an admin, their chat answers as one. So do `people set` and
-`people remove` below ([the fixed list](/en/docs/manual/approvals/#the-fixed-list), `people`, from 0.8.9).
+`people remove` below ([the fixed list](/en/docs/manual/approvals/#the-fixed-list), `people`, from 0.8.9), and
+`access mode` with a mode, which decides for everyone who has not been let in yet (`admin-setting`, from 0.8.73).
 
 A code lasts 15 minutes, long enough to forward, short enough not to linger. There is also a
 cooldown on "I do not know you" replies, so a stranger cannot make the daemon answer every message

@@ -1009,7 +1009,7 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   {
     class: "access",
     what: "Someone given access, or a person's answer given for them",
-    examples: ["nouride access approve|allow|mode …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell", "nouride mcp-server on|off|token, mcp login|logout"],
+    examples: ["nouride access approve|allow|block …, users reset", "nouride approvals allow-once|allow-always|deny, grants revoke", "nouride mission accept|answer|continue|tell", "nouride mcp-server token create|revoke, mcp login|logout"],
   },
   { class: "stop", what: "This daemon stopped, killed or uninstalled (a restart is not)", examples: ["nouride stop, service install|uninstall", "systemctl stop|disable nouride, pkill nouride", "shutdown, halt, poweroff"] },
   { class: "secret", what: "A stored secret replaced or deleted", examples: ["nouride secret set|rm", "secret_save over a name already kept"] },
@@ -1086,8 +1086,8 @@ export const HARDLINE_SUMMARY: { class: HardlineVerdict["class"]; what: string; 
   },
   {
     class: "admin-setting",
-    what: "Any other setting changed by its key: who may write, what an agent may do or reach, what is asked first; asked under trusted too, each time, and answered in a chat by an admin only",
-    examples: ["nouride config set|reset security.approvals …"],
+    what: "Any other setting changed, by its key or by a command of its own: who may write, what an agent may do or reach, what is asked first; asked under trusted too, each time, and answered in a chat by an admin only",
+    examples: ["nouride config set|reset security.approvals …", "nouride access mode pair|allowlist, mcp-server on|off"],
   },
 ];
 

@@ -299,6 +299,23 @@ describe("a command that changes one setting without its key", () => {
     }
   });
 
+  test("the two whose key sends an agent to their command are asked as the key is: at every level, of an admin", async () => {
+    for (const [key, command] of [["security.access.mode", "`nouride access mode "], ["mcp_server.enabled", "`nouride mcp-server on`"]] as const) expect(changedElsewhere(key, "install")).toContain(command);
+    for (const level of LEVELS) {
+      for (const args of [["access", "mode", "pair"], ["--json", "access", "mode", "allowlist"], ["mcp-server", "on"], ["mcp-server", "off"]]) {
+        const { asks, ran } = await runs(args, { level });
+        expect({ level, args, asked: asks.map((ask) => [ask.hardlineClass, ask.grantable, adminOnly(ask)]), ran }).toEqual({ level, args, asked: [["admin-setting", false, true]], ran: null });
+      }
+    }
+    for (const args of [["access", "mode"], ["mcp-server"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
+  });
+
+  test("letting one person in, and a token of the MCP server, ask as they did: at balanced, and not at trusted", async () => {
+    for (const args of [["access", "allow", "telegram:nouva:555"], ["mcp-server", "token", "create", "--person", "sam"]]) {
+      expect({ args, balanced: (await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass), trusted: (await runs(args)).asks }).toEqual({ args, balanced: ["access"], trusted: [] });
+    }
+  });
+
   test("shown, checked, or with rules of its own, it is as it was", async () => {
     for (const args of [["tool-budget"], ["turn-budget"], ["update"], ["update", "--check"], ["memory", "settings"]]) expect({ args, ...(await runs(args)) }).toMatchObject({ args, asks: [], ran: args.join(" ") });
     for (const args of [["memory", "set", "semantic", "off"], ["memory", "set", "pass_model", "small"]]) expect((await runs(args, { level: "balanced" })).asks.map((ask) => ask.hardlineClass)).toEqual(["config"]);

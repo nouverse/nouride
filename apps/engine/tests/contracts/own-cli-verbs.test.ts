@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { classifyHardline } from "@nouride/policy";
+import { classifyHardline, HARDLINE_SUMMARY } from "@nouride/policy";
 import { dispatchedArgv } from "@nouride/cli-kit";
 import { ACCESS_CHANGES } from "../../../cli/src/commands/access.ts";
 import { APPROVAL_ACTIONS } from "../../../cli/src/commands/approvals.ts";
@@ -20,9 +20,16 @@ describe("the CLI's own verbs, run by an agent", () => {
     }
   });
 
-  test("every `nouride access` verb that changes somebody's standing does too, and so does setting the mode", () => {
-    for (const action of ACCESS_CHANGES) expect({ action, gated: gated(["access", action, "telegram:bot:1"]) }).toEqual({ action, gated: true });
-    expect(gated(["access", "mode", "open"])).toBe(true);
+  test("every `nouride access` verb that changes somebody's standing does too, as access given or taken", () => {
+    for (const action of ACCESS_CHANGES) expect({ action, cls: classifyHardline(["nouride", "access", action, "telegram:bot:1"])?.class }).toEqual({ action, cls: "access" });
+  });
+
+  test("the pairing mode and the MCP server's switch are settings, asked as one changed by its key is; a token of that server is access given", () => {
+    for (const args of [["access", "mode", "pair"], ["--json", "access", "mode", "allowlist"], ["access", "--json", "mode", "pair"], ["mcp-server", "on"], ["mcp-server", "off"], ["mcp-server", "--json", "on"]]) {
+      expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
+    }
+    for (const action of ["create", "revoke"]) expect({ action, cls: classifyHardline(["nouride", "mcp-server", "token", action, "t_1"])?.class }).toEqual({ action, cls: "access" });
+    for (const args of [["access", "mode"], ["mcp-server"], ["mcp-server", "token", "list"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
   });
 
   test("which of an agent's commands get a saved secret is its config.toml: giving and taking are asked, listing is not", () => {
@@ -93,6 +100,19 @@ describe("the CLI's own verbs, run by an agent", () => {
       expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls: "admin-setting" });
     }
     for (const args of [["tool-budget"], ["turn-budget"], ["--json", "tool-budget"], ["update"], ["update", "--check"]]) expect({ args, gated: gated(args) }).toEqual({ args, gated: false });
+  });
+
+  test("each command of this CLI that the printed list names is on the list as it says", () => {
+    for (const row of HARDLINE_SUMMARY) {
+      // The policy knows no setting: the `nouride` tool alone asks an everyday one of less than an admin.
+      const cls = row.class === "setting" ? "admin-setting" : row.class;
+      for (const example of row.examples.filter((text) => text.startsWith("nouride "))) {
+        for (const command of example.slice("nouride ".length).split(", ").filter((words) => !words.startsWith("-"))) {
+          const forms = command.split(" ").reduce<string[][]>((said, word) => said.flatMap((words) => word.split("|").map((one) => [...words, one])), [[]]);
+          for (const args of forms) expect({ args, cls: classifyHardline(["nouride", ...args])?.class }).toEqual({ args, cls });
+        }
+      }
+    }
   });
 
   test("the policy reads an argv as the CLI dispatches it — `dispatchedArgv`, which its copy follows", () => {

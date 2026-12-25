@@ -81,17 +81,21 @@ test("what changes a setting without its key asks where the manual says it does,
     folder: asked("agent folder add nix /srv/photos"),
     "machine group": asked("agent machine-group add nix docker"),
     connection: asked("gateway add telegram main"),
-    "who may write": asked("access mode open"),
+    "pairing mode": asked("access mode pair"),
+    "MCP server": asked("mcp-server on"),
+    "one person let in": asked("access allow telegram:main:5"),
     "own model": createAgentConfigureTool({} as never).fixedList!({ model: "m-2" }, ctx)?.class,
   };
   const at = (level: "balanced" | "trusted") => Object.keys(classes).filter((what) => !skipsApproval(level, classes[what]));
-  expect({ balanced: at("balanced"), trusted: at("trusted") }).toEqual({ balanced: Object.keys(classes), trusted: ["folder", "machine group"] });
+  expect({ balanced: at("balanced"), trusted: at("trusted") }).toEqual({ balanced: Object.keys(classes), trusted: ["folder", "machine group", "pairing mode", "MCP server"] });
   const said = {
-    en: ["at `trusted`, a folder and a machine group ask, a connection and who may write do not", "`agent_configure`. It asks at `careful` and `balanced`, and not at `trusted`"],
-    id: ["di `trusted`, folder dan grup mesin ditanyakan, koneksi dan siapa yang boleh menulis gak", "`agent_configure`. Tool itu bertanya di `careful` dan `balanced`, tapi gak di `trusted`"],
+    en: ["at `trusted`, a folder, a machine group, the pairing mode and the switch of the MCP server ask, a connection and letting one person in do not", "`agent_configure`. It asks at `careful` and `balanced`, and not at `trusted`"],
+    id: ["di `trusted`, folder, grup mesin, mode pairing dan nyala-matinya server MCP ditanyakan, koneksi dan memberi akses ke satu orang gak", "`agent_configure`. Tool itu bertanya di `careful` dan `balanced`, tapi gak di `trusted`"],
   };
   for (const [language, sentences] of Object.entries(said)) {
-    const page = read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`).replace(/\n\s*/g, " ");
+    const lines = read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`);
+    for (const command of ["`nouride access mode pair`", "`nouride mcp-server on`"]) expect({ language, command, in: lines.split("\n").filter((line) => line.startsWith("| `") && line.includes(command)).map((line) => line.split("`")[1]) }).toEqual({ language, command, in: ["admin-setting"] });
+    const page = lines.replace(/\n\s*/g, " ");
     for (const sentence of sentences) expect({ language, sentence, there: page.includes(sentence) }).toEqual({ language, sentence, there: true });
   }
 });

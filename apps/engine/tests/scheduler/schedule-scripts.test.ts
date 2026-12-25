@@ -176,6 +176,9 @@ describe("a job changes no setting", () => {
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
       `bash -euo pipefail -c "nouride con''fig set missions.per_agent 9"`,
+      // The two that change a setting with a command of their own.
+      "nouride access mode allowlist",
+      "date; nouride --json mcp-server off",
     ]) {
       expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
     }
@@ -200,7 +203,7 @@ describe("a job changes no setting", () => {
   });
 
   test("a line that reads one, and one that only holds the words, are proposed", async () => {
-    for (const command of ["nouride config get missions.per_agent", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
+    for (const command of ["nouride config get missions.per_agent", "nouride access mode", "nouride mcp-server", "git config set user.name nova", "cat nouride.md | grep config"]) expect({ command, isError: (await propose({ command })).isError }).toEqual({ command, isError: false });
   });
 });
 

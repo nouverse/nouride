@@ -111,7 +111,8 @@ nouride access mode pair                # atau allowlist
 Kalau dijalankan agent, `approve` dengan `--me`, `--as` atau `--new` menanyakan admin di setiap tingkat approval,
 `trusted` juga: perintah itu menaruh pengirim kode pada seseorang, dan kalau tertaut ke admin, chat-nya menjawab
 sebagai admin. Begitu juga `people set` dan `people remove` di bawah ([daftar tetap](/id/docs/manual/approvals/#daftar-tetap),
-`people`, sejak 0.8.9).
+`people`, sejak 0.8.9), dan `access mode` dengan sebuah mode, yang menentukan untuk semua orang yang belum diizinkan
+masuk (`admin-setting`, sejak 0.8.73).
 
 Kode berlaku 15 menit, cukup lama untuk diteruskan, cukup singkat untuk gak menggantung. Ada juga
 cooldown untuk balasan "saya gak mengenal kamu", supaya orang asing gak bisa membuat daemon menjawab

@@ -73,7 +73,7 @@ fixed list of what always asks.
 |---|---|
 | `careful` | A new command or a change asks once, and *allow always* remembers it. Everything on [the fixed list](#the-fixed-list) asks every time |
 | `balanced` | Only changing a `config.toml`, giving someone access, stopping this daemon, replacing or deleting a stored secret, a credential leaving this machine, and changing its system packages ask, as does everything `trusted` asks; where the agents share the daemon's user, a recursive delete outside the workspace too. Everything else runs. What a new install has, and every agent setup makes |
-| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), a [sign-in or a file of one agent's](/en/docs/manual/sign-ins/) copied to another, an agent's change to [a setting](#when-an-agent-asks-to-change-a-setting) by its key, and its change to [who People says a person is](#the-fixed-list) |
+| `trusted` | Nothing asks, except what [the second look](#the-second-look) holds where it is on, a program installed for every agent, an agent's change to [its own persona](#the-fixed-list), an agent asking for [a folder outside its own](/en/docs/manual/folders/#when-the-agent-asks), an agent giving itself or another agent [one of this machine's groups](#the-fixed-list), a [sign-in or a file of one agent's](/en/docs/manual/sign-ins/) copied to another, an agent's change to [a setting](#when-an-agent-asks-to-change-a-setting) by its key, to the pairing mode or to whether the MCP server is on, and its change to [who People says a person is](#the-fixed-list) |
 
 A new install is `balanced` throughout: the agents that `nouride setup` and the dashboard make say so themselves,
 and the install's own level, which an agent that states none falls to, is `balanced` too. Until 0.8.34 setup wrote
@@ -200,7 +200,7 @@ and remembers nothing. Which of them ask depends on the level: `careful` all, `b
 | `agent-copy`: a sign-in or a file of one agent's, copied to another | ✔ | an agent asking for [another's sign-in to a site](/en/docs/manual/sign-ins/) or for a file of its private folder, or giving its own. Where agents share the daemon's user, a command that names another agent's private folder too (below). Asked at `trusted` too, and only an admin answers it, in a one-to-one chat as well (from 0.8.72) |
 | `people`: who People says a person is, changed | ✔ | `nouride people set`, `people remove`, and `access approve <code>` with `--as <key>`, `--me` or `--new`, which put whoever sent the code on a person. An admin is a person in People holding an admin's dashboard account, so a chat linked to them answers as one. Asked at `trusted` too, and only an admin answers it: in a chat, in a one-to-one chat as well, and on the dashboard, where an operator's account cannot (from 0.8.9) |
 | `setting`: an everyday setting changed by its key | ✔ | `nouride config set` or `reset` run through an agent's `nouride` tool, for a model, an effort, a limit or how an agent looks ([below](#when-an-agent-asks-to-change-a-setting)). Asked at `trusted` too, each time (from 0.8.73) |
-| `admin-setting`: any other setting changed by its key | ✔ | the same command for the rest: `[security]`, an agent's approval level, its tools, and every setting that is not an everyday one. Asked at `trusted` too, each time, and only an admin answers it, in a one-to-one chat as well (from 0.8.73) |
+| `admin-setting`: any other setting changed by its key, and two that have a command of their own | ✔ | the same command for the rest: `[security]`, an agent's approval level, its tools, and every setting that is not an everyday one. And `nouride access mode pair` or `allowlist`, and `nouride mcp-server on` or `off`. Asked at `trusted` too, each time, and only an admin answers it, in a one-to-one chat as well (from 0.8.73) |
 
 On an install where agents run as the daemon's user, a command naming the daemon's own state asks at `careful`
 and `balanced` as well (`own-state`): the secret store's folder, another agent's pack. The secret store and the
@@ -259,7 +259,8 @@ it finds the setting, and the question comes to you before anything is saved:
 - **A credential is never shown, and never taken.** A setting that needs one takes the name it is saved under.
 - **What has a command of its own stays with it**: a connection, a folder, a machine group, who may write to the
   agents. The agent is told which command, and that one asks as [the fixed list](#the-fixed-list) says: at `trusted`, a
-  folder and a machine group ask, a connection and who may write do not.
+  folder, a machine group, the pairing mode and the switch of the MCP server ask, a connection and letting one person in
+  do not.
 - **An agent's own model and effort have a tool of their own too**, `agent_configure`. It asks at `careful` and
   `balanced`, and not at `trusted`.
 
