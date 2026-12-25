@@ -4,7 +4,10 @@ import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useState } from "react";
 import { AlertTriangle, Lock, LogIn, ShieldCheck, User } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { ApiError } from "@/commons/lib/api.client";
+import { PRO_OFF_KEPT_OUT } from "@/commons/lib/pro-off";
 import { nextOf } from "@/commons/lib/session";
+import { cn } from "@/commons/lib/utils";
 import { Mascot } from "@/commons/components/brand/Mascot";
 import { Details } from "@/commons/components/ui/Details";
 import { PasswordInput } from "@/commons/components/ui/PasswordInput";
@@ -15,8 +18,8 @@ import { HomeAppLeave } from "@/commons/components/layout/HomeAppLeave";
  *
  * The daemon redirects rather than rendering, so these arrive as `?error=` on a full page load. Each
  * one is a different person's problem, which is why they are not one message: `no_account` is the
- * operator's, `misconfigured` is the operator's too but for a different reason, and the other two are
- * worth a second attempt. An unrecognised value falls through to a generic line rather than nothing —
+ * operator's, `misconfigured` is the operator's too but for a different reason, `pro_off` is the admin's to
+ * change, and the other two are worth a second attempt. An unrecognised value falls through to a generic line rather than nothing —
  * a blank login form after a failed round trip looks like the click did not register.
  */
 function externalError(code: string | null, label: string): string | null {
@@ -29,11 +32,32 @@ function externalError(code: string | null, label: string): string | null {
       return `${label} sign-in did not complete. Try again.`;
     case "no_account":
       return `That ${label} account has no access here. Accounts are made by whoever runs this server; ask them to add yours.`;
+    case "pro_off":
+      return PRO_OFF_KEPT_OUT;
     case null:
       return null;
     default:
       return "External sign-in did not complete.";
   }
+}
+
+/**
+ * Why a session that is good brings nobody in, where the daemon says so: Pro is off here and its account is not the one
+ * that comes in. An open page whose person is kept out lands on this form, which would otherwise say nothing about it.
+ */
+function keptOut(error: unknown): string | null {
+  return error instanceof ApiError && error.status === 401 && error.server ? error.message : null;
+}
+
+/** What came of the last way in, over the buttons: a warning where trying again is not the answer, an error for one just refused. */
+function CameOfIt({ tone, children }: { tone: "warning" | "error"; children: string }) {
+  const look = tone === "warning" ? "bg-warning/10 border-warning/30 text-warning" : "alert-error bg-error/10 border-error/30 text-error";
+  return (
+    <div role="alert" className={cn("alert border text-xs rounded-xl p-3 flex items-start gap-2", look)}>
+      <AlertTriangle size={15} className="shrink-0 mt-0.5" aria-hidden="true" />
+      <span>{children}</span>
+    </div>
+  );
 }
 
 export default function LoginPage() {
@@ -54,7 +78,10 @@ export default function LoginPage() {
   const [externalCode] = useState(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("error"),
   );
-  const externalMessage = externalError(externalCode, external?.label ?? "the provider");
+  // Read once too: the answer that brought them here. Asked for again, it would be taken away and put back.
+  const [sessionSaid] = useState(() => keptOut(queryClient.getQueryState(["me"])?.error));
+  // What the provider just came back with is the later of the two.
+  const before = externalError(externalCode, external?.label ?? "the provider") ?? sessionSaid;
   // The page a link opened before this form took its place (0.8.11): where a sign-in goes on to, either way in.
   const [next] = useState(() => (typeof window === "undefined" ? null : nextOf(window.location.search)));
 
@@ -126,12 +153,7 @@ export default function LoginPage() {
           </div>
           )}
 
-          {externalMessage && !signIn.isError && (
-            <div className="alert bg-warning/10 border border-warning/30 text-warning text-xs rounded-xl p-3 flex items-start gap-2">
-              <AlertTriangle size={15} className="shrink-0 mt-0.5" />
-              <span>{externalMessage}</span>
-            </div>
-          )}
+          {before && !signIn.isError && <CameOfIt tone="warning">{before}</CameOfIt>}
 
           {!passwordLogin && !external?.available && (
             <div className="alert alert-error bg-error/10 border border-error/30 text-error text-xs rounded-xl p-3 flex items-start gap-2">
@@ -148,12 +170,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          {signIn.isError && (
-            <div className="alert alert-error bg-error/10 border border-error/30 text-error text-xs rounded-xl p-3 flex items-center gap-2">
-              <AlertTriangle size={15} className="shrink-0" />
-              <span>{(signIn.error as Error).message}</span>
-            </div>
-          )}
+          {signIn.isError && <CameOfIt tone="error">{(signIn.error as Error).message}</CameOfIt>}
 
           {passwordLogin && (
           <button

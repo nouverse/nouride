@@ -5,7 +5,7 @@
 
 import { AlertTriangle } from "lucide-react";
 import type { HealthPayload } from "@nouride/wire";
-import { editionLabel } from "@/commons/hooks/use-update";
+import { useEditionHere } from "@/commons/hooks/use-update";
 import { healthWarnings, warningParts } from "@/commons/lib/health-warnings";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { RestartButton } from "@/commons/components/box/RestartButton";
@@ -33,6 +33,7 @@ function stateOf(health: HealthPayload, warnings: number): { words: string; well
  */
 export function BoxLine({ health, agents = [] }: { health: HealthPayload; agents?: readonly { external?: { cli: string } | undefined }[] }) {
   const state = stateOf(health, healthWarnings(health).length);
+  const edition = useEditionHere(health.edition);
   return (
     <div className="flex flex-wrap items-center gap-2 lg:justify-end">
       {/* Two pieces that wrap between them, each kept on one line: in one pill, a phone broke both halves in two. */}
@@ -43,7 +44,7 @@ export function BoxLine({ health, agents = [] }: { health: HealthPayload; agents
       <span className="whitespace-nowrap px-1 text-xs text-base-content/65">
         <span className="font-mono">
           v{health.version}
-          {health.edition && health.edition !== "unknown" ? ` · ${editionLabel(health.edition)}` : ""}
+          {edition ? ` · ${edition}` : ""}
         </span>{" "}
         · Up for {uptime(health.uptime)}
       </span>

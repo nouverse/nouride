@@ -16,9 +16,10 @@ import { Card, EmptyState, ErrorNote, Field, PageHeader } from "@/commons/compon
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { PersonPicker } from "@/commons/components/people/PersonPicker";
-import type { PersonRecord } from "@nouride/wire";
+import type { PersonRecord, ProOff } from "@nouride/wire";
 import { SignInMethods } from "./components/SignInMethods";
 import { DeviceTokens } from "./components/DeviceTokens";
+import { PRO_OFF_ACCOUNTS } from "@/commons/lib/pro-off";
 import { useMe } from "@/commons/lib/session";
 import { PasswordInput } from "@/commons/components/ui/PasswordInput";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -34,6 +35,34 @@ const ROLES = [
   { id: "operator", label: "Operator", blurb: "Runs the day to day: agents, their files, and approvals. Reads only their own chats. Cannot change accounts." },
   { id: "viewer", label: "Viewer", blurb: "Can look at the agents and their settings, and read their own chats. Changes nothing." },
 ];
+
+/**
+ * Why there is one account here. Community has one, and says what more takes. A Pro that is off had others, and what
+ * became of them comes first; the line above the page has said why, and has the way to a license.
+ */
+function OneAccount({ proOff }: { proOff: ProOff | undefined }) {
+  if (proOff) {
+    return (
+      <div className="alert alert-warning bg-warning/10 border border-warning/20 rounded-2xl p-4 flex items-start gap-3 shadow-xs">
+        <Info size={18} className="shrink-0 mt-0.5 text-warning" aria-hidden="true" />
+        <p className="text-sm text-base-content/80 leading-relaxed">{PRO_OFF_ACCOUNTS}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="alert alert-info bg-info/10 text-info border border-info/20 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+      <div className="flex items-start sm:items-center gap-3">
+        <Info size={18} className="shrink-0 mt-0.5 sm:mt-0 text-info" />
+        <p className="text-sm text-base-content/80 leading-relaxed">
+          More than one account, each with a role of its own, comes with <span className="font-semibold text-base-content">Pro</span>.
+        </p>
+      </div>
+      <Link to="/license" className="btn btn-ghost btn-xs text-primary hover:bg-primary/10 gap-1.5 font-medium shrink-0 self-end sm:self-auto">
+        See what Pro adds
+      </Link>
+    </div>
+  );
+}
 
 export default function UsersPage() {
   const me = useMe();
@@ -86,19 +115,7 @@ export default function UsersPage() {
         }
       />
 
-      {!multiUser && (
-        <div className="alert alert-info bg-info/10 text-info border border-info/20 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
-          <div className="flex items-start sm:items-center gap-3">
-            <Info size={18} className="shrink-0 mt-0.5 sm:mt-0 text-info" />
-            <p className="text-sm text-base-content/80 leading-relaxed">
-              More than one account, each with a role of its own, comes with <span className="font-semibold text-base-content">Pro</span>.
-            </p>
-          </div>
-          <Link to="/license" className="btn btn-ghost btn-xs text-primary hover:bg-primary/10 gap-1.5 font-medium shrink-0 self-end sm:self-auto">
-            See what Pro adds
-          </Link>
-        </div>
-      )}
+      {!multiUser && <OneAccount proOff={users.data?.proOff} />}
 
       <SignInMethods />
       <DeviceTokens />

@@ -14,7 +14,7 @@
  * with only one of them a door.
  */
 
-import { badgeState, editionLabel, useUpdate } from "@/commons/hooks/use-update";
+import { badgeState, useEditionHere, useUpdate } from "@/commons/hooks/use-update";
 
 export function SidebarVersion() {
   const status = useUpdate();
@@ -28,7 +28,7 @@ export function SidebarVersion() {
    * stub, and it is the right shape anyway: this line has a fallback for not knowing.
    */
   const version = status.data?.install?.version;
-  const edition = status.data?.install?.edition;
+  const edition = useEditionHere(status.data?.install?.edition);
 
   if (!version) {
     return <p className="text-base-content/65 text-[11px] font-medium tracking-wide">your agents, at home</p>;
@@ -41,7 +41,7 @@ export function SidebarVersion() {
       <span className="tabular-nums">
         v{version}
         {/* Which build, in the word a person uses for it — two boxes on this version can differ. */}
-        {edition && edition !== "unknown" ? ` (${editionLabel(edition)})` : ""}
+        {edition ? ` (${edition})` : ""}
       </span>
       {pending && (
         <span

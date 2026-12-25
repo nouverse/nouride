@@ -12,6 +12,7 @@ import { homeAppPageBack, inHomeApp } from "@/commons/lib/home-app";
 import { ReconnectingBanner, ReconnectingScreen, RestartedToast, RestartPendingBar } from "./Reconnecting";
 import { NewBuildBar, UpdatedBanner, useNewBuildWaiting } from "./UpdatedBanner";
 import { ImageMovedBanner } from "./ImageMovedBanner";
+import { ProOffBar } from "./ProOffBar";
 import { bundleVersion, staleBundle } from "@/commons/lib/bundle";
 import { chromelessPath, isAdmin, offersSignOut, useGate } from "@/commons/lib/session";
 import { useTheme } from "@/commons/lib/theme";
@@ -260,6 +261,7 @@ export function RootLayout() {
         {newBuild ? <NewBuildBar /> : !gate.offline && health.data && staleBundle(bundleVersion(), health.data.version) && <UpdatedBanner running={health.data.version} />}
         {/* For whoever can change how the server runs: the image's new name is theirs to switch to. */}
         {where.admin && health.data?.imageMovedTo && <ImageMovedBanner to={health.data.imageMovedTo} />}
+        {gate.principal?.proOff && pathname !== "/license" && <ProOffBar why={gate.principal.proOff} />}
 
         {/* A page fades in as it is drawn (`*:animate-fade`): its root is a new element when the page changes, and the
             same one, not moved, while it stays. */}

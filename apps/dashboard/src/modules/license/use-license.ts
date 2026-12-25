@@ -9,6 +9,7 @@ import type { LicenseStatus, UpdateStatus } from "@nouride/wire";
 import { UPDATE_QUERY_KEY } from "@/commons/hooks/use-update";
 import { licenseApi } from "@/commons/lib/api.license";
 import { restartThrough } from "@/commons/lib/restart";
+import { useMe } from "@/commons/lib/session";
 
 const LICENSE_QUERY_KEY = ["license"] as const;
 /** A change moves by the second; an approval at Nouverse, or its word on a license just taken, by a few. */
@@ -65,6 +66,17 @@ export function useLicense(enabled: boolean) {
     known.current = held;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each license and standing, not at every look
   }, [held, queryClient]);
+
+  /**
+   * That Pro is off is said above every page and on Users, by who is signed in and by the accounts: both are asked again
+   * once the license says otherwise, so what is said there goes with the license that ends it.
+   */
+  const off = now?.proOff;
+  const said = useMe().data?.proOff ?? null;
+  useEffect(() => {
+    if (off === undefined || off === said) return;
+    for (const queryKey of [["me"], ["users"]]) void queryClient.invalidateQueries({ queryKey });
+  }, [off, said, queryClient]);
 
   return { license, again, code, connect, stop, change };
 }
