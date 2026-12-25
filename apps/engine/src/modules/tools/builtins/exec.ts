@@ -9,7 +9,7 @@
 import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
-import { autoApprovable, decideExec, sendDestinations, sendsOverNetwork, shellCommands, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { autoApprovable, decideExec, ownCliIn, sendDestinations, sendsOverNetwork, shellCommands, shellFile, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
 import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
@@ -600,13 +600,15 @@ export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 
     for (const match of script.matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
     return shellCommands(script).some((words) => reachesOwnCli(words, roots, depth + 1));
   }
-  return isOwnCli(argv[0] ?? "", roots);
+  // A shell given the CLI as its file runs it as surely: in the container image, and behind `install.sh`'s launcher, it is a script.
+  const file = depth < 3 ? shellFile(argv) : null;
+  return file ? reachesOwnCli(file, roots, depth + 1) : isOwnCli(ownCliIn(argv)?.named ?? argv[0] ?? "", roots);
 }
 
 function isOwnCli(word: string, roots: readonly string[]): boolean {
-  if (!word.endsWith("nouride")) return false;
-  // A bare name is a `PATH` lookup, and which install it finds is not knowable from here.
-  if (!word.includes("/")) return true;
+  if (!/nouride(?:\.bundle\.js)?$/.test(word)) return false;
+  // A bare name is a `PATH` lookup, and which install it finds is not knowable from here. The bundle's is a file where the command runs.
+  if (word.endsWith("nouride") && !word.includes("/")) return true;
   return !roots.some((root) => {
     try {
       resolveWithin(root, word);

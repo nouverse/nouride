@@ -69,8 +69,11 @@ export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, 
   return changes && ctx.approved ? { NOURIDE_APPROVAL_ID: ctx.approved.id } : {};
 }
 
-/** What stands between two of a command's words in a program's text that is no shell's, with `--json` and `--` where the CLI passes over them. */
-const NEXT = "[\"'`\\s,]+(?:--(?:json)?[\"'`\\s,]+)*";
+/**
+ * What stands between two of a command's words in a program's text that is no shell's: a list may start there, as in
+ * `spawn("nouride", ["config", "set"])`. With `--json` and `--` where the CLI passes over them.
+ */
+const NEXT = "[\"'`\\s,[]+(?:--(?:json)?[\"'`\\s,]+)*";
 /**
  * The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their
  * words one after another. Two of `mcp`'s do so by a flag alone.
@@ -80,7 +83,7 @@ const CHANGES = [
   ["mcp", "(?:add|enable|header)"], ["mcp", "(?:tools|disable)\\b[^\\n;]*--(?:only|all|env-secret|token|stdin|own-login|library-credential)"], ["mcp-server", "(?:on|off)"], ["mcp-server", "token", "create"],
   ["secrets?", "(?:give|take)"], ["access", "(?:approve|allow)"], ["access", "mode", "(?:pair|allowlist)"],
 ];
-const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride${NEXT}${words.join(NEXT)}\\b`).join("|"));
+const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride(?:\\.bundle\\.js)?${NEXT}${words.join(NEXT)}\\b`).join("|"));
 
 /**
  * Why a line or a script an agent proposes for later is not taken: run by a job, such a change would be made each time

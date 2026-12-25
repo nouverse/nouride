@@ -2618,8 +2618,8 @@ and what they run decides. A credential path (`.ssh/`, `.env`, `.netrc`, `.gnupg
 `/proc/*/environ`) is never an everyday command — `careful` asks it once, grantable — and what it prints is masked at
 every level.
 
-**Through a shell, over ssh, and through a wrapper.** A command inside `sh -c`, after `ssh <host>`,
-after a container wrapper (`pct exec`, `lxc`/`incus exec`, `docker`/`podman exec`, `kubectl exec`,
+**Through a shell, over ssh, and through a wrapper.** A command inside `sh -c`, a file a shell is given with the words
+after it (`sh /app/nouride …`), a command after `ssh <host>`, after a container wrapper (`pct exec`, `lxc`/`incus exec`, `docker`/`podman exec`, `kubectl exec`,
 `nsenter`), after a privilege wrapper (`sudo`, `runuser`, `chroot`, `pkexec`) or behind a prefix wrapper (`timeout`, `env`, `nohup`, `setsid`, `nice`, `ionice`,
 `stdbuf`, `xargs`, `systemd-run`) is classified by what it would *run*, not by the program on the
 command line. Without that the whole classifier was
@@ -2628,9 +2628,10 @@ one indirection away from irrelevant: `rm -rf /x` was refused while `sh -lc "rm 
 with a pipe, `cron` wraps every `--command` in `sh -lc`, and on a homelab the machines worth breaking are
 the remote ones. The payload is read two ways, and each command found under either is classified, bounded to
 three levels of nesting: split on shell operators and spaces, and as a shell reads it (`shell-commands.ts`), with its
-quotes joined, what stands before a program left out (`A=b`, `if`, a redirect), and what a bracket, a `$()`, `eval`
-or a `<<` text runs. It is a heuristic still: a program named by a variable or an alias, and a text piped into a
-shell, are hidden from it.
+quotes joined, what stands before a program left out (`A=b`, `if`, `source`, a redirect), and what a bracket, a `$()`,
+`eval` or a `<<` text runs. This daemon's CLI is known by its name, and as the one file Bun runs in its place in the
+container image (`nouride.bundle.js`). It is a heuristic still: a program named by a variable or an alias, and a text
+piped into a shell, are hidden from it.
 
 **A line with several of them** is asked as the one that asks most: one every level asks, then one an admin alone
 answers, then one `balanced` asks. What a command touches, where the agents run as the daemon's user, is weighed with

@@ -27,9 +27,9 @@
 import { clip, type HardlineClass, oneLine } from "@nouride/shared";
 import { strictest, type HardlineVerdict } from "./class-levels.ts";
 import { resolvedFrom } from "./command-places.ts";
-import { classifyOwnCli, ownCliInner } from "./own-cli.ts";
+import { classifyOwnCli, ownCliIn, ownCliInner } from "./own-cli.ts";
 import { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
-import { ASSIGNMENT, shellCommands, shellScript } from "./shell-commands.ts";
+import { ASSIGNMENT, shellCommands, shellFile, shellScript } from "./shell-commands.ts";
 import { programName } from "./shell-segments.ts";
 
 /**
@@ -811,9 +811,10 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
     }
   }
 
-  // Prefix wrappers — `timeout`, `env`, `nohup`, `nice`, `xargs`. Same shape, one layer simpler.
+  // Prefix wrappers — `timeout`, `env`, `nohup`, `nice`, `xargs`. Same shape, one layer simpler. And a shell given a file,
+  // which runs it with the words after it: this daemon's CLI is a script where its own program is not on the PATH.
   if (depth < 3) {
-    const wrapped = prefixWrapperInner(argv);
+    const wrapped = prefixWrapperInner(argv) ?? shellFile(argv);
     if (wrapped) {
       const verdict = classifyHardline(wrapped, depth + 1, remote);
       if (verdict) {
@@ -823,12 +824,12 @@ export function classifyHardline(argv: string[], depth = 0, remote = false): Har
   }
 
   // This daemon's own CLI: one verb table — see `own-cli.ts` — and what it runs for the agent, classified as itself.
-  if (program === "nouride") {
-    const inner = depth < 3 ? ownCliInner(args) : null;
+  const own = ownCliIn(argv);
+  if (own) {
+    const inner = depth < 3 ? ownCliInner(own.args) : null;
     const within = inner ? (classifyHardline(inner.argv, depth + 1, remote) ?? (inner.asDaemon ? classifyOwnState(inner.argv) : null)) : null;
     if (within) return { ...within, reason: `${within.reason} (${inner!.how})` };
-    const verdict = classifyOwnCli(args);
-    if (verdict) return verdict;
+    return classifyOwnCli(own.args);
   }
 
   // What an elevation runs decides, never that it elevates: `sudo rm -rf /` is a delete, `sudo cat` is on no list.

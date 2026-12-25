@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { shellCommands } from "../src/shell-commands.ts";
+import { shellCommands, shellFile } from "../src/shell-commands.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "nouride-shell-commands-"));
 mkdirSync(join(dir, "bin"));
@@ -44,6 +44,12 @@ describe("a command is seen", () => {
     ["time -p one a 'b c'"],
     ["command one a 'b c'"],
     ["exec one a 'b c'"],
+    ["command -- one a 'b c'"],
+    ["exec -a other -- one a 'b c'"],
+    ["time -p -- one a 'b c'"],
+    [". one a 'b c'"],
+    ["A=b source one a 'b c'"],
+    ["source -- one a 'b c'"],
     // How its words are written.
     [`"one" 'a' b\\ c`],
     [`o''n"e" a "b c"`],
@@ -104,6 +110,34 @@ describe("what only names one is not one", () => {
   ])("%j", (line) => {
     expect(ran(line)).toEqual([]);
     expect(seen(line)).toEqual([]);
+  });
+});
+
+describe("the file a shell is started with", () => {
+  /** What a shell started so ran of the stand-ins, with nothing on its input. */
+  const started = (argv: string[]) => {
+    const kept = join(dir, "ran");
+    rmSync(kept, { force: true });
+    spawnSync(argv[0]!, argv.slice(1), { cwd: dir, env: { PATH: `${join(dir, "bin")}:/usr/bin:/bin`, RAN: kept }, stdio: "ignore" });
+    return existsSync(kept) ? readFileSync(kept, "utf8").split("\x1e").filter(Boolean).map((call) => call.split("\x1f")) : [];
+  };
+
+  test.each([
+    [["sh", "bin/one", "a", "b c"]],
+    [["bash", "-x", "bin/one", "a", "b c"]],
+    [["bash", "+x", "-euo", "pipefail", "bin/one", "a", "b c"]],
+    [["bash", "--norc", "--rcfile", "/dev/null", "bin/one", "a", "b c"]],
+    [["bash", "--", "bin/one", "a", "b c"]],
+    [["/bin/sh", "-", "bin/one", "a", "b c"]],
+  ])("%j runs it with the words after it", (argv) => {
+    expect(started(argv)).toEqual([ONE]);
+    expect(shellFile(argv)).toEqual(["bin/one", "a", "b c"]);
+  });
+
+  test("a line's own words are none, nor are words for what comes on its input, another program's, or nothing", () => {
+    for (const argv of [["bash", "-c", "true", "bin/one", "a"], ["bash", "-ec", "--", "true", "bin/one"], ["bash", "-s", "bin/one", "a"], ["bash", "-es", "--", "bin/one"], ["cat", "bin/one"], ["bash"], ["bash", "-x"], ["bash", "--"]]) {
+      expect({ argv, ran: started(argv), file: shellFile(argv) }).toEqual({ argv, ran: [], file: null });
+    }
   });
 });
 

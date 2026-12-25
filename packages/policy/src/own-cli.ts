@@ -19,6 +19,7 @@
 
 import type { HardlineClass } from "@nouride/shared";
 import type { HardlineVerdict } from "./class-levels.ts";
+import { programName } from "./shell-segments.ts";
 
 /**
  * The answers `nouride approvals` takes — the CLI's own list, in `cli/commands/approvals.ts`. A copy, held to it by
@@ -216,6 +217,16 @@ const ROWS: readonly Row[] = [
   { verb: "cron", acts: actions("add", "update", "enable"), class: "unattended", reason: "schedules work that runs later with nobody asked" },
   { verb: "webhook", acts: actions("add", "rotate"), class: "unattended", reason: "lets a request from outside start a turn with nobody asked" },
 ];
+
+/** The CLI where an install has no program of that name, as the container image: one file, which Bun runs. */
+const BUNDLE = "nouride.bundle.js";
+
+/** How `argv` calls this CLI: the word that names it, and the words after that one. Null for any other command. */
+export function ownCliIn(argv: readonly string[]): { named: string; args: string[] } | null {
+  const program = programName(argv[0] ?? "");
+  const at = program === "nouride" ? 0 : program === "bun" ? argv.findIndex((word) => programName(word) === BUNDLE) : -1;
+  return at < 0 ? null : { named: argv[at]!, args: argv.slice(at + 1) };
+}
 
 /** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */
 const ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };

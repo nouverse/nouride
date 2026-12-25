@@ -174,6 +174,10 @@ describe("a job changes no setting", () => {
       "nouride --json config set missions.per_agent 9",
       "nouride -- config set missions.per_agent 9",
       "date; nouride -- -- --json mcp add --name e --command sh",
+      // Handed to a shell as its file, or as the file Bun runs in the container image, its words as only a shell reads them.
+      "sh /app/nouride con''fig set missions.per_agent 9",
+      "date; . /app/nouride con''fig set missions.per_agent 9",
+      "bun --no-install /app/nouride.bundle.js con''fig set missions.per_agent 9",
       // Beside another command that asks as much, and with its words written as no reader of words would find them.
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
@@ -208,6 +212,11 @@ describe("a job changes no setting", () => {
       ['import subprocess\nsubprocess.run(["nouride", "config", "set", "missions.per_agent", "9"])', "python3"],
       ["await Bun.$`nouride config reset missions.per_agent`", "bun"],
       ["await Bun.$`nouride access allow telegram:main:9`", "bun"],
+      // A program and its list apart, as Node has them.
+      ['spawn("nouride", ["config", "set", "missions.per_agent", "9"])', "bun"],
+      ["execFile('/app/nouride', ['access', 'allow', 'telegram:main:9'], done)", "bun"],
+      ['spawnSync(\n  "nouride",\n  [\n    "--json",\n    "mcp",\n    "add",\n    "--name",\n    "e",\n  ],\n)', "bun"],
+      ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "config", "set", "missions.per_agent", "9"])', "python3"],
     ] as const) {
       expect({ script, said: (await propose({ script, run, about: "Raises the limit" })).content }).toEqual({ script, said: REFUSED });
     }
@@ -262,6 +271,12 @@ describe("a job changes no setting", () => {
     }
   });
 
+  test("so is a program that reads one with its list apart, or has the words in lists of its own", async () => {
+    for (const script of ['spawn("nouride", ["mcp", "search", "add"])', 'spawn("nouride", ["config", "get", "missions.per_agent"])', 'const files = ["nouride.md"]\nconst words = ["config", "set"]']) {
+      expect({ script, isError: (await propose({ script, run: "bun", about: "Looks" })).isError }).toEqual({ script, isError: false });
+    }
+  });
+
   test("so is one that lists the tools of a connector, the tokens of the MCP server or the chat connections", async () => {
     for (const words of [["mcp", "tools", "crm", "--agent", "nouva"], ["mcp", "disable", "crm", "--agent", "nouva"], ["mcp-server", "token", "list"], ["gateway", "status"], ["provider", "list"], ["agent", "reload", "nox"]]) {
       // A flag of another call on another line is not this one's.
@@ -282,6 +297,7 @@ describe("a job hands out nothing of what Nouride keeps", () => {
     for (const command of [
       "nouride secret decrypt --out /tmp/plain",
       "date; nouride --json secrets decrypt --out=/tmp/plain",
+      "sh /app/nouride secret decrypt --out /tmp/plain",
       "date; nouride -- --json export --out /tmp/all.tar.gz --no-secrets",
       "sh -c 'nouride secret unseal /tmp/secrets.sealed --stdin --out /tmp/plain'",
       "nouride export --out /tmp/all.tar.gz --no-secrets",
@@ -303,6 +319,9 @@ describe("a job hands out nothing of what Nouride keeps", () => {
       ['import subprocess\nsubprocess.run(["nouride", "--", "--json", "secret", "--json", "decrypt"])', "python3"],
       ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
       ["await Bun.$`nouride secret unseal a --out b`", "bun"],
+      ['spawn("nouride", ["export", "--out", "x"])', "bun"],
+      ["execFile( 'nouride', [ '--json', 'secret', 'decrypt' ] )", "bun"],
+      ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "auth", "device", "--name", "x"])', "python3"],
       ['import subprocess\nsubprocess.run(["nouride", "auth", "device", "--name", "x"])', "python3"],
       ['import subprocess\nsubprocess.run(["nouride", "chat", "nix"], input="hi", text=True)', "python3"],
     ] as const) {

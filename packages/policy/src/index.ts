@@ -21,7 +21,8 @@ export {
   HARDLINE_EXEMPTIONS,
   SCRATCHPAD_DIRNAME,
 } from "./hardline.ts";
-export { shellCommands, shellScript } from "./shell-commands.ts";
+export { shellCommands, shellFile, shellScript } from "./shell-commands.ts";
+export { ownCliIn } from "./own-cli.ts";
 export { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 export {
   execGrantKey,

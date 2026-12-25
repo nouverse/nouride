@@ -339,6 +339,16 @@ describe("reaching this daemon's own CLI", () => {
     [["sh", "-c", "'nouride' status"]],
     [["sh", "-c", "sh -c 'nouride status'"]],
     [["bash", "-euo", "pipefail", "-c", "nouride status"]],
+    [["sh", "-c", "command -- nouride status; true"]],
+    // Handed to a shell as its file, or read by the one that is there: it is a script in the container image.
+    [["sh", "/app/nouride", "status"]],
+    [["bash", "-x", "/srv/nouride/nouride", "status"]],
+    [["sh", "nouride", "status"]],
+    [["sh", "-c", "date && . /app/nouride status"]],
+    [["sh", "-c", "sh /app/nouride status"]],
+    // And as the file Bun runs there.
+    [["bun", "--no-install", "/app/nouride.bundle.js", "status"]],
+    [["sh", "-c", "bun run /app/nouride.bundle.js -- status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });
@@ -350,6 +360,12 @@ describe("reaching this daemon's own CLI", () => {
      * with the daemon that is running it, and `--version` on it is ordinary work.
      */
     [["/opt/projects/nouride/dist/nouride-linux-x64/nouride", "--version"]],
+    [["sh", "/opt/projects/nouride/scripts/nouride", "--version"]],
+    [["bun", "/opt/projects/nouride/dist/nouride.bundle.js", "--version"]],
+    [["bun", "nouride.bundle.js", "--version"]],
+    // Looked at, and not run.
+    [["cat", "/app/nouride", "/app/nouride.bundle.js"]],
+    [["sh", "/app/check.sh", "nouride"]],
     // The other sixty audit lines that merely contain the word. A substring rule would have refused
     // every one of them — which is why `findBlocked`'s substring half is not reused here.
     [["gh", "api", "repos/nouverse/nouride/tags"]],

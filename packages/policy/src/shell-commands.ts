@@ -3,7 +3,7 @@
  *
  * Read as a shell reads it where that is plain: quotes joined, a line continued with a backslash, a comment, a text
  * handed in with `<<`, and what a bracket or a substitution runs as commands of their own. What stands before a program
- * is left out: an assignment (`A=b reboot`), a redirect, a word of the shell's own (`if`, `then`, `!`, `exec`).
+ * is left out: an assignment (`A=b reboot`), a redirect, a word of the shell's own (`if`, `then`, `!`, `exec`, `source`).
  *
  * Not for letting a command run: `scriptSegments` is that reader, and gives up where it is not sure. This one says what
  * it saw, and does not see a program named by a variable or an alias, or a text piped into a shell.
@@ -11,8 +11,8 @@
 
 import { programName } from "./shell-segments.ts";
 
-/** The shell's own words that may stand before a command, on the same line as it. */
-const BEFORE_A_COMMAND = new Set(["if", "elif", "while", "until", "then", "else", "do", "!", "{", "}", "fi", "done", "esac", "time", "builtin", "command", "exec", "coproc"]);
+/** The shell's own words that may stand before a command, on the same line as it: a file it runs itself (`source`) is one. */
+const BEFORE_A_COMMAND = new Set(["if", "elif", "while", "until", "then", "else", "do", "!", "{", "}", "fi", "done", "esac", "time", "builtin", "command", "exec", "coproc", ".", "source"]);
 /** `A=b` before a program: set for that one command. */
 export const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=/;
 /** Shells whose `-c` payload is another command, not a filename. */
@@ -23,23 +23,40 @@ const READS_A_SCRIPT = new Set([...SHELLS, "ssh"]);
 const MAX_DEPTH = 4;
 
 /**
- * The line a shell is started with (`-c`), or null for any other command. It stands past what the shell's other options
- * take: in `bash -euo pipefail -c "…"` the first word that is no option is `pipefail`.
+ * What a shell is started with, past what its options take (in `bash -euo pipefail -c "…"` the first word that is no
+ * option is `pipefail`), and whether that is a line (`-c`), a file, or words for what it reads from its input (`-s`).
+ * Null for any other command, and for a shell alone.
  */
-export function shellScript(argv: readonly string[]): string | null {
+function startedWith(argv: readonly string[]): { words: readonly string[]; as: "line" | "file" | "input" } | null {
   if (!SHELLS.has(programName(argv[0] ?? ""))) return null;
-  let given = false;
-  for (let i = 1; i < argv.length; i++) {
+  let as: "line" | "file" | "input" = "file";
+  let i = 1;
+  for (; i < argv.length && /^[-+]/.test(argv[i]!); i++) {
     const arg = argv[i]!;
-    if (arg === "--" || arg === "-") return given ? (argv[i + 1] ?? null) : null;
-    if (!/^[-+]/.test(arg)) return given ? arg : null;
+    if (arg === "--" || arg === "-") {
+      i += 1;
+      break;
+    }
     if (arg.startsWith("--")) i += arg === "--rcfile" || arg === "--init-file" ? 1 : 0;
     else {
-      given ||= arg.startsWith("-") && arg.includes("c");
+      if (arg.startsWith("-") && arg.includes("c")) as = "line";
+      else if (arg.startsWith("-") && arg.includes("s") && as === "file") as = "input";
       i += arg.replace(/[^oO]/g, "").length;
     }
   }
-  return null;
+  return i < argv.length ? { words: argv.slice(i), as } : null;
+}
+
+/** The line a shell is started with (`-c`), or null for any other command. */
+export function shellScript(argv: readonly string[]): string | null {
+  const started = startedWith(argv);
+  return started?.as === "line" ? started.words[0]! : null;
+}
+
+/** The file a shell is started with and the words that file is handed, as the command they are: `sh /app/nouride stop` runs what `/app/nouride stop` does. */
+export function shellFile(argv: readonly string[]): string[] | null {
+  const started = startedWith(argv);
+  return started?.as === "file" ? [...started.words] : null;
 }
 
 /** A bracket or a substitution being read, and what it interrupted. */
@@ -176,6 +193,7 @@ function fromItsProgram(words: readonly string[], depth: number): string[][] {
       // `command -v rm` looks a program up and runs nothing.
       if (word === "command" && /^-p?[vV]/.test(words[at] ?? "")) return [];
       while (/^-[a-z]+$/.test(words[at] ?? "")) at += word === "exec" && words[at]!.endsWith("a") ? 2 : 1;
+      if (words[at] === "--") at += 1;
     }
   }
   const command = words.slice(at);

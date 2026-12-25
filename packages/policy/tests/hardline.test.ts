@@ -523,6 +523,27 @@ describe("this daemon's own CLI", () => {
     expect({ argv, verdict: cls(argv as string[]) }).toEqual({ argv, verdict: expected as never });
   });
 
+  test("given to a shell as its file, read by the shell itself, or as the one file Bun runs in the container image, it is the same command", () => {
+    const allow = ["access", "allow", "telegram:main:9"];
+    for (const argv of [
+      ["sh", "/app/nouride", ...allow],
+      ["bash", "-x", "/usr/local/bin/nouride", ...allow],
+      ["sudo", "sh", "/app/nouride", ...allow],
+      ["timeout", "5", "sh", "/app/nouride", ...allow],
+      ["sh", "-c", `sh /app/nouride ${allow.join(" ")}`],
+      ["sh", "-c", `date; . /app/nouride ${allow.join(" ")}`],
+      ["sh", "-c", `source /app/nouride ${allow.join(" ")}`],
+      ["bash", "-lc", `command -- nouride ${allow.join(" ")}; true`],
+      ["bun", "--no-install", "/app/nouride.bundle.js", "--", ...allow],
+      ["/usr/local/bin/bun", "run", "/app/nouride.bundle.js", ...allow],
+      ["sh", "-c", `cd /app && bun nouride.bundle.js ${allow.join(" ")}`],
+      ["nouride", "cron", "add", "--name", "x", "--command", `sh /app/nouride ${allow.join(" ")}`],
+    ]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: "admin-setting" });
+    expect(classifyHardline(["sh", "/app/nouride", "stop"])?.reason).toBe("stops this daemon (run through sh)");
+    // What only reads, another program's file, and one that is looked at and not run.
+    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
+  });
+
   test("a command put in a job is classified as itself, or as the job", () => {
     // A command job runs later with no model and no gate: one that would ask now asks when it is put there.
     expect(cls(["nouride", "cron", "add", "--name", "x", "--command", "nouride access allow telegram:main:9"])).toBe("admin-setting");
