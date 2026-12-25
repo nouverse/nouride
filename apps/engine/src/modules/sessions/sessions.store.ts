@@ -142,7 +142,7 @@ export class SessionStore {
 
   /** Whether a conversation still holds anything said in it. */
   kept(id: string): boolean {
-    return this.db.prepare<{ one: number }>("SELECT 1 AS one FROM session_messages WHERE session_id = ? LIMIT 1").get(id) !== undefined;
+    return this.db.prepare<{ one: number }>("SELECT 1 AS one FROM session_messages WHERE session_id = ? LIMIT 1").get(id) !== null;
   }
 
   /** A conversation by its id, with its messages, or null where there is none: for what holds only the id. */
