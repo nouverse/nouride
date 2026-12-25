@@ -268,7 +268,7 @@ function started(missions: Missions, result: ReturnType<Missions["start"]>, page
   // Another of its missions in the same repository (0.8.7): two missions that each merge into one branch were how a
   // joint piece of work ended with two owners. Starting it separately is still the agent's call.
   const beside = missions.sameRepository(mission);
-  const reminder = beside.length > 0 ? `\n${beside.map((one) => shortId(one.id)).join(", ")} ${beside.length === 1 ? "is" : "are"} still running in this repo; make it a sub-mission, or start separately? If it belongs to that work, stop this one (\`work\` stop) and hand it out from there.` : "";
+  const reminder = beside.length > 0 ? `\n${beside.map((one) => shortId(one.id)).join(", ")} ${beside.length === 1 ? "is" : "are"} still running in this repo; make it a sub-mission, or start separately? If it belongs to that work, stop this one (action "stop") and hand it out from there.` : "";
   const id = shortId(mission.id);
   const page = pageOf?.(mission.id);
   const pageLine = page ? `\nPage: ${page}` : "";
@@ -286,7 +286,7 @@ function started(missions: Missions, result: ReturnType<Missions["start"]>, page
     return ok(
       `Drafted mission ${id}, "${mission.title}": ${mission.goal}\nDone when ${doneWhen(mission)}; signed off by ${signedOffBy(mission)}.${briefLine}${limitsLine}${pageLine}\n` +
         `Its notice is in this chat with Start it and Drop it. Nothing runs until the person starts it: their tap, /mission accept ${id}, the dashboard, ` +
-        `or their "go" passed on with \`work\` action "start". Change it before then with \`mission\` action "edit". ` +
+        `or their "go" passed on with action "run". Change it before then with action "edit". ` +
         `Tell the person what you drafted and how it will be judged done; do not do the work here as well.${reminder}`,
     );
   }

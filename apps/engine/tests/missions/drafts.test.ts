@@ -52,7 +52,7 @@ describe("D1 — a chat's mission is a draft", () => {
     expect(notice.buttons?.map((one) => one.label)).toEqual(["Start it", "Drop it"]);
     expect(answer.content).toStartWith(`Drafted mission ${id}, "A test mission": Revise the RFC`);
     expect(answer.content).toContain('Nothing runs until the person starts it: their tap, /mission accept');
-    expect(answer.content).toContain('their "go" passed on with `work` action "start". Change it before then with `mission` action "edit".');
+    expect(answer.content).toContain('their "go" passed on with action "run". Change it before then with action "edit".');
   });
 
   test("drafted while another mission holds its turn, the notice says a start waits for it and then runs by itself", async () => {

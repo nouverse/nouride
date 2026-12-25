@@ -80,6 +80,6 @@ export async function carryWait(notes: NotesPort, mission: Mission, question: st
     return;
   }
   const id = shortId(mission.id);
-  const line = `${marker(mission)} ${WAITING}: "${question}". They answer with /mission answer ${id} <answer>; you may answer for them with \`work\` only if they told you the answer.`;
+  const line = `${marker(mission)} ${WAITING}: "${question}". They answer with /mission answer ${id} <answer>; you may answer for them with \`mission\` action "answer" only if they told you the answer.`;
   await notes.write(key, task?.title ?? `Mission ${id}`, line.slice(0, 600));
 }

@@ -26,7 +26,7 @@ afterAll(() => {
 });
 
 const asRoot = process.getuid?.() === 0;
-const said = `Cannot read ${config}: permission denied. An agent sees its own missions, jobs and approvals with its \`work\` tool.`;
+const said = `Cannot read ${config}: permission denied. An agent sees its own missions with its \`mission\` tool, and its jobs and approvals with \`work\`.`;
 
 /** Each command run at once against the unreadable file: exit 1, nothing on stdout, and the one line on stderr. */
 async function expectOneLine(commands: string[][]): Promise<void> {
