@@ -7,7 +7,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { autoApprovable, classifyHardline, classifyOwnState, credentialPath } from "../src/hardline.ts";
+import { autoApprovable, strictest } from "../src/class-levels.ts";
+import { classifyHardline, classifyOnHost, classifyOwnState, credentialPath } from "../src/hardline.ts";
+import { shellScript } from "../src/shell-commands.ts";
 
 const cls = (argv: string[]) => classifyHardline(argv)?.class ?? null;
 
@@ -95,6 +97,15 @@ describe("stop — this daemon, for good", () => {
     [["halt"]],
   ])("%j", (argv) => {
     expect(cls(argv)).toBe("stop");
+  });
+
+  test("whatever stands before it in a shell line, and wherever in one it stands", () => {
+    const stop = "systemctl stop nouride";
+    for (const line of [`A=b ${stop}`, `A="b c" ${stop}`, `2>/dev/null ${stop}`, `if true; then ${stop}; fi`, `for x in 1 2; do ${stop}; done`, `(${stop})`, `{ ${stop}; }`, `echo $(${stop})`, `echo "\`${stop}\`"`, `true & ${stop}`, `eval "${stop}"`, `exec ${stop}`, `time ${stop}`, `"systemctl" 'stop' nouride`, `system''ctl st\\op nouride`, `systemctl \\\n stop nouride`, `bash <<EOF\nA=b ${stop}\nEOF`]) {
+      expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: "stop" });
+    }
+    for (const argv of [["sudo", "A=b", ...stop.split(" ")], ["ssh", "host", `A=b ${stop}`], ["env", "A=b", "sh", "-c", `B=c ${stop}`]]) expect({ argv, cls: cls(argv) }).toEqual({ argv, cls: "stop" });
+    for (const line of [`echo '$(${stop})'`, "command -v systemctl", `git commit -m "$(cat <<'EOF'\nfix: \`${stop}\` is asked\nEOF\n)"`, "A=b", "A=b B=c"]) expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: null });
   });
 
   test("a restart comes back, and another service is not this daemon", () => {
@@ -272,6 +283,75 @@ describe("the daemon's own state", () => {
     ]) {
       expect(classifyOwnState(argv)).toBeNull();
     }
+  });
+});
+
+describe("a line with several of them on it", () => {
+  const cwd = "/srv/nouride/.nouride/workspace/private/nix";
+  const PUSH = "git push --force";
+  const onHost = (line: string, ownStateByOs = false) => classifyOnHost(["sh", "-lc", line], cwd, ownStateByOs);
+
+  test.each([
+    [`${PUSH}; systemctl stop nouride`, "stop"],
+    [`systemctl stop nouride; ${PUSH}`, "stop"],
+    ["systemctl stop nouride; nouride config set a.b 1", "admin-setting"],
+    ["systemctl stop nouride && nouride agent machine-group add nix docker", "machine-group"],
+    ["nouride secret rm x | nouride config reset a.b", "admin-setting"],
+    // Both are asked at the default level, and an admin alone answers the second.
+    ["systemctl stop nouride; nouride pkg install jq", "system-packages"],
+    [`ssh box '${PUSH}; systemctl stop nouride'`, "stop"],
+    // Asked as a delete where the agents share this machine's user, but never as less than what stands beside it.
+    ["rm -rf /home/someone; nouride config set a.b 1", "admin-setting"],
+  ])("%s is asked as %s, whichever stands first", (line, expected) => {
+    for (const ownStateByOs of [true, false]) expect(onHost(line, ownStateByOs)?.class).toBe(expected as never);
+  });
+
+  test("one that every level asks comes before one that an admin alone answers", () => {
+    const [packages, setting] = [{ class: "system-packages", reason: "a" }, { class: "setting", reason: "b" }] as const;
+    expect(strictest([packages, setting])?.class).toBe("setting");
+    expect(strictest([null, packages, null])).toEqual(packages);
+    expect(strictest([null])).toBeNull();
+  });
+
+  test("the question says what each one does, in the order of the line, once", () => {
+    const verdict = classifyHardline(["sh", "-lc", `${PUSH}; systemctl stop nouride; ${PUSH} origin main`]);
+    const alone = (line: string) => classifyHardline(line.split(" "))!.reason;
+    expect(verdict).toEqual({ class: "stop", reason: `${alone(PUSH)}; ${alone("systemctl stop nouride")} (inside a shell command)`, also: ["force-push"] });
+  });
+
+  test("and where the agents share the daemon's user, what it touches counts beside what it runs", () => {
+    for (const [line, expected] of [
+      [`${PUSH}; sed -i s/careful/trusted/ /srv/nouride/.nouride/config.toml`, "config"],
+      [`${PUSH}; echo x >> ../../../agents/nix/SOUL.md`, "persona"],
+      [`${PUSH}; rm -rf /home/someone`, "shared-delete"],
+      ["ssh box 'rm -rf /srv/x'; rm -rf /home/someone", "shared-delete"],
+      ["cat /srv/nouride/.nouride/data/nouride.db /srv/nouride/.nouride/data/secrets.json", "own-state"],
+    ] as const) expect({ line, cls: onHost(line)?.class }).toEqual({ line, cls: expected });
+    expect(classifyOwnState(["cat", "data/nouride.db", "data/secrets.json"])?.class).toBe("own-state");
+    expect(classifyOwnState(["python3", "-c", "open('data/nouride.db'); open('data/secrets.json')"])?.class).toBe("own-state");
+    expect(classifyOwnState(["cat", "data/secrets.json", "/srv/nouride/.nouride/agents/nix/SOUL.md"])?.class).toBe("persona");
+  });
+});
+
+describe("the script a shell is started with", () => {
+  const stop = "systemctl stop nouride";
+  test.each([
+    [["bash", "-euo", "pipefail", "-c", stop]],
+    [["bash", "-o", "pipefail", "-o", "errexit", "-c", stop]],
+    [["bash", "+O", "extglob", "-c", stop]],
+    [["bash", "--norc", "--rcfile", "/dev/null", "-c", stop]],
+    [["bash", "-c", "-x", stop]],
+    [["bash", "-c", "--", stop]],
+    [["bash", "-c", "--", `-x; ${stop}`]],
+    [["/bin/dash", "-ec", stop, "name", "word"]],
+    [["fish", "-c", stop]],
+    [["sudo", "bash", "-o", "pipefail", "-c", stop]],
+  ])("%j", (argv) => {
+    expect(cls(argv)).toBe("stop");
+  });
+
+  test("a script's file is not one, nor a word after it", () => {
+    for (const argv of [["bash", "deploy.sh", "-c", stop], ["bash", "-x", "deploy.sh"], ["bash"], ["bash", "-c"], ["bash", "--", "deploy.sh"], ["git", "-c", stop]]) expect({ argv, script: shellScript(argv) }).toEqual({ argv, script: null });
   });
 });
 

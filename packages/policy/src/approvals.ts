@@ -43,7 +43,7 @@
 // The vocabulary — the levels and their guards — lives in `shared`: `AgentConfig` needs the types and `shared` imports
 // nothing, so every caller takes them from there. This file holds the rules.
 import { type AgentApprovalLevel, type ApprovalLevel, type HardlineClass } from "@nouride/shared";
-import { autoApprovable } from "./hardline.ts";
+import { askedAtEveryLevel, autoApprovable } from "./class-levels.ts";
 
 export interface ApprovalResolution {
   level: ApprovalLevel;
@@ -73,14 +73,6 @@ export function resolveApprovalLevel(input: {
   return { level: input.daemon, source: "daemon" };
 }
 
-/** Asked at every level, `trusted` too. */
-const NEVER_SKIPPED: ReadonlySet<HardlineClass | undefined> = new Set<HardlineClass>(["unwatched", "shared-tools", "persona", "folder", "machine-group", "agent-copy", "people", "setting", "admin-setting", "orchestrator-cli"]);
-
-/** Whether a question of this class is asked at every level, `trusted` too: one no agent answers in a person's place. */
-export function askedAtEveryLevel(hardlineClass: HardlineClass | undefined): boolean {
-  return NEVER_SKIPPED.has(hardlineClass);
-}
-
 /**
  * Whether a call the gate wants to ask about may run anyway.
  *
@@ -98,7 +90,7 @@ export function skipsApproval(level: ApprovalLevel, hardlineClass: HardlineClass
   // A setting by its key: a level is a person's word on what an agent runs, not on what it makes of the settings, its own
   // level among them; and a yes to one value says nothing of the next.
   // What the orchestrator's coding CLI asks: its CLI's mode asks it, and no level of Nouride's answers for an admin.
-  if (NEVER_SKIPPED.has(hardlineClass)) return false;
+  if (askedAtEveryLevel(hardlineClass)) return false;
   if (level === "trusted") return true;
   if (level === "balanced") return autoApprovable(hardlineClass);
   /**

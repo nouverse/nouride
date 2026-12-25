@@ -2584,9 +2584,15 @@ command line. Without that the whole classifier was
 one indirection away from irrelevant: `rm -rf /x` was refused while `sh -lc "rm -rf /x"` and
 `ssh host "rm -rf /x"` both passed every rule. Neither is exotic — `exec` uses `bash -lc` for anything
 with a pipe, `cron` wraps every `--command` in `sh -lc`, and on a homelab the machines worth breaking are
-the remote ones. The payload is split on shell operators and each segment classified, bounded to
-three levels of nesting. It is a heuristic, not a shell parser: quoting and `$()` can hide a command
-from it.
+the remote ones. The payload is read two ways, and each command found under either is classified, bounded to
+three levels of nesting: split on shell operators and spaces, and as a shell reads it (`shell-commands.ts`), with its
+quotes joined, what stands before a program left out (`A=b`, `if`, a redirect), and what a bracket, a `$()`, `eval`
+or a `<<` text runs. It is a heuristic still: a program named by a variable or an alias, and a text piped into a
+shell, are hidden from it.
+
+**A line with several of them** is asked as the one that asks most: one every level asks, then one an admin alone
+answers, then one `balanced` asks. What a command touches, where the agents run as the daemon's user, is weighed with
+what it runs. The question says each one's reason (`strictest` in `class-levels.ts`).
 
 **A turn stops waiting before it dies.** `approval_timeout_ms` bounds the *question*;
 `max_turn_duration_ms` bounds the *turn*, and they are not the same clock. The turn holds back
@@ -2598,7 +2604,8 @@ out by trying again is how an agent argues with someone who has already answered
 
 **What each level answers by itself.** `balanced` (and `[cron] unattended_approval = "auto"`) answers every question
 whose class is not in `BALANCED_ASKS` — the ✔ rows above — and every question with no class; `careful` answers none;
-`trusted` answers all but `unwatched`, `shared-tools`, `persona` and `people` (`skipsApproval` in `packages/policy/src/approvals.ts`). That is only safe because an elevation is classified by what it elevates — `sudo systemctl stop
+`trusted` answers all but the classes asked at every level (`askedAtEveryLevel` in `packages/policy/src/class-levels.ts`,
+read by `skipsApproval`). That is only safe because an elevation is classified by what it elevates — `sudo systemctl stop
 nouride` is `stop`, not an elevation — so a wrapper cannot carry one of `balanced`'s questions past it. Under `careful`
 the daemon's own line under the fifth question of a day names `balanced` and where it is set, once a day per person,
 and never `trusted` (`tools/careful-hint.ts`). A new install is `balanced`, the default in the code: setup writes

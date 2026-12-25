@@ -1289,7 +1289,7 @@
   "packages/persona/tests/skills-refresh.test.ts": { "version": 1 },
   "packages/policy/src/approvals.ts": { "version": 6 },
   "packages/policy/src/decide.ts": { "version": 3 },
-  "packages/policy/src/hardline.ts": { "version": 9 },
+  "packages/policy/src/hardline.ts": { "version": 8 },
   "packages/policy/src/network-send.ts": { "version": 2 },
   "packages/policy/src/own-cli.ts": { "version": 10 },
   "packages/policy/src/types.ts": { "version": 1 },

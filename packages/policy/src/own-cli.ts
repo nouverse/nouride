@@ -18,7 +18,7 @@
  */
 
 import type { HardlineClass } from "@nouride/shared";
-import type { HardlineVerdict } from "./hardline.ts";
+import type { HardlineVerdict } from "./class-levels.ts";
 
 /**
  * The answers `nouride approvals` takes — the CLI's own list, in `cli/commands/approvals.ts`. A copy, held to it by

@@ -219,7 +219,8 @@ once, as any new command does. A credential path (`.ssh/`, `.env`, `.netrc`, the
 an everyday command: `careful` asks once, and what it prints is masked at every level.
 
 Wrappers are looked *through*. A command inside `sudo`, `su -c`, `sh -c`, `ssh host`, `docker exec` or
-`pct exec` is classified by what it would run, so `sudo systemctl stop nouride` is this daemon stopped. An
+`pct exec` is classified by what it would run, so `sudo systemctl stop nouride` is this daemon stopped. A line
+with several commands is asked as the strictest of them, wherever in the line it stands (from 0.8.73). An
 elevation on its own is on no list: under `careful` it is a new command like any other.
 
 :::note

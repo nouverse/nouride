@@ -172,6 +172,10 @@ describe("a job changes no setting", () => {
       `sh -c '${CHANGE}'`,
       'nouride "config" set missions.per_agent 9',
       "nouride --json config set missions.per_agent 9",
+      // Beside another command that asks as much, and with its words written as no reader of words would find them.
+      `nouride agent machine-group add nix docker; ${CHANGE}`,
+      "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
+      `bash -euo pipefail -c "nouride con''fig set missions.per_agent 9"`,
     ]) {
       expect({ command, said: (await propose({ command })).content }).toEqual({ command, said: REFUSED });
     }

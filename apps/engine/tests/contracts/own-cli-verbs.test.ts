@@ -68,7 +68,7 @@ describe("the CLI's own verbs, run by an agent", () => {
     for (const args of [["config", "set", "a.b", "1"], ["config", "reset", "a.b"], ["--json", "config", "set", "a.b", "1"], ["config", "--json", "reset", "a.b"], ["config", "set", "--agent=nix", "a.b", "1"], ["config", "set", "--", "a.b", "-1"]]) {
       expect({ args, cls: cls(["nouride", ...args]) }).toEqual({ args, cls: "admin-setting" });
     }
-    for (const line of [change, `/srv/nouride/${change}`, `true; ${change}`, `cd /srv && ${change}`, `cat values | xargs -n1 echo; ${change}`, `echo 9 | ${change}`, `env A=b ${change}`, `sudo ${change}`, `nohup ${change} &`]) {
+    for (const line of [change, `/srv/nouride/${change}`, `true; ${change}`, `cd /srv && ${change}`, `cat values | xargs -n1 echo; ${change}`, `echo 9 | ${change}`, `env A=b ${change}`, `sudo ${change}`, `nohup ${change} &`, `A=b ${change}`, `sudo A=b ${change}`, `if true; then ${change}; fi`, `(${change})`, `echo "$(${change})"`, `eval "${change}"`, `sh -c '${change}'`, `B=1 env -u X ${change}`, `nouride "config" 'set' a.b 1`, `nouride con''fig s\\et a.b 1`, `nouride \\\n config set a.b 1`]) {
       expect({ line, cls: cls(["sh", "-lc", line]) }).toEqual({ line, cls: "admin-setting" });
     }
     // Run for the agent by the CLI itself: as the daemon's user, or later with nobody asked.

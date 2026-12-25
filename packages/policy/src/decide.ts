@@ -178,8 +178,8 @@ export function decideExec(input: DecideInput): PolicyOutcome {
     };
   }
 
-  // The fixed list: above the grant lookup, which is exactly what never-grantable means. `classifyHardline` is asked
-  // first so a command that is both — `rm -rf` of a pack — is reported by what it does rather than what it touches.
+  // The fixed list: above the grant lookup, which is exactly what never-grantable means. A command that is on it
+  // twice, by what it does and by what it touches — `rm -rf` of a pack — is asked as the stricter, and says both.
   const listed = classifyOnHost(argv, request.cwd, input.ownStateByOs, request.own);
   if (listed) {
     return askOr(canAsk, {

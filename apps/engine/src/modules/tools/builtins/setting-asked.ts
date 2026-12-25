@@ -51,8 +51,8 @@ const IN_A_PROGRAM = /nouride["'`\s,]+(?:--json["'`\s,]+)?config["'`\s,]+(?:--js
  * each time on the one yes the job was given, with the value it had that day in nobody's question.
  */
 export function changesSettingLater(text: string): string | null {
-  const told = classifyHardline(["sh", "-c", text])?.class;
-  if (told !== "setting" && told !== "admin-setting" && !IN_A_PROGRAM.test(text)) return null;
+  const told = classifyHardline(["sh", "-c", text]);
+  if (told?.class !== "admin-setting" && !told?.also?.includes("admin-setting") && !IN_A_PROGRAM.test(text)) return null;
   return "A job does not change a setting: each change waits for a person's yes of its own. Change it now with the `nouride` tool, or propose a `prompt` that asks for it when the time comes.";
 }
 

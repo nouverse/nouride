@@ -9,8 +9,9 @@
 import { describe, expect, test } from "bun:test";
 import { isAgentApprovalLevel } from "@nouride/shared";
 import type { HardlineClass } from "@nouride/shared";
-import { askedAtEveryLevel, describeApprovalLevel, resolveApprovalLevel, skipsApproval } from "../src/approvals.ts";
-import { BALANCED_ASKS, HARDLINE_SUMMARY } from "../src/hardline.ts";
+import { describeApprovalLevel, resolveApprovalLevel, skipsApproval } from "../src/approvals.ts";
+import { askedAtEveryLevel, BALANCED_ASKS } from "../src/class-levels.ts";
+import { HARDLINE_SUMMARY } from "../src/hardline.ts";
 
 /** Every entry of the fixed list, from the summary a person reads — so a class added there is one this table covers. */
 const EVERY: HardlineClass[] = HARDLINE_SUMMARY.map((row) => row.class);

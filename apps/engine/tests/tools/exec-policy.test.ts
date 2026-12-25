@@ -332,6 +332,13 @@ describe("reaching this daemon's own CLI", () => {
     // The same door with a shell in front of it.
     [["bash", "-lc", "nouride status"]],
     [["sh", "-c", "cd /tmp && nouride restart --then check"]],
+    // And behind what a shell takes before a program, in quotes, or in a shell of its own.
+    [["sh", "-c", "A=b nouride status"]],
+    [["sh", "-c", "if true; then nouride status; fi"]],
+    [["sh", "-c", 'echo "$(nouride status)"']],
+    [["sh", "-c", "'nouride' status"]],
+    [["sh", "-c", "sh -c 'nouride status'"]],
+    [["bash", "-euo", "pipefail", "-c", "nouride status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });
@@ -348,6 +355,8 @@ describe("reaching this daemon's own CLI", () => {
     [["gh", "api", "repos/nouverse/nouride/tags"]],
     [["bash", "-lc", "cd /opt/projects/nouride && bun run build"]],
     [["git", "-C", "/opt/projects/nouride", "pull"]],
+    [["bash", "-lc", "command -v nouride"]],
+    [["bash", "-lc", 'git commit -m "$(cat <<\'EOF\'\nfix: `nouride status` says more\nEOF\n)"']],
     // Another machine's daemon is a different question, and not the one this rule answers.
     [["ssh", "root@proxmox", "pct exec 102 -- nouride status"]],
   ])("%j is ordinary work and still runs", (argv) => {

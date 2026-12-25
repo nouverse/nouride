@@ -9,8 +9,8 @@
 import { AGENT_COMMAND, type ExecPolicySection, type GateAsk, type GateDecision, type LeftRunning, type SandboxOptions, type Tool, type ToolContext } from "@nouride/shared";
 import { agentCommandsHaveOwnUsers, dirExists, join, resolveWithin, runCommand, type TextFilter } from "@nouride/runtime";
 import type { TransientSecrets } from "@nouride/secrets";
-import { autoApprovable, decideExec, sendDestinations, sendsOverNetwork, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
-import { foregroundTimeoutFor, isService, isShellScript, shouldAutoBackground } from "./exec-background.ts";
+import { autoApprovable, decideExec, sendDestinations, sendsOverNetwork, shellCommands, shellScript, type ExecPolicy, type PolicyAsk } from "@nouride/policy";
+import { foregroundTimeoutFor, isService, shouldAutoBackground } from "./exec-background.ts";
 import { OutputCapture } from "./exec-output.ts";
 import { findBlocked } from "./exec-blocked.ts";
 import { jobStarted } from "./exec-started.ts";
@@ -591,15 +591,14 @@ export { findBlocked };
  * own checkout, is its own business: that is the one real call in the audit, and refusing it would
  * be this rule misfiring on work that has nothing to do with the running daemon.
  */
-export function reachesOwnCli(argv: string[], roots: readonly string[]): boolean {
-  if (isShellScript(argv)) {
+export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 0): boolean {
+  const script = depth < 3 ? shellScript(argv) : null;
+  if (script !== null) {
     // Every command position in the script, because `sh -lc "nouride status"` is the same door with
     // a shell in front of it. Only at a command position: `cd /opt/projects/nouride && bun test`
     // names the word and runs something else.
-    for (const match of argv.slice(2).join(" ").matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) {
-      if (isOwnCli(match[1] ?? "", roots)) return true;
-    }
-    return false;
+    for (const match of script.matchAll(/(?:^|[;&|\n(])\s*([^\s;&|)]+)/g)) if (isOwnCli(match[1] ?? "", roots)) return true;
+    return shellCommands(script).some((words) => reachesOwnCli(words, roots, depth + 1));
   }
   return isOwnCli(argv[0] ?? "", roots);
 }

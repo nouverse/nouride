@@ -10,9 +10,8 @@
 export { decideExec, resolveDecision, type DecideInput } from "./decide.ts";
 export { commandSegments, looseSegments, secretBindingWarnings, secretsFor, type SecretBinding } from "./exec-secrets.ts";
 export { sendDestinations, sendsOverNetwork } from "./network-send.ts";
+export { askedAtEveryLevel, autoApprovable, BALANCED_ASKS, type HardlineVerdict } from "./class-levels.ts";
 export {
-  autoApprovable,
-  BALANCED_ASKS,
   classifyHardline,
   classifyOnHost,
   classifyOwnState,
@@ -21,8 +20,8 @@ export {
   HARDLINE_SUMMARY,
   HARDLINE_EXEMPTIONS,
   SCRATCHPAD_DIRNAME,
-  type HardlineVerdict,
 } from "./hardline.ts";
+export { shellCommands, shellScript } from "./shell-commands.ts";
 export { anothersFolder, anothersFolderSaid, type OwnFolders } from "./private-folders.ts";
 export {
   execGrantKey,

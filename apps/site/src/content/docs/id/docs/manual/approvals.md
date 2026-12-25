@@ -230,7 +230,8 @@ semua tingkat.
 
 Pembungkus *ditembus pandang*. Perintah di dalam `sudo`, `su -c`, `sh -c`, `ssh host`, `docker exec` atau
 `pct exec` diklasifikasikan menurut apa yang akan dijalankannya, jadi `sudo systemctl stop nouride` artinya daemon
-ini dihentikan. Elevasi sendirian gak ada di daftar mana pun: di `careful` ia perintah baru seperti yang lain.
+ini dihentikan. Baris dengan beberapa perintah ditanyakan menurut yang paling ketat di antaranya, di mana pun letaknya
+di baris itu (sejak 0.8.73). Elevasi sendirian gak ada di daftar mana pun: di `careful` ia perintah baru seperti yang lain.
 
 :::note
 Ini sebuah klasifier, bukan batas keamanan. Model yang bertekad bisa memutari klasifier apa pun. Di tempat setiap

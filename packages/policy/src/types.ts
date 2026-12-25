@@ -42,7 +42,7 @@ export interface ExecRequest {
   own?: OwnFolders;
 }
 
-import type { HardlineVerdict } from "./hardline.ts";
+import type { HardlineVerdict } from "./class-levels.ts";
 import type { OwnFolders } from "./private-folders.ts";
 
 /** Ask a human. `grantable` is false when `allow-always` must be downgraded to `allow-once` — a call on the fixed list. */
