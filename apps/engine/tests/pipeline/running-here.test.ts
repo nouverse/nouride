@@ -231,6 +231,24 @@ describe("what a conversation has running", () => {
     expect(await d.said({ id: "m8", chatId: "chat-2", senderId: "user-2", text: "/status" })).not.toContain("other chats");
   });
 
+  test("a chat that asks about a mission does not count that one: what runs elsewhere is the rest", async () => {
+    const d = await install();
+    // Each in a folder of its own: a second one in the same folder waits for the first.
+    const [guide, shop] = ["The guide", "The shop"].map((title) => d.mission(title, { workdir: join(d.bench.dataDir, title) }));
+    const chatOf = (about: string) => `about-${about}-user-1`;
+    // Each such chat is kept from its first message, and the dashboard reads it by that.
+    for (const { id } of [guide!, shop!]) await d.said({ id: `m-${id}`, chatId: chatOf(id), senderId: "user-1", text: "/status" });
+    const asks = async (about: string) => {
+      const { jobs, elsewhere } = await d.live(chatOf(about));
+      return { jobs, elsewhere };
+    };
+    expect(await asks(guide!.id)).toEqual({ jobs: [], elsewhere: 1 });
+    d.missions.stop(shop!.id, "Sam");
+    expect(await asks(guide!.id)).toEqual({ jobs: [], elsewhere: undefined });
+    // Beside the page of the one that ended, the other is still something else that runs.
+    expect(await asks(shop!.id)).toEqual({ jobs: [], elsewhere: 1 });
+  });
+
   test("a job that ends is gone from the next read; a mission stays an hour in the strip, marked as it ended, and /status lists neither", async () => {
     const d = await install();
     const job = d.command("chat-1");

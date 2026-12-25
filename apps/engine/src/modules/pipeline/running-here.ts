@@ -47,8 +47,11 @@ export interface RunningIn {
 /**
  * `endedFor`: how long a mission that ended stays among the rows, with its end as its state: the dashboard's strip,
  * where it was at work a moment ago. `/status` lists what runs, and passes none.
+ *
+ * `about`: the mission a chat was opened to ask about, from its page. How it stands is at the head of that chat, so it is
+ * not counted as something else that runs: over the one mission at work, the strip said "1 running from other chats".
  */
-export function runningIn(from: RunningSources, at: { gatewayId: string; chatId: string; agents: readonly string[]; endedFor?: number }): RunningIn {
+export function runningIn(from: RunningSources, at: { gatewayId: string; chatId: string; agents: readonly string[]; endedFor?: number; about?: string | null }): RunningIn {
   const here = (one: { gatewayId: string; chatId: string }) => one.gatewayId === at.gatewayId && one.chatId === at.chatId;
   // An asked agent, or a helper's agent, with an approval waiting in this chat needs the person.
   const asking = new Set((from.approvals?.pending() ?? []).filter((request) => request.chatId === at.chatId).map((request) => request.agentId));
@@ -71,7 +74,7 @@ export function runningIn(from: RunningSources, at: { gatewayId: string; chatId:
   const missions = (kept?.forChat(at.gatewayId, at.chatId) ?? []).filter(shown);
   // A job started in a mission's own conversation is that mission's work: the mission is what is listed and counted.
   const jobsElsewhere = jobs.filter((job) => !here(job) && job.gatewayId !== MISSION_GATEWAY_ID).length;
-  const missionsElsewhere = at.agents.flatMap((agentId) => from.missions?.openFor(agentId) ?? []).filter((mission) => !here(mission) && runs(mission)).length;
+  const missionsElsewhere = at.agents.flatMap((agentId) => from.missions?.openFor(agentId) ?? []).filter((mission) => !here(mission) && mission.id !== at.about && runs(mission)).length;
   return {
     rows: [
       ...waited,
