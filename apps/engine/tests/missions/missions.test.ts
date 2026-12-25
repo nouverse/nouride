@@ -295,6 +295,40 @@ describe("a turn", () => {
     expect(after.waitedMs).toBe(3 * 60 * 60_000);
   });
 
+  test("back at the same approvals after another turn, its chat is not asked a second time; one of them answered, it is", async () => {
+    const h = await missionsHarness();
+    const mission = await h.start();
+    const wake = (via: string) => h.missions.shapeFor("nova", { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, text: via, senderId: SYSTEM_SENDER, raw: { via } } as never)!;
+    const asked = () => h.told.filter((one) => one.mission === mission.id && one.text.includes("#apr_")).map((one) => one.text);
+    const nothing = { toolCalls: 0, worked: 0, tokens: 10, failed: false, interrupted: false, readOutside: false };
+    // An earlier answer's own turn comes up just after it has come to wait on these two, and moves nothing of them.
+    h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }, { id: "apr_2", what: "send: a mail" }]);
+    h.turn(mission, { worked: 0 });
+    wake("approval resumed").ended(nothing);
+    expect(h.store.get(mission.id)!).toMatchObject({ status: "waiting", waitKind: "approval", waitingSince: h.now() });
+    expect(asked()).toHaveLength(1);
+    // The first answered, the other alone is left: that is news.
+    h.parked.set(mission.id, [{ id: "apr_2", what: "send: a mail" }]);
+    wake("approval resumed").ended(nothing);
+    expect(asked()).toHaveLength(2);
+    expect(asked().at(-1)).not.toContain("#apr_1");
+  });
+
+  test("a wait of another kind in between, the approvals are asked for again: its chat last heard of that one", async () => {
+    const h = await missionsHarness({ settings: { limitTurns: 2 } });
+    const mission = await h.start();
+    const asked = () => h.told.filter((one) => one.mission === mission.id && one.text.includes("#apr_1"));
+    h.parked.set(mission.id, [{ id: "apr_1", what: "exec: make deploy" }]);
+    h.turn(mission, { worked: 0 });
+    h.missions.shapeFor("nova", { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, text: "done", senderId: SYSTEM_SENDER, raw: { via: "job completion" } } as never)!.ended({ toolCalls: 1, worked: 1, tokens: 10, failed: false, interrupted: false, readOutside: false });
+    expect(h.store.get(mission.id)!.waitKind).toBe("limit");
+    expect(asked()).toHaveLength(1);
+    expect(h.missions.continueMission(mission.id, { name: "Gading" })).not.toHaveProperty("refused");
+    h.turn(mission, { worked: 0 });
+    expect(h.store.get(mission.id)!.waitKind).toBe("approval");
+    expect(asked()).toHaveLength(2);
+  });
+
   test("waiting, it is resumed only by what answers the wait — never by a job's still-going note or a turn taken up", async () => {
     const h = await missionsHarness();
     const mission = await h.start();

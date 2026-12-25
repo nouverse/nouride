@@ -71,6 +71,8 @@ interface TurnState {
   failures: number;
   /** Tries made after a pause for a model that could not answer (`retry`); told once it answers again. */
   retried: number;
+  /** The approvals it waited on last, as its chat was told them, and whether its agent has spoken of them; null after another wait. */
+  yes: { asked: string; spoken: boolean } | null;
 }
 
 export class Missions implements TurnShaper {
@@ -112,7 +114,7 @@ export class Missions implements TurnShaper {
   private turnState(id: string): TurnState {
     let state = this.state.get(id);
     if (!state) {
-      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0 };
+      state = { inFlight: false, queuedAt: null, plan: "", done: 0, idle: 0, failures: 0, retried: 0, yes: null };
       this.state.set(id, state);
     }
     return state;
@@ -679,6 +681,7 @@ export class Missions implements TurnShaper {
   /** Out of a wait. */
   resume(mission: Mission): void {
     if (mission.waitKind === "input") this.carryWait(mission, null);
+    this.turnState(mission.id).yes = mission.waitKind === "approval" ? { asked: mission.reason ?? "", spoken: mission.wordOwedAt === null } : null;
     this.waited(mission, this.now());
     mission.status = "running";
     mission.waitKind = null;
@@ -720,6 +723,10 @@ export class Missions implements TurnShaper {
   /** `tells`: whether its chat is told, or, where the wait has words of its own, what tells it. */
   wait(mission: Mission, kind: MissionWaitKind, detail: string, tells: boolean | (() => Promise<void>) = true, gives?: string): void {
     const now = this.now();
+    // Back at the approvals it waited on before, after a turn that an earlier answer or a job's end gave it: its chat has
+    // the question already. One of them answered since is news, and is told.
+    const { yes } = this.turnState(mission.id);
+    const same = kind === "approval" && yes?.asked === detail;
     this.waited(mission, now);
     mission.status = "waiting";
     mission.waitKind = kind;
@@ -727,7 +734,7 @@ export class Missions implements TurnShaper {
     mission.waitingSince = now;
     mission.followedUpAt = null;
     mission.updatedAt = now;
-    this.words.owe(mission, now);
+    if (!(same && yes.spoken)) this.words.owe(mission, now);
     this.deps.store.save(mission);
     this.deps.changed?.(mission);
     log.info("a mission waits for a person", { mission: mission.id, wait: kind });
@@ -735,7 +742,7 @@ export class Missions implements TurnShaper {
     const say = typeof tells === "function" ? tells : () => tellWait(this.deps, mission, kind, detail, gives);
     // Asked because the one it followed ended: after that one's own notice, which waits on its folder being read first.
     const after = kind === "after" && mission.after ? this.endsTold.get(mission.after) : undefined;
-    this.words.after(mission, tells ? (after ? after.then(say, say) : say()) : undefined);
+    this.words.after(mission, tells && !same ? (after ? after.then(say, say) : say()) : undefined);
 
     // Waiting for a person holds no slot.
     this.schedule();

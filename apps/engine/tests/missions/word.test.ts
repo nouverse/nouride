@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import type { MessageEnvelope, ToolContext } from "@nouride/shared";
 import { SAY_NOTHING } from "@/commons/silence.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
-import { MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
+import { MISSION_GATEWAY_ID, MISSIONS_PAGE_CHAT } from "@/modules/missions/gateway.ts";
 import { WORD_LATE_MS, WORDS_LATE } from "@/modules/missions/limits.ts";
 import { questionId, type Mission } from "@/modules/missions/types.ts";
 import { MISSION_WORD, type MissionWord } from "@/modules/missions/word.ts";
@@ -473,6 +473,39 @@ describe("where nobody is woken", () => {
     await call({ action: "stop", id: elsewhere.id }, "-100team");
     await h.settle();
     expect(words(elsewhere)[0]!.text).toContain("was stopped by agent nova.");
+  });
+});
+
+describe("as it comes back to the same yes", () => {
+  /** It waits on one approval, an earlier answer's turn takes it out of that wait, and it ends that turn waiting as before. */
+  const back = (it: Spoken, mission: Mission) => {
+    const shape = it.h.missions.shapeFor(mission.agentId, { gatewayId: MISSION_GATEWAY_ID, chatId: mission.id, text: "approved", senderId: SYSTEM_SENDER, raw: { via: "approval resumed" } } as never);
+    shape!.ended({ toolCalls: 0, worked: 0, tokens: 10, failed: false, interrupted: false, readOutside: false });
+  };
+
+  test("its agent spoke of it already: it is not woken a second time", async () => {
+    const it = await spoken();
+    const mission = await WAITS.find((one) => one.kind === "a yes")!.bring(it);
+    await it.h.settle();
+    expect(it.h.missions.stillDue(queued(it.words(mission)[0]))).toBe(true);
+    it.h.tick(20_000);
+    back(it, mission);
+    await it.h.settle();
+    expect(it.now(mission)).toMatchObject({ status: "waiting", waitKind: "approval", wordOwedAt: null });
+    expect(it.woken.filter((one) => one.mission === mission.id)).toHaveLength(1);
+  });
+
+  test("its agent had not come to it yet: it speaks of it once, for the wait that stands", async () => {
+    const it = await spoken();
+    const mission = await WAITS.find((one) => one.kind === "a yes")!.bring(it);
+    await it.h.settle();
+    const [early] = it.words(mission);
+    it.h.tick(20_000);
+    back(it, mission);
+    await it.h.settle();
+    const late = it.words(mission).at(-1);
+    expect([it.h.missions.stillDue(queued(early)), it.h.missions.stillDue(queued(late))]).toEqual([false, true]);
+    expect(it.now(mission).wordOwedAt).toBeNull();
   });
 });
 
