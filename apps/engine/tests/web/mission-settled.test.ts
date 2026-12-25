@@ -104,13 +104,15 @@ test("each says what it was about on one line and why it was asked, never the wh
   const { settle, read, approvals, ask, mission } = await page();
   const preview = { kind: "command", command: "systemctl restart shop", clipped: false } as const;
   const id = await settle("operator", "allow-once", { preview, reason: "it stops a service", hardlineClass: "service-stop" as never });
+  const file = await settle("operator", "deny", { tool: "claude-code:Write", preview: { kind: "new_file", path: "notes.md", lines: 2, bytes: 40 }, reason: "" });
   await settle("operator", "allow-once", { chatId: "msn_another" });
   void approvals.request(ask({ tool: "write" }));
   await eventually(() => approvals.pending().length > 0);
   const detail = await read();
   expect(detail.parked.map((one) => one.tool)).toEqual(["write"]);
-  expect(detail.settled).toEqual([
-    { id, tool: "exec", about: "systemctl restart shop", reason: "it stops a service", hardlineClass: "service-stop", askedAt: expect.any(Number), at: expect.any(Number), answer: "once", by: "Starter", mine: true },
+  expect(detail.settled.find((one) => one.id === file)).toEqual({ id: file, tool: "claude-code:Write", about: "notes.md · new file · 2 lines, 40B", kind: "new_file", askedAt: expect.any(Number), at: expect.any(Number), answer: "no", by: "Starter", mine: true } as never);
+  expect(detail.settled.filter((one) => one.id !== file)).toEqual([
+    { id, tool: "exec", about: "systemctl restart shop", kind: "command", reason: "it stops a service", hardlineClass: "service-stop", askedAt: expect.any(Number), at: expect.any(Number), answer: "once", by: "Starter", mine: true },
   ] as never);
   expect(JSON.stringify(detail.settled)).not.toContain("params");
   expect(mission.gatewayId.startsWith("telegram")).toBe(true);

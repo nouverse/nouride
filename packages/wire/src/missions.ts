@@ -3,7 +3,7 @@
  * limits it runs under.
  */
 
-import type { ApprovalRequest } from "./approvals.ts";
+import type { ApprovalPreview, ApprovalRequest } from "./approvals.ts";
 import type { NotesPlan, NotesTask } from "./notes.ts";
 
 /** Seven for the page, the CLI and the event stream; people see four (`seenAs`). */
@@ -226,6 +226,8 @@ export interface MissionSettled {
   tool: string;
   /** What it was about, on one line: the command, the file. Absent where its question says all of it. */
   about?: string;
+  /** What it was to do, whichever tool or coding CLI was to do it: `about` is then that command, or that file. */
+  kind?: ApprovalPreview["kind"];
   /** Why it was asked; for a folder or a copy of a sign-in, the whole question. */
   reason?: string;
   /** The entry of the fixed list it was asked under, as a waiting one has it (`ApprovalRequest`). */

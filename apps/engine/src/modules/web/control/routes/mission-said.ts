@@ -93,7 +93,7 @@ export function settledOf(deps: Pick<ControlDeps, "approvals" | "users" | "ctx">
     return {
       id: request.id,
       tool: request.tool,
-      ...(request.preview ? { about: previewHeadline(request.preview) } : {}),
+      ...(request.preview ? { about: previewHeadline(request.preview), kind: request.preview.kind } : {}),
       ...(request.reason ? { reason: request.reason } : {}),
       ...(request.hardlineClass ? { hardlineClass: request.hardlineClass } : {}),
       askedAt: request.requestedAt,
