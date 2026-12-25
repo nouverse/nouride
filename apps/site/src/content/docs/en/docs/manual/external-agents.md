@@ -655,12 +655,16 @@ room's among them, so whoever you let reach it is answered from the plan of the 
 and counts against its limits. What a subscription may be used for is its maker's to say: their terms are worth
 reading before you pair a second person or add the bot to a group.
 
-**Codex, set to ask, gives a command no network until it asks for it.** On *Ask when risky* and *Ask for everything*
-Codex runs each command in its own sandbox, which has no network and limits what a command may write. A command that
-needs the network, a skill's helper that reads a page or an install, fails there the first time; Codex then asks for
-that one command, the question comes to the chat like any other, and the command runs on your yes. Nouride tells an
-agent on Codex this as a conversation starts: left to itself, Codex more often said the page could not be reached than
-asked. On *Free in its folder* there is no sandbox, and nothing is asked.
+**Codex, set to ask, keeps a command from the network and from other folders until it asks.** On *Ask when risky* and
+*Ask for everything* Codex runs each command in its own sandbox, which has no network and lets a command write at most
+in the folder it works in and in `/tmp`: not in the shared folder or a project's, though they are the agent's own. A
+command that needs more, a skill's helper that reads a page, an install, a file for the shared folder, fails there the
+first time, and Codex then asks for that one command. On *Ask for everything* the question comes to the chat like any
+other, and the command runs on your yes. On *Ask when risky* a reviewer of Codex's own, a model, reads it first, and
+what it finds safe runs without a question to you (seen with codex-acp 2.17.0). Nouride tells an agent on Codex to ask
+as a conversation starts, for the network and, from 0.8.73, for other folders: left to itself, Codex more often said the
+page could not be reached than asked, and gave up a mission whose file belonged in the shared folder. On *Free in its
+folder* there is no sandbox, and nothing is asked.
 
 **Codex, where its own sandbox cannot start.** Set to ask, Codex runs its commands in its own sandbox. On one virtual
 machine that sandbox did not start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted`), and every command

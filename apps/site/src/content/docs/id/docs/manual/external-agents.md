@@ -687,13 +687,17 @@ grup dan room, jadi siapa pun yang kamu izinkan menjangkaunya dijawab dari paket
 ikut memakai limitnya. Boleh dipakai untuk apa sebuah langganan itu urusan pembuatnya: ketentuan mereka layak
 dibaca sebelum kamu memasangkan orang kedua atau memasukkan bot ke grup.
 
-**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan sampai ia memintanya.** Di *Ask when risky* dan
-*Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan membatasi apa
-yang boleh ditulis sebuah perintah. Perintah yang butuh jaringan, misalnya helper sebuah skill yang membaca halaman atau
-sebuah instalasi, gagal di sana pada percobaan pertama; Codex lalu memintanya untuk satu perintah itu, pertanyaannya
-muncul di chat seperti pertanyaan lain, dan perintahnya jalan setelah kamu bilang ya. Nouride memberi tahu agent di
-Codex soal ini di awal percakapan: kalau dibiarkan, Codex lebih sering bilang halamannya gak bisa dijangkau daripada
-bertanya. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
+**Codex, kalau disetel untuk bertanya, gak memberi perintahnya jaringan dan folder lain sampai ia memintanya.** Di *Ask
+when risky* dan *Ask for everything* Codex menjalankan tiap perintah di sandbox-nya sendiri, yang gak punya jaringan dan
+cuma membolehkan sebuah perintah menulis paling banyak di folder tempat ia bekerja dan di `/tmp`: gak di folder bersama
+atau folder sebuah proyek, walaupun itu milik agent-nya sendiri. Perintah yang butuh lebih, misalnya helper sebuah skill
+yang membaca halaman, sebuah instalasi, atau file untuk folder bersama, gagal di sana pada percobaan pertama, lalu Codex
+memintanya untuk satu perintah itu. Di *Ask for everything* pertanyaannya muncul di chat seperti pertanyaan lain, dan
+perintahnya jalan setelah kamu bilang ya. Di *Ask when risky* reviewer milik Codex sendiri, sebuah model, membacanya
+dulu, dan yang menurutnya aman jalan tanpa bertanya ke kamu (dilihat di codex-acp 2.17.0). Nouride memberi tahu agent di
+Codex untuk meminta di awal percakapan, untuk jaringan dan, sejak 0.8.73, untuk folder lain: kalau dibiarkan, Codex
+lebih sering bilang halamannya gak bisa dijangkau daripada bertanya, dan menyerah di sebuah misi yang file-nya harus ada
+di folder bersama. Di *Free in its folder* gak ada sandbox, dan gak ada yang ditanyakan.
 
 **Codex, kalau sandbox-nya sendiri gak bisa start.** Kalau disetel untuk bertanya, Codex menjalankan perintahnya di
 sandbox-nya sendiri. Di satu virtual machine sandbox itu gak start (`bwrap: loopback: Failed RTM_NEWADDR: Operation not

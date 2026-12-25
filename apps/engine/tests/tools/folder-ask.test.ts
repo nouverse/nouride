@@ -21,7 +21,7 @@ import type { ExecutorDeps, TurnRequest } from "@/modules/llm/executor/types.ts"
 import { FOLDER_ASK } from "@/modules/llm/prompt/harness-limits.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { FileService } from "@/modules/setup/files.ts";
-import { Folders, type FolderHelper } from "@/modules/setup/folders.ts";
+import { Folders, type FolderHelper, type FolderHost } from "@/modules/setup/folders.ts";
 import { adminOnly } from "@/modules/tools/approval-answerers.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
 import { createFolderAsks, withFolderAsk } from "@/modules/tools/folder-ask.ts";
@@ -78,9 +78,9 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-function parts(more: { lookUp?: (path: string) => Promise<unknown>; prepareFails?: true } = {}) {
+function parts(more: { lookUp?: (path: string) => Promise<unknown>; prepareFails?: true; host?: FolderHost } = {}) {
   const files = new FileService({ agentsDir: join(root, "agents"), configPath: join(root, "config.toml"), registry, config: {} as GlobalConfig, audit: { record: () => {} } as never });
-  const folders = new Folders({ registry, files, host: { kind: "users", helper }, places: { nouride: join(root, "install", ".nouride"), workspaceDir: join(root, "install", ".nouride", "workspace") } });
+  const folders = new Folders({ registry, files, host: more.host ?? { kind: "users", helper }, places: { nouride: join(root, "install", ".nouride"), workspaceDir: join(root, "install", ".nouride", "workspace") } });
   const asks = createFolderAsks({ folders, denied: () => denials, approval: (id) => answers.get(id) ?? null, ...(more.lookUp ? { lookUp: more.lookUp } : {}) });
   if (more.prepareFails) asks.prepare = async () => Promise.reject(new Error("the root helper is not answering"));
   return { asks, folderTool: createFolderTool(asks) };
@@ -326,6 +326,25 @@ describe("`folder`, for what the file tools do not see", () => {
     expect(refused.result.content).toBe("Refused: /etc is the system's own: no agent is given it.");
   });
 
+  test("at a folder that is the agent's own already it answers, and refuses nothing: nobody asked, and how a command its CLI's sandbox refused there is run", async () => {
+    const shared = join(root, "install", ".nouride", "workspace", "shared");
+    const mine = join(root, "install", ".nouride", "workspace", "private", "nix", "site");
+    mkdirSync(mine, { recursive: true });
+    const answer = (path: string) => ({
+      content: `${path} is yours already, and nobody has to open it: read and write there with your own tools. Where your coding CLI's own sandbox refused a command there, run that command again asking for escalated permissions.`,
+      isError: false,
+    });
+    for (const path of [shared, mine]) {
+      // The root helper's sentence, and Nouride's own where every agent runs as its user.
+      looked = { refused: `${path} is already the agent's own.` };
+      for (const host of [undefined, { kind: "shared", user: "nouride" }] as const) {
+        const { result, asked } = await call("folder", { path, access: "write" }, "approved", host ? { host } : {});
+        expect({ asked, result }).toEqual({ asked: [], result: answer(path) });
+      }
+    }
+    expect(granted).toEqual([]);
+  });
+
   test("every agent that holds a file tool or exec has it, or a coding CLI's; one with neither does not; a CLI is lent it", () => {
     const { folderTool } = parts();
     const tools = createBuiltinTools({ security: DEFAULT_CONFIG.security });
@@ -366,8 +385,8 @@ describe("what the agent reads about it", () => {
   test("the harness and a coding CLI's block say the ask in one line, and its folders", () => {
     expect(FOLDER_ASK).toContain("asked for with `folder`");
     expect(FOLDER_ASK).toContain("Never tell a person to run sudo, change its permissions or edit a file for it.");
-    expect(foldersLine("/w/private/nix", ["/home/peb/projects"], ["/home/peb/photos"])).toBe(
-      "Your folders: your own, /w/private/nix, and /home/peb/projects (read and write), /home/peb/photos (read only). A folder outside these you need is asked for with `folder` when your own tools are refused there: a person answers once, and you go on. Never tell a person to run sudo, change its permissions or edit a file for it.",
+    expect(foldersLine("/w/private/nix", "/w/shared", ["/home/peb/projects"], ["/home/peb/photos"])).toBe(
+      "Your folders: your own, /w/private/nix, and /w/shared (every agent's, read and write), /home/peb/projects (read and write), /home/peb/photos (read only). A folder outside these you need is asked for with `folder` when your own tools are refused there: a person answers once, and you go on. Never tell a person to run sudo, change its permissions or edit a file for it.",
     );
   });
 });

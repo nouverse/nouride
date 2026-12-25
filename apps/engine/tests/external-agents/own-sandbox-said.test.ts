@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CliRow } from "@nouride/acp";
@@ -55,12 +55,14 @@ function setup(permissions: "folder" | "risky" | "all", scan?: (scanned: CliRow)
   const service = new ExternalAgents({ rows: () => [row], workspaceDir: () => dir, secretsFor: () => ({}), sessions: { load: () => ({}), save: () => {} }, ...(scan ? { scan } : {}) });
   services.push(service);
   const external: { cli: string; permissions: string } = { cli: "fake", permissions };
-  const agent = { config: { id: "coder", displayName: "Coder", external }, persona: { identity: "# IDENTITY\nCoder" }, dir } as unknown as LoadedAgent;
-  const prompted = async (text: string): Promise<string> => {
-    const req = { agent, toolset: { definitions: [], get: () => undefined }, history: [], userMessage: { role: "user", content: text }, gateway: "telegram", gatewayId: "telegram:coder", chatId: "555", senderId: "555", senderName: "Mira" } as unknown as TurnRequest;
+  const agent = { config: { id: "coder", displayName: "Coder", external, workspaceRoots: [], workspaceReadOnlyRoots: [] }, persona: { identity: "# IDENTITY\nCoder" }, dir } as unknown as LoadedAgent;
+  const prompted = async (text: string, holds?: string): Promise<string> => {
+    const req = { agent, workspaceDir: join(dir, "shared"), toolset: { definitions: holds ? [{ name: holds, description: "", parameters: {} }] : [], get: () => undefined }, history: [], userMessage: { role: "user", content: text }, gateway: "telegram", gatewayId: "telegram:coder", chatId: "555", senderId: "555", senderName: "Mira" } as unknown as TurnRequest;
     return (await service.runnerFor(agent, { onActivity: () => {} } as unknown as ExecutorDeps)!.run(req)).text;
   };
-  return { external, prompted };
+  /** What its CLI reads of Nouride's as a session opens. */
+  const instructions = (): string => readFileSync(join(privateWorkspace(dir, "coder"), "AGENTS.md"), "utf8");
+  return { external, prompted, instructions, dir };
 }
 
 describe("a coding CLI that runs commands in a sandbox of its own", () => {
@@ -86,5 +88,18 @@ describe("a coding CLI that runs commands in a sandbox of its own", () => {
     // command ran in it with no network, and nothing was said. The row has no mode outside the sandbox to move to.
     const scan = async (scanned: CliRow): Promise<ScannedCli> => ({ id: scanned.id, name: scanned.name, command: scanned.command, install: "", login: false, installed: true, sandboxRefused: { presets: ["risky", "all"], said: "unshare: write failed /proc/self/uid_map: Operation not permitted" } });
     expect(await setup("risky", scan).prompted("one")).toContain(NOTE);
+  });
+
+  test("is told which folders are its own, the one every agent shares among them, where it can ask for another", async () => {
+    // Codex was told of its own folder alone, took the shared one for somebody else's, asked for it and was refused.
+    const lent = setup("risky");
+    // Its file written as Nouride's own user, where the test reads it.
+    runAgentCommandsThrough(null);
+    await lent.prompted("one", "folder");
+    expect(lent.instructions()).toContain(`Your folders: your own, ${privateWorkspace(lent.dir, "coder")}, and ${join(lent.dir, "shared")} (every agent's, read and write). A folder outside these you need is asked for with \`folder\``);
+    const without = setup("risky");
+    runAgentCommandsThrough(null);
+    await without.prompted("one");
+    expect(without.instructions()).not.toContain("Your folders:");
   });
 });

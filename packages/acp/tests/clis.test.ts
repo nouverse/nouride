@@ -134,6 +134,9 @@ describe("the built-in coding CLIs", () => {
     // The words that carry the rule: what is withheld, how one command is given it, and that asking comes first.
     const said = sandboxSaid(codex, "risky");
     expect(said).toContain("it has no network");
+    // Told of the network alone, it gave up a file asked for in the shared folder without asking to write it.
+    expect(said).toContain("a command writes at most in the folder you work in and in /tmp, not in your other folders or the one every agent shares.");
+    expect(said).toContain("When a command needs the network or writes elsewhere, or failed for want of either, run it again");
     expect(said).toContain("run it again asking for escalated permissions for that one command, with a line saying why");
     expect(said).toContain("Do that before you say something could not be reached or done.");
     expect(sandboxSaid(codex, "all")).toBe(said);
