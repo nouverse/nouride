@@ -76,6 +76,43 @@ test("a number removed whose phone was not told says so; one logged out from it 
   expect(await service.removeGateway("whatsapp:home", "test")).toEqual({ ok: true, restartRequired: false });
 });
 
+test("a folder with other files in it is not taken for a login, since it goes with the connection", async () => {
+  const photos = join(dir, "photos");
+  mkdirSync(photos);
+  writeFileSync(join(photos, "one.jpg"), "a picture");
+  const before = read();
+  const why = "and a WhatsApp login needs a folder of its own, which is deleted with the connection. Give an empty one, or one that is not there yet";
+  for (const [sessionDir, said] of [
+    [photos, `${photos} has other files in it`],
+    // Named beside config.toml, as the loader reads it.
+    ["photos", `${photos} has other files in it`],
+    [join(photos, "one.jpg"), `${join(photos, "one.jpg")} is a file`],
+  ] as const) {
+    expect(await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, sessionDir, actor: "test" })).toEqual({ ok: false, error: `${said}, ${why}` });
+  }
+  expect(read()).toBe(before);
+  // Nor is a number that is linked already moved to one.
+  await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, actor: "test" });
+  expect(await settings.saveGateway({ platform: "whatsapp", name: "shop", enabled: true, sessionDir: photos, actor: "test" })).toMatchObject({ ok: false });
+  expect(await settings.removeGateway("whatsapp:shop", "test")).toMatchObject({ ok: true });
+  expect(readFileSync(join(photos, "one.jpg"), "utf8")).toBe("a picture");
+});
+
+test("one that is not there yet, an empty one and one that holds a login are taken, and so is the one it has, whatever is in it", async () => {
+  const [empty, linked, kept] = [join(dir, "empty"), join(dir, "linked"), join(dir, "kept")];
+  for (const folder of [empty, linked, kept]) mkdirSync(folder);
+  writeFileSync(join(linked, "creds.enc"), "encrypted-login-bytes");
+  writeFileSync(join(linked, "sent-ids"), "");
+  for (const sessionDir of [join(dir, "new", "login"), empty, linked]) {
+    expect({ sessionDir, saved: await settings.saveGateway({ platform: "whatsapp", name: "main", enabled: true, sessionDir, actor: "test" }) }).toEqual({ sessionDir, saved: { ok: true, restartRequired: true } });
+  }
+  // Written by hand before this was asked: its other settings are still saved with the folder said again.
+  writeFileSync(join(kept, "notes.txt"), "mine");
+  writeFileSync(configPath, `[daemon]\nname = "nouride"\n\n[gateways.whatsapp.old]\nenabled = true\nencryption_key = "k"\nsession_dir = "${kept}"\n`);
+  expect(await settings.saveGateway({ platform: "whatsapp", name: "old", enabled: false, sessionDir: kept, actor: "test" })).toEqual({ ok: true, restartRequired: true });
+  expect(read()).toContain("enabled = false");
+});
+
 test("a second connection given the folder another keeps its login in is not saved", async () => {
   await settings.saveGateway({ platform: "whatsapp", name: "main", enabled: true, sessionDir: "/var/lib/wa", actor: "test" });
   const before = read();

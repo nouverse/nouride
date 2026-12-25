@@ -120,10 +120,11 @@ nomor kedua butuh daemon kedua.
 
 **Tiap nomor menyimpan login di foldernya sendiri**: `<data_dir>/whatsapp-<nama>` untuk koneksi bernama
 `<nama>`, kecuali tabelnya menyebut `session_dir`. Dua koneksi di satu folder ditolak saat start,
-dengan kedua namanya. Instalasi yang ditautkan sebelum 0.8.48 menyimpan loginnya di
-`<data_dir>/whatsapp`: start pertama menulis folder itu ke tabel koneksinya sebagai `session_dir`, gak
-ada yang dipindah, dan gak perlu scan ulang. `nouride config check` mengatakannya sebelum start
-melakukannya.
+dengan kedua namanya. Folder itu dihapus bersama koneksinya, jadi `nouride gateway add` dan
+`gateway set` menolak `--session-dir` yang berisi file lain (0.8.73). Instalasi yang ditautkan
+sebelum 0.8.48 menyimpan loginnya di `<data_dir>/whatsapp`: start pertama menulis folder itu ke tabel
+koneksinya sebagai `session_dir`, gak ada yang dipindah, dan gak perlu scan ulang. `nouride config
+check` mengatakannya sebelum start melakukannya.
 
 `bridge_transport = "ws"`,
 yang menjangkau bridge di tempat lain, dihapus di 0.7.10 (gak pernah ada yang melayaninya), dan

@@ -8,7 +8,7 @@
 
 import { createLogger } from "@nouride/shared";
 import { GROUP_CONTEXT_MAX, type ConfigurableGatewayName } from "@nouride/shared";
-import { isAbsolute, join, randomBytes, removePath, statFile } from "@nouride/runtime";
+import { isAbsolute, join, listDir, randomBytes, removePath, statFile } from "@nouride/runtime";
 import { removeTomlTable, upsertTomlTable } from "@/modules/config/edit.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
 import { editConfigFile } from "./file.ts";
@@ -38,6 +38,18 @@ export function gateways(deps: SettingsDeps): GatewayView[] {
     // connection itself reads it.
     hasCredential: deps.secrets.has(gateway.encryptionKeySecret ?? gateway.tokenSecret),
   }));
+}
+
+/**
+ * Why a WhatsApp connection may not keep its login in `folder`, or null where it may. The folder is deleted whole with
+ * its connection: `gateway add --session-dir` over a folder of somebody's files and then `gateway rm` deleted those,
+ * and an agent at `trusted` was asked about neither.
+ */
+function notForALogin(folder: string): string | null {
+  const there = statFile(folder);
+  if (there === null) return null;
+  if (there.isDirectory && (listDir(folder).length === 0 || statFile(join(folder, "creds.enc")) !== null)) return null;
+  return `${folder} ${there.isDirectory ? "has other files in it" : "is a file"}, and a WhatsApp login needs a folder of its own, which is deleted with the connection. Give an empty one, or one that is not there yet`;
 }
 
 /**
@@ -176,7 +188,13 @@ export async function saveGateway(deps: SettingsDeps, input: {
       held.id = there.find((gateway) => gateway.platform === platform && gateway.agent === agent)?.id;
       if (held.id) return { refused: `${agent} already has ${held.id}` };
     }
-    return upsertTomlTable(source, `gateways.${platform}.${name}`, values);
+    const next = upsertTomlTable(source, `gateways.${platform}.${name}`, values);
+    if (values.session_dir === undefined) return next;
+    // The folder as the loader reads it, a path beside the file too. The one the connection has already stays its own.
+    const folderIn = (list: typeof there) => list.find((gateway) => gateway.id === id)?.sessionDir;
+    const folder = folderIn(readConfigText(next, deps.configPath).gateways);
+    const refused = folder === undefined || folder === folderIn(there) ? null : notForALogin(folder);
+    return refused ? { refused } : next;
   });
   if (held.id) {
     return {
