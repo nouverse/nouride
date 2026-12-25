@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { usageFor } from "@nouride/cli-kit";
 import { parseToml } from "@nouride/runtime";
 import { SecretStore } from "@nouride/secrets";
 import type { GlobalConfig } from "@nouride/shared";
@@ -727,6 +728,10 @@ describe("access mode", () => {
     });
     expect(config.security.access.mode).toBe("pair");
     expect(read()).not.toContain("[security.access]");
+  });
+
+  test("the command's help offers each mode that is taken, and none that is refused", async () => {
+    for (const mode of ["open", "allowlist", "pair"]) expect({ mode, offered: /access mode \[([a-z|]+)\]/.exec(usageFor("access")!)![1]!.split("|").includes(mode) }).toEqual({ mode, offered: (await settings.setAccessMode({ mode, actor: "test" })).ok });
   });
 });
 

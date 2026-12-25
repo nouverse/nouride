@@ -281,7 +281,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride turn-budget --agent <id> <seconds|follow>
   nouride access [list|pending|approved|denied|blocked]   Who may talk to the agents
   nouride access approved --find <id or name>   One among many approved: the list holds the newest 500
-  nouride access mode [open|allowlist|pair]   What happens to somebody new; no word says which is in force
+  nouride access mode [allowlist|pair]   What happens to somebody new; no word says which is in force
   nouride access approve <code> [--me | --as <person key> | --new "<name>"]
                                    Approve a pairing request, and say who they are
   nouride access allow <gateway:sender> [--name <name>]   Let somebody in before they ask
