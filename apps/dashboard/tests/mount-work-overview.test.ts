@@ -428,7 +428,9 @@ describe("automations today", () => {
     expect(seen[0]!.said).toEqual([clock(NOW - 3 * HOUR), "Server report", "Nero · all fine"]);
     expect(seen[1]!.said).toEqual([clock(NOW - 2 * HOUR), "Daily content ideas", "Nexa · failed", "sign-in ended"]);
     expect(seen[2]!.said.slice(1)).toEqual(["Now"]);
-    expect(seen[2]!.said[0]).toMatch(/^12:\d\d$/);
+    // Read as the page was drawn: this file's first line may have been a minute earlier, and on the other side of the hour.
+    const now = seen[2]!.said[0]!;
+    expect([clock(NOW), now, clock(Date.now())]).toEqual([clock(NOW), now, clock(Date.now())].sort());
     expect(seen[3]!.said).toEqual([clock(SOON), "Backup check", "Nero · in 28 min"]);
     expect(seen[4]!.said).toEqual([clock(TOMORROW), "Morning brief", "Nouva · tomorrow"]);
     expect(links).toEqual({ failed: "/dashboard/automations/cron_ideas", all: "/dashboard/automations" });
