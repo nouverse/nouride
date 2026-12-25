@@ -10,7 +10,7 @@ import { hoursLimit, missionLimitRefusal, plural, titleFromGoal, type MissionsSe
 import { afterRefusal } from "./decide.ts";
 import { GAP } from "./notices.ts";
 import { millions, shortId } from "./page.ts";
-import { briefFilesOf, briefRefusal, LIMIT_KEYS, startRefusal, titleRefusal, type StartRequest } from "./start.ts";
+import { briefFilesOf, briefRefusal, LIMIT_KEYS, startRefusal, titleRefusal, type CheckJudges, type StartRequest } from "./start.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import type { Mission } from "./types.ts";
 import { ownFolderOf } from "./worktree.ts";
@@ -142,8 +142,7 @@ export function changedDraft(
     store: Pick<MissionsPort, "get">;
     now: number;
     ownFolder: string;
-    checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null;
-    checkProse?: (request: Pick<StartRequest, "agentId">, command: string) => string | null;
+    judges: CheckJudges;
   },
 ): { mission: Mission; changed: string[] } | { refused: string } {
   if (!isDraft(mission)) return { refused: `Mission ${shortId(mission.id)} has started; a running mission's goal and checks stay as they are. Tell it something instead.` };
@@ -233,8 +232,7 @@ export function changedDraft(
     exists: deps.exists,
     store: { get: (id) => deps.store.get(id), startedByAgentSince: () => 0 },
     now: deps.now,
-    ...(deps.checkRefusal ? { checkRefusal: deps.checkRefusal } : {}),
-    ...(deps.checkProse ? { checkProse: deps.checkProse } : {}),
+    judges: deps.judges,
   });
   if (refused) return { refused };
   next.updatedAt = deps.now;

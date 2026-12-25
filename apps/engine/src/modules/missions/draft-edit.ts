@@ -53,7 +53,7 @@ export async function editDraft(missions: Missions, deps: MissionsDeps, id: stri
   const mission = missions.find(id);
   if (!mission) return { refused: `No mission ${id}.` };
   const ownFolder = ownFolderOf(deps.agents.privateDir(mission.agentId), mission.id);
-  const result = changedDraft(mission, change, editor, { exists: deps.agents.exists, store: deps.store, now: missions.now(), ownFolder, ...(deps.checkRefusal ? { checkRefusal: deps.checkRefusal } : {}), ...(deps.checkProse ? { checkProse: deps.checkProse } : {}) });
+  const result = changedDraft(mission, change, editor, { exists: deps.agents.exists, store: deps.store, now: missions.now(), ownFolder, judges: deps });
   if ("refused" in result) return result;
   const next = result.mission;
   if (next.branch && next.workdir !== ownFolder && (next.branch !== mission.branch || next.workdir !== mission.workdir)) {

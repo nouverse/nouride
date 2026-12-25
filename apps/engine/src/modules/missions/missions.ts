@@ -242,7 +242,7 @@ export class Missions implements TurnShaper {
    * draft that gave a brief, the same answer about its brief alone.
    */
   start(request: StartRequest): { mission: Mission; queued?: string; drafted?: Promise<string | null> } | { refused: string } {
-    const refused = startRefusal(request, { exists: this.deps.agents.exists, ...(this.deps.agents.missionOff ? { missionOff: this.deps.agents.missionOff } : {}), store: this.deps.store, now: this.now(), ...(this.deps.checkRefusal ? { checkRefusal: this.deps.checkRefusal } : {}), ...(this.deps.readBrief ? { readBrief: this.deps.readBrief } : {}) });
+    const refused = startRefusal(request, { exists: this.deps.agents.exists, ...(this.deps.agents.missionOff ? { missionOff: this.deps.agents.missionOff } : {}), store: this.deps.store, now: this.now(), judges: this.deps, ...(this.deps.readBrief ? { readBrief: this.deps.readBrief } : {}) });
     if (refused) return { refused };
     const chosen = choiceAtStart(this.deps, request);
     if ("refused" in chosen) return chosen;

@@ -8,7 +8,7 @@ import { startRefusal, type StartRequest } from "@/modules/missions/start.ts";
 import { missionPage } from "@/modules/missions/page.ts";
 import { missionsHarness } from "./harness.ts";
 
-const deps = { exists: () => true, store: { get: () => null, startedByAgentSince: () => 0 }, now: 0 };
+const deps = { exists: () => true, store: { get: () => null, startedByAgentSince: () => 0 }, now: 0, judges: {} };
 
 function request(fields: Partial<StartRequest>): StartRequest {
   return { agentId: "nova", title: "The parser", goal: "fix the parser", startedBy: "Gading", gatewayId: "telegram", chatId: "1", byAgent: "nova", ...fields };

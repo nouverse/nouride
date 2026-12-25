@@ -9,6 +9,7 @@ import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts
 import { AGENT_MISSIONS_PER_DAY, CHECK_MAX, CHECKS_MAX, GOAL_MAX, REVIEW_MAX } from "./limits.ts";
 import type { MissionsPort } from "./missions.store.ts";
 import { afterRefusal } from "./decide.ts";
+import type { MissionsDeps } from "./deps.ts";
 import type { Mission } from "./types.ts";
 
 /** How a mission was asked for. */
@@ -156,6 +157,21 @@ export const missionOffRefusal = (name: string): string => `${name}'s \`mission\
 /** Whether a refusal is that one. Its words are a person's to act on as they stand, so a page says them in place of its own. */
 export const saysMissionOff = (refusal: string): boolean => refusal.endsWith(TURN_IT_ON);
 
+/**
+ * What judges a check before it runs: whether it is a command at all, and whether it would run with nobody to ask. The
+ * daemon's own ports of those names, handed on together: named one by one at each place, a mission's start was handed
+ * one of them and not the other, and took a check that was a sentence.
+ */
+export type CheckJudges = Pick<MissionsDeps, "checkProse" | "checkRefusal">;
+
+/** Why this command cannot be a mission's check, in words for whoever wrote it, or null. */
+function checkWrong(request: Pick<StartRequest, "agentId" | "workdir">, check: string, judges: CheckJudges): string | null {
+  const prose = judges.checkProse?.(request, check);
+  if (prose) return prose;
+  const why = judges.checkRefusal?.(request, check);
+  return why ? `The check \`${check}\` would not run: ${why}. Checks run with nobody to ask and none of your credentials, so each must only read what is here: a file, a local branch, tests in the worktree.` : null;
+}
+
 /** Why this request cannot be a mission, in words the caller passes on — or null. */
 export function startRefusal(
   request: StartRequest,
@@ -165,10 +181,7 @@ export function startRefusal(
     missionOff?: (agentId: string) => string | null;
     store: Pick<MissionsPort, "get" | "startedByAgentSince">;
     now: number;
-    /** Why a check would not run unattended, as the gate says — `MissionsDeps.checkRefusal`. */
-    checkRefusal?: (request: Pick<StartRequest, "agentId" | "workdir">, command: string) => string | null;
-    /** Why a check is a sentence, not a command — `MissionsDeps.checkProse`. */
-    checkProse?: (request: Pick<StartRequest, "agentId">, command: string) => string | null;
+    judges: CheckJudges;
     /** A brief file's text, or null where it cannot be read — `MissionsDeps.readBrief`. */
     readBrief?: (path: string) => string | null;
   },
@@ -191,10 +204,8 @@ export function startRefusal(
   // A check that would ask a person never runs (`checks.ts`), and a mission cannot change its own: refused now, while
   // whoever wrote it is here to write another, not after the work is done.
   for (const check of checks) {
-    const prose = check.trim() ? deps.checkProse?.(request, check.trim()) : null;
-    if (prose) return prose;
-    const why = check.trim() ? deps.checkRefusal?.(request, check.trim()) : null;
-    if (why) return `The check \`${check.trim()}\` would not run: ${why}. Checks run with nobody to ask and none of your credentials, so each must only read what is here: a file, a local branch, tests in the worktree.`;
+    const why = check.trim() ? checkWrong(request, check.trim(), deps.judges) : null;
+    if (why) return why;
   }
   if (typeof request.review === "string" && request.review.length > REVIEW_MAX) return `Keep the review criteria under ${REVIEW_MAX} characters.`;
   if (request.byAgent && (!workTextIsEnglish(goal) || (typeof request.review === "string" && !workTextIsEnglish(request.review)))) {
