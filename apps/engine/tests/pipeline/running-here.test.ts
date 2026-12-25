@@ -200,21 +200,35 @@ describe("what a conversation has running", () => {
     d.command(working.id, { gatewayId: MISSION_GATEWAY_ID });
     d.command("chat-9", { agentId: "nox" });
 
-    // The command, the server, the helper, the ask and the two missions that have started. The draft runs nothing.
+    // The command, the server, the helper, the ask and the mission at work. The paused one and the draft run nothing.
     const empty = await d.said({ id: "m3", chatId: "chat-2", senderId: "user-2", text: "/status" });
-    expect(empty).toContain("\nRunning from other chats: 6\n");
+    expect(empty).toContain("\nRunning from other chats: 5\n");
     expect(empty).not.toContain("Running from this chat");
     const other = await d.live("chat-2");
-    expect([other.jobs, other.elsewhere]).toEqual([[], 6]);
+    expect([other.jobs, other.elsewhere]).toEqual([[], 5]);
 
     // With something of its own, the rest is one line at the foot of the list.
     const mine = d.command("chat-2");
     expect((await d.live("chat-2")).jobs.map(shape)).toEqual([{ command: mine.command, kind: "command" }]);
     const own = await d.said({ id: "m4", chatId: "chat-2", senderId: "user-2", text: "/status" });
-    expect(own).toMatch(new RegExp(`\nRunning from this chat \\(1\\):\n- A command · \\d+s: \`${mine.command}\`\nAnd 6 more from other chats\\.\n`));
+    expect(own).toMatch(new RegExp(`\nRunning from this chat \\(1\\):\n- A command · \\d+s: \`${mine.command}\`\nAnd 5 more from other chats\\.\n`));
     for (const named of ["sleep 31", "sleep 32", "Check the docs links", "Which step failed?", "Tidy the old logs", "Renew the certificate", "Sort the photos"]) expect(own).not.toContain(named);
     // And the first chat now counts this one.
     expect((await d.live("chat-1")).elsewhere).toBe(1);
+  });
+
+  test("what is said to run in another chat goes on by itself: at work or trying its model again, not a mission that waits for an answer, for its turn or for its start", async () => {
+    const d = await install();
+    const mission = d.mission("The guide");
+    const next = d.mission("The release", { after: mission.id });
+    const elsewhere = async () => (await d.live("chat-2")).elsewhere;
+    // Its conversation is kept from its first message, and the dashboard reads it by that.
+    expect(await d.said({ id: "m7", chatId: "chat-2", senderId: "user-2", text: "/status" })).toContain("\nRunning from other chats: 1\n");
+    d.missions.wait(d.missions.find(mission.id)!, "retry", "the model did not answer", false);
+    expect(await elsewhere()).toBe(1);
+    d.missions.wait(d.missions.find(mission.id)!, "input", "Which language is it for?", false);
+    expect([d.missions.find(next.id)!.status, await elsewhere()]).toEqual(["queued", undefined]);
+    expect(await d.said({ id: "m8", chatId: "chat-2", senderId: "user-2", text: "/status" })).not.toContain("other chats");
   });
 
   test("a job that ends is gone from the next read; a mission stays an hour in the strip, marked as it ended, and /status lists neither", async () => {
@@ -301,8 +315,8 @@ describe("what a conversation has running", () => {
     const nouvas = d.command("room-1");
     const noxs = d.command("room-1", { agentId: "nox" });
     d.command("chat-7", { agentId: "nox" });
-    d.mission("Tidy the old logs", { chatId: "room-1" });
     d.mission("Renew the certificate", { chatId: "chat-7" });
+    d.mission("Tidy the old logs", { chatId: "room-1" });
     const room = await d.room("room-1");
     expect(room.jobs.map(shape)).toEqual([{ command: nouvas.command, kind: "command" }, { command: noxs.command, kind: "command" }, { command: "Tidy the old logs", kind: "mission", agentId: "nouva", state: "working" }]);
     expect(room.elsewhere).toBe(2);
