@@ -84,7 +84,7 @@ describe("Skills Explore", () => {
 
   test("when Nouverse's list does not answer, the page says so and lists nothing in its place; a repository still installs", async () => {
     const plain = "The list of skills could not be reached. Try again in a moment. Skills you already have are not affected.";
-    const down = { status: 502, body: { error: "Nouverse's list of skills did not answer: HTTP 503", plain } };
+    const down = { status: 424, body: { error: "Nouverse's list of skills did not answer: HTTP 503", plain } };
     answer({ "/skills/hub/popular": down, "/skills/hub/search": down });
     for (const html of [
       await renderPage("/skills", (host) => clickText(host, '[role="tab"]', "Explore")),

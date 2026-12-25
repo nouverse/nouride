@@ -98,22 +98,22 @@ describe("the control API", () => {
     expect(answer.syncedAt).toBe("2026-10-19T02:01:02.666Z");
   });
 
-  test("a catalog that does not answer is a 502 that says so; one turned off is a 501", async () => {
+  test("a catalog that does not answer is a 424 that says so; one turned off is a 501", async () => {
     catalog = { ...fakeCatalog(), search: async () => Promise.reject(new Error("HTTP 503 from catalog.example")) };
     const down = await call("GET", "/mcp/catalog?q=x");
-    expect(down.status).toBe(502);
+    expect(down.status).toBe(424);
     expect(((await down.json()) as { error: string }).error).toBe("the MCP catalog did not answer: HTTP 503 from catalog.example");
     catalog = undefined;
     expect((await call("GET", "/mcp/catalog?q=x")).status).toBe(501);
     expect((await call("GET", "/mcp/catalog/entry?name=com.notion/mcp")).status).toBe(501);
   });
 
-  test("one entry comes with the form it fills in; a name not in it is a 404, a registry that does not answer a 502", async () => {
+  test("one entry comes with the form it fills in; a name not in it is a 404, a registry that does not answer a 424", async () => {
     const answer = (await (await call("GET", `/mcp/catalog/entry?name=${encodeURIComponent("com.notion/mcp")}`)).json()) as { result: { draft: { url: string } } };
     expect(answer.result.draft.url).toBe("https://mcp.notion.com/mcp");
     expect((await call("GET", "/mcp/catalog/entry?name=com.nope/x")).status).toBe(404);
     const unreachable = await call("GET", "/mcp/catalog/entry?name=com.example/unreachable");
-    expect(unreachable.status).toBe(502);
+    expect(unreachable.status).toBe(424);
     expect(((await unreachable.json()) as { error: string }).error).toBe("the MCP catalog did not give com.example/unreachable: catalog.example did not answer in time");
   });
 

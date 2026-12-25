@@ -45,7 +45,7 @@ export function registerSkillHubRoutes(control: ControlApp, deps: ControlDeps): 
       const result = await deps.skillHub.search(query, { sources, limit });
       return c.json({ ...result, sources: SOURCE_IDS } satisfies SkillHubSearch);
     } catch (err) {
-      return c.json(unreachable(err), 502);
+      return c.json(unreachable(err), 424);
     }
   });
 
@@ -57,7 +57,7 @@ export function registerSkillHubRoutes(control: ControlApp, deps: ControlDeps): 
       const { hits, from, total, syncedAt } = await deps.skillHub.popular();
       return c.json({ hits, from, ...(total !== undefined ? { total } : {}), ...(syncedAt !== undefined ? { syncedAt } : {}) } satisfies SkillHubPopular);
     } catch (err) {
-      return c.json(unreachable(err), 502);
+      return c.json(unreachable(err), 424);
     }
   });
 

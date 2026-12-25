@@ -101,7 +101,7 @@ export function registerSystemUploadRoute(control: ControlApp, deps: ControlDeps
       // work. Such a helper answers what it does not know with its usage; a write it knows and could not do is the
       // write's own failure there too, and is said as on any other server.
       const behind = why.startsWith("usage:") ? helperBehindSaid() : null;
-      return c.json({ error: behind ?? why, reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 503 : 400);
+      return c.json({ error: behind ?? why, reason: "write", plain: behind ? HELPER_BEHIND : "It was not put there. Try again; if it fails again, whoever runs the server can see why." }, behind ? 424 : 400);
     }
     deps.audit.record({ action: "system_file_uploaded", actor: principal.actor, details: { path, bytes: written.bytes, replaced: replace } });
     return c.json({ ok: true, path, bytes: written.bytes, replaced: replace } satisfies SystemFileUploaded, 201);

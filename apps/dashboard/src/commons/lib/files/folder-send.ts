@@ -65,7 +65,7 @@ export async function freeName(folder: string, name: string): Promise<string | n
  * The answers that are not one file's but every file's of a folder: no connection, signed out, not allowed here, a
  * root helper older than the daemon, a disk nearly full.
  */
-const EVERY_FILES: readonly number[] = [0, 401, 403, 503, 507];
+const EVERY_FILES: readonly number[] = [0, 401, 403, 424, 503, 507];
 
 /**
  * A folder's files, one after the other, into `as` in `folder`. `merge`: a file of the same name there is replaced,

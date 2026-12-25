@@ -74,7 +74,7 @@ describe("a card of the connector catalog", () => {
 describe("the connector catalog when it does not answer", () => {
   test("a search says it could not be reached, and never that nothing matches", async () => {
     const plain = "The list of connectors could not be reached. Try again in a moment.";
-    answer({ "/mcp/catalog": { status: 502, body: { error: "the MCP catalog did not answer: HTTP 503", plain } } });
+    answer({ "/mcp/catalog": { status: 424, body: { error: "the MCP catalog did not answer: HTTP 503", plain } } });
     const html = await renderPage("/mcp", async (host) => {
       ([...host.querySelectorAll('[role="tab"]')].find((entry) => entry.textContent?.includes("Explore")) as HTMLElement).click();
       await eventually(() => host.querySelector('input[aria-label="Search the catalog"]') !== null, 3_000, "the search");

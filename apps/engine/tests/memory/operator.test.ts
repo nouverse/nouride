@@ -257,8 +257,8 @@ describe("routes", () => {
     expect(await pass.json()).toEqual({ error: "the nightly pass is off ([memory] pass is false)", plain: "The nightly pass is turned off. Turn it on in Memory's settings, then run it." });
   });
 
-  test("the pass is an operator's, 503 where it is not scheduled; forget is an admin's", async () => {
-    expect((await app("operator").hono.request("/memory/pass", { method: "POST" })).status).toBe(503);
+  test("the pass is an operator's, 501 where it is not scheduled; forget is an admin's", async () => {
+    expect((await app("operator").hono.request("/memory/pass", { method: "POST" })).status).toBe(501);
     const run = async () => ({ report: { cut: 0, filed: 0, failed: [], applied: 0, proposed: 0, dropped: 0, compacted: 0, waiting: 0 } });
     expect((await app("operator", { memoryPass: { run, status: () => null, ask: async () => null } }).hono.request("/memory/pass", { method: "POST" })).status).toBe(200);
     expect((await app("operator").hono.request("/memory/forget", json("POST", { person: "sam", mode: "anonymize" }))).status).toBe(403);

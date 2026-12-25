@@ -104,7 +104,7 @@ export function mountLlmGateway(app: Hono, deps: LlmGatewayDeps): void {
     if (!user) return c.json({ error: "unauthorized" }, 401);
     if (user.role !== "admin") return c.json({ error: "admin only" }, 403);
 
-    // Not a 503: the dashboard reads that as Nouride itself not answering, and waits for it to come back.
+    // Not a 503, nor a 502 below: the dashboard reads those as Nouride itself not answering, and waits for it to come back.
     const gateway = deps.gateway();
     if (!gateway) return c.json({ error: "the LLM gateway is off", plain: "Nougate is off. An admin can turn it on in the dashboard." }, 409);
 
@@ -141,7 +141,7 @@ export function mountLlmGateway(app: Hono, deps: LlmGatewayDeps): void {
       });
     } catch (err) {
       log.warn("the gateway failed a dashboard request", { path, error: String(err) });
-      return c.json({ error: "the LLM gateway did not answer" }, 502);
+      return c.json({ error: "the LLM gateway did not answer" }, 424);
     }
 
     // The gateway answers its own port with `Access-Control-Allow-Origin: *` for API clients. On

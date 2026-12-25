@@ -91,7 +91,7 @@ function headingOf(words: string): string | null {
  * written, which a write changes as surely, and a video is not held in memory to be asked about every few seconds.
  * Markdown too large to read whole is told of the same way.
  */
-export async function pageNow(place: Placed): Promise<{ title: string | null; sha256: string; bytes: number; picture: Uint8Array | null } | { status: 404 | 413 | 503; plain: string }> {
+export async function pageNow(place: Placed): Promise<{ title: string | null; sha256: string; bytes: number; picture: Uint8Array | null } | { status: 404 | 413 | 424; plain: string }> {
   if (place.kind === "html" || place.kind === "markdown") {
     const read = await readPage(place, true);
     if ("bytes" in read) {
@@ -119,7 +119,7 @@ export function registerArtifactAgentRoutes(control: ControlApp, deps: ControlDe
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
     // An HTML page's text elements are given ids to be edited by. A page of another kind has none: it is there, or not.
     const ids = place.kind === "html" ? await idsFor(place) : statFile(`${place.under}/${place.path}`) ? { given: 0, html: null } : { status: 404 as const, plain: "" };
-    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The page changed while its words were given ids. Run it again." : ids.status === 413 ? "This page is too large to open on the dashboard." : ids.status === 503 ? HELPER_BEHIND : "That page is not there." }, ids.status);
+    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The page changed while its words were given ids. Run it again." : ids.status === 413 ? "This page is too large to open on the dashboard." : ids.status === 424 ? HELPER_BEHIND : "That page is not there." }, ids.status);
     // Run in a conversation (the tool's `NOURIDE_GATEWAY_ID` and `NOURIDE_CHAT_ID`, set from the turn): it points there.
     if (typeof body.gateway === "string" && typeof body.chat === "string" && body.gateway && body.chat) deps.sessions?.setArtifact(sessionId(place.agent, body.gateway, body.chat), place.path);
     const page = { kind: "artifact" as const, agentId: place.agent, path: place.path };

@@ -82,9 +82,9 @@ function settingOk(type: (typeof SETTING_TYPES)[keyof StoredMemorySettings], val
 
 export function registerMemoryRoutes(control: ControlApp, deps: ControlDeps): void {
   /** The refusal for a route that needs this role and memory wired, or null to go on. */
-  function refusal(principal: Parameters<typeof atLeast>[0], role: "operator" | "admin", why = ""): [string, 403 | 503] | null {
+  function refusal(principal: Parameters<typeof atLeast>[0], role: "operator" | "admin", why = ""): [string, 403 | 501] | null {
     if (!atLeast(principal, role)) return [`${role} only${why}`, 403];
-    if (!deps.memory) return ["memory is not wired in this process", 503];
+    if (!deps.memory) return ["memory is not wired in this process", 501];
     return null;
   }
 
@@ -174,7 +174,7 @@ export function registerMemoryRoutes(control: ControlApp, deps: ControlDeps): vo
     const principal = c.get("principal");
     const no = refusal(principal, "operator");
     if (no) return c.json({ error: no[0] }, no[1]);
-    if (!deps.memoryPass) return c.json({ error: "the nightly pass is not scheduled in this process" }, 503);
+    if (!deps.memoryPass) return c.json({ error: "the nightly pass is not scheduled in this process" }, 501);
     const result = await deps.memoryPass.run();
     if ("refused" in result) {
       const plain =

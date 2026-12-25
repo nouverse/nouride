@@ -141,7 +141,7 @@ describe("what each answers", () => {
     expect((await picture("pro")).status).toBe(404);
     answers["/offer"] = { status: 503, body: "<html>bad gateway</html>" };
     await call("GET", "/license?force=1");
-    expect((await picture("pro")).status).toBe(502);
+    expect((await picture("pro")).status).toBe(424);
   });
 
   test("Nouverse is asked again when the person asks for it, and not each time the page is read", async () => {
@@ -226,7 +226,7 @@ describe("what went wrong, for the person who pressed it", () => {
   test("Nouverse did not answer: that, and not that the license is no good", async () => {
     answers["/take"] = { status: 503, body: "<html>bad gateway</html>" };
     const res = await call("POST", "/license/code", { code: "abcd" });
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(424);
     expect(res.body.plain).toBe("Nouverse could not be reached. Check this machine's internet connection, and try again.");
   });
 

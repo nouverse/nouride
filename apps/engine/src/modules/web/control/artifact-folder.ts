@@ -205,7 +205,7 @@ export function folderOf(ticket: string, now = Date.now()): Opened | null {
 /** A ticket's address for one file: each part of its path encoded. */
 export const fileAddress = (ticket: string, path: string) => `${FOLDER_PATH}/${ticket}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
-const refused = (status: 404 | 413 | 503, words: string) => new Response(said(words), { status, headers: { ...PAGE, "Content-Security-Policy": FILE_POLICY } });
+const refused = (status: 404 | 413 | 424, words: string) => new Response(said(words), { status, headers: { ...PAGE, "Content-Security-Policy": FILE_POLICY } });
 
 /**
  * A file that could not be read. Refused by a root helper that is older than this daemon, it is that, and the way out:
@@ -213,7 +213,7 @@ const refused = (status: 404 | 413 | 503, words: string) => new Response(said(wo
  */
 function notRead(why: ReadUnderWhy, isPage: boolean): Response {
   if (why === "too-large") return refused(413, isPage ? "This page is too large to open here." : "This file is too large to open here: a file of an artifact is at most 25 MB.");
-  return why === "refused" && helperBehindSaid() ? refused(503, HELPER_BEHIND) : refused(404, NOT_THERE);
+  return why === "refused" && helperBehindSaid() ? refused(424, HELPER_BEHIND) : refused(404, NOT_THERE);
 }
 
 /**

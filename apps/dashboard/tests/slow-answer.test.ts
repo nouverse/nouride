@@ -49,6 +49,17 @@ describe("what the client says of a request that got no answer", () => {
     expect(told).toEqual(["silent", "silent"]);
   });
 
+  test("Nouride's own answer that something else did not answer, or is not set up, is an answer: the page is not told it is away", async () => {
+    whenUnreachable((how) => told.push(how));
+    const plain = "The list of skills could not be reached. Try again in a moment.";
+    for (const status of [424, 501]) {
+      globalThis.fetch = (async () => Response.json({ error: "did not answer", plain }, { status })) as unknown as typeof fetch;
+      const error = await request("/api/control/skills/hub/popular").catch((err: unknown) => err);
+      expect([(error as ApiError).status, (error as ApiError).message]).toEqual([status, plain]);
+    }
+    expect(told).toEqual([]);
+  });
+
   test("a look at health tells nobody: its silence is how a restart is followed", async () => {
     whenUnreachable((how) => told.push(how));
     globalThis.fetch = never();

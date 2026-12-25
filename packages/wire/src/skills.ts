@@ -173,7 +173,7 @@ export interface SkillHubSearch {
   hits: SkillHubHit[];
   /** Every hub a search can ask, by id. */
   sources: readonly string[];
-  /** A hub that did not answer, said beside the results. The catalog not answering is a 502, with no results. */
+  /** A hub that did not answer, said beside the results. The catalog not answering is a 424, with no results. */
   errors: { source: string; error: string }[];
   from: SkillHubFrom;
   /** The catalog's alone: how many match in all, and when its copy was last brought up to date (ISO; null: not yet). */

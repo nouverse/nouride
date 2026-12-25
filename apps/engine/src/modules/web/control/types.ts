@@ -142,7 +142,7 @@ export interface ControlDeps {
   autoApprove?: AutoApprovePort;
   /** Tokens for Nouride's MCP server (`/mcp`). */
   mcpTokens?: McpTokenPort;
-  /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 503. */
+  /** What is remembered about people. Absent in harnesses without it, and the memory routes answer 501. */
   memory?: Memory;
   /** Memory's nightly pass: run on demand, reported on, and the model call forgetting someone needs. Absent where it is not scheduled. */
   memoryPass?: Pick<MemoryPass, "run" | "status" | "ask">;

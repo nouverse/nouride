@@ -83,9 +83,9 @@ function onlyThem(readers: KnowledgeReaders, person: string | null): boolean {
 }
 
 /** The refusal for a knowledge route that needs this role and a knowledge base, or null to go on. */
-export function knowledgeRefusal(deps: ControlDeps, principal: Principal, role: "operator" | "admin"): [string, 403 | 503] | null {
+export function knowledgeRefusal(deps: ControlDeps, principal: Principal, role: "operator" | "admin"): [string, 403 | 501] | null {
   if (!atLeast(principal, role)) return [`${role} only`, 403];
-  if (!deps.memory?.knowledge.enabled()) return ["the knowledge base is not wired in this process", 503];
+  if (!deps.memory?.knowledge.enabled()) return ["the knowledge base is not wired in this process", 501];
   return null;
 }
 

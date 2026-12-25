@@ -22,9 +22,9 @@ function modelChange(raw: unknown): TidyChange | null {
 }
 
 export function registerMemoryTagRoutes(control: ControlApp, deps: ControlDeps): void {
-  const refusal = (principal: Parameters<typeof atLeast>[0]): [string, 403 | 503] | null => {
+  const refusal = (principal: Parameters<typeof atLeast>[0]): [string, 403 | 501] | null => {
     if (!atLeast(principal, "operator")) return ["operator only", 403];
-    if (!deps.memory) return ["memory is not wired in this process", 503];
+    if (!deps.memory) return ["memory is not wired in this process", 501];
     return null;
   };
   // Read when a tidy runs, not when the routes are mounted: the config is live, and a route table built
@@ -56,9 +56,9 @@ export function registerMemoryTagRoutes(control: ControlApp, deps: ControlDeps):
     c.env?.keepOpen?.(LONG_REQUEST_SECONDS);
     const no = refusal(c.get("principal"));
     if (no) return c.json({ error: no[0] }, no[1]);
-    if (!deps.memoryPass) return c.json({ error: "the nightly pass's model is not set up in this process" }, 503);
+    if (!deps.memoryPass) return c.json({ error: "the nightly pass's model is not set up in this process" }, 501);
     const result = await deps.memory!.tags.suggest(deps.memoryPass.ask);
-    if ("refused" in result) return c.json({ error: result.refused, plain: "The model could not be asked for suggestions. Try again in a moment." }, 502);
+    if ("refused" in result) return c.json({ error: result.refused, plain: "The model could not be asked for suggestions. Try again in a moment." }, 424);
     // Why each group the model proposed was not offered is the checks' own words (a tag not in use, one in two groups):
     // the page says what to do instead (0.8.23).
     const plain = result.dropped.length === 0 ? null : "Some of the groups it proposed named tags that are not in use or were already grouped. Try again, or set a stronger model for the pass.";

@@ -296,7 +296,7 @@ describe("where it is offered", () => {
     const fallen = hubWith(downCatalog());
     for (const path of ["/skills/hub/search?q=pdf", "/skills/hub/popular"]) {
       const res = await app(fallen.hub).request(path);
-      expect(res.status).toBe(502);
+      expect(res.status).toBe(424);
       expect(await res.json()).toEqual({
         error: "Nouverse's list of skills did not answer: service.nouverse.tech did not answer in time",
         plain: "The list of skills could not be reached. Try again in a moment. Skills you already have are not affected.",

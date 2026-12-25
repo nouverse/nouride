@@ -93,7 +93,7 @@ async function held(c: LicenseContext, deps: ControlDeps, work: (licenses: Servi
   } catch (err) {
     if (err instanceof LicenseRefused) return c.json({ error: err.message, plain: REFUSED[err.refusal] }, 409);
     if (err instanceof LicenseNotNow) return c.json({ error: err.message, plain: NOT_NOW[err.why] }, 409);
-    if (err instanceof LicenseUnreachable) return c.json({ error: err.message, plain: UNREACHABLE }, 502);
+    if (err instanceof LicenseUnreachable) return c.json({ error: err.message, plain: UNREACHABLE }, 424);
     throw err;
   }
 }

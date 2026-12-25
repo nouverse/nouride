@@ -299,7 +299,7 @@ describe("getting Pro, and connecting a license there is", () => {
 
   test("Nouverse did not answer: the tab is closed, why is said under the button, and the page is as it was", async () => {
     const browser = browserTabs();
-    const { restore } = recordPosts({ "/license/connect": { status: 502, body: { error: "fetch failed", plain: "Nouverse could not be reached. Check this machine's internet connection, and try again." } } });
+    const { restore } = recordPosts({ "/license/connect": { status: 424, body: { error: "fetch failed", plain: "Nouverse could not be reached. Check this machine's internet connection, and try again." } } });
     try {
       await page("community", async (host) => {
         press(host, "Get Pro in the Vault");

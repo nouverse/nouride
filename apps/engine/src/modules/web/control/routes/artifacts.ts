@@ -86,12 +86,12 @@ function pictureIn(read: ReadOne | undefined): Uint8Array | null {
  * A page that could not be read. Refused by a root helper that is older than this daemon, it is that, and the way out:
  * said as "not there", a page the agent had just written read as one it never made.
  */
-function notRead(why: string | undefined): { status: 404 | 503; plain: string } {
-  return why === "refused" && helperBehindSaid() ? { status: 503, plain: HELPER_BEHIND } : { status: 404, plain: "That artifact is not there." };
+function notRead(why: string | undefined): { status: 404 | 424; plain: string } {
+  return why === "refused" && helperBehindSaid() ? { status: 424, plain: HELPER_BEHIND } : { status: 404, plain: "That artifact is not there." };
 }
 
 /** The page and, read with it, `changes.jsonl` beside it, and its picture where asked: one read as the agent. */
-export async function readPage(place: Placed, withPicture = false): Promise<{ bytes: Uint8Array; changes: Uint8Array | null; picture: Uint8Array | null } | { status: 404 | 413 | 503; plain: string }> {
+export async function readPage(place: Placed, withPicture = false): Promise<{ bytes: Uint8Array; changes: Uint8Array | null; picture: Uint8Array | null } | { status: 404 | 413 | 424; plain: string }> {
   const changesPath = place.folder ? `${place.folder}/changes.jsonl` : "changes.jsonl";
   const picture = withPicture ? picturePath(place) : null;
   const paths = [place.path, changesPath, ...(picture ? [picture] : [])];
@@ -121,7 +121,7 @@ export async function writeAsAgent(place: Placed, path: string, bytes: Uint8Arra
 }
 
 /** Each text element given an id where it had none, written as the agent; or why not. One at a time per file. */
-export async function idsFor(place: Placed): Promise<{ given: number; html: string } | { status: 404 | 409 | 413 | 503; plain: string }> {
+export async function idsFor(place: Placed): Promise<{ given: number; html: string } | { status: 404 | 409 | 413 | 424; plain: string }> {
   return await oneAtATime(`${place.under}/${place.path}`, async () => {
     const read = await readPage(place);
     if ("status" in read) return read;
@@ -201,7 +201,7 @@ export function registerArtifactRoutes(control: ControlApp, deps: ControlDeps): 
     if (!place.ok) return c.json({ error: place.plain, plain: place.plain }, place.status);
     if (place.kind !== "html") return c.json(NOT_HTML, 400);
     const ids = await idsFor(place);
-    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The agent changed the page just now. Open it again." : ids.status === 413 ? "This page is too large to open here." : ids.status === 503 ? HELPER_BEHIND : "That artifact is not there." }, ids.status);
+    if ("status" in ids) return c.json({ error: "no ids given", plain: ids.status === 409 ? "The agent changed the page just now. Open it again." : ids.status === 413 ? "This page is too large to open here." : ids.status === 424 ? HELPER_BEHIND : "That artifact is not there." }, ids.status);
     return c.json({ ok: true, given: ids.given, note: ids.given === 0 ? "every element had its id" : `${ids.given} ids given`, plain: "Ready to edit." } satisfies ArtifactIds);
   });
 

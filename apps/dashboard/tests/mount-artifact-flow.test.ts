@@ -144,7 +144,7 @@ describe("the picture its skill drew of the page", () => {
       return line;
     };
     expect(await lineOf({ status: 404, body: { error: "That artifact is not there.", plain: "That artifact is not there." } })).toContain("This artifact was removed");
-    const refused = await lineOf({ status: 503, body: { error: "helper behind", plain: "Nouride's root helper is older than this Nouride." } });
+    const refused = await lineOf({ status: 424, body: { error: "helper behind", plain: "Nouride's root helper is older than this Nouride." } });
     expect(refused).toContain("Could not be opened");
     expect(refused).not.toContain("removed");
   });
