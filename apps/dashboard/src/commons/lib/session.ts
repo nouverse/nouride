@@ -102,8 +102,16 @@ export function useGate(pathname: string, search = ""): Gate {
   const me = useMe();
   // Read once, as the page opens: what draws the layout until the daemon answers (`last-session.ts`).
   const [kept] = useState(() => (chromelessPath(pathname) ? null : lastSession()));
-  const answered = !setup.isPending && !me.isPending;
-  const { principal, offline } = answered ? sessionFrom(me.data, me.error) : { principal: null, offline: false };
+  // That nobody is signed in stands while it is asked again. The query then holds an error and nothing else, so asking
+  // puts it back to its start: read as nothing known yet, that drew the loading picture over the sign-in page whenever
+  // its tab was come back to, and what had been typed there was gone. An answer that names somebody is not held: its
+  // query keeps it, and signing out is what throws it away.
+  const nobody = useRef<ReturnType<typeof sessionFrom> | null>(null);
+  const settled = !setup.isPending && !me.isPending;
+  const now = settled ? sessionFrom(me.data, me.error) : nobody.current;
+  nobody.current = now?.principal ? null : now;
+  const answered = now !== null;
+  const { principal, offline } = now ?? { principal: null, offline: false };
 
   useEffect(() => {
     // Not answering says nothing about the session: what is kept stays.
