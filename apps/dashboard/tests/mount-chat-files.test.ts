@@ -48,6 +48,17 @@ const served = (turns: ChatTurn[], more: Record<string, { status: number; body: 
   ...more,
 });
 
+test("a message no turn has taken yet says how many files went with its words; files alone say it as its words", async () => {
+  const waiting = [{ id: "m1", text: "Which numbers are in these?", files: 2 }, { id: "m2", text: "", files: 1 }, { id: "m3", text: "And why?" }];
+  answer(served([turnOf("turn_1", NOW - 60_000, [])], { "/sessions/ses_1/live": ok({ ...live, turn: null, waiting }) }));
+  const thread = () => text('[role="region"][aria-label="Conversation"]');
+  await renderPage("/chat/ses_1", async () => {
+    await eventually(() => thread().includes("And why?"), 4_000, "what waits");
+    expect(all("[data-files-awaited]").map((each) => each.parentElement!.textContent!.replace(/\s+/g, " ").trim())).toEqual(["2 filesWhich numbers are in these?"]);
+    expect(thread().split("1 file").length - 1).toBe(1);
+  });
+});
+
 let reader: PropertyDescriptor | undefined;
 function pdfReader(has: boolean): void {
   reader = Object.getOwnPropertyDescriptor(navigator, "pdfViewerEnabled");

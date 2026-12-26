@@ -29,6 +29,8 @@ export interface PendingMessage {
   key: number | string;
   /** As typed; as the daemon kept it once it has, a credential in it a handle. Files alone say how many they are. */
   text: string;
+  /** How many files go with its words. */
+  files?: number;
   /** The message it answers. */
   answers: QuotedMessage | null;
   /**
@@ -57,7 +59,10 @@ const isCommand = (one: PendingMessage): boolean => one.text.startsWith("/");
 
 const readInto = (turns: readonly Recorded[], id: string): boolean => turns.some((turn) => turn.steps.some((step) => step.messageId === id));
 
-const asSent = ({ id, text, files = 0, quoted }: WaitingMessage): PendingMessage => ({ key: id, id, text: text || filesWords(files), answers: quoted?.[0] ?? null });
+/** What is drawn of a message before its files can be: how many go with its words, or stand for them. */
+export const wordsAndFiles = (text: string, files: number): Pick<PendingMessage, "text" | "files"> => (text ? { text, ...(files > 0 ? { files } : {}) } : { text: filesWords(files) });
+
+const asSent = ({ id, text, files = 0, quoted }: WaitingMessage): PendingMessage => ({ key: id, id, ...wordsAndFiles(text, files), answers: quoted?.[0] ?? null });
 
 /**
  * What of `sent` is not on record for good, and what is to be drawn as sent.

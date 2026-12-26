@@ -49,7 +49,7 @@ export function Stream({ earlier, pending, entries, days, unread, at, onChoose, 
       ))}
       {/* Sent, and not on the daemon's record yet: each enters as it is sent. */}
       {pending.map((message) => (
-        <UserBubble key={`sent-${message.key}`} text={message.text} quoted={message.answers ? [message.answers] : undefined} motion={ENTER} />
+        <UserBubble key={`sent-${message.key}`} text={message.text} quoted={message.answers ? [message.answers] : undefined} awaited={message.files} motion={ENTER} />
       ))}
     </Messages>
   );

@@ -289,6 +289,8 @@ describe("what the daemon says waits", () => {
       // Before the message sent from here, which came after them.
       (await send(view, held, "the last", FILE)).take("m3");
       await waits(view, "2 files", "and this one", "the last");
+      // Files alone are said as the words; those that went with words, beside them.
+      expect(view.latest()!.pending.map((one) => one.files ?? 0)).toEqual([0, 0, 1]);
       held.live = turn("turn_2", "m1", "(attachment)");
       held.waiting = [second];
       await waits(view, "and this one", "the last");

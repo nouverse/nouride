@@ -12,14 +12,14 @@ import { artifactsIn } from "@/commons/lib/conversation-artifacts";
 import { useSentInCards } from "@/commons/hooks/use-sent-in-cards";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
+import { ArrowRight, Paperclip, Pencil, PencilLine, Square } from "lucide-react";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { HtmlBlocks, turnHtmlPreview } from "@/commons/lib/html-preview";
 import type { ChatTurn, LiveTurn, QuotedMessage, TurnAttachment, TurnStep } from "@nouride/wire";
 import { AttachmentList } from "./Attachments";
 import { saidWhileWorking, splitThinking } from "@/commons/lib/steps";
 import { answerIn, askedIn, saidAtWork } from "@/commons/lib/said";
-import { answersAnEdit, saidAsDrawn, wordsOf } from "@/commons/lib/turn-display";
+import { answersAnEdit, filesWords, saidAsDrawn, wordsOf } from "@/commons/lib/turn-display";
 import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { BETWEEN_MESSAGES, MessageFrame, MessageRow, PinnedMark } from "@/commons/components/chat/MessageRow";
@@ -38,6 +38,7 @@ export function UserBubble({
   text,
   quoted,
   attachments = [],
+  awaited = 0,
   sessionId = "",
   edited,
   motion = "",
@@ -47,6 +48,8 @@ export function UserBubble({
   quoted?: QuotedMessage[] | undefined;
   /** What the person sent with it. */
   attachments?: TurnAttachment[];
+  /** How many files it was sent with, until they can be drawn: a picture asked about was nowhere while it waited. */
+  awaited?: number | undefined;
   sessionId?: string;
   /** The person edited it after sending, and what is shown — and was answered — is how it reads now (`answersAnEdit`). */
   edited?: boolean;
@@ -57,6 +60,11 @@ export function UserBubble({
     <div className={`flex flex-col items-end space-y-1.5 origin-bottom-right ${motion}`}>
       <PinnedMark />
       <AttachmentList sessionId={sessionId} files={attachments} align="end" />
+      {awaited > 0 ? (
+        <span className="flex items-center gap-1.5 rounded-xl border border-base-content/[0.12] bg-base-100/80 px-2.5 py-1.5 text-[11px] text-base-content/75" data-files-awaited="">
+          <Paperclip size={12} aria-hidden="true" /> {filesWords(awaited)}
+        </span>
+      ) : null}
       {text || quoted?.length ? (
         // Mist, not the brand blue: the blue is for signals and actions, and a message is neither (the Nouverse design rules).
         // Markdown as an agent's answer is, so what a person writes as a list or code reads as one; tags stay tags.

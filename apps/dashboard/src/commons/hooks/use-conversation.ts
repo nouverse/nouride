@@ -18,11 +18,11 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { filesWords, follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
+import { follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
-import { usePendingMessages, type PendingMessage } from "@/commons/hooks/use-pending-messages";
+import { usePendingMessages, wordsAndFiles, type PendingMessage } from "@/commons/hooks/use-pending-messages";
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
@@ -585,7 +585,7 @@ export function useConversation(input: {
       // A message may be nothing but files — the same rule the daemon applies.
       if (!trimmed && files === 0) return;
       setStartError(null);
-      const message = addPending({ text: trimmed || filesWords(files), answers: more.answers ?? null });
+      const message = addPending({ ...wordsAndFiles(trimmed, files), answers: more.answers ?? null });
       sendMutation.mutate({ ...more, text: trimmed, message, from: { chat, sessionId } });
       wake.current();
     },
