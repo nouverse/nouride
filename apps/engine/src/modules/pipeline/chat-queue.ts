@@ -32,6 +32,8 @@ export function chatQueue(parts: {
   voice: Pick<Voice, "reply">;
   /** The inbox, built after the queue it puts messages back into — read when a message is taken or dropped. */
   inbox: () => Pick<InboxDesk, "track" | "dropped">;
+  /** The daemon's own word that is no longer so by the time its turn comes (`WakeUps.outdated`). */
+  outdated: (envelope: MessageEnvelope) => boolean;
 }): KeyedQueue<MessageEnvelope> {
   const { deps, hooks, turnContext, inbound, admission, voice } = parts;
   const groupCommand = {
@@ -116,8 +118,8 @@ export function chatQueue(parts: {
      * which is handled too: it must not be answered again from the inbox after a restart.
      */
     handler: async (envelope) => {
-      // Its agent's word on a mission that has gone on since: nothing to say, and no turn for it.
-      if (deps.shaper?.stillDue(envelope) === false) return;
+      // Its agent's word on a mission that has gone on since, or on a job that has: nothing to say, and no turn for it.
+      if (deps.shaper?.stillDue(envelope) === false || parts.outdated(envelope)) return;
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
       const jobs = jobsOfCompletionWake(envelope);
       for (const job of jobs) deps.jobWakes?.markWoken(job, Date.now());

@@ -626,8 +626,10 @@ carries on with other work that does not need the result, fixing an unrelated fi
 and hears the result after that turn. When the next step needs the result, it still waits.
 
 A job that prints nothing for a while is not stopped. After `[jobs] quiet_after_minutes` (5) its
-agent tells the person it is still running, then again at double the wait. It is set on
-**Agents → Settings**, and per agent on its own *Settings* tab.
+agent tells the person it is still running, then again at double the wait. An agent at work on
+something else says it when it is done with that: the newest of what it missed, and nothing of a job
+that has ended by then but its end. It is set on **Agents → Settings**, and per agent on its own
+*Settings* tab.
 
 A job that runs too long can be. `[security] job_max_ms` (off unless set) stops a job still running
 after that many milliseconds, and its agent tells the person it did not finish. A service is exempt.

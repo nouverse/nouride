@@ -179,6 +179,7 @@ export class Pipeline {
       admission: this.admission,
       voice: this.voice,
       inbox: () => this.inbox,
+      outdated: (envelope) => this.wakes.outdated(envelope),
     });
 
     this.wakes = new WakeUps({

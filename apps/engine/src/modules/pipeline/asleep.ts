@@ -15,6 +15,11 @@ import type { MessageEnvelope } from "@nouride/shared";
 const HELD_MAX = 50;
 const TELL_EVERY_MS = 60 * 60_000;
 
+/** The id a message came with, before what was kept of it was given another (`Asleep.release`). */
+export function firstId(id: string): string {
+  return id.split("~", 1)[0]!;
+}
+
 export class Asleep {
   private readonly held = new Map<string, MessageEnvelope[]>();
   private readonly told = new Map<string, number>();

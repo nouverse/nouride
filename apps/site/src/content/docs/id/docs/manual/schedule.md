@@ -665,7 +665,9 @@ menunggu.
 
 Job yang gak mencetak apa pun untuk sementara gak dihentikan. Setelah `[jobs] quiet_after_minutes` (5)
 agent-nya memberi tahu orangnya bahwa job itu masih jalan, lalu lagi setelah dua kali lipat waktunya.
-Diatur di **Agents → Settings**, dan per agent di tab *Settings*-nya sendiri.
+Agent yang sedang mengerjakan hal lain menyampaikannya begitu selesai: cukup kabar terbaru dari yang
+terlewat, dan kalau job-nya sudah selesai duluan, cukup hasilnya. Diatur di **Agents → Settings**, dan
+per agent di tab *Settings*-nya sendiri.
 
 Job yang jalan terlalu lama bisa dihentikan. `[security] job_max_ms` (mati kecuali diisi)
 menghentikan job yang masih jalan setelah sekian milidetik, dan agent-nya memberi tahu orangnya bahwa

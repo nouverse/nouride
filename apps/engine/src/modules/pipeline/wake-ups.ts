@@ -63,6 +63,11 @@ export class WakeUps {
     this.jobs.quiet(job, text);
   }
 
+  /** Whether what the daemon said is no longer so when its turn comes: nothing to say, and no turn for it. */
+  outdated(envelope: MessageEnvelope): boolean {
+    return this.jobs.outdated(envelope);
+  }
+
   /** A turn of a conversation that is not a chat's — a mission's (`modules/missions/`), into the same queue. */
   queueTurn(envelope: MessageEnvelope): boolean {
     return this.o.queue.push(envelope);
