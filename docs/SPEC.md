@@ -1680,7 +1680,7 @@ When multiple messages arrive simultaneously for an agent, they must be processe
 interface QueueConfig {
   max_concurrent_per_agent: number;    // Must be 1 — the loader refuses anything higher
   max_queue_depth: number;             // Default 20 messages per chat
-  max_concurrent_turns: number;        // Turns running at once across ALL chats, default 8; 0 lifts it
+  max_concurrent_turns: number;        // Turns running at once across ALL chats, a mission's not counted, default 8; 0 lifts it
   queue_timeout_ms: number;            // Drop a message that waited longer than this for a slot, default 3600000 (1 hour)
   steer: boolean;                      // A message sent mid-turn is read at the turn's next step (a room: from its starter), default true
   steerReply: boolean;                 // Under the steering ack, one sentence in the agent's own words (pipeline/steer-reply.ts), default true
@@ -1748,6 +1748,11 @@ call, so fifty active chats meant fifty at once — fifty times the spend per se
 immediately. Over the ceiling, work waits in arrival order across keys (oldest first, so one busy chat
 cannot starve the others) rather than being dropped. A turn's `delegate` helpers and `ask_agent` peers
 count too (§13.1): they run on the turn's own slot, and on more only where the ceiling has room.
+
+A mission's turns hold none of it and wait for none (`beside` in `packages/queue`, 0.8.73): `[missions] max_running`
+is the limit on missions at work, across every agent. Counted here as well, as many missions as there were slots took
+every one, and a person who wrote waited until one of their turns ended, which may be hours away: a turn has no longest
+time (§6.2). Each mission is still one turn at a time.
 
 **Rate limiting per sender:**
 ```toml

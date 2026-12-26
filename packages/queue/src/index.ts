@@ -36,6 +36,12 @@ export interface QueueOptions<T> {
    */
   maxConcurrentTotal?: number;
   /**
+   * Items that hold no slot under `maxConcurrentTotal`, and wait for none: each waits for its own key's work and for
+   * nothing else. For work that keeps a ceiling of its own elsewhere and may go on for hours: counted here, as many of
+   * them as there are slots would take every one, and every other key would wait until one of them ended.
+   */
+  beside?: (item: T) => boolean;
+  /**
    * A part of the ceiling that some items hold together, whatever their keys: at most `most` of them run at once, and
    * the rest wait in their own key's order. Null for an item of no share.
    *
@@ -106,6 +112,8 @@ export class KeyedQueue<T> {
   private idleWaiters: (() => void)[] = [];
   /** Handlers running across every key. One counter, so the ceiling and `stats()` cannot disagree. */
   private runningTotal = 0;
+  /** Of `runningTotal`, the items that hold no slot under the ceiling (`beside`). */
+  private runningBeside = 0;
   /** Of `runningTotal`, the items running by the share they hold (`share`). */
   private readonly runningByShare = new Map<string, number>();
   /** Of `runningTotal`, the work that is not an item — `runOutside` — and what waits outside for a slot, oldest first. */
@@ -302,14 +310,15 @@ export class KeyedQueue<T> {
     const limit = this.options.maxConcurrentPerKey ?? 1;
     const maxConcurrent = typeof limit === "function" ? (head ? limit(head) : 1) : limit;
     if (state.running >= maxConcurrent) return;
-    // Checked before anything is dequeued: an item held back by the ceiling stays queued in its own
-    // order, rather than being taken out and put somewhere that would lose its place.
-    if (this.atCeiling()) return;
 
     const timeout = this.options.queueTimeoutMs ?? 120_000;
     let next: Entry<T> | undefined;
 
-    while ((next = state.waiting.shift())) {
+    while ((next = state.waiting[0])) {
+      // Checked before anything is dequeued: an item held back by the ceiling stays queued in its own
+      // order, rather than being taken out and put somewhere that would lose its place.
+      if (this.atCeiling() && !this.isBeside(next.item)) return;
+      state.waiting.shift();
       if (this.now() - Math.max(next.enqueuedAt, state.freeSince ?? 0) > timeout) {
         this.drop(next.item, "timeout");
         continue;
@@ -328,8 +337,10 @@ export class KeyedQueue<T> {
       return;
     }
 
+    const beside = this.isBeside(next.item);
     state.running += 1;
     this.runningTotal += 1;
+    if (beside) this.runningBeside += 1;
     if (share) this.runningByShare.set(share.name, (this.runningByShare.get(share.name) ?? 0) + 1);
     try {
       await this.options.handler(next.item);
@@ -341,6 +352,7 @@ export class KeyedQueue<T> {
     } finally {
       state.running -= 1;
       state.freeSince = this.now();
+      if (beside) this.runningBeside -= 1;
       if (share) {
         const left = (this.runningByShare.get(share.name) ?? 1) - 1;
         if (left > 0) this.runningByShare.set(share.name, left);
@@ -373,30 +385,29 @@ export class KeyedQueue<T> {
 
   private atCeiling(): boolean {
     const ceiling = this.options.maxConcurrentTotal ?? 0;
-    return ceiling > 0 && this.runningTotal >= ceiling;
+    return ceiling > 0 && this.runningTotal - this.runningBeside >= ceiling;
+  }
+
+  private isBeside(item: T): boolean {
+    return this.options.beside?.(item) === true;
   }
 
   /**
-   * Start whoever has waited longest, until the ceiling is reached.
+   * Start whoever has waited longest, until the ceiling is reached, and past it what holds no slot under it.
    *
    * Oldest-first across keys rather than in map order: map order is roughly when each key was first
    * seen, which has nothing to do with who has been waiting. Under a ceiling that difference is the
    * difference between fair service and one busy chat starving every other.
    */
   private pumpWaiting(): void {
-    if (this.atCeiling()) return;
-
     const ready = [...this.states.entries()]
       .filter(([, state]) => state.waiting.length > 0)
       .sort((a, b) => (a[1].waiting[0]?.enqueuedAt ?? 0) - (b[1].waiting[0]?.enqueuedAt ?? 0));
 
-    for (const [key] of ready) {
-      if (this.atCeiling()) break;
-      // `pump` runs synchronously up to its first await, so `runningTotal` is already updated by the
-      // time the next iteration checks the ceiling. Without that, this loop would start every waiting
-      // key at once and the ceiling would do nothing.
-      void this.pump(key);
-    }
+    // Each asked, the ceiling reached or not: `pump` knows which of them holds a slot under it. It runs synchronously up
+    // to its first await, so `runningTotal` is already updated by the time the next one checks the ceiling. Without that,
+    // this loop would start every waiting key at once and the ceiling would do nothing.
+    for (const [key] of ready) void this.pump(key);
   }
 
   private cleanup(key: string, state: KeyState<T>): void {

@@ -366,7 +366,7 @@ model murah cukup satu kata per kunci, dan gak ada yang pindah sendiri.
 ## `[queue]`
 
 ```toml
-max_concurrent_turns = 8            # untuk semua percakapan. 0 mencabut plafonnya
+max_concurrent_turns = 8            # untuk semua percakapan, misi tidak dihitung. 0 mencabut plafonnya
 steer = true                        # pesan di tengah giliran dibaca di langkah berikutnya (room: dari yang memulainya)
 ```
 

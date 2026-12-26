@@ -9,10 +9,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { parseConfig } from "@/modules/config/global/index.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
+import { MISSION_GATEWAY_ID, MissionGateway } from "@/modules/missions/gateway.ts";
 import { conversationSlots, roomSlots, strangerSlots } from "@/modules/pipeline/fair-share.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
+import { envelope, FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
+import { cliChat, said } from "./chats-by-hand.ts";
 
 describe("the decision", () => {
   test("strangers of open agents hold at most half the ceiling together, at least one, and with no ceiling no part of it", () => {
@@ -50,6 +53,23 @@ describe("through the pipeline", () => {
   const benches: Bench[] = [];
   afterEach(() => {
     for (const bench of benches.splice(0)) bench.dispose();
+  });
+
+  test("missions at work hold none of the chats' slots: past as many as there are, a person is still answered", async () => {
+    const gateway = new FakeGateway();
+    const { made, turns, ask } = await cliChat(benches, { gateway, gateways: [gateway, new MissionGateway()], configure: (config) => void (config.queue.maxConcurrentTurns = 2) });
+    const mission = (n: number) =>
+      made.pipeline.queueTurn(envelope({ id: `msg_${n}`, gateway: "web", gatewayId: MISSION_GATEWAY_ID, chatId: `msn_${n}`, senderId: "nouride:system", senderName: "Nouride", mentions: ["nouva"], text: `part ${n}`, raw: { via: "mission", mission: `msn_${n}` }, timestamp: Date.now() }));
+    for (const n of [1, 2, 3]) expect(mission(n)).toBe(true);
+    await eventually(() => turns.length === 3, 4_000, "three missions at work, one more than the slots there are");
+    // Their turns go on for hours; the person's begins now, and is over before any of them.
+    const theirs = await ask("m1", "are you there?");
+    theirs.end("I am.");
+    await eventually(() => said(made).length > 0, 4_000, "the person answered");
+    expect(said(made).map((message) => message.text)).toEqual(["I am."]);
+    expect(made.pipeline.stats()).toMatchObject({ running: 3, waiting: 0 });
+    for (const turn of turns.slice(0, 3)) turn.end("Done.");
+    await made.pipeline.idle();
   });
 
   /** Three agents on the dashboard's connection, a ceiling of two, and a provider each agent's turn can be held in. */

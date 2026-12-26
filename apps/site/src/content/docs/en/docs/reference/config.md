@@ -356,7 +356,7 @@ nothing moves by itself.
 ## `[queue]`
 
 ```toml
-max_concurrent_turns = 8            # across every conversation. 0 lifts the ceiling
+max_concurrent_turns = 8            # across every conversation, missions not counted. 0 lifts the ceiling
 steer = true                        # a message sent mid-turn is read at its next step (a room: from whoever started it)
 ```
 

@@ -712,3 +712,59 @@ describe("a share of the ceiling", () => {
     await queue.idle();
   });
 });
+
+describe("work that holds no slot under the ceiling", () => {
+  /** Handlers that each wait to be let go, by their item's chat and number, and the order they began in. */
+  function gated() {
+    const waiting = new Map<string, () => void>();
+    const began: string[] = [];
+    const handler = async (j: Job) => {
+      began.push(`${j.chat}#${j.n}`);
+      await new Promise<void>((resolve) => waiting.set(`${j.chat}#${j.n}`, resolve));
+    };
+    return { began, let: (id: string) => waiting.get(id)?.(), handler };
+  }
+
+  test("runs past it, one at a time in its own key, and every slot is still everyone else's", async () => {
+    const work = gated();
+    const queue = new KeyedQueue<Job>({ key: (j) => j.chat, maxConcurrentTotal: 2, beside: (j) => j.chat.startsWith("m"), handler: work.handler });
+    for (const [chat, n] of [["m1", 1], ["m2", 1], ["m3", 1], ["m1", 2], ["home", 1], ["work", 1], ["late", 1]] as const) queue.push({ chat, n });
+    await tick();
+    // Three of them at work and both slots free for the rest, whose third waits for one of the two.
+    expect(work.began).toEqual(["m1#1", "m2#1", "m3#1", "home#1", "work#1"]);
+    expect(queue.stats()).toMatchObject({ running: 5, waiting: 2 });
+    // One of them ended frees no slot; its key's next goes on, though the ceiling is reached.
+    work.let("m1#1");
+    await tick();
+    expect(work.began.slice(5)).toEqual(["m1#2"]);
+    work.let("home#1");
+    await tick();
+    expect(work.began.slice(6)).toEqual(["late#1"]);
+    // And it is work all the same: nothing is idle while one of them runs.
+    let idle = false;
+    void queue.idle().then(() => (idle = true));
+    for (const id of ["work#1", "late#1", "m2#1", "m3#1"]) work.let(id);
+    await tick();
+    expect(idle).toBe(false);
+    work.let("m1#2");
+    await queue.idle();
+    expect(queue.stats()).toMatchObject({ running: 0, waiting: 0 });
+  });
+
+  test("never waits past a longest wait for a slot, as it waits for none", async () => {
+    let now = 0;
+    const dropped: string[] = [];
+    const work = gated();
+    const queue = new KeyedQueue<Job>({ key: (j) => j.chat, maxConcurrentTotal: 1, queueTimeoutMs: 100, now: () => now, beside: (j) => j.chat.startsWith("m"), handler: work.handler, onDropped: (j, reason) => void dropped.push(`${j.chat} ${reason}`) });
+    queue.push({ chat: "home", n: 1 });
+    queue.push({ chat: "m1", n: 1 });
+    queue.push({ chat: "m1", n: 2 });
+    now = 5_000;
+    work.let("m1#1");
+    await tick();
+    expect(work.began).toEqual(["home#1", "m1#1", "m1#2"]);
+    for (const id of ["m1#2", "home#1"]) work.let(id);
+    await queue.idle();
+    expect(dropped).toEqual([]);
+  });
+});

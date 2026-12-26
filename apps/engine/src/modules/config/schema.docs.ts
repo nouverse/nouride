@@ -425,7 +425,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     description: "Turns at once in one conversation.",
     caveat: "1 is what keeps replies in order: turn N's answer is context for turn N+1.",
   },
-  "queue.max_concurrent_turns": { description: "Turns at once across every conversation. 0 removes the ceiling." },
+  "queue.max_concurrent_turns": { description: "Turns at once across every conversation. 0 removes the ceiling. A mission's turns are not counted: `missions.max_running` is their limit." },
   "queue.max_queue_depth": { description: "Messages waiting per conversation before the oldest is dropped." },
   "queue.queue_timeout_ms": {
     description: "How long a message may wait for one of `queue.max_concurrent_turns` to come free before it is dropped, and said to be.",

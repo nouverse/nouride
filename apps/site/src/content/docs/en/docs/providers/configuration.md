@@ -455,7 +455,8 @@ logged. Different chats already run in parallel with no setting.
 calls, fifty times the spend per second, and a rate limit hit immediately. An agent's `delegate` helpers
 and the agents it asks with `ask_agent` count toward it too: they use the turn's own slot, and another
 only when one is free. On a busy daemon they run one after another rather than all at once. Helpers
-and asks that work on in the background are bounded by `[delegate] max_background` instead.
+and asks that work on in the background are bounded by `[delegate] max_background` instead, and missions
+by `[missions] max_running` (0.8.73): however many are at work, they take none of the slots you are answered in.
 
 `queue_timeout_ms` is how long a message may wait for one of those slots to come free. Past it the
 message is dropped, and the chat is told. The wait behind the turn at work in its own chat is not

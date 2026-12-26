@@ -121,6 +121,7 @@ so the ceiling is at least knowable:
 | Setting | Default | Why it drives memory |
 |---|---|---|
 | `max_concurrent_turns` | 8 | Turns running at once, across every chat. The rest wait |
+| `[missions] max_running` | 1 to 4, by the machine | Missions at work at once, beside those turns |
 | `tool_max_output_bytes` | 100 MB | One tool call's output. A large one is streamed to disk and only its two ends are held |
 | `max_tool_iterations` | 250 | Tool calls in a single turn |
 | `max_conversation_turns` | 200 | Stored history per conversation |
@@ -128,8 +129,8 @@ so the ceiling is at least knowable:
 | `max_tokens_per_turn` | 32000 | Response size |
 
 **Memory scales with concurrent turns, not with agents.** The queue runs chats in parallel, up to
-eight turns at once by default, so eight busy chats are eight contexts assembled at once. One agent in
-ten busy channels costs more than ten agents in one quiet one.
+eight turns at once by default, so eight busy chats are eight contexts assembled at once. The missions at
+work come on top of them. One agent in ten busy channels costs more than ten agents in one quiet one.
 
 *Reasoning, not measurement:* a single turn reading a large file or running an `exec` that prints
 megabytes is the realistic worst case. That is why the recommendation is 512 MB rather than 128 MB.

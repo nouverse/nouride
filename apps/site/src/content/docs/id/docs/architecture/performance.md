@@ -122,6 +122,7 @@ plafonnya setidaknya bisa diketahui:
 | Pengaturan | Default | Kenapa memengaruhi memori |
 |---|---|---|
 | `max_concurrent_turns` | 8 | Giliran yang jalan sekaligus, di semua chat. Sisanya menunggu |
+| `[missions] max_running` | 1 sampai 4, sesuai mesin | Misi yang bekerja bersamaan, di luar giliran di atas |
 | `tool_max_output_bytes` | 100 MB | Output satu tool call. Yang besar dialirkan ke disk dan cuma kedua ujungnya yang ditahan |
 | `max_tool_iterations` | 250 | Tool call dalam satu giliran |
 | `max_conversation_turns` | 200 | Riwayat tersimpan per percakapan |
@@ -130,8 +131,8 @@ plafonnya setidaknya bisa diketahui:
 
 **Memori naik mengikuti giliran serentak, bukan jumlah agent.** Antrean menjalankan chat secara
 paralel, sampai delapan giliran sekaligus secara default, jadi delapan chat yang sibuk berarti delapan
-konteks dirakit sekaligus. Satu agent di sepuluh channel sibuk lebih mahal daripada sepuluh agent di
-satu channel sepi.
+konteks dirakit sekaligus. Misi yang sedang bekerja ditambahkan di atasnya. Satu agent di sepuluh channel
+sibuk lebih mahal daripada sepuluh agent di satu channel sepi.
 
 *Penalaran, bukan pengukuran:* satu giliran yang membaca file besar atau menjalankan `exec` yang
 mencetak megabyte adalah kasus terburuk yang realistis. Itulah sebabnya rekomendasinya 512 MB dan bukan

@@ -56,8 +56,9 @@ replayed to it as context, a stranger's included. Overhearing is not obeying.
 answer is context for the next. In a group each agent has its own conversation, so several turns run
 at once, but never two for the same agent: a message to an agent still working there is refused with a
 note rather than queued behind it. Across chats, turns run in parallel up to
-`[queue] max_concurrent_turns` (8). That is why memory scales with concurrent *turns* rather than with
-agents. Slash commands skip the line, so `/stop` and `/approve` answer while a turn is running.
+`[queue] max_concurrent_turns` (8), and missions beside them up to `[missions] max_running`. That is why
+memory scales with concurrent *turns* rather than with agents. Slash commands skip the line, so `/stop`
+and `/approve` answer while a turn is running.
 
 Four things happen outside that path:
 
