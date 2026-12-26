@@ -16,8 +16,8 @@ export function CliUpdateBadge({ agents }: { agents: readonly { external?: { cli
   const me = useMe();
   const admin = isAdmin(me.data ?? null);
   // The server looks at each CLI at most once a minute and asks what is out once a day: ten minutes here is plenty.
-  // Asked only where an agent works in a CLI. Who is told is `clisToUpdate`'s to say, in one place.
-  const scan = useQuery({ queryKey: ["external-clis"], queryFn: () => api.externalClis(), staleTime: 10 * 60_000, retry: false, enabled: agents.some((agent) => agent.external) });
+  // Asked only where an agent works in a CLI, and for who may be told: an account that only looks was refused it.
+  const scan = useQuery({ queryKey: ["external-clis"], queryFn: () => api.externalClis(), staleTime: 10 * 60_000, retry: false, enabled: admin && agents.some((agent) => agent.external) });
   const out = clisToUpdate(scan.data?.clis ?? [], agents, admin);
   const words = cliUpdateWords(out);
   if (!words) return null;
