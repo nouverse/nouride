@@ -274,6 +274,11 @@ export interface LiveTurn extends ChatTurn {
   cursor: number;
   /** The newest line of output of a call the turn runs now, with the call it is of: drawn under that call's step. */
   output?: { callId: string; line: string };
+  /**
+   * In a room, that the turn is the reader's own and still reads what they send its agent, words alone: whoever else
+   * tags the agent is told it is busy. Absent where it is not so, and in a chat with one agent.
+   */
+  readsYours?: boolean;
 }
 
 /**

@@ -12,7 +12,7 @@ import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
-import { steerReach } from "./steering.ts";
+import { readsFrom, steerReach } from "./steering.ts";
 import { runningIn, type RunningIn } from "./running-here.ts";
 import type { WaitedWork } from "./waited.ts";
 
@@ -21,7 +21,7 @@ export class TurnControl {
     private readonly o: {
       deps: Pick<
         PipelineDeps,
-        | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
+        | "config" | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
         | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone"
       >;
       turnContext: TurnContext;
@@ -52,6 +52,12 @@ export class TurnControl {
    */
   steerReach(agentId: string): "next_step" | "into_cli" | "after_prompt" {
     return steerReach(this.o.deps, agentId);
+  }
+
+  /** Whether an agent at work in a room reads what this person sends it now: the turn is theirs (`readsFrom`). */
+  takesWordsFrom(agentId: string, chatId: string, gatewayId: string, senderId: string): boolean {
+    const turn = this.o.turnContext.turnIn(agentId, chatId, gatewayId);
+    return turn !== undefined && readsFrom(turn, senderId, this.o.deps.config.queue.steer);
   }
 
   /** Where a mission's `tell` its turn was handed is marked read (`ActiveTurns.toldRead`). */

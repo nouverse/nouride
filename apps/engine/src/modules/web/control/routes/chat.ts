@@ -13,7 +13,7 @@
  * is the history, with the steps and the timings that used to be lost. Nothing here waits for a model.
  */
 
-import type { AskAnswer, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import type { AskAnswer, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
@@ -209,6 +209,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
 
     const running = deps.turns.runningForChat(deps.local.id, chatId);
     const answers = deps.turns.answersFor(running);
+    const reader = c.get("principal").user?.id;
     return c.json({
       turns: running.map((view) => ({
         ...toTurnPayload(view),
@@ -216,9 +217,10 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
         // Measured from the turn's own start, as the per-session feed does — the client draws a clock
         // that has to agree with the one the daemon will record.
         steps: withDurations(view.steps, view.startedAt),
+        ...(reader && deps.pipeline.takesWordsFrom(view.agentId, chatId, view.gatewayId, reader) ? { readsYours: true } : {}),
       })),
       ...roomJobs(deps, c.get("principal"), deps.local.id, chatId, deps.rooms.membersOf(deps.local.id, chatId)),
-    } satisfies { turns: ChatTurn[] } & RunningHere);
+    } satisfies { turns: Omit<LiveTurn, "cursor">[] } & RunningHere);
   });
 
   /**

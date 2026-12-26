@@ -112,6 +112,7 @@ export function ConversationComposer({
     room,
     agents,
     liveTurns: conversation.liveTurns,
+    withFiles: attachments.files.length > 0,
     textareaRef,
   });
 
@@ -159,6 +160,7 @@ function useCompletionMenus({
   room,
   agents,
   liveTurns,
+  withFiles,
   textareaRef,
 }: {
   input: string;
@@ -167,6 +169,7 @@ function useCompletionMenus({
   room: Room | null;
   agents: ChatAgents["agents"];
   liveTurns: readonly LiveTurn[];
+  withFiles: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   /**
@@ -223,15 +226,14 @@ function useCompletionMenus({
    */
   const mentionAt = room ? mentionToken(input) : null;
   /**
-   * Who is mid-turn right now, from the room's own live feed.
+   * Who is mid-turn right now, from the room's own live feed, and whether it reads what this person sends it.
    *
-   * The daemon refuses a message addressed to an agent that is already working, so the menu says so
-   * before the message is sent rather than after — and it is the same fact either way, read from the
-   * running turns rather than guessed.
+   * The daemon refuses a message addressed to an agent that is working for somebody else, so the menu says so
+   * before the message is sent rather than after, and it is the same fact either way, read from the running turns
+   * rather than guessed. An agent working on what this person asked reads their words into its turn; a file is
+   * a message of its own, and is refused as anybody else's is.
    */
-  const busyAgents = new Set(
-    liveTurns.filter((turn) => turn.status === "running").map((turn) => turn.agentId),
-  );
+  const atWork = new Map(liveTurns.filter((turn) => turn.status === "running").map((turn) => [turn.agentId, turn.readsYours === true && !withFiles]));
   const mentionMatches =
     room && mentionAt !== null && !mentionDismissed
       ? orderMentions(
@@ -240,7 +242,8 @@ function useCompletionMenus({
             agents.map((agent) => ({
               agentId: agent.id,
               displayName: agent.displayName,
-              busy: busyAgents.has(agent.id),
+              busy: atWork.get(agent.id) === false,
+              listening: atWork.get(agent.id) === true,
             })),
             mentionAt,
             input,
@@ -254,7 +257,7 @@ function useCompletionMenus({
 
   const pickMention = (agentId: string) => {
     // The keyboard path needs the same refusal the disabled row gives the mouse.
-    if (busyAgents.has(agentId)) return;
+    if (atWork.get(agentId) === false) return;
     setInput((current) => applyMention(current, agentId));
     setMentionActive(0);
     setMentionDismissed(false);

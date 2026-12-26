@@ -482,6 +482,7 @@ export class Pipeline {
   cancelTurnsInChat(...args: Parameters<TurnControl["cancelTurnsInChat"]>) { return this.control.cancelTurnsInChat(...args); }
   steerInto(...args: Parameters<TurnControl["steerInto"]>) { return this.control.steerInto(...args); }
   steerReach(...args: Parameters<TurnControl["steerReach"]>) { return this.control.steerReach(...args); }
+  takesWordsFrom(...args: Parameters<TurnControl["takesWordsFrom"]>) { return this.control.takesWordsFrom(...args); }
   onToldRead(...args: Parameters<TurnControl["onToldRead"]>) { return this.control.onToldRead(...args); }
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
   waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }

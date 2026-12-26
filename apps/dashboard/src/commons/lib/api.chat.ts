@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, LiveEditOffer, LiveTurn, OpenPage, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -89,7 +89,7 @@ export const chatApi = {
    * a list whose membership changes as agents finish.
    */
   roomLive: (chatId: string) =>
-    request<{ turns: ChatTurn[] } & RunningHere>(
+    request<{ turns: Omit<LiveTurn, "cursor">[] } & RunningHere>(
       `${control}/rooms/${encodeURIComponent(chatId)}/live`,
     ),
 

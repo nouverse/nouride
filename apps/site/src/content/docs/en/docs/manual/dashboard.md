@@ -1055,7 +1055,10 @@ whole, with what the agent did and the files sent in it, for as long as anybody 
 unpins it, it is deleted by its age like the rest. **Delete conversation** deletes a pinned one too.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
-(`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,
+(`@nox`): a tag is how a message reaches a particular agent. While an agent works on what you asked, tag it again to
+[add to that](/en/docs/manual/chatting/#sending-a-message-while-it-works): it reads your message at its next step. One
+at work for somebody else, or a message with a file, has to wait until it is done, and the list of names says so. The
+room's header shows its members as the tags you type,
 and says who answers a message with no tag, if anyone does: the orchestrator when it is in the room, or the room's only
 agent. An admin picks it there (0.8.39): **Who answers with no tag**, beside the tags, offers the default, **A tag is
 needed** and each agent of the room; on a phone it is in the room's menu. `/mention` typed in the room does the same,

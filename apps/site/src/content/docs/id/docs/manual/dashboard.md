@@ -1108,7 +1108,10 @@ Setelah orang terakhir menekan **Unpin**, percakapan itu dihapus menurut umurnya
 conversation** menghapus yang di-pin juga.
 
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud
-(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Header room menampilkan anggotanya sebagai tag yang kamu
+(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Selagi agent mengerjakan permintaanmu, tag lagi untuk
+[menambahkan sesuatu](/id/docs/manual/chatting/#mengirim-pesan-selagi-ia-bekerja): ia membacanya di langkah berikutnya.
+Agent yang sedang bekerja untuk orang lain, atau pesan berisi file, harus menunggu sampai ia selesai, dan daftar namanya
+bilang begitu. Header room menampilkan anggotanya sebagai tag yang kamu
 ketik, dan bilang siapa yang menjawab pesan tanpa tag, kalau memang ada: orchestrator kalau ia ada di room itu, atau
 satu-satunya agent di room itu. Admin memilihnya di situ (0.8.39): **Who answers with no tag**, di sebelah tag-tagnya,
 menawarkan bawaannya, **A tag is needed** dan tiap agent di room itu; di HP pilihannya ada di menu room. `/mention` yang
