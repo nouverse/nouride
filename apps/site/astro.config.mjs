@@ -301,6 +301,7 @@ export default defineConfig({
       components: {
         Footer: './src/components/DocsFooter.astro',
         Head: './src/components/DocsHead.astro',
+        MarkdownContent: './src/components/DocsContent.astro',
         PageTitle: './src/components/DocsPageTitle.astro',
       },
       // Every page in both languages, so a reader who switches locale mid-way lands on the same

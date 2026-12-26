@@ -1,0 +1,20 @@
+---
+/** A page of the manual, and in it the demo that belongs to it, where it has one (`demos/places.mjs`). */
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+import { around, placeOf } from '../demos/places.mjs';
+import Install from './demos/Install.astro';
+
+const DEMOS = {
+  install: Install,
+};
+
+const { id, lang } = Astro.locals.starlightRoute;
+const locale = lang === 'id' ? 'id' : 'en';
+const place = placeOf(id);
+const Demo = place && DEMOS[place.demo];
+const [before, after] = Demo ? around(await Astro.slots.render('default'), place, locale) : [];
+---
+
+<Default {...Astro.props}>
+  {Demo ? <Fragment><Fragment set:html={before} /><Demo locale={locale} /><Fragment set:html={after} /></Fragment> : <slot />}
+</Default>

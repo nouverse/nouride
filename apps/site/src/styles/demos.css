@@ -1,0 +1,301 @@
+/*
+ * The manual's demos: one sheet for all of them, linked by the frame they stand in (`components/demos/Frame.astro`), so
+ * that a page without one does not fetch it. The colours are the site's own (`custom.css`), by day and by night.
+ */
+
+.demo {
+  margin: 1.75rem 0 2.25rem;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-card);
+  background: var(--nr-card);
+  box-shadow: var(--nr-shadow);
+  color: var(--nr-body);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  overflow: clip;
+}
+.demo :is(p, ol, ul, pre, fieldset, legend, dl, dd) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.demo :is(ol, ul) {
+  list-style: none;
+}
+.demo [hidden] {
+  display: none !important;
+}
+.demo :is(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+.demo button {
+  cursor: pointer;
+}
+.demo :is(button, select, textarea, pre, input):focus-visible {
+  outline: 2px solid var(--nr-lavender);
+  outline-offset: 2px;
+}
+.demo code {
+  padding: 0.1em 0.35em;
+  border-radius: 0.4em;
+  background: var(--nr-well);
+  color: var(--nr-ink);
+  font-family: var(--sl-font-mono), ui-monospace, monospace;
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.demo b {
+  color: var(--nr-ink);
+  font-weight: 700;
+}
+
+/* ─── The frame ─── */
+.demo-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  padding: 1.125rem 1.25rem 0;
+}
+.demo-tag {
+  padding: 0.125rem 0.625rem;
+  border-radius: 99px;
+  background: var(--nr-tint-lavender);
+  color: var(--nr-lavender);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.demo-title {
+  color: var(--nr-ink);
+  font-family: var(--nr-font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.demo-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.125rem;
+  padding: 1rem 1.25rem 1.25rem;
+}
+.demo > .demo-note {
+  padding: 0.625rem 1.25rem;
+  border-top: 1px solid var(--nr-line-soft);
+  background: var(--nr-sunk);
+  color: var(--nr-soft);
+  font-size: 0.8125rem;
+}
+
+/* ─── What is chosen: one of a few, switched on, typed ─── */
+.demo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.demo-chip {
+  position: relative;
+  display: inline-flex;
+}
+.demo-chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.demo-chip span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.9375rem;
+  border: 1px solid var(--nr-line);
+  border-radius: 99px;
+  background: var(--nr-page);
+  color: var(--nr-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.demo-chip input:hover + span {
+  border-color: var(--nr-fill-lavender);
+}
+.demo-chip input:checked + span {
+  border-color: var(--nr-fill-lavender);
+  background: var(--nr-tint-lavender);
+  color: var(--nr-lavender);
+}
+.demo-chip input:focus-visible + span {
+  outline: 2px solid var(--nr-lavender);
+  outline-offset: 2px;
+}
+.demo-switches {
+  display: grid;
+  gap: 0.75rem;
+}
+.demo-switch {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  cursor: pointer;
+}
+.demo-switch input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--nr-lavender);
+  cursor: pointer;
+}
+.demo-switch b {
+  font-weight: 600;
+}
+.demo-switch small {
+  display: block;
+  color: var(--nr-soft);
+  font-size: 0.8125rem;
+}
+.demo-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.75rem;
+  color: var(--nr-ink);
+  font-weight: 600;
+}
+.demo-field :is(input, select, textarea) {
+  min-height: 2.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-field);
+  background: var(--nr-page);
+  color: var(--nr-ink);
+  font-weight: 500;
+}
+.demo-field input[type='number'] {
+  width: 6.5rem;
+}
+
+/* ─── What comes of it: steps, commands, files ─── */
+.demo-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  counter-reset: step;
+}
+.demo-steps > li {
+  display: grid;
+  grid-template-columns: 1.625rem minmax(0, 1fr);
+  gap: 0.5rem 0.75rem;
+  counter-increment: step;
+}
+.demo-steps > li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 50%;
+  background: var(--nr-tint-lavender);
+  color: var(--nr-lavender);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.demo-steps > li > :not(p) {
+  grid-column: 2;
+}
+.demo-steps > li[data-say='mind'] {
+  counter-increment: none;
+}
+.demo-steps > li[data-say='mind']::before {
+  content: '!';
+  background: var(--nr-tint-amber);
+  color: var(--nr-amber);
+}
+.demo-code {
+  display: flow-root;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-field);
+  background: var(--nr-well);
+}
+/* Beside the first line only: the lines after it have the whole width. */
+.demo-copy {
+  float: right;
+  min-height: 2rem;
+  margin: 0.3125rem 0.375rem 0 0.5rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--nr-line);
+  border-radius: 99px;
+  background: var(--nr-card);
+  color: var(--nr-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.demo-copy:hover {
+  border-color: var(--nr-fill-lavender);
+  color: var(--nr-lavender);
+}
+.demo-code pre {
+  padding: 0.6875rem 0.875rem;
+  background: none;
+  white-space: pre-wrap;
+}
+.demo-code pre code {
+  padding: 0;
+  background: none;
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.demo-code pre span {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.demo-file {
+  display: block;
+  padding: 0.6875rem 0.875rem 0;
+  color: var(--nr-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.demo-file + pre {
+  clear: both;
+  max-height: 21rem;
+  overflow: auto;
+  border-radius: var(--nr-radius-field);
+  white-space: pre;
+}
+
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .demo-chip span,
+  .demo-field :is(input, select, textarea) {
+    min-height: 2.75rem;
+  }
+  .demo-copy {
+    min-height: 2.5rem;
+  }
+}
+@media (max-width: 30rem) {
+  .demo-head {
+    padding: 1rem 1rem 0;
+  }
+  .demo-body {
+    padding: 0.875rem 1rem 1.125rem;
+  }
+  .demo > .demo-note {
+    padding: 0.625rem 1rem;
+  }
+  /* The whole width for what is run: its number stands beside the words above it. */
+  .demo-steps > li > :not(p) {
+    grid-column: 1 / -1;
+  }
+}
+@media print {
+  .demo {
+    display: none;
+  }
+}
