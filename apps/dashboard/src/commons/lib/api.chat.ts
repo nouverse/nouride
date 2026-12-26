@@ -134,14 +134,15 @@ export const chatApi = {
   },
 
   /**
-   * Where to fetch one of a turn's files.
+   * Where to fetch one of a conversation's files.
    *
    * Joined here rather than sent whole by the daemon: the relative half comes from the record, the
    * conversation is what the page is already looking at, and the API's mount path is this file's
-   * business. The daemon has no reason to know it is served under `/api/control`.
+   * business. The daemon has no reason to know it is served under `/api/control`. A turn's file is under its
+   * session; one with a room's message is under the control API itself, from its `/` (`MessageFile`).
    */
-  attachmentUrl: (sessionId: string, file: TurnAttachment): string | null =>
-    file.url ? `${control}/sessions/${encodeURIComponent(sessionId)}/${file.url}` : null,
+  attachmentUrl: (sessionId: string, file: Pick<TurnAttachment, "url">): string | null =>
+    file.url ? control + (file.url.startsWith("/") ? file.url : `/sessions/${encodeURIComponent(sessionId)}/${file.url}`) : null,
 
   /** Pinned in its agent's History for the account signed in, or taken off. */
   pinSession: (id: string) => request<{ pinned: boolean }>(`${control}/sessions/${encodeURIComponent(id)}/pin`, { method: "PUT" }),

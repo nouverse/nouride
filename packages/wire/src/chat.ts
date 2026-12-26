@@ -564,6 +564,18 @@ export interface ChatSent {
   text: string;
 }
 
+/**
+ * A file sent with a room's message. `url` is a path of the control API itself, from its `/`, since a message belongs to
+ * no session. Absent where its bytes are not on this machine: swept with time, or a chat app's that no agent opened.
+ */
+export interface MessageFile {
+  name: string;
+  mimeType: string;
+  kind: string;
+  bytes?: number;
+  url?: string;
+}
+
 export interface RoomMessage {
   id: string;
   gatewayId: string;
@@ -571,7 +583,7 @@ export interface RoomMessage {
   senderId: string;
   senderName?: string;
   text: string;
-  attachments?: { name: string; mimeType: string; kind: string }[];
+  attachments?: MessageFile[];
   at: number;
   /** Its sender passed it on from another chat: the bubble says "Forwarded" above its words. */
   forwarded?: true;

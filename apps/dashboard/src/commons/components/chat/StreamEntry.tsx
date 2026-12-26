@@ -7,6 +7,7 @@
 import type { ChatTurn } from "@nouride/wire";
 import type { Entry } from "@/commons/lib/interleave";
 import { eventWords } from "@/commons/lib/event-words";
+import { sentWith } from "@/commons/lib/group-stream";
 import { MessageMenu } from "./MessageMenu";
 import { RoomLine } from "./PersonMessage";
 import { EventPill } from "./EventPill";
@@ -52,7 +53,7 @@ function Drawn({ entry, motion, at, onChoose }: StreamEntryProps) {
       so a message two agents answered is one bubble and a message nobody answered
       is still a bubble.
     */
-    return at.elsewhere ? <RoomLine message={entry.message} motion={motion} /> : <UserBubble text={entry.message.text} sessionId={at.transcriptId} motion={motion} />;
+    return at.elsewhere ? <RoomLine message={entry.message} motion={motion} /> : <UserBubble text={entry.message.text} attachments={sentWith(entry.message)} motion={motion} />;
   }
   if (entry.kind === "event") {
     // What a mission told this chat is its agent's to say, as a card that opens its page; every other event is nobody's message.

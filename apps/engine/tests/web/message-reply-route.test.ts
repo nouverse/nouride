@@ -5,102 +5,14 @@
  * own connection and the chat's routes.
  */
 
-import { afterEach, describe, expect, test } from "bun:test";
-import { join } from "node:path";
-import { Hono } from "hono";
-import { TransientSecrets } from "@nouride/secrets";
-import type { ChatSent, Transcript } from "@nouride/wire";
-import { AttachmentStore } from "@/modules/attachments/store.ts";
-import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
-import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
-import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
-import { LocalGateway } from "@/modules/gateways/local.ts";
-import { RoomPinStore } from "@/modules/rooms/room-pins.store.ts";
-import { RoomStore } from "@/modules/rooms/rooms.store.ts";
-import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
-import { registerRoomTopicRoutes } from "@/modules/web/control/routes/room-topics.ts";
-import { UploadStore } from "@/modules/web/control/uploads.ts";
+import { describe, expect, test } from "bun:test";
 import { conversationOf } from "../helpers.ts";
-import { pipelineBench, type Bench, type BenchOptions } from "../pipeline-bench.ts";
+import { dashboardChats, LOCAL } from "./dashboard-chat.ts";
 
-const LOCAL = "web:dashboard";
-const ACCOUNTS = [
-  { id: "u1", username: "mira", displayName: "Mira", role: "operator" },
-  { id: "u2", username: "rudi", displayName: "", role: "admin" },
-];
 /** A GitHub token's shape, made here rather than written out: a scanner reads the source too. */
 const TOKEN = `ghp_${"Zq9xW2vB7nM4kL8p".repeat(3).slice(0, 36)}`;
-const PIXEL = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (char) => char.charCodeAt(0));
 
-const benches: Bench[] = [];
-afterEach(() => {
-  for (const bench of benches.splice(0).reverse()) bench.dispose();
-});
-
-type Sent = { status: number; body: ChatSent & { error?: string; plain?: string } };
-
-async function dashboard(answers: NonNullable<BenchOptions["turns"]> = [{ text: "Tuesday or Friday." }, { text: "Friday it is." }, { text: "Noted." }]) {
-  const local = new LocalGateway();
-  let stores!: { rooms: RoomStore; roomMessages: RoomMessageStore; chatEvents: ChatEventStore };
-  let uploads!: UploadStore;
-  const bench = await pipelineBench({
-    agents: [{ id: "nouva", identity: "# IDENTITY\n- **Name:** Nouva\n" }, { id: "nero", identity: "# IDENTITY\n- **Name:** Nero\n" }],
-    gateways: [local],
-    turns: answers,
-    config: { agents: { mentions_enabled: true, groups_require_mention: true }, daemon: { orchestrator: "nouva" } },
-    deps: ({ db, dataDir }) => {
-      stores = { rooms: new RoomStore(db), roomMessages: new RoomMessageStore(db), chatEvents: new ChatEventStore(db) };
-      uploads = new UploadStore(join(dataDir, "uploads"));
-      return { ...stores, heldSecrets: new TransientSecrets(), attachmentIndex: new ChatAttachmentIndex(db), attachments: new AttachmentStore({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 }) };
-    },
-  });
-  benches.push(bench);
-  bench.pipeline.attach();
-  let who = ACCOUNTS[0]!;
-  const deps = {
-    ...stores,
-    roomPins: new RoomPinStore(bench.db),
-    local,
-    uploads,
-    sessions: bench.sessions,
-    turns: bench.turns,
-    registry: bench.registry,
-    pipeline: bench.pipeline,
-    users: { byId: (id: string) => ACCOUNTS.find((account) => account.id === id) ?? null },
-    ctx: { config: bench.config },
-    audit: { record: () => undefined },
-  };
-  const app = new Hono<{ Variables: { principal: unknown } }>();
-  app.use("*", async (c, next) => {
-    c.set("principal", { kind: "user", actor: who.username, role: who.role, user: who });
-    await next();
-  });
-  registerChatRoutes(app as never, deps as never);
-  registerRoomTopicRoutes(app as never, deps as never);
-  const send = async (body: Record<string, unknown>): Promise<Sent> => {
-    const answer = await app.request("/chat/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    return { status: answer.status, body: (await answer.json()) as Sent["body"] };
-  };
-  return {
-    bench,
-    ...stores,
-    send,
-    /** Sent, answered, and its turn over. */
-    say: async (body: Record<string, unknown>) => {
-      const sent = await send(body);
-      await bench.pipeline.idle();
-      return sent.body;
-    },
-    as: (username: string) => void (who = ACCOUNTS.find((account) => account.username === username)!),
-    transcript: async (path: string) => (await (await app.request(path)).json()) as Transcript,
-    room: (chatId: string, agentIds: string[], topic?: { of: string }) => void stores.rooms.create({ gatewayId: LOCAL, chatId, agentIds, title: chatId, createdBy: "mira", ...(topic ? { topic } : {}) }),
-    /** The turns of a chat, oldest first, each with whose it is, what was asked and what that answers. */
-    turns: (chatId: string) => bench.turns.forChat(LOCAL, chatId),
-    /** The last thing the `n`-th request to a model says. */
-    read: (n: number) => String(conversationOf(bench.requests[n]?.messages ?? []).at(-1)?.content),
-    upload: async (name: string) => ({ path: (await uploads.save({ name, mimeType: "image/png", bytes: PIXEL })).path, mimeType: "image/png", filename: name }),
-  };
-}
+const dashboard = dashboardChats();
 
 describe("in a chat with one agent", () => {
   test("an answer is quoted by its turn's id, with the daemon's own words of it, and the line is there on the next read", async () => {
@@ -236,7 +148,7 @@ describe("in a chat with one agent", () => {
 
   test("a long answer is handed over as far as a chat app's message goes, and less of it is kept", async () => {
     const long = `${"a tide table line. ".repeat(400)}THE END`;
-    const h = await dashboard([{ text: long }, { text: "Noted." }]);
+    const h = await dashboard({ answers: [{ text: long }, { text: "Noted." }] });
     const first = await h.say({ chatId: "web-1", agent: "nouva", text: "the tides?" });
     const [answer] = h.turns("web-1");
     await h.say({ sessionId: first.sessionId, text: "until when?", replyTo: answer!.id });

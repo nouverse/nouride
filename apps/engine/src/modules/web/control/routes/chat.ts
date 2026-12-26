@@ -27,67 +27,19 @@ import {
   toTurnPayload,
   withDurations,
 } from "@/modules/turns/transcript.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
+import { chatFileResponse } from "../file-response.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { registerChatSendRoute } from "./chat-send.ts";
+import { registerMessageFileRoute } from "./message-files.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Principal } from "@/modules/users/auth.ts";
 import type { Session } from "@nouride/shared";
 import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
+import { withFiles } from "../said-files.ts";
 import { askedBy, groupLog } from "../senders.ts";
 import { withGonePages } from "../gone-pages.ts";
-
-/**
- * Types a browser renders without running anything in them.
- *
- * SVG is deliberately absent: it is an image to a person and a script host to a browser. PDF is in,
- * because every current browser renders it in an isolated viewer, and a report the agent produced is
- * the main thing an operator wants to *look* at rather than download.
- */
-const INLINE_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-  "image/bmp",
-  "image/x-icon",
-  "application/pdf",
-  "text/plain",
-  /**
-   * Audio, so the chat can play it where it stands.
-   *
-   * A voice note served as a download is a voice note nobody listens to — `<audio>` needs the bytes
-   * inline. Safe for the same reason images are: a browser decodes these with a codec, not a script
-   * engine, and unlike SVG there is no scripting surface in the format to abuse.
-   */
-  "audio/ogg",
-  "audio/opus",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/aac",
-  "audio/wav",
-  "audio/webm",
-  /**
-   * Video, for the same reason and with the same safety argument as audio.
-   *
-   * A clip served as a download is a clip nobody watches: `<video>` needs the bytes inline, and an
-   * agent that just recorded a screen capture has produced the one thing an operator most wants to
-   * *look* at. These are container formats decoded by a codec — there is no scripting surface in them
-   * to abuse, unlike SVG, which is why that one is still absent.
-   */
-  "video/mp4",
-  "video/webm",
-  "video/ogg",
-  "video/quicktime",
-  "video/mpeg",
-]);
-
-export function rendersInline(mimeType: string): boolean {
-  return INLINE_TYPES.has(mimeType.split(";")[0]?.trim().toLowerCase() ?? "");
-}
 
 /**
  * A conversation this reader may not open is answered as one that is not there (`whose.ts`): a transcript of nothing,
@@ -339,14 +291,6 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
    * Addressed by position, never by path. That is the whole security design: the client cannot name a
    * file, so it cannot name a file it was not shown — and the daemon checks that the turn belongs to
    * the conversation asked for before it opens anything.
-   *
-   * ## Why the disposition matters more than it looks
-   *
-   * Serving somebody's uploaded file from the dashboard's own origin is how a stored-XSS gets in. An
-   * HTML file, or an SVG — which can carry script — rendered inline would run with the dashboard's
-   * cookies. So `inline` is an allowlist of types that browsers render without executing anything, and
-   * everything else downloads. `nosniff` is already set globally, which stops a browser deciding for
-   * itself that a `.txt` is HTML.
    */
   control.get("/sessions/:id/turns/:turnId/files/:index", async (c) => {
     if (!deps.turns) return c.json({ error: "turn records are not available" }, 501);
@@ -370,13 +314,9 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       return c.json({ error: "that file is no longer on disk: attachments are swept by retention" }, 410);
     }
 
-    return fileResponse(file.path, stat.size, c.req.header("range"), {
-      "content-type": file.mimeType || "application/octet-stream",
-      "content-disposition": `${rendersInline(file.mimeType) ? "inline" : "attachment"}; filename="${asciiName(file.name)}"`,
-      // Private, because this is somebody's file, and short because a retention sweep can remove it.
-      "cache-control": "private, max-age=300",
-    });
+    return chatFileResponse(file.path, stat.size, c.req.header("range"), file);
   });
+  registerMessageFileRoute(control, deps);
 
   /**
    * Delete a conversation.
@@ -578,7 +518,7 @@ function transcript(
           }
         : null,
       earlier,
-      messages,
+      messages: withFiles(deps, messages),
       turns: withGonePages(deps, turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) }))),
     };
   }

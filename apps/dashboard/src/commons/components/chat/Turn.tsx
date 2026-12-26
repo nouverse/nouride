@@ -35,7 +35,7 @@ import { showEdit } from "@/commons/hooks/use-page-follows";
 export function UserBubble({
   text,
   attachments,
-  sessionId,
+  sessionId = "",
   edited,
   motion = "",
 }: {
@@ -52,9 +52,7 @@ export function UserBubble({
 
   return (
     <div className={`flex flex-col items-end space-y-1.5 origin-bottom-right ${motion}`}>
-      {sessionId && inbound.length > 0 && (
-        <AttachmentList sessionId={sessionId} files={inbound} align="end" />
-      )}
+      <AttachmentList sessionId={sessionId} files={inbound} align="end" />
       {text && (
         // Mist, not the brand blue: the blue is for signals and actions, and a message is neither (the Nouverse design rules).
         // Markdown as an agent's answer is, so what a person writes as a list or code reads as one; tags stay tags.

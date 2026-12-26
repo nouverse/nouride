@@ -113,3 +113,70 @@ export function fileResponse(path: string, size: number, asked: string | undefin
   }
   return new Response(readFileBody(path), { headers: { ...all, "content-length": String(size) } });
 }
+
+/**
+ * Types a browser renders without running anything in them.
+ *
+ * SVG is deliberately absent: it is an image to a person and a script host to a browser. PDF is in,
+ * because every current browser renders it in an isolated viewer, and a report the agent produced is
+ * the main thing an operator wants to *look* at rather than download.
+ */
+const INLINE_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/gif",
+  "image/webp",
+  "image/avif",
+  "image/bmp",
+  "image/x-icon",
+  "application/pdf",
+  "text/plain",
+  /**
+   * Audio, so the chat can play it where it stands.
+   *
+   * A voice note served as a download is a voice note nobody listens to — `<audio>` needs the bytes
+   * inline. Safe for the same reason images are: a browser decodes these with a codec, not a script
+   * engine, and unlike SVG there is no scripting surface in the format to abuse.
+   */
+  "audio/ogg",
+  "audio/opus",
+  "audio/mpeg",
+  "audio/mp4",
+  "audio/aac",
+  "audio/wav",
+  "audio/webm",
+  /**
+   * Video, for the same reason and with the same safety argument as audio.
+   *
+   * A clip served as a download is a clip nobody watches: `<video>` needs the bytes inline, and an
+   * agent that just recorded a screen capture has produced the one thing an operator most wants to
+   * *look* at. These are container formats decoded by a codec — there is no scripting surface in them
+   * to abuse, unlike SVG, which is why that one is still absent.
+   */
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+  "video/mpeg",
+]);
+
+export function rendersInline(mimeType: string): boolean {
+  return INLINE_TYPES.has(mimeType.split(";")[0]?.trim().toLowerCase() ?? "");
+}
+
+/**
+ * A file of a chat, sent by a person or by an agent.
+ *
+ * Serving somebody's uploaded file from the dashboard's own origin is how a stored-XSS gets in. An HTML file, or an
+ * SVG, which can carry script, rendered inline would run with the dashboard's cookies. So `inline` is an allowlist of
+ * types that browsers render without executing anything, and everything else downloads. `nosniff` is already set
+ * globally, which stops a browser deciding for itself that a `.txt` is HTML.
+ */
+export function chatFileResponse(path: string, size: number, asked: string | undefined, file: { name: string; mimeType: string }): Response {
+  return fileResponse(path, size, asked, {
+    "content-type": file.mimeType || "application/octet-stream",
+    "content-disposition": `${rendersInline(file.mimeType) ? "inline" : "attachment"}; filename="${asciiName(file.name)}"`,
+    // Private, because this is somebody's file, and short because a retention sweep can remove it.
+    "cache-control": "private, max-age=300",
+  });
+}

@@ -417,7 +417,7 @@ describe("an admin", () => {
 const ROUTES = join(import.meta.dir, "../../src/modules/web/control/routes");
 const ASKS = /\b(mayOpen|conversationFor|roomFor|yours|readable|theirs|keyOf|eventsFor|readerOf|readerIn|mayAnswerHere)\(/;
 /** A path that names one conversation, room, turn, helper or request for a yes, by any method. */
-const DOOR = /^\/(sessions\/:id|rooms\/:chatId|turns|jobs|events|approvals|chat\/send$|stop$)/;
+const DOOR = /^\/(sessions\/:id|rooms\/:chatId|chats\/:gatewayId|turns|jobs|events|approvals|chat\/send$|stop$)/;
 /** A path that lists them, read with a GET. */
 const LIST = /^\/(sessions|rooms|chat-list|groups|chats)$/;
 /** What only an admin reads: every person's lines are in them. */

@@ -238,7 +238,7 @@ export async function openStores(input: {
    * In `data/`, unlike the jobs' logs and the tools' long output: what is here is the daemon's to read, copied into the
    * agent's attachments before any command is handed a path. Swept by the same daily pass.
    */
-  const uploads = new UploadStore(join(config.daemon.dataDir, "uploads"));
+  const uploads = new UploadStore(join(config.daemon.dataDir, "uploads"), attachmentIndex);
 
   // Where a tool result too big for the context goes. Beside the jobs' logs because it is the same kind of
   // thing — a file the daemon wrote and handed the agent a path to — and swept by the same pass.

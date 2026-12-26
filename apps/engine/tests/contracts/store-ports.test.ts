@@ -78,6 +78,7 @@ describe("a store can be replaced by a plain object", () => {
       sweep: () => 0,
       forget: () => 0,
       deleteForChat: () => 0,
+      onlyCopies: () => new Set(),
     };
 
     expect(complete.find("fabc123", { gateway: "discord", gatewayId: "discord:nouva", chatId: "room-1", chatType: "channel" })?.name).toBe("dog.jpg");

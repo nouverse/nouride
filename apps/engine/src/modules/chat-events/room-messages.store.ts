@@ -153,15 +153,20 @@ export class RoomMessageStore {
    * Each connection keeps its own copy, so a line two bots heard is two rows; here it is one. By its id in the chat,
    * which every bot there shares on one platform — the connections are one platform's. Where the platform numbered a
    * line for each bot apart (`ids_per_connection`, a Telegram basic group) the copies share no id, and are one line by
-   * who said it, when and what: `at` is the platform's own time for the message, the same in every bot's copy.
+   * who said it, when and what: `at` is the platform's own time for the message, the same in every bot's copy. The
+   * second such line one bot was handed is another line, as an album's pictures are, sent in one second with no words.
    */
   inRoom(gatewayIds: readonly string[], chatId: string, limit = 400): RoomMessage[] {
     // One connection holds a line once, so the room's newest `limit` lines are among each one's newest `limit`. Read
     // oldest first, and sorted stably: lines said in one second keep the order they were said in.
     const lines = new Map<string, RoomMessage>();
     for (const gatewayId of gatewayIds) {
+      const heard = new Map<string, number>();
       for (const row of this.newest(gatewayId, chatId, limit).reverse()) {
-        const line = row.ids_per_connection ? `said\u0000${row.sender_id}\u0000${row.at}\u0000${row.text}` : `id\u0000${row.id}`;
+        const said = `said\u0000${row.sender_id}\u0000${row.at}\u0000${row.text}`;
+        const nth = heard.get(said) ?? 0;
+        heard.set(said, nth + 1);
+        const line = row.ids_per_connection ? `${said}\u0000${nth}` : `id\u0000${row.id}`;
         if (!lines.has(line)) lines.set(line, toMessage(row));
       }
     }

@@ -166,7 +166,7 @@ describe("finding the turn a sent file belongs to", () => {
 
 describe("how a file is served", () => {
   test("only types a browser renders without running anything go inline", async () => {
-    const { rendersInline } = await import("@/modules/web/control/routes/chat.ts");
+    const { rendersInline } = await import("@/modules/web/control/file-response.ts");
 
     for (const type of [
       "image/png",
@@ -191,7 +191,7 @@ describe("how a file is served", () => {
   });
 
   test("everything that can carry script downloads instead", async () => {
-    const { rendersInline } = await import("@/modules/web/control/routes/chat.ts");
+    const { rendersInline } = await import("@/modules/web/control/file-response.ts");
 
     /**
      * SVG is the one worth naming. It is an image to a person and a script host to a browser, so

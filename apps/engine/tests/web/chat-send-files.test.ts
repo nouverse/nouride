@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { fileExistsSync, removePath } from "@nouride/runtime";
 import { openAndMigrate } from "@/db/index.ts";
+import { ChatAttachmentIndex } from "@/modules/attachments/chat-attachments.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
@@ -28,7 +29,7 @@ async function daemon() {
   cleanup.push(() => removePath(dataDir));
   const db = await openAndMigrate(join(dataDir, "test.db"));
   cleanup.push(() => db.close());
-  const uploads = new UploadStore(join(dataDir, "uploads"));
+  const uploads = new UploadStore(join(dataDir, "uploads"), new ChatAttachmentIndex(db));
   const rooms = new RoomStore(db);
   const asleep = new Set<string>();
   const dispatched: { chatId: string; attachments?: { url: string }[] }[] = [];

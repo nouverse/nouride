@@ -9,7 +9,10 @@
  * another agent, within a minute, is drawn without its question.
  */
 
-import type { ChatTurn, LiveTurn, RoomMessage } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, RoomMessage, TurnAttachment } from "@nouride/wire";
+
+/** The files sent with a line of a room, as a turn has those of its question. */
+export const sentWith = (message: Pick<RoomMessage, "attachments">): TurnAttachment[] => (message.attachments ?? []).map((file) => ({ ...file, direction: "in" }));
 
 /**
  * A group's text with each of our agents' tags read as the agent's name: on Discord a tag is markup, `<@1001…>`, and
@@ -38,6 +41,9 @@ export function askedInLog(turn: ChatTurn, oldestLine: number | undefined): bool
   return oldestLine !== undefined && !turn.system && turn.startedAt >= oldestLine;
 }
 
+/** How many of a line's files open from here. */
+const opening = (message: RoomMessage): number => sentWith(message).filter((file) => file.url).length;
+
 /** When the oldest of the kept lines was said; none when nothing is kept. */
 export function oldestLine(messages: readonly RoomMessage[]): number | undefined {
   return messages.reduce<number | undefined>((oldest, message) => (oldest === undefined || message.at < oldest ? message.at : oldest), undefined);
@@ -60,9 +66,20 @@ export function groupStream(turns: readonly ChatTurn[], live: readonly LiveTurn[
     return { kind: "turn", key: `turn ${entry.turn.id}`, at: entry.turn.startedAt, ...entry, showPrompt: !askedInLog(entry.turn, oldest) && !repeat };
   });
   // Each of our bots in the group keeps its own copy of a line, under an id of its own where the platform numbers them
-  // per bot: one line is one sender, one moment and one text.
+  // per bot: one line is one sender, one moment and one text. The second such line one bot was handed is another line:
+  // an album's pictures come in the same second, with no words. Of two copies, the one whose files open is drawn.
   const lines = new Map<string, RoomMessage>();
-  for (const message of messages) lines.set(`${message.senderId}\u0000${message.at}\u0000${message.text}`, message);
+  const heard = new Map<string, Set<string>>();
+  for (const message of messages) {
+    const line = `${message.senderId}\u0000${message.at}\u0000${message.text}`;
+    const byThisBot = heard.get(`${message.gatewayId}\u0000${line}`) ?? new Set();
+    // Two agents behind one bot are handed one log.
+    if (byThisBot.has(message.id)) continue;
+    const key = `${line}\u0000${byThisBot.size}`;
+    heard.set(`${message.gatewayId}\u0000${line}`, byThisBot.add(message.id));
+    const held = lines.get(key);
+    if (!held || opening(message) > opening(held)) lines.set(key, message);
+  }
   const messageEntries = [...lines.values()].map((message): GroupEntry => ({ kind: "message", key: `message ${message.id}`, at: message.at, message }));
   // A line before the turn it started, when the two share a moment.
   return [...messageEntries, ...turnEntries].sort((a, b) => a.at - b.at || (a.kind === b.kind ? 0 : a.kind === "message" ? -1 : 1));
