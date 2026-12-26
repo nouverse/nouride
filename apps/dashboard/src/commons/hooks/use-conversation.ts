@@ -244,7 +244,7 @@ export function useConversation(input: {
    * has it, whether or not anybody answers. A command's answer is a finished turn, read from the history.
    */
   const { pending, now: pendingNow, add: addPending, taken, drop: dropPending, waitedOut } = usePendingMessages(
-    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}) },
+    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}), ...(running.foldedInto ? { foldedInto: running.foldedInto } : {}) },
   );
   /** Set by the polling effect, called by `send`. Replaced by a no-op while nothing is polling. */
   const wake = useRef<() => void>(() => {});

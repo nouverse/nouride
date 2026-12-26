@@ -4,8 +4,8 @@
  *
  * It is drawn for `value` while there is one, and for a moment after with what it held, so it is seen to go. Its head
  * names it and closes it, and stays while what is under it scrolls. It takes the focus as it opens, its first field
- * where it opens to be typed in (`field`; on a phone never, whose keyboard would come up over it), and gives it back to
- * what opened it.
+ * where it opens to be typed in (`field`; on a phone never, whose keyboard would take half the screen before it is
+ * read), and gives it back to what opened it.
  */
 
 import { useRef, type ReactNode } from "react";
@@ -38,7 +38,7 @@ export function DialogSheet<T extends object | string>({ value, label, field = f
   }
   return (
     <Sheet open={value !== null} onClose={onClose} label={label} closeLabel="Close" lazy>
-      <div className="min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">{last.current ? children(last.current) : null}</div>
+      <div className="min-h-0 scroll-py-4 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">{last.current ? children(last.current) : null}</div>
     </Sheet>
   );
 }

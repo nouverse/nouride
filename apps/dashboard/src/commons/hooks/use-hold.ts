@@ -24,6 +24,18 @@ function isFor(frame: Element, target: Element): boolean {
   return !own || (own.closest("[data-file-rows], [data-album]") !== null && !own.matches("audio, video"));
 }
 
+/**
+ * Nothing is chosen while the finger is down. Chrome on a phone chooses the word under it a moment before the hold is
+ * one, and takes the touch from the page for that word's two handles, so nothing here ever came up.
+ */
+function chooseNothing(): void {
+  const down = new AbortController();
+  const until = { capture: true, signal: down.signal };
+  window.addEventListener("selectstart", (choosing) => choosing.preventDefault(), until);
+  // On the window: what was held may be gone by the time the finger is.
+  for (const lifted of ["pointerup", "pointercancel"]) window.addEventListener(lifted, () => down.abort(), until);
+}
+
 /** The finger that held is lifted, and that is no press: over a picture it would open it. */
 function swallowClick(): void {
   const over = new AbortController();
@@ -61,6 +73,7 @@ export function useHold(onHold: () => void) {
       letGo();
       isTouched.current = event.pointerType === "touch" && isFor(event.currentTarget, event.target as Element);
       if (!isTouched.current || !event.isPrimary) return;
+      chooseNothing();
       const hold = () => {
         held.current = null;
         window.getSelection()?.removeAllRanges();

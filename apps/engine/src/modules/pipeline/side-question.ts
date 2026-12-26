@@ -24,6 +24,7 @@
 import { statedBy } from "@/modules/llm/catalog.ts";
 import { dirname, join } from "@nouride/runtime";
 import { childSessionId, createLogger, sessionIdFor, toUserMessage, TOOL_ITERATIONS_MIN, type GateDecision, type LlmEffort, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { commandAddressed } from "@/modules/hooks/registry.ts";
 import { TurnExecutor } from "@/modules/llm/executor/index.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { fallbacksFor } from "@/modules/llm/fallbacks.ts";
@@ -58,7 +59,7 @@ const SIDE_MARK = "btw: ";
 
 /** A message that asks a side question: `/btw …`, also addressed (`@bot /btw`, `nova: /btw`) as a room has it. */
 export function isSideQuestion(text: string): boolean {
-  return /^\s*(?:@\S+[\s,:]*|[\p{L}\p{N}_-]+:\s*)?\/btw(?:@\S+)?(?:\s|$)/iu.test(text);
+  return commandAddressed(text)?.command === "/btw";
 }
 
 /** A side answer one of our bots posted, as a platform echoes it back. */

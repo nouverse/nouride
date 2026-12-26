@@ -52,6 +52,13 @@ describe("a command with files", () => {
     expect([...readFileSync(note!.files![0]!.path)]).toEqual([...FILES["photo-1"]!]);
   });
 
+  test("a photo sent with no words, and /mission tell typed right after it: the photo is on the note", async () => {
+    const d = await waiting();
+    d.chat.receive(envelope({ id: "11", gatewayId: d.chat.id, chatId: "chat-1", chatType: "dm", senderId: "u1", senderName: "Gading", timestamp: Date.now(), text: "", attachments: [photo("photo-1")] }));
+    expect(await d.send({ id: "12", text: `/mission tell ${d.short} the button as in this one` })).toEndWith("With it: screen.png.");
+    expect(d.missions().get(d.id)!.told).toEqual([expect.objectContaining({ text: "the button as in this one", files: [expect.objectContaining({ name: "screen.png", kind: "picture" })] })]);
+  });
+
   test("a command that replies to a message takes that message's files, and its own", async () => {
     const d = await waiting();
     // The message replied to, sent before it: its turn is an ordinary one of the chat's.

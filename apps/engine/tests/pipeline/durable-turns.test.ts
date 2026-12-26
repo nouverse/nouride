@@ -23,6 +23,7 @@ import { EventedTurnStore } from "@/modules/events/turn-events.store.ts";
 import { deliverUndelivered } from "@/boot/delivery.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { parseConfig } from "@/modules/config/global/index.ts";
+import { HookRegistry, type HookDeps } from "@/modules/hooks/registry.ts";
 import { Pipeline } from "@/modules/pipeline/index.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { closeTurn, interruptionReport } from "@/modules/turns/close.ts";
@@ -45,6 +46,7 @@ afterEach(() => {
 });
 
 const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, arguments: args });
+const commands = new HookRegistry({} as HookDeps);
 const QUESTION: ChatMessage = { role: "user", content: "deploy the site", timestamp: 1 };
 
 /**
@@ -502,7 +504,7 @@ describe("a message is written down before anything acts on it", () => {
 
   test("two people who each left something waiting in one room are each answered, each in one message", () => {
     const pushed: MessageEnvelope[] = [];
-    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e)));
+    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e), commands));
     const now = Date.now();
     const row = (id: string, senderId: string, text: string, at: number) => ({
       id: `telegram:main:room-1:${id}`,
@@ -522,6 +524,24 @@ describe("a message is written down before anything acts on it", () => {
     ]);
   });
 
+  test("a command typed as the daemon stopped is run after the restart, once, and what was said around it is words still", async () => {
+    // "are you there?" and the "/status" after it reached the agent as two lines of one message.
+    const r = await rig({ turns: [{ text: "here" }, { text: "nothing new" }] });
+    const now = Date.now();
+    for (const [n, text] of ["are you there?", "/status", "/status", "what did I miss?", "today?"].entries()) {
+      const at = now - 90_000 + n * 10_000;
+      r.inbox.receive(envelope({ id: `w${n}`, chatType: "dm", chatId: "chat-1", text, timestamp: at }), at);
+    }
+
+    expect(r.pipeline.inbox.reopen(r.inbox.open(), now)).toEqual({ redelivered: 5, stale: 0, interrupted: 0 });
+    await r.pipeline.idle();
+
+    const asked = r.requests.map((request) => JSON.stringify((request as { messages: unknown[] }).messages.at(-1)));
+    expect(asked.map((said) => ["are you there?", "/status", "what did I miss?", "today?"].filter((words) => said.includes(words)))).toEqual([["are you there?"], ["what did I miss?", "today?"]]);
+    expect(r.gateway.sent.filter((sent) => sent.text.includes("Daemon uptime:"))).toHaveLength(1);
+    for (const id of ["w0", "w1", "w2", "w3", "w4"]) expect(statusOf(r, id)).toEqual({ status: "done", reason: null });
+  });
+
   test("what this process received once the gateways were up is not read as the last one's", async () => {
     // Found on a live box: a question that arrived a second after the restart was taken, then settled as
     // interrupted by the boot's reopen while it was being answered.
@@ -538,7 +558,7 @@ describe("a message is written down before anything acts on it", () => {
     // The batcher holds media for its window; the boot wakes the agents of jobs the restart killed right
     // after the reopen, and a photo still held would be answered behind them.
     const pushed: unknown[] = [];
-    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e)));
+    const desk = new InboxDesk({} as ConstructorParameters<typeof InboxDesk>[0], new Batcher((e) => pushed.push(e), commands));
     const now = Date.now();
     const photo = envelope({ id: "p1", attachments: [{ type: "image", mimeType: "image/jpeg", url: "file:///tmp/p1.jpg" }], timestamp: now });
     desk.reopen([{ id: "telegram:main:chat-1:p1", gatewayId: "telegram:main", chatId: "chat-1", receivedAt: now, sentAt: now, status: "queued", envelope: photo }], now);
@@ -561,7 +581,7 @@ describe("a message is written down before anything acts on it", () => {
         notifier: { toChat: async (_target: unknown, text: string) => (told.push(text), true) },
         chatEvents: { record: (event: { kind: string; text: string }) => (events.push(event), null) },
       } as unknown as ConstructorParameters<typeof InboxDesk>[0],
-      new Batcher(() => {}),
+      new Batcher(() => {}, commands),
     );
     const now = Date.now();
     inbox.receive(envelope({ id: "old", chatType: "dm", chatId: "chat-1", text: "yesterday", timestamp: now - 7_200_000 }), now - 7_200_000);
@@ -580,7 +600,7 @@ describe("a message is written down before anything acts on it", () => {
         config: parseConfig({}),
         notifier: { toChat: async (_target: unknown, text: string) => (told.push(text), true) },
       } as unknown as ConstructorParameters<typeof InboxDesk>[0],
-      new Batcher(() => {}),
+      new Batcher(() => {}, commands),
     );
     const remembered = () => [...(desk as unknown as { staleTold: Map<string, number> }).staleTold.keys()];
     const start = Date.now();

@@ -95,7 +95,8 @@ export function ConversationComposer({
       },
       reply(said: SaidMessage) {
         setAnswers(answeredAs(said));
-        textareaRef.current?.focus({ preventScroll: true });
+        // Told not to scroll to it, a phone's browser leaves the box under the keyboard this brings up.
+        textareaRef.current?.focus();
       },
     }),
     [setInput, setAnswers],

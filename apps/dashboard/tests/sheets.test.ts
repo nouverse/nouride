@@ -268,6 +268,82 @@ describe("a sheet inside another", () => {
   });
 });
 
+/**
+ * What a phone's browser says while its keyboard is up: the page is as high as before, and less of it is seen. The
+ * numbers are a real one's (Chrome on a 393 px wide phone).
+ */
+describe("a sheet and a phone's keyboard", () => {
+  const PAGE = 735;
+  async function typing(run: (it: { panel: HTMLElement; draw: (open: boolean) => void; shown: string[]; say: (type: "resize" | "scroll", now: { height?: number; offsetTop?: number; scale?: number }) => void }) => void, focused = true) {
+    const React = await import("react");
+    const seen = Object.assign(new dom.EventTarget(), { height: 735.6, offsetTop: 0, scale: 1 });
+    const page = dom.window.innerHeight;
+    dom.happyDOM.setViewport({ width: 393, height: PAGE });
+    Object.defineProperty(dom.window, "visualViewport", { configurable: true, value: seen });
+    const sheet = await drawSheet({ children: React.createElement("input", { "aria-label": "Topic name" }) });
+    const field = sheet.panel.querySelector("input")!;
+    const shown: string[] = [];
+    field.scrollIntoView = ((how: { block: string }) => shown.push(how.block)) as never;
+    if (focused) field.focus();
+    try {
+      run({ panel: sheet.panel, draw: sheet.draw, shown, say: (type, now) => void Object.assign(seen, now).dispatchEvent(new dom.Event(type) as never) });
+    } finally {
+      sheet.gone();
+      Reflect.deleteProperty(dom.window, "visualViewport");
+      dom.happyDOM.setViewport({ width: 1024, height: page });
+    }
+  }
+  const stands = (panel: HTMLElement) => [panel.style.bottom, panel.style.maxHeight];
+
+  test("stands on it, no taller than what is seen, so a finger reaches the button at its end; and goes back as it goes", async () => {
+    await typing(({ panel, say }) => {
+      expect(stands(panel)).toEqual(["", ""]);
+      say("resize", { height: 416.7 });
+      expect(stands(panel)).toEqual(["318px", "416.7px"]);
+      // The browser, or a finger, moves what is seen down the page: the sheet stays on the keyboard.
+      say("scroll", { offsetTop: 236 });
+      expect(stands(panel)).toEqual(["82px", "416.7px"]);
+      say("resize", { height: 735.6, offsetTop: 0 });
+      expect(stands(panel)).toEqual(["", ""]);
+    });
+  });
+
+  test("keeps the field that is typed in where it is seen, and lets a finger look elsewhere", async () => {
+    await typing(({ shown, say }) => {
+      say("resize", { height: 416.7 });
+      expect(shown).toEqual(["nearest"]);
+      say("scroll", { offsetTop: 40 });
+      expect(shown).toEqual(["nearest"]);
+    });
+  });
+
+  test("a page pinched larger is seen in part too, and has no keyboard", async () => {
+    await typing(({ panel, shown, say }) => {
+      say("resize", { height: 367, scale: 2 });
+      expect([stands(panel), shown]).toEqual([["", ""], []]);
+    });
+  });
+
+  test("put away with the keyboard up, it goes from where it stood, and opens at the foot of the page again", async () => {
+    await typing(({ panel, draw, say }) => {
+      say("resize", { height: 416.7 });
+      draw(false);
+      expect(stands(panel)).toEqual(["318px", "416.7px"]);
+      say("resize", { height: 735.6 });
+      draw(true);
+      expect(stands(panel)).toEqual(["", ""]);
+    });
+  });
+
+  test("a sheet under the one that is typed in stays where it is", async () => {
+    await typing(({ panel, say }) => {
+      (dom.document.activeElement as unknown as HTMLElement).blur();
+      say("resize", { height: 416.7 });
+      expect(stands(panel)).toEqual(["", ""]);
+    }, false);
+  });
+});
+
 describe("on a phone", () => {
   test("a press on an agent's row opens its card in a sheet, and nothing under the row", async () => {
     phone();

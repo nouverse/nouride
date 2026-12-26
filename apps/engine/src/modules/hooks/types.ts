@@ -325,5 +325,10 @@ export interface Hook {
    * any command is: what it keeps is handed to that agent's commands.
    */
   aboutTheGroup?: boolean | "group";
+  /**
+   * Whether, with these words after it, it reads the files of its own message. A picture sent right before it with no
+   * words of its own then goes with it (`pipeline/batcher.ts`); any other command would take one along and never look.
+   */
+  readsFiles?: (args: readonly string[]) => boolean;
   handler: (ctx: HookContext) => Promise<HookResult>;
 }

@@ -28,7 +28,7 @@ import { sideHooks } from "./builtins/side.ts";
 
 export type { Hook, HookContext, HookDeps, HookResult } from "./types.ts";
 export { ModelOverrides } from "./model-overrides.ts";
-export { parseCommand } from "./parse.ts";
+export { commandAddressed, parseCommand } from "./parse.ts";
 export { drainCoveredPending, noPendingReply } from "./pending.ts";
 
 const log = createLogger("hooks");
@@ -52,6 +52,11 @@ export class HookRegistry {
   aboutTheGroup(command: string, chatType: ChatType): boolean {
     const about = this.hooks.get(command)?.aboutTheGroup;
     return about === true || (about === "group" && chatType !== "dm");
+  }
+
+  /** Whether a command, as it was written, reads the files of its own message (`Hook.readsFiles`). */
+  readsFiles(command: string, args: readonly string[]): boolean {
+    return this.hooks.get(command)?.readsFiles?.(args) === true;
   }
 
   /** A command a paused agent still answers — `/start` above all. Words, and every other command, wait for `/start`. */

@@ -37,7 +37,13 @@ export function runningJobs(
   const aside = deps.pipeline?.asideIn(sessionId) ? { aside: true as const } : {};
   if (!session) return { jobs: [], ...aside };
   const waiting = deps.pipeline?.messagesWaiting(session) ?? [];
-  return { ...runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]), ...aside, ...(waiting.length > 0 ? { waiting } : {}) };
+  const foldedInto = deps.pipeline?.messagesFolded(session.gatewayId, session.chatId) ?? {};
+  return {
+    ...runningFor(deps, principal, session.gatewayId, session.chatId, [session.agentId]),
+    ...aside,
+    ...(waiting.length > 0 ? { waiting } : {}),
+    ...(Object.keys(foldedInto).length > 0 ? { foldedInto } : {}),
+  };
 }
 
 /**

@@ -10,6 +10,7 @@ export const sideHooks: Hook[] = [
   {
     command: "/btw",
     description: "Ask something beside the work: answered read-only, kept out of the conversation",
+    readsFiles: () => true,
     handler: async (ctx) => {
       if (!ctx.deps.sideQuestion) return { handled: true, reply: "Side questions are not wired up in this build." };
       return { handled: true, reply: await ctx.deps.sideQuestion(ctx.agent, ctx.envelope, ctx.args.join(" ")) };

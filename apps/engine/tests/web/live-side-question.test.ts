@@ -45,7 +45,7 @@ beforeEach(async () => {
     files: {},
     turns,
     sessions: { find: () => null },
-    pipeline: { waitedIn: () => [], messagesWaiting: () => [], asideIn: (sessionId: string) => answering.has(sessionId) },
+    pipeline: { waitedIn: () => [], messagesWaiting: () => [], messagesFolded: () => ({}), asideIn: (sessionId: string) => answering.has(sessionId) },
   } as unknown as ControlDeps);
   answering.clear();
 });
