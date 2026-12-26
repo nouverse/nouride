@@ -256,7 +256,9 @@ function runByBun(argv: readonly string[], bunx: boolean): number[] {
     const before = argv[at - 1]!;
     if (word.startsWith("-")) continue;
     const name = programName(word);
-    if (BUNDLE.test(name) || (name === "nouride" && starts && !another && !BUN_PLACES.has(before))) {
+    // `--cwd` names a folder, but not as the value of the option before it: `--title --cwd nouride` runs the CLI.
+    const place = BUN_PLACES.has(before) && !argv[at - 2]!.startsWith("-");
+    if (BUNDLE.test(name) || (name === "nouride" && starts && !another && !place)) {
       found.push(at);
       let next = at + 1;
       while (argv[next] === "--" || argv[next] === "--json") next++;

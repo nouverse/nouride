@@ -575,7 +575,7 @@ describe("this daemon's own CLI", () => {
     // The value in the same word, two options in one, and an option Bun does not name, which may take a file.
     for (const said of [["run", "--title=x/nouride"], ["--title=nouride.bundle"], ["--preload=./nouride.bundle"], ["run", "-br", "./nouride"], ["--of-a-later-bun", "./file.txt"]])
       expect({ said, verdict: cls(["bun", ...said, "/app/nouride.bundle.js", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
-    for (const said of [["bunx", "--package", "nouride"], ["bun", "run", "--package"], ["bun", "run", "--title", "x/nouride", "--package"], ["bunx", "bun", "run"], ["bun", "run", "bun", "x"]])
+    for (const said of [["bunx", "--package", "nouride"], ["bun", "run", "--package"], ["bun", "run", "--title", "x/nouride", "--package"], ["bunx", "bun", "run"], ["bun", "run", "bun", "x"], ["bun", "run", "--title", "--cwd"], ["bunx", "-d", "--filter"]])
       expect({ said, verdict: cls([...said, "nouride", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
     // A file of that name among its own words is not what runs.
     for (const said of [["setup", "/tmp/nouride.bundle"], ["--json", "setup", "/tmp/nouride.bundle"], ["--", "setup", "/tmp/nouride.bundle"], ["secrets", "give", "k", "--to", "nouride.bundle"]])

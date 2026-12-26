@@ -360,6 +360,7 @@ describe("reaching this daemon's own CLI", () => {
     [["bun", "-r", "/app/nouride.bundle.js", "dist/nouride.bundle", "status"]],
     [["bunx", "-d", "nouride", "status"]],
     [["bun", "run", "--package", "nouride", "status"]],
+    [["bun", "run", "--title", "--cwd", "nouride", "status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });
