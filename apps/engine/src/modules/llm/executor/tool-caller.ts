@@ -33,7 +33,7 @@ import { sendsShortenedArgument } from "@/modules/llm/context.ts";
 import { scratchpadFor } from "@nouride/persona";
 import { countFileLines, folderContext } from "./workspace-view.ts";
 import { arrivedEmpty, malformedArguments, withCutNote } from "./cut-off.ts";
-import { STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
+import { notBegun, STOPPED_CALL_GRACE_MS, untilStopped } from "./stopped-call.ts";
 import { installStepsFor } from "./install-steps.ts";
 import { OutputLine, PrintedLines } from "@/commons/output-line.ts";
 import type { ApprovalAsk } from "@/modules/tools/approval.ts";
@@ -220,6 +220,10 @@ export class ToolCaller {
      */
     from?: LentCall,
   ): Promise<ToolResult> {
+    this.lastApprovalWaitMs = 0;
+    this.lastToolNotApproved = false;
+    this.lastAutoApproved = false;
+    if (req.signal?.aborted) return notBegun();
     const seen: CallRan = {};
     const ran = await this.attempt(req, call, maxResultTokens, cutAt, from, seen);
     // A coding CLI is lent the tools by their own names; a model of ours is sent some of them as one entry.
@@ -238,9 +242,6 @@ export class ToolCaller {
     from?: LentCall,
     seen: CallRan = {},
   ): Promise<ToolResult> {
-    this.lastApprovalWaitMs = 0;
-    this.lastToolNotApproved = false;
-    this.lastAutoApproved = false;
     const { toolset, agent } = req;
     // The entry several tools are sent as (`tools/fold.ts`): its call is the call of the tool it names, and asked
     // with an action alone it answers with what that action takes. Here too, for a caller that did not unfold it.

@@ -74,6 +74,50 @@ describe("a stopped turn whose tool never stops", () => {
   });
 });
 
+describe("a turn stopped in the first of several calls", () => {
+  /** A round of two calls, the first held until its turn is stopped: what ran, and what the conversation read of both. */
+  async function stoppedInTheFirst(stop: (made: Bench) => void) {
+    const ran: string[] = [];
+    const tool = (name: string, run: (signal: AbortSignal) => Promise<void>): Tool => ({
+      requiresApproval: false,
+      definition: { name, description: name, parameters: { type: "object", properties: {} } },
+      execute: async (_args, ctx) => (ran.push(name), await run(ctx.signal), { content: `${name} is done`, isError: false }),
+    });
+    const holds = tool("holds", (signal) => new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true })));
+    const made = await pipelineBench({
+      turns: [{ toolCalls: [{ id: "c1", name: "holds", args: {} }, { id: "c2", name: "posts", args: {} }] }, { text: "here again" }],
+      agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["holds", "posts"]\n',
+      gateway: new FakeGateway("telegram:nouva"),
+      deps: { approvals: new AutoApprovalGate() },
+    });
+    benches.push(made);
+    made.pipeline.setTools(new Map([["holds", holds], ["posts", tool("posts", async () => {})]]));
+    made.pipeline.attach();
+    made.gateway.receive(envelope({ id: "m1", gatewayId: "telegram:nouva", chatId: "814", text: "wait, then post it", timestamp: Date.now() }));
+    await eventually(() => ran.length === 1, 4_000, "the first call to start");
+    stop(made);
+    await made.pipeline.idle();
+    return { made, ran };
+  }
+
+  test("does not start the ones after it, and its conversation says so of them", async () => {
+    const { made, ran } = await stoppedInTheFirst(({ pipeline }) => expect(pipeline.cancelTurnFor("nouva", "814")).toBe(true));
+    expect(ran).toEqual(["holds"]);
+
+    made.gateway.receive(envelope({ id: "m2", gatewayId: "telegram:nouva", chatId: "814", text: "did you post it?", timestamp: Date.now() }));
+    await made.pipeline.idle();
+    const results = (made.requests[1]!.messages as { role: string; tool_call_id?: string; content: string }[]).filter((message) => message.role === "tool");
+    expect(results.map((result) => result.tool_call_id)).toEqual(["c1", "c2"]);
+    expect(results[0]!.content).toContain("holds is done");
+    expect(results[1]!.content).toBe("Not started: this turn was stopped before this call ran. Nothing happened.");
+  });
+
+  test("nor does one stopped from the chat, which puts its agent to sleep as well", async () => {
+    const { ran } = await stoppedInTheFirst(({ gateway }) => gateway.receive(envelope({ id: "m2", gatewayId: "telegram:nouva", chatId: "814", text: "/stop", timestamp: Date.now() })));
+    expect(ran).toEqual(["holds"]);
+  });
+});
+
 describe("the turn's clock, with a tool that never stops", () => {
   test("ends the turn within the grace of the clock running out", async () => {
     const stuck = stuckTool();
