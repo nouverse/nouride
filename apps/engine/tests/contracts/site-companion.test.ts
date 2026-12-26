@@ -384,7 +384,9 @@ describe("the switch over the cat", () => {
     const docs = read("src/components/DocsCat.astro");
     expect(control).toContain('<button type="button" role="switch" aria-checked="true" aria-label={t.name}');
     // With no script there is nothing to turn off: it is hidden until its script says otherwise.
-    expect(control).toMatch(/data-cat-switch hidden>/);
+    expect(control).toMatch(/ hidden>\n/);
+    // It is on every page, so its words in the search would make each of them an answer to "cat".
+    expect(control).toContain(" data-cat-switch data-pagefind-ignore ");
     expect(control).toContain("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(read("src/components/Landing.astro")).toContain("<CatSwitch locale={locale} />");
     expect(docs).toContain("<CatSwitch locale={Astro.locals.starlightRoute.lang} docs />");

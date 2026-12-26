@@ -21,7 +21,7 @@ const { locale, docs = false } = Astro.props;
 const t = catCopy(locale);
 ---
 
-<button type="button" role="switch" aria-checked="true" aria-label={t.name} class:list={['cat-switch', { 'in-docs': docs }]} data-cat-switch hidden>
+<button type="button" role="switch" aria-checked="true" aria-label={t.name} class:list={['cat-switch', { 'in-docs': docs }]} data-cat-switch data-pagefind-ignore hidden>
   <img src={head.src} alt="" width="512" height="512" />
   <span class="cat-says" aria-hidden="true"><span class="says-on">{t.on}</span><span class="says-off">{t.off}</span></span>
 </button>
