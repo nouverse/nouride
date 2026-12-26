@@ -380,6 +380,10 @@
 .demo-press .demo-button {
   flex: 1 1 auto;
 }
+/* Answers to pick from: two in a row. */
+.demo-press [data-press^='pick'] {
+  flex-basis: 40%;
+}
 /* As high as the question in it, so that nothing under it moves once it is answered. */
 .demo-steady {
   min-height: 23.5rem;
@@ -394,6 +398,247 @@
       translate: 0 0.5rem;
     }
   }
+}
+
+/* ─── A night, to be dragged through ─── */
+.demo-night {
+  position: relative;
+  --knob: 3.125rem;
+  height: var(--knob);
+}
+.demo-sky {
+  position: absolute;
+  inset: 0;
+  border-radius: 99px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in oklab, var(--nr-fill-lavender) 70%, var(--nr-on-fill)),
+    color-mix(in oklab, var(--nr-fill-lavender) 25%, var(--nr-on-fill)) 24%,
+    var(--nr-on-fill) 48%,
+    color-mix(in oklab, var(--nr-fill-lavender) 65%, var(--nr-on-fill)) 70%,
+    var(--nr-fill-peach) 90%,
+    var(--nr-fill-amber)
+  );
+}
+.demo-sky i {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--knob) / 2 + var(--dot) * (100% - var(--knob)));
+  width: 0.375rem;
+  height: 0.375rem;
+  margin: -0.1875rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.4);
+}
+.demo-sky i[data-bright] {
+  background: #fff;
+}
+.demo-night input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: grab;
+}
+/* As wide as what is drawn over it, so that a press lands on the moment under it. */
+.demo-night input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--knob);
+  height: var(--knob);
+}
+.demo-night input::-moz-range-thumb {
+  width: var(--knob);
+  height: var(--knob);
+  border: 0;
+}
+.demo-knob {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at, 0) * (100% - var(--knob)));
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--knob);
+  height: var(--knob);
+  border: 2px solid var(--nr-fill-amber);
+  border-radius: 50%;
+  background: var(--nr-card);
+  box-shadow: var(--nr-shadow);
+  color: var(--nr-ink);
+  font-size: 1.25rem;
+  line-height: 1;
+  pointer-events: none;
+}
+.demo-night:has(input:focus-visible) .demo-knob {
+  outline: 3px solid var(--nr-lavender);
+  outline-offset: 2px;
+}
+.demo-tells {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  gap: 0.75rem;
+}
+/* As high as the longest of them. */
+.demo-tells p {
+  min-height: 3.125rem;
+}
+.demo-clock {
+  margin-right: 0.375rem;
+  font-family: var(--nr-font-display);
+  font-size: 1.125rem;
+  font-weight: 500;
+}
+.demo-step {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 1px solid var(--nr-line);
+  border-radius: 50%;
+  background: var(--nr-card);
+}
+.demo-step:hover {
+  border-color: var(--nr-fill-lavender);
+}
+.demo-step[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.demo-step svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-knob {
+    transition: left 0.18s ease-out;
+  }
+}
+
+/* ─── Side by side: a chat and the dashboard ─── */
+.demo-two {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17.5rem), 1fr));
+  gap: 1rem;
+}
+.demo-tall {
+  box-sizing: border-box;
+  height: 31.5rem;
+  overflow: auto;
+}
+.demo-page {
+  padding: 0.875rem;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-field);
+}
+.demo-page:focus {
+  outline: 2px solid var(--nr-lavender);
+  outline-offset: 2px;
+}
+.demo-columns {
+  display: flex;
+  flex-wrap: wrap;
+}
+.demo-columns li {
+  padding: 0.125rem 0.375rem;
+  border-radius: 99px;
+  color: var(--nr-soft);
+  font-size: 0.75rem;
+}
+.demo-columns li[aria-current] {
+  background: var(--nr-well);
+  color: var(--nr-ink);
+  font-weight: 700;
+}
+.demo .demo-mission {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin: 0.875rem 0 0.375rem;
+}
+.demo-badge {
+  padding: 0.125rem 0.625rem;
+  border-radius: 99px;
+  background: var(--nr-tint-peach);
+  color: var(--nr-peach);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.demo-badge[data-tone='Backlog'] {
+  background: var(--nr-tint-lavender);
+  color: var(--nr-lavender);
+}
+.demo-badge[data-tone='Needs you'] {
+  background: var(--nr-tint-amber);
+  color: var(--nr-amber);
+}
+.demo-badge[data-tone='Finished'] {
+  background: var(--nr-tint-mint);
+  color: var(--nr-mint);
+}
+.demo .demo-line {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+}
+.demo .demo-list {
+  display: grid;
+  gap: 0.25rem;
+  margin-bottom: 0.875rem;
+}
+.demo-list li {
+  position: relative;
+  padding-left: 1.625rem;
+  font-size: 0.875rem;
+}
+.demo-list li::before {
+  content: '';
+  position: absolute;
+  top: 0.1875rem;
+  left: 0;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  border: 1.5px solid var(--nr-line);
+  border-radius: 50%;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.demo-list li[data-state='yes']::before {
+  content: '✓';
+  content: '✓' / '';
+  border-color: transparent;
+  background: var(--nr-tint-mint);
+  color: var(--nr-mint);
+}
+.demo-list li[data-state='no']::before {
+  content: '✗';
+  content: '✗' / '';
+  border-color: transparent;
+  background: var(--nr-tint-red);
+  color: var(--nr-red);
+}
+.demo-list li[data-state='now'] {
+  color: var(--nr-ink);
+  font-weight: 600;
+}
+.demo-list li[data-state='now']::before {
+  border: 0.3125rem solid var(--nr-fill-peach);
+}
+.demo-quiet {
+  color: var(--nr-soft);
 }
 
 /* A finger needs more room than a pointer. */
@@ -419,6 +664,14 @@
   }
   .demo-steady {
     min-height: 28.75rem;
+  }
+  .demo-tells p {
+    min-height: 7.5rem;
+  }
+  /* The page is what one scrolls on a phone: only the chat, which grows, moves in its own box. */
+  .demo-page {
+    height: auto;
+    min-height: 29.5rem;
   }
   /* The whole width for what is run: its number stands beside the words above it. */
   .demo-steps > li > :not(p) {

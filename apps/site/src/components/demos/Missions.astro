@@ -1,0 +1,48 @@
+---
+/** The Missions page's demo, under "Starting one": one mission through one night, to be dragged through (`demos/missions.mjs`). */
+import { rich } from '../../demos/markup.mjs';
+import { MOMENTS, chatAt, chatMarkup, pageMarkup, saidAt } from '../../demos/missions.mjs';
+import * as frame from '../../i18n/demos/frame.mjs';
+import * as copy from '../../i18n/demos/missions.mjs';
+import Frame from './Frame.astro';
+
+interface Props {
+  locale: 'en' | 'id';
+}
+
+const { locale } = Astro.props;
+const t = { ...copy[locale], you: frame[locale].you };
+const last = MOMENTS.length - 1;
+/** Where the chat gets something: the dots that are bright on the slider. */
+const told = MOMENTS.map((_, at) => at === 0 || chatAt(at, 0, t).length > chatAt(at - 1, 0, t).length || MOMENTS[at]?.name === 'answered');
+---
+
+<Frame demo="missions" locale={locale} title={t.title} words={t}>
+  <div class="demo-night">
+    <div class="demo-sky" aria-hidden="true">{told.map((bright, at) => <i style={`--dot: ${at / last}`} data-bright={bright ? '' : undefined} />)}</div>
+    <input type="range" min="0" max={last} step="1" value="0" aria-label={t.time} aria-valuetext={saidAt(0, t)} data-time />
+    <span class="demo-knob" aria-hidden="true" data-knob>{MOMENTS[0]?.sign}</span>
+  </div>
+  <div class="demo-tells">
+    <button type="button" class="demo-step" aria-label={t.back} aria-disabled="true" data-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg></button>
+    <p><b class="demo-clock" data-clock>{MOMENTS[0]?.at}</b> <span data-tells set:html={rich(t.moments.asked)} /></p>
+    <button type="button" class="demo-step" aria-label={t.on} data-on><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg></button>
+  </div>
+  <div class="demo-two">
+    <section aria-label={t.chat}>
+      <p class="demo-name" aria-hidden="true">{t.chat}</p>
+      <ol class="demo-chat demo-tall" tabindex="0" data-chat set:html={chatMarkup(0, 0, t)} />
+    </section>
+    <section aria-label={t.page}>
+      <p class="demo-name" aria-hidden="true">{t.page}</p>
+      <div class="demo-page demo-tall" tabindex="-1" data-page set:html={pageMarkup(0, t)} />
+    </section>
+  </div>
+</Frame>
+
+<script>
+  import { openMissions } from '../../demos/missions.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-demo="missions"]');
+  if (root) openMissions(root);
+</script>
