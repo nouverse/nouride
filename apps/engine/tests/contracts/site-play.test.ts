@@ -527,15 +527,17 @@ describe("the game on its page", () => {
     dispatchEvent: (event: object) => boolean;
     addEventListener: (what: string, hear: (event: { detail: { on: boolean } }) => void) => void;
     querySelector: (found: string) => El | null;
+    matches: (found: string) => boolean;
   }
   type Made = new (what: string, how?: object) => { defaultPrevented: boolean };
   interface Dom {
-    document: El & { body: El; hasFocus: () => boolean };
+    document: El & { body: El; activeElement: El | null; hasFocus: () => boolean };
     HTMLCanvasElement: { prototype: { getContext: unknown } };
     dispatchEvent: El["dispatchEvent"];
     Event: Made;
     KeyboardEvent: Made;
     PointerEvent: Made;
+    MouseEvent: Made;
     FocusEvent: Made;
     [other: string]: unknown;
   }
@@ -562,7 +564,8 @@ describe("the game on its page", () => {
     const watched: Array<(entries: Array<{ intersectionRatio: number }>) => void> = [];
     const told: boolean[] = [];
     document.addEventListener("nouride:play", ({ detail }) => told.push(detail.on));
-    document.hasFocus = () => true;
+    const here = { is: true };
+    document.hasFocus = () => here.is;
     globals.borrow({
       window, document, location: window.location, localStorage: window.localStorage, navigator: window.navigator,
       Node: window.Node, Element: window.Element, HTMLButtonElement: window.HTMLButtonElement, CustomEvent: window.CustomEvent,
@@ -578,8 +581,19 @@ describe("the game on its page", () => {
     const { openGame } = (await import(join(SITE, "src/play/game.mjs"))) as { openGame: (root: El) => Promise<{ start: () => void }> };
     const game = await openGame(root);
     const part = (name: string) => root.querySelector(`[data-${name}]`)!;
+    /** A finger or a button of the mouse: down, up, and the click that comes of it unless the page was moved with it. */
+    const press = (on: El, how = "mouse") => {
+      on.dispatchEvent(new window.PointerEvent("pointerdown", { button: 0, bubbles: true, cancelable: true, pointerType: how }));
+      return {
+        up(over = on) {
+          on.dispatchEvent(new window.PointerEvent("pointerup", { button: 0, bubbles: true, pointerType: how }));
+          over.dispatchEvent(new window.MouseEvent("click", { button: 0, bubbles: true, cancelable: true, detail: 1 }));
+        },
+        swiped: () => void on.dispatchEvent(new window.PointerEvent("pointercancel", { button: 0, bubbles: true, pointerType: how })),
+      };
+    };
     return {
-      window, document, root, game, told, part, dice,
+      window, document, root, game, told, part, dice, here, press,
       state: () => root.dataset.state,
       score: () => Number(part("score").textContent),
       /** Lets some seconds go by, sixty frames in each. */
@@ -593,12 +607,12 @@ describe("the game on its page", () => {
       },
       seen: (ratio: number) => watched.forEach((tell) => tell([{ intersectionRatio: ratio }])),
       /** Presses a key on whatever has the focus, and says whether the page was kept from having it. */
-      key(code: string, on = part("stage")) {
-        const event = new window.KeyboardEvent("keydown", { code, bubbles: true, cancelable: true });
+      key(code: string, on = part("stage"), { up = false, repeat = false } = {}) {
+        const event = new window.KeyboardEvent(up ? "keyup" : "keydown", { code, repeat, bubbles: true, cancelable: true });
         on.dispatchEvent(event);
         return event.defaultPrevented;
       },
-      tap: () => part("stage").dispatchEvent(new window.PointerEvent("pointerdown", { button: 0, bubbles: true, cancelable: true })),
+      tap: () => press(part("stage")).up(),
     };
   }
 
@@ -675,6 +689,85 @@ describe("the game on its page", () => {
       at.tap();
       expect([at.state(), at.score()]).toEqual(["riding", 0]);
     }
+  });
+
+  test("the card is there to be read: only a press that began on it is one", async () => {
+    const at = await page();
+    at.game.start();
+    const over = () => {
+      at.wait(30);
+      expect(at.state()).toBe("over");
+    };
+    const sent: string[] = [];
+    Object.defineProperty(at.window.navigator as object, "clipboard", { configurable: true, value: { writeText: async (text: string) => void sent.push(text) } });
+    // A finger that still jumps when the card comes up under it, let go on the game or on the card's own buttons.
+    for (const under of ["stage", "again", "dare"]) {
+      const jump = at.press(at.part("stage"), "touch");
+      over();
+      jump.up(at.part(under));
+      expect([under, at.state(), sent]).toEqual([under, "over", []]);
+      at.part("again").click();
+      expect([under, at.state()]).toEqual([under, "riding"]);
+    }
+    over();
+    // One on its way down the page starts on it too.
+    at.press(at.part("stage"), "touch").swiped();
+    at.press(at.document.querySelector("a")!, "touch").up();
+    expect(at.state()).toBe("over");
+    at.press(at.part("dare"), "touch").up();
+    expect(sent).toHaveLength(1);
+    at.press(at.part("again"), "touch").up();
+    expect(at.state()).toBe("riding");
+  });
+
+  test("a key held for the last jump is not the card's button pressed; one pressed there is", async () => {
+    const at = await page();
+    for (const code of ["Space", "ArrowUp"]) {
+      at.game.start();
+      expect(at.key(code)).toBe(true);
+      at.wait(30);
+      const again = at.part("again");
+      expect([code, at.state(), at.document.activeElement?.matches("[data-again]")]).toEqual([code, "over", true]);
+      // Still down it repeats, there now, and comes up: a browser makes a click of either.
+      expect([at.key(code, again, { repeat: true }), at.key(code, again, { up: true })]).toEqual([true, true]);
+      expect([at.key(code, again), at.key(code, again, { repeat: true }), at.key(code, again, { up: true })]).toEqual([false, false, false]);
+      // Let go where nobody saw it, it is not held for ever.
+      at.game.start();
+      at.key(code);
+      at.wait(30);
+      expect([at.key(code, again), at.key(code, again, { up: true })]).toEqual([false, false]);
+    }
+  });
+
+  test("it does not ride for somebody who left while it was fetched, nor pull back one who leaves", async () => {
+    const at = await page();
+    const focused = () => ["again", "resume", "stage"].find((name) => at.document.activeElement?.matches(`[data-${name}]`));
+    at.here.is = false;
+    at.game.start();
+    at.wait(3);
+    expect([at.state(), at.score(), focused()]).toEqual(["paused", 0, "resume"]);
+    at.here.is = true;
+    at.part("resume").click();
+    expect([at.state(), focused()]).toEqual(["riding", "stage"]);
+    // Tabbed out of it, or clicked elsewhere, the focus is where the reader took it.
+    at.part("stage").dispatchEvent(new at.window.FocusEvent("focusout", { bubbles: true, relatedTarget: at.document.querySelector("a") }));
+    expect([at.state(), focused()]).toEqual(["paused", "stage"]);
+    at.part("resume").click();
+    at.press(at.document.querySelector("a")!, "touch").up();
+    expect(at.state()).toBe("riding");
+    at.press(at.document.querySelector("a")!).up();
+    expect([at.state(), focused()]).toEqual(["paused", "stage"]);
+    // Cut by the window's edge it is brought in; scrolled out of sight while it was fetched, nobody is taken back to it.
+    const brought: number[] = [];
+    Object.assign(at.part("stage"), { scrollIntoView: () => void brought.push(1) });
+    for (const [top, times] of [[-60, 1], [500, 2], [-900, 2], [2000, 2], [100, 2]] as const) {
+      Object.assign(at.part("stage"), { getBoundingClientRect: () => ({ top, bottom: top + 400, width: 800, height: 400 }) });
+      at.game.start();
+      expect([top, brought.length]).toEqual([top, times]);
+    }
+    // Whoever only looks at another window finds the way on under the focus.
+    at.window.dispatchEvent(new at.window.Event("blur"));
+    expect([at.state(), focused()]).toEqual(["paused", "resume"]);
   });
 
   test("the page's own cat is told when this one is out, and when it is alone again", async () => {

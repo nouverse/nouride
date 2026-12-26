@@ -127,17 +127,22 @@ export async function openGame(root) {
     become('riding');
     scene.fit();
     const { top, bottom } = stage.getBoundingClientRect();
-    if (top < 0 || bottom > window.innerHeight) stage.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+    const cut = top < 0 || bottom > window.innerHeight;
+    // Not where it was scrolled out of sight while it was fetched: whoever pressed Play is reading something else.
+    if (cut && top < window.innerHeight && bottom > 0) stage.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
     go();
+    // Nor does it ride for nobody.
+    if (document.hidden || !document.hasFocus()) pause();
   };
 
-  const pause = () => {
+  /** @param {boolean} [stays]  The way on is under the focus for when the player is back: not where the focus is what left. */
+  const pause = (stays = true) => {
     if (root.dataset.state !== 'riding' || run.mode !== 'riding') return;
     cancelAnimationFrame(at.frame);
     release(run);
     run.down = false;
     become('paused');
-    if (document.hasFocus()) part('resume').focus({ preventScroll: true });
+    if (stays) part('resume').focus({ preventScroll: true });
   };
   const resume = () => {
     sound.wake();
@@ -188,12 +193,20 @@ export async function openGame(root) {
 
   const JUMPS = ['Space', 'ArrowUp', 'KeyW'];
   const DOWNS = ['ArrowDown', 'KeyS'];
+  /** A jump's key, still down. When a card comes meanwhile its button has the focus, and the key coming up there would press it. */
+  let held = false;
   /** @param {KeyboardEvent} event */
   const onKey = (event) => {
-    if (root.dataset.state !== 'riding' || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (root.dataset.state !== 'riding') {
+      if (!event.repeat) held = false;
+      else if (held && JUMPS.includes(event.code)) event.preventDefault();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     // A button in the corner is still a button.
     if (event.target instanceof HTMLButtonElement && (event.code === 'Space' || event.code === 'Enter')) return;
     if (JUMPS.includes(event.code)) {
+      held = true;
       if (!event.repeat) press(run);
     } else if (DOWNS.includes(event.code)) run.down = true;
     else if (event.code === 'Escape' || event.code === 'KeyP') pause();
@@ -202,32 +215,43 @@ export async function openGame(root) {
   };
   /** @param {KeyboardEvent} event */
   const onKeyUp = (event) => {
-    if (JUMPS.includes(event.code)) release(run);
+    if (JUMPS.includes(event.code)) {
+      release(run);
+      if (held && root.dataset.state !== 'riding') event.preventDefault();
+      held = false;
+    }
     if (DOWNS.includes(event.code)) run.down = false;
   };
   /** @param {PointerEvent} event */
   const onPress = (event) => {
-    if (event.button !== 0) return;
-    if (root.dataset.state === 'riding') {
-      event.preventDefault();
-      press(run);
-    } else if (root.dataset.state === 'over') {
-      event.preventDefault();
-      start();
-    }
+    if (event.button !== 0 || root.dataset.state !== 'riding') return;
+    event.preventDefault();
+    press(run);
+  };
+  /** Whether the finger that is down, or was last, came down on the finished game: the card may come up under one that still jumps. */
+  let onCard = false;
+  /** What a click on the finished game does: not for the last jump's press let go there, and none for a finger that moves the page. @param {() => void} act @returns {(event: MouseEvent) => void} */
+  const meant = (act) => (event) => {
+    if (root.dataset.state === 'over' && (onCard || !event.detail)) act();
   };
 
   root.addEventListener('keydown', onKey);
   root.addEventListener('keyup', onKeyUp);
+  root.addEventListener('pointerdown', () => (onCard = root.dataset.state === 'over'), true);
   stage.addEventListener('pointerdown', onPress);
+  stage.addEventListener('click', meant(start));
   // A long press is a high jump, not a menu.
   stage.addEventListener('contextmenu', (event) => root.dataset.state === 'riding' && event.preventDefault());
   for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => release(run));
   root.addEventListener('focusout', (event) => {
-    if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) pause();
+    if (event.relatedTarget instanceof Node && !root.contains(event.relatedTarget)) pause(false);
+  });
+  // A click elsewhere on the page takes the keys from it too, and leaves the focus on nothing.
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.target instanceof Node && !root.contains(event.target)) pause(false);
   });
   document.addEventListener('visibilitychange', () => document.hidden && pause());
-  window.addEventListener('blur', pause);
+  window.addEventListener('blur', () => pause());
   new IntersectionObserver(
     ([entry]) => {
       inView = (entry?.intersectionRatio ?? 1) >= IN_VIEW;
@@ -242,10 +266,10 @@ export async function openGame(root) {
     scene.draw(run, 0, 0, performance.now() / 1000, night);
   }).observe(stage);
 
-  part('again').addEventListener('click', start);
+  part('again').addEventListener('click', meant(start));
   part('resume').addEventListener('click', resume);
-  part('pause').addEventListener('click', pause);
-  part('dare').addEventListener('click', () => void dareFriend());
+  part('pause').addEventListener('click', () => pause());
+  part('dare').addEventListener('click', meant(dareFriend));
   const speaker = part('sound');
   const showSound = () => speaker.setAttribute('aria-pressed', String(sound.isOn()));
   speaker.addEventListener('click', () => {
