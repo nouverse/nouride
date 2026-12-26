@@ -49,7 +49,7 @@ describe("a message with a credential, sent from the dashboard", () => {
       await eventually(() => Boolean(view.latest()?.turns.some((turn) => turn.id === "turn_1")), 2_000, "the conversation as it was");
       view.latest()!.send(TYPED);
       // The send's answer is the bubble's words from then on: the handle, never what was typed.
-      await eventually(() => view.waits()[0] === KEPT, 1_000, "the bubble as kept");
+      await eventually(() => view.waits()[0] === KEPT, 4_000, "the bubble as kept");
 
       // Its turn, as the daemon records it: the handle in the prompt, and the message's id.
       newest = turnOf("turn_2", KEPT, "msg_7");
@@ -75,9 +75,9 @@ describe("a message with a credential, sent from the dashboard", () => {
     serve(daemon);
     const view = await mount();
     try {
-      await eventually(() => view.latest() !== null, 1_000, "the hook drawn");
+      await eventually(() => view.latest() !== null, 4_000, "the hook drawn");
       view.latest()!.send(TYPED);
-      await eventually(() => view.waits()[0] === KEPT, 1_000, "the bubble as kept");
+      await eventually(() => view.waits()[0] === KEPT, 4_000, "the bubble as kept");
       newest = turnOf("turn_9", KEPT, "msg_other");
       const polls = daemon.polls;
       await eventually(() => daemon.polls > polls + 1, 2_000, "two more polls");

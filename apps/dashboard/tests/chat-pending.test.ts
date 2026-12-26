@@ -45,6 +45,8 @@ function daemon() {
     /** A finished turn recorded beside the one at work. */
     newer: undefined as string | undefined,
     recorded: [] as ChatTurn[],
+    /** Where set, a read of the history is answered once this is. */
+    history: undefined as Promise<void> | undefined,
     /** The room's turns at work, and what was said in it. */
     atWork: [] as ChatTurn[],
     messages: [] as RoomMessage[],
@@ -78,6 +80,7 @@ function daemon() {
     }
     if (pathname.endsWith("/rooms/room_1/turns")) return json({ session: null, room: null, earlier: [], turns: [], events: [], messages: held.messages });
     if (pathname.endsWith("/turns")) {
+      await held.history;
       const session = { id: "s1", agentId: "ren", chatId: "dev-1", gatewayId: "web:dashboard", updatedAt: 1, writable: true };
       return json({ session, earlier: [], turns: held.recorded, events: [], messages: [] });
     }
@@ -134,6 +137,21 @@ describe("messages that stand behind a turn", () => {
     });
   });
 
+  test("on record once, it is not drawn as sent again where its turn is in neither read for a while", async () => {
+    const held = daemon();
+    await on(held, async (view) => {
+      (await send(view, held, "build it")).take("m1");
+      await waits(view, "build it");
+      held.live = turn("turn_1", "m1", "build it");
+      await waits(view);
+      const from = view.drawn.length;
+      // Over, and the history read before it was written there.
+      held.live = null;
+      await eventually(() => view.latest()!.liveTurns.length === 0 && view.latest()!.turns.length === 0, 3_000, "its turn in neither");
+      expect(view.drawn.slice(from).flatMap((one) => one.pending)).toEqual([]);
+    });
+  });
+
   test("words read into the turn meanwhile are that turn's: what waits keeps its own, and its turn is known", async () => {
     const held = daemon();
     held.live = turn("turn_1", "m0", "build it");
@@ -144,9 +162,12 @@ describe("messages that stand behind a turn", () => {
       held.live = { ...held.live!, steps: [readIn("m2", "and be quick")] };
       await waits(view, "look at this");
       const from = view.drawn.length;
+      let answered = () => {};
+      held.history = new Promise((resolve) => (answered = resolve));
       held.recorded = [over(held.live)];
       held.live = turn("turn_2", "m1", "look at this");
       await waits(view);
+      answered();
       await eventually(() => view.latest()!.turns.length === 1, 2_000, "the first turn in the history");
       // At every moment, each once: the exchange that was over is not off the page until the history is read again.
       expect(view.drawn.slice(from).flatMap((one) => ["build it", "and be quick", "look at this"].filter((words) => times(one, words) !== 1))).toEqual([]);
