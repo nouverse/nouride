@@ -46,7 +46,7 @@ export interface RecoveredTurn {
   gatewayId: string;
   chatId: string;
   kind: "chat" | "job";
-  /** When it was cut off: the last thing its journal holds — `pipeline/restart-resume.ts` takes up only a recent one. */
+  /** When it was cut off: the last thing it wrote down — `pipeline/restart-resume.ts` takes up only a recent one. */
   cutAt: number;
   /** The calls that were running when it was cut off, as they were made — what taking it up reads (`turns/cut-calls.ts`). */
   cut: CutCall[];
@@ -91,7 +91,9 @@ export function recoverTurns(input: {
     const record = head.kind === "chat" ? input.turns.get(turn.turnId) : null;
     const question = turn.entries.find((entry): entry is { message: ChatMessage } => "message" in entry)?.message;
     const prompt = record?.prompt ?? (question ? messageText(question.content) : "");
-    const cutAt = Math.max(record?.startedAt ?? 0, ...turn.entries.flatMap((entry) => ("message" in entry ? [entry.message.timestamp ?? 0] : [])));
+    // Its last step counts beside its journal: a coding CLI's turn journals its question alone, and read by that it was
+    // cut off when it began, however long it worked.
+    const cutAt = Math.max(record?.startedAt ?? 0, input.turns.lastWroteAt(turn.turnId) ?? 0, ...turn.entries.flatMap((entry) => ("message" in entry ? [entry.message.timestamp ?? 0] : [])));
     // What the report ends on is what this boot then does with the turn: the two are decided from the same facts.
     const agoMs = now - cutAt;
     const scheduled = record?.cause?.via === SCHEDULED;
@@ -115,8 +117,8 @@ export function recoverTurns(input: {
         input.turns.finish(
           turn.turnId,
           closed.answer === undefined
-            ? { status: "interrupted", reply: report ?? "", error: "the daemon restarted while this turn was running" }
-            : { status: "done", reply: closed.answer },
+            ? { status: "interrupted", reply: report ?? "", error: "the daemon restarted while this turn was running", endedAt: cutAt }
+            : { status: "done", reply: closed.answer, endedAt: cutAt },
         );
         input.delivery?.awaiting(turn.turnId);
         // The question is in the report: marked with it, so no later boot asks again or takes the turn up unasked.
@@ -215,12 +217,14 @@ export function resumeAfterBoot(input: {
   // A mission's conversation is the mission's to take up — from its page, with what was cut off (`modules/missions/`).
   const now = Date.now();
   const resuming = turnsToResume({ recovered: input.recovered, turns: input.turns, now }).filter((turn) => !isMissionChat(turn));
+  const gone = input.orphaned.filter((turn) => !isMissionChat(turn) && !resuming.some((resumed) => resumed.id === turn.turnId));
+  // Its chat is told to send it again, so no boot asks whether to carry on with it as well: this one or a later one.
+  for (const turn of gone) if (turn.turnId) input.turns.markResumeAsked(turn.turnId, now);
   // Chosen now too, before anything below starts a turn in these chats: who is asked is decided by what the last
   // process left. Not a mission's, which goes on from its page; not a chat with a message waiting, which is answered.
   const open = input.stores.inbox.open(input.startedAt);
   const waiting = chatsWaiting({ open: () => open });
   const toAsk = turnsToAsk({ turns: input.turns, now }).filter((turn) => !isMissionChat(turn) && !waiting.has(chatKey(turn)));
-  const gone = input.orphaned.filter((turn) => !isMissionChat(turn) && !resuming.some((resumed) => resumed.id === turn.turnId));
   if (gone.length > 0) void announceInterrupted({ conversations: gone, notifier: input.notifier }).catch(warn("report interrupted turns"));
   const { delivery } = input.stores;
   const sent = announceRecovered({ recovered: input.recovered, notifier: input.notifier, delivery })

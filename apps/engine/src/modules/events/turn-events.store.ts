@@ -173,6 +173,11 @@ export class EventedTurnStore extends TurnStore {
     return after > 0 ? steps.filter((step) => step.seq > after) : steps;
   }
 
+  /** Any row but its start, whose time is the record's own: a step, a piece of the answer, what a request carried. */
+  override lastWroteAt(turnId: string): number | null {
+    return this.db.prepare<{ at: number | null }>("SELECT MAX(at) AS at FROM events WHERE turn_id = ? AND kind <> 'turn'").get(turnId)?.at ?? null;
+  }
+
   protected override stepsFor(turnIds: readonly string[]): Map<string, TurnStep[]> {
     return stepsOf(this.db, turnIds);
   }
@@ -215,9 +220,9 @@ export class EventedTurnStore extends TurnStore {
    * Turns a restart cut off, each ended in the stream as in its record — `interrupted`. A follower, or an editor
    * driving a turn, waited for an end that never came; a turn taken up again is a new turn, with a start of its own.
    */
-  override interruptOrphaned(now: number = Date.now()): InterruptedTurns {
+  override interruptOrphaned(): InterruptedTurns {
     return this.events.batch(() => {
-      const interrupted = super.interruptOrphaned(now);
+      const interrupted = super.interruptOrphaned();
       for (const turnId of [...interrupted.conversations.map((conversation) => conversation.turnId), ...interrupted.delegated]) {
         if (turnId) this.emit(turnId, "turn", { phase: "end", status: "interrupted", error: "the daemon restarted while this turn was running" });
       }

@@ -423,6 +423,8 @@ describe("a crash while the files that came with a message download (P6)", () =>
 
     expect(resumed).toEqual([recent]);
     expect(told).toEqual(["chat-2"]);
+    // Told to send it again, so no later boot asks whether to carry on with it.
+    expect(r.turns.interruptedBetween(Date.now() - 48 * 3_600_000, Date.now()).map((turn) => turn.id)).toEqual([recent]);
   });
 });
 
@@ -632,6 +634,27 @@ describe("a reply is recorded before it is sent, and marked once it lands", () =
     expect(sent).toEqual(["the answer you never got"]);
   });
 
+  test("how late an answer is counts from when it was written, not from when its turn began", async () => {
+    const dataDir = tempDir("delivery");
+    cleanup.push(() => removePath(dataDir));
+    const db = await openAndMigrate(join(dataDir, "test.db"));
+    cleanup.push(() => db.close());
+    const turns = turnStore(db);
+    const delivery = new DeliveryStore(db);
+    const owed = (reply: string, begunMinutesAgo: number, endedMinutesAgo: number) => {
+      const id = turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: "telegram:main", chatId: "chat-1", prompt: "hi" });
+      turns.finish(id, { status: "done", reply });
+      delivery.awaiting(id);
+      db.prepare("UPDATE turn_records SET started_at = ?, ended_at = ? WHERE id = ?").run(Date.now() - begunMinutesAgo * 60_000, Date.now() - endedMinutesAgo * 60_000, id);
+    };
+    owed("three hours of work, done just now", 180, 2);
+    owed("a quick one, from before lunch", 41, 40);
+    const sent: string[] = [];
+
+    await deliverUndelivered({ delivery, notifier: { toChat: async (_target: unknown, text: string) => (sent.push(text), true) } });
+    expect(sent).toEqual(["three hours of work, done just now"]);
+  });
+
   test("only a reply marked on its way is sent again — never one recorded after it was sent", async () => {
     // Found on a live box: a `/reset` answered eight minutes before a restart was sent again after it. A
     // command's answer, a refusal and what a `/stop` kept are recorded with nothing owed; a report of a turn
@@ -793,6 +816,19 @@ describe("a journal a dead process left behind", () => {
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
     expect(await deliverUndelivered({ delivery, notifier })).toBe(1);
     expect(sent).toEqual(["Deployed."]);
+  });
+
+  test("an answer written long before the boot that found it is as old as it is: kept, and not sent", async () => {
+    const s = await stores();
+    const at = Date.now() - 40 * 60_000;
+    const turnId = s.turns.begin({ sessionId: "ses_x", agentId: "nouva", gatewayId: KEY.gatewayId, chatId: KEY.chatId, prompt: "hi" });
+    s.db.prepare("UPDATE turn_records SET started_at = ? WHERE id = ?").run(at - 60_000, turnId);
+    s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: at - 60_000 }, { ...QUESTION, timestamp: at - 60_000 }).record({ role: "assistant", content: "Deployed.", timestamp: at });
+    const delivery = new DeliveryStore(s.db);
+    recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+
+    expect(s.turns.get(turnId)).toMatchObject({ status: "done", reply: "Deployed.", endedAt: at });
+    expect(await deliverUndelivered({ delivery, notifier: { toChat: async () => true } })).toBe(0);
   });
 
   test("a job turn folds into its conversation and tells no chat", async () => {

@@ -16,6 +16,7 @@
 
 import type { Port } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
+import { LONGEST_TURN_MS } from "./turns.store.ts";
 
 export class DeliveryStore {
   constructor(private readonly db: SqliteDb) {}
@@ -31,18 +32,18 @@ export class DeliveryStore {
   }
 
   /**
-   * Replies of turns started since `since` that were on their way and never landed — an answer, or what a
-   * turn cut short told its person. The dashboard's own connection is left out: a reply there is read from
-   * the record.
+   * Replies of turns ended since `since` that were on their way and never landed — an answer, or what a
+   * turn cut short told its person. By their end and not their start: an answer that took an hour to write is as new
+   * as one that took a minute. The dashboard's own connection is left out: a reply there is read from the record.
    */
   undelivered(since: number): { id: string; gatewayId: string; chatId: string; reply: string }[] {
     return this.db
       .prepare<{ id: string; gateway_id: string; chat_id: string; reply: string }>(
         `SELECT id, gateway_id, chat_id, reply FROM turn_records
-         WHERE started_at >= ? AND delivered_at = 0 AND reply <> '' AND gateway_id NOT LIKE 'web:%'
+         WHERE started_at >= ? AND ended_at >= ? AND delivered_at = 0 AND reply <> '' AND gateway_id NOT LIKE 'web:%'
          ORDER BY started_at`,
       )
-      .all(since)
+      .all(since - LONGEST_TURN_MS, since)
       .map((row) => ({ id: row.id, gatewayId: row.gateway_id, chatId: row.chat_id, reply: row.reply }));
   }
 }

@@ -141,6 +141,20 @@ function lostInCrash(bench: Bench, ago: number, over: { chatId?: string } = {}):
   return turnId;
 }
 
+/**
+ * A coding CLI's turn lost in a crash: begun `begun` ago, its last step `lastStep` ago. Its journal holds the question
+ * alone, since the CLI runs its own tools, and its steps are in the event stream.
+ */
+function cliLostInCrash(bench: Bench, begun: number, lastStep: number): string {
+  const at = Date.now() - begun;
+  const turnId = bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${CHAT}`, agentId: "nouva", gatewayId: BOT, chatId: CHAT, prompt: "deploy the site", senderId: CHAT, messageId: "m1" });
+  bench.journal.open(turnId, { agentId: "nouva", gatewayId: BOT, chatId: CHAT, kind: "chat", startedAt: at }, { role: "user", content: "deploy the site", timestamp: at });
+  bench.turns.step(turnId, "tool", "npm run build", { callId: "c1", name: "Bash" });
+  bench.db.prepare("UPDATE turn_records SET started_at = ? WHERE id = ?").run(at, turnId);
+  bench.db.prepare("UPDATE events SET at = CASE kind WHEN 'turn' THEN ? ELSE ? END WHERE turn_id = ?").run(at, Date.now() - lastStep, turnId);
+  return turnId;
+}
+
 describe("as the daemon stops", () => {
   test("the notice says what each case brings, and promises neither", async () => {
     const { bench } = await stoppedMidWork();
@@ -397,6 +411,31 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     expect(next.gateway.sent[0]?.buttons).toBeUndefined();
     expect(resumptions(next)).toEqual([`resume:${turnId}`]);
     expect(askedAt(next, turnId)).toBeNull();
+  });
+
+  test("a coding CLI's turn hours long, cut off a minute after a step: as recent as that step, and taken up by itself", async () => {
+    const bench = await install();
+    const turnId = cliLostInCrash(bench, 3 * HOUR, MINUTE);
+    const next = await restart(bench);
+
+    expect(said(next)[0]).toEndWith(`I'm answering it now. If I don't, say "continue".`);
+    expect(resumptions(next)).toEqual([`resume:${turnId}`]);
+    expect(askedAt(next, turnId)).toBeNull();
+    // Its record says when it was cut off: three hours of work, less the last minute.
+    const { startedAt, endedAt } = next.turns.get(turnId)!;
+    expect(Math.round((endedAt! - startedAt) / MINUTE)).toBe(179);
+  });
+
+  test("a coding CLI's turn whose last step was 40 minutes ago is asked about, as cut off then and not when it began", async () => {
+    const bench = await install();
+    const turnId = cliLostInCrash(bench, 3 * HOUR, 40 * MINUTE);
+    const next = await restart(bench);
+
+    expect(said(next)).toEqual([
+      `⚠️ I was cut off 40 minutes ago before I could answer "deploy the site". Your message is kept. I have not answered it by myself, since it was a while ago. Say "continue" and I will.`,
+    ]);
+    expect(resumptions(next)).toEqual([]);
+    expect(askedAt(next, turnId)).toBeGreaterThan(0);
   });
 
   test("three days on: told what happened and that it is kept, with no question", async () => {

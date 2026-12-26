@@ -17,7 +17,7 @@
  * `EventedTurnStore` (`modules/events/turn-events.store.ts`).
  */
 
-import { createLogger, DELEGATED, EDITED, isDelegated, newId, TURN_SECONDS_MAX, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
+import { createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
@@ -53,6 +53,12 @@ const marks = (values: readonly unknown[]) => values.map(() => "?").join(", ");
  * they cannot disagree about which turns those are.
  */
 const OWN = `(cause IS NULL OR json_extract(cause, '$.via') NOT IN (${DELEGATED.map((via) => `'${via}'`).join(", ")}))`;
+
+/**
+ * How long before it ended a turn may have begun and still be read back here: a week. A bound for the reads by when a
+ * turn started, not for a turn: one a coding CLI answers goes on for as long as it takes steps (`pipeline/turn-clock.ts`).
+ */
+export const LONGEST_TURN_MS = 7 * 24 * 60 * 60_000;
 
 /** The bounds of a conversation's children's ids, `<id>:…` — a range the session index reads, never a `LIKE`. */
 export function childrenOf(sessionId: string): [string, string] {
@@ -187,6 +193,8 @@ export interface FinishTurn {
   retryPromised?: true;
   /** And when, where it is held for a limit that said its end rather than tried a few minutes on. */
   retryAt?: number;
+  /** When it ended, where that was before now: a turn closed at boot ended with the process it ran in. */
+  endedAt?: number;
 }
 
 export abstract class TurnStore {
@@ -352,6 +360,9 @@ export abstract class TurnStore {
   /** Steps numbered after `after`, in order, with what was taken back left out. The poll. */
   abstract stepsSince(turnId: string, after?: number): TurnStep[];
 
+  /** When a turn last wrote anything as it ran, or null where it never did: about when a crash cut it off. */
+  abstract lastWroteAt(turnId: string): number | null;
+
   /** The steps of each turn, keyed by turn id — what `withSteps` attaches. */
   protected abstract stepsFor(turnIds: readonly string[]): Map<string, TurnStep[]>;
 
@@ -381,7 +392,7 @@ export abstract class TurnStore {
       )
       .run(
         patch.status,
-        Date.now(),
+        patch.endedAt ?? Date.now(),
         patch.reply ?? null,
         patch.error ?? null,
         patch.model ?? null,
@@ -407,11 +418,11 @@ export abstract class TurnStore {
 
   /**
    * Turns a restart closed since `since` — `pipeline/restart-resume.ts`. Bounded by `started_at` so the read
-   * is the recent index and not the table: a turn starts at most `TURN_SECONDS_MAX` before it is cut.
+   * is the recent index and not the table (`LONGEST_TURN_MS`).
    */
   interruptedSince(since: number): TurnRecord[] {
     // Not one its person was asked about (`resume_asked_at`): that turn is theirs to take up, whenever a boot finds it.
-    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - TURN_SECONDS_MAX * 1000, since).map(toRecord);
+    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
   }
 
   /**
@@ -421,7 +432,7 @@ export abstract class TurnStore {
   interruptedBetween(from: number, until: number): TurnRecord[] {
     return this.db
       .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'interrupted' AND ended_at >= ? AND ended_at < ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`)
-      .all(from - TURN_SECONDS_MAX * 1000, from, until)
+      .all(from - LONGEST_TURN_MS, from, until)
       .map(toRecord);
   }
 
@@ -434,7 +445,7 @@ export abstract class TurnStore {
   heldSince(since: number): TurnRecord[] {
     return this.db
       .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND retry_at IS NOT NULL AND ${OWN} ORDER BY started_at`)
-      .all(since - TURN_SECONDS_MAX * 1000, since)
+      .all(since - LONGEST_TURN_MS, since)
       .map(toRecord);
   }
 
@@ -445,13 +456,13 @@ export abstract class TurnStore {
   retryPromisedSince(since: number): TurnRecord[] {
     return this.db
       .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND retry_promised = 1 AND ${OWN} ORDER BY started_at`)
-      .all(since - TURN_SECONDS_MAX * 1000, since)
+      .all(since - LONGEST_TURN_MS, since)
       .map(toRecord);
   }
 
   /** Turns that failed and ended since `since` — at boot, for one closed before a record carried that mark, read by its reply. */
   failedSince(since: number): TurnRecord[] {
-    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND ${OWN} ORDER BY started_at`).all(since - TURN_SECONDS_MAX * 1000, since).map(toRecord);
+    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
   }
 
   /** Whether a turn started since `since` with this message id — a resumption, `resume:<turn>`, already ran. */
@@ -782,8 +793,11 @@ export abstract class TurnStore {
    * Returns the conversations as well as the count, so somebody can actually be told. A dashboard
    * reading the row learns the turn is over; the person who asked the question in Telegram does not,
    * and until this reported addresses there was no way to reach them.
+   *
+   * Each ended when it was cut off, not now: one left behind yesterday, dated to this boot, reads as cut off a moment
+   * ago and is taken up by itself (`pipeline/restart-resume.ts`).
    */
-  interruptOrphaned(now: number = Date.now()): InterruptedTurns {
+  interruptOrphaned(): InterruptedTurns {
     /**
      * Read before the update, because after it there is nothing left to select.
      *
@@ -795,24 +809,20 @@ export abstract class TurnStore {
      * in one room are two rows and one conversation.
      */
     const orphaned = this.db
-      .prepare<{ id: string; gateway_id: string; chat_id: string; cause: string | null }>(
-        `SELECT id, gateway_id, chat_id, cause FROM turn_records WHERE status = 'running'`,
+      .prepare<{ id: string; gateway_id: string; chat_id: string; cause: string | null; started_at: number }>(
+        `SELECT id, gateway_id, chat_id, cause, started_at FROM turn_records WHERE status = 'running'`,
       )
       .all();
     const delegated = orphaned.filter((row) => isDelegated(parseCause(row.cause)?.cause));
 
-    const result = this.db
-      .prepare(
-        `UPDATE turn_records SET status = 'interrupted', ended_at = ?,
-           error = COALESCE(error, 'the daemon restarted while this turn was running')
-         WHERE status = 'running'`,
-      )
-      .run(now);
-    const changed = Number(result.changes ?? 0);
-    if (changed > 0) log.info("turns interrupted by a restart", { turns: changed });
+    const close = this.db.prepare(
+      "UPDATE turn_records SET status = 'interrupted', ended_at = ?, error = COALESCE(error, 'the daemon restarted while this turn was running') WHERE id = ?",
+    );
+    for (const row of orphaned) close.run(this.lastWroteAt(row.id) ?? row.started_at, row.id);
+    if (orphaned.length > 0) log.info("turns interrupted by a restart", { turns: orphaned.length });
 
     return {
-      turns: changed,
+      turns: orphaned.length,
       conversations: orphaned.filter((row) => !delegated.includes(row)).map((row) => ({ turnId: row.id, gatewayId: row.gateway_id, chatId: row.chat_id })),
       delegated: delegated.map((row) => row.id),
     };

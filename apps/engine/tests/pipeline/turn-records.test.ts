@@ -172,6 +172,18 @@ describe("a turn the daemon did not live to finish", () => {
     expect(record?.error).toContain("restarted");
   });
 
+  test("ended when it was cut off, not at the boot that found it: its last step, or its start where it had none", () => {
+    const [worked, silent] = [begin(), begin({ chatId: "web-2" })];
+    turns.step(worked, "tool", "npm run build", CALL);
+    const [started, stepped] = [Date.now() - 7_200_000, Date.now() - 3_600_000];
+    db.prepare("UPDATE turn_records SET started_at = ?").run(started);
+    db.prepare("UPDATE events SET at = CASE kind WHEN 'turn' THEN ? ELSE ? END").run(started, stepped);
+    turns.interruptOrphaned();
+
+    expect(turns.get(worked)?.endedAt).toBe(stepped);
+    expect(turns.get(silent)?.endedAt).toBe(started);
+  });
+
   test("and a finished one is left alone", () => {
     const id = begin();
     turns.finish(id, { status: "done", reply: "ok" });

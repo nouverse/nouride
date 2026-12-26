@@ -17,7 +17,7 @@ import type { DeliveryPort } from "@/modules/turns/delivery.store.ts";
 
 const log = createLogger("daemon");
 
-/** How far back a turn may have started for its undelivered reply to still be sent. */
+/** How far back a turn may have ended for its undelivered reply to still be sent. */
 const UNDELIVERED_WINDOW_MS = 30 * 60_000;
 
 export async function deliverUndelivered(input: {
