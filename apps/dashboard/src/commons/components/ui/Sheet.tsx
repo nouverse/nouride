@@ -18,14 +18,14 @@
 import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
-import { DRAWER_MOTION, DRAWER_SHADE, GONE, MOTION_MS, SHADE_PLACE, useOpenFocus } from "@/commons/components/ui/Drawer";
+import { COME, DRAWER_MOTION, DRAWER_SHADE, GONE, MOTION_MS, SHADE_PLACE, useOpenFocus } from "@/commons/components/ui/Drawer";
 import { DRAG_START_PX, dragOffset, swipeCloses } from "@/commons/lib/sheet-swipe";
 import { cn } from "@/commons/lib/utils";
 
 /** Its corners, its ground, and the room it leaves the home bar. */
 const SHEET_BOX = "max-h-[85dvh] rounded-t-[22px] bg-base-200 pb-[env(safe-area-inset-bottom)] shadow-soft";
 /** Open or put away, along the foot it comes from. */
-const SHEET_PLACE = { open: "visible translate-y-0", closed: `${GONE} translate-y-full` } as const;
+const SHEET_PLACE = { open: `${COME} translate-y-0`, closed: `${GONE} translate-y-full` } as const;
 /** What a swipe down starts on: the sheet's head, or the head a sheet brings of its own. */
 export const SHEET_GRAB = "data-sheet-grab";
 

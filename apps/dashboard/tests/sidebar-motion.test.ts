@@ -62,7 +62,7 @@ describe("on a phone, More", () => {
       seen.kept = drawer() === frame;
     });
     expect(seen.open).toEqual(expect.arrayContaining(["visible", "translate-y-0"]));
-    expect(seen.shade).toEqual(expect.arrayContaining(["visible", "opacity-100"]));
+    expect(seen.shade).toEqual(expect.arrayContaining(["visible", "opacity-100", "transition-[opacity]"]));
     expect(seen.closed).toEqual(expect.arrayContaining(["invisible", "translate-y-full"]));
     expect(seen.kept).toBe(true);
   });

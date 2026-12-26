@@ -187,6 +187,20 @@ describe("a sheet", () => {
     }
   });
 
+  // A browser gives no focus to what is hidden. While its visibility was part of its slide a sheet was still hidden as it
+  // opened, so the focus stayed on what had opened it, under the shade, for as long as it was open.
+  test("is visible the moment it opens, so it is given the focus it asks for, and hidden only once it has gone", async () => {
+    const sheet = await drawSheet();
+    const slides = () => [...sheet.panel.classList].filter((one) => /^(in)?visible$|^transition/.test(one));
+    try {
+      expect(slides()).toEqual(["visible", "transition-[translate]"]);
+      sheet.draw(false);
+      expect(slides()).toEqual(["invisible", "transition-[translate,visibility]"]);
+    } finally {
+      sheet.gone();
+    }
+  });
+
   test("gives the focus back to what opened it as it closes", async () => {
     const sheet = await drawSheet();
     try {
