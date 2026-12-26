@@ -273,6 +273,9 @@ sekaligus": dia mencari setelannya, dan sebelum ada yang disimpan, kamu ditanya 
   Selain itu cuma admin yang menjawab, di chat satu-satu juga: `[security]`, tingkat approval agent dan tool-nya, dan
   setelan apa pun yang gak ada di daftar sehari-hari, termasuk yang baru. Gak ada agent yang bisa menjawabnya.
 - **Nilai yang gak diterima Nouride gak ditanyakan ke siapa pun.** Agent diberi tahu apa yang diterima setelan itu.
+- **Pertanyaannya bilang kalau hasilnya bakal kurang dari nilai yang diminta.** Minta sepuluh misi bersamaan untuk satu
+  agent di mesin yang menjalankan empat untuk semua agent, dan pertanyaannya menyebut empat itu beserta setelan yang
+  menaikkannya. Begitu juga kalau kemampuan mesinnya di bawah yang kamu minta.
 - **Kredensial gak pernah ditampilkan dan gak pernah diterima.** Setelan yang butuh kredensial diisi nama
   penyimpanannya.
 - **Yang punya perintah sendiri tetap lewat perintahnya**: koneksi, konektor, folder, grup mesin, siapa yang boleh

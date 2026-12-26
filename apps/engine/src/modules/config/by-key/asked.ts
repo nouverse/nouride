@@ -30,6 +30,7 @@ export function questionOf(asker: string, change: PlannedChange): SettingQuestio
   const reason = [
     `${asked(asker, change)}: ${field.path}, ${moved(change)}.`,
     ...(what ? [`What it sets: ${what}`] : []),
+    ...(change.caution ? [change.caution] : []),
     ...(agent === undefined && FOLDERS.has(field.path) ? ["What is in the folder now is not moved."] : []),
     ...(field.live ? [] : ["It applies once Nouride is restarted."]),
   ].join(" ");

@@ -162,7 +162,8 @@ blocked = ["rm", "shutdown", "reboot"]   # commands exec refuses outright
 [delegate]
 max_background = 1
 
-# Missions it may have working at once (absent: the daemon's [missions] per_agent, 1). 1 to 4.
+# Missions it may have working at once (absent: the daemon's [missions] per_agent, 1). Any whole number from 1 up;
+# the daemon's max_running holds every agent's together.
 [missions]
 per_agent = 3
 

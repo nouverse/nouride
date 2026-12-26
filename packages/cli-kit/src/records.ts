@@ -11,7 +11,7 @@ import type { TurnCause, TurnStatus, TurnStep } from "@nouride/wire";
 export interface AtOnce {
   machine: string;
   helpers: { limit: number; auto: boolean };
-  missions: { limit: number; auto: boolean };
+  missions: { limit: number; auto: boolean; room: number };
 }
 
 /** What `doctor` and `status` read of one trouble with the helper model's work (`llm/helper-trouble.ts`). */

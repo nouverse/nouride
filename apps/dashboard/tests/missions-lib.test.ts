@@ -16,7 +16,7 @@ import { actionsFor, afterSaid, briefShown, inFolder, isPaused, meters, needsYou
 import { ownPicture } from "@/modules/missions/components/MissionResult";
 import { startInput } from "@/modules/missions/components/NewMissionForm";
 import { limitsAreNumbers } from "@/modules/missions/components/OwnLimits";
-import { fieldText, fits, limitsPatch, range } from "@/modules/missions/lib/limits";
+import { boundsNow, fieldText, fits, limitsPatch, range, slotsNow } from "@/modules/missions/lib/limits";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { NowLine, nowSaid } from "@/modules/missions/components/NowLine";
@@ -351,7 +351,7 @@ describe("the new mission form", () => {
 });
 
 describe("the limits form", () => {
-  // Six agents on: the slots on the box follow them at three, and may go to six.
+  // Six agents on, five of them at the number they share: the slots on the box follow its room, three, and may go to six.
   const LIMITS: MissionSettings = {
     perAgent: 1,
     maxRunning: 3,
@@ -359,9 +359,11 @@ describe("the limits form", () => {
     limitTurns: 50,
     limitTokens: 50_000_000,
     auto: true,
+    room: 3,
+    following: 5,
     defaults: { perAgent: 1, maxRunning: 3, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 },
     bounds: {
-      perAgent: { min: 1, max: 4, integer: true },
+      perAgent: { min: 1, integer: true },
       maxRunning: { min: 1, max: 6, integer: true },
       limitHours: { min: 0.25, max: 168, integer: false },
       limitTurns: { min: 1, max: 1000, integer: true },
@@ -376,6 +378,8 @@ describe("the limits form", () => {
     expect(fieldText({ ...LIMITS, auto: false }, "maxRunning")).toBe("3");
     expect(fieldText({ ...LIMITS, limitTokens: 2_500_000 }, "limitTokens")).toBe("2.5");
     expect([range("maxRunning", LIMITS.bounds.maxRunning), range("limitHours", LIMITS.bounds.limitHours), range("limitTokens", LIMITS.bounds.limitTokens)]).toEqual(["1–6", "0.25–168, fractions allowed", "0.1M or more"]);
+    // An agent's number is a person's to choose: no most.
+    expect(range("perAgent", LIMITS.bounds.perAgent)).toBe("1 or more");
   });
 
   test("a save sends what was typed, tokens back from millions, and an emptied field as null — back to its default", () => {
@@ -389,6 +393,33 @@ describe("the limits form", () => {
   test("a value outside the bounds the daemon reports is held back, not sent", () => {
     expect(limitsPatch(LIMITS, { maxRunning: "7", limitTurns: "20" })).toEqual({ patch: { limitTurns: 20 }, bad: ["maxRunning"] });
     expect(limitsPatch(LIMITS, { limitTokens: "0.05", perAgent: "2.5", limitHours: "x" }).bad).toEqual(["limitTokens", "perAgent", "limitHours"]);
+    expect(limitsPatch(LIMITS, { perAgent: "0" }).bad).toEqual(["perAgent"]);
+  });
+
+  test("the server's most moves with the agents' number typed beside it, so both are raised in one save", () => {
+    // Five agents at ten each and the one with a number of its own: fifty-one at once, where six was the most saved.
+    expect(boundsNow(LIMITS, { perAgent: "10" }).maxRunning.max).toBe(51);
+    expect(limitsPatch(LIMITS, { perAgent: "10", maxRunning: "10" })).toEqual({ patch: { perAgent: 10, maxRunning: 10 }, bad: [] });
+    expect(limitsPatch(LIMITS, { perAgent: "10", maxRunning: "52" }).bad).toEqual(["maxRunning"]);
+    // Down as well: what the lower number leaves room for, never what was saved.
+    const three = { ...LIMITS, perAgent: 3, bounds: { ...LIMITS.bounds, maxRunning: { min: 1, max: 16, integer: true } } };
+    expect(limitsPatch(three, { perAgent: "1", maxRunning: "7" }).bad).toEqual(["maxRunning"]);
+    // Emptied, it is the default again; one that cannot be saved moves nothing.
+    expect(boundsNow(three, { perAgent: " " }).maxRunning.max).toBe(6);
+    expect([boundsNow(three, { perAgent: "1.5" }).maxRunning.max, boundsNow(three, { perAgent: "0" }).maxRunning.max, boundsNow(three, {}).maxRunning.max]).toEqual([16, 16, 16]);
+  });
+
+  test("what is said under the form is of the numbers as a save would leave them", () => {
+    const follows = { most: 3, follows: true, room: 3 };
+    expect(slotsNow(LIMITS, {})).toEqual({ slots: 1, server: follows });
+    expect(slotsNow(LIMITS, { perAgent: "10" })).toEqual({ slots: 10, server: follows });
+    // The server's own number is one missions run at: past its room it is said, whatever each agent may run.
+    expect(slotsNow(LIMITS, { maxRunning: "6" })).toEqual({ slots: 6, server: { most: 6, follows: false, room: 3 } });
+    expect(slotsNow({ ...LIMITS, auto: false, maxRunning: 5 }, {})).toEqual({ slots: 5, server: { most: 5, follows: false, room: 3 } });
+    // Emptied, the server follows its room again, and an agent's number its default.
+    expect(slotsNow({ ...LIMITS, auto: false, maxRunning: 5, perAgent: 9 }, { maxRunning: "", perAgent: "" })).toEqual({ slots: 1, server: follows });
+    // A number that cannot be saved is not spoken of: the one saved is, which here is none.
+    expect(slotsNow(LIMITS, { maxRunning: "99", perAgent: "0" })).toEqual({ slots: 1, server: follows });
   });
 });
 

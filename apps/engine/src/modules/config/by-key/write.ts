@@ -34,7 +34,7 @@ export interface MadeBy {
 }
 
 export type SettingChange =
-  | { ok: true; setting: SettingRead; was: SettingValue | null }
+  | { ok: true; setting: SettingRead; was: SettingValue | null; caution?: string }
   /** `change`: the setting does not take it. `yes`: an agent's, with no person's yes to it. `after`: saved, and what comes after a save failed. */
   | { ok: false; refused: "change" | "yes" | "after"; error: string };
 
@@ -76,7 +76,7 @@ export async function writeSetting(deps: WriteDeps, command: SettingCommand, by:
     log.error("a setting was saved and not taken up", { key: made.field.path, error: String(err) });
     return { ok: false, refused: "after", error: `${made.field.path} is saved, but it could not be taken up everywhere: ${err instanceof Error ? err.message : String(err)}` };
   }
-  return { ok: true, setting: readerOf(deps, textOf(path), agent ? deps.registry.get(agent.config.id) : undefined)(made.field), was: settled(made.before) };
+  return { ok: true, setting: readerOf(deps, textOf(path), agent ? deps.registry.get(agent.config.id) : undefined)(made.field), was: settled(made.before), ...(made.caution ? { caution: made.caution } : {}) };
 }
 
 /** The line that says afterwards who changed what of whose, from what to what, and for an agent's who said yes to it. */

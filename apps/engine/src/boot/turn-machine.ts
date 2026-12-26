@@ -354,7 +354,7 @@ export async function buildTurnMachine(
   // The machine's groups an agent's user is given beside Nouride's own, from `nouride agent machine-group add|rm`.
   const machineGroups = buildMachineGroups({ registry, files: packFiles, finding: stores.agentUsers.finding, externalAgents });
   // The install's settings and each agent's own, by their key: read, and what a person is asked before one changes.
-  const settingKeys = buildSettingKeys({ config, configPath: input.configPath, registry, secrets, audit, tools: () => tools.keys() });
+  const settingKeys = buildSettingKeys({ config, configPath: input.configPath, registry, secrets, audit, machine: input.machine, tools: () => tools.keys() });
 
   // Somebody waiting to be let in, answered under the alert in the owner's chat. Reads the pipeline only when a press comes.
   const pairAsks = new PairAsks({ access: stores.access, notifier: parts.notifier, isAdmin: (who) => pipeline.isAdmin(who) });

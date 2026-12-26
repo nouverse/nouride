@@ -361,10 +361,14 @@ export interface MissionLimits {
 /**
  * `[missions]`: the values in force, each one's default, and the bounds each keeps — the schema's, so the form and the
  * loader agree. The slots on the box follow the machine while unset (`auto`), held to what the agents that are on could
- * run: their default and their most are worked out from both.
+ * run: their default and their most are worked out from both. `room`: how many missions the machine has room for, which
+ * a number that is set may be past. `following`: how many of the agents that are on have no number of their own, so go by
+ * `perAgent`: the most of `maxRunning` moves by as many for each one more there.
  */
 export interface MissionSettings extends MissionLimits {
   auto: boolean;
+  room: number;
+  following: number;
   defaults: MissionLimits;
   bounds: Record<keyof MissionLimits, { min: number; max?: number; integer: boolean }>;
   editable: boolean;

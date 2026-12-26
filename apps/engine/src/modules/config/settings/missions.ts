@@ -45,7 +45,8 @@ function boundsFor(name: MissionSetting, agents: AgentSlots, perAgent: number): 
 /**
  * What the page shows, with `agents` the agents that are on and `byMachine` what the machine has room for
  * (`commons/machine.ts`): the values in force, each one's default — the box's slots as many as the machine and the
- * agents give it now — whether those slots follow the machine (`auto`), and the bounds each keeps.
+ * agents give it now — whether those slots follow the machine (`auto`), the machine's room itself, which a number may be
+ * past, how many agents go by the daemon's `per_agent`, and the bounds each keeps.
  */
 export function missionSettings(deps: Pick<SettingsDeps, "config">, agents: AgentSlots, byMachine: number) {
   const missions = deps.config.missions;
@@ -55,6 +56,8 @@ export function missionSettings(deps: Pick<SettingsDeps, "config">, agents: Agen
     ...missions,
     maxRunning: missions.maxRunning ?? auto,
     auto: missions.maxRunning === undefined,
+    room: byMachine,
+    following: agents.filter((own) => own === undefined).length,
     defaults: { ...DEFAULT_CONFIG.missions, maxRunning: auto },
     bounds: bounds as Record<MissionSetting, NumberBounds>,
   };

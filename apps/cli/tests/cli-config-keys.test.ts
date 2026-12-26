@@ -11,7 +11,7 @@ import type { SettingChangedAnswer, SettingRead } from "@nouride/wire";
 import { configKeys } from "../src/commands/config-keys.ts";
 
 const SLOTS: SettingRead = {
-  key: "missions.per_agent", agent: "nix", value: 2, set: true, default: null, takes: "a whole number from 1 to 4",
+  key: "missions.per_agent", agent: "nix", value: 2, set: true, default: null, takes: "a whole number from 1 up",
   description: "How many missions this agent may have running at once. More of them share the box.", live: true,
 };
 
@@ -49,7 +49,7 @@ describe("nouride config get", () => {
     expect(client.sent).toEqual([["GET", "/config/settings?key=missions.per_agent&agent=nix"]]);
     expect(said).toContain("missions.per_agent of nix");
     expect(said).toMatch(/value\s+2\n/);
-    expect(said).toContain("a whole number from 1 to 4");
+    expect(said).toContain("a whole number from 1 up");
     expect(said).toContain("as it is saved");
     expect(said).toContain("More of them share the box.");
   });
@@ -96,6 +96,12 @@ describe("nouride config set and reset", () => {
     const { said } = await run(client, ["set", "missions.per_agent", "4", "--agent", "nix"]);
     expect(client.sent).toEqual([["POST", "/config/settings", { action: "set", key: "missions.per_agent", value: "4", agent: "nix" }]]);
     expect(said).toBe("missions.per_agent of nix is 4 now. It was 2.");
+  });
+
+  test("what to know beside the new value is said under it", async () => {
+    runBy({});
+    const { said } = await run(fakeClient([], { setting: { ...SLOTS, value: 10 }, was: 2, caution: "This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised." }), ["set", "missions.per_agent", "10", "--agent", "nix"]);
+    expect(said).toBe("missions.per_agent of nix is 10 now. It was 2.\n! This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised.");
   });
 
   test("one put back: to the install's or to its default, and one that waits for a restart says how to", async () => {

@@ -450,7 +450,7 @@ withdraws what it parked. It runs at your approval level, as you.
 
 | | Default | What it bounds |
 |---|---|---|
-| `per_agent` | 1 | missions working at once for one agent. One being checked does not count, since its reviewer is not the agent. An agent may have its own, 1 to 4 |
+| `per_agent` | 1 | missions working at once for one agent, as many as you set. One being checked does not count, since its reviewer is not the agent. An agent may have a number of its own |
 | `max_running` | what the machine has room for, 1 to 4 | missions running at once on the box |
 | `limit_hours` | 12 | hours of work; time waiting for you is not counted |
 | `limit_turns` | 250 | turns (each up to `max_tool_iterations` steps), the reviewer's and failed checks' included |
@@ -469,15 +469,19 @@ an automation's mission step, start with nobody there to say yes, so they keep t
 leaves as a draft takes the settings too, and you change them in its form before you start it.
 
 **One agent's own number of missions at once** is on its Settings page, **Missions at once**, or `[missions] per_agent`
-in its own `config.toml`: three for an agent that does long work, one for the rest. You can also ask the orchestrator
-for it in a chat (0.8.73): it [asks you before it is saved](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting). The box's `max_running` still
-holds them all, so raise it too. Two missions in one repository take turns, whatever the numbers are: they would write
+in its own `config.toml`: three for an agent that does long work, one for the rest. It is any whole number from 1 up
+(at most 4 before 0.8.73). You can also ask the orchestrator for it in a chat (0.8.73): it
+[asks you before it is saved](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting). The box's
+`max_running` still holds them all. Where that is lower, the page says how many run and links to **Limits**, where
+**On this server** raises it. Two missions in one repository take turns, whatever the numbers are: they would write
 over each other's files.
 
 `max_running` left unset follows the machine: one for each core but one and one for each GiB of memory the agents'
 commands may use, whichever is lower, at least 1 and at most 4, and never more than its agents could run at once. A
 4-core 2 GB box runs 1, a 4-core 4 GB box 2, a 6-core 8 GB box 4. Set it yourself to go higher, as far as every agent at once.
-On the Limits form an empty field is its default, shown in grey; **Back to defaults** empties them all.
+A number past what the machine has room for is saved too, with a warning beside it (0.8.73): with that many at work the
+machine can get slow or run out of memory. On the Limits form an empty field is its default, shown in grey, and both
+numbers can be raised in one save; **Back to defaults** empties them all.
 
 Reaching a limit stops the mission's jobs and asks you: `/mission continue <id>` raises the limit it reached by its
 setting, counted from where it stands (`limit_tokens` more tokens after its token limit), and leaves the others as

@@ -260,6 +260,9 @@ it finds the setting, and the question comes to you before anything is saved:
   Everything else is an admin's to answer, in a one-to-one chat too: `[security]`, an agent's approval level and its
   tools, and any setting that is not on the everyday list, a new one included. No agent answers one.
 - **A value Nouride does not take asks nobody.** The agent is told what the setting takes instead.
+- **The question says where a value will do less than it says.** Ask for ten missions at once for one agent on a machine
+  that runs four across every agent, and it names the four and the setting that raises them. It says so too where the
+  machine has room for fewer than you ask for.
 - **A credential is never shown, and never taken.** A setting that needs one takes the name it is saved under.
 - **What has a command of its own stays with it**: a connection, a connector, a folder, a machine group, who may write
   to the agents. The agent is told which command, and that one asks as [the fixed list](#the-fixed-list) says: at every

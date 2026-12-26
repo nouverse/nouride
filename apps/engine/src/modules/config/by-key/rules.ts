@@ -13,6 +13,7 @@ import { maxRunningRefusal } from "@/modules/config/settings/missions.ts";
 import { dailyCostRefusal, noOtherSignIn } from "@/modules/config/settings/policy.ts";
 import { tiersRefusal } from "@/modules/config/settings/tiers.ts";
 import { endpointRefusal } from "@/modules/config/settings/web.ts";
+import { agentSlotsCaution, boxSlotsCaution } from "@/modules/missions/slots.ts";
 import type { SettingField } from "./fields.ts";
 
 /** What the daemon knows that the two files do not. */
@@ -27,6 +28,8 @@ export interface RuleFacts {
   notOrchestrator: (agentId: string) => string | null;
   /** Why an agent cannot be called this, or null. */
   notAName: (name: string) => string | null;
+  /** How many missions the machine has room for at once (`atOnceBy`). */
+  missionRoom: () => number;
 }
 
 /** `value` is what the setting would hold: its default where it is put back to it, undefined where that is none. */
@@ -60,6 +63,16 @@ const AGENT: Readonly<Record<string, Rule>> = {
 export function ruleAgainst(field: SettingField, value: TomlValue | undefined, facts: RuleFacts, agent: LoadedAgent | undefined): string | null {
   if (field.secretRef && value) return facts.secretSet(String(value)) ? null : "it takes the name of a secret that is saved, and there is none of that name";
   return (agent ? AGENT : INSTALL)[field.path]?.(value, facts, agent)?.replace(/\.$/, "") ?? null;
+}
+
+/**
+ * What to know beside a value that is taken all the same, as sentences: said in the question a person answers, and once
+ * it is saved. Null where there is nothing.
+ */
+export function cautionOf(field: SettingField, value: unknown, { config, missionRoom }: RuleFacts): string | null {
+  if (typeof value !== "number") return null;
+  if (field.path === "missions.per_agent") return agentSlotsCaution(value, config.missions, missionRoom());
+  return field.path === "missions.max_running" ? boxSlotsCaution(value, missionRoom()) : null;
 }
 
 /** `value` in the one form a save writes it in, where it may be typed in several. */

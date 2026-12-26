@@ -547,6 +547,8 @@ agent's own setting, and `get` says which setting of the install it follows when
 `set` takes one setting at a time, checks the value before saving it, and says what it was. A list is JSON,
 `'["one", "two"]'`, and a setting that holds a credential takes the name it is saved under. `reset` takes the line out
 of the file, so an agent goes by the install's again. Most changes apply at once; one that waits for a restart says so.
+Where fewer missions will run than the number you set, or the machine has room for fewer, a line under the answer says
+that, and the number is saved.
 A setting with a command of its own, a connection or an agent's folders, is refused with that command's name. An
 agent's `set` or `reset` [asks a person first](/en/docs/manual/approvals/#when-an-agent-asks-to-change-a-setting),
 every time.

@@ -28,7 +28,6 @@ import {
   LLM_EFFORTS,
   MAX_BACKGROUND_HELPERS,
   MISSION_LIMIT_BOUNDS,
-  MOST_MISSIONS_PER_AGENT,
   TOOL_ITERATIONS_MAX,
   TOOL_ITERATIONS_MIN,
   TURN_SECONDS_MAX,
@@ -156,7 +155,8 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
   "llm.context.compact_at_tokens": { min: 16_000 },
   "media.max_image_side": { min: 1 },
   "delegate.max_background": { max: MAX_BACKGROUND_HELPERS },
-  "missions.per_agent": { min: 1, max: MOST_MISSIONS_PER_AGENT },
+  // As many as a person sets: `missions.max_running` holds every agent's together.
+  "missions.per_agent": { min: 1 },
   // No fixed most: as high as every agent at once, which only the agents loaded know (`missions/slots.ts`).
   "missions.max_running": { min: 1 },
   // One mission's own limits keep the same (`MISSION_LIMIT_BOUNDS`).
@@ -210,7 +210,7 @@ export function withinBounds(value: unknown, bounds: NumberBounds): value is num
   return typeof value === "number" && Number.isFinite(value) && value >= bounds.min && (bounds.max === undefined || value <= bounds.max) && (!bounds.integer || Number.isInteger(value));
 }
 
-/** The bounds as every refusal words them: "a whole number from 1 to 4". */
+/** The bounds as every refusal words them: "a whole number from 0 to 4". */
 export function boundsText(bounds: NumberBounds): string {
   return `${bounds.integer ? "a whole number" : "a number"} from ${bounds.min}${bounds.max === undefined ? " up" : ` to ${bounds.max}`}`;
 }

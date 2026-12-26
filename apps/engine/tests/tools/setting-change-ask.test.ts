@@ -103,7 +103,7 @@ async function runs(args: string[], way: Way = {}) {
 }
 
 const NIX_FOUR = ["config", "set", "missions.per_agent", "4", "--agent", "nix"];
-const NIX_FOUR_ASKED = "nouva asks to change a setting of nix's: missions.per_agent, from 2 to 4. What it sets: How many missions this agent may have running at once.";
+const NIX_FOUR_ASKED = "nouva asks to change a setting of nix's: missions.per_agent, from 2 to 4. What it sets: How many missions this agent may have running at once. This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised.";
 const TRUSTED = ["config", "set", "agent.approvals", "trusted", "--agent", "nix"];
 
 describe("asked at every level", () => {
@@ -254,7 +254,7 @@ describe("the command said another way", () => {
       ["config", "set", "missions", "{ per_agent = 4 }"],
       ["config", "set", "missions.per_agent", "4\nmax_running = 9"],
       ["config", "set", "missions.per_agent", "4; nouride config set security.approvals trusted"],
-      ["config", "set", "missions.per_agent", "9"],
+      ["config", "set", "missions.per_agent", "0"],
       ["config", "set", "missions.per_agent"],
       ["config", "set"],
       ["config", "reset"],

@@ -471,7 +471,7 @@ yang berakhir menarik apa yang ia parkir. Ia jalan di level approval kamu, atas 
 
 | | Default | Yang dibatasi |
 |---|---|---|
-| `per_agent` | 1 | misi yang bekerja bersamaan untuk satu agent; yang sedang dicek tidak dihitung, karena pemeriksanya bukan agent itu. Tiap agent bisa punya angkanya sendiri, 1 sampai 4 |
+| `per_agent` | 1 | misi yang bekerja bersamaan untuk satu agent, sebanyak yang kamu isi; yang sedang dicek tidak dihitung, karena pemeriksanya bukan agent itu. Tiap agent bisa punya angkanya sendiri |
 | `max_running` | sesuai kemampuan mesin, 1 sampai 4 | misi yang jalan bersamaan di box |
 | `limit_hours` | 12 | jam kerja; waktu menunggu kamu gak dihitung |
 | `limit_turns` | 250 | giliran (tiap giliran sampai `max_tool_iterations` langkah), termasuk milik pemeriksa dan cek yang gagal |
@@ -493,15 +493,20 @@ memulainya.
 
 **Jumlah misi bersamaan untuk satu agent** diatur di halaman Settings agent itu, **Missions at once**, atau
 `[missions] per_agent` di `config.toml` miliknya sendiri: tiga untuk agent yang mengerjakan pekerjaan panjang, satu
-untuk yang lain. Kamu juga bisa memintanya ke orchestrator di chat (0.8.73): dia
-[bertanya dulu sebelum menyimpannya](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan). `max_running` milik box tetap membatasi semuanya, jadi naikkan juga. Dua misi di satu repo tetap
-bergantian, berapa pun angkanya: mereka bisa saling menimpa file.
+untuk yang lain. Isinya bilangan bulat berapa pun mulai dari 1 (sebelum 0.8.73 maksimal 4). Kamu juga bisa memintanya
+ke orchestrator di chat (0.8.73): dia
+[bertanya dulu sebelum menyimpannya](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan). `max_running` milik
+box tetap membatasi semuanya. Kalau angkanya lebih kecil, halaman itu bilang berapa yang jalan dan memberi tautan ke
+**Limits**, tempat menaikkannya lewat **On this server**. Dua misi di satu repo tetap bergantian, berapa pun angkanya:
+mereka bisa saling menimpa file.
 
 Kalau `max_running` gak diisi, nilainya ikut mesin: satu untuk tiap core selain satu, dan satu untuk tiap GiB memori
 yang boleh dipakai perintah agent, diambil yang lebih kecil, minimal 1 dan maksimal 4, dan gak pernah lebih dari yang
 bisa dijalankan agent-agentnya sekaligus. Box 4 core 2 GB menjalankan 1, 4 core 4 GB menjalankan 2, 6 core 8 GB
-menjalankan 4. Isi sendiri kalau mau lebih, sampai sebanyak semua agent. Di form Limits, kotak yang kosong berarti default-nya, yang tampil abu-abu; **Back to
-defaults** mengosongkan semuanya.
+menjalankan 4. Isi sendiri kalau mau lebih, sampai sebanyak semua agent. Angka di atas kemampuan mesin tetap disimpan,
+dengan peringatan di sebelahnya (0.8.73): dengan misi sebanyak itu, mesin bisa melambat atau kehabisan memori. Di form
+Limits, kotak yang kosong berarti default-nya, yang tampil abu-abu, dan kedua angka bisa dinaikkan dalam sekali simpan;
+**Back to defaults** mengosongkan semuanya.
 
 Kalau satu batas tercapai, job-job misi dihentikan dan ia bertanya: `/mission continue <id>` menaikkan batas yang
 tercapai sebesar setelannya, dihitung dari posisinya sekarang (`limit_tokens` token lagi setelah batas token), dan

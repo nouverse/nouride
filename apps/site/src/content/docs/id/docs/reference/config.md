@@ -488,7 +488,7 @@ lipat lagi. Gak ada yang dihentikan karena diam (yang menghentikan job yang jala
 
 ```toml
 [missions]
-per_agent = 1                       # yang bekerja bersamaan untuk satu agent; yang sedang dicek tidak dihitung
+per_agent = 1                       # yang bekerja bersamaan untuk satu agent, sebanyak yang kamu isi; yang sedang dicek tidak dihitung
 # max_running = 3                   # yang jalan bersamaan di box ini; kosong: sesuai kemampuan mesin, 1 sampai 4
 limit_hours = 12                    # jam kerja; waktu menunggu kamu gak dihitung
 limit_turns = 250                   # tiap giliran sampai [llm.limits] max_tool_iterations langkah
@@ -499,8 +499,9 @@ Misi mengambil batasnya saat dibuat; kalau satu batas tercapai, ia bertanya mau 
 dibuat draft-nya dengan batasnya sendiri, tanpa mengubah setelan ini ([Misi →](/id/docs/manual/missions/#batas)). Misi yang
 menunggu kamu gak memakai slot. Kalau `max_running` gak diisi, nilainya ikut mesin (satu untuk tiap core selain satu,
 dan satu untuk tiap GiB memori yang boleh dipakai perintah agent, diambil yang lebih kecil, minimal 1 dan maksimal 4),
-dan bisa diisi sampai sebanyak semua agent. Bisa diatur dari pengaturan di
-dashboard juga. [Misi →](/id/docs/manual/missions/)
+dan bisa diisi sampai sebanyak semua agent. Angka di atas kemampuan mesin tetap diterima, dan dashboard
+memperingatkannya di sebelah angkanya. Bisa diatur dari pengaturan di dashboard juga.
+[Misi →](/id/docs/manual/missions/#batas)
 
 ## `[[external_clis]]`
 

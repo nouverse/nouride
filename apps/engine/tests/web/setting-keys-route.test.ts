@@ -77,9 +77,10 @@ const refusal = async (answer: Response) => ({ status: answer.status, ...((await
 describe("a setting changed over the control API", () => {
   test("by an admin: what it is now and what it was, and put back the same way", async () => {
     const made = (await (await post(FOUR)).json()) as SettingChangedAnswer;
-    expect(made).toMatchObject({ was: 2, setting: { key: "missions.per_agent", agent: "nix", value: 4 } });
+    expect(made).toMatchObject({ was: 2, setting: { key: "missions.per_agent", agent: "nix", value: 4 }, caution: "This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised." });
     const back = (await (await post({ action: "reset", key: "missions.per_agent", agent: "nix" })).json()) as SettingChangedAnswer;
     expect(back).toMatchObject({ was: 4, setting: { set: false, follows: "missions.per_agent" } });
+    expect(back).not.toHaveProperty("caution");
     expect(bench.audited().map((row) => row.actor)).toEqual(["cli", "cli"]);
   });
 
@@ -106,7 +107,7 @@ describe("a setting changed over the control API", () => {
   });
 
   test("a value it does not take is 400 with the key and its ends, and a body that is no change is 400 too", async () => {
-    expect(await refusal(await post({ ...FOUR, value: "99" }))).toMatchObject({ status: 400, error: expect.stringMatching(/missions\.per_agent.*a whole number from 1 to/), plain: "Nouride does not take that change, so nothing was saved." });
+    expect(await refusal(await post({ ...FOUR, value: "0" }))).toMatchObject({ status: 400, error: expect.stringMatching(/missions\.per_agent.*a whole number from 1 up/), plain: "Nouride does not take that change, so nothing was saved." });
     for (const body of ["not json", "[]", {}, { ...FOUR, action: "get" }, { ...FOUR, key: "" }, { ...FOUR, value: 4 }, { action: "set", key: "missions.per_agent", agent: "nix" }, { ...FOUR, action: "reset" }, { ...FOUR, agent: "" }, { ...FOUR, asker: "" }, { ...FOUR, asker: 1 }, { ...FOUR, approval: "apr_1" }]) {
       const refused = await refusal(await post(body));
       expect({ body, status: refused.status, said: refused.error.startsWith("send { action, key, value?, agent? }") }).toEqual({ body, status: 400, said: true });

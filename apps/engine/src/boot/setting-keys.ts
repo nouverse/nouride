@@ -7,6 +7,7 @@ import type { AgentRegistry } from "@nouride/persona";
 import type { SecretStore } from "@nouride/secrets";
 import type { GlobalConfig } from "@nouride/shared";
 import type { AuditPort } from "@/commons/audit.store.ts";
+import { atOnceBy, type Machine } from "@/commons/machine.ts";
 import { SettingKeys } from "@/modules/config/by-key/index.ts";
 import { orchestratorRefusal } from "@/modules/setup/agent-access.ts";
 import { cleanName, NAME_MAX, nameInIdentity } from "@/modules/setup/identity-name.ts";
@@ -18,6 +19,7 @@ export function buildSettingKeys(input: {
   registry: AgentRegistry;
   secrets: Pick<SecretStore, "has">;
   audit: Pick<AuditPort, "record" | "ofActions">;
+  machine: Machine;
   /** The daemon's tools by name, read when it is asked: they are built after this. */
   tools: () => Iterable<string>;
 }): SettingKeys {
@@ -35,5 +37,6 @@ export function buildSettingKeys(input: {
       if (agent && (await nameInIdentity(agent.dir, agent.config.displayName))) await input.registry.reload(agentId);
     },
     notAName: (name) => (cleanName(name) === name ? null : `a name is one line of 1 to ${NAME_MAX} characters`),
+    missionRoom: () => atOnceBy(input.machine),
   });
 }

@@ -4,9 +4,9 @@
  * started after it, since a mission keeps the limits it started with.
  *
  * A field at its default is empty, the default in grey, and an emptied field goes back to it (`lib/limits.ts`): the
- * slots on the box, left so, follow the agents that are on. Each field keeps to the bounds the daemon reports, which are
- * the schema's and the agents'; a value outside them is not sent, and one the daemon refuses anyway is its sentence,
- * under the form.
+ * slots on the box, left so, follow the machine and the agents that are on. Each field keeps to the bounds the daemon
+ * reports, which are the schema's and the agents'; a value outside them is not sent, and one the daemon refuses anyway is
+ * its sentence, under the form. More than the box runs, or has room for, is taken and said beside it, as it is typed.
  */
 
 import { useState } from "react";
@@ -15,9 +15,10 @@ import { Gauge } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MissionSettingsPatch } from "@nouride/wire";
 import { canWrite, useMe } from "@/commons/lib/session";
+import { MissionSlotsNote } from "@/commons/components/box/MissionSlotsNote";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
-import { fieldText, limitsPatch, range, shown, type LimitKey } from "../lib/limits";
+import { boundsNow, fieldText, limitsPatch, range, shown, slotsNow, type LimitKey } from "../lib/limits";
 
 const FIELDS: { key: LimitKey; label: string; hint: string; step: number | "any"; unit?: string }[] = [
   { key: "perAgent", label: "Per agent", hint: "running at once for one agent", step: 1 },
@@ -51,6 +52,7 @@ export function MissionSettingsCard() {
   if (!data) return <ErrorNote error={settings.error} />;
   const writable = canWrite(me.data ?? null) && data.editable;
   const { patch, bad } = limitsPatch(data, draft);
+  const bounds = boundsNow(data, draft);
   const changed = Object.keys(patch).length > 0;
   const allDefault = FIELDS.every(({ key }) => (draft[key] ?? fieldText(data, key)).trim() === "");
 
@@ -64,8 +66,8 @@ export function MissionSettingsCard() {
             <input
               type="number"
               className={unit ? "min-w-0 grow tabular-nums" : `input input-sm w-full rounded-xl tabular-nums ${wrong ? "input-error" : ""}`}
-              min={shown(key, data.bounds[key].min)}
-              max={data.bounds[key].max === undefined ? undefined : shown(key, data.bounds[key].max)}
+              min={shown(key, bounds[key].min)}
+              max={bounds[key].max === undefined ? undefined : shown(key, bounds[key].max)}
               step={step}
               placeholder={String(shown(key, data.defaults[key]))}
               value={draft[key] ?? fieldText(data, key)}
@@ -89,7 +91,7 @@ export function MissionSettingsCard() {
                 input
               )}
               <span className="block text-[11px] leading-snug text-base-content/65">
-                {hint} · <span className="whitespace-nowrap">{range(key, data.bounds[key])}</span>
+                {hint} · <span className="whitespace-nowrap">{range(key, bounds[key])}</span>
               </span>
               <span className="block text-[11px] leading-snug text-base-content/65">
                 default {fallback}
@@ -99,6 +101,7 @@ export function MissionSettingsCard() {
           );
         })}
       </div>
+      <MissionSlotsNote {...slotsNow(data, draft)} raise="To let more run, raise “On this server”." />
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"

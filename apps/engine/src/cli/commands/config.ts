@@ -142,11 +142,12 @@ async function configCheck(target: string | undefined): Promise<void> {
   // says the daemon's figure.
   const machine = machineAtBoot();
   const helpers = backgroundInForce(config.delegate, machine, undefined);
-  const missions = inForceFor(config.missions, atOnceBy(machine), registry);
+  const room = atOnceBy(machine);
+  const missions = inForceFor(config.missions, room, registry);
   const atOnce: AtOnce = {
     machine: machineWords(machine),
     helpers: { limit: helpers.limit, auto: helpers.from === "machine" },
-    missions: { limit: missions.maxRunning, auto: missions.auto === true },
+    missions: { limit: missions.maxRunning, auto: missions.auto === true, room },
   };
   // The registry's own line for each pack that did not load is said below, with its pack; what else was logged is a note.
   const held = release().filter((line) => line.message !== "agent pack failed to load" && !line.message.startsWith("agents/mcp.toml does not load"));

@@ -168,7 +168,8 @@ blocked = ["rm", "shutdown", "reboot"]   # perintah yang langsung ditolak exec
 [delegate]
 max_background = 1
 
-# Misi yang boleh dikerjakannya bersamaan (tanpa nilai: [missions] per_agent milik daemon, 1). 1 sampai 4.
+# Misi yang boleh dikerjakannya bersamaan (tanpa nilai: [missions] per_agent milik daemon, 1). Bilangan bulat berapa
+# pun mulai dari 1; max_running milik daemon membatasi misi semua agent bersama-sama.
 [missions]
 per_agent = 3
 

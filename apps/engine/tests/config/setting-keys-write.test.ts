@@ -42,6 +42,12 @@ describe("made by a person", () => {
     expect(bench.registry.get("nix")?.config.missionsPerAgent).toBe(4);
   });
 
+  test("more than run now is saved all the same, and says so; within it, or put back, there is nothing to say", async () => {
+    expect(await byAPerson(set("missions.per_agent", "10", "nix"))).toMatchObject({ ok: true, setting: { value: 10 }, caution: expect.stringContaining("at most 3 missions at once") });
+    expect(bench.registry.get("nix")?.config.missionsPerAgent).toBe(10);
+    for (const command of [set("missions.per_agent", "3", "nix"), reset("missions.per_agent", "nix")]) expect(await byAPerson(command)).not.toHaveProperty("caution");
+  });
+
   test("the install's: that line, its comment kept, and the running daemon is what the next start would load", async () => {
     expect(await byAPerson(set("missions.max_running", "2"))).toMatchObject({ ok: true, was: 3, setting: { value: 2 } });
     expect(bench.file()).toBe(INSTALL.replace("max_running = 3 #", "max_running = 2 #"));
@@ -65,7 +71,7 @@ describe("made by a person", () => {
 
   test("refused: neither the file nor the daemon nor the audit log has anything of it", async () => {
     for (const [command, why] of [
-      [set("missions.per_agent", "99", "nix"), "a whole number from 1 to"],
+      [set("missions.per_agent", "0", "nix"), "a whole number from 1 up"],
       [set("agent.enabled", "false", "nix"), "nouride agent disable"],
       [set("missions.per_agent", "4", "nobody"), 'There is no agent "nobody"'],
       [set("missions.max_running", "3"), "is that already"],

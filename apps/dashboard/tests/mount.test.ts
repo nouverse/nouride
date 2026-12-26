@@ -1798,7 +1798,7 @@ describe("missions", () => {
       sent = record.posts;
     });
     expect(sent).toEqual([{ path: "/policy/missions", body: { limitTurns: 20 } }]);
-    expect(limits).toContain("1–4");
+    expect(limits).toContain("running at once for one agent · 1 or more");
     expect(limits).toContain("0.25–168, fractions allowed");
   });
 
@@ -1806,13 +1806,13 @@ describe("missions", () => {
     // Six agents on, the box's slots set by hand to 5 and the hours to 12.
     const defaults = { perAgent: 1, maxRunning: 3, limitHours: 8, limitTurns: 50, limitTokens: 50_000_000 };
     const bounds = {
-      perAgent: { min: 1, max: 4, integer: true },
+      perAgent: { min: 1, integer: true },
       maxRunning: { min: 1, max: 6, integer: true },
       limitHours: { min: 0.25, max: 168, integer: false },
       limitTurns: { min: 1, max: 1000, integer: true },
       limitTokens: { min: 100_000, integer: true },
     };
-    overrides["/policy/missions"] = { status: 200, body: { ...defaults, maxRunning: 5, limitHours: 12, auto: false, defaults, bounds, editable: true } };
+    overrides["/policy/missions"] = { status: 200, body: { ...defaults, maxRunning: 5, limitHours: 12, auto: false, room: 3, following: 6, defaults, bounds, editable: true } };
     let sent: { path: string; body: unknown }[] = [];
     let limits = "";
     let fields: { value: string; placeholder: string }[] = [];

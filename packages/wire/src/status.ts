@@ -280,9 +280,10 @@ export interface StatusPayload {
   helpers?: HelperTrouble[];
   /**
    * How much work runs at once: the machine in words, and the helpers each agent may have in the background
-   * and the missions on the box, each with whether nobody set it (`auto`), so the machine decided. Absent before.
+   * and the missions on the box, each with whether nobody set it (`auto`), so the machine decided, and how many
+   * missions the machine has room for. Absent before.
    */
-  atOnce?: { machine: string; helpers: { limit: number; auto: boolean }; missions: { limit: number; auto: boolean } };
+  atOnce?: { machine: string; helpers: { limit: number; auto: boolean }; missions: { limit: number; auto: boolean; room: number } };
 }
 
 export interface FileSummary {

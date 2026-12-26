@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { AgentRegistry } from "@nouride/persona";
 import type { GlobalConfig } from "@nouride/shared";
 import type { AuditEntry, AuditPort, StoredAudit } from "@/commons/audit.store.ts";
+import type { Machine } from "@/commons/machine.ts";
 import { buildSettingKeys } from "@/boot/setting-keys.ts";
 import { refusedByThisInstall } from "@/boot/preflight.ts";
 import { readConfigText } from "@/modules/config/global/index.ts";
@@ -113,8 +114,11 @@ function auditInMemory(): Pick<AuditPort, "record" | "ofActions"> & { rows: Audi
   return { rows, record: (entry) => void rows.push(entry), ofActions: ofActions as AuditPort["ofActions"] };
 }
 
+/** A machine with room for four missions at once, the most a machine is given. */
+const ROOM_FOR_FOUR: Machine = { cores: 6, memoryBytes: 8 * 1024 ** 3 };
+
 /** `audit`: the log to record in, made once the install's folder is there. */
-export async function settingsBench(options: { install?: string; nix?: string; audit?: (dir: string) => Pick<AuditPort, "record" | "ofActions"> } = {}) {
+export async function settingsBench(options: { install?: string; nix?: string; machine?: Machine; audit?: (dir: string) => Pick<AuditPort, "record" | "ofActions"> } = {}) {
   const dir = tempDir("setting-keys");
   const configPath = join(dir, ".nouride", "config.toml");
   const agentsDir = join(dir, ".nouride", "agents");
@@ -130,7 +134,7 @@ export async function settingsBench(options: { install?: string; nix?: string; a
   const registry = await AgentRegistry.create({ agentsDir, llmDefaults: config.llm.defaults, knownProviders: Object.keys(config.providers), refuse: refusedByThisInstall(config) });
   const inMemory = auditInMemory();
   const audit = options.audit?.(dir) ?? inMemory;
-  const keys = buildSettingKeys({ config, configPath, registry, audit, secrets: { has: (name) => SAVED_SECRETS.includes(name) }, tools: () => TOOLS });
+  const keys = buildSettingKeys({ config, configPath, registry, audit, machine: options.machine ?? ROOM_FOR_FOUR, secrets: { has: (name) => SAVED_SECRETS.includes(name) }, tools: () => TOOLS });
   return { dir, configPath, config, registry, keys, packPath, audited: () => inMemory.rows, file: () => readFileSync(configPath, "utf8"), pack: (id = "nix") => readFileSync(packPath(id), "utf8") };
 }
 

@@ -561,7 +561,9 @@ cuma nama penyimpanannya.
 `set` mengubah satu setelan sekali jalan, memeriksa nilainya sebelum disimpan, lalu menyebut nilai sebelumnya. Daftar
 ditulis sebagai JSON, `'["satu", "dua"]'`, dan setelan yang berisi kredensial diisi nama penyimpanannya. `reset`
 menghapus barisnya dari file, jadi agent kembali mengikuti setelan install. Kebanyakan perubahan langsung berlaku; yang
-menunggu restart akan bilang begitu. Setelan yang punya perintah sendiri, seperti koneksi atau folder agent, ditolak
+menunggu restart akan bilang begitu. Kalau misi yang jalan bakal lebih sedikit dari angka yang kamu isi, atau kemampuan
+mesinnya di bawah itu, satu baris di bawah jawabannya bilang begitu, dan angkanya tetap disimpan. Setelan yang punya
+perintah sendiri, seperti koneksi atau folder agent, ditolak
 sambil menyebut perintahnya. `set` atau `reset` dari agent
 [bertanya dulu ke orang](/id/docs/manual/approvals/#saat-agent-minta-mengubah-setelan), setiap kali.
 

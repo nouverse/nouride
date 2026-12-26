@@ -1,16 +1,21 @@
 /**
  * How many missions one agent may have working at once (0.8.11) — `[missions] per_agent` in its pack — or none of its
- * own, which means it follows the daemon's, set on the Missions page. Set per agent, so one can have three or four.
+ * own, which means it follows the daemon's, set on the Missions page. Set per agent, so one can have more than the rest,
+ * and as many as a person wants.
  *
  * The same two states as `AgentBackgroundHelpers`, for the same reason: typing today's default into the field pins it.
- * Live: the dispatcher reads it at its next decision. The box's own `max_running` still bounds them all.
+ * Live: the dispatcher reads it at its next decision. The box's own `max_running` still bounds them all, and the card
+ * says so where that is fewer than this agent's number, with where it is raised.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Target } from "lucide-react";
 import { api } from "@/commons/lib/api";
+import { serverSlots } from "@/commons/lib/mission-slots";
 import type { AgentSummary } from "@nouride/wire";
+import { MissionSlotsNote } from "@/commons/components/box/MissionSlotsNote";
 import { Card, ErrorNote } from "@/commons/components/ui/ui";
 import { useSaved } from "@/commons/hooks/use-saved";
 
@@ -27,7 +32,6 @@ export function AgentMissionSlots({ agent, editable }: { agent: AgentSummary; ed
 
   const own = agent.missionsPerAgent ?? null;
   const daemon = policy.data?.perAgent;
-  const max = policy.data?.bounds.perAgent.max ?? 4;
 
   const [overriding, setOverriding] = useState<boolean | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -53,8 +57,10 @@ export function AgentMissionSlots({ agent, editable }: { agent: AgentSummary; ed
   const isOverriding = overriding ?? own !== null;
   const value = draft ?? String(own ?? daemon ?? 1);
   const parsed = Number(value);
-  const outOfRange = !Number.isInteger(parsed) || parsed < 1 || parsed > max;
+  const outOfRange = !Number.isInteger(parsed) || parsed < 1;
   const unchanged = isOverriding ? own === parsed : own === null;
+  // What the card speaks of: the number typed, else the one it follows; one that cannot be saved says nothing of its own.
+  const slots = isOverriding ? (outOfRange ? 0 : parsed) : (daemon ?? 1);
 
   return (
     <Card
@@ -88,7 +94,6 @@ export function AgentMissionSlots({ agent, editable }: { agent: AgentSummary; ed
               type="number"
               className={`input input-sm w-36 tabular-nums ${outOfRange ? "input-error" : ""}`}
               min={1}
-              max={max}
               value={value}
               disabled={!editable || save.isPending}
               onChange={(event) => setDraft(event.target.value)}
@@ -120,9 +125,22 @@ export function AgentMissionSlots({ agent, editable }: { agent: AgentSummary; ed
         )}
       </div>
 
-      <p className="text-xs text-base-content/65 mt-3">
-        {isOverriding && !outOfRange ? missionsSaid(parsed) : `1 to ${max}. ${missionsSaid(own ?? daemon ?? 1)}`}
-      </p>
+      <p className="text-xs text-base-content/65 mt-3">{isOverriding && outOfRange ? "A whole number, 1 or more." : missionsSaid(slots)}</p>
+      {policy.data && (
+        <MissionSlotsNote
+          slots={slots}
+          server={serverSlots(policy.data)}
+          raise={
+            <>
+              To let more run, raise “On this server” under{" "}
+              <Link to="/missions" search={{ tab: "limits" }} className="link">
+                Limits on the Missions page
+              </Link>
+              .
+            </>
+          }
+        />
+      )}
       <ErrorNote error={save.error} />
     </Card>
   );

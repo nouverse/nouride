@@ -127,9 +127,13 @@ export function afterRefusal(mission: Pick<Mission, "id" | "parentId">, after: s
   return null;
 }
 
-/** Missions as a notice lists them, each by its name in quotes: "A", "B" and "C". */
+/** The most missions a notice names: more are counted, since an agent runs as many as a person sets. */
+const MOST_NAMED = 4;
+
+/** Missions as a notice lists them, each by its name in quotes: "A", "B" and "C", or "A", "B", "C" and 7 more. */
 function listed(missions: readonly Pick<Mission, "id" | "title">[]): string {
-  const names = missions.map((one) => `"${named(one)}"`);
+  const all = missions.map((one) => `"${named(one)}"`);
+  const names = all.length > MOST_NAMED ? [...all.slice(0, MOST_NAMED - 1), `${all.length - MOST_NAMED + 1} more`] : all;
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
 }
 

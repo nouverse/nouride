@@ -15,7 +15,7 @@ import { editTool } from "@/modules/tools/builtins/files.ts";
 import { createAgentConfigureTool } from "@/modules/tools/builtins/harness.ts";
 import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { rulesWith } from "@/modules/tools/builtins/nouride-rules.ts";
-import { settingsBench, type SettingsBench } from "../config/settings-bench.ts";
+import { INSTALL, settingsBench, type SettingsBench } from "../config/settings-bench.ts";
 
 const REPO = join(import.meta.dir, "../../../..");
 const read = (file: string) => readFileSync(join(REPO, file), "utf8");
@@ -68,8 +68,10 @@ describe("an agent asked to let nix run four missions finds the command", () => 
   });
 });
 
-test("the manual quotes the question as it is asked, in both languages", () => {
-  const verdict = bench.keys.verdict("nouva", { action: "set", key: "missions.per_agent", value: "4", agent: "nix" });
+test("the manual quotes the question as it is asked, in both languages", async () => {
+  // On a machine with room for the four it is about, and no number of its own.
+  const { keys } = await settingsBench({ install: INSTALL.replace(/max_running = 3.*/, "") });
+  const verdict = keys.verdict("nouva", { action: "set", key: "missions.per_agent", value: "4", agent: "nix" });
   if (verdict.action !== "ask") throw new Error(`not asked: ${JSON.stringify(verdict)}`);
   for (const language of ["en", "id"]) expect({ language, quoted: flowed(read(`apps/site/src/content/docs/${language}/docs/manual/approvals.md`)).includes(verdict.reason) }).toEqual({ language, quoted: true });
 });

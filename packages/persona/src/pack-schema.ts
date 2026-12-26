@@ -25,7 +25,6 @@ import {
   MAX_BACKGROUND_HELPERS,
   MEMORY_MAX_CHARS,
   MEMORY_MAX_CHARS_FLOOR,
-  MOST_MISSIONS_PER_AGENT,
   TOOL_ITERATIONS_MAX,
   TOOL_ITERATIONS_MIN,
   TURN_SECONDS_MAX,
@@ -147,6 +146,6 @@ export const PACK_FIELDS: readonly PackField[] = [
     description: "How many minutes a background job of this agent may print nothing before the agent says it is still running. 0 turns that off.",
   },
   { path: "delegate.max_background", type: "number", minimum: 0, maximum: MAX_BACKGROUND_HELPERS, integer: true, follows: "delegate.max_background", description: "How many helpers this agent may have working in the background at once. 0 is none." },
-  { path: "missions.per_agent", type: "number", minimum: 1, maximum: MOST_MISSIONS_PER_AGENT, integer: true, follows: "missions.per_agent", description: "How many missions this agent may have running at once." },
+  { path: "missions.per_agent", type: "number", minimum: 1, integer: true, follows: "missions.per_agent", description: "How many missions this agent may have running at once." },
   { path: "memory.max_chars", type: "number", minimum: MEMORY_MAX_CHARS_FLOOR, integer: true, default: MEMORY_MAX_CHARS, description: "How long the agent's own notes file, MEMORY.md, may grow by its own writes, in characters." },
 ];

@@ -20,7 +20,7 @@ import { sameValue } from "@/modules/config/edit-check.ts";
 import { changedElsewhere } from "./elsewhere.ts";
 import { noSuchSetting, settingField, type SettingField } from "./fields.ts";
 import { readerOf, writtenAt, type SettingsReadDeps } from "./read.ts";
-import { asSaved, ruleAgainst, type RuleFacts } from "./rules.ts";
+import { asSaved, cautionOf, ruleAgainst, type RuleFacts } from "./rules.ts";
 import { typedValue } from "./value.ts";
 
 export interface ChangeDeps extends SettingsReadDeps, RuleFacts {
@@ -36,6 +36,8 @@ export interface PlannedChange {
   /** As `config get` reads it now, and as it would once the change is saved. */
   before: SettingRead;
   after: SettingRead;
+  /** What a person should know beside the new value, which is taken all the same (`cautionOf`). */
+  caution?: string;
   /** The file's text with the change made, and with nothing else changed. */
   text: string;
 }
@@ -101,7 +103,8 @@ function written(deps: ChangeDeps, field: SettingField, value: TomlValue | undef
   if (!agent && sameValue(settled(before), settled(after))) {
     return { refused: own === undefined || value === undefined ? `${field.path} is that already` : `${field.path} would stay as it is with that saved: something outside the file sets it, such as an environment variable` };
   }
-  return { change: { field, ...(agent ? { agent: agent.config.id } : {}), reset: value === undefined, before, after, text: next } };
+  const caution = cautionOf(field, settled(after), deps);
+  return { change: { field, ...(agent ? { agent: agent.config.id } : {}), reset: value === undefined, before, after, ...(caution ? { caution } : {}), text: next } };
 }
 
 /** A sentence without its stop, for one that goes on or is ended by whoever says it. */

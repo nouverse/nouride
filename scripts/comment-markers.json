@@ -1335,7 +1335,7 @@
   "packages/shared/src/turn-causes.ts": { "version": 1 },
   "packages/shared/src/types/agent.ts": { "version": 18 },
   "packages/shared/src/types/bridge.ts": { "version": 1 },
-  "packages/shared/src/types/config.ts": { "version": 19, "date": 3 },
+  "packages/shared/src/types/config.ts": { "version": 18, "date": 3 },
   "packages/shared/src/types/cron.ts": { "version": 10 },
   "packages/shared/src/types/envelope.ts": { "version": 2, "date": 1 },
   "packages/shared/src/types/events.ts": { "version": 6 },

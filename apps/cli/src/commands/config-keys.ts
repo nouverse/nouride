@@ -38,12 +38,13 @@ export async function configKeys(client: Client, args: string[]): Promise<void> 
 async function change(client: Client, command: SettingCommand, action: SettingChangeRequest["action"]): Promise<void> {
   const { NOURIDE_AGENT_ID: asker, NOURIDE_APPROVAL_ID: approval, [AGENT_COMMAND]: byAnAgent } = process.env;
   if (!asker && byAnAgent) fail("An agent changes a setting with its `nouride` tool, which asks a person first. This was run another way, so nothing was changed.");
-  const { setting, was } = await client.post<SettingChangedAnswer>("/config/settings", { ...command, action, ...(asker ? { asker, ...(approval ? { approval } : {}) } : {}) } satisfies SettingChangeRequest);
-  emit({ setting, was });
+  const { setting, was, caution } = await client.post<SettingChangedAnswer>("/config/settings", { ...command, action, ...(asker ? { asker, ...(approval ? { approval } : {}) } : {}) } satisfies SettingChangeRequest);
+  emit({ setting, was, ...(caution ? { caution } : {}) });
   const whose = `${BOLD}${setting.key}${RESET}${setting.agent ? ` of ${setting.agent}` : ""}`;
   if (setting.waiting) say(`${whose} is saved as ${said(setting.waiting.value)}, and waits for a restart: it is ${said(setting.value)} until then. \`nouride restart\` restarts Nouride.`);
   else if (action === "reset") say(`${whose} is back to ${setting.follows ? "the install's" : "its default"}: ${said(setting.value)}. It was ${said(was)}.`);
   else say(`${whose} is ${said(setting.value)} now. It was ${said(was)}.`);
+  if (caution) say(`${YELLOW}!${RESET} ${caution}`);
 }
 
 /** A value on one line: a text as it is, anything else as the file writes it. */

@@ -396,7 +396,8 @@ The distinction matters: `check` answers *would it start*, and a semantic findin
 verdict — it starts, and then fails at the first call.
 
 Its `at once` line says how many helpers each agent may have in the background and how many missions run at
-once, and for each whether the file set the number or the machine decides it (`atOnce` under `--json`). It
+once, and for each whether the file set the number or the machine decides it (`atOnce` under `--json`); missions set
+past what the machine has room for are said so, "10 missions at once (set in the config, past the 4 it has room for)". It
 reads the machine itself, with no daemon to ask; `nouride doctor` says the running daemon's own figure, which
 also knows the cgroup its agents' commands run in.
 
@@ -458,9 +459,10 @@ orchestrator reads every agent's.
 the install's. One setting a call: a list is JSON (`'["a", "b"]'`), `--` stands before a value that starts with a dash,
 and a key that names a secret takes the name. The value is checked as the dashboard's save checks it and the file
 loaded before it is kept; a refusal names the key and what it takes. The answer says what it was, and where the change
-waits for a restart, what to run. A setting with a command of its own (a connection, a folder, a machine group, who
-may write) is refused with that command's name. Each change is a `setting_changed` row in the audit log: the key,
-whose, from what to what, and who.
+waits for a restart, what to run. A number of missions at once past what this machine runs, or has room for, is saved
+with a `!` line that says so (`caution` under `--json`). A setting with a command of its own (a connection, a folder, a
+machine group, who may write) is refused with that command's name. Each change is a `setting_changed` row in the audit
+log: the key, whose, from what to what, and who.
 
 From an agent, through its `nouride` tool, a change is asked of a person at every approval level, `trusted` too, each
 time (`SPEC.md` §17.4). The orchestrator may ask for any of them, another agent for its own only. The question says

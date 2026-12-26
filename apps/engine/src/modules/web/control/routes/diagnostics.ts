@@ -71,11 +71,12 @@ function externalOf(deps: ControlDeps, agent: LoadedAgent, external: ExternalAge
 function atOnceNow(deps: ControlDeps): AtOnce {
   const machine = deps.ctx.machine ?? machineAtBoot();
   const helpers = backgroundInForce(deps.ctx.config.delegate, machine, undefined);
-  const missions = inForceFor(deps.ctx.config.missions, atOnceBy(machine), deps.registry);
+  const room = atOnceBy(machine);
+  const missions = inForceFor(deps.ctx.config.missions, room, deps.registry);
   return {
     machine: machineWords(machine),
     helpers: { limit: helpers.limit, auto: helpers.from === "machine" },
-    missions: { limit: missions.maxRunning, auto: missions.auto === true },
+    missions: { limit: missions.maxRunning, auto: missions.auto === true, room },
   };
 }
 

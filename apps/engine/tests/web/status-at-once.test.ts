@@ -42,12 +42,12 @@ describe("how much work runs at once, on /status", () => {
     expect(await atOnce({ cores: 6, memoryBytes: 8 * GiB, commandsBytes: 6041 * 1024 ** 2 }, 6)).toEqual({
       machine: "6 cores, 8.0GB of memory (5.9GB of it for the agents' commands)",
       helpers: { limit: 4, auto: true },
-      missions: { limit: 4, auto: true },
+      missions: { limit: 4, auto: true, room: 4 },
     });
     // A small box: one of each.
     expect(await atOnce({ cores: 4, memoryBytes: 2 * GiB }, 6)).toMatchObject({ helpers: { limit: 1, auto: true }, missions: { limit: 1, auto: true } });
     // Room for four missions, and two agents to run them: two.
-    expect(await atOnce({ cores: 16, memoryBytes: 64 * GiB }, 2)).toMatchObject({ helpers: { limit: 4, auto: true }, missions: { limit: 2, auto: true } });
+    expect(await atOnce({ cores: 16, memoryBytes: 64 * GiB }, 2)).toMatchObject({ helpers: { limit: 4, auto: true }, missions: { limit: 2, auto: true, room: 4 } });
   });
 
   test("a number set in the config is the one in force on any machine, and said as set", async () => {
@@ -55,7 +55,7 @@ describe("how much work runs at once, on /status", () => {
       config.delegate.maxBackground = 3;
       config.missions.maxRunning = 5;
     });
-    expect(set).toMatchObject({ helpers: { limit: 3, auto: false }, missions: { limit: 5, auto: false } });
+    expect(set).toMatchObject({ helpers: { limit: 3, auto: false }, missions: { limit: 5, auto: false, room: 1 } });
     const off = await atOnce({ cores: 16, memoryBytes: 64 * GiB }, 6, (config) => {
       config.delegate.maxBackground = 0;
     });

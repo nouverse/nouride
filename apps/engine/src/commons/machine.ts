@@ -114,19 +114,22 @@ export function backgroundInForce(delegate: DelegateSection, machine: Machine, o
 
 /**
  * Both limits on work at once as they hold for the whole daemon, with the machine they were read against: what
- * `/status` carries, and what `doctor` and `config check` say. `auto`: nobody set it, so the machine decided.
+ * `/status` carries, and what `doctor` and `config check` say. `auto`: nobody set it, so the machine decided. `room`:
+ * how many missions the machine has room for, which a number that was set may be past.
  */
 export interface AtOnce {
   machine: string;
   helpers: { limit: number; auto: boolean };
-  missions: { limit: number; auto: boolean };
+  missions: { limit: number; auto: boolean; room: number };
 }
 
-/** The two limits in one line, each with where its number came from. */
+/** The two limits in one line, each with where its number came from, and the missions' beside the machine's room where it is past it. */
 export function atOnceWords(view: AtOnce): string {
   const from = (auto: boolean) => (auto ? "from this machine" : "set in the config");
   const helpers = view.helpers.limit === 0 ? "no helpers in the background" : `${view.helpers.limit} ${plural(view.helpers.limit, "helper")} in the background for each agent`;
-  return `${helpers} (${from(view.helpers.auto)}), ${view.missions.limit} ${plural(view.missions.limit, "mission")} at once (${from(view.missions.auto)}); this machine: ${view.machine}`;
+  const { limit, auto, room } = view.missions;
+  const past = limit > room ? `, past the ${room} it has room for` : "";
+  return `${helpers} (${from(view.helpers.auto)}), ${limit} ${plural(limit, "mission")} at once (${from(auto)}${past}); this machine: ${view.machine}`;
 }
 
 /** The background limit as a refusal names it: the setting that holds, or that none does and the machine decided. */

@@ -1240,6 +1240,8 @@
     "limitTurns": 250,
     "limitTokens": 250000000,
     "auto": true,
+    "room": 2,
+    "following": 1,
     "defaults": {
       "perAgent": 1,
       "maxRunning": 1,
@@ -1250,7 +1252,6 @@
     "bounds": {
       "perAgent": {
         "min": 1,
-        "max": 4,
         "integer": true
       },
       "maxRunning": {
@@ -1465,7 +1466,8 @@
       },
       "missions": {
         "limit": 1,
-        "auto": true
+        "auto": true,
+        "room": 2
       }
     }
   },

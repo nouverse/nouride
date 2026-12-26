@@ -32,11 +32,27 @@ function refusedFor(verdict: ReturnType<typeof set>, ...words: string[]): void {
 
 describe("the question", () => {
   test("another agent's: who asks, whose, the key, from what to what, and what it sets", () => {
-    expect(set("missions.per_agent", "4", { agent: "nix" })).toEqual({
+    expect(set("missions.per_agent", "3", { agent: "nix" })).toEqual({
       action: "ask",
       hardlineClass: "setting",
-      reason: "nouva asks to change a setting of nix's: missions.per_agent, from 2 to 4. What it sets: How many missions this agent may have running at once.",
+      reason: "nouva asks to change a setting of nix's: missions.per_agent, from 2 to 3. What it sets: How many missions this agent may have running at once.",
     });
+  });
+
+  test("more missions than run, or than the machine has room for: asked all the same, with what a person should know beside it", async () => {
+    const setsIt = "What it sets: How many missions this agent may have running at once. ";
+    // Past the three the file lets run, and with ten the machine's own four as well.
+    expect(reasonOf(set("missions.per_agent", "4", { agent: "nix" }))).toEndWith(`${setsIt}This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised.`);
+    expect(reasonOf(set("missions.per_agent", "10", { agent: "nix" }))).toEndWith(`${setsIt}This machine runs at most 3 missions at once across every agent. More run once missions.max_running is raised. It has room for about 4 missions at once: with more, it can get slow or run out of memory.`);
+    // With no number of its own the machine runs as many as it has room for: one, on a small one.
+    const small = await settingsBench({ install: INSTALL.replace(/max_running = 3.*/, ""), machine: { cores: 2, memoryBytes: 2 * 1024 ** 3 } });
+    const asked = small.keys.verdict("nouva", { action: "set", key: "missions.per_agent", value: "3" });
+    expect("reason" in asked && asked.reason).toEndWith(" What it sets: Missions one agent may have running at once. This machine runs at most 1 mission at once across every agent, as many as it has room for. More run once missions.max_running is raised.");
+    // The machine's number, as high as its agents could run and past what it has room for.
+    writeFileSync(bench.packPath("nix"), bench.pack().replace("per_agent = 2", "per_agent = 10"));
+    await bench.registry.reload("nix");
+    expect(reasonOf(set("missions.max_running", "10"))).toEndWith("This machine has room for about 4 missions at once: with more, it can get slow or run out of memory.");
+    expect(reasonOf(set("missions.max_running", "4"))).not.toContain("room for");
   });
 
   test("its own: said to be for itself", () => {
@@ -147,8 +163,8 @@ describe("whose", () => {
 
 describe("refused before anybody is asked", () => {
   test("a value past its ends, of another kind or not one of its choices: the key and what it takes", () => {
-    refusedFor(set("missions.per_agent", "9"), "missions.per_agent takes a whole number from 1 to 4");
-    for (const value of ["two", "1.5", "0x2", "1e0", "", "2 3", "+2", "Infinity"]) refusedFor(set("missions.per_agent", value), "missions.per_agent takes a whole number from 1 to 4");
+    refusedFor(set("missions.per_agent", "0"), "missions.per_agent takes a whole number from 1 up");
+    for (const value of ["two", "1.5", "0x2", "1e0", "", "2 3", "+2", "Infinity"]) refusedFor(set("missions.per_agent", value), "missions.per_agent takes a whole number from 1 up");
     for (const value of ["on", "TRUE", "1", "yes"]) refusedFor(set("memory.pass", value), "memory.pass takes true or false");
     refusedFor(set("security.approvals", "Trusted"), "security.approvals takes one of careful, balanced, trusted");
     for (const value of ["exec", '"exec"', '{"0":"exec"}', "[1]", '["exec",["read"]]', '[""]']) refusedFor(set("tools.blocked", value, { agent: "nix" }), "tools.blocked takes a list");

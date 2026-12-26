@@ -20,7 +20,7 @@ export interface SettingRead {
   /** What the file says already and the running daemon does not: it waits for a restart. */
   waiting?: { value: SettingValue | null };
   default: SettingValue | null;
-  /** What it may be, in words: "a whole number from 1 to 4", "one of careful, balanced, trusted". */
+  /** What it may be, in words: "a whole number from 0 to 4", "one of careful, balanced, trusted". */
   takes: string;
   description: string;
   /** The companion setting, or the trap. */
@@ -54,4 +54,6 @@ export interface SettingChangedAnswer {
   setting: SettingRead;
   /** What it was: what the file said, where that was still waiting for a restart. */
   was: SettingValue | null;
+  /** What to know beside the new value, which is saved all the same: more than the machine has room for, or fewer run. */
+  caution?: string;
 }

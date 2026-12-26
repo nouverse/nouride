@@ -416,7 +416,10 @@ export interface DelegateSection {
  * (`modules/missions/limits.ts`): nobody would tune it, and each is one more thing a Box owner could set wrong.
  */
 export interface MissionsSection {
-  /** Missions working at once for one agent — one being checked runs its reviewer, not the agent, and is not counted (0.8.11). 1. */
+  /**
+   * Missions working at once for one agent — one being checked runs its reviewer, not the agent, and is not counted
+   * (0.8.11). 1, and as many as a person sets: the box's `maxRunning` is what holds every agent's together.
+   */
   perAgent: number;
   /**
    * Missions running at once on the box. Unset, it follows the machine, four at most, and never more than every agent
@@ -431,18 +434,9 @@ export interface MissionsSection {
   limitTokens: number;
 }
 
-/**
- * The most missions one agent may have working at once: the daemon's `[missions] per_agent`, and an agent's own in its
- * pack's `[missions]` (0.8.11), which is held to the same.
- */
-export const MOST_MISSIONS_PER_AGENT = 4;
-
 /** Why this many is not allowed for one agent, or null when it is — the pack loader's and the dashboard's one rule. */
 export function missionsPerAgentRefusal(value: unknown, where: string): string | null {
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MOST_MISSIONS_PER_AGENT) {
-    return `${where} must be a whole number from 1 to ${MOST_MISSIONS_PER_AGENT}, got ${JSON.stringify(value)}`;
-  }
-  return null;
+  return Number.isInteger(value) && (value as number) >= 1 ? null : `${where} must be a whole number from 1 up, got ${JSON.stringify(value)}`;
 }
 
 /**

@@ -7,7 +7,7 @@
  * Counted over the agents that are on, at every decision, so adding or turning off an agent moves it with no save.
  */
 
-import type { MissionsSection } from "@nouride/shared";
+import { plural, type MissionsSection } from "@nouride/shared";
 import { atOnceBy, machineWords, type Machine, type MachineFacts } from "@/commons/machine.ts";
 
 /**
@@ -21,6 +21,25 @@ export function mostRunning(slots: readonly number[]): number {
 /** `max_running` unset: what the machine has room for (`byMachine`), held to what the agents could run. */
 export function autoRunning(byMachine: number, slots: readonly number[]): number {
   return Math.max(1, Math.min(byMachine, mostRunning(slots)));
+}
+
+/** What is said beside a number for the box past what the machine has room for (`atOnceBy`), or null: see `agentSlotsCaution`. */
+export function boxSlotsCaution(slots: number, room: number, machine = "This machine"): string | null {
+  return slots > room ? `${machine} has room for about ${room} ${plural(room, "mission")} at once: with more, it can get slow or run out of memory.` : null;
+}
+
+/**
+ * What a person should know beside one agent's number, or null. Fewer run where the box runs fewer, across every agent;
+ * and past what the machine has room for, it can get slow. Said, and never refused: the room is an estimate, and the
+ * machine is the person's own.
+ */
+export function agentSlotsCaution(slots: number, missions: Pick<MissionsSection, "maxRunning">, room: number): string | null {
+  const most = missions.maxRunning ?? room;
+  if (slots <= most) return boxSlotsCaution(slots, room);
+  const follows = missions.maxRunning === undefined;
+  const held = `This machine runs at most ${most} ${plural(most, "mission")} at once across every agent${follows ? ", as many as it has room for" : ""}. More run once missions.max_running is raised.`;
+  const past = follows ? null : boxSlotsCaution(slots, room, "It");
+  return past ? `${held} ${past}` : held;
 }
 
 /**

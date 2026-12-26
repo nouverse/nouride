@@ -51,7 +51,7 @@ describe("a setting read by its key", () => {
 
   test("the agent's own where its pack says it, and the install's own where its file does", async () => {
     const bench = await settingsBench();
-    expect(one(bench, "missions.per_agent", "nix")).toMatchObject({ value: 2, set: true, takes: "a whole number from 1 to 4" });
+    expect(one(bench, "missions.per_agent", "nix")).toMatchObject({ value: 2, set: true, takes: "a whole number from 1 up" });
     expect(one(bench, "missions.per_agent", "nix").follows).toBeUndefined();
     expect(one(bench, "missions.max_running")).toMatchObject({ value: 3, set: true, default: null });
     expect(one(bench, "missions.limit_hours")).toMatchObject({ set: false, value: bench.config.missions.limitHours });

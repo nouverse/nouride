@@ -24,12 +24,12 @@ afterEach(() => {
 const pack = (toml: string) => parseAgentConfig("nix", parseToml(toml) as never, { defaults: DEFAULT_CONFIG.llm.defaults });
 
 describe("one agent's missions at once", () => {
-  test("read from its pack's [missions], 1 to 4 whole — refused there by its file and field otherwise", () => {
+  test("read from its pack's [missions], any whole number from 1 — refused there by its file and field otherwise", () => {
     expect(pack("[missions]\nper_agent = 3\n").missionsPerAgent).toBe(3);
-    expect(pack("[missions]\nper_agent = 4\n").missionsPerAgent).toBe(4);
+    expect(pack("[missions]\nper_agent = 10\n").missionsPerAgent).toBe(10);
     expect(pack('[agent]\nname = "n"\n').missionsPerAgent).toBeUndefined();
-    for (const bad of ["0", "5", "1.5"]) {
-      expect(() => pack(`[missions]\nper_agent = ${bad}\n`)).toThrow("agents/nix/config.toml [missions] per_agent must be a whole number from 1 to 4");
+    for (const bad of ["0", "-1", "1.5"]) {
+      expect(() => pack(`[missions]\nper_agent = ${bad}\n`)).toThrow("agents/nix/config.toml [missions] per_agent must be a whole number from 1 up");
     }
   });
 
@@ -49,8 +49,10 @@ describe("one agent's missions at once", () => {
     expect(audited).toEqual([{ action: "agent_missions_per_agent_changed", actor: "gading", details: { agent: "nix", per_agent: 3 } }]);
     expect((await saveAgentMissionsPerAgent(deps, { ...base, value: null })).ok).toBe(true);
     expect(readFileSync(agentConfigPath, "utf8")).not.toContain("per_agent");
-    expect(await saveAgentMissionsPerAgent(deps, { ...base, value: 5 })).toEqual({ ok: false, error: "[missions] per_agent must be a whole number from 1 to 4, got 5" });
+    for (const bad of [0, 1.5]) expect(await saveAgentMissionsPerAgent(deps, { ...base, value: bad })).toEqual({ ok: false, error: `[missions] per_agent must be a whole number from 1 up, got ${bad}` });
     expect(readFileSync(agentConfigPath, "utf8")).not.toContain("per_agent");
+    expect((await saveAgentMissionsPerAgent(deps, { ...base, value: 10 })).ok).toBe(true);
+    expect(readFileSync(agentConfigPath, "utf8")).toContain("[missions]\nper_agent = 10");
   });
 });
 
@@ -58,7 +60,9 @@ describe("the box's max_running, with agents at their own numbers", () => {
   test("may be set as high as every agent at its own per_agent at once — nix at four, two at the daemon's one: six", async () => {
     const config = structuredClone(DEFAULT_CONFIG);
     const agents = [4, undefined, undefined];
-    expect(missionSettings({ config }, agents, 4).bounds.maxRunning).toMatchObject({ min: 1, max: 6 });
+    // Two of the three go by the daemon's number: one more there is two more here.
+    expect(missionSettings({ config }, agents, 4)).toMatchObject({ following: 2, bounds: { maxRunning: { min: 1, max: 6 } } });
+    expect(missionSettings({ config: { ...config, missions: { ...config.missions, perAgent: 2 } } }, agents, 4).bounds.maxRunning.max).toBe(8);
     dir = mkdtempSync(join(tmpdir(), "agent-mission-slots-"));
     const configPath = join(dir, "config.toml");
     writeFileSync(configPath, '[daemon]\nname = "t"\n');

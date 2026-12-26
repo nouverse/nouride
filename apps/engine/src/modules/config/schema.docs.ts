@@ -253,14 +253,14 @@ export const ANNOTATIONS: Record<string, Annotation> = {
       "`/mission`, from the dashboard, or by the agent when the work needs one. The next one waits in the queue, " +
       "saying which it waits for. An agent's own, in its pack's `[missions] per_agent` or on its Settings page, is used " +
       "in its place (0.8.11).",
-    caveat: "A mission waiting for a person holds no slot. Two missions in one repository take turns, whatever this is.",
+    caveat: "As many as you set, with `missions.max_running` holding every agent's together: raise that too, or fewer run. A mission waiting for a person holds no slot. Two missions in one repository take turns, whatever this is.",
     example: "per_agent = 1",
   },
   "missions.max_running": { live: true,
     description:
       "Missions running at once on this box, across every agent. Unset, it follows the machine as `delegate.max_background` " +
       "does (its cores and memory, at least 1 and at most 4), and never more than its agents could run at once.",
-    caveat: "It may be set as high as every agent running its `per_agent` at once. More could never run.",
+    caveat: "It may be set as high as every agent running its `per_agent` at once. More could never run. Past what the machine has room for it is taken, and the machine can get slow or run out of memory.",
     example: "max_running = 3",
   },
   "missions.limit_hours": { live: true,

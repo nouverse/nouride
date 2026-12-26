@@ -476,7 +476,7 @@ in its `[jobs]`. [Scheduled work →](/en/docs/manual/schedule/)
 
 ```toml
 [missions]
-per_agent = 1                       # working at once for one agent; one being checked is not counted
+per_agent = 1                       # working at once for one agent, as many as you set; one being checked is not counted
 # max_running = 3                   # running at once on this box; unset: what the machine has room for, 1 to 4
 limit_hours = 12                    # hours of work; time waiting for you is not counted
 limit_turns = 250                   # each turn up to [llm.limits] max_tool_iterations steps
@@ -486,7 +486,9 @@ limit_tokens = 250000000            # input and output, the reviewer's included
 A mission takes its limits when it is made; reaching one asks you to continue or stop. One mission may be drafted
 with limits of its own, which leave these as they are ([Missions →](/en/docs/manual/missions/#limits)). A mission waiting for you holds
 no slot. Left unset, `max_running` follows the machine (one for each core but one and one for each GiB of memory the
-agents' commands may use, whichever is lower, at least 1 and at most 4), and it can be set as high as every agent at once. Set from the dashboard's settings too. [Missions →](/en/docs/manual/missions/)
+agents' commands may use, whichever is lower, at least 1 and at most 4), and it can be set as high as every agent at
+once. More than the machine has room for is taken, and the dashboard warns of it beside the number. Set from the
+dashboard's settings too. [Missions →](/en/docs/manual/missions/#limits)
 
 ## `[[external_clis]]`
 

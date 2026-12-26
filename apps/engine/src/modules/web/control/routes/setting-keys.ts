@@ -64,6 +64,6 @@ export function registerSettingKeyRoutes(control: ControlApp, deps: ControlDeps)
       ...(asker === undefined ? {} : { asker: { agentId: asker, approval: approval ? deps.approvals.get(approval) : null } }),
     });
     if (!made.ok) return c.json({ error: made.error, plain: NOT_CHANGED[made.refused].plain }, NOT_CHANGED[made.refused].status);
-    return c.json({ setting: made.setting, was: made.was } satisfies SettingChangedAnswer);
+    return c.json({ setting: made.setting, was: made.was, ...(made.caution ? { caution: made.caution } : {}) } satisfies SettingChangedAnswer);
   });
 }

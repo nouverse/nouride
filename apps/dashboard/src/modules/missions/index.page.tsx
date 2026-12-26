@@ -20,6 +20,7 @@ import { api } from "@/commons/lib/api";
 import { ApiError } from "@/commons/lib/api.client";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
+import { cn } from "@/commons/lib/utils";
 import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { Elsewhere, elsewhereWords, ShowEveryone } from "@/commons/components/people/Elsewhere";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
@@ -67,7 +68,8 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [creating, setCreating] = useState(false);
-  const [limitsOpen, setLimitsOpen] = useState(false);
+  // Open where a link asks for them: an agent's Settings page, where the server holds its number to fewer.
+  const [limitsOpen, setLimitsOpen] = useState(tab === "limits");
   const [filter, setFilter] = useState("");
   const linked = fromLink(tab);
   const [days, setDays] = useState<FinishedSpan>(FINISHED_SPAN);
@@ -136,9 +138,10 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
         title="Missions"
         actions={
           <>
+            {/* Not on a phone, but for closing them there: a link opens them on any screen. */}
             <button
               type="button"
-              className="btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl max-sm:hidden sm:min-h-8"
+              className={cn("btn btn-ghost btn-sm min-h-11 gap-2 rounded-xl sm:min-h-8", !limitsOpen && "max-sm:hidden")}
               aria-expanded={limitsOpen}
               onClick={() => setLimitsOpen((open) => !open)}
             >
