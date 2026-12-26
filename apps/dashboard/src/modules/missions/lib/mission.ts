@@ -258,15 +258,6 @@ function settledOf(plan: { steps: { state: string }[] } | null): { settled: numb
   return { settled: plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0, total: plan?.steps.length ?? 0 };
 }
 
-/** How a mission stands and how far it is, where its page is not what is looked at: "Working · 4 of 7 done", "Done · 7 of 7". */
-export function standingLine(mission: Parameters<typeof seenAs>[0] & Pick<MissionView, "seen">, plan: { steps: { state: string }[] } | null, yeses = 0): string {
-  const { settled, total } = settledOf(plan);
-  const count = `${settled} of ${total}`;
-  // "Done" is said of the whole of it already; steps its agent never ticked off are said as that.
-  const far = total === 0 ? null : mission.seen !== "done" ? `${count} done` : settled < total ? `${count} steps ticked off` : count;
-  return far ? `${seenAs(mission, yeses)} · ${far}` : seenAs(mission, yeses);
-}
-
 /**
  * How it came to be done and in how long, under its result: "3 of 3 checks passed · reviewer agreed · 3h 26m". One a
  * person closed otherwise has that as its reason, and nothing is said of checks that did not pass.

@@ -26,11 +26,11 @@ const talk = WIRE["/sessions/ses_1/turns"] as { session: Record<string, unknown>
 const TITLE = String(shown.mission.title);
 const CARD: MissionCard = { mark: "working", title: TITLE, state: "Working" };
 const TOLD = { id: "e1", gatewayId: "web:dashboard", chatId: "web-1", kind: "note", audience: "ui", text: "It started.", at: T + 1_000, agentId: "nouva", details: { mission: "msn_1", card: CARD } };
-/** The chat with the mission's card in it, and the mission asked about in a chat of its own. */
+/** The chat with the mission's card in it, and the mission. */
 const both = (mission: Record<string, unknown> = {}, session: Record<string, unknown> = {}) => ({
   "/sessions/ses_1/turns": ok({ ...talk, session: { ...talk.session, ...session }, events: [TOLD] }),
   "/sessions/ses_1/live": ok({ turn: null, jobs: [] }),
-  [PAGE]: ok({ ...shown, asks: { chatId: "about-msn_1-usr_1" }, mission: { ...shown.mission, ...mission } }),
+  [PAGE]: ok({ ...shown, mission: { ...shown.mission, ...mission } }),
 });
 
 const page = () => dom.document.body as unknown as HTMLElement;
@@ -153,23 +153,21 @@ describe("Ask, on a mission's page beside a chat", () => {
       seen.panels = page().querySelectorAll('[data-drawer][aria-label="Chat with Nouva"], [data-sheet][aria-label="Chat with Nouva"]').length;
       askButton()!.click();
       await eventually(() => focused() === boxIn(conversation()), 2_000, "the focus in the chat's box");
-      seen.panel = one("[data-ask-panel]") !== null;
     });
-    expect(seen).toEqual({ panels: 0, panel: false });
+    expect(seen).toEqual({ panels: 0 });
   });
 
   test.each([
     ["with another agent", { agentId: "nix" }],
     ["only read here, a chat app's", { writable: false }],
-  ])("opens a chat of its own beside one %s", async (_name, session) => {
+  ])("is not there beside one %s: a question written in it would not reach the mission's agent", async (_name, session) => {
     answer(both({}, session));
-    let title = "";
+    let actions: string[] = [];
     await beside(async () => {
-      askButton()!.click();
-      await eventually(() => one("[data-ask-panel]") !== null, 3_000, "the panel");
-      title = words("[data-ask-panel] h2");
+      await eventually(() => one("[data-mission-body] [data-actions]") !== null, 3_000, "the mission's buttons");
+      actions = [...page().querySelectorAll("[data-mission-body] [data-actions] button")].map((button) => button.textContent ?? "");
     });
-    expect(title).toBe("Chat with Nouva");
+    expect(actions).toEqual(["Tell Nouva", "Pause", "Stop"]);
   });
 
   test("on a phone the page is the whole screen, and Ask floats its chat over it", async () => {
@@ -185,20 +183,7 @@ describe("Ask, on a mission's page beside a chat", () => {
       askButton()!.click();
       await eventually(() => one('[data-page-chat="floating"]') !== null, 3_000, "the chat over it");
       seen.chat = one('[data-page-chat="floating"]')!.getAttribute("aria-label");
-      seen.panel = one("[data-ask-panel]") !== null;
     });
-    expect(seen).toEqual({ pane: "full", back: "Back to the chat", own: false, chat: "Chat with Nouva", panel: false });
-  });
-
-  test("and over another agent's chat on a phone it is a sheet of its own", async () => {
-    dom.happyDOM.setViewport({ width: 390, height: 844 });
-    answer(both({}, { agentId: "nix" }));
-    let label = "";
-    await beside(async () => {
-      askButton()!.click();
-      await eventually(() => one("[data-sheet][data-open] [data-ask-panel]") !== null, 3_000, "the sheet");
-      label = one("[data-sheet][data-open]")!.getAttribute("aria-label") ?? "";
-    });
-    expect(label).toBe("Chat with Nouva");
+    expect(seen).toEqual({ pane: "full", back: "Back to the chat", own: false, chat: "Chat with Nouva" });
   });
 });

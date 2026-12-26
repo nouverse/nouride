@@ -16,7 +16,7 @@
 import type { AskAnswer, ChatSent, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
-import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
+import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
@@ -31,8 +31,7 @@ import { asciiName, fileResponse } from "../file-response.ts";
 import { jsonBody, parseAttachments } from "../payloads.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
 import { keepFirstChoice } from "./chat-choices.ts";
-import { beginsAsk, keepBegun, writtenThere } from "../ask-chat.ts";
-import { writtenFrom, type WrittenFrom } from "../page.ts";
+import { writtenFrom, writtenThere, type WrittenFrom } from "../page.ts";
 import { wroteFrom } from "../job-rows.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 import type { Room } from "@/modules/rooms/rooms.store.ts";
@@ -257,9 +256,6 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       roomChatId && deps.rooms ? deps.rooms.get(deps.local.id, roomChatId) : null;
 
     if (room && !mayOpen(deps, reader, { gatewayId: deps.local.id, chatId: room.chatId })) return c.json(NOT_THERE, 404);
-    // A chat about a mission is begun by the person its id names, with that mission's agent (`ask-chat.ts`).
-    const about = existing ? null : beginsAsk(deps, c.get("principal"), roomChatId);
-    if (about === "refused") return c.json(NOT_THERE, 404);
     if (room) {
       const sent = sendToRoom(deps, {
         room,
@@ -273,7 +269,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     // Named by the client, the conversation's own agent, or the orchestrator — in that order. A
     // client that names a different agent for an existing chat gets that agent's own conversation in
     // it, which is what the session key already means.
-    const agentId = (about?.agentId ?? body.agent ?? existing?.agentId ?? deps.ctx.config.daemon.orchestrator ?? "").trim();
+    const agentId = (body.agent ?? existing?.agentId ?? deps.ctx.config.daemon.orchestrator ?? "").trim();
     const agent = agentId ? deps.registry.get(agentId) : undefined;
     if (!agent) {
       const known = deps.registry.enabled().map((a) => a.config.id);
@@ -326,9 +322,9 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     const refused = keepFirstChoice(deps, agent, chatId, body);
     if (refused) return c.json(refused, 400);
     // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
-    if (!existing) keepBegun(deps, key, sender, about);
+    if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
 
-    const from = writtenThere(deps, c.get("principal"), chatId, writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true));
+    const from = writtenThere(deps, c.get("principal"), writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true));
     const { messageId, text: kept } = deps.local.dispatch({
       ...(body.text ? { text: body.text } : {}),
       chatId,

@@ -38,7 +38,6 @@ export function ConversationComposer({
   room,
   agents,
   agentName,
-  placeholder,
   untaggedHint,
   attachments,
   conversation,
@@ -56,7 +55,6 @@ export function ConversationComposer({
   room: Room | null;
   agents: ChatAgents["agents"];
   agentName: string | undefined;
-  placeholder: string | undefined;
   untaggedHint?: string | undefined;
   attachments: Attachments;
   conversation: Pick<ConversationState, "error" | "liveTurns" | "session" | "stop">;
@@ -114,7 +112,6 @@ export function ConversationComposer({
       textareaRef={textareaRef}
       room={room}
       agentName={agentName}
-      placeholder={placeholder}
       {...(room ? { untaggedHint } : {})}
       attachments={attachments}
       conversation={conversation}

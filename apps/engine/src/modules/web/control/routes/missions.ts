@@ -33,7 +33,6 @@ import { LIMIT_KEYS } from "@/modules/missions/start.ts";
 import { isFinal, seenAs, type Mission, type SaidBy } from "@/modules/missions/types.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { atLeast } from "@/modules/users/auth.ts";
-import { asksOf } from "../ask-chat.ts";
 import { jsonBody } from "../payloads.ts";
 import { alsoPlain, notMadePlain, refusedPlain, toldPlain } from "../mission-plain.ts";
 import { sentWords, type Sent } from "../mission-sent.ts";
@@ -265,8 +264,6 @@ export function registerMissionRoutes(control: ControlApp, deps: ControlDeps): v
       ...(isFinal(mission.status) && mission.startedAt !== null && missions.folderKept(mission) ? { reopens: true as const } : {}),
       // A draft that would wait its turn were it started now, in the queue notice's words.
       ...((behind) => (behind ? { behind } : {}))(isDraft(mission) ? missions.behind(mission) : null),
-      // Where its agent is asked about it, from this page.
-      ...asksOf(deps, c.get("principal"), mission),
       plan: plan ?? null,
       notes: deps.notes?.tasks(key) ?? [],
       parked,

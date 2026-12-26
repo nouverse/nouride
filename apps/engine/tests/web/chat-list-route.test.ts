@@ -118,24 +118,6 @@ describe("GET /chat-list", () => {
     expect(nouva.working).toBe(false);
   });
 
-  test("a chat that asks about a mission does not take its agent's row: what is said there next is about something else", async () => {
-    const h = await mount();
-    const everyday = h.talk("nouva", LOCAL, "web-1", "status?", "All good.");
-    tick();
-    h.talk("nouva", LOCAL, "about-msn_4c1d2e7f90ab-u1", "how far is it?", "Four of seven.");
-    // Nor where it is all there is: the row then starts a conversation, as with an agent nobody wrote to yet.
-    h.talk("nestor", LOCAL, "about-msn_4c1d2e7f90ab-u1", "how far is it?", "Not started.");
-    // Nor while its first answer is still being written.
-    const asked = { agentId: "kuro", gatewayId: LOCAL, chatId: "about-msn_4c1d2e7f90ab-u1" };
-    h.turns.begin({ sessionId: sessionIdFor(asked), ...asked, prompt: "how far is it?" });
-
-    const { agents } = (await h.list()).body;
-    expect(agents.find((agent) => agent.agentId === "nouva")).toMatchObject({ sessionId: everyday, last: { text: "All good." } });
-    for (const agentId of ["nestor", "kuro"]) expect(agents.find((agent) => agent.agentId === agentId)).toEqual({ agentId, working: false, helpers: 0 });
-    // It is in the agent's History all the same.
-    expect(h.sessions.list({ agentId: "nestor" }).map((session) => session.chatId)).toEqual(["about-msn_4c1d2e7f90ab-u1"]);
-  });
-
   test("a deleted agent's chats are kept: its newest is listed apart, on whichever connection it was, not a room's or a mission's; an agent that is there is not among them", async () => {
     const h = await mount();
     h.talk("nouva", LOCAL, "web-1", "status?", "All good.");

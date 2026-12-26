@@ -255,10 +255,11 @@ foldernya yang belum di-commit menahan penghapusan dan disebutkan; kalau tetap d
 
 ## Bertanya ke agent-nya soal misi itu
 
-**Ask** dan nama agent-nya, di atas halaman setiap misi (0.8.73), membuka chat dengan agent itu di sisi halamannya, di HP
-dari bawah layar, dengan misinya terlampir. Tanya apa yang akan dikerjakan sebuah draft, sudah sejauh mana kerjanya,
-kenapa ia memilih sesuatu, apa yang tersisa untuk kamu: agent-nya tahu bagaimana keadaan misi itu dan menjawab dalam
-bahasa yang kamu pakai bertanya. Pertanyaan gak mengubah apa pun di kerjanya.
+**Ask** dan nama agent-nya, di atas halaman setiap misi (0.8.73), membuka chat yang mengambang di setiap
+halaman, langsung dengan agent itu, dengan awal pesannya sudah ada di kotaknya. Tanya apa yang akan dikerjakan sebuah
+draft, sudah sejauh mana kerjanya, kenapa ia memilih sesuatu, apa yang tersisa untuk kamu: selama halaman sebuah misi
+terbuka, agent-nya diberi tahu bagaimana keadaan misi itu, dan menjawab dalam bahasa yang kamu pakai bertanya.
+Pertanyaan gak mengubah apa pun di kerjanya.
 
 - **Instruksi** ("pakai tab kedua") diteruskan ke misi sebagai catatan dari kamu, dan agent-nya bilang sudah
   meneruskannya. Di draft, itu mengubah draft-nya. Misi yang sudah berakhir gak menerimanya: agent-nya menunjukkan
@@ -268,8 +269,8 @@ bahasa yang kamu pakai bertanya. Pertanyaan gak mengubah apa pun di kerjanya.
 - **Menghentikan, mem-pause, memulai draft**: kalau kamu bilang dengan jelas. "Ya" untuk sebuah panggilan, penggantian
   cek dan accept gak pernah diberikan atas namamu: itu tetap di tombol halamannya.
 
-Ini satu percakapan untuk tiap misi dan tiap orang, dinamai dengan nama misinya, dan ia ada di antara chat-chatmu dengan
-agent itu, terpisah dari yang sehari-hari.
+Ini chat sehari-harimu dengan agent itu, yang dibuka barisnya di Chats. Di samping chat dengan agent lain, halaman
+misinya gak punya **Ask**: buka halaman misinya sendiri untuk itu.
 
 ## Menyampaikan sesuatu saat ia bekerja
 

@@ -57,8 +57,6 @@ export interface ComposerProps {
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   room: Room | null;
   agentName: string | undefined;
-  /** What the box says while nothing is in it, in place of "Message Nix…". */
-  placeholder?: string | undefined;
   /** In a room, who answers a message that tags nobody, in words (`untaggedWords`). */
   untaggedHint?: string | undefined;
   slash: MenuState<SlashCommand> & { open: boolean; toggle: () => void };
@@ -182,7 +180,7 @@ export function Composer(props: ComposerProps) {
                 ? "Read-only: this conversation belongs to another chat app"
                 : room
                   ? "Message the room"
-                  : (props.placeholder ?? `Message ${currentAgent?.displayName || "agent"}…`)
+                  : `Message ${currentAgent?.displayName || "agent"}…`
             }
             rows={1}
             disabled={!writable}

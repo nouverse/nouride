@@ -13,7 +13,7 @@ import { missionsHarness } from "./harness.ts";
 const SAM = { name: "Sam", from: "telegram:8142" };
 const DONE = { kind: "done" as const, summary: "The shop is up.", report: "Built, checked and published.", files: [] };
 const short = (mission: Pick<Mission, "id">) => mission.id.slice(0, 10);
-const HERE = `The person has a mission's page open on the dashboard as they write, or began this chat from it: "it" and "this" mean that mission, unless they say otherwise.`;
+const HERE = `The person has a mission's page open on the dashboard as they write: "it" and "this" mean that mission, unless they say otherwise.`;
 const QUESTION = (mission: Mission) => `- A question changes nothing. Answer it from what you were given here, and from its folder (\`${mission.workdir}\`) where you can read it, in the language they write in: change no file there, and do none of its work in this chat.`;
 
 /** The missions, and what an agent is told of one: `nova` with the `mission` tool, unless a test says otherwise. */

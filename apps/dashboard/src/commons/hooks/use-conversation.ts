@@ -209,8 +209,6 @@ export function useConversation(input: {
    */
   roomChatId?: string;
   agentId: string;
-  /** The id a chat not begun is to have, which its first message is sent to (`ChatAbout`). Left out, the daemon gives it one. */
-  newChatId?: string | undefined;
   /** This chat's name (`boxOf`), by which a message knows the chat it was sent from: one not begun has no id. */
   chat?: string;
   /** Called with the daemon's session id once a new conversation has one, the agent it is with, and `Outcome`'s `here`. */
@@ -218,7 +216,7 @@ export function useConversation(input: {
   /** A model and an effort picked for a new conversation, read as its first message is sent (`ChatChoice`). */
   firstChoice?: () => { model?: string; effort?: string };
 }): Conversation {
-  const { sessionId, roomChatId, agentId, newChatId, onSession, chat = roomChatId ?? sessionId } = input;
+  const { sessionId, roomChatId, agentId, onSession, chat = roomChatId ?? sessionId } = input;
   const onScreen = useOnScreen(chat);
   const queryClient = useQueryClient();
   /** Read when a message is sent, not when the hook was last drawn: the pick may be a moment old. */
@@ -603,7 +601,7 @@ export function useConversation(input: {
         ...(roomChatId
           ? { chatId: roomChatId }
           : {
-              ...(sessionId ? { sessionId } : newChatId ? { chatId: newChatId } : {}),
+              ...(sessionId ? { sessionId } : {}),
               ...(agentId ? { agent: agentId } : {}),
               // A conversation that has begun keeps its own choice, made on its page: only a first message carries one.
               ...(sessionId ? {} : firstChoice.current?.()),

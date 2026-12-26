@@ -1,6 +1,6 @@
 /**
- * What an agent is told of the mission whose page its person writes from: "Ask about this mission" on that page, and
- * that page open in the panel beside a chat.
+ * What an agent is told of the mission whose page its person writes from: in the chat that floats over that page, where
+ * its Ask leads, and with that page open in the panel beside a chat.
  *
  * It answers from what stands here. A question costs the mission nothing: nothing said in that chat starts, stops or
  * reaches a turn of the mission by itself, and what the person wants of it goes there as their note, by `mission`'s
@@ -72,7 +72,7 @@ export function missionOpen(missions: Missions, deps: MissionsDeps, id: string, 
   const key = { agentId: mission.agentId, gatewayId: MISSION_GATEWAY_ID, chatId: mission.id };
   const steps = stepsLine(deps.notes?.plan(key));
   const now = [
-    `The person has a mission's page open on the dashboard as they write, or began this chat from it: "it" and "this" mean that mission, unless they say otherwise.`,
+    `The person has a mission's page open on the dashboard as they write: "it" and "this" mean that mission, unless they say otherwise.`,
     `${whose(mission, told)} ${stands.how}`,
     ...(steps && !isFinal(mission.status) ? [steps] : []),
     ...(mission.startedAt !== null ? [`${isFinal(mission.status) ? "It took" : "Used so far"}: ${missions.limitsLine(mission)}.`] : []),

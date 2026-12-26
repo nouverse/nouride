@@ -238,11 +238,6 @@ export class SessionStore {
     return Number(this.db.prepare("UPDATE sessions SET title = ? WHERE id = ? AND title IS NULL AND started_at = ?").run(title, id, startedAt).changes ?? 0) > 0;
   }
 
-  /** Whether it has its automatic name (`nameOnce`): another would not be kept. */
-  named(id: string): boolean {
-    return this.db.prepare<{ one: number }>("SELECT 1 AS one FROM sessions WHERE id = ? AND title IS NOT NULL").get(id) !== null;
-  }
-
   /**
    * The name a person gives it (108), or null to take theirs away: the automatic one (`nameOnce`) is then back, or the
    * first thing asked in it. A column of its own, so neither writes over the other. Theirs stays through `/new`, `/reset`

@@ -18,10 +18,10 @@ export interface ChatBox {
   outcomeOf: (message: Outgoing, to: string) => Outcome;
 }
 
-export function useChatBox({ roomChatId, sessionId, agentId, chatId }: BoxChat): ChatBox {
+export function useChatBox({ roomChatId, sessionId, agentId }: BoxChat): ChatBox {
   const who = useWho();
   const toast = useToast();
-  const box = boxOf(who, { roomChatId, sessionId, agentId, chatId });
+  const box = boxOf(who, { roomChatId, sessionId, agentId });
   const begun = roomChatId !== undefined || sessionId !== undefined;
   const known = begun || Boolean(agentId);
   const last = useRef({ box, known });

@@ -25,7 +25,7 @@ import {
   wantsSaid,
   whyAsked,
 } from "@/modules/missions/lib/follow-up";
-import { doneSaid, goalSaid, meters, needsYouSaid, rowLine, seenAs, seenTone, standingLine } from "@/modules/missions/lib/mission";
+import { doneSaid, goalSaid, meters, needsYouSaid, rowLine, seenAs, seenTone } from "@/modules/missions/lib/mission";
 import { badgeOf, cardLine, headLine } from "@/modules/missions/lib/board";
 import { noticeWords } from "@/commons/lib/mission-notices";
 import { waitingLine } from "@/commons/lib/mission-waits";
@@ -204,18 +204,18 @@ describe("the head of the page and how far it is", () => {
     expect([60_000, 89_000, 90_000, 215_591, 3_576_000, 3 * HOUR + 220_000].map(hours)).toEqual(["1m", "1m", "2m", "4m", "1h 00m", "3h 04m"].map((said) => `${said} of 24h`));
     // One done in seconds is not "0m".
     expect([0, 1, 40_000, 59_999].map(hours)).toEqual(["0m", "under 1m", "under 1m", "under 1m"].map((said) => `${said} of 24h`));
-    expect(standingLine(mission(), { steps: [{ state: "done" }, { state: "skipped" }, { state: "pending" }] })).toBe("Working · 2 of 3 done");
+    expect(meters(mission(), { steps: [{ state: "done" }, { state: "skipped" }, { state: "pending" }] })[0]!.said).toBe("2 of 3");
   });
 
   test("done, its bar is whole whatever its agent ticked off, and the steps it never did are not said to be left to do", () => {
     const over = (seen: string) => mission({ seen, status: seen === "ended" ? "failed" : seen, workedMs: 23 * HOUR } as Partial<MissionView>);
-    const said = (at: MissionView, of: ReturnType<typeof plan> | null) => [meters(at, of)[0]!.said, meters(at, of)[0]!.share, standingLine(at, of)];
-    expect(said(over("done"), plan(4, 9))).toEqual(["4 of 9 ticked off", 1, "Done · 4 of 9 steps ticked off"]);
-    expect(said(over("done"), plan(9, 9))).toEqual(["9 of 9", 1, "Done · 9 of 9"]);
-    expect(said(over("done"), null)).toEqual(["no checklist", null, "Done"]);
+    const said = (at: MissionView, of: ReturnType<typeof plan> | null) => [meters(at, of)[0]!.said, meters(at, of)[0]!.share];
+    expect(said(over("done"), plan(4, 9))).toEqual(["4 of 9 ticked off", 1]);
+    expect(said(over("done"), plan(9, 9))).toEqual(["9 of 9", 1]);
+    expect(said(over("done"), null)).toEqual(["no checklist", null]);
     // One that did not get there says how far it got.
-    expect(said(over("ended"), plan(4, 9))).toEqual(["4 of 9", 4 / 9, "Ended · failed · 4 of 9 done"]);
-    expect(said(mission(), plan(4, 9))).toEqual(["4 of 9", 4 / 9, "Working · 4 of 9 done"]);
+    expect(said(over("ended"), plan(4, 9))).toEqual(["4 of 9", 4 / 9]);
+    expect(said(mission(), plan(4, 9))).toEqual(["4 of 9", 4 / 9]);
     // No limit stops one that has ended, so none is near.
     expect([mission({ workedMs: 23 * HOUR }), over("done"), over("ended")].map((at) => meters(at, null)[2]!.near)).toEqual([true, false, false]);
   });

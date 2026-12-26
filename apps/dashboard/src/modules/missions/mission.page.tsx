@@ -17,20 +17,21 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
 import { Mascot } from "@/commons/components/brand/Mascot";
+import { missionAsk } from "@/commons/components/agents/page-asks";
 import { partProps } from "@/commons/components/ui/SegmentedTabs";
 import { DetailLoading } from "@/commons/components/ui/Skeleton";
 import { Card, EmptyState, ErrorNote } from "@/commons/components/ui/ui";
+import { useChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useConversation } from "@/commons/hooks/use-conversation";
 import { useMissionAct } from "@/commons/hooks/use-mission-act";
 import { useOwnWidth } from "@/commons/hooks/use-own-width";
 import { usePageSubject } from "@/commons/hooks/use-page-subject";
 import { useWide } from "@/commons/hooks/use-wide";
 import { readsOnly } from "@/commons/lib/by-person";
-import { closeFloatingChat } from "@/commons/lib/floating-chat";
+import { openFloatingChat } from "@/commons/lib/floating-chat";
 import { missionName } from "@/commons/lib/mission-name";
 import { isDraft } from "@/commons/lib/mission-waits";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
-import { AskPanel } from "./components/AskPanel";
 import { Checklist } from "./components/Checklist";
 import { DraftParts } from "./components/DraftParts";
 import { FollowUp, reads } from "./components/FollowUp";
@@ -130,13 +131,10 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
     setAim(to);
   };
 
-  const [asking, setAsking] = useState(false);
-  const ask = () => {
-    if (pane?.ask) return pane.ask();
-    // One chat over a page at a time: the one that floats there is put away.
-    closeFloatingChat();
-    setAsking(true);
-  };
+  // One that is switched off answers nobody, and one open to everyone is told nothing of the household's work.
+  const answers = useChatAgents().agents.some((one) => one.id === mission.agentId && one.enabled && one.access !== "open");
+  /** To the chat it stands beside where that is its agent's, else to the one that floats over the page: Chats has none. */
+  const ask = pane ? pane.ask : () => openFloatingChat({ agent: mission.agentId, draft: missionAsk(missionName(mission)) });
 
   const live = conversation.liveTurns[0];
   const over = mission.seen === "done" || mission.seen === "ended";
@@ -170,7 +168,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
           pending={act.isPending || remove.isPending}
           onAct={(verb) => act.mutate({ verb })}
           onDelete={(force) => remove.mutateAsync(force)}
-          onAsk={detail.asks ? ask : undefined}
+          onAsk={answers && canWrite(me.data ?? null) ? ask : undefined}
           onTell={reads(mission, draft) ? () => lead("tell") : undefined}
           onAgain={detail.reopens ? () => lead("tell") : undefined}
         />
@@ -222,8 +220,6 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
           </div>
         </div>
       )}
-
-      {detail.asks && !pane?.ask && <AskPanel detail={detail} asks={detail.asks} yeses={waits.approvals.length} open={asking} onClose={() => setAsking(false)} />}
     </div>
   );
 }

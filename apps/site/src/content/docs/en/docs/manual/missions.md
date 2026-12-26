@@ -245,10 +245,10 @@ is named; deleting anyway loses it.
 
 ## Asking its agent about it
 
-**Ask** and the agent's name, at the top of every mission's page (0.8.73), opens a chat with that agent over the side of
-the page, a sheet on a phone, with the mission attached. Ask what a draft will do, how far the work is, why it chose
-something, what is left for you: the agent knows how the mission stands and answers in the language you ask in. A
-question changes nothing in the work.
+**Ask** and the agent's name, at the top of every mission's page (0.8.73), opens the chat that floats over every page, on that
+agent, with a message begun in the box. Ask what a draft will do, how far the work is, why it chose something, what is
+left for you: with a mission's page open, the agent is told how that mission stands, and answers in the language you ask
+in. A question changes nothing in the work.
 
 - **An instruction** ("use the second tab") is passed to the mission as a note from you, and the agent says that it did.
   On a draft it changes the draft. A mission that ended takes none: the agent points you to
@@ -258,8 +258,8 @@ question changes nothing in the work.
 - **Stopping it, pausing it, starting a draft**: when you plainly say so. A yes to a call, a check to replace and an
   accept are never given for you: they stay on the page's own buttons.
 
-It is one conversation for each mission and person, named after the mission, and it is among your chats with that agent,
-apart from your everyday one.
+It is your everyday chat with that agent, the one its row on Chats opens. Beside a chat with another agent the page has
+no **Ask**: open the mission's own page for it.
 
 ## Telling it something while it works
 

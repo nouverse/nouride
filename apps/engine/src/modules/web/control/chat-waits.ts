@@ -10,7 +10,6 @@
 import type { RunningHere, RunningJob } from "@nouride/wire";
 import { runningIn } from "@/modules/pipeline/running-here.ts";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
-import { missionAsked } from "./ask-chat.ts";
 import type { ControlDeps } from "./types.ts";
 import { thingOfMission, thingsFor } from "./whose.ts";
 
@@ -61,7 +60,7 @@ export function roomJobs(deps: ControlDeps, principal: Principal, gatewayId: str
 function runningFor(deps: ControlDeps, principal: Principal, gatewayId: string, chatId: string, agents: string[]): RunningHere {
   const { rows, elsewhere } = runningIn(
     { waitedIn: (gateway, chat) => deps.pipeline?.waitedIn(gateway, chat) ?? [], jobs: deps.jobs, missions: deps.missions, approvals: deps.approvals, cliLeft: (gateway, chat) => deps.externalAgents?.leftIn(gateway, chat) ?? [] },
-    { gatewayId, chatId, agents, endedFor: ENDED_SHOWN_MS, about: missionAsked(chatId) },
+    { gatewayId, chatId, agents, endedFor: ENDED_SHOWN_MS },
   );
   const writes = atLeast(principal, "operator");
   const changes = (missionId: string): boolean => {

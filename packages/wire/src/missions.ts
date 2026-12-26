@@ -299,11 +299,6 @@ export interface MissionDetail {
   reopens?: true;
   /** A draft: what it would wait for were it started now, as its notice says it. Absent where it would start at once. */
   behind?: string;
-  /**
-   * Where the reader asks its agent about it: a chat of theirs with that agent, one for each mission, and its
-   * conversation once something was asked. Absent for an account that only reads, and where no agent answers.
-   */
-  asks?: { chatId: string; sessionId?: string };
 }
 
 /** A draft's change from the dashboard (0.8.11): what is sent changes, what is not stays. `workdir: null` is its own folder. */

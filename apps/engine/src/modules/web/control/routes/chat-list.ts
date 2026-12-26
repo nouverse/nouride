@@ -14,14 +14,13 @@ import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { personFor, SESSIONS_READ, speakersOf, SPOKEN } from "@/modules/pipeline/known-rooms.ts";
 import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
-import { missionAsked } from "../ask-chat.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { isMine, readerAs, readerOf, Spoke, whoseAsked, type Reader } from "../whose.ts";
 import { openAgentsOn } from "../agent-open.ts";
 
 /** A preview is one line of a list: longer than any row is wide, and nothing past it is ever drawn. */
 const LINE = 160;
-/** An agent's own conversations in the dashboard looked through for the newest that is not a room's, a job's or about a mission. */
+/** An agent's own conversations in the dashboard looked through for the newest that is not a room's or a job's. */
 const OWN_READ = 30;
 
 /**
@@ -86,12 +85,11 @@ function peopleCount(deps: ControlDeps, connections: readonly string[], chatId: 
 
 /**
  * Each agent's newest conversation in the dashboard that the reader opened: not a room's (a room is its own row), not a
- * scheduled job's, not one that asks about a mission (the mission's page leads to it, and History). Each account has its
- * own with each agent; the control token, with no account, reads the newest of anyone's. One whose first turn is still
- * running has no row yet, so it is read from that turn, as `/sessions` reads it.
+ * scheduled job's. Each account has its own with each agent; the control token, with no account, reads the newest of
+ * anyone's. One whose first turn is still running has no row yet, so it is read from that turn, as `/sessions` reads it.
  */
 function agentsOf(deps: ControlDeps, local: string, rooms: Set<string>, running: Set<string>, reader: Reader): ChatListAgent[] {
-  const own = (chatId: string) => !rooms.has(chatId) && cronJobOfChat(chatId) === null && missionAsked(chatId) === null;
+  const own = (chatId: string) => !rooms.has(chatId) && cronJobOfChat(chatId) === null;
   const anyone = reader.ids.length === 0 && reader.everyone;
   const opened = (by: string | undefined) => anyone || (by !== undefined && reader.ids.includes(by));
   const opening = new Map<string, TurnRecord>();

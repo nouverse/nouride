@@ -11,9 +11,8 @@
  *
  * It is placed in its parent, which is `relative`: the conversation's pane, under its bar. It is a panel beside the
  * conversation (`<aside>`), as History and the notes always were, not a dialog: the page around it stays where it was,
- * and a phone's checks read it as no card of the page. One drawn over the whole window, whose shade takes the page away
- * while it is open, says that it is one (`dialog`). It is not drawn and undrawn by its page, so it needs no `Leaving`:
- * it is always drawn, and moves.
+ * and a phone's checks read it as no card of the page. It is not drawn and undrawn by its page, so it needs no
+ * `Leaving`: it is always drawn, and moves.
  */
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -46,7 +45,6 @@ export function Drawer({
   onClose,
   side,
   label,
-  dialog = false,
   lazy = false,
   className,
   children,
@@ -56,8 +54,6 @@ export function Drawer({
   side: keyof typeof SIDES;
   /** What it is, for whoever cannot see it slide in. */
   label: string;
-  /** It lies over the whole window (a mission's Ask), not in a part of the page. */
-  dialog?: boolean;
   /** Draw what is inside only once opened, and let it go after it closes: a list that asks the daemon for a page. */
   lazy?: boolean;
   className?: string;
@@ -91,7 +87,6 @@ export function Drawer({
       />
       <aside
         ref={panel}
-        {...(dialog && open ? { role: "dialog" } : {})}
         aria-label={label}
         tabIndex={-1}
         inert={!open}

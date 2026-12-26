@@ -42,7 +42,7 @@ import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
-import { EmptyState, type EmptyStateProps } from "./EmptyState";
+import { EmptyState } from "./EmptyState";
 import { JobStrip } from "./Jobs";
 import { PlanStrip } from "./PlanStrip";
 import { ToNewest } from "./ToNewest";
@@ -78,24 +78,11 @@ export interface ConversationNow {
   title?: string;
 }
 
-/**
- * A chat about one thing, begun from that thing's page (a mission's Ask). It has its id before it has begun: its first
- * message goes there, and what is written until then is kept apart from the agent's next chat.
- */
-export interface ChatAbout {
-  chatId: string;
-  /** What its box says while nothing is in it. */
-  placeholder: string;
-  /** What stands in it until something is said, in place of the agent's greeting. `say` sends a question pressed there. */
-  opening: (say: (question: string) => void) => ReactNode;
-}
-
 export interface ConversationProps {
   sessionId?: string;
   roomChatId?: string;
   /** The agent a new chat starts with (`lib/start-with.ts`). */
   agent?: string;
-  about?: ChatAbout;
   agents: ChatAgents;
   /**
    * A new chat's first message has a conversation, and the daemon says which agent's: the Chats page goes to its
@@ -161,12 +148,7 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   };
 }
 
-/** What stands in a conversation nobody has said anything in: its own words where it is about one thing, else its agent's greeting. */
-function Unbegun({ about, onAsk, ...greeting }: EmptyStateProps & { about: ChatAbout | undefined; onAsk: (question: string) => void }) {
-  return about ? about.opening(onAsk) : <EmptyState {...greeting} />;
-}
-
-export function Conversation({ sessionId, roomChatId, agent, about, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -182,7 +164,7 @@ export function Conversation({ sessionId, roomChatId, agent, about, agents: chat
   // In a new chat, the agent its caller named (`lib/start-with.ts`).
   const chosenAgent = startWith(agent, sessionId, agents);
   /** What is written here and not sent. A chat not begun has its agent's, whichever of the ways to it was taken. */
-  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }), chatId: about?.chatId });
+  const { box, known, outcomeOf } = useChatBox({ roomChatId, sessionId, agentId: newChatWith(agent, { agents, orchestrator: chat.orchestrator }) });
   /** The agent's work notes: the plan kept in them is drawn over the box (`PlanStrip`). */
   const workNotes = useWorkNotes(sessionId);
 
@@ -197,7 +179,6 @@ export function Conversation({ sessionId, roomChatId, agent, about, agents: chat
     ...(sessionId ? { sessionId } : {}),
     ...(roomChatId ? { roomChatId } : {}),
     agentId: chosenAgent,
-    newChatId: about?.chatId,
     chat: box,
     onSession,
     ...(firstChoice ? { firstChoice } : {}),
@@ -336,9 +317,7 @@ export function Conversation({ sessionId, roomChatId, agent, about, agents: chat
             {conversation.loading ? (
               <ChatLoading />
             ) : empty ? (
-              <Unbegun
-                about={about}
-                onAsk={(question) => send({ text: question, files: [], outcome: () => {} })}
+              <EmptyState
                 agent={currentAgent}
                 look={currentAgent ? chat.looks.get(currentAgent.id) : undefined}
                 room={room}
@@ -403,7 +382,6 @@ export function Conversation({ sessionId, roomChatId, agent, about, agents: chat
               room={room}
               agents={agents}
               agentName={currentAgent?.displayName}
-              placeholder={about?.placeholder}
               {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
               attachments={attachments}
               conversation={conversation}
