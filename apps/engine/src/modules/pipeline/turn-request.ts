@@ -308,12 +308,9 @@ export function turnRequest(
     ...ctx.formattingFor(envelope.gatewayId),
     gatewayId: envelope.gatewayId,
     chatId: envelope.chatId,
-    // The signal says the turn will end; this says when. Anything deciding how long to block —
-    // the approval gate, today — needs the second to leave room for the model to react. Read at each step and each
-    // call: a coding CLI's clock starts again with every step it takes.
-    get deadlineAt() {
-      return turn.clock.deadlineAt;
-    },
+    // The signal says the turn will end; this says when, as each step moves it. Anything deciding how long to block —
+    // the approval gate, today — needs the second to leave room for the model to react.
+    clock: turn.clock,
     chatType: envelope.chatType,
     ...ctx.roomNameOf(envelope),
     sessionId: session.id,

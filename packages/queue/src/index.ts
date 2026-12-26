@@ -59,13 +59,11 @@ export interface QueueOptions<T> {
   urgent?: (item: T) => boolean;
   /** Waiting items per key before the oldest is dropped. Default 20. */
   maxQueueDepth?: number;
-  /** Drop an item that has waited longer than this. Default 120_000. */
-  queueTimeoutMs?: number;
   /**
-   * Whether an item past `queueTimeoutMs` is dropped for it, asked as it comes to run and only then. Absent: each is.
-   * For a key whose work has no longest time: what waited behind it is still wanted, however long that was.
+   * Drop an item that has waited longer than this for a slot under the ceiling or its share. Default 120_000. The wait
+   * behind its own key's work is not counted: that work has no longest time, and what waits for it is still wanted.
    */
-  lapses?: (item: T) => boolean;
+  queueTimeoutMs?: number;
   /** Ignore a repeat of the same dedup id inside this window. Default 1000. */
   dedupWindowMs?: number;
   /** Identity for deduplication. Return null to opt an item out. */
@@ -87,6 +85,8 @@ interface Entry<T> {
 interface KeyState<T> {
   waiting: Entry<T>[];
   running: number;
+  /** When the last of its work ended: from there what waits is kept by the ceiling, not by its own key. */
+  freeSince?: number;
 }
 
 export interface QueueStats {
@@ -310,7 +310,7 @@ export class KeyedQueue<T> {
     let next: Entry<T> | undefined;
 
     while ((next = state.waiting.shift())) {
-      if (this.now() - next.enqueuedAt > timeout && (this.options.lapses?.(next.item) ?? true)) {
+      if (this.now() - Math.max(next.enqueuedAt, state.freeSince ?? 0) > timeout) {
         this.drop(next.item, "timeout");
         continue;
       }
@@ -340,6 +340,7 @@ export class KeyedQueue<T> {
       this.options.onError?.(next.item, err);
     } finally {
       state.running -= 1;
+      state.freeSince = this.now();
       if (share) {
         const left = (this.runningByShare.get(share.name) ?? 1) - 1;
         if (left > 0) this.runningByShare.set(share.name, left);

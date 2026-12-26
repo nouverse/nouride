@@ -12,9 +12,9 @@ Mostly, you do not. When something you ask for is long work, more than about an 
 (long development, a deep analysis, a long scan, research across many sources, a migration, a wait on CI, work that
 has to go on while you are away), the agent **drafts** a mission and says what it will do and how it will be judged
 done. What takes a few minutes it does in the chat; what takes longer but less than an hour goes to a helper or
-another agent in the background, and the chat stays free for you. The hour is the one a reply has, though an agent
-[on a coding CLI](/en/docs/manual/external-agents/#how-it-runs) goes on past it while it takes steps: work that may run
-that long is a mission's, whose turns survive a restart and keep going on their own.
+another agent in the background, and the chat stays free for you. A reply is not cut at the hour either
+([it goes on while it takes steps](/en/docs/manual/chatting/#how-long-a-reply-may-take)), but it holds the chat for as
+long as it takes: work of hours is a mission's, whose turns survive a restart and keep going on their own.
 
 A draft runs nothing until you start it. Its notice is a card (0.8.73):
 

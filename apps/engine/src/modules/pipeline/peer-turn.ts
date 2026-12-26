@@ -47,7 +47,7 @@ import { resolveToolset } from "@/modules/tools/registry.ts";
 import type { PeerTurnRequest, PeerTurnResult } from "@/modules/tools/builtins/ask-agent.ts";
 import { buildHandoff } from "@/modules/tools/handoff.ts";
 import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts";
-import { logLine, quotable, sayingWho, stopped } from "./background-turn.ts";
+import { logLine, quotable, sayingWho, SILENT, stopped, stoppedBy } from "./background-turn.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
 import { ChatProgress } from "./chat-progress.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
@@ -55,6 +55,7 @@ import { EARLIER_ASKS_READ, earlierAsksText } from "./earlier-asks.ts";
 import { startedAgainNote } from "@/modules/jobs/again-text.ts";
 import { tellAskerSaid, tellAskerTool } from "./ask-update.ts";
 import { peerToolset } from "./peer-toolset.ts";
+import { turnClock, waitedTime } from "./turn-clock.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { beginDelegated, keepAnswer, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";
@@ -97,7 +98,7 @@ export async function runPeerTurn(ctx: TurnContext, request: PeerTurnRequest): P
 
 /**
  * Start one peer turn, as the peer. `detachable`: it may move to the background (`background-ask.ts`) — so, like any
- * job's turn, a shutdown stops it at a step, and `[security] job_max_ms` is its clock where it is the shorter one.
+ * job's turn, a shutdown stops it at a step, and `[security] job_max_ms` is its longest time where one is set.
  */
 export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, options: { detachable?: boolean } = {}): MovableTurn {
   const startedAt = Date.now();
@@ -124,42 +125,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
   // The model it answers on, for the tier it was asked on: its own of that tier, on what answers its turns.
   const { model, asked } = turnTierModel(peer.config, ctx.deps.config.llm.defaults, request.tier ?? "default");
 
-  /**
-   * The peer's own bubble in the caller's chat.
-   *
-   * On the *caller's* connection, deliberately. The peer may have a bot of its own, and posting there
-   * would put the progress in a conversation nobody has open — the person is watching this one. The
-   * `[nox]` label is what makes the line honest about whose work it is reporting.
-   *
-   * No `replyTo`: the tool context carries no triggering message id, and in a DM there is nothing to
-   * quote anyway.
-   *
-   * Not where the room reads the peer's own answer (`peer-shown.ts`): its answer there is the sign that it ran, and
-   * its line arrived after it, under another agent's bot ("Mango" from Nox, then "[nox] 0 steps" from Nix's). There
-   * the steps are counted and the line is written only if the answer was not said after all.
-   */
-  const answersItself = shownIn(ctx, request, peer.config.id) !== null;
-  const gateway = ctx.deps.gateways.get(request.ctx.gatewayId);
-  const progress =
-    ctx.deps.config.llm.streaming.progressInChat && gateway && ChatProgress.supported(gateway)
-      ? new ChatProgress({
-          gateway,
-          chatId: request.ctx.chatId,
-          agentLabel: peer.config.id,
-          /**
-           * Even when the peer called no tools.
-           *
-           * A peer that does not speak for itself: its answer goes back to the agent that asked, which
-           * folds it into a reply of its own. So this line is the only sign it ran, and an ordinary
-           * turn's rule (say nothing when nothing was done) makes a peer that answered from its
-           * prompt look like a peer that was never asked. Two asked in parallel, one using a tool,
-           * read as one.
-           */
-          announceEmpty: true,
-          ...(answersItself ? { summary: true } : {}),
-          ...(ctx.deps.progressIntervalMs ? { minIntervalMs: ctx.deps.progressIntervalMs } : {}),
-        })
-      : undefined;
+  const progress = peerBubble(ctx, request, peer.config.id);
 
   if (announceDelegation(request.ctx.chatType, ctx.deps.rooms?.get(request.ctx.gatewayId, request.ctx.chatId)?.members.length ?? 0)) {
     ctx.deps.chatEvents?.record({
@@ -207,6 +173,14 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
    * in the background they are its job's log instead: that turn has ended.
    */
   const steps = stepsInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id, onPage: (page) => ctx.pagesOwed.carried(request.ctx.sessionId, page) });
+  // The *peer's* clock, not the caller's: this turn is the peer's work, run under its own id, its own grants and its own
+  // limits. A turn that waits for it is silent only when both are, so its stop starts the caller's time again too.
+  const turnMs = resolveTurnDurationMs(peer.config.llm.maxTurnDurationMs, ctx.deps.config.llm.limits.maxTurnDurationMs);
+  const clock = turnClock(turnMs, () => (time.stillWorking(), controller.abort(SILENT)), ctx.deps.turnTimers);
+  const time = waitedTime(request.ctx.clock, () => job !== undefined, clock);
+  // To ask is a step of the asking turn, and the last until this one takes its own: wound after this clock it rings after
+  // it, so a peer that never takes a step is stopped with the turn that waits still there to be told.
+  time.stillWorking();
   /** What each of its requests carried (0.7.26): the asking turn's lines while it waits, its own turn's once it moved. */
   const lines = contextInto(ctx.deps.turns, request.ctx.turnId, { via: "ask_agent", by: peer.config.id });
   const executor = brainFor(ctx.deps.externalAgents, peer, {
@@ -232,6 +206,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
     },
     onActivity: (kind, text, detail) => {
       made.step(kind);
+      time.stillWorking();
       const line = logLine(kind, text);
       if (job) {
         if (line) job.log(line);
@@ -247,7 +222,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       if (kind === "waiting") return progress?.seal("waiting for you");
     },
     onRequest: (line) => (job ? record?.context(line) : lines?.(line)),
-    onText: (delta) => record?.said(delta),
+    onText: (delta) => (time.stillWorking(), record?.said(delta)),
     onGrantUsed: (agentId, grantKey) => {
       if (!grantKey) return;
       ctx.deps.grants?.touch(agentId, grantKey);
@@ -277,9 +252,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       })(usage, usage.model, usage.purpose, usage.provider),
   });
 
-  // The *peer's* clock, not the caller's: this turn is the peer's work, run under its own id, its own grants and its own
-  // limits — and one that may become a job wraps up before `job_max_ms` would stop it, as a helper in the background does.
-  const turnMs = resolveTurnDurationMs(peer.config.llm.maxTurnDurationMs, ctx.deps.config.llm.limits.maxTurnDurationMs);
+  // One that may become a job wraps up before `job_max_ms` would stop it, as a helper in the background does.
   const jobMs = options.detachable ? ctx.deps.config.security.jobMaxMs : 0;
 
   // Held from here, and let go once it ends. Free since the check above: nothing between them waits. In the background
@@ -344,7 +317,8 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
         gatewayId: request.ctx.gatewayId,
         chatId: request.ctx.chatId,
         chatType: request.ctx.chatType,
-        deadlineAt: startedAt + (jobMs > 0 ? Math.min(turnMs, jobMs) : turnMs),
+        clock: time,
+        ...(jobMs > 0 ? { deadlineAt: startedAt + jobMs } : {}),
         sessionId,
         asked: true,
         // The asking turn's: the peer's calls are audited under it, and their ids drawn from its own (`stepsInto`).
@@ -360,11 +334,11 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       /**
        * The envelope, built from what the turn actually did rather than from what it says it did.
        *
-       * `aborted` is read off its own signal: a peer stopped by `/stop`, by the caller's deadline or by its job still
+       * `aborted` is read off its own signal: a peer stopped by `/stop`, by a clock or by its job still
        * returns whatever text it had managed to produce, and that text reads like a finished report. See
        * `tools/handoff.ts`.
        */
-      const handoff = buildHandoff({ agentId: peer.config.id, startedAt, result, aborted: controller.signal.aborted });
+      const handoff = buildHandoff({ agentId: peer.config.id, startedAt, result, ...stoppedBy(controller.signal) });
 
       log.info("peer turn complete", {
         from: request.from,
@@ -395,6 +369,7 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       return close({ report: buildHandoff({ agentId: peer.config.id, startedAt, error: toUserMessage(err) }) });
     } finally {
       settled = true;
+      clock.stop();
       nudges?.stop();
       release();
       request.ctx.signal.removeEventListener("abort", follow);
@@ -443,6 +418,43 @@ export function startPeerTurn(ctx: TurnContext, request: PeerTurnRequest, option
       before.length = 0;
     },
   };
+}
+
+/**
+ * The peer's own bubble in the caller's chat.
+ *
+ * On the *caller's* connection, deliberately. The peer may have a bot of its own, and posting there
+ * would put the progress in a conversation nobody has open — the person is watching this one. The
+ * `[nox]` label is what makes the line honest about whose work it is reporting.
+ *
+ * No `replyTo`: the tool context carries no triggering message id, and in a DM there is nothing to
+ * quote anyway.
+ *
+ * Not where the room reads the peer's own answer (`peer-shown.ts`): its answer there is the sign that it ran, and
+ * its line arrived after it, under another agent's bot ("Mango" from Nox, then "[nox] 0 steps" from Nix's). There
+ * the steps are counted and the line is written only if the answer was not said after all.
+ */
+function peerBubble(ctx: TurnContext, request: PeerTurnRequest, peer: string): ChatProgress | undefined {
+  const answersItself = shownIn(ctx, request, peer) !== null;
+  const gateway = ctx.deps.gateways.get(request.ctx.gatewayId);
+  if (!ctx.deps.config.llm.streaming.progressInChat || !gateway || !ChatProgress.supported(gateway)) return undefined;
+  return new ChatProgress({
+    gateway,
+    chatId: request.ctx.chatId,
+    agentLabel: peer,
+    /**
+     * Even when the peer called no tools.
+     *
+     * A peer that does not speak for itself: its answer goes back to the agent that asked, which
+     * folds it into a reply of its own. So this line is the only sign it ran, and an ordinary
+     * turn's rule (say nothing when nothing was done) makes a peer that answered from its
+     * prompt look like a peer that was never asked. Two asked in parallel, one using a tool,
+     * read as one.
+     */
+    announceEmpty: true,
+    ...(answersItself ? { summary: true } : {}),
+    ...(ctx.deps.progressIntervalMs ? { minIntervalMs: ctx.deps.progressIntervalMs } : {}),
+  });
 }
 
 /** What this agent asked the one it asks now, earlier in this conversation, and what that one answered (`earlier-asks.ts`). */

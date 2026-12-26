@@ -166,12 +166,11 @@ export interface AgentLLMConfig {
    */
   maxToolIterations?: number;
   /**
-   * This agent's own wall clock for one reply, in milliseconds. Absent follows the daemon.
+   * How long this agent may go without a step while it answers, in milliseconds. Absent follows the daemon.
    *
    * The other half of the pair, and it is a different question from the round-trip cap rather than
-   * a restatement of it: an agent can burn its clock waiting inside three calls, or burn its
-   * round-trips on twenty that each return instantly. A research agent that polls needs seconds; one
-   * that reads and edits files needs iterations.
+   * a restatement of it: one is how much a reply may do, the other how long it may be silent before it is taken for
+   * stuck.
    *
    * Same bounds as the global setting — 30 to 3600 seconds. See `turnSecondsRefusal` in
    * `types/config.ts`, which is the one place those numbers live.

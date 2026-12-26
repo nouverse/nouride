@@ -56,7 +56,7 @@ const OWN = `(cause IS NULL OR json_extract(cause, '$.via') NOT IN (${DELEGATED.
 
 /**
  * How long before it ended a turn may have begun and still be read back here: a week. A bound for the reads by when a
- * turn started, not for a turn: one a coding CLI answers goes on for as long as it takes steps (`pipeline/turn-clock.ts`).
+ * turn started, not for a turn: one goes on for as long as it takes steps (`pipeline/turn-clock.ts`).
  */
 export const LONGEST_TURN_MS = 7 * 24 * 60 * 60_000;
 
@@ -494,11 +494,6 @@ export abstract class TurnStore {
     return Boolean(
       this.db.prepare<{ n: number }>(`SELECT 1 AS n FROM turn_records WHERE gateway_id = ? AND chat_id = ? AND sender_id = ? AND cause IS NULL AND started_at > ? LIMIT 1`).get(gatewayId, chatId, senderId, since),
     );
-  }
-
-  /** The agent of the newest turn of a chat, or null where none ran: whom a message that waited there waited behind. */
-  lastAgentIn(gatewayId: string, chatId: string): string | null {
-    return this.db.prepare<{ agent_id: string }>(`SELECT agent_id FROM turn_records WHERE gateway_id = ? AND chat_id = ? AND ${OWN} ORDER BY started_at DESC, seq DESC LIMIT 1`).get(gatewayId, chatId)?.agent_id ?? null;
   }
 
   /** Whether anything started in this chat after `since` — a person who has moved on since a turn failed. */

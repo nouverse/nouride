@@ -393,7 +393,7 @@ export function emptyTurnMessage(
 export function droppedNotice(reason: DropReason): string | null {
   if (reason === "timeout") {
     return (
-      "I never got to your last message: it waited behind the one before it for too long and was " +
+      "I never got to your last message: everything I can work on at once was busy for too long, and it was " +
       "dropped. Send it again and I will pick it up."
     );
   }

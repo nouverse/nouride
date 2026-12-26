@@ -180,7 +180,7 @@ export class SideQuestions {
       const result = await withinTheMinute(this.executor(agent, sessionId).run({
         signal: controller.signal,
         // A few rounds, not the agent's own budget, at `low` effort: an aside. Its minute is the timer above and
-        // no `deadlineAt`: the reserve kept for a last word is the daemon's turn's (a minute of an hour), and with a
+        // no `deadlineAt`: the reserve kept for a last word is a turn's of the agent's (a minute of an hour), and with a
         // minute's deadline it left no room for a round, so every answer was a wrap-up after the first.
         agent: { ...agent, config: { ...agent.config, llm: { ...agent.config.llm, maxToolIterations: SIDE_ROUNDS, effort: SIDE_EFFORT } } },
         provider: watched(providerOf(this.ctx.deps.providers, agent), "side question", agent),

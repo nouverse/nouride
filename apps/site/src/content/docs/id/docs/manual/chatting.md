@@ -228,11 +228,8 @@ terimanya disimpan (0.8.33). Room dikabari sekali:
 > ⏳ Nox is still working on "deploy the shop" (4m so far): this message waits for it, and is answered next.
 
 Begitu giliran itu selesai, agent yang tadi sibuk mengambil serah terima itu sebagai giliran
-berikutnya. Serah terima kedua dari agent yang sama digabung ke yang pertama, jadi dua-duanya
-dikerjakan dalam satu giliran. Yang menunggu lebih lama dari batas tunggu pesan di antrean
-(`queue_timeout_ms`, satu jam secara default) ditinggal, dan agent yang dituju mengatakannya di room.
-Agent di coding CLI gak meninggalkan satu pun: gilirannya bisa berjam-jam, dan yang diserahkan kepadanya
-sementara itu tetap dikerjakan.
+berikutnya, selama apa pun ia menunggu. Serah terima kedua dari agent yang sama digabung ke yang pertama,
+jadi dua-duanya dikerjakan dalam satu giliran.
 
 ## Ketika agent memintamu memilih
 
@@ -315,6 +312,20 @@ menampilkan `DB_URL in box:/srv/app/.env` di samping yang kamu kirim.
 Menyimpan nilai dengan nama hanya untuk admin, sama seperti `/daemon-restart`. [Secret guard](/id/docs/manual/approvals/#secret-guard) gak punya saklar sejak 0.8.0.
 Platform kamu masih memegang pesan seperti yang kamu kirim, jadi hapus di sana kalau itu penting buatmu;
 salinan milik Nouride tidak pernah memuatnya.
+
+## Berapa lama sebuah balasan boleh berjalan
+
+Selama kerjanya memang butuh (0.8.73). Sebuah giliran jalan terus selama masih mengambil langkah: yang ditulis agent,
+tiap perintah atau tool yang ia jalankan dan hasilnya, dan langkah helper atau agent lain yang ia tunggu. Sama saja
+untuk agent yang jalan di model dan yang jalan [di coding CLI](/id/docs/manual/external-agents/#cara-jalannya).
+
+Yang menghentikannya adalah diam: satu jam tanpa satu langkah pun secara default, yang juga angka tertinggi yang bisa
+diatur (`[llm.limits] max_turn_duration_ms`, atau **Turn budget** di Settings agent itu). `/stop`, atau Stop di
+dashboard, menghentikannya saat itu juga. Sebelum 0.8.73 giliran dipotong satu jam setelah dimulai, sedang bekerja
+atau tidak.
+
+Agent yang jalan di model juga punya jumlah langkah: 250 kali pakai tool dalam satu balasan secara default (**Tool
+budget**), dan setelah itu ia bilang sudah sampai mana.
 
 ## Ketika daemon restart di tengah giliran
 

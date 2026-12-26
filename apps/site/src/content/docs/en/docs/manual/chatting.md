@@ -217,11 +217,8 @@ The room is told once:
 
 > `⏳ Nox is still working on "deploy the shop" (4m so far): this message waits for it, and is answered next.`
 
-When the turn ends, the busy agent takes the hand-over as its next turn. A second hand-over from the
-same agent meanwhile joins the first, so both are done in one turn. One that has waited longer than a
-message may wait in the queue (`queue_timeout_ms`, an hour by default) is left, and the agent it was
-for says so in the room. An agent on a coding CLI leaves none: its turn may go on for hours, and what was
-handed to it meanwhile is still done.
+When the turn ends, the busy agent takes the hand-over as its next turn, however long it waited. A second
+hand-over from the same agent meanwhile joins the first, so both are done in one turn.
 
 ## When an agent asks you to pick
 
@@ -302,6 +299,19 @@ A command that prints a credential file or an environment gives the same handles
 Keeping a value under a name is an admin's, as `/daemon-restart` is. The [secret guard](/en/docs/manual/approvals/#the-secret-guard) has no switch since 0.8.0. Your
 platform still has the message as you sent it: delete it there if that matters to you; Nouride's copy
 never had it.
+
+## How long a reply may take
+
+As long as the work takes (0.8.73). A turn goes on while it takes steps: what the agent writes, each command or
+tool it runs and what came back, and the steps of a helper or another agent it is waiting for. It is the same
+for an agent on a model and for one [on a coding CLI](/en/docs/manual/external-agents/#how-it-runs).
+
+What stops it is silence: an hour without a step by default, which is also the most it may be set to
+(`[llm.limits] max_turn_duration_ms`, or **Turn budget** on the agent's Settings). `/stop`, or Stop on the
+dashboard, ends it at once. Before 0.8.73 a turn was cut an hour after it began, at work or not.
+
+An agent on a model also has a number of steps: 250 round trips of its tools in one reply by default (**Tool
+budget**), after which it says how far it got.
 
 ## When the daemon restarts mid-turn
 

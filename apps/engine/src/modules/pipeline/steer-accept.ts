@@ -23,7 +23,7 @@ const log = createLogger("pipeline.steering");
 /**
  * A one-to-one chat's door (`steering.ts`): a message for the turn at work there is taken into it — true, the message
  * is handled. Past what one turn reads it is left to wait for the turn to end, as before — false — and its sender is
- * told so once a turn, where the message used to wait in silence for up to `queue_timeout_ms`.
+ * told so once a turn, where the message used to wait in silence.
  */
 export function steerOnArrival(
   ctx: TurnContext,

@@ -100,7 +100,7 @@ export function steerTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvelo
 
 /**
  * That turn once it has read all it will (`STEER_CAP`). The message waits for it to end, as it always did — and its
- * sender is told so once, rather than left in silence for up to `queue_timeout_ms` (`steer-accept.ts`).
+ * sender is told so once, rather than left in silence for as long as that turn works (`steer-accept.ts`).
  */
 export function cappedTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvelope, isCommand: (text: string) => boolean): ActiveTurn | null {
   const turn = workingFor(turns, envelope, isCommand);
@@ -186,14 +186,6 @@ export function busyNotice(
   const waiting = o.parked ? ", and is waiting for an approval here" : "";
   const then = o.queued ? "this message waits for it, and is answered next" : "ask again once it's done";
   return `⏳ ${inert(agent.displayName || agent.id)} is still working${about ? ` on "${about}"` : ""}${since}${waiting}: ${then}.`;
-}
-
-/**
- * What the room is told of a hand-over that waited longer than a message may wait in the queue: said by the agent it
- * was for, so a reply reaches it, and with no tag in it, so it wakes nobody.
- */
-export function lapsedHandoverNotice(from: string, waitedMs: number): string {
-  return `(${inert(from)} handed me work that waited ${formatDuration(Math.round(waitedMs / 1000))} for me to be free, too long to still be what is wanted, so I am leaving it. Hand it over again if it is.)`;
 }
 
 /** At most this much of the request, on one line. */

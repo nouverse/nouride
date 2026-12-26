@@ -107,12 +107,9 @@ export function chatQueue(parts: {
     // Strangers let in only by an open agent hold half the ceiling together, whoever they are (`fair-share.ts`).
     share: (envelope) => (admission.strangerOf(envelope) ? { name: "strangers", most: strangerSlots(deps.config.queue.maxConcurrentTurns) } : null),
     maxQueueDepth: deps.config.queue.maxQueueDepth,
+    // For a slot under the ceiling alone: a turn goes on for as long as it takes steps, and what waited behind it in its
+    // own chat is answered still.
     queueTimeoutMs: deps.config.queue.queueTimeoutMs,
-    // A coding CLI's turn goes on for as long as it takes steps (`turn-clock.ts`): what waited behind one is answered still.
-    lapses: (envelope) => {
-      const behind = deps.turns?.lastAgentIn(envelope.gatewayId, envelope.chatId);
-      return !behind || deps.registry.get(behind)?.config.external === undefined;
-    },
     /**
      * The inbox follows the message through: taken by a turn, then handled — however it was handled. A
      * message whose turn the daemon could not finish is closed with its work kept and its person told,
@@ -182,7 +179,7 @@ function dropSentence(reason: string): string {
     case "queue_full":
       return "A message was dropped: this conversation had too many waiting to be answered.";
     case "timeout":
-      return "A message was dropped: it waited in the queue longer than the timeout allows.";
+      return "A message was dropped: it waited for a free slot longer than the timeout allows.";
     case "duplicate":
       return "A duplicate copy of a message was ignored.";
     case "shutdown":

@@ -142,7 +142,7 @@ model = "claude-sonnet-4-20250514"
 max_tokens = 8192
 temperature = 0.7
 max_tool_iterations = 40   # optional: this agent's own budgets, instead of the daemon's
-max_turn_seconds = 900
+max_turn_seconds = 900     # how long its turn may go without a step
 
 # Chats this agent answers in, keyed by GATEWAY INSTANCE id, because two bots on one platform are
 # two different audiences. Empty means it answers only when addressed by name, or always, if a
@@ -580,7 +580,8 @@ at all.
 ## Work that runs long is nudged, not stopped
 
 At `[agents] nudge_after_minutes` (5) and then at each doubling (10, 20, 40 minutes), long work is reminded
-of the time. Nothing is killed; `llm.limits.max_turn_duration_ms` stays the one hard limit. `0` turns it off.
+of the time. Nothing is killed for it: what stops a turn is going `llm.limits.max_turn_duration_ms` without a
+step. `0` turns the reminders off.
 
 - **A helper, or an agent asked with `ask_agent`,** reads before its next step: it has been on this for N
   minutes, and if it is stuck, or it will take much longer, it should stop and report honestly: what is

@@ -109,16 +109,12 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   // to "is this agent working", and the guard would pass while the map said otherwise.
   const turnKey = TurnContext.turnKey(key.agentId, key.chatId, key.gatewayId);
   const controller = new AbortController();
-  // A stated cap, not one derived from iterations × tool timeout — that arithmetic came to 12.5
-  // minutes by default, which is long enough that the chat looks broken rather than busy.
-  // The agent's own clock when it names one, the daemon's otherwise — resolved once so the
-  // deadline and the timer that enforces it cannot disagree.
+  // The agent's own time when it names one, the daemon's otherwise.
   const turnMs = resolveTurnDurationMs(
     agent.config.llm.maxTurnDurationMs,
     ctx.deps.config.llm.limits.maxTurnDurationMs,
   );
-  // A coding CLI's turn is stopped after the turn's time without a step, not after the turn's time.
-  const clock = turnClock(turnMs, () => controller.abort(), agent.config.external !== undefined, ctx.deps.turnTimers);
+  const clock = turnClock(turnMs, () => controller.abort(), ctx.deps.turnTimers);
   ctx.activeTurns.set(turnKey, {
     controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
     steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,

@@ -19,6 +19,7 @@ import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { toTurnPayload } from "@/modules/turns/transcript.ts";
 import { withoutReminders } from "@/modules/llm/executor/reminders.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
+import { droppedNotice } from "@/modules/pipeline/messages.ts";
 import type { JobRecord } from "@/modules/jobs/jobs.store.ts";
 import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { AutoApprove } from "@/modules/tools/auto-approve.store.ts";
@@ -2612,11 +2613,9 @@ describe("provider failures are classified, not lumped together", () => {
  * A dropped message used to be a `log.warn` and nothing else.
  *
  * From the sender's side it simply vanished: no reply, no error, indistinguishable from being ignored.
- * And it needed no load to hit — an approval parks the turn, the turn holds this chat's queue key, and
- * anything sent meanwhile ages past `queue_timeout_ms` on its way to the handler.
  */
 describe("a dropped message is not silence", () => {
-  /** Occupies the queue key long enough for the next message to age out behind it. */
+  /** Holds the one slot long enough for a message in another chat to age out waiting for it. */
   function slowTool(ms: number): Map<string, Tool> {
     return new Map<string, Tool>([
       [
@@ -2646,32 +2645,32 @@ describe("a dropped message is not silence", () => {
     configOverrides: { ...PROVIDER_TOML, queue: { steer: false, ...queueOverrides } },
   });
 
-  test("a message that ages out behind a slow turn is told so", async () => {
-    const h = await harness(blocking({ queue_timeout_ms: 1 }));
+  test("a message that waited too long for a free slot is told so, in its own chat", async () => {
+    const h = await harness(blocking({ queue_timeout_ms: 1, max_concurrent_turns: 1 }));
 
     h.gateway.receive(envelope({ id: "m1", text: "start the slow thing" }));
     await sleep(20);
-    h.gateway.receive(envelope({ id: "m2", text: "are you there?" }));
+    h.gateway.receive(envelope({ id: "m2", chatId: "chat-2", text: "are you there?" }));
     await h.pipeline.idle();
     await sleep(10);
 
-    expect(h.gateway.sent.some((m) => m.text.includes("waited behind the one before it"))).toBe(true);
+    expect(h.gateway.sent.filter((m) => m.chatId === "chat-2").map((m) => m.text)).toEqual([droppedNotice("timeout")!]);
   });
 
   test("a burst of drops produces one notice, not one per message", async () => {
     // The apology must not become the flood. Twenty dropped messages is one thing to say.
-    const h = await harness(blocking({ queue_timeout_ms: 1, max_queue_depth: 2 }));
+    // Some for the depth of its queue, the rest for the wait.
+    const h = await harness(blocking({ queue_timeout_ms: 1, max_queue_depth: 2, max_concurrent_turns: 1 }));
 
     h.gateway.receive(envelope({ id: "m1", text: "start the slow thing" }));
     await sleep(20);
-    for (let i = 2; i <= 8; i++) h.gateway.receive(envelope({ id: `m${i}`, text: `follow-up ${i}` }));
+    for (let i = 2; i <= 8; i++) h.gateway.receive(envelope({ id: `m${i}`, chatId: "chat-2", text: `follow-up ${i}` }));
     await h.pipeline.idle();
     await sleep(10);
 
-    const notices = h.gateway.sent.filter(
-      (m) => m.text.includes("waited behind") || m.text.includes("faster than I can answer"),
-    );
+    const notices = h.gateway.sent.filter((m) => m.chatId === "chat-2").map((m) => m.text);
     expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/busy for too long|faster than I can answer/);
   });
 
   test("a duplicate says nothing — it is the message the sender already sent", async () => {
@@ -4530,9 +4529,9 @@ describe("what a turn is allowed to spend", () => {
     expect(systemPrompt(h)).toContain("At most 120 tool round-trips");
   });
 
-  test("a pack's own wall clock reaches the prompt too, in the same sentence", async () => {
+  test("a pack's own time without a step reaches the prompt too, beside its round trips", async () => {
     /**
-     * The clock was daemon-wide when the round-trip cap already was not, so this sentence could
+     * The clock was daemon-wide when the round-trip cap already was not, so the prompt could
      * name a per-agent number beside a global one and read as though both were this agent's.
      */
     const h = await harness({
@@ -4542,7 +4541,7 @@ describe("what a turn is allowed to spend", () => {
     h.gateway.receive(envelope({ text: "hi" }));
     await h.pipeline.idle();
 
-    expect(systemPrompt(h)).toContain("90 seconds of wall clock");
+    expect(systemPrompt(h)).toContain("90 seconds without a step");
   });
 
   test("and a pack that names none follows the daemon", async () => {
@@ -4552,9 +4551,9 @@ describe("what a turn is allowed to spend", () => {
 
     // 250 is what a fresh install ships with, and what the prompt must say when nothing overrides it.
     expect(systemPrompt(h)).toContain("At most 250 tool round-trips");
-    // And 3600, which is the other half of the same sentence — an hour is what a fresh install
+    // And 3600, which is the other half of the same line — an hour is what a fresh install
     // ships with, so a change to that default has to be seen here rather than discovered live.
-    expect(systemPrompt(h)).toContain("3600 seconds of wall clock");
+    expect(systemPrompt(h)).toContain("3600 seconds without a step");
   });
 
   test("a tool result too big for the context is capped, and the rest is on disk", async () => {
@@ -5498,15 +5497,15 @@ describe("a scheduled turn beside a person's", () => {
 
 /**
  * A helper's executor was wired thinner than a peer's: no approval level, so a person on `balanced` was asked again
- * for every write a helper made, and no deadline, so a helper never wrapped up and died on the parent's abort with
- * nothing to hand back.
+ * for every write a helper made. And it runs in its parent's time: waited on, a helper's steps are the parent's turn's,
+ * so it has that turn's clock and no end of its own.
  */
 describe("a delegate helper", () => {
-  test("runs under the parent's approval level, and finishes a wrap-up reserve before the parent's deadline", async () => {
+  test("runs under the parent's approval level, and on the parent's clock", async () => {
     const auto = new AutoApprove({ db: (await import("@nouride/runtime")).openDatabase(":memory:") });
     await (await import("@/db/index.ts")).migrate((auto as never as { options: { db: never } }).options.db);
     auto.enable("telegram:main", "user-1", "user-1");
-    const deadlines: (number | undefined)[] = [];
+    const times: Pick<ToolContext, "clock" | "deadlineAt">[] = [];
     const h = await harness({
       turns: [
         { toolCalls: [{ id: "c0", name: "probe", args: {} }] },
@@ -5524,9 +5523,9 @@ describe("a delegate helper", () => {
           "probe",
           {
             requiresApproval: false,
-            definition: { name: "probe", description: "notes the turn's deadline", parameters: { type: "object", properties: {} } },
+            definition: { name: "probe", description: "notes the turn's time", parameters: { type: "object", properties: {} } },
             async execute(_args, ctx) {
-              deadlines.push(ctx.deadlineAt);
+              times.push({ clock: ctx.clock, deadlineAt: ctx.deadlineAt });
               return { content: "ok", isError: false };
             },
           },
@@ -5540,12 +5539,11 @@ describe("a delegate helper", () => {
     // Asked of nobody: the person is on `balanced`, and the helper is theirs as much as the turn is.
     expect(JSON.stringify(h.requests)).not.toContain("no approval gate");
     expect(h.gateway.lastText()).toBe("done");
-    const [parent, helper] = deadlines;
-    expect(parent).toBeDefined();
-    expect(helper).toBeDefined();
-    // One wrap-up reserve earlier — between 20 s and 60 s — so the parent still has its own to answer in.
-    expect(parent! - helper!).toBeGreaterThanOrEqual(20_000);
-    expect(parent! - helper!).toBeLessThanOrEqual(60_000);
+    const [parent, helper] = times;
+    expect(parent!.clock).toBeDefined();
+    // The one clock, read through: when it rings for the helper is when it rings for the turn that waits.
+    expect(helper!.clock!.deadlineAt).toBe(parent!.clock!.deadlineAt);
+    expect([parent!.deadlineAt, helper!.deadlineAt]).toEqual([undefined, undefined]);
   });
 });
 

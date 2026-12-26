@@ -1,5 +1,5 @@
 /**
- * What one reply may spend: how many tool round-trips, and how many seconds of wall clock.
+ * What one reply may spend: how many tool round-trips, and how many seconds without a step.
  *
  * Split out of `api.ts` for the reason `api.setup.ts`, `api.skills.ts` and `api.update.ts` were:
  * that file is over its line budget and may not grow. Spread into `api` rather than imported
@@ -10,7 +10,7 @@ import { control, post, request } from "./api.client";
 import type { ToolIterationsPolicy, TurnSecondsPolicy } from "@nouride/wire";
 
 export const toolBudgetApi = {
-  /** The daemon-wide wall clock, in seconds, with the bounds and the queue's ceiling. */
+  /** How long a reply may go without a step, daemon-wide, in seconds, with the bounds. */
   turnSecondsPolicy: () => request<TurnSecondsPolicy>(`${control}/policy/turn-seconds`),
   setTurnSeconds: (turnSeconds: number) =>
     post<{ ok: true; turnSeconds: number }>(`${control}/policy/turn-seconds`, { turnSeconds }),

@@ -350,8 +350,8 @@ The semantic checks run *before* the daemon check, and that ordering is delibera
 returns early when nothing is reachable, and a config broken enough to matter is usually why nothing
 is reachable. They cover the combinations that are individually valid and together do not work —
 a search endpoint on a private address while `allow_private_urls = false`, a `search_kind` with no
-credential and no proxy, a name in `fallback_backends` that no backend answers to, a queue timeout
-below the turn deadline, `exec` running unreviewed, no alert channel, no spend cap.
+credential and no proxy, a name in `fallback_backends` that no backend answers to, `exec` running
+unreviewed, no alert channel, no spend cap.
 
 `--fix` narrows a file mode that is more open than the daemon makes it — the one change doctor makes, because it
 is safe to repeat and the daemon would set the same bits on its next write.
@@ -917,11 +917,12 @@ nouride tool-budget                       # tool round-trips one reply may spend
 nouride tool-budget 40                    # the daemon default
 nouride tool-budget --agent nouva 60      # one agent's
 nouride tool-budget --agent nouva follow  # back to the daemon default
-nouride turn-budget                       # seconds one reply may take, the same two scopes
+nouride turn-budget                       # seconds a reply may go without a step, the same two scopes
 nouride turn-budget --agent nouva 900
 ```
 
-Two budgets because they are two questions: an agent can burn its clock waiting inside three calls, or its round-trips on twenty calls that each return at once.
+Two budgets because they are two questions: an agent can hang inside one call, or spend its round-trips on twenty calls that each return at once.
+Neither cuts a reply for being long: the seconds start again at each step.
 `follow` removes the agent's own value rather than writing today's default into its file.
 
 An agent is sent to the setting's key instead, where a person is asked: `config set llm.max_tool_iterations 60 --agent

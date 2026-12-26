@@ -861,12 +861,11 @@ export function toolIterationsFor(agent: { config: { access?: AgentAccess; llm: 
 }
 
 /**
- * The wall clock, in seconds at the edges and milliseconds inside.
+ * How long a turn may go without a step, in seconds at the edges and milliseconds inside.
  *
  * 30 at the bottom because a turn that has to reach a model at all spends several seconds before
- * the first token, and a cap under that is a turn that cannot answer anything. 3600 at the top
- * because this number also decides how long every other message in the same chat waits: the queue
- * is per chat, so one turn allowed an hour is an hour of silence for whoever messaged next.
+ * the first token, and a clock under that is a turn that cannot answer anything. 3600 at the top
+ * because it is also how long the others in the same chat wait behind a turn that hangs.
  */
 export const TURN_SECONDS_MIN = 30;
 export const TURN_SECONDS_MAX = 3600;
@@ -890,9 +889,9 @@ export function turnSecondsRefusal(value: unknown, where: string): string | null
   }
   if (n > TURN_SECONDS_MAX) {
     return (
-      `${where} must be at most ${TURN_SECONDS_MAX}, got ${n}. The queue is per chat, so this is ` +
-      `also how long the next person to message waits behind one slow turn. Anything that needs ` +
-      `more than a few minutes belongs in a background job, which does not hold the queue`
+      `${where} must be at most ${TURN_SECONDS_MAX}, got ${n}. It is how long a turn may go without ` +
+      `a step, so it is also how long the next person to message waits behind one that hangs. What ` +
+      `only waits on something slow belongs in a background job, which does not hold the chat`
     );
   }
   return null;
@@ -915,11 +914,10 @@ export interface LLMLimitsSection {
   maxTokensPerTurn: number;
   maxToolIterations: number;
   /**
-   * Hard wall-clock cap on one turn, tool calls included.
+   * How long a turn may go without a step before it is stopped as stuck; never how long it may be.
    *
-   * Separate from the per-request and per-tool timeouts because those bound one *step*: 25
-   * iterations each finishing just inside their own limit is a turn that legitimately runs for
-   * a quarter of an hour while its chat's queue waits behind it.
+   * Beside the per-request and per-tool timeouts, which end one step in good time: this is what is left for a call that
+   * none of them ended, and the only clock of a turn a coding CLI answers.
    */
   maxTurnDurationMs: number;
   maxDailyCostUsd: number;

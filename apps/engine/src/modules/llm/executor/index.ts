@@ -28,6 +28,7 @@ import {
   createLogger,
   messageText,
   oneLine,
+  resolveTurnDurationMs,
   toolIterationsFor,
   type ChatMessage,
   type ContentPart,
@@ -178,7 +179,8 @@ export class TurnExecutor {
           aborted: req.signal?.aborted === true,
           toolCallCount,
           ...(req.deadlineAt === undefined ? {} : { deadlineAt: req.deadlineAt }),
-          maxTurnDurationMs: this.deps.llm.limits.maxTurnDurationMs,
+          // The agent's own, as `max_tool_iterations` is above: a minute kept out of an agent's one-minute turn left it one round.
+          maxTurnDurationMs: resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.deps.llm.limits.maxTurnDurationMs),
           now: Date.now(),
         });
         if (next.kind === "stop") {

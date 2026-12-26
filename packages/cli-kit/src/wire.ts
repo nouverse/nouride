@@ -79,7 +79,7 @@ export interface StatusResponse {
     open?: { connections: string[]; limits: { maxDailyTokens: number; maxDailyMessagesPerPerson: number } | null; today?: { tokens: number; people: number } };
     /** What the pack pins, or null when it follows the daemon default. */
     maxToolIterations: number | null;
-    /** The same, for the wall clock, in seconds. */
+    /** The same, for how long a reply may go without a step, in seconds. */
     maxTurnSeconds: number | null;
     skills: string[];
     /** Its folders beside its own; `readOnly` for one it only reads. */

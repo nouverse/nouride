@@ -101,7 +101,7 @@ export const PACK_FIELDS: readonly PackField[] = [
   },
   {
     path: "llm.max_turn_seconds", type: "number", minimum: TURN_SECONDS_MIN, maximum: TURN_SECONDS_MAX, integer: true, follows: "llm.limits.max_turn_duration_ms",
-    description: "How long one reply of the agent may take, in seconds, the wait for a person's answer included.",
+    description: "How long the agent may go without a step while it answers, in seconds, the wait for a person's answer included. A reply that is still taking steps is not stopped, however long it takes.",
   },
 
   { path: "channels", type: "table", description: "The chats this agent answers in without being named, by connection. Each connection is given its list of chat ids." },

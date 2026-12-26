@@ -314,7 +314,7 @@ temperature = 0.7                   # model yang tidak menerimanya tidak dikirim
 [llm.limits]
 max_tokens_per_turn = 32000
 max_tool_iterations = 250
-max_turn_duration_ms = 3600000      # di coding CLI: selama ini tanpa satu langkah pun
+max_turn_duration_ms = 3600000      # giliran yang selama ini tanpa satu langkah pun dihentikan
 max_daily_cost_usd = 0              # 0 = mati
 max_daily_tokens = 0                # 0 = mati. Berlaku untuk semua model, ada harganya atau gak
 cost_alert_threshold_pct = 80
@@ -681,7 +681,7 @@ ditulis di `config.toml`, dan `nouride config explain <kunci>` menjelaskannya le
 | `[llm.context] preserve_recent_tool_results` | `3` | Hasil tool terbaru yang disimpan utuh waktu ruang dibuat di tengah giliran. |
 | `[queue] max_concurrent_per_agent` | `1` | Giliran sekaligus dalam satu percakapan. Harus 1; loader menolak lebih. |
 | `[queue] max_queue_depth` | `20` | Pesan yang boleh antre per percakapan sebelum yang tertua dibuang. |
-| `[queue] queue_timeout_ms` | `3600000` | Berapa lama sebuah pesan boleh menunggu. Disamakan dengan `max_turn_duration_ms`; loader memperingatkan kalau lebih pendek. Di belakang giliran coding CLI, gak ada yang dibuang karena menunggu. |
+| `[queue] queue_timeout_ms` | `3600000` | Berapa lama sebuah pesan boleh menunggu salah satu dari `max_concurrent_turns` kosong sebelum dibuang. Menunggu giliran di chat-nya sendiri gak dihitung. |
 | `[queue] steer_reply` | `true` | Di bawah "Got it" pesan yang menyetir, satu kalimat dari agent dengan kata-katanya sendiri. |
 | `[queue] steer_reply_model` | `""` | Model yang ditanya kalimat itu; kosong berarti model agent sendiri, dan nama tingkat juga boleh. Halaman Models menampilkannya bersama helper lain. |
 | `[queue] steer_reply_timeout_ms` | `15000` | Lewat dari ini, "Got it" saja yang dikirim. |

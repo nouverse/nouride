@@ -296,6 +296,7 @@ export async function prepareTurn(
         req.agent.config.llm.maxTurnDurationMs,
         deps.llm.limits.maxTurnDurationMs,
       ),
+      ...(req.deadlineAt === undefined ? {} : { longestMs: req.deadlineAt - Date.now() }),
       commands: deps.commands,
       truncates: deps.llm.context.truncationStrategy === "sliding_window",
       // Only when the agent can actually run a command. Naming a directory to an agent with no

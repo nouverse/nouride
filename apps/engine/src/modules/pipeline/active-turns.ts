@@ -95,11 +95,10 @@ export interface ActiveTurn {
   handles?: HandleTools;
 }
 
-/** A hand-over as it came in: the agent that handed it over, how deep in its chain, and since when it has waited. */
+/** A hand-over as it came in: the agent that handed it over, and how deep in its chain. */
 export interface HandedOver {
   from: string;
   hops: number;
-  since: number;
 }
 
 export class ActiveTurns {
@@ -365,14 +364,13 @@ export class ActiveTurns {
    * its first, as two messages sent in a burst are one, so nothing is lost and an agent that tags twice starts one
    * turn. True when it joined one already waiting, which the room has heard of.
    */
-  holdHandover(turn: ActiveTurn, envelope: MessageEnvelope, by: { from: string; hops: number }, now: number = Date.now()): boolean {
+  holdHandover(turn: ActiveTurn, envelope: MessageEnvelope, by: HandedOver): boolean {
     const waiting = (turn.handovers ??= []);
     const at = waiting.findIndex((one) => this.handed.get(one)?.from === by.from);
     const before = at >= 0 ? waiting[at] : undefined;
     const earlier = before ? this.handed.get(before) : undefined;
     const kept = before ? mergeEnvelopes(before, envelope) : envelope;
-    // Since it first waited: one put back behind another turn keeps its own time, and one that joins takes the first's.
-    this.handed.set(kept, { from: by.from, hops: Math.max(by.hops, earlier?.hops ?? 0), since: this.handed.get(envelope)?.since ?? earlier?.since ?? now });
+    this.handed.set(kept, { from: by.from, hops: Math.max(by.hops, earlier?.hops ?? 0) });
     if (before) waiting[at] = kept;
     else waiting.push(kept);
     return before !== undefined;

@@ -103,8 +103,9 @@ export interface HandoffSource {
   };
   /** The run threw. Already shaped for a person by `toUserMessage` at the call site. */
   error?: string;
-  /** The turn's signal fired — `/stop`, or the deadline. */
+  /** The turn's signal fired — `/stop`, or its clock — and what stopped it, in words, where that is known. */
   aborted?: boolean;
+  why?: string;
 }
 
 export function buildHandoff(source: HandoffSource): SubAgentHandoff {
@@ -134,6 +135,7 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
 
   const { status, reason } = classify({
     aborted: source.aborted === true,
+    ...(source.why ? { why: source.why } : {}),
     approvalsRefused,
     stopReason,
     ...(wrappedUp ? { wrappedUp } : {}),
@@ -162,6 +164,7 @@ export function buildHandoff(source: HandoffSource): SubAgentHandoff {
  */
 function classify(input: {
   aborted: boolean;
+  why?: string;
   approvalsRefused: number;
   stopReason: StopReason;
   wrappedUp?: string;
@@ -181,7 +184,7 @@ function classify(input: {
           : `${input.approvalsRefused} tool calls were not approved, so part of this was not done`,
     };
   }
-  if (input.aborted) return { status: "incomplete", reason: "the turn was stopped before it finished" };
+  if (input.aborted) return { status: "incomplete", reason: input.why ?? "the turn was stopped before it finished" };
   if (input.stopReason === "max_tokens") {
     return { status: "incomplete", reason: "it ran out of output space mid-answer" };
   }

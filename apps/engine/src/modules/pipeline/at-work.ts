@@ -1,45 +1,19 @@
 /**
  * A message for an agent already at work in its chat: what is done with it, once `whileBusy` (`steering.ts`) has said
- * what becomes of it. Read by the turn, kept for when it ends, or refused, each said in the chat as the agent; and a
- * hand-over that waited too long for its agent, left with a word to the room.
+ * what becomes of it. Read by the turn, kept for when it ends, or refused, each said in the chat as the agent.
  *
  * Apart from `inbound.ts`, which decides whether a message gets a turn at all: this is the one case where it does
  * not, yet, and what the room hears of that.
  */
 
 import { createLogger, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
-import type { ActiveTurn, HandedOver } from "./active-turns.ts";
+import type { ActiveTurn } from "./active-turns.ts";
 import { isEdit } from "./edit-rules.ts";
 import { acceptSteer, sayAs } from "./steer-accept.ts";
-import { busyNotice, lapsedHandoverNotice, STEER_ACK_EDIT, STEER_ACK_PARKED, STEER_ACK_PARKED_ROOM, steerAck, whileBusy } from "./steering.ts";
+import { busyNotice, STEER_ACK_EDIT, STEER_ACK_PARKED, STEER_ACK_PARKED_ROOM, steerAck, whileBusy } from "./steering.ts";
 import type { TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline");
-
-/**
- * A hand-over that waited longer than a message may wait in the queue is left: it asked for work in a room that
- * has moved on since. Said in the room by the agent it was for, so nobody takes it for done. Not one for an agent a
- * coding CLI answers, whose turn goes on for as long as it takes steps, as the queue leaves none out behind one.
- */
-export async function lapsedHandover(ctx: TurnContext, agent: LoadedAgent, envelope: MessageEnvelope, handed: HandedOver): Promise<boolean> {
-  const limit = ctx.deps.config.queue.queueTimeoutMs;
-  const waited = Date.now() - handed.since;
-  if (limit <= 0 || waited <= limit || agent.config.external !== undefined) return false;
-  const id = agent.config.id;
-  log.info("a hand-over waited too long for its agent", { agent_id: id, from: handed.from, chat_id: envelope.chatId, waited_ms: waited });
-  const notice = lapsedHandoverNotice(handed.from, waited);
-  await ctx.voice.reply(envelope, notice, id);
-  ctx.deps.chatEvents?.record({
-    gatewayId: envelope.gatewayId,
-    chatId: envelope.chatId,
-    audience: "ui",
-    kind: "dropped",
-    text: notice,
-    agentId: id,
-    details: { reason: "handover_lapsed", from: handed.from, messageId: envelope.id },
-  });
-  return true;
-}
 
 /**
  * A message for an agent already at work in this chat: read by its turn, said to be waiting, or refused.

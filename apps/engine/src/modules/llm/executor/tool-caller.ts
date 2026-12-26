@@ -60,8 +60,9 @@ const APPROVAL_REPLY_RESERVE_MS = 45_000;
  */
 function approvalWait(req: TurnRequest, parked: boolean, cap: number | undefined): number | undefined {
   if (parked) return 0;
-  const untilDeadline = req.deadlineAt ? req.deadlineAt - Date.now() - APPROVAL_REPLY_RESERVE_MS : undefined;
-  return cap === undefined ? untilDeadline : Math.min(untilDeadline ?? cap, cap);
+  const ends = Math.min(req.clock?.deadlineAt ?? Infinity, req.deadlineAt ?? Infinity);
+  const wait = Math.min(ends - Date.now() - APPROVAL_REPLY_RESERVE_MS, cap ?? Infinity);
+  return wait === Infinity ? undefined : wait;
 }
 
 /** A call a coding CLI made over MCP, as `ToolCaller.run` is handed it. */
@@ -278,7 +279,7 @@ export class ToolCaller {
       chatId: req.chatId,
       ...(req.turnId ? { turnId: req.turnId } : {}),
       callId: call.id,
-      ...(req.deadlineAt === undefined ? {} : { deadlineAt: req.deadlineAt }),
+      ...(req.clock ? { clock: req.clock } : {}), ...(req.deadlineAt === undefined ? {} : { deadlineAt: req.deadlineAt }),
       gateway: req.gateway,
       gatewayId: req.gatewayId,
       senderId: req.senderId,

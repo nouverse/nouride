@@ -110,6 +110,8 @@ export function turnBrain(
     // The answer as it is written. Only the record reads its words — a chat platform gets the finished
     // message, for the reasons in `§6.5` and on `ExecutorDeps.onText`; the bubble only that it is being written.
     onText: (delta: string) => {
+      // A coding CLI's words come here alone: an answer an hour in the writing is not a silent one.
+      clock.stillWorking();
       record?.delta(delta);
       progress?.wrote();
     },

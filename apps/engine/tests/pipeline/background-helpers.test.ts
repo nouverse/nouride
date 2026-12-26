@@ -687,8 +687,9 @@ describe("a helper's budget", () => {
     await eventually(() => replies(d.gateway).includes("reported"), 4_000, "the background helper's report");
     const prompt = (goal: string) => textOf(d.asked.find((request) => request.who.kind === "helper" && request.who.goal === goal)!.body.messages[0]?.content);
     // The pack's own 20 used to reach the helper whole: the half was put in the daemon's limits, which a pack overrides.
-    expect(prompt("A quick look")).toContain("At most 10 tool round-trips");
-    expect(prompt("A long look")).toContain("At most 20 tool round-trips");
+    expect(prompt("A quick look")).toContain("At most 10 tool round-trips per reply.");
+    // And in the background a longest time in all, which one waited on does not have.
+    expect(prompt("A long look")).toContain("At most 20 tool round-trips and 60 minutes in all.");
   });
 });
 

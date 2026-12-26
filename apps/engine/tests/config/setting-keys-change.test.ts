@@ -227,11 +227,6 @@ describe("refused before anybody is asked", () => {
     refusedFor(set("agent.access", "open", { agent: "nix" }), "Access page");
   });
 
-  test("a turn that would outlast the queue it waits in", async () => {
-    bench = await settingsBench({ install: `${INSTALL}\n[queue]\nqueue_timeout_ms = 600000\n` });
-    refusedFor(set("llm.limits.max_turn_duration_ms", "1800000"), "may not outlast the queue");
-  });
-
   test("an agent open to everyone: its access is its page's to change", async () => {
     bench = await settingsBench({ nix: '[agent]\naccess = "open"\n[open]\nmax_daily_tokens = 1000\nmax_daily_messages_per_person = 5\n' });
     expect(bench.registry.get("nix")?.config.access).toBe("open");

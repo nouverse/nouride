@@ -192,19 +192,25 @@ describe("the harness block", () => {
     expect(text).not.toContain("WILL be refused");
   });
 
-  test("states both budgets a reply has: round trips and wall clock", () => {
+  test("states both limits a reply has: its round trips, and how long it may go without a step", () => {
     /**
      * The clock was the missing half, and the omission had a cost.
      *
-     * A model told it has 25 rounds and not that it has five minutes will spend the five minutes
-     * waiting inside them — live, a turn polled a CI run every twenty seconds until the deadline
-     * aborted it. Both limits now end the same way, in a wrap-up, and this line is what lets the
-     * model avoid needing one.
+     * A model that does not know silence stops it waits inside a call for something slower, and is cut with nothing
+     * said. The round trips end in a wrap-up; this one does not, so it is told what to do instead.
      */
-    const { text } = buildSystemPrompt(
-      context({ harness: { ...HARNESS, maxToolIterations: 7, maxTurnDurationMs: 120_000 } }),
+    const limits = (harness: Partial<HarnessFacts>) =>
+      buildSystemPrompt(context({ harness: { ...HARNESS, maxToolIterations: 7, maxTurnDurationMs: 120_000, ...harness } })).text.split("\n").find((line) => line.startsWith("- At most "));
+    expect(limits({})).toBe(
+      "- At most 7 tool round-trips per reply. Past them, tools are withdrawn and you are asked to summarize what you did and what is left, so do the important call first. " +
+        "120 seconds without a step stop it, so put anything slower in a background job.",
     );
-    expect(text).toContain("At most 7 tool round-trips and 120 seconds of wall clock");
+    // A helper runs every command in the foreground: it is not told of a job it cannot start.
+    expect(limits({ helper: true })).toEndWith("120 seconds without a step stop it.");
+    // Work with a longest time in all, a helper in the background or a review, is told that one.
+    expect(limits({ longestMs: 1_200_000 })).toBe(
+      "- At most 7 tool round-trips and 20 minutes in all. Past either, tools are withdrawn and you are asked to summarize what you did and what is left, so do the important call first.",
+    );
   });
 
   test("names the one door to the daemon's own CLI, so the closed one costs nothing", () => {

@@ -534,14 +534,6 @@ export function lintConfig(config: GlobalConfig, options: { secretSet?: (name: s
     });
   }
 
-  if (config.queue.queueTimeoutMs < config.llm.limits.maxTurnDurationMs) {
-    out.push({
-      level: "warn",
-      message: `[queue] queue_timeout_ms (${config.queue.queueTimeoutMs}) is below [llm.limits] max_turn_duration_ms (${config.llm.limits.maxTurnDurationMs})`,
-      hint: "A message queued behind one full-length turn is dropped before it ever runs. Match them, or raise the queue timeout.",
-    });
-  }
-
   // `mode = "full"` with `ask = "off"` is deliberately *not* here. The loader already warns about it
   // from `assertGatewayExecPosture`, which knows which agents hold `exec` and whether a gateway is
   // enabled — both of which sharpen the message and neither of which this function can see.

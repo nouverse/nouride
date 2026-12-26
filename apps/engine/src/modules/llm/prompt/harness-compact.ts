@@ -65,7 +65,9 @@ function tools(view: HarnessView): string[] {
     ...(behind.length > 0
       ? [`- The rest of your tools are behind \`use_tool\`, which lists each by what it does${servers ? " and each MCP server by how many tools it holds" : ""}: call it with the tool's name alone to read what it takes${servers ? " (words for what you want done find a server's tool)" : ""}, then again with its arguments. A tool listed there is yours to use.`]
       : []),
-    `- At most ${ctx.harness.maxToolIterations} tool round-trips and ${Math.round(ctx.harness.maxTurnDurationMs / 1000)} seconds per reply. Past either you are asked to summarize, so do the important call first.`,
+    ctx.harness.longestMs === undefined
+      ? `- At most ${ctx.harness.maxToolIterations} tool round-trips per reply, then you must summarize: do the important call first. ${Math.round(ctx.harness.maxTurnDurationMs / 1000)} seconds without a step stop it.`
+      : `- At most ${ctx.harness.maxToolIterations} tool round-trips and ${Math.max(1, Math.round(ctx.harness.longestMs / 60_000))} minutes in all. Past either you are asked to summarize, so do the important call first.`,
     "- A tool result too large for this context is capped: you get its first and last lines and a path to the whole of it. Open that path with `read` and an offset, or narrow it with `grep`; do not run the command again.",
   ];
 }

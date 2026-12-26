@@ -285,7 +285,7 @@ others.
 [llm.limits]
 max_tokens_per_turn   = 32000
 max_tool_iterations   = 250
-max_turn_duration_ms  = 3600000
+max_turn_duration_ms  = 3600000  # a turn this long without a step is stopped
 max_daily_cost_usd    = 0        # 0 = off
 max_daily_tokens      = 0        # 0 = off
 cost_alert_threshold_pct = 80
@@ -457,10 +457,10 @@ and the agents it asks with `ask_agent` count toward it too: they use the turn's
 only when one is free. On a busy daemon they run one after another rather than all at once. Helpers
 and asks that work on in the background are bounded by `[delegate] max_background` instead.
 
-`queue_timeout_ms` is matched to `max_turn_duration_ms` rather than picked on its own: a message
-queued behind a turn has to outlive that turn, or one slow reply silently costs the next message. The
-loader warns if it is the shorter of the two. Behind an agent [on a coding CLI](/en/docs/manual/external-agents/#how-it-runs)
-nothing is dropped for its wait: such a turn goes on for as long as it takes steps.
+`queue_timeout_ms` is how long a message may wait for one of those slots to come free. Past it the
+message is dropped, and the chat is told. The wait behind the turn at work in its own chat is not
+counted (0.8.73): that turn [goes on for as long as it takes steps](/en/docs/manual/chatting/#how-long-a-reply-may-take),
+and what waits behind it is answered when it ends.
 
 ## When the provider fails
 

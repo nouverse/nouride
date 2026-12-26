@@ -67,7 +67,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "agents.nudge_after_minutes": {
     description:
       "Minutes before long work is nudged, then at double, and double again (5, 10, 20, 40…). A helper or an agent asked with `ask_agent` is told to stop and report honestly if it is stuck, and the agent waiting on one in the background is told how long it has run; a chat turn someone is waiting on is asked for a one-line status. 0 is off.",
-    caveat: "Nothing is stopped: `llm.limits.max_turn_duration_ms` stays the one hard limit, and `nouride jobs kill` stops a delegate in the background.",
+    caveat: "Nothing is stopped by it. A turn that goes `llm.limits.max_turn_duration_ms` without a step is, and `nouride jobs kill` stops a delegate in the background.",
     example: "nudge_after_minutes = 5",
   },
   "agents.groups_require_mention": {
@@ -90,7 +90,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "security.approval_timeout_ms": {
     description: "How long a parked approval waits for a human before it expires.",
     caveat:
-      "An approval also dies with the turn that asked, so the effective window is whichever of this and `llm.limits.max_turn_duration_ms` runs out first.",
+      "Waiting for an answer is no step, so the wait also ends just before the turn has gone `llm.limits.max_turn_duration_ms` without one: whichever is sooner.",
   },
   "security.max_conversation_turns": { description: "Turns kept in a stored session before the oldest are dropped." },
   "security.job_max_ms": {
@@ -375,9 +375,9 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat: "Every round-trip re-sends the conversation, compacted as it grows, so a long turn costs more than a short one. Work that waits on something slow (a build, a coding agent's run) belongs in a background job, which wakes the agent when it is done.",
   },
   "llm.limits.max_turn_duration_ms": { live: true,
-    description: "Wall-clock cap on one turn, including time spent waiting for a human. A turn a coding CLI answers may take longer: it is stopped after this long without a step.",
+    description: "How long a turn may go without a step (the model's words, a tool's call or result) before it is stopped as stuck. Work that is still taking steps is not cut, however long it takes. Allowed 30000–3600000, in whole seconds.",
     caveat:
-      "A parked approval dies with the turn, so this also bounds `security.approval_timeout_ms` in practice.",
+      "The wait for a person's answer is no step, so this also bounds `security.approval_timeout_ms`. For a helper in the background it is the longest it may take in all.",
   },
   "llm.limits.max_daily_cost_usd": { live: true,
     description: "Spend ceiling per day, in dollars. 0 disables it.",
@@ -428,8 +428,8 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "queue.max_concurrent_turns": { description: "Turns at once across every conversation. 0 removes the ceiling." },
   "queue.max_queue_depth": { description: "Messages waiting per conversation before the oldest is dropped." },
   "queue.queue_timeout_ms": {
-    description: "How long a message may wait before it is dropped as stale.",
-    caveat: "Below `llm.limits.max_turn_duration_ms`, a message queued behind one full-length turn is dropped before it ever runs. Behind a turn a coding CLI answers, none is dropped for its wait.",
+    description: "How long a message may wait for one of `queue.max_concurrent_turns` to come free before it is dropped, and said to be.",
+    caveat: "The wait behind the turn at work in its own chat is not counted: that one is answered, however long the turn takes.",
   },
   "queue.steer_reply": { live: true, description: "In place of the instant \"Got it\" a steered message gets (rewritten into it where the platform edits messages, under it where not), a one-sentence reply in the agent's own words saying what it will do with it. One small call to the agent's model, beside the turn. None of the conversation is sent.", caveat: "Not sent if it takes longer than `steer_reply_timeout_ms` or the turn reads the message first; \"Got it\" alone then. Needs `steer`." },
   "queue.steer_reply_model": { live: true, description: "Model the steering reply is asked of, on the agent's own provider. A fast one without long reasoning answers in a second. Empty uses the agent's own model. Also a tier's name (`small`, `default` or `high`) for each agent's own model of that tier (0.8.0)." },

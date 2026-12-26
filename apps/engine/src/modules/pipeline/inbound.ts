@@ -35,7 +35,7 @@ import { requireMentionHere } from "./room-mention.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { Admission } from "./admission.ts";
 import type { SessionLifecycle } from "./session-lifecycle.ts";
-import { atWork, lapsedHandover } from "./at-work.ts";
+import { atWork } from "./at-work.ts";
 import { isEdit } from "./edit-rules.ts";
 import { TurnContext } from "./turn-context.ts";
 import type { TurnRunner } from "./turn.ts";import { keepAgentWords } from "./archive-said.ts";
@@ -196,8 +196,6 @@ export class InboundRouter {
     const returnedTo = this.ctx.deps.registry.get(this.ctx.returned.get(envelope) ?? "");
     if (returnedTo) {
       // A hand-over that waited for its agent (`holdHandover`) is an agent's message still, at its depth in the chain.
-      const handed = this.ctx.handed.get(envelope);
-      if (handed && (await lapsedHandover(this.ctx, returnedTo, envelope, handed))) return;
       return await this.admit(returnedTo, envelope, this.ctx.verdictOf(envelope), { addressees: 1, addressed: true, claimed: true });
     }
 

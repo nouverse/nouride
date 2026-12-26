@@ -10,7 +10,7 @@ import { formatQuietHours, isModelTier, parseQuietHours, type GlobalConfig, type
 import type { AgentRegistry } from "@nouride/persona";
 import type { TomlValue } from "@/modules/config/edit.ts";
 import { maxRunningRefusal } from "@/modules/config/settings/missions.ts";
-import { dailyCostRefusal, noOtherSignIn, outlastsQueue } from "@/modules/config/settings/policy.ts";
+import { dailyCostRefusal, noOtherSignIn } from "@/modules/config/settings/policy.ts";
 import { tiersRefusal } from "@/modules/config/settings/tiers.ts";
 import { endpointRefusal } from "@/modules/config/settings/web.ts";
 import type { SettingField } from "./fields.ts";
@@ -36,10 +36,7 @@ const model: Rule = (value) => (typeof value === "string" && isModelTier(value) 
 
 const INSTALL: Readonly<Record<string, Rule>> = {
   "llm.defaults.model": (value) => tiersRefusal({ model: String(value ?? "") }, "")?.error ?? null,
-  "llm.limits.max_turn_duration_ms": (value, { config }) => {
-    const seconds = Number(value) / 1000;
-    return Number.isInteger(seconds) ? outlastsQueue(seconds, config.queue.queueTimeoutMs) : "it is in whole seconds, each 1000";
-  },
+  "llm.limits.max_turn_duration_ms": (value) => (Number.isInteger(Number(value) / 1000) ? null : "it is in whole seconds, each 1000"),
   "llm.limits.max_daily_cost_usd": (value) => dailyCostRefusal(Number(value)),
   "missions.max_running": (value, { config, registry }) =>
     value === undefined ? null : maxRunningRefusal(Number(value), registry.enabled().map((agent) => agent.config.missionsPerAgent), config.missions.perAgent),

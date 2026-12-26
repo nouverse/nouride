@@ -13,9 +13,10 @@ Biasanya kamu gak perlu. Kalau yang kamu minta itu kerja panjang, lebih dari sek
 input dari kamu (development panjang, analisis mendalam, scan panjang, riset dari banyak sumber, migrasi, menunggu
 CI, kerjaan yang harus jalan terus waktu kamu pergi), agent membuat **draft** misi dan bilang apa yang akan dikerjakan
 dan bagaimana ia dinilai selesai. Yang cuma beberapa menit ia kerjakan langsung di chat; yang lebih lama tapi kurang
-dari sejam diserahkan ke helper atau agent lain di background, dan chat tetap bebas untukmu. Sejam itu batas satu
-balasan, walau agent [di coding CLI](/id/docs/manual/external-agents/#cara-jalannya) boleh lewat selama masih mengambil
-langkah: kerja yang mungkin selama itu adalah urusan misi, yang gilirannya tahan restart dan jalan sendiri.
+dari sejam diserahkan ke helper atau agent lain di background, dan chat tetap bebas untukmu. Balasan di chat juga gak
+dipotong di jam pertama ([jalan terus selama masih mengambil
+langkah](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan)), tapi chat-nya tertahan selama itu:
+kerja berjam-jam adalah urusan misi, yang gilirannya tahan restart dan jalan sendiri.
 
 Draft tidak menjalankan apa pun sampai kamu memulainya. Notifikasinya berupa kartu (0.8.73):
 

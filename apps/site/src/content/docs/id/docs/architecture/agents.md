@@ -148,7 +148,7 @@ model = "claude-sonnet-4-20250514"
 max_tokens = 8192
 temperature = 0.7
 max_tool_iterations = 40   # opsional: anggaran milik agent ini sendiri, menggantikan milik daemon
-max_turn_seconds = 900
+max_turn_seconds = 900     # berapa lama gilirannya boleh tanpa satu langkah pun
 
 # Chat tempat agent ini menjawab, dikunci pada id INSTANCE GATEWAY, karena dua bot di satu platform
 # adalah dua audiens berbeda. Kosong berarti ia cuma menjawab saat dipanggil namanya, atau selalu,
@@ -612,8 +612,8 @@ tahu pekerjaannya bakal lama meminta dengan `background: true` dan gak menunggu 
 ## Pekerjaan yang lama diingatkan, bukan dihentikan
 
 Pada `[agents] nudge_after_minutes` (5) lalu tiap kelipatan dua (10, 20, 40 menit), pekerjaan yang lama
-diingatkan soal waktunya. Gak ada yang dimatikan; `llm.limits.max_turn_duration_ms` tetap satu-satunya batas
-keras. `0` mematikannya.
+diingatkan soal waktunya. Gak ada yang dimatikan karenanya: yang menghentikan sebuah giliran adalah
+`llm.limits.max_turn_duration_ms` tanpa satu langkah pun. `0` mematikan pengingatnya.
 
 - **Helper, atau agent yang dimintai lewat `ask_agent`,** membaca sebelum langkah berikutnya: sudah N menit
   ia mengerjakan ini, dan kalau buntu atau masih bakal lama, ia sebaiknya berhenti dan melapor jujur: apa

@@ -112,10 +112,10 @@ describe("an account at its limit, with other sessions of the agent in its CLI",
     const lent: TurnRequest[] = [];
     const lend = service.lend.bind(service);
     service.lend = (agentId, key, req, deps) => (lent.push(req), lend(agentId, key, req, deps));
-    let rings = 1_000;
-    await chat("1").send("(woken)", { ownWords: true, systemEvent: true, get deadlineAt() { return rings; } });
-    rings = 2_000;
-    expect(lent.map((req) => req.deadlineAt)).toEqual([2_000]);
+    const clock = { deadlineAt: 1_000, stillWorking: () => {} };
+    await chat("1").send("(woken)", { ownWords: true, systemEvent: true, clock });
+    clock.deadlineAt = 2_000;
+    expect(lent.map((req) => req.clock?.deadlineAt)).toEqual([2_000]);
   });
 
   test("three sessions refused at once: each goes on with the next account, in the one process started for it", async () => {
@@ -281,6 +281,24 @@ describe("the process on the account the agent left", () => {
     expect(running()).toEqual([]);
     await here.send("and the tests");
     expect(opened("and the tests")[0]).toStartWith('[Nouride: something you left running in the background before your account changed has ended. Of it, this was said there: "You have hit your limit."');
+  });
+
+  test("nor is what was said lost where that turn waits behind one that works for hours: it is told, the process stopped or not", async () => {
+    const { chat, open, opened, ran, service, waits, sweeps, said } = setup();
+    const here = chat("1");
+    await here.send("LEAVES:download");
+    await here.send("push the fix");
+    const long = here.send("HOLD:build");
+    await eventually(() => here.read().includes("On it."), 4_000, "the long prompt at work on the next account");
+    open("download");
+    await eventually(() => ran("download") && said("p1s1"), 4_000, "the command ended, and said to have");
+    waits(3 * 60 * 60_000);
+    await sweeps();
+    expect(service.processes.running("coder").map((one) => one.account)).toEqual(["second"]);
+    open("build");
+    await long;
+    await here.woken();
+    expect(opened(TELL_WHAT_CAME).map((prompt) => prompt.startsWith(SAID))).toEqual([true]);
   });
 
   test("nor while its CLI goes on by itself in a session that wakes no chat: half a minute from the last it said", async () => {

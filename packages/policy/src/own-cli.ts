@@ -109,7 +109,7 @@ const ROWS: readonly Row[] = [
   // The commands that change one setting each and are no part of `config`. The `nouride` tool sends an agent to the key;
   // here they are what a job's line, or a shell that reaches this CLI, would change.
   { verb: "tool-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how many tool calls one reply may make" },
-  { verb: "turn-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how long one reply may take" },
+  { verb: "turn-budget", acts: (rest) => bare(rest).length > 0, class: "admin-setting", reason: "changes how long a reply may go without a step" },
   { verb: "update", acts: (rest) => rest.includes("--track"), class: "admin-setting", reason: "changes which releases this install follows" },
   { verb: "secret", acts: actions("seal"), class: "admin-setting", reason: "changes whether the backups hold the secrets, and the passphrase that opens them" },
   // Two settings an agent does change with their own command, since the key sends it here (`config/by-key/elsewhere.ts`):

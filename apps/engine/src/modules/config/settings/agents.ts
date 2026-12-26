@@ -80,7 +80,7 @@ export async function saveAgentToolIterations(deps: SettingsDeps, input: {
 }
 
 /**
- * One agent's own wall clock, or nothing at all to follow the daemon.
+ * How long one agent may go without a step, or nothing at all to follow the daemon.
  *
  * `null` removes the key for the same reason it does on the tool budget: a number written because
  * that is what the global says today stops tracking the global tomorrow, and afterwards the two

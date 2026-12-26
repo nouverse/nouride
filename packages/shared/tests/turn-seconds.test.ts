@@ -1,5 +1,5 @@
 /**
- * The wall clock's bounds, and what "follow the daemon" resolves to.
+ * The bounds of how long a turn may go without a step, and what "follow the daemon" resolves to.
  *
  * The clock was configurable before this — `[llm.limits] max_turn_duration_ms` — but only globally,
  * validated by `positiveInt`, which accepted one millisecond and a year alike. Its twin, the tool
@@ -28,7 +28,7 @@ describe("turnSecondsRefusal", () => {
     // A refusal that only states the bound sends somebody to read the source to find out whether
     // the bound is the real constraint or an arbitrary one.
     expect(turnSecondsRefusal(5, "x")).toContain("reaching the model");
-    expect(turnSecondsRefusal(9999, "x")).toContain("queue is per chat");
+    expect(turnSecondsRefusal(9999, "x")).toContain("how long the next person to message waits behind one that hangs");
   });
 
   test("refuses what is not a whole number of seconds", () => {

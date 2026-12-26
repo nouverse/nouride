@@ -296,7 +296,7 @@ describe("a message sent while the agent works", () => {
 
 /**
  * Past what one turn reads (`STEER_CAP`), a message in a one-to-one chat waits for the turn to end — and waited in
- * silence, up to `queue_timeout_ms`, with no sign it had arrived at all. Its sender is told once a turn now.
+ * silence, for as long as that turn worked, with no sign it had arrived at all. Its sender is told once a turn now.
  */
 describe("past what one turn reads", () => {
   test("the sender is told once that the message waits, and it is answered when the turn ends", async () => {

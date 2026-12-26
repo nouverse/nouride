@@ -1,19 +1,15 @@
 /**
- * A turn's clock: it is stopped after `turnMs` — or, for a turn a coding CLI answers, a chat's and a mission's alike,
- * after `turnMs` without a step. One prompt to a CLI is a whole piece of work it may be on for well over an hour; cut
- * at the hour while it was still running steps, the turn ended as if stuck. Each step it reports starts the clock again
- * (`stillWorking`); a CLI that goes silent is still stopped.
+ * A turn's clock: the turn is stopped after `turnMs` without a step, whichever agent answers it and wherever it runs,
+ * and never for being long. Cut at the hour while it was still taking steps, a turn ended as if stuck, with its work
+ * half done. All it reports starts its time again (`stillWorking`): what the model writes, a tool's call, its lines and
+ * its result, and the steps of a helper or another agent it waits for.
  */
 
-import { contained, createLogger } from "@nouride/shared";
+import { contained, createLogger, type TurnTime } from "@nouride/shared";
 
 const log = createLogger("pipeline.turn-clock");
 
-export interface TurnClock {
-  /** When it rings, as it stands now: a step moves it, where silence is what it counts. */
-  readonly deadlineAt: number;
-  /** A step reported: for a quiet-only clock, the time starts again. Otherwise nothing. */
-  stillWorking(): void;
+export interface TurnClock extends TurnTime {
   stop(): void;
 }
 
@@ -26,7 +22,7 @@ export interface ClockTimers {
 
 const REAL: ClockTimers = { set: (fn, ms) => setTimeout(contained(log, "a turn's clock could not stop it", fn), ms), clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>), now: () => Date.now() };
 
-export function turnClock(turnMs: number, abort: () => void, quietOnly: boolean, timers: ClockTimers = REAL): TurnClock {
+export function turnClock(turnMs: number, abort: () => void, timers: ClockTimers = REAL): TurnClock {
   let stopped = false;
   let deadlineAt = 0;
   const ring = (): void => {
@@ -43,13 +39,31 @@ export function turnClock(turnMs: number, abort: () => void, quietOnly: boolean,
       return deadlineAt;
     },
     stillWorking() {
-      if (!quietOnly || stopped) return;
+      if (stopped) return;
       timers.clear(timer);
       timer = wind();
     },
     stop() {
       stopped = true;
       timers.clear(timer);
+    },
+  };
+}
+
+/**
+ * The time of work a turn waits for, a helper's or another agent's: each step of it is a step of that turn too, which is
+ * silent only when both are. Not once the work has gone on behind the turn (`moved`). `own`: its own clock, where it has
+ * one. One object that reads both, so work it starts in its turn is handed the time as it stands.
+ */
+export function waitedTime(by: TurnTime | undefined, moved: () => boolean, own?: TurnTime): TurnTime {
+  const waiting = (): TurnTime | undefined => (moved() ? undefined : by);
+  return {
+    get deadlineAt() {
+      return Math.min(own?.deadlineAt ?? Infinity, waiting()?.deadlineAt ?? Infinity);
+    },
+    stillWorking() {
+      own?.stillWorking();
+      waiting()?.stillWorking();
     },
   };
 }

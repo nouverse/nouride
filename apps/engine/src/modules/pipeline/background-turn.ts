@@ -29,6 +29,16 @@ export function logLine(kind: ActivityKind, text: string): string | null {
   }
 }
 
+/** The abort reason of a turn that took no step for as long as one may (`turn-clock.ts`), told from one past its longest time. */
+export const SILENT = "silent";
+
+/** What stopped a turn, by the reason its signal carries, as the agent that asked for the work reads it. */
+function whyStopped(why: unknown): string {
+  if (why === SILENT) return "it went too long without a step and was stopped before it finished";
+  if (why === "deadline") return "it ran out of time before it finished";
+  return why === "shutdown" ? "a restart stopped it before it finished" : "it was stopped before it finished";
+}
+
 /** A turn stopped before it could say anything: incomplete, with what stopped it — its clock, a restart, or a stop. */
 export function stopped(agentId: string, startedAt: number, why: unknown): SubAgentHandoff {
   return {
@@ -38,8 +48,13 @@ export function stopped(agentId: string, startedAt: number, why: unknown): SubAg
     files: [],
     spills: [],
     metrics: { toolCalls: 0, steps: 0, ms: Math.max(0, Date.now() - startedAt) },
-    reason: why === "deadline" ? "it ran out of time before it finished" : why === "shutdown" ? "a restart stopped it before it finished" : "it was stopped before it finished",
+    reason: whyStopped(why),
   };
+}
+
+/** What a handoff is told of how its turn ended: whether it was stopped, and what stopped it (`HandoffSource`). */
+export function stoppedBy(signal: AbortSignal): { aborted: boolean; why?: string } {
+  return signal.aborted ? { aborted: true, why: whyStopped(signal.reason) } : { aborted: false };
 }
 
 /** The model's words inside a question's quotes: one line, short, and unable to close them. */

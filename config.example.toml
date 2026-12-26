@@ -584,12 +584,11 @@ max_tokens_per_turn = 32000          # ceiling on every request's output, whatev
 # the agent when it is done. One agent can want a different number: put `max_tool_iterations`
 # in that agent's own [llm] table and it overrides this for that agent only.
 max_tool_iterations = 250
-# Hard wall-clock cap on one turn. Separate from the per-request and per-tool timeouts,
-# which each bound a single step.
-# An hour, the most allowed. A ceiling, not a target — nearly every turn finishes in seconds.
-# Allowed 30-3600 seconds; per agent, set [llm] max_turn_seconds in its own config.toml.
-# For an agent a coding CLI answers (Claude Code, Codex, …) it is counted from its last step:
-# hours of work that is still taking steps are not cut.
+# How long a turn may go without a step (the model's words, a tool's call or its result) before it
+# is stopped as stuck. Hours of work that is still taking steps are not cut. Separate from the
+# per-request and per-tool timeouts, which each bound a single step.
+# An hour, the most allowed. Allowed 30-3600 seconds; per agent, set [llm] max_turn_seconds in its
+# own config.toml. For a helper in the background it is the longest it may take in all.
 max_turn_duration_ms = 3600000
 # Two ceilings, and 0 on either means that one is off. Both are enforced before the provider is
 # called, and whichever is reached first refuses the turn.

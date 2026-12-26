@@ -313,18 +313,13 @@ export const DEFAULT_CONFIG: GlobalConfig = {
        */
       maxToolIterations: 250,
       /**
-       * An hour, for the same reason, and the most a turn may be given (`TURN_SECONDS_MAX`).
+       * An hour without a step, and the most it may be set to (`TURN_SECONDS_MAX`). A turn has no longest time: work that
+       * goes on is not cut, however long it takes (`pipeline/turn-clock.ts`), and what bounds it is its round trips, its
+       * caps and a person's stop.
        *
-       * Was five minutes, then ten: chosen against chat work, and short for a build, a test suite, or
-       * work that takes a coding agent an afternoon. A turn cut off half-way reports a half-finished job,
-       * which costs the whole turn again.
-       *
-       * It is a ceiling, not a target: the overwhelming majority of turns finish in seconds and pay
-       * nothing for this being larger. What it costs is the tail — see `queue_timeout_ms`, which is
-       * matched to it deliberately and has to move with it.
-       *
-       * A turn a coding CLI answers is held to it from its last step, not from its start: one prompt there is hours of
-       * work (`pipeline/turn-clock.ts`).
+       * It was the whole turn's time, five minutes, then ten, then an hour, and each cut work half-way that was still
+       * going, which costs the whole turn again. Shorter than an hour, counted from the last step, it would cut a long
+       * command, and the time a person has to answer an approval.
        */
       maxTurnDurationMs: 3_600_000,
       // 0 = off, and now that means off rather than unimplemented. Every model call is metered
@@ -396,12 +391,9 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     // queue rather than drop, and a drop is now said out loud.
     maxConcurrentTurns: 8,
     maxQueueDepth: 20,
-    // Matched to `max_turn_duration_ms`, not chosen independently. At 120s a message queued behind one
-    // full-length turn was dropped before it ever ran — the timeout fired while the thing it was
-    // waiting for was still legitimately in progress. It moved from 300s to 600s to an hour with the
-    // turn clock, and has to keep moving with it: a queue that expires sooner than a turn may legally
-    // run drops the next message in a busy chat, silently and only while something long is in flight.
-    // Behind a coding CLI's turn, which has no longest time, nothing lapses (`pipeline/chat-queue.ts`).
+    // For one of `max_concurrent_turns` to come free, and nothing else: a message behind its own chat's turn waits for
+    // as long as that turn works. It counted that wait too, and at 120s a message queued behind one long turn was
+    // dropped before it ever ran, while what it waited for was still going (`packages/queue`).
     queueTimeoutMs: 3_600_000,
     // On: a long turn should hear "use the staging DB" at its next step, not an hour later.
     steer: true,

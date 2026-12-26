@@ -1,5 +1,5 @@
 /**
- * What one reply may spend (`routes/policy.ts`): how many tool round-trips, and how many seconds of wall clock.
+ * What one reply may spend (`routes/policy.ts`): how many tool round-trips, and how many seconds without a step.
  */
 
 export interface ToolIterationsPolicy {
@@ -12,8 +12,6 @@ export interface ToolIterationsPolicy {
 
 export interface TurnSecondsPolicy {
   turnSeconds: number;
-  /** The queue's own timeout. A turn may not outlast it, which is a lower ceiling than `max`. */
-  queueSeconds: number;
   min: number;
   max: number;
   editable: boolean;

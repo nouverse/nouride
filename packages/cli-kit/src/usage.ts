@@ -290,7 +290,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride tool-budget              Tool round-trips one reply may spend, per daemon and per agent
   nouride tool-budget <n>          Set the daemon default
   nouride tool-budget --agent <id> <n|follow>
-  nouride turn-budget              Seconds one reply may take, per daemon and per agent
+  nouride turn-budget              Seconds a reply may go without a step, per daemon and per agent
   nouride turn-budget <seconds>    Set the daemon default
   nouride turn-budget --agent <id> <seconds|follow>
   nouride access [list|pending|approved|denied|blocked]   Who may talk to the agents

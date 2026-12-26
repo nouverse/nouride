@@ -260,10 +260,10 @@ describe("the semantic lint", () => {
     expect(lints.some((l) => l.level === "bad" && l.message.includes("gogle"))).toBe(true);
   });
 
-  test("a queue timeout below the turn deadline is reported", () => {
-    // A message queued behind one full-length turn is dropped before it ever runs.
-    const lints = lintConfig(base({ queue: { queue_timeout_ms: 120_000 } }));
-    expect(lints.some((l) => l.message.includes("queue_timeout_ms"))).toBe(true);
+  test("a queue timeout shorter than the turn's time is nothing to report: a message never waits it out behind a turn", () => {
+    // It bounds the wait for a free slot alone; what waits behind a turn waits for as long as that turn takes steps.
+    const lints = lintConfig(base({ queue: { queue_timeout_ms: 30_000 }, llm: { limits: { max_turn_duration_ms: 3_600_000 } } }));
+    expect(lints.some((l) => l.message.includes("queue_timeout_ms"))).toBe(false);
   });
 
   test("the shipped defaults produce no `bad` lint", () => {

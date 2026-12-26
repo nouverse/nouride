@@ -79,7 +79,7 @@ describe("Continue under a chain that reached its budget", () => {
     const answer = await presses.press(press(button.data, { gatewayId: "telegram:main" }));
     expect(back).toEqual([stopped]);
     expect(ctx.returned.get(stopped)).toBe("nouva");
-    expect(ctx.handed.get(stopped)).toEqual({ from: "nox", hops: 1, since: 5_000 });
+    expect(ctx.handed.get(stopped)).toEqual({ from: "nox", hops: 1 });
     expect(answer.notice).toBe("Carrying on.");
     expect(answer.settled).toBe("(nox and I have gone back and forth 5 times.)\n\nContinued by Gading.");
 

@@ -10,8 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { messageText, type MessageEnvelope, type Tool } from "@nouride/shared";
 import { ActiveTurns, type ActiveTurn } from "@/modules/pipeline/active-turns.ts";
-import { lapsedHandover } from "@/modules/pipeline/at-work.ts";
-import { lapsedHandoverNotice, whileBusy } from "@/modules/pipeline/steering.ts";
+import { whileBusy } from "@/modules/pipeline/steering.ts";
 import { AutoApprovalGate, conversationOf, envelope, eventually, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
 
@@ -60,7 +59,7 @@ describe("where a hand-over waits", () => {
   test("it is kept on the turn, owed until its own turn, and put back when the turn ends: an agent's message still", () => {
     const { turns, back, busy } = bench();
     const first = tagged("m2", "nox: restart the cache");
-    expect(turns.holdHandover(busy, first, { from: "nouva", hops: 2 }, 1_000)).toBe(false);
+    expect(turns.holdHandover(busy, first, { from: "nouva", hops: 2 })).toBe(false);
     expect(turns.holds(first)).toBe(true);
     expect(back).toEqual([]);
 
@@ -69,28 +68,30 @@ describe("where a hand-over waits", () => {
     // Its agent's, routed once already; and an agent's message at its depth in the chain, not a person's.
     expect(turns.returned.get(first)).toBe("nox");
     expect(turns.verdictOf(first)).toEqual({ kind: "agent", from: "nouva", hops: 2 });
-    expect(turns.handed.get(first)?.since).toBe(1_000);
     expect(turns.holds(first)).toBe(false);
     // A person's message put back the same way is a person's.
     expect(turns.verdictOf(tagged("m9", "use staging", { senderIsBot: false }))).toEqual({ kind: "human" });
   });
 
-  test("a second from the same agent joins the first: one turn, both asked, the first's wait, the deeper count", () => {
-    const { turns, back, busy } = bench();
-    const first = tagged("m2", "nox: restart the cache");
-    const second = tagged("m3", "nox: and clear the CDN");
-    turns.holdHandover(busy, first, { from: "nouva", hops: 1 }, 1_000);
-    expect(turns.holdHandover(busy, second, { from: "nouva", hops: 3 }, 5_000)).toBe(true);
-    expect(busy.handovers).toHaveLength(1);
-    // Both are owed: a restart answers either.
-    expect(turns.holds(first)).toBe(true);
-    expect(turns.holds(second)).toBe(true);
+  test("a second from the same agent joins the first: one turn, both asked, the deeper count", () => {
+    // Whichever of the two came from deeper in the chain: a budget the later one brought back down would never run out.
+    for (const [earlier, later] of [[1, 3], [3, 1]] as const) {
+      const { turns, back, busy } = bench();
+      const first = tagged("m2", "nox: restart the cache");
+      const second = tagged("m3", "nox: and clear the CDN");
+      turns.holdHandover(busy, first, { from: "nouva", hops: earlier });
+      expect(turns.holdHandover(busy, second, { from: "nouva", hops: later })).toBe(true);
+      expect(busy.handovers).toHaveLength(1);
+      // Both are owed: a restart answers either.
+      expect(turns.holds(first)).toBe(true);
+      expect(turns.holds(second)).toBe(true);
 
-    turns.releaseTurn(ActiveTurns.turnKey("nox", "814", "telegram:second"));
-    expect(back).toHaveLength(1);
-    expect(back[0]!.text).toContain("restart the cache");
-    expect(back[0]!.text).toContain("clear the CDN");
-    expect(turns.handed.get(back[0]!)).toEqual({ from: "nouva", hops: 3, since: 1_000 });
+      turns.releaseTurn(ActiveTurns.turnKey("nox", "814", "telegram:second"));
+      expect(back).toHaveLength(1);
+      expect(back[0]!.text).toContain("restart the cache");
+      expect(back[0]!.text).toContain("clear the CDN");
+      expect(turns.handed.get(back[0]!)).toEqual({ from: "nouva", hops: 3 });
+    }
   });
 
   test("each handing agent has its own, taken in the order they came", () => {
@@ -103,15 +104,17 @@ describe("where a hand-over waits", () => {
     expect(back).toEqual([fromNouva, fromNero]);
   });
 
-  test("one put back behind a turn that started first waits again from when it first waited", () => {
+  test("one put back behind a turn that started first waits for that one too, as deep in its chain as before", () => {
     const { turns, back, busy } = bench();
     const first = tagged("m2", "nox: restart the cache");
-    turns.holdHandover(busy, first, { from: "nouva", hops: 1 }, 1_000);
+    turns.holdHandover(busy, first, { from: "nouva", hops: 2 });
     turns.releaseTurn(ActiveTurns.turnKey("nox", "814", "telegram:second"));
     const next = turn();
     turns.activeTurns.set(ActiveTurns.turnKey("nox", "814", "telegram:second"), next);
-    expect(turns.holdHandover(next, back[0]!, { from: "nouva", hops: 1 }, 9_000)).toBe(false);
-    expect(turns.handed.get(back[0]!)?.since).toBe(1_000);
+    expect(turns.holdHandover(next, back[0]!, { from: "nouva", hops: 2 })).toBe(false);
+    turns.releaseTurn(ActiveTurns.turnKey("nox", "814", "telegram:second"));
+    expect(back).toEqual([first, first]);
+    expect(turns.handed.get(first)).toEqual({ from: "nouva", hops: 2 });
   });
 
   test("a peer's turn hands back what waited for it too", () => {
@@ -125,26 +128,6 @@ describe("where a hand-over waits", () => {
     expect(turns.holds(first)).toBe(true);
     done();
     expect(back).toEqual([first]);
-  });
-});
-
-describe("what the room is told of one that waited too long", () => {
-  test("who handed it over and for how long, with no tag in it", () => {
-    const notice = lapsedHandoverNotice("@nouva", 3_660_000);
-    expect(notice).toContain("nouva handed me work that waited 1h 1m");
-    expect(notice).toContain("Hand it over again");
-    expect(notice).not.toContain("@");
-  });
-});
-
-describe("a hand-over past the time a message may wait", () => {
-  const ctx = { deps: { config: { queue: { queueTimeoutMs: 1_000 } } }, voice: { reply: async () => [] } } as never;
-  const agent = (external?: { cli: string }) => ({ config: { id: "nox", ...(external ? { external } : {}) } }) as never;
-  const handed = { from: "nouva", hops: 1, since: Date.now() - 60_000 };
-
-  test("is left for an agent of Nouride's own, and taken up by one a coding CLI answers: its turn has no longest time", async () => {
-    expect(await lapsedHandover(ctx, agent(), tagged("m2", "nox: restart the cache"), handed)).toBe(true);
-    expect(await lapsedHandover(ctx, agent({ cli: "claude-code" }), tagged("m2", "nox: restart the cache"), handed)).toBe(false);
   });
 });
 
@@ -316,10 +299,10 @@ describe("a hand-over to an agent at work in the room", () => {
     expect(h.second.sent.at(-1)?.text).toBe("Cache restarted, CDN cleared.");
   });
 
-  test("one that waited longer than a message may wait in the queue is left, and the room is told", async () => {
+  test("one that waited longer than a message may wait for a slot is taken up still: it waited for its agent's work", async () => {
     const step = heldStep();
     const h = await room({
-      turns: [{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "nox: also restart the cache" }, { text: "Deployed." }, { text: "never asked" }],
+      turns: [{ toolCalls: [{ id: "c1", name: "slow", args: {} }] }, { text: "nox: also restart the cache" }, { text: "Deployed." }, { text: "Cache restarted." }],
     }, step.tools, { queue_timeout_ms: 1 });
     h.second.receive(inRoom("m1", "nox: deploy the shop", "telegram:second"));
     await eventually(step.began, 4_000, "Nox's long step");
@@ -331,8 +314,8 @@ describe("a hand-over to an agent at work in the room", () => {
     step.finish();
     await h.pipeline.idle();
 
-    expect(said(h).some((text) => text.includes("nouva handed me work that waited") && text.includes("Hand it over again"))).toBe(true);
-    expect(h.requests).toHaveLength(3);
-    expect(said(h)).not.toContain("never asked");
+    expect(h.second.sent.map((message) => message.text)).toContain("Cache restarted.");
+    expect(h.requests).toHaveLength(4);
+    expect(lastAsked(h)).toContain("also restart the cache");
   });
 });

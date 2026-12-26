@@ -196,11 +196,12 @@ memegang empat tool milik Nouride sendiri dan gak satu pun dari pack-nya, termas
 | `tool_max_output_bytes` | 100 MB | output yang boleh dihasilkan satu panggilan; yang besar dialirkan ke disk dan cuma ujung-ujungnya yang ditahan |
 | `approval_timeout_ms` | 5 mnt | permintaan yang gak dijawab kedaluwarsa sebagai penolakan |
 | `max_tool_iterations` | 250 | tool call dalam satu giliran |
-| `max_turn_duration_ms` | 1 jam | jam dinding untuk satu giliran penuh; di coding CLI, berapa lama ia boleh tanpa satu langkah pun |
+| `max_turn_duration_ms` | 1 jam | berapa lama satu giliran boleh tanpa satu langkah pun sebelum dihentikan |
 | `command_timeout_ms` | 10 mnt | payload `--command` terjadwal |
 
 Dua anggaran giliran ini sengaja besar, supaya satu giliran bisa menuntaskan pekerjaan panjang seperti
-yang dilakukan coding agent. Percakapan dipadatkan selagi tumbuh, dan `/stop` menghentikan giliran saat
+yang dilakukan coding agent. Gak ada giliran yang dihentikan karena lama (0.8.73): waktunya dihitung ulang di
+tiap langkah. Percakapan dipadatkan selagi tumbuh, dan `/stop` menghentikan giliran saat
 itu juga. Tool yang gak berhenti waktu gilirannya dihentikan, lewat `/stop` atau karena waktunya habis,
 diberi lima detik; setelah itu giliran berakhir tanpa menunggunya, dan hasilnya bilang tool itu mungkin
 masih jalan di latar belakang. `max_turn_duration_ms` terpisah dari timeout per-permintaan dan per-tool, yang masing-masing

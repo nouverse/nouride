@@ -1,15 +1,9 @@
 /**
- * How long one reply may take, for every agent that does not say otherwise.
+ * How long a reply may go without a step, for every agent that does not say otherwise.
  *
- * The clock's half of `ToolBudgetControl`, and its own card rather than a second field on that one:
- * they are different questions in different units. An agent can spend its clock waiting inside
- * three calls, or spend its round-trips on twenty that each return instantly, and the fix for one is
- * not the fix for the other.
- *
- * The cost named here is not money, which is why the wording differs from its neighbour. The queue
- * is per chat, so this number is how long the *next* person to message waits behind one slow turn —
- * and past the queue's own timeout their message is not delayed, it is dropped. That ceiling comes
- * from the daemon rather than being assumed, because it is configurable too.
+ * The clock's half of `ToolBudgetControl`, and its own card rather than a second field on that one: how much a reply
+ * may do and how long it may be silent are different questions in different units, and the fix for one is not the fix
+ * for the other.
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -53,14 +47,11 @@ export function TurnBudgetControl() {
 
   const outOfRange =
     value !== "" && (!Number.isInteger(parsed) || parsed < (data?.min ?? 30) || parsed > (data?.max ?? 3600));
-  // Half the queue's timeout: past that, one long turn is most of the window the next message has.
-  const crowdsTheQueue =
-    Number.isInteger(parsed) && data !== undefined && parsed > data.queueSeconds / 2;
 
   return (
     <Card
       title="Turn budget per reply"
-      description="How long an agent may take answering one message, tool calls included, before it is asked to wrap up with what it has."
+      description="How long an agent may go without a step while it answers a message. Work that is still taking steps is not cut, however long it takes."
     >
       <div className="flex flex-wrap items-end gap-3">
         <label>
@@ -93,16 +84,9 @@ export function TurnBudgetControl() {
       </div>
 
       <p className="text-xs text-base-content/65 mt-3">
-        Allowed {data?.min ?? 30}–{data?.max ?? 3600} seconds. An agent on a coding CLI is stopped after this long
-        without a step instead, however long its work takes. What only waits on something slow, a build or a long test,
+        Allowed {data?.min ?? 30}–{data?.max ?? 3600} seconds. What only waits on something slow, a build or a long test,
         is better as a background job, which does not hold the chat.
       </p>
-      {crowdsTheQueue && !outOfRange && (
-        <p className="text-xs text-warning mt-1">
-          The queue is per chat, and drops anything waiting past {data?.queueSeconds}s. At {parsed}s,
-          a second message arriving mid-turn spends most of that window waiting.
-        </p>
-      )}
       <p className="text-xs text-base-content/65 mt-2">
         Agents can override this in their own settings; ones that do not, follow this number.
       </p>

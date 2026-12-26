@@ -8,9 +8,10 @@
  * person's chat with it was held for eight minutes.
  *
  * What each test holds: a quick helper is answered in the turn as before; a slow one moves after the wait, is told so,
- * gets a background helper's clock and command limit, and its result wakes the agent; one call can do both; with no
- * room under the limit one stays and is waited for, saying why; the one limit counts a helper that moved; `/stop` stops
- * one; and where a turn may hold nothing in the background — a scheduled one — nothing moves.
+ * gets a background helper's longest time and command limit, and its result wakes the agent; one that never answers is
+ * stopped at that time; one call can do both; with no room under the limit one stays and is waited for, saying why; the
+ * one limit counts a helper that moved; `/stop` stops one; and where a turn may hold nothing in the background — a
+ * scheduled one — nothing moves.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -20,9 +21,10 @@ import type { Tool } from "@nouride/shared";
 import { AuditLog } from "@/commons/audit.store.ts";
 import { JobStore } from "@/modules/jobs/jobs.store.ts";
 import { createBuiltinTools } from "@/modules/tools/registry.ts";
-import { MOVED_NOTE } from "@/modules/tools/builtins/delegate.ts";
+import { movedNote } from "@/modules/tools/builtins/delegate.ts";
 import { BackgroundTurns } from "@/modules/turns/background-turns.store.ts";
 import { TurnInspector } from "@/modules/turns/inspection.store.ts";
+import { HOUR, handClock, type HandClock } from "../hand-clock.ts";
 import { conversationOf, envelope, FakeGateway } from "../helpers.ts";
 import { jobPageOf } from "../job-pages.ts";
 import { eventually, sleep } from "../wait.ts";
@@ -111,10 +113,11 @@ afterEach(async () => {
   for (const bench of benches.splice(0)) bench.dispose();
 });
 
-/** What reached `exec`: what it was asked, the longest a command could wait, and when the turn must be done by. */
+/** What reached `exec`: what it was asked, the longest a command could wait, when silence stops its turn, and the longest the run has. */
 interface ExecSeen {
   command: string;
   commandMaxMs: number | undefined;
+  silentAt: number | undefined;
   deadlineAt: number | undefined;
 }
 
@@ -124,7 +127,7 @@ function exec(seen: ExecSeen[]): Tool {
     requiresApproval: false,
     definition: { name: "exec", description: "Run a shell command.", parameters: { type: "object", properties: { command: { type: "string" }, timeout_ms: { type: "integer" } } } },
     async execute(args, ctx) {
-      seen.push({ command: String(args.command ?? ""), commandMaxMs: ctx.commandMaxMs, deadlineAt: ctx.deadlineAt });
+      seen.push({ command: String(args.command ?? ""), commandMaxMs: ctx.commandMaxMs, silentAt: ctx.clock?.deadlineAt, deadlineAt: ctx.deadlineAt });
       return { content: `ran ${String(args.command ?? "")}`, isError: false };
     },
   };
@@ -134,10 +137,11 @@ const PACK = '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["delegate", "exec"
 
 /** How long `delegate` waits here before its helpers still working move: long enough for a step, short for a test. */
 const WAIT_MS = 300;
-/** `[security] job_max_ms` here: far shorter than a turn's hour, so the clock a helper has once it moved is told apart. */
+/** `[security] job_max_ms` here: far shorter than a turn's hour, so the time a helper has once it moved is told apart. */
 const JOB_MAX_MS = 10 * 60_000;
 
-async function daemon(options: { answer: (who: Who, body: Body) => Said | Promise<Said>; agentToml?: string }) {
+async function daemon(options: { answer: (who: Who, body: Body) => Said | Promise<Said>; agentToml?: string; jobMaxMs?: number; clock?: HandClock }) {
+  const jobMaxMs = options.jobMaxMs ?? JOB_MAX_MS;
   const { fetchImpl, asked } = provider(options.answer);
   const gateway = new FakeGateway();
   let jobs!: JobStore;
@@ -150,11 +154,11 @@ async function daemon(options: { answer: (who: Who, body: Body) => Said | Promis
     // A steering reply is its own model call, and the script here answers by who asks, not by turn.
     configure: (config) => {
       config.queue.steerReply = false;
-      config.security.jobMaxMs = JOB_MAX_MS;
+      config.security.jobMaxMs = jobMaxMs;
     },
     deps: ({ db, dataDir }) => {
-      jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => JOB_MAX_MS });
-      return { jobs, notifier: notifier as never };
+      jobs = new JobStore({ db, logDir: join(dataDir, "jobs"), maxConcurrentPerAgent: 4, maxMs: () => jobMaxMs });
+      return { jobs, notifier: notifier as never, ...(options.clock ? { turnTimers: options.clock.timers } : {}) };
     },
   });
   benches.push(bench);
@@ -273,20 +277,26 @@ describe("a helper in the foreground", () => {
     expect(told).toContain("Stop one with `nouride jobs kill <id>` if the person asks.");
     expect(lastUser(parents(d).find((request) => !request.body.stream)!.body)).toContain("A helper you were waiting on is still working, now in the background");
 
-    // The helper is told it moved, before its next step, and from then has what a helper started there has: its own
-    // clock — `job_max_ms` from when it began, not the parent's hour — and commands of up to thirty minutes.
+    // The helper is told it moved, before its next step, and from then has what a helper started there has: a longest
+    // time — `job_max_ms` from when it began, where the parent's turn only stops when silent — and commands of up to
+    // thirty minutes.
     await eventually(() => d.execs.length === 2, 4_000, "the helper's step after the move");
     const [before, after] = d.execs;
     expect(before).toMatchObject({ command: "check before", commandMaxMs: undefined });
     expect(after).toMatchObject({ command: "check after", commandMaxMs: 1_800_000 });
+    expect(before!.deadlineAt).toBeUndefined();
+    expect(before!.silentAt! - job!.startedAt).toBeGreaterThan(50 * 60_000);
     expect(after!.deadlineAt! - job!.startedAt).toBe(JOB_MAX_MS);
-    expect(before!.deadlineAt! - job!.startedAt).toBeGreaterThan(50 * 60_000);
+    // The turn that waited for it is over: its silence stops nothing here.
+    expect(after!.silentAt).toBe(Infinity);
     await eventually(() => helperRequests(d, "Find every broken link on the docs site").length === 3, 4_000, "the helper's third request");
     const third = helperRequests(d, "Find every broken link on the docs site")[2]!;
-    expect(toolResults(third.body).join("\n")).toContain(MOVED_NOTE);
-    expect(MOVED_NOTE).toContain("you now work in the background");
-    expect(MOVED_NOTE).toContain("may run up to thirty minutes: give it `timeout_ms`.");
-    expect(toolResults(helperRequests(d, "Find every broken link on the docs site")[1]!.body).join("\n")).not.toContain(MOVED_NOTE);
+    const note = movedNote(JOB_MAX_MS);
+    expect(toolResults(third.body).join("\n")).toContain(note);
+    expect(note).toContain("you now work in the background");
+    expect(note).toContain("in at most 10 minutes more.");
+    expect(note).toContain("run up to thirty minutes: give it `timeout_ms`.");
+    expect(toolResults(helperRequests(d, "Find every broken link on the docs site")[1]!.body).join("\n")).not.toContain("you now work in the background");
 
     // Talked to meanwhile — and told what is still at work for it.
     say(d.gateway, "jam berapa sekarang?", "m2");
@@ -319,6 +329,31 @@ describe("a helper in the foreground", () => {
     const own = new TurnInspector(d.bench.db).inspect(handed!.id)!;
     expect(own.steps[0]?.text).toBe(`moved to the background as ${job!.id} (its steps before this are turn ${asking!.id}'s)`);
     expect(own.turn.reply).toBe("Found 3 broken links: /guide/a, /api/b, /blog/c.");
+  });
+
+  test("one that moved and never answers is stopped at its longest time, and the agent is told it ran out", async () => {
+    // Its parent's turn has ended, so that turn's silence stops nothing here, and with no `job_max_ms` its job does not
+    // either: a model that never answered kept the helper at work, and its place under the limit, for good.
+    const clock = handClock();
+    const d = await daemon({
+      clock,
+      jobMaxMs: 0,
+      answer: (who, body) => {
+        if (who.kind === "helper") return never();
+        if (!body.stream) return { text: "Masih dicek, nanti gw kabarin." };
+        if (lastUser(body).includes("[System event")) return { text: "Helper-nya kehabisan waktu." };
+        return delegate(["Find every broken link on the docs site"]);
+      },
+    });
+    say(d.gateway, "cek link docs", "m1");
+    await eventually(() => replies(d.gateway).includes("Masih dicek, nanti gw kabarin."), 4_000, "the parent's reply");
+    const [job] = d.jobs.backgroundTurns("nouva");
+    clock.advance(HOUR - 60_000);
+    expect(d.jobs.get(job!.id)?.status).toBe("running");
+    clock.advance(60_000);
+    await eventually(() => replies(d.gateway).includes("Helper-nya kehabisan waktu."), 4_000, "the agent woken");
+    expect(d.jobs.get(job!.id)).toMatchObject({ report: { status: "incomplete", reason: "it ran out of time before it finished" } });
+    expect(lastUser(wakeOf(d)!.body)).toContain("it ran out of time before it finished");
   });
 
   test("two waited on side by side: the page of each has its own steps from its first, and its newest words while it works", async () => {

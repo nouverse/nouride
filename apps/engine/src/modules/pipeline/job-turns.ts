@@ -216,9 +216,9 @@ export class JobTurns {
     const turnKey = `${key.agentId}:${key.chatId}:${key.gatewayId}`;
     const controller = new AbortController();
     const turnMs = resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.ctx.deps.config.llm.limits.maxTurnDurationMs);
-    // As a chat's turn has it: a coding CLI's run is stopped when it takes no step, not when it is long.
-    const clock = turnClock(turnMs, () => controller.abort(), agent.config.external !== undefined, this.ctx.deps.turnTimers);
-    // The scheduler's signal is the shutdown path; the clock is the turn's own ceiling. Both have
+    // As a chat's turn has it: a run is stopped when it takes no step, not when it is long.
+    const clock = turnClock(turnMs, () => controller.abort(), this.ctx.deps.turnTimers);
+    // The scheduler's signal is the shutdown path; the clock is the turn's own. Both have
     // to reach the executor, and it takes one signal.
     request.signal.addEventListener("abort", () => controller.abort(), { once: true });
     this.ctx.activeTurns.set(turnKey, {
@@ -270,7 +270,7 @@ export class JobTurns {
       // in-memory feed until 0.7.11, which only `nouride chat` read, and only for the dashboard's chat.
       onActivity: (kind, text, detail) => (clock.stillWorking(), record?.step(kind, text, detail)),
       onRequest: (line) => record?.context(line),
-      ...(record ? { onText: (delta: string) => record.delta(delta) } : {}),
+      onText: (delta: string) => (clock.stillWorking(), record?.delta(delta)),
       onGrantUsed: (agentId, grantKey) => {
         if (!grantKey) return;
         this.ctx.deps.grants?.touch(agentId, grantKey);
@@ -336,6 +336,7 @@ export class JobTurns {
         // handover section is built from this — a scheduled job in a channel used to be told it was in
         // a one-to-one chat and that a tag would reach nobody. See `chat-types.ts`.
         chatType: this.ctx.chatTypes.of(request.session.gatewayId, request.session.chatId) ?? "dm",
+        clock,
         sessionId: session.id,
         ...(record ? { turnId: record.id, callIds: this.ctx.callIdsOf(record.id) } : {}),
         senderId: SYSTEM_SENDER,

@@ -132,7 +132,7 @@ export function wayOnPresses(deps: {
     if (!deps.mayAsk(press, to)) return notYours;
     deps.ctx.waysOn.takeChain(key);
     // An agent's hand-over still, its chain begun again: the first exchange of a new count.
-    deps.ctx.handed.set(chain.envelope, { from: chain.from, hops: 1, since: now() });
+    deps.ctx.handed.set(chain.envelope, { from: chain.from, hops: 1 });
     deps.ctx.returned.set(chain.envelope, chain.to);
     deps.ctx.requeue?.(chain.envelope);
     return { notice: "Carrying on.", settled: settledLine(chain.notice, `Continued by ${press.senderName}.`) };

@@ -494,7 +494,7 @@ untuk model yang bisa memendekkan vektornya.
 nouride tool-budget                            # tool round-trip yang boleh dipakai satu balasan
 nouride tool-budget <n>                        # default daemon
 nouride tool-budget --agent <id> <n|follow>
-nouride turn-budget                            # detik yang boleh dipakai satu balasan
+nouride turn-budget                            # detik yang boleh lewat tanpa satu langkah pun
 nouride turn-budget <detik>
 nouride turn-budget --agent <id> <detik|follow>
 ```

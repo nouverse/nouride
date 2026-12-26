@@ -423,10 +423,7 @@ export class Admission {
    * Whether this chat should be told a message of theirs was dropped, and what to say.
    *
    * A drop used to be a `log.warn` and nothing else, so from the sender's side the message simply
-   * vanished — no reply, no error, indistinguishable from the agent ignoring them. The reliable way to
-   * hit it needed no load at all: an approval parks the turn, the turn holds this chat's queue key, and
-   * anything sent in the meantime aged past `queue_timeout_ms` and was discarded on its way to the
-   * handler.
+   * vanished — no reply, no error, indistinguishable from the agent ignoring them.
    *
    * Throttled per chat, because the failure arrives in batches — twenty messages dropped by one full
    * queue must not become twenty apologies. One notice covers the burst; the rest are in the log.

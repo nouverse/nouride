@@ -26,7 +26,7 @@ function daemon(answer: Record<string, unknown>): Client {
   const reads: Record<string, unknown> = {
     "/status": { gateways: [], agents: [] },
     "/policy/tool-iterations": { maxToolIterations: 250, min: 5, max: 9999, editable: true },
-    "/policy/turn-seconds": { turnSeconds: 600, queueSeconds: 900, min: 30, max: 7200, editable: true },
+    "/policy/turn-seconds": { turnSeconds: 600, min: 30, max: 7200, editable: true },
   };
   const write = async <T>() => ({ ok: true, ...answer }) as T;
   return { baseUrl: "http://127.0.0.1:9", get: async <T>(path: string) => reads[path] as T, post: write, put: write, del: write } as unknown as Client;

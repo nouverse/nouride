@@ -194,24 +194,7 @@ export async function setToolIterations(deps: SettingsDeps, params: {
 }
 
 /**
- * Why a turn may not run this long, or null. Refused rather than saved with a warning.
- *
- * The queue is per chat and drops anything that waits longer than `queue_timeout_ms`. A clock set
- * above it means the second message in a busy chat is discarded before it ever runs — silently,
- * and only while a long turn happens to be in flight, which is the hardest kind of bug to see.
- */
-export function outlastsQueue(seconds: number, queueTimeoutMs: number): string | null {
-  if (seconds * 1000 <= queueTimeoutMs) return null;
-  return (
-    `a turn may not outlast the queue it waits in: ${seconds}s is above ` +
-    `[queue] queue_timeout_ms (${Math.round(queueTimeoutMs / 1000)}s), so a ` +
-    `message arriving behind a full-length turn would be dropped before it ran. Raise the queue ` +
-    `timeout first.`
-  );
-}
-
-/**
- * The daemon-wide wall clock, taken and stored in the units each side reads best.
+ * How long a turn may go without a step, daemon-wide, taken and stored in the units each side reads best.
  *
  * Seconds in, milliseconds on disk: `max_turn_duration_ms` sits beside other `_ms` timeouts in a
  * file an operator reads once, and nobody picking this number is thinking in milliseconds.
@@ -226,9 +209,6 @@ export async function setTurnSeconds(deps: SettingsDeps, params: {
   const ms = params.seconds * 1000;
   const previous = deps.config.llm.limits.maxTurnDurationMs;
   if (ms === previous) return { ok: true, restartRequired: false };
-
-  const outlasts = outlastsQueue(params.seconds, deps.config.queue.queueTimeoutMs);
-  if (outlasts) return { ok: false, error: outlasts };
 
   const saved = await editConfigFile(deps, (source) => upsertTomlTable(source, "llm.limits", { max_turn_duration_ms: ms }));
   if (!saved.ok) return saved;

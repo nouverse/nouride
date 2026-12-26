@@ -16,6 +16,15 @@ import type { ApprovalDecision } from "./config.ts";
 import type { ChatType, GatewayName, LiveEdit } from "./envelope.ts";
 import type { AudioRefPart, ImageRefPart, ToolDefinition } from "./llm.ts";
 
+/**
+ * A turn's time, as what runs inside the turn reads it: when the turn is stopped as that stands now, and a step, which
+ * starts its time again. Handed on as it is: a number taken out of it is as old as the last step.
+ */
+export interface TurnTime {
+  readonly deadlineAt: number;
+  stillWorking(): void;
+}
+
 export interface ToolContext {
   agentId: string;
   sessionId: string;
@@ -28,8 +37,13 @@ export interface ToolContext {
   /** The call this is — unique within its turn — so what records it can be paired with its result. */
   callId?: string;
   /**
-   * When the turn has to have answered by — so a `delegate` helper started from this call can wrap up before it
-   * rather than die on the turn's abort with nothing to hand back. Absent for a turn with no clock.
+   * The turn's clock. Work a call waits on, a helper or another agent, takes steps of its own: each is said here, so the
+   * turn that waits for it is not stopped as silent. Absent for a turn with no clock.
+   */
+  clock?: TurnTime;
+  /**
+   * When the run has to have answered by, where it has a longest time: a helper in the background, a review. A
+   * `delegate` helper started from this call wraps up before it rather than die on the abort with nothing to hand back.
    */
   deadlineAt?: number;
   /**

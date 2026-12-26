@@ -41,7 +41,7 @@ const EDITING_CONFIG = [
   "**Look a field up before writing it into a file yourself: `config explain <path>` for one key, `config schema [section]` for a whole section.** They answer from the running binary, and `explain` names the companion setting a field needs, like an endpoint that does nothing until `allow_private_urls = true`.",
   "A field whose name ends in `_key`, `_token` or `_api_key` holds the **name** of a credential, never the credential. Putting a real key in `config.toml` puts it in a file the person may share; the store is what holds the value.",
   "**Always run `config check` after editing any config, before anything restarts.** It runs the same checks the daemon runs at boot, without starting anything. A config that fails there fails at boot too, but here you are still in the conversation and can fix it.",
-  "`doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a queue timeout below the turn deadline. Run it after `config check` passes.",
+  "`doctor` is the other half: it reports the combinations that start fine and then fail at the first call, like an endpoint the SSRF guard blocks or a search fallback with no key. Run it after `config check` passes.",
   "Restarting the daemon ends this conversation. Restart only after `config check` passes, and only with `restart --then \"<what to verify>\"` so you come back to check it.",
 ];
 

@@ -56,13 +56,12 @@ export interface HarnessFacts {
   approvals?: ApprovalLevel;
   maxToolIterations: number;
   /**
-   * How long one reply may take, in milliseconds.
-   *
-   * Told for the same reason as the round-trip cap, and it was the missing half: a model that knows
-   * it has 25 rounds and not that it has five minutes will spend the five minutes waiting inside
-   * them. Live, a turn polled a CI run every twenty seconds until the clock ran out.
+   * How long a reply may go without a step, in milliseconds: a call that takes longer ends it. Told for the same reason
+   * as the round-trip cap: a model that does not know it waits on something slower inside a call.
    */
   maxTurnDurationMs: number;
+  /** The longest this run may take in all, where it has such a time: a helper in the background, a review. */
+  longestMs?: number;
   /** Slash commands the harness handles before the agent ever sees them. */
   commands: string[];
   /** Whether history is trimmed when the window fills. */

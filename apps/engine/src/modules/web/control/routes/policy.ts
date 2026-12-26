@@ -110,9 +110,6 @@ export function registerPolicyRoutes(control: ControlApp, deps: ControlDeps): vo
   control.get("/policy/turn-seconds", (c) =>
     c.json({
       turnSeconds: Math.round(deps.ctx.config.llm.limits.maxTurnDurationMs / 1000),
-      // The ceiling the queue imposes, which is lower than `max` on a daemon with a short queue
-      // timeout. Sent so the form can say why a number it would otherwise allow is refused.
-      queueSeconds: Math.round(deps.ctx.config.queue.queueTimeoutMs / 1000),
       min: TURN_SECONDS_MIN,
       max: TURN_SECONDS_MAX,
       editable: Boolean(deps.settings),

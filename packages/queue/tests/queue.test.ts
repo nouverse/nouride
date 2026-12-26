@@ -136,67 +136,78 @@ describe("KeyedQueue backpressure", () => {
     expect(handled).toEqual([1, 3, 4]);
   });
 
-  test("drops an item that waited past the timeout instead of running it", async () => {
-    const dropped: DropReason[] = [];
-    let now = 1000;
-    let release = () => {};
-    const gate = new Promise<void>((r) => {
-      release = r;
-    });
-
-    const queue = new KeyedQueue<Job>({
-      key: (j) => j.chat,
-      queueTimeoutMs: 500,
-      now: () => now,
-      handler: async (j) => {
-        if (j.n === 1) await gate;
-      },
-      onDropped: (_job, reason) => dropped.push(reason),
-    });
-
-    queue.push({ chat: "a", n: 1 });
-    await tick();
-    queue.push({ chat: "a", n: 2 });
-
-    // Two minutes pass while the first item is still in flight — answering the queued
-    // message now would be answering a conversation that has moved on.
-    now += 600;
-    release();
-    await queue.idle();
-
-    expect(dropped).toEqual(["timeout"]);
-  });
-
-  test("runs one past the timeout that `lapses` says is wanted still, and asks of none that waited less", async () => {
-    const dropped: number[] = [];
+  /** A queue with a slot for one item, timed by hand; an item in `holds` runs until it is let go. */
+  function timed(holds: number[], options: { ceiling?: number } = {}) {
+    const dropped: { n: number; reason: DropReason }[] = [];
     const handled: number[] = [];
-    const asked: number[] = [];
+    const letGo = new Map<number, () => void>();
+    const gates = new Map(holds.map((n) => [n, new Promise<void>((resolve) => letGo.set(n, resolve))]));
     let now = 1000;
-    let release = () => {};
-    const gate = new Promise<void>((r) => (release = r));
     const queue = new KeyedQueue<Job>({
       key: (j) => j.chat,
       queueTimeoutMs: 500,
+      maxConcurrentTotal: options.ceiling ?? 0,
       now: () => now,
-      lapses: (j) => (asked.push(j.n), j.n === 3),
       handler: async (j) => {
         handled.push(j.n);
-        if (j.n === 1) await gate;
+        await gates.get(j.n);
       },
-      onDropped: (job) => dropped.push(job.n),
+      onDropped: (job, reason) => dropped.push({ n: job.n, reason }),
     });
+    return { queue, dropped, handled, letGo: (n: number) => letGo.get(n)!(), pass: (ms: number) => void (now += ms) };
+  }
+
+  test("drops an item that waited past the timeout for a slot under the ceiling, instead of running it", async () => {
+    const { queue, dropped, handled, letGo, pass } = timed([1], { ceiling: 1 });
+    queue.push({ chat: "a", n: 1 });
+    await tick();
+    queue.push({ chat: "b", n: 2 });
+    pass(400);
+    queue.push({ chat: "c", n: 3 });
+    pass(200);
+    letGo(1);
+    await queue.idle();
+
+    // The second waited 600 for the one slot, the third 200.
+    expect(dropped).toEqual([{ n: 2, reason: "timeout" }]);
+    expect(handled).toEqual([1, 3]);
+  });
+
+  test("runs what waited behind its own key's work, however long that work took", async () => {
+    const { queue, dropped, handled, letGo, pass } = timed([1, 2]);
     queue.push({ chat: "a", n: 1 });
     await tick();
     queue.push({ chat: "a", n: 2 });
     queue.push({ chat: "a", n: 3 });
-    now += 600;
-    queue.push({ chat: "a", n: 4 });
-    release();
+    pass(60_000);
+    letGo(1);
+    await tick();
+    pass(60_000);
+    letGo(2);
     await queue.idle();
 
-    expect(handled).toEqual([1, 2, 4]);
-    expect(dropped).toEqual([3]);
-    expect(asked).toEqual([2, 3]);
+    expect(handled).toEqual([1, 2, 3]);
+    expect(dropped).toEqual([]);
+  });
+
+  test("times a wait for a slot from when its own key was free, not from when the item came", async () => {
+    for (const [held, runs] of [[400, true], [600, false]] as const) {
+      const { queue, dropped, handled, letGo, pass } = timed([1, 2], { ceiling: 1 });
+      queue.push({ chat: "a", n: 1 });
+      await tick();
+      queue.push({ chat: "b", n: 2 });
+      pass(1);
+      queue.push({ chat: "a", n: 3 });
+      pass(450);
+      letGo(1);
+      await tick();
+      // The other chat's item came first and takes the slot; from here the third waits for that slot alone.
+      expect(handled).toEqual([1, 2]);
+      pass(held);
+      letGo(2);
+      await queue.idle();
+      expect({ held, handled, dropped }).toEqual({ held, handled: runs ? [1, 2, 3] : [1, 2], dropped: runs ? [] : [{ n: 3, reason: "timeout" }] });
+    }
   });
 });
 

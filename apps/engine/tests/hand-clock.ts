@@ -29,7 +29,8 @@ export function handClock(start = Date.now()): HandClock {
     },
     advance(ms) {
       now += ms;
-      for (const [id, timer] of [...due]) if (timer.at <= now) (due.delete(id), timer.fn());
+      // One an earlier ring cleared does not ring: a turn stopped for its silence stops the clocks of what it waited for.
+      for (const [id, timer] of [...due]) if (due.has(id) && timer.at <= now) (due.delete(id), timer.fn());
     },
     standing: () => due.size,
   };

@@ -482,7 +482,7 @@ that can shorten its vectors.
 nouride tool-budget                            # tool round-trips one reply may spend
 nouride tool-budget <n>                        # the daemon default
 nouride tool-budget --agent <id> <n|follow>
-nouride turn-budget                            # seconds one reply may take
+nouride turn-budget                            # seconds a reply may go without a step
 nouride turn-budget <seconds>
 nouride turn-budget --agent <id> <seconds|follow>
 ```
