@@ -6,7 +6,8 @@
  * - it never stops on a link, a button or a line of text, nor under the pointer;
  * - there is one cat: out, every chapter's picture of it is empty, and home, no other is drawn;
  * - it follows, parks, goes home, falls asleep and wakes in that order, and a page nobody moves over stays as drawn;
- * - the switch is kept, and a reader who asked for less motion has no companion at all.
+ * - the switch is kept, and a reader who asked for less motion has no companion at all;
+ * - at rest in the manual's corner it stands on no word there either.
  *
  * And its pictures are files named in a table, fractions typed beside a drawing and a media query written twice: none
  * of these fails a build when it stops agreeing with the other half.
@@ -67,6 +68,7 @@ interface Minds {
 
 const { GAP, distanceTo, freeAlong, freeSpot, middleOf, overlaps } = (await import(join(SITE, "src/companion/spot.mjs"))) as Spot;
 const mindful = (await import(join(SITE, "src/companion/mind.mjs"))) as Minds;
+const { settleCorner } = (await import(join(SITE, "src/companion/corner.mjs"))) as { settleCorner: (list: object, cat: object, control: object | null) => void };
 const { ROLES, TURNS, fileOf, roleOf } = (await import(join(SITE, "src/companion/roles.mjs"))) as {
   ROLES: Record<string, { ride: string; rest: string }>;
   TURNS: string[];
@@ -328,6 +330,82 @@ describe("the companion's pictures", () => {
     expect(script).not.toMatch(/^\s*import .*(?:drive|road)\.mjs/m);
     expect(script).toContain("const wanted = !moved || playing || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger';");
     expect(script).toContain("if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {");
+  });
+});
+
+describe("the manual's corner", () => {
+  const globals = borrowedGlobals();
+  afterEach(() => globals.giveBack());
+
+  // A window of 1280 by 800, as it was measured: the cat's element, with the air above its ears, and its switch.
+  const CAT: Box = { x: 1160, y: 637, w: 96, h: 159 };
+  const BESIDE: Box = { x: 1116, y: 752, w: 36, h: 36 };
+  const OUTERMOST: Box = { ...BESIDE, x: 1220 };
+  const line = (y: number, to: number): Box => ({ x: 1005, y, w: to - 1005, h: 15 });
+
+  /** What the page is told of its corner, asked once for each set of lines: the switch goes where the last answer puts it. */
+  function corner(asks: Box[][], { scrolls = false, control = true } = {}): string[] {
+    const dataset: Record<string, string> = {};
+    globals.borrow({ document: { documentElement: { dataset } } });
+    const measured = (box: () => Box) => ({ left: box().x, top: box().y, width: box().w, height: box().h });
+    let lines: Box[] = [];
+    const list = { querySelectorAll: () => lines.map((box) => ({ getClientRects: () => [measured(() => box)] })), scrollHeight: scrolls ? 900 : 800, clientHeight: 800 };
+    const cat = { getBoundingClientRect: () => measured(() => CAT), querySelector: () => ({ viewBox: { baseVal: { y: -130, height: 610 } } }) };
+    const its = { getBoundingClientRect: () => measured(() => (dataset.corner === "taken" ? OUTERMOST : BESIDE)) };
+    return asks.map((now) => {
+      lines = now;
+      settleCorner(list, cat, control ? its : null);
+      return dataset.corner!;
+    });
+  }
+
+  test("it is the cat's where the list ends above it, or its lines beside it are short", () => {
+    expect(corner([[]])).toEqual(["free"]);
+    expect(corner([[line(300, 1250), line(600, 1250)]])).toEqual(["free"]);
+    // The air above its ears is for the hop: a line there is not under it.
+    expect(corner([[line(645, 1250)]])).toEqual(["free"]);
+    expect(corner([[line(700, 1145), line(760, 1105)]])).toEqual(["free"]);
+  });
+
+  test("a line that reaches the cat, or only its switch, takes it", () => {
+    expect(corner([[line(300, 1100), line(680, 1190), line(700, 1100)]])).toEqual(["taken"]);
+    expect(corner([[line(780, 1190)]])).toEqual(["taken"]);
+    expect(corner([[line(760, 1130)]])).toEqual(["taken"]);
+    // Nor does either lean on a word that ends just short of it.
+    expect(corner([[line(700, 1157)]])).toEqual(["taken"]);
+    // With less motion asked for there is no switch to stand on a line.
+    expect(corner([[line(760, 1130)]], { control: false })).toEqual(["free"]);
+  });
+
+  test("so does a list longer than the window, whose lines pass through as it is scrolled", () => {
+    expect(corner([[line(300, 1100)]], { scrolls: true })).toEqual(["taken"]);
+  });
+
+  test("each answer is its own: the same for the same words, and the cat's again once they have left", () => {
+    // By the second ask the switch has gone to the outermost corner: it is measured where it stands by the cat.
+    const reached = [line(760, 1130)];
+    expect(corner([reached, reached, [line(300, 1130)], reached])).toEqual(["taken", "taken", "free", "taken"]);
+  });
+
+  test("the cat goes under the edge, in no click's way, and its switch to the outermost corner", () => {
+    const styles = Object.fromEntries(["DocsCat", "CatSwitch"].map((name) => [name, /<style>([\s\S]*)<\/style>/.exec(read(`src/components/${name}.astro`))![1]!]));
+    expect(styles.DocsCat).toMatch(/html\[data-corner='taken'\]\) \.docs-cat \{\s*pointer-events: none;\s*\}/);
+    const under = /html\[data-corner='taken'\]\) \.docs-cat :global\(svg\) \{\s*translate: (\S+) (\d+)%;\s*\}/.exec(styles.DocsCat!)!;
+    expect(Number(under[2])).toBeGreaterThan(102);
+    expect(styles.CatSwitch).toMatch(/html\[data-cat='off'\]\) \.cat-switch\.in-docs,\s*:global\(html\[data-corner='taken'\]\) \.cat-switch\.in-docs \{\s*right: 1\.5rem;/);
+    // It comes up to be glad for exactly as long as it is, from where it went and back.
+    const script = read("src/components/DocsCat.astro");
+    const glad = Number(/classList\.remove\('is-glad'\), (\d+)\)/.exec(script)![1]);
+    expect(Number(/\.is-glad :global\(svg\) \{ animation: dc-peek ([\d.]+)s/.exec(styles.DocsCat!)![1]) * 1000).toBe(glad);
+    expect(styles.DocsCat).toContain(`0%, 100% { translate: ${under[1]} ${under[2]}%; }`);
+  });
+
+  test("the list is found: the column it is in still has the name the framework gives it", () => {
+    // Renamed there, nothing would be measured and the cat would stand on the words again, without an error.
+    const asked = /const list = document\.querySelector\('\.([\w-]+)'\);/.exec(read("src/components/DocsCat.astro"))![1]!;
+    const framework = (file: string) => readFileSync(join(SITE, "node_modules/@astrojs/starlight/dist", file), "utf8");
+    expect(framework("components/TwoColumnContent.astro")).toContain(`<div class="${asked}">`);
+    expect(framework("components-internals/TableOfContents/TableOfContentsList.astro")).toMatch(/<a href=\{'#' \+ heading\.slug\}>\s*<span>/);
   });
 });
 

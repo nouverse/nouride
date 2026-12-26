@@ -79,8 +79,9 @@ const t = catCopy(locale);
       width: 1.55rem;
       height: 1.55rem;
     }
-    /* The cat is away: its switch takes the corner. */
-    :global(html[data-cat='off']) .cat-switch.in-docs {
+    /* The cat is away, sent off or for want of room: its switch takes the corner, which no line of the page reaches. */
+    :global(html[data-cat='off']) .cat-switch.in-docs,
+    :global(html[data-corner='taken']) .cat-switch.in-docs {
       right: 1.5rem;
     }
   }

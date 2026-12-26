@@ -188,8 +188,9 @@ beside it. No mascot in a table, a form or a dialog's body. A view that reads as
 are the exception to that (the owner's call, 2026-11-12): one small cat at the foot of the window's right edge, under the table of contents, for company on
 a long read (`apps/site/src/components/DocsCat.astro`). It is the footer's cat, standing and facing the reader,
 drawn mirrored so that it looks at the page and not at the window's edge; the letter on its helmet is a piece of its
-own, turned back so that it still reads. It explains nothing and covers nothing: it is drawn only where the window is wide enough for that corner to be empty,
-it wags its tail faster when pointed at and hops when clicked. It is the landing page's companion at rest, and the same
+own, turned back so that it still reads. It explains nothing and covers nothing: it is drawn only where the window is wide enough for that corner, and where a
+line of the table of contents still reaches in, it is under the edge and comes up only to be glad with a reader who
+finished a demo (`companion/corner.mjs`). It wags its tail faster when pointed at and hops when clicked. It is the landing page's companion at rest, and the same
 switch sends it off. In the dashboard a pose is `<Mascot
 pose=…>` or `<EmptyState pose=…>`; which state takes which pose is the table in v0.8.24's RFC
 ("The new look, as built").

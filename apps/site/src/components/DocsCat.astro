@@ -3,9 +3,12 @@
  * The cat in the corner of a docs page, for company on a long read.
  *
  * It is the cat that waits at the landing page's footer, standing and facing the reader, at the window's foot on the
- * right, under the page's table of contents, where nothing is written. There its four drawn frames step; here one of
- * them is cut into parts (`mascot/rigs.mjs`), so it moves as smoothly as a part can turn: it breathes, wags its tail,
- * flicks an ear and turns its head toward the pointer. Pointing at it wags the tail faster; a click makes it hop.
+ * right, under the page's table of contents. There its four drawn frames step; here one of them is cut into parts
+ * (`mascot/rigs.mjs`), so it moves as smoothly as a part can turn: it breathes, wags its tail, flicks an ear and turns
+ * its head toward the pointer. Pointing at it wags the tail faster; a click makes it hop.
+ *
+ * It never stands on a word. Where the table of contents reaches down into its corner it is under the window's edge
+ * (`companion/corner.mjs`), and comes up only to be glad with a reader who finished a demo.
  *
  * The frame looks to its right, which in that corner is the window's edge. So it is drawn mirrored, and looks at the
  * page. The letter on its helmet is a piece of its own, turned back, or it would read the wrong way round.
@@ -30,6 +33,7 @@ import { rigMarkup } from './mascot/rigs.mjs';
 
 <script>
   import { CHANGED, catIsOn } from '../companion/choice.mjs';
+  import { settleCorner } from '../companion/corner.mjs';
 
   /** Where the corner is empty: a screen whose table of contents has its own column, and tall enough for both. */
   const ROOM = 'screen and (min-width: 72rem) and (min-height: 40rem)';
@@ -45,9 +49,19 @@ import { rigMarkup } from './mascot/rigs.mjs';
       // Out of the page's own layer, which lies under the table of contents' column: there a click never reached it.
       document.body.append(cat);
     };
-    room.addEventListener('change', arrive);
-    document.addEventListener(CHANGED, arrive);
-    arrive();
+    const list = document.querySelector('.right-sidebar');
+    const control = document.querySelector('[data-cat-switch]');
+    const settle = () => {
+      arrive();
+      if (list && room.matches) settleCorner(list, cat, control);
+    };
+    room.addEventListener('change', settle);
+    window.addEventListener('resize', settle);
+    document.addEventListener(CHANGED, settle);
+    // Once more when the switch has its place, and when the words have their font: either moves what is measured.
+    document.addEventListener('DOMContentLoaded', settle);
+    void document.fonts.ready.then(settle);
+    settle();
 
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       cat.addEventListener('click', () => cat.classList.add('is-hop'));
@@ -97,6 +111,13 @@ import { rigMarkup } from './mascot/rigs.mjs';
     :global(html[data-cat='off']) .docs-cat {
       display: none;
     }
+    /* A line of the table of contents reaches in here: under the edge, a step beside its switch, and in no click's way. */
+    :global(html[data-corner='taken']) .docs-cat {
+      pointer-events: none;
+    }
+    :global(html[data-corner='taken']) .docs-cat :global(svg) {
+      translate: -2.75rem 110%;
+    }
   }
   /* Mirrored, so that it looks at the page and not at the window's edge. */
   .docs-cat :global(svg) {
@@ -135,6 +156,9 @@ import { rigMarkup } from './mascot/rigs.mjs';
     .docs-cat:hover :global(.j-tail),
     .docs-cat.is-glad :global(.j-tail) { animation-duration: 0.42s; }
 
+    /* With no room to stand there, it comes up for as long as it is glad, and goes again. */
+    :global(html[data-corner='taken']) .docs-cat.is-glad :global(svg) { animation: dc-peek 4s ease-in-out; }
+
     /* Clicked, it hops once: the script takes `is-hop` away when the hop ends. */
     .docs-cat.is-hop :global(.j-cat) { animation: dc-hop 0.85s cubic-bezier(0.3, 0, 0.3, 1); }
     .docs-cat.is-hop :global(.j-ground) { animation: dc-hop-ground 0.85s cubic-bezier(0.3, 0, 0.3, 1); }
@@ -166,6 +190,10 @@ import { rigMarkup } from './mascot/rigs.mjs';
     0%, 78%, 100% { transform: rotate(29deg) skewX(0deg) rotate(-29deg); }
     84% { transform: rotate(29deg) skewX(-13deg) rotate(-29deg); }
     90% { transform: rotate(29deg) skewX(5deg) rotate(-29deg); }
+  }
+  @keyframes dc-peek {
+    0%, 100% { translate: -2.75rem 110%; }
+    8%, 92% { translate: -2.75rem 0; }
   }
   /* Down into a crouch, up, a moment in the air, and a soft landing. */
   @keyframes dc-hop {
