@@ -565,7 +565,7 @@
   "apps/engine/src/modules/pipeline/conversation-end.ts": { "version": 3, "date": 1 },
   "apps/engine/src/modules/pipeline/delegated-turn.ts": { "version": 1, "date": 1 },
   "apps/engine/src/modules/pipeline/deps.ts": { "version": 6 },
-  "apps/engine/src/modules/pipeline/inbound.ts": { "version": 5, "date": 1 },
+  "apps/engine/src/modules/pipeline/inbound.ts": { "version": 4, "date": 1 },
   "apps/engine/src/modules/pipeline/inbox-desk.ts": { "version": 1, "date": 1 },
   "apps/engine/src/modules/pipeline/index.ts": { "version": 3 },
   "apps/engine/src/modules/pipeline/job-turns.ts": { "version": 8 },

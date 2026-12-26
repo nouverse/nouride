@@ -603,7 +603,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
  * ## Several agents in one message
  *
  * Nothing special happens here, and that is the point. The route dispatches one message; the pipeline
- * decides who it addressed and runs each of them — see `InboundRouter.addressees`.
+ * decides who it addressed and runs each of them — see `addressees` (`pipeline/addressees.ts`).
  *
  * It was briefly done in this route, in both available shapes, and both are wrong. Dispatching once
  * per member with fresh message ids makes `GroupContext.record` store the person's message once per

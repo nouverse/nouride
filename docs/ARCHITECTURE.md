@@ -1167,9 +1167,11 @@ its addresses), and the reply goes to that connection's agent — so a reply sti
 conversation (`/new`, `/reset`, the rollover) resets the hop count and keeps the record: a reply to an answer from
 before the reset is addressed to its author, and brings the quoted words with it.
 
-Several messages folded into one (`mergeEnvelopes`: a burst with a photo in it, what a turn never read, what waited at a
-restart) keep each reply they held in `MessageEnvelope.alsoReplied`, and its quote stands over its own words
-(`pipeline/quoted.ts`).
+A message can be for several agents at once: the one routed, every other one it names where they share its connection,
+and each whose words it answers (`pipeline/addressees.ts`). In a chat with one agent's own bot a reply is that agent's,
+whoever left the line it answers, and in a room with a member list only a member is reached by one. Several messages
+folded into one (`mergeEnvelopes`: a burst with a photo in it, what a turn never read, what waited at a restart) keep
+each reply they held in `MessageEnvelope.alsoReplied`, and its quote stands over its own words (`pipeline/quoted.ts`).
 
 A DM keeps both fallbacks: a private message to Nero's bot is unambiguously Nero's, however many
 other bots exist.

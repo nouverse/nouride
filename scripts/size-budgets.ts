@@ -95,10 +95,6 @@ export const BUDGET: Record<string, Budget> = {
     lines: 432,
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
   },
-  "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 406,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
-  },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,
     why: "the learning loop in its order: a turn or mission observed, triage, the writing call, the draft raised and told, and the queue a person decides from; its buttons' wiring (cards, posted) is the growth",
