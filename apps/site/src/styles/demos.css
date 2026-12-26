@@ -36,13 +36,18 @@
   outline: 2px solid var(--nr-lavender);
   outline-offset: 2px;
 }
+/* A flag stays on one line: without the box it could break behind its dashes. */
 .demo code {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 0.1em 0.35em;
   border-radius: 0.4em;
   background: var(--nr-well);
   color: var(--nr-ink);
   font-family: var(--sl-font-mono), ui-monospace, monospace;
   font-size: 0.9em;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 .demo b {
@@ -243,6 +248,7 @@
   white-space: pre-wrap;
 }
 .demo-code pre code {
+  display: inline;
   padding: 0;
   background: none;
   font-size: 0.8125rem;
@@ -639,6 +645,130 @@
 }
 .demo-quiet {
   color: var(--nr-soft);
+}
+
+/* ─── What and when, in plain words, and the days it runs on ─── */
+.demo-symbols {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.demo-words {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 0.875rem;
+  color: var(--nr-ink);
+  font-weight: 600;
+}
+.demo-words textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.5625rem 0.75rem;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-field);
+  background: var(--nr-page);
+  color: var(--nr-ink);
+  font-weight: 500;
+  resize: vertical;
+}
+.demo-words textarea::placeholder {
+  color: var(--nr-soft);
+  opacity: 1;
+}
+.demo-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem 1.5rem;
+  margin-top: 0.875rem;
+}
+.demo-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-content: start;
+  gap: 0.25rem;
+}
+.demo-calendar b {
+  color: var(--nr-soft);
+  font-size: 0.75rem;
+  text-align: center;
+}
+.demo-calendar span {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 0.75rem;
+  background: var(--nr-sunk);
+}
+.demo-calendar i {
+  position: absolute;
+  top: 0.3125rem;
+  left: 0.4375rem;
+  color: var(--nr-soft);
+  font-size: 0.6875rem;
+  font-style: normal;
+  line-height: 1;
+}
+.demo-calendar [data-past] {
+  background: none;
+}
+.demo-calendar [data-past] i {
+  color: var(--nr-faint);
+}
+.demo-calendar [data-today] {
+  box-shadow: inset 0 0 0 2px var(--nr-fill-peach);
+}
+.demo-calendar [data-runs] {
+  background: color-mix(in oklab, var(--nr-fill-lavender) 32%, var(--nr-card));
+}
+.demo-calendar [data-runs] i {
+  color: var(--nr-ink);
+}
+/* Left, right, left: somebody walked here. */
+.demo-calendar svg {
+  position: absolute;
+  bottom: 12%;
+  left: 24%;
+  width: 46%;
+  fill: var(--nr-lavender);
+  rotate: -14deg;
+}
+.demo-calendar span:nth-of-type(even) svg {
+  bottom: 6%;
+  left: 40%;
+  rotate: 10deg;
+}
+.demo .demo-when {
+  margin-bottom: 0.75rem;
+  color: var(--nr-ink);
+  font-family: var(--nr-font-display);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.demo-next {
+  color: var(--nr-ink);
+}
+.demo .demo-then .demo-name {
+  margin-bottom: 0.125rem;
+}
+.demo-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.625rem;
+}
+.demo .demo-result .demo-hint {
+  margin-top: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .demo-calendar svg {
+    animation: demo-paw 0.3s calc(var(--n) * 18ms) backwards;
+  }
+  @keyframes demo-paw {
+    from {
+      opacity: 0;
+      scale: 0.3;
+    }
+  }
 }
 
 /* A finger needs more room than a pointer. */

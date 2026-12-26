@@ -39,8 +39,13 @@ export function message(from, text, buttons = []) {
 /** The reader's own message: on the other side, as in any chat, which a screen reader is told in a word. @param {{ you: string }} words @param {string} text */
 export const mine = (words, text) => `<li class="demo-msg" data-mine><b class="sr-only">${safe(words.you)}</b><div class="demo-said">${rich(text)}</div></li>`;
 
-/** Where a command may go over to the next line: between its words, and behind a slash in one. Not inside a flag. */
+/** Where a command may go over to the next line: between its words, and behind a slash in one. Not inside a flag, */
 const PIECES = /(?<=\w\/)(?=\w)|(?=[ \n])|(?<=[ \n])/;
+/** nor inside something short in quotes: a time, a schedule. */
+const WHOLE = /("[^"\n]{1,20}")/;
+
+/** @param {string} text */
+const piecesOf = (text) => text.split(WHOLE).flatMap((part, i) => (i % 2 ? [part] : part.split(PIECES)));
 
 /**
  * A command or a file with its button. A command breaks where a narrow screen has no room for it whole; a file keeps
@@ -52,6 +57,6 @@ export function codeBlock(text, words, name = '') {
   const button = `<button type="button" class="demo-copy" data-copy>${safe(words.copy)}</button>`;
   const code = name
     ? `<span class="demo-file">${safe(name)}</span><pre tabindex="0"><code data-code>${safe(text)}</code></pre>`
-    : `<pre><code data-code>${text.split(PIECES).map((piece) => (piece.trim() ? `<span>${safe(piece)}</span>` : piece)).join('')}</code></pre>`;
+    : `<pre><code data-code>${piecesOf(text).map((piece) => (piece.trim() ? `<span>${safe(piece)}</span>` : piece)).join('')}</code></pre>`;
   return `<div class="demo-code">${button}${code}</div>`;
 }

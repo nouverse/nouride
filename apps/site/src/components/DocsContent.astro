@@ -3,6 +3,7 @@
 import Default from '@astrojs/starlight/components/MarkdownContent.astro';
 import { around, placeOf } from '../demos/places.mjs';
 import Approvals from './demos/Approvals.astro';
+import Automations from './demos/Automations.astro';
 import Install from './demos/Install.astro';
 import Missions from './demos/Missions.astro';
 
@@ -10,6 +11,7 @@ const DEMOS = {
   install: Install,
   approvals: Approvals,
   missions: Missions,
+  automations: Automations,
 };
 
 const { id, lang } = Astro.locals.starlightRoute;

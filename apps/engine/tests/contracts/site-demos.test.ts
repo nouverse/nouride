@@ -92,10 +92,11 @@ describe("what every demo is", () => {
     expect(words["frame.mjs"]!.en.note).toMatch(/simulation.*nothing is sent anywhere/);
     expect(words["frame.mjs"]!.id.note).toMatch(/simulasi.*gak ada yang dikirim/);
     expect(frame).toContain('<p class="demo-note">{Astro.props.note ?? t.note}</p>');
-    // The one that is no simulation: it writes commands, and says that it runs none.
+    // The two that are no simulation: they write commands, and say that they run none.
     const own = readdirSync(join(SITE, "src/components/demos")).filter((file) => file !== "Frame.astro" && /<Frame[^>]* note=/.test(read(`src/components/demos/${file}`)));
-    expect(own).toEqual(["Install.astro"]);
+    expect(own.sort()).toEqual(["Automations.astro", "Install.astro"]);
     expect(words["install.mjs"]!.en.note).toContain("Nothing is installed");
+    expect(words["automations.mjs"]!.en.note).toContain("Nothing is scheduled");
   });
 
   test("it is out of the search, and gone where no script runs", () => {
@@ -123,6 +124,8 @@ describe("what every demo is", () => {
     const pieces = (command: string) => /<code data-code>(.*)<\/code>/s.exec(codeBlock(command, { copy: "Copy" }))![1];
     expect(pieces(`echo "<b>"  --no-tail\nnow`)).toBe("<span>echo</span> <span>&quot;&lt;b&gt;&quot;</span>  <span>--no-tail</span>\n<span>now</span>");
     expect(pieces("http://that-one:80/a/ */15")).toBe("<span>http://that-one:80/</span><span>a/</span> <span>*/15</span>");
+    // Nor inside something short in quotes, which is one thing to read.
+    expect(pieces(`--cron "0 9 * * *" "a b c d e f g h i j k l"`)).toMatch(/^<span>--cron<\/span> <span>&quot;0 9 \* \* \*&quot;<\/span> <span>&quot;a<\/span> <span>b<\/span>/);
     expect(codeBlock("a: 1\nb:  <2>", { copy: "Copy" }, "x.yml")).toContain('<pre tabindex="0"><code data-code>a: 1\nb:  &lt;2&gt;</code>');
   });
 
