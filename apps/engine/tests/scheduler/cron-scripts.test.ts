@@ -61,7 +61,7 @@ function hands(answers: Record<string, JobTurnResult> = {}, overrides: Partial<C
       turns.push(request);
       return answers[request.job.agentId] ?? { text: "turn output" };
     },
-    dispatchTurn: () => true,
+    dispatchTurn: () => "sent",
     deliver: async (target, text) => {
       delivered.push({ target, text });
       return { ok: true };

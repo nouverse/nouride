@@ -616,8 +616,11 @@ Ini ada karena model yang bisa membuat job bisa membuatnya dalam loop. Semuanya 
 **Dua run yang bukan kegagalan.** Job yang bekerja di percakapan chat itu sendiri (`--session chat`)
 dan mengirim hasilnya diam-diam atau ke webhook gak dijalankan menimpa giliran seseorang di sana: run-nya
 dicatat `skipped` (`agent busy: …`) dan jadwal berikutnya datang seperti biasa. Job yang mengumumkan
-hasilnya di chat dikirim sebagai pesan, dan menunggu di belakang giliran itu. Run yang terpotong restart dicatat `interrupted`. Keduanya gak dilaporkan
-ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
+hasilnya di chat dikirim sebagai pesan, dan menunggu di belakang giliran itu. Kalau jatuh tempo lagi
+selagi pesan itu masih menunggu, run-nya juga dicatat `skipped` (`its last message still waits …`),
+jadi giliran yang panjang gak diikuti kerjaan yang sama berkali-kali; yang dibawa webhook atau perintah
+selalu hal baru, dan tetap dikirim. Run yang terpotong restart dicatat `interrupted`. Keduanya gak
+dilaporkan ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
 `[queue] max_concurrent_turns`, seperti giliran chat, bukan berjalan di luar batas itu. Run yang jatuh tempo saat
 agent-nya tidur juga dicatat `skipped` (`agent asleep: …`), apa pun yang dijalankan job itu, termasuk perintah.
 

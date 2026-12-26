@@ -338,7 +338,7 @@ describe("before Go live", () => {
     const [job] = store.list({ includeDisabled: true });
     expect(job).toMatchObject({ name: "Morning note", enabled: true });
     const delivered: string[] = [];
-    const executors = { deliver: async (_target: unknown, text: string) => (delivered.push(text), { ok: true }), runTurn: async () => ({ text: "" }), dispatchTurn: () => true, commandSandbox: () => ({ cwd: dir, env: {} }) } as unknown as CronExecutors;
+    const executors = { deliver: async (_target: unknown, text: string) => (delivered.push(text), { ok: true }), runTurn: async () => ({ text: "" }), dispatchTurn: () => "sent", commandSandbox: () => ({ cwd: dir, env: {} }) } as unknown as CronExecutors;
     // A scheduler that has started listens for a schedule that changes: one that is held has not, and does not.
     let listening = 0;
     const watched = Object.assign(Object.create(store) as CronStore, { onScheduleChange: (listener: () => void) => ((listening += 1), store.onScheduleChange(listener)) });

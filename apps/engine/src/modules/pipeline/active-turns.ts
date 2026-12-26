@@ -8,7 +8,7 @@
  */
 
 import { createLogger, type ChatMessage, type MessageEnvelope } from "@nouride/shared";
-import { isSystemEvent, type PipelineDeps } from "./deps.ts";
+import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
 import { mergeEnvelopes, type HandleTools } from "./messages.ts";
@@ -102,12 +102,6 @@ export interface ActiveTurn {
 export interface HandedOver {
   from: string;
   hops: number;
-}
-
-/** The schedule whose message this is, when it is one that runs in the chat (`JobTurns.dispatchCronTurn`). */
-function scheduleOf(envelope: MessageEnvelope): string | undefined {
-  const raw = envelope.raw as { via?: unknown; job?: unknown } | null | undefined;
-  return isSystemEvent(envelope) && raw?.via === "cron dispatch" && typeof raw.job === "string" ? raw.job : undefined;
 }
 
 export class ActiveTurns {
@@ -387,17 +381,15 @@ export class ActiveTurns {
 
   /**
    * Keep what the daemon sent an agent at work here until `turn` ends: a job that ended, an approval answered late, work
-   * to go on with. Each is news of its own and gets its own turn. Of one schedule only the first waits: due again
-   * before that one ran, it is the same work twice over.
+   * to go on with, a schedule's message. Each is news of its own and gets its own turn.
    */
   keep(turn: ActiveTurn, envelope: MessageEnvelope): void {
-    const waiting = (turn.handovers ??= []);
-    const schedule = scheduleOf(envelope);
-    if (schedule !== undefined && waiting.some((one) => scheduleOf(one) === schedule)) {
-      log.info("a schedule's message is due again while the last still waits: passed over", { agent_id: turn.agentId, chat_id: turn.chatId, job: schedule });
-      return;
-    }
-    waiting.push(envelope);
+    (turn.handovers ??= []).push(envelope);
+  }
+
+  /** Whether something `match` picks is kept on a turn at work, to be a turn of its own once that one ends. */
+  keeps(match: (envelope: MessageEnvelope) => boolean): boolean {
+    return [...this.turnsAtWork()].some((turn) => turn.handovers?.some(match));
   }
 
   /**

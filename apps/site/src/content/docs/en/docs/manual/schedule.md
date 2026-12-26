@@ -583,8 +583,10 @@ except `job_wake_max_chain`, under `[agents]`.
 **Two runs that are not failures.** A job working in the chat's own conversation (`--session chat`)
 and delivering quietly or to a webhook is not started over a person's turn there: the run is recorded
 `skipped` (`agent busy: …`) and the next occurrence comes as usual. One that announces in the chat is
-sent as a message instead, and waits behind the turn. A run a restart cut off is recorded `interrupted`. Neither is reported into the chat or
-counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
+sent as a message instead, and waits behind the turn. Due again while that message still waits, it is
+recorded `skipped` too (`its last message still waits …`), so a long turn is not followed by the same
+work many times over; what a webhook or a command brings is new each time, and is sent. A run a restart
+cut off is recorded `interrupted`. Neither is reported into the chat or counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
 as a chat turn does, rather than running beside the ceiling. A run due while its agent is asleep is recorded `skipped`
 too (`agent asleep: …`), whatever the job runs, a command included.
 

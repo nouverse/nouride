@@ -57,7 +57,7 @@ function scheduler(overrides: Partial<CronExecutors> = {}) {
     now: () => clock,
     executors: {
       runTurn: async () => ({ text: "turn output" }),
-      dispatchTurn: () => true,
+      dispatchTurn: () => "sent",
       deliver: async (_target, text) => (delivered.push(text), { ok: true }),
       commandSandbox: () => ({ cwd: dir, env: {} }),
       ...overrides,

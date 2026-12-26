@@ -215,6 +215,7 @@ export class Pipeline {
       (envelope) => this.queue.push(envelope),
       (agent, key) => this.lifecycle.rollOverIfStale(agent, key),
       (work) => this.queue.runOutside(work),
+      (match) => this.queue.find(match) !== undefined || this.turnContext.keeps(match),
     );
 
     // An agent's reply that @mentions another agent sharing the same bot will never be delivered by

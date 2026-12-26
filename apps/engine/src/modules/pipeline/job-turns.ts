@@ -42,7 +42,7 @@ import { settleNotes } from "@/modules/tools/builtins/plan.ts";
 import { notesOf } from "@/modules/notes/tail.ts";
 import { UnattendedApprovalGate } from "@/modules/cron/approval.ts";
 import { carriesHistory, deliveryTarget } from "@/modules/cron/addressing.ts";
-import { type CronExecutors, type JobTurnRequest, type JobTurnResult } from "@/modules/cron/scheduler.ts";
+import { type CronExecutors, type Dispatched, type JobTurnRequest, type JobTurnResult } from "@/modules/cron/scheduler.ts";
 import { jobGoal, unattendedPreamble } from "@/modules/cron/prompts.ts";
 import { secondLookFor } from "@/modules/tools/second-look.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
@@ -83,6 +83,8 @@ export class JobTurns {
     private readonly rollOver: (agent: LoadedAgent, key: SessionKey) => Promise<void>,
     /** A slot under `max_concurrent_turns`, held for the turn — the queue's, so chat turns and these share one ceiling. */
     private readonly slot: <R>(work: () => Promise<R>) => Promise<R>,
+    /** Whether a message `match` picks still waits for its turn: in its chat's queue, or behind a turn of its agent. */
+    private readonly waits: (match: (envelope: MessageEnvelope) => boolean) => boolean,
   ) {}
 
   /**
@@ -437,7 +439,7 @@ export class JobTurns {
    * The `unattendedPreamble` is already applied by the scheduler, so the text arriving here is
    * the full prompt the agent will see.
    */
-  private dispatchCronTurn(job: Job, message: string, outsideContent?: string[]): boolean {
+  private dispatchCronTurn(job: Job, message: string, outsideContent?: string[]): Dispatched {
     /**
      * Always the target chat — this path is only for `session: "chat"` jobs.
      *
@@ -450,7 +452,14 @@ export class JobTurns {
     const gateway = this.ctx.deps.gateways.get(target.gatewayId);
     if (!gateway) {
       log.warn("cron dispatch has no gateway", { job: job.id, gateway_id: target.gatewayId });
-      return false;
+      return "refused";
+    }
+
+    // Its last message still waits there, word for word this one: the same work twice over. Every ten minutes behind a
+    // turn of two hours were twelve of them in a row. A webhook's next call and a command's next output are other words.
+    if (this.waits((one) => one.text === message && one.chatId === target.chatId && one.gatewayId === target.gatewayId && scheduledInChat(one)?.jobId === job.id)) {
+      log.info("a scheduled turn still waits in its chat: not sent again", { job: job.id, name: job.name, chat_id: target.chatId });
+      return "waiting";
     }
 
     // The return value is the point. `push` refuses a message when the queue is full, draining, or
@@ -478,11 +487,11 @@ export class JobTurns {
 
     if (!accepted) {
       log.warn("cron dispatch was refused by the queue", { job: job.id, name: job.name });
-      return false;
+      return "refused";
     }
 
     log.info("cron turn dispatched into pipeline", { job: job.id, name: job.name });
-    return true;
+    return "sent";
   }
 
   /**

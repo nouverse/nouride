@@ -48,7 +48,7 @@ const HELD = { keys: ["chat:telegram:nouva:555"], label: "sends a message to the
 describe("on the job and its runs", () => {
   test("what a run's guards held is on the run, however it ended", async () => {
     const job = store.create(input());
-    const executors = { runTurn: async () => ({ text: "Done, but I could not tell Mira.", held: [HELD] }), dispatchTurn: () => true, deliver: async () => ({ ok: true }), commandSandbox: () => ({ cwd: dir, env: {} }) } as unknown as CronExecutors;
+    const executors = { runTurn: async () => ({ text: "Done, but I could not tell Mira.", held: [HELD] }), dispatchTurn: () => "sent", deliver: async () => ({ ok: true }), commandSandbox: () => ({ cwd: dir, env: {} }) } as unknown as CronExecutors;
     const scheduler = new CronScheduler({ store, config: DEFAULT_CONFIG.cron, maxSleepMs: 5, executors });
     expect((await scheduler.runNow(job.id, "tester")).status).toBe("success");
     expect(store.runs(job.id)[0]?.held).toEqual([HELD]);

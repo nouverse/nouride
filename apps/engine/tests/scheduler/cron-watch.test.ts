@@ -68,7 +68,7 @@ function hands(answers: JobTurnResult[] = [{ text: "turn output" }], overrides: 
     },
     dispatchTurn: (_job, message) => {
       dispatched.push(message);
-      return true;
+      return "sent";
     },
     deliver: async (target, text) => {
       delivered.push({ target, text });

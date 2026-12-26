@@ -62,7 +62,7 @@ function executors(overrides: Partial<CronExecutors> = {}) {
     },
     dispatchTurn: (job, message) => {
       dispatched.push({ job, message });
-      return true;
+      return "sent";
     },
     deliver: async (target, text) => {
       delivered.push({ target, text });
@@ -355,13 +355,27 @@ describe("running a due job", () => {
     const job = store.create(
       input({ payload: { kind: "agentTurn", message: "check the deploy" }, session: "chat" }),
     );
-    const h = executors({ dispatchTurn: () => false });
+    const h = executors({ dispatchTurn: () => "refused" });
     const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
 
     const outcome = await scheduler.runNow(job.id, "tester");
 
     expect(outcome.status).toBe("error");
     expect(outcome.result).toContain("would not accept");
+  });
+
+  test("one not sent since the last still waits in its chat is recorded as skipped, a command's turn too, and nobody is told of a failure", async () => {
+    const payloads = [{ kind: "agentTurn", message: "check the deploy" }, { kind: "command", argv: ["echo", "one new order"], then: "agent" }] as const;
+    for (const payload of payloads) {
+      const job = store.create(input({ payload: payload as JobInput["payload"], session: "chat" }));
+      const h = executors({ dispatchTurn: () => "waiting" });
+      const scheduler = new CronScheduler({ store, config: CONFIG, maxSleepMs: FAST, executors: h.executors, now: () => clock });
+
+      const outcome = await scheduler.runNow(job.id, "tester");
+
+      expect(outcome).toMatchObject({ status: "skipped", result: "its last message still waits for its turn in that chat" });
+      expect(h.delivered).toEqual([]);
+    }
   });
 
   test("an agent turn with non-announce delivery still runs synchronously", async () => {

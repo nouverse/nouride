@@ -80,6 +80,12 @@ export interface JobTurnResult {
 }
 
 /**
+ * What became of a turn put into its job's chat: sent there; not sent, since the last one, word for word the same, still
+ * waits there for its turn; or refused, with no gateway for the target or by the queue (full, draining, or a duplicate).
+ */
+export type Dispatched = "sent" | "waiting" | "refused";
+
+/**
  * Everything the scheduler needs from the rest of the daemon, as functions.
  *
  * Not the pipeline itself, for the same reason `delegate` and `exec`'s job runner take closures:
@@ -93,12 +99,10 @@ export interface CronExecutors {
    * runs through the normal pipeline path (routing → queue → turn → reply) instead of being
    * awaited here. The cron job succeeds at dispatch time, not at turn completion.
    *
-   * `false` means the message was **not** accepted: no gateway for the target, or the queue refused
-   * it (full, draining, or a duplicate). Returned rather than swallowed because the run record is the
-   * only place an operator looks, and one that says "dispatched" for a message that was dropped is a
-   * scheduled job that silently stops running.
+   * Returned rather than swallowed because the run record is the only place an operator looks, and one
+   * that says "dispatched" for a message that was dropped is a scheduled job that silently stops running.
    */
-  dispatchTurn(job: Job, message: string, outsideContent?: string[]): boolean;
+  dispatchTurn(job: Job, message: string, outsideContent?: string[]): Dispatched;
   /**
    * Put text into a conversation: delivered, or why not — the gateway is gone, or the platform refused it. `said` is the
    * job a run's output is from: delivered, it goes into its agent's conversation there too, as that agent's words. A
@@ -563,11 +567,7 @@ export class CronScheduler {
         const outside = trigger?.body?.trim() ? [WEBHOOK_PAYLOAD] : undefined;
 
         if (job.delivery.mode === "announce" && runsOnChatHistory(job) && !kept) {
-          const message = unattendedPreamble(job, prompt);
-          if (!this.options.executors.dispatchTurn(job, message, outside)) {
-            return { status: "error", result: "the pipeline would not accept the turn" };
-          }
-          return { status: "success", result: "dispatched", ...told };
+          return this.intoChat(job, prompt, outside);
         }
 
         const result = await this.runTurn(job, prompt, job.payload.model, signal, kept, outside);
@@ -635,11 +635,7 @@ export class CronScheduler {
         // reply goes to the conversation the message came from, which only reaches a person when
         // that conversation is the target chat.
         if (job.delivery.mode === "announce" && runsOnChatHistory(job) && !kept) {
-          const message = unattendedPreamble(job, commandTurnMessage(job, output));
-          if (!this.options.executors.dispatchTurn(job, message)) {
-            return { status: "error", result: "the pipeline would not accept the turn" };
-          }
-          return { status: "success", result: "dispatched", ...told };
+          return this.intoChat(job, commandTurnMessage(job, output));
         }
         const turn = await this.runTurn(job, commandTurnMessage(job, output), undefined, signal, kept);
         const held = turn.held?.length ? { held: turn.held } : {};
@@ -651,6 +647,15 @@ export class CronScheduler {
           : { ...undelivered(delivered), ...held };
       }
     }
+  }
+
+  /** A turn put into its job's chat, where it answers by itself, and what the run says of it. */
+  private intoChat(job: Job, prompt: string, outside?: string[]): RunOutcome {
+    const sent = this.options.executors.dispatchTurn(job, unattendedPreamble(job, prompt), outside);
+    if (sent === "refused") return { status: "error", result: "the pipeline would not accept the turn" };
+    // Nothing went wrong and nothing is missed: the one that waits does this run's work.
+    if (sent === "waiting") return { status: "skipped", result: "its last message still waits for its turn in that chat" };
+    return { status: "success", result: "dispatched", told: true };
   }
 
   /**

@@ -2253,7 +2253,7 @@ describe("routing", () => {
 
     const target = { gatewayId: "telegram:main", chatId: "room-7" };
     const job = { id: "cron_tag", name: "TEST tag", agentId: "nouva", target, delivery: { mode: "announce", ...target }, allowed: [] };
-    expect(h.pipeline.cronExecutors().dispatchTurn(job as never, "Post the tag")).toBe(true);
+    expect(h.pipeline.cronExecutors().dispatchTurn(job as never, "Post the tag")).toBe("sent");
     await h.pipeline.idle();
 
     expect(h.requests).toHaveLength(2);

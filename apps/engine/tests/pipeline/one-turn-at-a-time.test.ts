@@ -124,7 +124,7 @@ describe("a scheduled run in a chat its agent is asked something in", () => {
     let atWork = false;
     const ctx = { deps: { registry: made.registry }, isBusy: () => atWork } as unknown as TurnContext;
     const turns = (o: { slot?: () => void; closing?: () => void }) =>
-      new JobTurns(ctx, () => true, async (who) => (closed.push(who.config.id), o.closing?.()), async (work) => (o.slot?.(), await work()));
+      new JobTurns(ctx, () => true, async (who) => (closed.push(who.config.id), o.closing?.()), async (work) => (o.slot?.(), await work()), () => false);
     const passedOver = { text: "", skipped: `agent busy: ${agent.config.id} was in a turn in that chat` };
     const request = { job, session: { gatewayId: "telegram:main", chatId: ROOM }, message: "send the daily report" } as never;
     // While it waited for a slot: the conversation of a turn at work stays open.

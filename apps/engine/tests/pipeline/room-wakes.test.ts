@@ -99,23 +99,6 @@ describe("an agent at work in a room", () => {
     expect(made.gateway.sent.map((message) => message.text)).toEqual([expect.stringContaining("Got it"), "Built.", "The docs too.", "Ported."]);
   });
 
-  test("runs a schedule's message once its turn has ended, one however often it came due meanwhile", async () => {
-    const { made, turns, next, asked } = await atWorkInARoom();
-    const job = (id: string) => ({ id, name: id, agentId: "nouva", session: "chat", target: { gatewayId: AT.gatewayId, chatId: ROOM }, delivery: { mode: "announce" } }) as never;
-    const { dispatchTurn } = made.pipeline.cronExecutors();
-    for (const [id, message] of [["cron_1", "the hourly look, at nine"], ["cron_2", "the backup"], ["cron_1", "the hourly look, at ten"]] as const) expect(dispatchTurn(job(id), message)).toBe(true);
-    // Each through the queue and kept before the turn ends.
-    await eventually(() => made.pipeline.runningTurns()[0]?.handovers?.length === 2, 4_000, "both kept");
-    turns[0]!.end("Built.");
-    await next(2, "the first schedule's");
-    expect(asked(1)).toContain("the hourly look, at nine");
-    turns[1]!.end("All is well.");
-    await next(3, "the second schedule's");
-    expect(asked(2)).toContain("the backup");
-    turns[2]!.end("Backed up.");
-    await made.pipeline.idle();
-    expect(turns).toHaveLength(3);
-  });
 });
 
 test("a job that ends while its agent sleeps is owed until the agent wakes and reads it, a restart meanwhile or not", async () => {
