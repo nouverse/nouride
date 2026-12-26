@@ -54,6 +54,11 @@ describe("queue concurrency", () => {
     expect(config.queue.maxConcurrentPerAgent).toBe(1);
     await expect(load("[queue]\nmax_concurrent_per_agent = 0\n")).rejects.toThrow(/at least 1/);
   });
+
+  test("0 turns at once across every chat lifts the ceiling, as its docs say; less than none, or a part, is refused", async () => {
+    expect((await load("[queue]\nmax_concurrent_turns = 0\n")).config.queue.maxConcurrentTurns).toBe(0);
+    for (const bad of ["-1", "1.5"]) await expect(load(`[queue]\nmax_concurrent_turns = ${bad}\n`)).rejects.toThrow(/max_concurrent_turns must be a whole number \(0 lifts the ceiling\)/);
+  });
 });
 
 describe("numeric ranges", () => {
