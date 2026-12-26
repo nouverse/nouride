@@ -11,8 +11,9 @@
  *
  * It is a dialog drawn at the body, where no card's glass can hold a `fixed` box inside it. It stays drawn while
  * closed, out of sight and out of reach, so it is seen to go as well as to come, with the motion and the focus of every
- * drawer (`Drawer`): it takes the focus as it opens, the panel and not a field, which would bring the keyboard up over
- * it, and gives it back to what opened it as it closes.
+ * drawer (`Drawer`): it takes the focus as it opens, the panel and not a field, which would bring the keyboard up before
+ * it is read, and gives it back to what opened it as it closes. Once one of its fields is typed in it stands on the
+ * keyboard.
  */
 
 import { createContext, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
@@ -77,6 +78,7 @@ export function Sheet({
   }, [open, lazy]);
 
   useOpenFocus(open, panel, onClose, false);
+  useOnKeyboard(open, panel);
   const swipe = useSwipeDown(panel, onClose);
 
   return createPortal(
@@ -124,6 +126,38 @@ export function Sheet({
     </Inside.Provider>,
     document.body,
   );
+}
+
+/**
+ * On a phone's keyboard and not under it, no taller than what it leaves. A keyboard takes its room from what is seen and
+ * not from the page, so a sheet at the page's foot had its end under the keys, the button that sends a form with it,
+ * where no scroll reaches. Only while it is typed in: a page pinched larger is seen in part too, with no keyboard.
+ */
+function useOnKeyboard(open: boolean, panel: RefObject<HTMLDivElement | null>): void {
+  useEffect(() => {
+    const seen = window.visualViewport;
+    const box = panel.current;
+    if (!open || !seen || !box) return undefined;
+    const place = () => {
+      const isTyped = seen.scale === 1 && box.contains(document.activeElement);
+      const under = isTyped ? Math.round(window.innerHeight - seen.offsetTop - seen.height) : 0;
+      box.style.bottom = under > 0 ? `${under}px` : "";
+      box.style.maxHeight = under > 0 ? `${seen.height}px` : "";
+    };
+    const resized = () => {
+      place();
+      // Shorter now, it may have the field under its own foot. Not as what is seen moves: that is a finger, looking elsewhere.
+      if (box.style.bottom) document.activeElement?.scrollIntoView({ block: "nearest" });
+    };
+    // At once too: a sheet that was put away with the keyboard up still stands where it stood on it.
+    place();
+    seen.addEventListener("resize", resized);
+    seen.addEventListener("scroll", place);
+    return () => {
+      seen.removeEventListener("resize", resized);
+      seen.removeEventListener("scroll", place);
+    };
+  }, [open, panel]);
 }
 
 /**
