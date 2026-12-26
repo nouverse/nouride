@@ -1,0 +1,53 @@
+---
+/** The Agents page's demo, under "What each file is for": a name and a character, and the agent they make (`demos/agents.mjs`). */
+import { CHARACTERS, START, chatMarkup, fileMarkup, idOf, identityOf, peerLine, ruleOf, soulOf } from '../../demos/agents.mjs';
+import { rich } from '../../demos/markup.mjs';
+import * as copy from '../../i18n/demos/agents.mjs';
+import * as frame from '../../i18n/demos/frame.mjs';
+import Chips from './Chips.astro';
+import Frame from './Frame.astro';
+
+interface Props {
+  locale: 'en' | 'id';
+}
+
+const { locale } = Astro.props;
+const t = { ...copy[locale], ...frame[locale], note: copy[locale].note };
+const { character, ask, name } = START;
+const agent = { name, character, headline: CHARACTERS[character].headline };
+const [id, rule] = [idOf(name), ruleOf(character, ask)];
+const characters = Object.fromEntries(Object.entries(CHARACTERS).map(([one, { label }]) => [one, label]));
+---
+
+<Frame demo="agents" locale={locale} title={t.title} note={t.note} words={t}>
+  <div class="demo-who">
+    <figure class="demo-cat">
+      <canvas width="32" height="32" role="img" aria-label={t.cat} data-cat></canvas>
+      <figcaption aria-hidden="true">{t.cat}</figcaption>
+    </figure>
+    <label><span>{t.name}</span><input type="text" maxlength="28" placeholder={name} autocomplete="off" spellcheck="false" data-name /></label>
+    <label><span>{t.headline}</span><textarea rows="2" maxlength="150" placeholder={agent.headline} data-headline></textarea></label>
+  </div>
+  <Chips name="character" legend={t.character} options={characters} checked={character} />
+  <Chips name="ask" legend={t.ask} options={t.asks} checked={ask} />
+  <div class="demo-two">
+    <div class="demo-heard">
+      <div><ol class="demo-chat demo-named" aria-label={t.chat} tabindex="0" data-chat set:html={chatMarkup(name, [START], t)} /></div>
+      <p data-behind set:html={rich(t.behind.replace('{rule}', rule))} />
+    </div>
+    <div data-soul set:html={fileMarkup(`${id}/SOUL.md`, soulOf(character), t, rule)} />
+    <div data-identity set:html={fileMarkup(`${id}/IDENTITY.md`, identityOf(agent), t)} />
+    <div>
+      <p class="demo-name">{t.peers}</p>
+      <p class="demo-peer" data-peer>{peerLine(agent)}</p>
+    </div>
+  </div>
+  <p data-folder set:html={rich(t.folder.replace('{id}', id))} />
+</Frame>
+
+<script>
+  import { openAgents } from '../../demos/agents.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-demo="agents"]');
+  if (root) openAgents(root);
+</script>

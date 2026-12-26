@@ -92,11 +92,13 @@ describe("what every demo is", () => {
     expect(words["frame.mjs"]!.en.note).toMatch(/simulation.*nothing is sent anywhere/);
     expect(words["frame.mjs"]!.id.note).toMatch(/simulasi.*gak ada yang dikirim/);
     expect(frame).toContain('<p class="demo-note">{Astro.props.note ?? t.note}</p>');
-    // The two that are no simulation: they write commands, and say that they run none.
+    // Two are no simulation: they write commands, and say that they run none. One shows answers, and says whose they are.
     const own = readdirSync(join(SITE, "src/components/demos")).filter((file) => file !== "Frame.astro" && /<Frame[^>]* note=/.test(read(`src/components/demos/${file}`)));
-    expect(own.sort()).toEqual(["Automations.astro", "Install.astro"]);
+    expect(own.sort()).toEqual(["Agents.astro", "Automations.astro", "Install.astro"]);
     expect(words["install.mjs"]!.en.note).toContain("Nothing is installed");
     expect(words["automations.mjs"]!.en.note).toContain("Nothing is scheduled");
+    expect(words["agents.mjs"]!.en.note).toMatch(/simulation: no model is asked, and nothing is sent anywhere.*written beforehand/);
+    expect(words["agents.mjs"]!.id.note).toMatch(/simulasi: gak ada model yang ditanya, dan gak ada yang dikirim.*ditulis lebih dulu/);
   });
 
   test("it is out of the search, and gone where no script runs", () => {

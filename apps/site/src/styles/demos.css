@@ -351,7 +351,7 @@
   font-size: 0.8125rem;
 }
 /* One name over what one agent says in a row. */
-.demo-msg:not([data-mine]) + .demo-msg:not([data-mine]) .demo-from {
+:where(.demo-msg:not([data-mine]) + .demo-msg:not([data-mine])) .demo-from {
   display: none;
 }
 .demo-said {
@@ -395,7 +395,7 @@
   min-height: 23.5rem;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .demo-msg:last-child {
+  .demo-chat:not([data-still]) .demo-msg:last-child {
     animation: demo-said 0.24s ease-out;
   }
   @keyframes demo-said {
@@ -771,6 +771,109 @@
   }
 }
 
+/* ─── Who it is: a cat, a name, what it is for ─── */
+.demo-who {
+  display: grid;
+  grid-template: auto auto / auto minmax(0, 1fr);
+  gap: 0.75rem 1.25rem;
+}
+.demo-cat {
+  display: grid;
+  grid-row: span 2;
+  justify-items: center;
+  align-content: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: 9.5rem;
+  margin: 0;
+  padding: 0.75rem 0.5rem;
+  border-radius: var(--nr-radius-field);
+  background: color-mix(in oklab, var(--nr-fill-lavender) 32%, var(--nr-card));
+}
+/* Four times its own 32 pixels, and three times on a phone, so that each stays a square. */
+.demo-cat canvas {
+  width: 128px;
+  height: 128px;
+  image-rendering: pixelated;
+}
+.demo-cat figcaption {
+  margin: 0;
+  color: var(--nr-ink);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+}
+.demo-who label {
+  display: grid;
+  align-content: start;
+  gap: 0.25rem;
+  color: var(--nr-ink);
+  font-weight: 600;
+}
+.demo-who :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--nr-line);
+  border-radius: var(--nr-radius-field);
+  background: var(--nr-page);
+  color: var(--nr-ink);
+  font-weight: 500;
+  line-height: 1.4;
+  resize: none;
+}
+.demo-who ::placeholder {
+  color: var(--nr-soft);
+  opacity: 1;
+}
+
+/* ─── What it says, beside the file that makes it say so ─── */
+.demo-heard {
+  display: grid;
+  grid-template-rows: minmax(17rem, 1fr) auto;
+  gap: 0.625rem;
+}
+/* As high as the file beside it, however much was said. */
+.demo-heard > div {
+  position: relative;
+}
+.demo-heard .demo-chat {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.demo-heard p {
+  color: var(--nr-soft);
+  font-size: 0.875rem;
+}
+/* One name, and another character each time. */
+.demo-named .demo-from {
+  display: block;
+}
+/* What is read rather than run: its lines go on at the edge. */
+.demo .demo-prose {
+  max-height: none;
+  white-space: pre-wrap;
+}
+.demo-code mark {
+  padding: 0.125rem 0;
+  border-radius: 0.25rem;
+  background: color-mix(in oklab, var(--nr-fill-amber) 38%, transparent);
+  color: inherit;
+}
+.demo .demo-peer {
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--nr-line-soft);
+  border-radius: var(--nr-radius-field);
+  background: var(--nr-sunk);
+  color: var(--nr-ink);
+  font-family: var(--sl-font-mono), ui-monospace, monospace;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
 /* A finger needs more room than a pointer. */
 @media (pointer: coarse) {
   .demo-chip span,
@@ -794,6 +897,21 @@
   }
   .demo-steady {
     min-height: 28.75rem;
+  }
+  .demo-who {
+    gap: 0.75rem 1rem;
+  }
+  .demo-cat {
+    grid-row: auto;
+    width: 7rem;
+  }
+  /* Under the cat and its name, over the whole width. */
+  .demo-who label:last-child {
+    grid-column: 1 / -1;
+  }
+  .demo-cat canvas {
+    width: 96px;
+    height: 96px;
   }
   .demo-tells p {
     min-height: 7.5rem;
