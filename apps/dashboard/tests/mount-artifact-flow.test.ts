@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { ChatTurn, TurnStep } from "@nouride/wire";
 import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import { barLayout } from "./bar-layout.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -198,36 +199,15 @@ describe("Open, beside the chat", () => {
     expect(puts).toEqual([{ path: "/sessions/ses_1/artifact", body: { path: "artifacts/pempek/index.html", agent: "nouva" } }]);
   });
 
-  test("the chat's header beside it is sized by its own width: its buttons' words go, the agent's name stays", async () => {
-    // Beside a page on a laptop the chat is a phone's width in a wide window: sized by the window, the header kept
-    // "History" and "New chat", pushed the agent's name out and ran off its edge. happy-dom lays nothing out, so what
-    // is read is the rule each word goes by.
+  test("a header with no room for all its buttons keeps the agent's name: History and a new chat are rows of More", async () => {
+    // Six buttons in a chat 28rem wide left the agent's name one letter. How the bar finds out is `mount-chat-bar-fit.test.ts`.
     answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
-    const seen = { container: false, words: [] as string[] };
-    await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {
-      await eventually(() => frame() !== null, 3_000, "the page beside the chat");
-      const header = [...dom.document.querySelectorAll("header")].find((one) => one.textContent?.includes("History")) as unknown as HTMLElement;
-      seen.container = header.className.split(" ").includes("@container/head");
-      seen.words = [...header.querySelectorAll("span")].filter((one) => ["History", "New chat"].includes(one.textContent ?? "")).map((one) => `${one.textContent} ${one.className.split(" ").includes("@max-2xl/head:hidden")}`);
-    });
-    expect(seen.container).toBe(true);
-    expect(seen.words).toEqual(["History true", "New chat true"]);
-  });
-
-  test("a header too narrow for all its buttons keeps the agent's name: History and a new chat are rows of More", async () => {
-    // Six buttons in a chat 28rem wide left the agent's name one letter. happy-dom lays nothing out, so the header is
-    // told how wide it is: the chat's own width beside what is open.
-    const proto = (dom as unknown as { HTMLElement: { prototype: object } }).HTMLElement.prototype;
-    const before = Object.getOwnPropertyDescriptor(proto, "clientWidth");
-    Object.defineProperty(proto, "clientWidth", { configurable: true, get(this: HTMLElement) { return this.tagName === "HEADER" ? 448 : 0; } });
-    answer({ "/sessions/ses_1/turns": ok({ ...transcript, turns: [made(wrote("write"))] }), "/artifacts/about": ok(ABOUT), "/artifacts/check": ok(CHECKED) });
-    const labels = (root: ParentNode) => [...root.querySelectorAll("button, a")].map((one) => one.getAttribute("aria-label") ?? "");
-    const seen = { bar: [] as string[], name: "", rows: [] as string[], history: "" };
+    const layout = barLayout({ words: 20, icons: 30, packed: 260 });
+    const seen = { name: "", rows: [] as string[], history: "" };
     try {
       await renderPage("/chat/ses_1?pane=artifact:nouva/artifacts/pempek/index.html", async () => {
-        await eventually(() => frame() !== null && dom.document.querySelector("header[data-head-packed]") !== null, 3_000, "the packed header beside the page");
-        const header = dom.document.querySelector("header[data-head-packed]") as unknown as HTMLElement;
-        seen.bar = labels(header).filter((label) => /conversations$|^New chat with/.test(label));
+        await eventually(() => frame() !== null && dom.document.querySelector('header[data-fit="packed"]') !== null, 3_000, "the packed header beside the page");
+        const header = dom.document.querySelector('header[data-fit="packed"]') as unknown as HTMLElement;
         seen.name = header.querySelector("h2")?.textContent ?? "";
         (header.querySelector('button[aria-label="More for this conversation"]') as HTMLButtonElement).click();
         await eventually(() => dom.document.querySelector('ul a[aria-label^="New chat with"]') !== null, 2_000, "More's rows");
@@ -238,10 +218,8 @@ describe("Open, beside the chat", () => {
         seen.history = "open";
       });
     } finally {
-      if (before) Object.defineProperty(proto, "clientWidth", before);
-      else delete (proto as { clientWidth?: number }).clientWidth;
+      layout.restore();
     }
-    expect(seen.bar).toEqual([]);
     expect(seen.name).toBe("Nouva");
     expect(seen.rows.slice(0, 2)).toEqual(["History", "New chat"]);
     expect(seen.history).toBe("open");

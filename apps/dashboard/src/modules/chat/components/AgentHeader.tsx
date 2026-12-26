@@ -4,12 +4,14 @@
  * it, and a menu with what is done to this conversation as a whole. On a phone a way back to the list comes first, and
  * the bar keeps only the agent, its artifacts, its CLI's use once it is high, and More, whose sheet holds the rest
  * (`ConversationMore`); each button a finger's size and named for whoever cannot see it. A bar too narrow in a wide
- * window (the chat beside what is open) keeps its agent's name the same way: History and a new chat go to More.
+ * window (the chat beside what is open) keeps its agent's name and state whole the same way: its buttons lose their
+ * words, then History and a new chat go to More (`useBarFit`). Where even that is too narrow, the state's pill is cut
+ * short in its own place and covers nothing.
  *
  * A private chat on a chat app says where it lives and that it is read here, in the words beside the name.
  */
 
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, History, Plus } from "lucide-react";
 import type { Look } from "@/commons/cat/look";
@@ -20,6 +22,7 @@ import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { useWide } from "@/commons/hooks/use-wide";
+import { useBarFit } from "../hooks/use-bar-fit";
 import { ChatArtifacts } from "./ChatArtifacts";
 import { ConversationMore } from "./ConversationMore";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
@@ -27,45 +30,15 @@ import { LimitRing } from "@/commons/components/chat/LimitRing";
 
 /** A header's button: a word beside its icon from a phone's width up, the icon alone on a phone. */
 export const HEADER_BUTTON = "btn btn-ghost h-11 min-h-11 gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold text-base-content/80 hover:bg-base-content/[0.06] max-sm:w-11 max-sm:px-0 sm:h-9 sm:min-h-9";
-/**
- * Narrower than a phone's header is wide for its words: the header's own width decides (`@container/head`), not the
- * window's. Beside a page on a laptop the chat is a phone's width in a wide window, and its buttons kept their words,
- * pushed the agent's name out and ran off its edge.
- */
-const NARROW_HIDDEN = "max-sm:hidden @max-2xl/head:hidden";
-const NARROW_SQUARE = "@max-2xl/head:w-11 @max-2xl/head:px-0";
+/** The words of the bar's buttons, and the buttons without them, once the bar has no room for both (`useBarFit`). */
+const WORD = "max-sm:hidden bar-icons:hidden";
+const SQUARE = "bar-icons:w-11 bar-icons:px-0 sm:bar-packed:w-9";
 /**
  * The pills beside the name (the chat's app, Read-only) by the same rule, and the words that stand for them under
- * the name where they are put away. They went by the window's width: beside a page, in a header 400 px wide, the
- * pills stayed, kept their width, and took the agent's name out of a read-only chat's header.
+ * the name where they are put away: beside it, they keep their width and would take the name's.
  */
-const WIDE_ONLY = "hidden shrink-0 items-center gap-1.5 @2xl/head:flex";
-const NARROW_ONLY = "@2xl/head:hidden";
-/**
- * Under this, 36rem, the bar cannot hold every button and the agent's name: beside what is open the chat stands
- * 28rem wide, and six buttons there left the name one letter.
- */
-const PACKED_UNDER_PX = 576;
-
-/**
- * Whether the bar itself is that narrow, by its own width and not the window's. A bar not laid out yet is not: its
- * buttons stay where they are until it is measured.
- */
-function usePacked(): [RefObject<HTMLElement | null>, boolean] {
-  const head = useRef<HTMLElement>(null);
-  const [packed, setPacked] = useState(false);
-  useLayoutEffect(() => {
-    const bar = head.current;
-    if (!bar) return undefined;
-    const measure = () => setPacked(bar.clientWidth > 0 && bar.clientWidth < PACKED_UNDER_PX);
-    measure();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const watch = new ResizeObserver(measure);
-    watch.observe(bar);
-    return () => watch.disconnect();
-  }, []);
-  return [head, packed];
-}
+const TAGS = "flex shrink-0 items-center gap-1.5 max-sm:hidden bar-icons:hidden";
+const TAGS_SAID = "sm:hidden bar-icons:inline";
 
 export function AgentHeader({
   agentId,
@@ -109,12 +82,12 @@ export function AgentHeader({
 }) {
   // A phone's bar keeps the way back, the agent, its artifacts and More, which holds the rest (`ConversationMore`).
   const wide = useWide();
-  const [head, narrow] = usePacked();
+  const head = useRef<HTMLElement>(null);
   /** A wide window's bar with no room for all of it: History and a new chat are rows of More. */
-  const packed = wide && narrow;
+  const packed = useBarFit(head) === "packed" && wide;
 
   return (
-    <header ref={head} className="@container/head z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5" data-head-packed={packed ? "" : undefined}>
+    <header ref={head} className="z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5 sm:data-[fit=packed]:gap-1.5 sm:data-[fit=packed]:px-3">
       <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
         <ChevronLeft size={22} aria-hidden="true" />
       </Link>
@@ -132,8 +105,8 @@ export function AgentHeader({
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-1">
         <div className="flex min-w-0 items-center gap-2">
-          {/* Cut short on a narrow phone, where the buttons take the row: whole on a pointer's rest. */}
-          <h2 className="min-w-0 truncate font-display text-lg font-medium tracking-tight text-base-content" title={name}>
+          {/* Cut short only where the bar has put away all it can: whole on a pointer's rest. */}
+          <h2 className="min-w-0 truncate font-display text-lg font-medium tracking-tight text-base-content" title={name} data-fit-whole="">
             {gone ? (
               name
             ) : (
@@ -143,35 +116,36 @@ export function AgentHeader({
             )}
           </h2>
           {gone ? (
-            <span className={WIDE_ONLY} data-header-tags="">
+            <span className={TAGS} data-header-tags="">
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : readOnly ? (
-            <span className={WIDE_ONLY} data-header-tags="">
+            <span className={TAGS} data-header-tags="">
               <PlatformTag platform={readOnly.platform}>{`${platformName(readOnly.platform)} chat`}</PlatformTag>
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : null}
         </div>
         <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-base-content/65">
-          {gone ? <span className={NARROW_ONLY}>Read-only · </span> : readOnly ? <span className={cn(NARROW_ONLY, "truncate")} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
-          <ChatStatus status={status} className={readOnly && !gone ? "@max-2xl/head:hidden" : undefined} />
+          {gone ? <span className={TAGS_SAID}>Read-only · </span> : readOnly ? <span className={cn(TAGS_SAID, "truncate")} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
+          <ChatStatus status={status} className={readOnly && !gone ? "bar-icons:hidden" : undefined} />
         </p>
       </div>
 
-      {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} onlyHigh={!wide} /> : null}
-      {sessionId ? <ChatArtifacts sessionId={sessionId} agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} wordClassName={NARROW_HIDDEN} /> : null}
-      {wide && choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, NARROW_SQUARE)} /> : null}
-      {wide && !packed ? (
+      {/* A phone's More has the ring as a row whatever it is at, so there a packed bar goes without it. */}
+      {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, SQUARE, !wide && "bar-packed:hidden")} onlyHigh={!wide} /> : null}
+      {sessionId ? <ChatArtifacts sessionId={sessionId} agentId={agentId} name={name} buttonClassName={cn(HEADER_BUTTON, SQUARE)} wordClassName={WORD} /> : null}
+      {wide && choice && !readOnly && !gone ? <ChatChoice agentId={agentId} name={name} sessionId={sessionId} first={choice.first} onFirst={choice.onFirst} buttonClassName={cn(HEADER_BUTTON, SQUARE)} /> : null}
+      {wide ? (
         <>
-          <button type="button" className={cn(HEADER_BUTTON, NARROW_SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
+          <button type="button" className={cn(HEADER_BUTTON, "bar-packed:hidden", SQUARE, history.open && "bg-secondary/10 text-secondary")} aria-expanded={history.open} aria-label={`${name}'s conversations`} onClick={history.toggle}>
             <History size={17} aria-hidden="true" />
-            <span className={NARROW_HIDDEN}>History</span>
+            <span className={WORD}>History</span>
           </button>
           {gone ? null : (
-            <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, NARROW_SQUARE)} aria-label={`New chat with ${name}`}>
+            <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, "bar-packed:hidden", SQUARE)} aria-label={`New chat with ${name}`}>
               <Plus size={17} aria-hidden="true" />
-              <span className={NARROW_HIDDEN}>New chat</span>
+              <span className={WORD}>New chat</span>
             </Link>
           )}
         </>

@@ -84,7 +84,7 @@ export function StatusPill({ state, title, compact, className }: { state: AgentS
       data-agent-state={state}
     >
       <span className={cn("shrink-0 rounded-full", compact ? "size-1.5" : "size-2", LOOK[state].dot)} aria-hidden="true" />
-      {STATE_WORDS[state]}
+      <span className="truncate" data-fit-whole="">{STATE_WORDS[state]}</span>
     </span>
   );
 }

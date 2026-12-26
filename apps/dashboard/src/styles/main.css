@@ -278,6 +278,10 @@
    into a card below a laptop's width than from it. What stands over the page, a dialog or a sheet, is drawn on the
    body and is not under it. */
 @custom-variant under-chat-button (&:where(:root:has([data-floating-chat-button]) main *));
+/* In a conversation's bar that has no room for its buttons' words, and in one that put some of its buttons away in More
+   too: what it holds decides it, not a width (`use-bar-fit.ts`). */
+@custom-variant bar-icons (&:where([data-fit="icons"] *, [data-fit="packed"] *));
+@custom-variant bar-packed (&:where([data-fit="packed"] *));
 /* A card floats: a hairline in the theme's line colour and a soft, wide shadow, small offset, large blur. */
 @utility shadow-soft {
   box-shadow: 0 1px 2px var(--shade), 0 8px 24px var(--shade);

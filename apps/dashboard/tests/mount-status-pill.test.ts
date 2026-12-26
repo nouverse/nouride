@@ -26,7 +26,7 @@ describe("the status pill, wherever an agent's state is said", () => {
       await renderPage("/chat/ses_1", async (host) => {
         await eventually(() => host.querySelector("header [data-chat-status]") !== null, 4_000, "the bar");
         const status = host.querySelector<HTMLElement>("header [data-chat-status]")!;
-        seen.push([pills(status), status.querySelector("span.truncate")?.textContent ?? null]);
+        seen.push([pills(status), status.querySelector(":scope > span.truncate")?.textContent ?? null]);
       });
     };
     // Nothing running in this conversation: what `/status` says of its agent.

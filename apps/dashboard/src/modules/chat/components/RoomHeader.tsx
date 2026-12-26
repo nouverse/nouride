@@ -22,6 +22,7 @@ import { StackedAvatars } from "@/commons/components/chat/Avatars";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useToast } from "@/commons/components/ui/toast";
+import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
@@ -155,6 +156,8 @@ function AddAgentMenu({ room, data, refresh }: { room: Room; data: ChatListData;
   const toast = useToast();
   const members = room.members.map((member) => member.agentId);
   const available = data.agents.filter((agent) => !members.includes(agent.id));
+  // A phone's bar has no room for both words: one letter of them was drawn.
+  const wide = useWide();
   const addMember = useMutation({
     mutationFn: (agentId: string) => api.addRoomMember(room.chatId, agentId),
     onSuccess: (result, agentId) => {
@@ -169,8 +172,8 @@ function AddAgentMenu({ room, data, refresh }: { room: Room; data: ChatListData;
   return (
     <AgentSelect
       label="Add an agent to this room"
-      placeholder="Add agent"
-      className={cn(HEADER_BUTTON, "font-semibold")}
+      placeholder={wide ? "Add agent" : "Add"}
+      className={cn(HEADER_BUTTON, "font-semibold max-sm:w-auto max-sm:px-3")}
       width={280}
       disabled={addMember.isPending}
       picks={available.map((agent) => ({ value: agent.id, name: agent.displayName || agent.id, about: agent.headline ?? null, look: data.looks.get(agent.id), detail: `@${agent.id}` }))}

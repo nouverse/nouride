@@ -112,7 +112,7 @@ export function LimitRing({
         <Ring used={used} big />
         {/* Full, when it starts again is what matters, written beside it where there is room; a phone's is in the details. */}
         {used >= 100 && data.shown.resetsAt ? (
-          <span className="text-xs font-semibold tabular-nums max-lg:hidden @max-2xl/head:hidden" data-ring-until>
+          <span className="text-xs font-semibold tabular-nums max-sm:hidden bar-icons:hidden" data-ring-until>
             until {clock(data.shown.resetsAt)}
           </span>
         ) : null}
