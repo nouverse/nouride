@@ -18,15 +18,17 @@ import { PickPlaces } from "./PickPlaces";
 
 const ATTACH = "btn btn-ghost h-11 gap-2 border border-base-content/20 px-3.5 text-sm font-semibold";
 
+/** The word that opens one that ended again: the one its page's header has (`MissionActions`). */
+type Again = "Continue" | "Reopen";
 /** What the box says, to a mission that reads it before its next step and to one it opens again. */
 const TELL = (agent: string) => ({ title: `Tell ${agent} something`, example: "e.g. use the second tab, not the first", under: `An instruction for the work. ${agent} reads it before its next step, and it stays in the list below.`, press: "Tell" });
-const AGAIN = (agent: string) => ({ title: "Continue this mission", example: "What is still missing?", under: `${agent} goes on in the same folder, from here.`, press: "Continue" });
+const AGAIN = (agent: string, press: Again) => ({ title: `${press} this mission`, example: "What is still missing?", under: `${agent} goes on in the same folder, from here.`, press });
 
-export function TellBox({ agent, draft, again = false, folded, places, pending, onOpen, onTell }: { agent: string; draft: NoteDraft; /** It has ended, and goes on with what is written here. */ again?: boolean; folded: boolean; /** The reader may name files and folders of Nouride's machine. */ places: boolean; pending: boolean; onOpen: () => void; onTell: () => void }) {
+export function TellBox({ agent, draft, again, folded, places, pending, onOpen, onTell }: { agent: string; draft: NoteDraft; /** It has ended, and goes on with what is written here. */ again?: Again | undefined; folded: boolean; /** The reader may name files and folders of Nouride's machine. */ places: boolean; pending: boolean; onOpen: () => void; onTell: () => void }) {
   const chooser = useRef<HTMLInputElement>(null);
   const attach = useRef<HTMLButtonElement | null>(null);
   const [picking, setPicking] = useState(false);
-  const says = (again ? AGAIN : TELL)(agent);
+  const says = again ? AGAIN(agent, again) : TELL(agent);
   const take = (files: File[]) => {
     onOpen();
     draft.addFiles(files);

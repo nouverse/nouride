@@ -46,9 +46,12 @@ export interface Stands {
   theirs?: string;
 }
 
+/** The button on its page that opens an ended one again: with nothing left to go on with, it is not called Continue. */
+export const againButton = (mission: Pick<Mission, "status">): string => (mission.status === "done" ? "Reopen" : "Continue");
+
 /** An end's way on while its folder is kept: theirs to take, by the page or by the command where there is none. */
 const openedAgain = (mission: Mission, to: ToldOf): Pick<Stands, "theirs"> =>
-  to.reopens ? { theirs: `Where something is still missing, it can go on from where it ended: they open it again ${to.onPage ? "with Continue on its page" : `with /mission continue ${shortId(mission.id)} <what is missing>`}, and nobody does that for them.` } : {};
+  to.reopens ? { theirs: `Where something is still missing, it can go on from where it ended: they open it again ${to.onPage ? `with ${againButton(mission)} on its page` : `with /mission continue ${shortId(mission.id)} <what is missing>`}, and nobody does that for them.` } : {};
 
 export function ended(mission: Mission, to: ToldOf): Stands {
   if (mission.status === "done") {

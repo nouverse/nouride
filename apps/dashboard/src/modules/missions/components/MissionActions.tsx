@@ -3,8 +3,9 @@
  * agent about it, which changes nothing in it. Then Tell while its agent reads what it is told, and Pause, Resume,
  * Continue, Accept and Stop, each only when it applies (`actionsFor`), then Delete once it has ended, or while it is
  * still a draft, which goes at once. The one it waits for is the page's one button; the rest are words, so that five of
- * them stand on a phone. Answer is not here: it is under the question it answers. One that ended has Continue while its
- * folder is kept, which asks what is still missing before it opens it again.
+ * them stand on a phone. Answer is not here: it is under the question it answers. One that ended short has Continue while
+ * its folder is kept. One that is done has Reopen there, a word like the others: nothing is left to go on with, and
+ * "Continue" as the page's one button read as if something were. Both ask what is still missing before they open it again.
  *
  * Stop, Accept as it is and Delete ask first, since what they end does not come back; Pause does not, since Resume takes
  * it back. On a mission the reader only reads there is Ask alone: it is another person's to stop, continue and accept.
@@ -124,7 +125,7 @@ export function MissionActions({
           </button>
         )}
         {theirs && onTell && word(`Tell ${agent}`, onTell, "mine")}
-        {theirs && onAgain && word("Continue", onAgain, "main")}
+        {theirs && onAgain && (mission.seen === "done" ? word("Reopen", onAgain, "plain", "Say what is still missing, and it goes on from here.") : word("Continue", onAgain, "main"))}
         {actions.includes("accept") && word(draft ? "Start it" : "Accept", () => onAct("accept"), "main")}
         {actions.includes("continue") && !draft && word("Continue", () => onAct("continue"), actions.includes("accept") ? "plain" : "main")}
         {actions.includes("startAnyway") && word("Start it anyway", () => onAct("continue"), "main")}

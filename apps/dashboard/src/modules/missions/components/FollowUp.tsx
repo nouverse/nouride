@@ -67,7 +67,7 @@ export function FollowUp({
       },
     );
   // One that ended is opened again with what is missing, where its folder is still there to go on in.
-  const again = detail.reopens === true;
+  const again = detail.reopens !== true ? undefined : mission.seen === "done" ? "Reopen" : "Continue";
 
   return (
     <section aria-label="Follow-up" className="rounded-[22px] border border-secondary/30 bg-base-100 p-4 shadow-soft @2xl/mission:px-5 @2xl/mission:py-[18px]">

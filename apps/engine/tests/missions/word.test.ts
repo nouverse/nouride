@@ -232,7 +232,7 @@ describe("whose mission it is, to who tells of it", () => {
     await finish(mission);
     const { text } = words(mission)[0]!;
     expect(text).toContain("Its notice is in this chat already: a card with Open, which leads to its page, where all of it is read.");
-    expect(text).toContain("they open it again with Continue on its page, and nobody does that for them.");
+    expect(text).toContain("they open it again with Reopen on its page, and nobody does that for them.");
     expect(text).not.toContain("/mission");
   });
 });

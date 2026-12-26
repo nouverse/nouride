@@ -262,7 +262,7 @@ bahasa yang kamu pakai bertanya. Pertanyaan gak mengubah apa pun di kerjanya.
 
 - **Instruksi** ("pakai tab kedua") diteruskan ke misi sebagai catatan dari kamu, dan agent-nya bilang sudah
   meneruskannya. Di draft, itu mengubah draft-nya. Misi yang sudah berakhir gak menerimanya: agent-nya menunjukkan
-  [Continue](#melanjutkan-misi-yang-sudah-berakhir).
+  [Reopen atau Continue](#melanjutkan-misi-yang-sudah-berakhir).
 - **Jawaban** atas yang ditanyakan misi sampai sebagai jawabanmu. Kalau kata-katamu belum tentu dimaksudkan sebagai
   jawaban, agent-nya tanya dulu.
 - **Menghentikan, mem-pause, memulai draft**: kalau kamu bilang dengan jelas. "Ya" untuk sebuah panggilan, penggantian
@@ -391,8 +391,8 @@ di misi yang dijalankan otomasi, penggantinya cuma berlaku untuk kali itu.
 
 ## Melanjutkan misi yang sudah berakhir
 
-Sejak 0.8.73, **Continue** di halaman misi yang sudah berakhir, baik selesai, gagal, maupun dihentikan, membukanya lagi
-dengan apa yang menurutmu masih kurang. `/mission continue <id> <apa yang kurang>` sama saja. Ia lanjut di foldernya
+Sejak 0.8.73, **Reopen** di halaman misi yang sudah selesai, atau **Continue** di yang gagal atau dihentikan, membukanya
+lagi dengan apa yang menurutmu masih kurang. `/mission continue <id> <apa yang kurang>` sama saja. Ia lanjut di foldernya
 sendiri dan di branch-nya sendiri, masuk antrean seperti yang lain, dicek lagi, dan hasil serta laporannya yang baru
 menggantikan yang terakhir. Jam sejak ia berakhir gak dihitung, dan batas yang hampir tercapai dinaikkan.
 

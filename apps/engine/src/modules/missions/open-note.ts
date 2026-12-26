@@ -21,7 +21,7 @@ import { isDraft } from "./drafts.ts";
 import { MISSION_GATEWAY_ID } from "./gateway.ts";
 import type { Missions } from "./missions.ts";
 import { doneWhen, shortId } from "./page.ts";
-import { checklist, ended, GOAL_CHARS, handedBack, stepsLine, TO_READ, waits, whose, type Stands, type ToldOf } from "./standing.ts";
+import { againButton, checklist, ended, GOAL_CHARS, handedBack, stepsLine, TO_READ, waits, whose, type Stands, type ToldOf } from "./standing.ts";
 import { isFinal, type Mission } from "./types.ts";
 
 /** How much of a brief, of a report, and of what it wrote down for itself goes with a message: the rest is a file or a call away. */
@@ -197,7 +197,7 @@ function mayDo(mission: Mission, told: ToldOf, tool: boolean): string[] {
       head,
       asks,
       "- It has ended, and reads no note any more.",
-      told.reopens ? "- What is still missing is theirs to send with Continue on that page. Work of its own is a new mission, which you draft when they ask for it." : "- Its folder is gone, so it cannot go on. What is still missing is a new mission, which you draft when they ask for it.",
+      told.reopens ? `- What is still missing is theirs to send with ${againButton(mission)} on that page. Work of its own is a new mission, which you draft when they ask for it.` : "- Its folder is gone, so it cannot go on. What is still missing is a new mission, which you draft when they ask for it.",
     ];
   }
   return [

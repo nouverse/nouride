@@ -1,5 +1,5 @@
 /**
- * An ended mission that goes on: Continue at its head while its folder is kept, which asks what is still missing and
+ * An ended mission that goes on: Continue at its head while its folder is kept, Reopen on one that is done, which asks what is still missing and
  * opens it again with that, and what goes along. Nothing is opened again without a word of what is missing.
  */
 
@@ -29,7 +29,7 @@ const action = (host: HTMLElement, name: string) => all(host, "[data-actions] bu
 const words = (host: HTMLElement) => one<HTMLTextAreaElement>(host, '[data-tell="open"] textarea');
 
 describe("an ended mission", () => {
-  test("offers Continue while its folder is kept, however it ended; with its folder gone, and to one who only reads, it does not", async () => {
+  test("offers to go on while its folder is kept: Continue as its one button where it ended short, Reopen among the words where it is done; with its folder gone, and to one who only reads, it does not", async () => {
     const seen: Record<string, unknown> = {};
     const cases: [string, Over, Over][] = [
       ...Object.entries(ENDED).map(([state, over]) => [state, over, { reopens: true }] as [string, Over, Over]),
@@ -41,11 +41,12 @@ describe("an ended mission", () => {
       answer(record(over, more));
       await renderPage(PAGE, async (host) => {
         await drawn(host);
-        // Nothing is written to it before Continue is pressed: its result is what the page is for now.
-        seen[state] = [action(host, "Continue") !== undefined, words(host) !== null && state !== "at work"];
+        // Nothing is written to it before that is pressed: its result is what the page is for now.
+        const [on, reopen] = [action(host, "Continue"), action(host, "Reopen")];
+        seen[state] = [on ? (on.className.includes("btn-primary") ? "Continue!" : "Continue") : reopen ? (reopen.className.includes("btn-primary") ? "Reopen!" : "Reopen") : null, words(host) !== null && state !== "at work"];
       });
     }
-    expect(seen).toEqual({ done: [true, false], failed: [true, false], stopped: [true, false], "folder gone": [false, false], "another's": [false, false], "at work": [false, false] });
+    expect(seen).toEqual({ done: ["Reopen", false], failed: ["Continue!", false], stopped: ["Continue!", false], "folder gone": [null, false], "another's": [null, false], "at work": [null, false] });
   });
 
   test("pressed, it asks what is missing, ready to type; sent with that and its files, it goes on, and the words are in the list", async () => {
@@ -54,13 +55,13 @@ describe("an ended mission", () => {
     let sent: unknown[] = [];
     await renderPage(PAGE, async (host) => {
       await drawn(host);
-      action(host, "Continue")!.click();
+      action(host, "Reopen")!.click();
       await eventually(() => words(host) !== null && host.ownerDocument.activeElement === words(host), 3_000, "the box, ready to type");
       seen.focused = true;
       seen.label = text(host, "[data-tell] label > span");
       seen.example = words(host)!.placeholder;
       seen.under = text(host, "[data-tell] form");
-      const go = () => all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Continue") as HTMLButtonElement;
+      const go = () => all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Reopen") as HTMLButtonElement;
       seen.empty = go().disabled;
       type(words(host)!, "The refund rule is not on the page yet");
       await eventually(() => !go().disabled, 2_000, "something to send");
@@ -75,7 +76,7 @@ describe("an ended mission", () => {
       seen.toast = host.ownerDocument.body.textContent ?? "";
       seen.box = words(host)?.value === "";
     });
-    expect(seen).toMatchObject({ focused: true, label: "Continue this mission", example: "What is still missing?", empty: true, box: true });
+    expect(seen).toMatchObject({ focused: true, label: "Reopen this mission", example: "What is still missing?", empty: true, box: true });
     expect(seen.under).toContain("Nouva goes on in the same folder, from here.");
     expect(sent).toEqual([{ path: `${PAGE}/continue`, body: { text: "The refund rule is not on the page yet" } }]);
     expect(seen.top).toContain("Your note to Nouva");
@@ -88,10 +89,10 @@ describe("an ended mission", () => {
     let said = "";
     await renderPage(PAGE, async (host) => {
       await drawn(host);
-      action(host, "Continue")!.click();
+      action(host, "Reopen")!.click();
       await eventually(() => words(host) !== null, 3_000, "the box");
       type(words(host)!, "The letters are missing");
-      const go = all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Continue") as HTMLButtonElement;
+      const go = all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Reopen") as HTMLButtonElement;
       await eventually(() => !go.disabled, 2_000, "something to send");
       const posts = recordPosts({ [`${PAGE}/continue`]: ok({ mission: shown.mission, said: "", plain: "Its agent cannot open /srv/letters yet, and asks for it if the work needs it." }) });
       go.click();
@@ -107,10 +108,10 @@ describe("an ended mission", () => {
     const seen = { words: "", said: "" };
     await renderPage(PAGE, async (host) => {
       await drawn(host);
-      action(host, "Continue")!.click();
+      action(host, "Reopen")!.click();
       await eventually(() => words(host) !== null, 3_000, "the box");
       type(words(host)!, "One page is missing");
-      const go = all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Continue") as HTMLButtonElement;
+      const go = all(host, "[data-tell] form button").find((button) => button.textContent?.trim() === "Reopen") as HTMLButtonElement;
       await eventually(() => !go.disabled, 2_000, "something to send");
       const posts = recordPosts({ [`${PAGE}/continue`]: { status: 409, body: { error: "its folder is gone", plain: "Its folder has been removed, so there is nothing left to go on from." } } });
       go.click();

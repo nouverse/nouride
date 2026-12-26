@@ -339,7 +339,7 @@ describe("each other way it stands", () => {
 });
 
 describe("one that has ended", () => {
-  test("done: how it ended and what it took, its result, its report and its files, and Continue for what is missing", async () => {
+  test("done: how it ended and what it took, its result, its report and its files, and Reopen for what is missing", async () => {
     const { h, now, told, stands, part, finish } = await bench();
     const mission = await h.start("put the shop online", { title: "The shop", checks: ["test -s shop.html"], review: false });
     await h.plan(mission.id, [{ text: "Build", state: "done" }, { text: "Publish", state: "active" }]);
@@ -350,7 +350,7 @@ describe("one that has ended", () => {
       [
         `Your mission "The shop" (${short(mission)}) is done (checks passed).`,
         `It took: ${h.missions.limitsLine(now(mission))}.`,
-        "Where something is still missing, it can go on from where it ended: they open it again with Continue on its page, and nobody does that for them.",
+        "Where something is still missing, it can go on from where it ended: they open it again with Reopen on its page, and nobody does that for them.",
       ].join("\n"),
     );
     expect(part(told(mission), `What mission ${short(mission)} handed back`)).toBe(
@@ -370,7 +370,7 @@ describe("one that has ended", () => {
         `[What may be done about mission ${short(mission)} from this chat:`,
         QUESTION(now(mission)),
         "- It has ended, and reads no note any more.",
-        "- What is still missing is theirs to send with Continue on that page. Work of its own is a new mission, which you draft when they ask for it.]",
+        "- What is still missing is theirs to send with Reopen on that page. Work of its own is a new mission, which you draft when they ask for it.]",
       ].join("\n"),
     );
   });
@@ -394,6 +394,10 @@ describe("one that has ended", () => {
     await finish(failed, { kind: "fail", reason: "no key for the host", report: "Built, not published." });
     expect(stands(failed)).toStartWith(`Your mission "The shop" (${short(failed)}) failed: ${now(failed).reason}\nIt took: `);
     expect(told(failed).once.find((text) => text.includes("handed back"))).toContain("Its report:\nBuilt, not published.");
+
+    // Its page's button is named as it is there: there is something left to go on with.
+    expect(stands(failed)).toContain("they open it again with Continue on its page");
+    expect(told(failed).once.at(-1)).toContain("theirs to send with Continue on that page.");
 
     const stopped = await h.start("write the news", { title: "The news" });
     // A call of its waited for a yes when it was stopped: there is nothing to say yes to any more.

@@ -252,7 +252,7 @@ question changes nothing in the work.
 
 - **An instruction** ("use the second tab") is passed to the mission as a note from you, and the agent says that it did.
   On a draft it changes the draft. A mission that ended takes none: the agent points you to
-  [Continue](#going-on-with-one-that-ended).
+  [Reopen or Continue](#going-on-with-one-that-ended).
 - **An answer** to what the mission asks reaches it as your answer. Where your words may not be meant as one, the agent
   asks you first.
 - **Stopping it, pausing it, starting a draft**: when you plainly say so. A yes to a call, a check to replace and an
@@ -374,8 +374,8 @@ the change is that run's alone.
 
 ## Going on with one that ended
 
-From 0.8.73, **Continue** on the page of a mission that ended, done, failed or stopped, opens it again with what you say
-is still missing. So does `/mission continue <id> <what is missing>`. It goes on in its own folder and on its own branch,
+From 0.8.73, **Reopen** on the page of a mission that is done, or **Continue** on one that failed or was stopped, opens it
+again with what you say is still missing. So does `/mission continue <id> <what is missing>`. It goes on in its own folder and on its own branch,
 takes its place in the queue like any other, is checked again, and its new result and report take the place of the last.
 The hours since it ended are not counted, and a limit it had nearly reached is raised.
 
