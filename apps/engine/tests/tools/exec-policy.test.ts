@@ -353,6 +353,9 @@ describe("reaching this daemon's own CLI", () => {
     [["bun", "/app/nouride.bundle", "status"]],
     [["sh", "-c", "bun run nouride status"]],
     [["bunx", "nouride", "status"]],
+    [["bun", "run", "--cwd", "./nouride", "/app/nouride.bundle.js", "status"]],
+    [["bun", "--title=dist/nouride.bundle", "/app/nouride.bundle.js", "status"]],
+    [["bun", "-r", "/app/nouride.bundle.js", "other.ts", "status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });
@@ -372,6 +375,8 @@ describe("reaching this daemon's own CLI", () => {
     [["bun", "scripts/check-bundle.ts", "/srv/other/dist/nouride.bundle.js"]],
     [["bun", "node", "dist/nouride.bundle", "--version"]],
     [["bun", "run", "test", "nouride"]],
+    [["bun", "run", "--filter", "nouride", "build"]],
+    [["bun", "run", "--cwd", "/srv/other/nouride", "dev"]],
     [["sh", "/app/check.sh", "nouride"]],
     // The other sixty audit lines that merely contain the word. A substring rule would have refused
     // every one of them — which is why `findBlocked`'s substring half is not reused here.

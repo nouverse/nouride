@@ -221,6 +221,20 @@ const ROWS: readonly Row[] = [
 /** The CLI where an install has no program of that name, as the container image: one file, which Bun runs, and finds without its `.js` as well. */
 const BUNDLE = /^nouride\.bundle(?:\.js)?$/;
 
+/**
+ * The options of Bun, and of `bunx`, that take the next word as their value: every one `bun --help` names with a value,
+ * held to it by the test, but `--inspect…` and `--config`, which take one only after `=`.
+ */
+const BUN_FLAGS_WITH_VALUE: ReadonlySet<string> = new Set([
+  "-d", "-e", "-F", "-l", "-p", "-r", "--aot-program-file", "--conditions", "--console-depth", "--cpu-prof-dir", "--cpu-prof-interval",
+  "--cpu-prof-name", "--cron-period", "--cron-title", "--cwd", "--define", "--disable-warning", "--dns-result-order", "--drop",
+  "--elide-lines", "--env-file", "--eval", "--extension-order", "--feature", "--fetch-preconnect", "--filter", "--heap-prof-dir",
+  "--heap-prof-interval", "--heap-prof-name", "--import", "--install", "--jsx-factory", "--jsx-fragment", "--jsx-import-source",
+  "--jsx-runtime", "--loader", "--main-fields", "--max-http-header-size", "--package", "--port", "--preload", "--print",
+  "--redirect-warnings", "--require", "--shell", "--title", "--tsconfig-override", "--unhandled-rejections", "--user-agent",
+  "--watch-kill-signal",
+]);
+
 /** How `argv` calls this CLI: the word that names it, and the words after that one. Null for any other command. */
 export function ownCliIn(argv: readonly string[]): { named: string; args: string[] } | null {
   const program = programName(argv[0] ?? "");
@@ -236,17 +250,24 @@ export function ownCliIn(argv: readonly string[]): { named: string; args: string
 function runByBun(argv: readonly string[], bunx: boolean): number {
   let starts = bunx;
   let another = false;
+  let loaded = -1;
   for (let at = 1; at < argv.length; at++) {
     const word = argv[at]!;
+    // An option and its value are not what runs, whatever they are called: `--title=x/nouride`, `--cwd ./nouride`. The
+    // image's file as a value may still be loaded before another one (`-r`), so it counts where nothing after it does.
+    if (word.startsWith("-")) {
+      if (BUN_FLAGS_WITH_VALUE.has(word) && BUNDLE.test(programName(argv[++at] ?? ""))) loaded = at;
+      continue;
+    }
     const name = programName(word);
     if (BUNDLE.test(name) || (name === "nouride" && starts && !another)) return at;
     if (word === "run" || word === "x") starts = true;
-    // An option, and what one may take, say nothing of what runs.
-    else if (word.startsWith("-") || argv[at - 1]!.startsWith("-")) continue;
-    else if (word === "build" || /[./]/.test(word)) return -1;
+    // What an option that is not on the list may take.
+    else if (argv[at - 1]!.startsWith("-")) continue;
+    else if (word === "build" || /[./]/.test(word)) return loaded;
     else another = true;
   }
-  return -1;
+  return loaded;
 }
 
 /** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */

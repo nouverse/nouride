@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { autoApprovable, strictest } from "../src/class-levels.ts";
 import { classifyHardline, classifyOnHost, classifyOwnState, credentialPath } from "../src/hardline.ts";
 import { shellScript } from "../src/shell-commands.ts";
@@ -554,6 +555,28 @@ describe("this daemon's own CLI", () => {
     // And the word given to another program that Bun runs: which tests to look for, a script of a project's own.
     for (const said of [["test"], ["run", "test"], ["x", "tool"], ["test", "run"], []]) expect({ said, verdict: cls(["bun", ...said, "nouride", ...allow]) }).toEqual({ said, verdict: null });
     expect(cls(["bunx", "tool", "nouride", ...allow])).toBeNull();
+  });
+
+  test("an option of Bun's, and its value, are not what it runs, for each option it names itself", () => {
+    const allow = ["access", "allow", "telegram:main:9"];
+    const help = spawnSync(process.execPath, ["--help"], { encoding: "utf8" }).stdout.replace(/\u001b\[[0-9;]*m/g, "");
+    const options = [...help.matchAll(/^ +(-\w)?(?:, )?(--[\w.-]+)?(=<val>)?/gm)].flatMap(([, short, long, value]) =>
+      [short, long].filter((option) => option !== undefined).map((option) => ({ option, value: value !== undefined })),
+    );
+    expect(options.filter(({ value }) => value).length).toBeGreaterThan(40);
+    // These take a value only after `=`: the word behind one is the file.
+    const alone = ["-c", "--config", "--inspect", "--inspect-wait", "--inspect-brk"];
+    for (const { option, value } of options) {
+      const calls = value && !alone.includes(option) ? [[option, "x/nouride.bundle"], ["run", option, "./nouride"]] : [[option], ["run", option]];
+      for (const said of calls) expect({ said, verdict: cls(["bun", ...said, "/app/nouride.bundle.js", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
+    }
+    // The value in the same word, and an option this list does not hold, which may take a file.
+    for (const said of [["run", "--title=x/nouride"], ["--title=nouride.bundle"], ["--preload=./nouride.bundle"], ["--of-a-later-bun", "./file.txt"]])
+      expect({ said, verdict: cls(["bun", ...said, "/app/nouride.bundle.js", ...allow]) }).toEqual({ said, verdict: "admin-setting" });
+    expect(cls(["bunx", "--package", "nouride", "nouride", ...allow])).toBe("admin-setting");
+    // A folder or a package of that name, and a script of a project's own in it.
+    for (const said of [["run", "--cwd", "packages/nouride"], ["run", "--cwd=packages/nouride"], ["run", "--filter", "nouride"], ["-F", "nouride", "run"]])
+      expect({ said, verdict: cls(["bun", ...said, "setup", "--yes"]) }).toEqual({ said, verdict: null });
   });
 
   test("a call of Bun with thirty thousand words is read in one pass", () => {

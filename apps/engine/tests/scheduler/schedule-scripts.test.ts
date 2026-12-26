@@ -180,6 +180,8 @@ describe("a job changes no setting", () => {
       "date; . /app/nouride con''fig set missions.per_agent 9",
       "bun --no-install /app/nouride.bundle.js con''fig set missions.per_agent 9",
       "bun node /app/nouride.bundle con''fig set missions.per_agent 9",
+      "bun run --cwd ./nouride /app/nouride.bundle.js con''fig set missions.per_agent 9",
+      "bun run --cwd ./nouride /app/nouride.bundle.js \\\n  config \\\n  set missions.per_agent 9",
       // Beside another command that asks as much, and with its words written as no reader of words would find them.
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
