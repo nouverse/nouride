@@ -1159,13 +1159,17 @@ In that arrangement a message has to be addressed:
 | **Platform tag of somebody else**, in a room | **nobody** — `addressed_elsewhere` | the guard that stops the storm. Never in a one-to-one chat, where nobody else is there to be addressed: a handle in a message to an agent's own bot is something the person said |
 | Nothing | nobody | `no_match` |
 
-**Who wrote the quoted message** comes from two places (`Voice.replyAuthor`). The outbound record — which agent sent
+**Who wrote the quoted message** comes from two places (`Voice.replyAuthors`). The outbound record — which agent sent
 which message id — first, because it is the only answer when several agents share one bot; it is in memory, sixty
 messages a chat. Then the platform's word: the adapter sets `repliesToSelf` when the quoted message is its own bot's
 (Telegram's `reply_to_message.from`, Discord's `mentions.repliedUser`, WhatsApp's quoted participant against both of
 its addresses), and the reply goes to that connection's agent — so a reply still lands after a restart. Ending a
 conversation (`/new`, `/reset`, the rollover) resets the hop count and keeps the record: a reply to an answer from
 before the reset is addressed to its author, and brings the quoted words with it.
+
+Several messages folded into one (`mergeEnvelopes`: a burst with a photo in it, what a turn never read, what waited at a
+restart) keep each reply they held in `MessageEnvelope.alsoReplied`, and its quote stands over its own words
+(`pipeline/quoted.ts`).
 
 A DM keeps both fallbacks: a private message to Nero's bot is unambiguously Nero's, however many
 other bots exist.

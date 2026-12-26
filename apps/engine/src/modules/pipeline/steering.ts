@@ -22,7 +22,8 @@ import { type ChatMessage, clipTrimmed, type ImageRefPart, type MessageEnvelope,
 import { formatDuration } from "@/modules/hooks/format.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isEdit, steerEditHeader } from "./edit-rules.ts";
-import { inert, pageNote, secretsNote, withQuotedContext, type HandleTools } from "./messages.ts";
+import { inert, pageNote, secretsNote, type HandleTools } from "./messages.ts";
+import { withQuotedContext } from "./quoted.ts";
 import type { ActiveTurn } from "./turn-context.ts";
 
 /** Messages one turn reads before the next ones wait for it to finish: a turn rewritten more is a conversation. */

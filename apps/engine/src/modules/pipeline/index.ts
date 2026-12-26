@@ -129,7 +129,7 @@ export class Pipeline {
     this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
     this.voice = new Voice(deps);
     this.admission = new Admission(deps, (envelope) =>
-      this.voice.replyAuthor(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
+      this.voice.replyAuthors(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
     );
     this.rooms = new RoomMemory(deps, this.voice);
     this.attachments = new AttachmentIntake(deps);

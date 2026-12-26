@@ -121,6 +121,11 @@ export interface MessageEnvelope {
   /** Who wrote `quotedText`, when the platform says. Shown to the model beside the quote. */
   quotedSender?: string;
   /**
+   * What the messages folded into this one replied to, where each was a reply of its own: a burst, or several sent while
+   * an agent worked. The fields above are the first message's. The engine's to set (`mergeEnvelopes`).
+   */
+  alsoReplied?: FoldedReply[];
+  /**
    * The platform says this message was forwarded from somebody else — its text is outside content, whoever sent it
    * on. Absent where a platform does not say.
    */
@@ -261,6 +266,12 @@ export interface MessageEnvelope {
   open?: OpenInPane;
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
   raw: unknown;
+}
+
+/** A reply folded into another message (`MessageEnvelope.alsoReplied`): what it answered, and its own words. */
+export interface FoldedReply extends Pick<MessageEnvelope, "replyTo" | "quotedText" | "quotedSender" | "repliesToSelf"> {
+  /** What it said, which is where in the one text its quote goes. */
+  words: string;
 }
 
 /** What the panel beside a conversation has open, as a message written there says (`MessageEnvelope.open`). */

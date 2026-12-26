@@ -29,7 +29,7 @@ import {
   exhaustedNotice,
 } from "@/modules/router/agent-mentions.ts";
 import { HookRegistry, parseCommand } from "@/modules/hooks/registry.ts";
-import { withQuotedContext } from "./messages.ts";
+import { withQuotedContext } from "./quoted.ts";
 import { heldToOpenAgent, strangerAsleep, strangerCommand, tagsNobody, turnedAway } from "./open-door.ts";
 import { requireMentionHere } from "./room-mention.ts";
 import { isSystemEvent } from "./deps.ts";
@@ -255,7 +255,7 @@ export class InboundRouter {
     // A human replied to something an agent said. No mention, no name — the platform gives a message
     // id, and that is enough to send it back to whoever wrote it. Without this the message reaches
     // nobody, which reads as the agent ignoring them.
-    const repliedTo = verdict.kind === "human" ? this.ctx.voice.replyAuthor(envelope, instance?.agent) : undefined;
+    const repliedTo = verdict.kind === "human" ? this.ctx.voice.replyAuthors(envelope, instance?.agent)[0] : undefined;
 
     const decision = this.route(enriched, instance, repliedTo);
     // What this copy knows of whom the message is for, left for the other copies — the front desk's (`noteRouted`).

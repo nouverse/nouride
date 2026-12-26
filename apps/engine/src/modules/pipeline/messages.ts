@@ -28,6 +28,7 @@ import {
 } from "@nouride/shared";
 import { duration } from "@/modules/jobs/wake-text.ts";
 import { PAGES_NOTE_START, pagesNote } from "@/modules/web/dashboard-pages.ts";
+import { foldReplies } from "./quoted.ts";
 
 /**
  * Under an answer whose requests went without this chat's `/effort` level, because the model refused it (0.8.17): once,
@@ -218,21 +219,6 @@ export function secretsNote(taken: readonly TakenSecret[] | undefined, options: 
 }
 
 /**
- * What the model sees: the quoted message, then what the person actually wrote.
- *
- * Quoted lines are marked with `> ` so the two cannot be confused — "what about this?" and the
- * message it points at are different claims, and a model that merges them answers the wrong one.
- */
-export function withQuotedContext(envelope: MessageEnvelope, text: string): string {
-  const quoted = envelope.quotedText?.trim();
-  if (!quoted) return text;
-
-  const attribution = envelope.quotedSender ? `[${envelope.quotedSender}]: ` : "";
-  const block = `> ${attribution}${quoted.replace(/\n/g, "\n> ")}`;
-  return text.trim() ? `${block}\n\n${text}` : block;
-}
-
-/**
  * The command a request was about, short enough to sit in a wake-up line.
  *
  * `exec` is the case that matters — an operator reading "the exec call" learns nothing, and the agent
@@ -254,6 +240,8 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
   // Each file keeps the message it came with: its ref is that message's, not the burst's (`Attachment.from`).
   const attachments = [...withOrigin(base), ...withOrigin(next)];
   const mentions = Array.from(new Set([...(base.mentions ?? []), ...(next.mentions ?? [])]));
+  // What each of them answered: only the first's was kept, and a later reply reached its agent as words about nothing.
+  const alsoReplied = foldReplies(base, next);
 
   // An edit is of one message: the several a burst became are not an edit of it. And the page is where the person is
   // now, which is the newest message's: an earlier one's would name a page they have left. So is what the panel beside
@@ -269,6 +257,7 @@ export function mergeEnvelopes(base: MessageEnvelope, next: MessageEnvelope): Me
     text: mergedText || base.text,
     ...(attachments.length > 0 ? { attachments } : {}),
     ...(mentions.length > 0 ? { mentions } : {}),
+    ...(alsoReplied.length > 0 ? { alsoReplied } : {}),
     mentionsSelf: base.mentionsSelf || next.mentionsSelf,
     // Outside content in either is outside content in the one they became.
     ...(base.forwarded || next.forwarded ? { forwarded: true } : {}),
