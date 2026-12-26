@@ -8,6 +8,7 @@
  * in view, that is the cat, and this one is away.
  */
 
+import { heroIsBy } from './choice.mjs';
 import { createGround } from './ground.mjs';
 import { createLook } from './look.mjs';
 import { roleOf } from './roles.mjs';
@@ -15,8 +16,6 @@ import { freeAlong, overlaps } from './spot.mjs';
 
 /** A chapter's picture is the cat while this much of it is in the window. */
 const IN_VIEW = 0.35;
-/** It comes out once this much of a window has gone by: the hero has its own. */
-const FIRST = 0.6;
 const SETTLED = 200;
 const SLEEP_AFTER = 12_000;
 /** How quickly it catches up with where it should be: most of the way in a fifth of a second. */
@@ -90,7 +89,7 @@ export function road(root) {
     const whole = document.documentElement.scrollHeight - window.innerHeight;
     const through = whole > 0 ? Math.min(1, Math.max(0, y / whole)) : 0;
     root.style.setProperty('--p', through.toFixed(4));
-    root.classList.toggle('is-out', y > window.innerHeight * FIRST && !ground.placeIn(from, view, IN_VIEW));
+    root.classList.toggle('is-out', heroIsBy() && !ground.placeIn(from, view, IN_VIEW));
     clearTimeout(at.settling);
     clearTimeout(at.sleep);
     at.settling = window.setTimeout(settle, SETTLED);

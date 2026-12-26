@@ -426,7 +426,7 @@ describe("the switch over the cat", () => {
     const map = new Map<string, string>();
     return { getItem: (key: string) => map.get(key) ?? null, setItem: (key: string, value: string) => void map.set(key, value), removeItem: (key: string) => void map.delete(key), map };
   };
-  type Choice = { catIsOn: () => boolean; setCat: (on: boolean) => void };
+  type Choice = { catIsOn: () => boolean; heroIsBy: () => boolean; setCat: (on: boolean) => void };
   /** The module as a page loads it: a query makes it a fresh one. */
   const load = (page: string) => import(`${join(SITE, "src/companion/choice.mjs")}?${page}`) as Promise<Choice>;
 
@@ -474,6 +474,27 @@ describe("the switch over the cat", () => {
     expect(control).toContain(`@media ${room} {\n    .cat-switch.in-docs:not([hidden]) {`);
     // Off, the corner cat's pieces are not even fetched.
     expect(docs).toContain("if (!room.matches || !waiting || !catIsOn()) return;");
+  });
+
+  test("in a narrow window it comes when the cat does, once the hero has gone by", async () => {
+    const { heroIsBy } = await load("hero");
+    const at = (scrollY: number, innerHeight = 735) => {
+      globals.borrow({ window: { scrollY, innerHeight } });
+      return heroIsBy();
+    };
+    // At the first sight the hero's own button is in that corner; by the time that has gone up, half a window has.
+    expect([0, 1, 367].map((y) => at(y))).toEqual([false, false, false]);
+    expect([515, 735, 9000].map((y) => at(y))).toEqual([true, true, true]);
+    expect(read("src/companion/road.mjs")).toContain("root.classList.toggle('is-out', heroIsBy() && ");
+
+    const control = read("src/components/CatSwitch.astro");
+    expect(control).toContain("const early = () => button.classList.toggle('is-early', !heroIsBy());");
+    // Asked at once, and again whenever the page moves or the window changes.
+    expect(control).toMatch(/early\(\);\s+window\.addEventListener\('scroll', early, \{ passive: true \}\);\s+window\.addEventListener\('resize', early\);/);
+    // Only there: with a mouse the cat is out in the hero too, and a wide window's corner is free.
+    const [wide, narrow] = control.split("@media (max-width: 47.99rem) {");
+    expect(wide).not.toContain(".is-early");
+    expect(narrow).toMatch(/\.cat-switch\.is-early:not\(:focus-visible\) \{\s*opacity: 0;\s*visibility: hidden;\s*\}/);
   });
 
   test("its words are there in both languages", async () => {

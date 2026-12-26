@@ -7,9 +7,14 @@
 const KEY = 'nouride-cat';
 /** Told to the page when the choice changes, so whatever moves the cat hears it. */
 export const CHANGED = 'nouride:cat';
+/** So much of a window has gone by when the hero has: until then the cat of a phone's page is the hero's own. */
+const HERO = 0.6;
 
 /** The choice made on this page, for a browser that keeps nothing (a private window may refuse). @type {boolean | null} */
 let here = null;
+
+/** Whether the hero has gone by, and with it the time before the cat rides along a phone's foot. */
+export const heroIsBy = () => window.scrollY > window.innerHeight * HERO;
 
 /** @returns {boolean} */
 export function catIsOn() {

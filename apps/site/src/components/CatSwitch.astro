@@ -6,6 +6,8 @@
  * reader's browser (`companion/choice.mjs`): it is one cat. A reader who asked for less motion has a cat that stands
  * still, and with no script there is none that moves, so in both cases there is nothing to turn off and no switch.
  * While the game is played the cat is in it, and the switch is out of the way of the finger that plays.
+ * On a narrow landing page the hero's buttons are as wide as the window and reach its corner, and the cat is not out
+ * yet: the switch comes when the cat does, once the hero has gone by.
  */
 
 import head from '@brand/mascot/standing/12-head.webp';
@@ -27,7 +29,7 @@ const t = catCopy(locale);
 </button>
 
 <script>
-  import { CHANGED, catIsOn, setCat } from '../companion/choice.mjs';
+  import { CHANGED, catIsOn, heroIsBy, setCat } from '../companion/choice.mjs';
 
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cat-switch]')) {
@@ -35,10 +37,16 @@ const t = catCopy(locale);
       button.addEventListener('click', () => setCat(!catIsOn()));
       document.addEventListener(CHANGED, show);
       document.addEventListener('nouride:play', (event) => button.classList.toggle('is-out', (event as CustomEvent<{ on: boolean }>).detail.on));
+      const early = () => button.classList.toggle('is-early', !heroIsBy());
       show();
-      button.hidden = false;
       // Out of the docs page's own layer, which lies under the table of contents' column: there a click never reached it.
       if (button.classList.contains('in-docs')) document.body.append(button);
+      else {
+        early();
+        window.addEventListener('scroll', early, { passive: true });
+        window.addEventListener('resize', early);
+      }
+      button.hidden = false;
     }
   }
 </script>
@@ -59,13 +67,14 @@ const t = catCopy(locale);
     background: var(--nr-card);
     box-shadow: var(--nr-shadow);
     cursor: pointer;
-    transition: transform 140ms ease-out;
+    transition: transform 140ms ease-out, opacity 180ms ease, visibility 180ms;
   }
   .cat-switch[hidden],
   .cat-switch.in-docs {
     display: none;
   }
   .cat-switch.is-out {
+    opacity: 0;
     visibility: hidden;
   }
   @media screen and (min-width: 72rem) and (min-height: 40rem) {
@@ -141,6 +150,11 @@ const t = catCopy(locale);
     .cat-switch {
       width: 2.25rem;
       height: 2.25rem;
+    }
+    /* Reached by key it stays, wherever the page is: the focus is never on nothing. */
+    .cat-switch.is-early:not(:focus-visible) {
+      opacity: 0;
+      visibility: hidden;
     }
     .cat-switch::after {
       content: '';

@@ -124,6 +124,7 @@ ride. With a mouse it rides after the pointer; with a finger it rides along the 
   approvals, the headlight in the night chapter, the flag by the missions. A rest is a coffee, a book, a wave; a long
   one is sleep, and being woken a start.
 - **One switch** (`CatSwitch.astro`), on the landing page and by the docs' corner cat: one choice, kept in the browser.
+  In a narrow window it comes with the cat, once the hero has gone by: the hero's own button reaches that corner.
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
