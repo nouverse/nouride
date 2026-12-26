@@ -44,6 +44,7 @@ interface SendBody extends WrittenFrom {
 }
 
 const NOT_THERE = { error: "no such conversation", plain: "That conversation is not there any more." } as const;
+const NO_ROOM = { error: "no such room", plain: "That room is not there any more." } as const;
 
 /** The same for one of another conversation as for one that is gone: which of the two it is would say that it exists. */
 const NOT_SAID_HERE = { error: "no such message in this conversation", plain: "The message you are answering is not there any more. Take the reply off, then send." } as const;
@@ -133,6 +134,9 @@ export function registerChatSendRoute(control: ControlApp, deps: ControlDeps): v
       });
       return c.json(sent.body, sent.status);
     }
+    // A chat id with no agent named is one there already is. A room deleted while it was written in is none: its message
+    // began a private chat with the orchestrator under the room's id, out of sight of the page it was sent from.
+    if (!existing && !body.agent && roomChatId) return c.json(NO_ROOM, 404);
 
     // Named by the client, the conversation's own agent, or the orchestrator — in that order. A
     // client that names a different agent for an existing chat gets that agent's own conversation in

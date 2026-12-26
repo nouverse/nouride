@@ -28,6 +28,7 @@ import { useConversation, type Conversation as ConversationHeld } from "@/common
 import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
+import { useRoom } from "@/commons/hooks/use-room";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
 import { orchestratorFirst } from "@/commons/lib/agents";
@@ -175,13 +176,7 @@ function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<Conversa
 export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, answers, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
-
-  /**
-   * The room, fetched by id rather than read out of the transcript: the bar has to be right before anybody has spoken,
-   * and a room created a second ago has no turns and no sessions, only its name and its members.
-   */
-  const roomQuery = useQuery({ queryKey: ["rooms", roomChatId], queryFn: () => api.room(roomChatId!), enabled: Boolean(roomChatId) });
-  const room = roomQuery.data?.room ?? null;
+  const { room } = useRoom(roomChatId);
 
   /** The orchestrator first, as every list of agents has it: the one a new chat opens with when none is named. */
   const agents = orchestratorFirst(chat.agents, chat.orchestrator);

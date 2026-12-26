@@ -30,6 +30,7 @@ import { groupStream, readTags, type GroupEntry } from "@/commons/lib/group-stre
 import { lastSaid, saidInRoom, saidInTurn } from "@/commons/lib/said";
 import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
+import { NoConversation } from "./NoConversation";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
 import { EntryMarks } from "@/commons/components/chat/StreamMarks";
 import { streamMarks } from "@/commons/lib/stream-marks";
@@ -40,12 +41,7 @@ export function GroupConversation({ platform, chatId, data, lastSeen }: { platfo
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
   if (!group) {
     return (
-      <div className="flex h-full flex-col">
-        <div className="flex h-[4.25rem] shrink-0 items-center border-b border-base-content/[0.08] px-2 md:hidden">
-          <Link to="/chat" className="btn btn-ghost btn-square size-11 rounded-[14px]" aria-label="Back to chats">
-            <ChevronLeft size={22} aria-hidden="true" />
-          </Link>
-        </div>
+      <NoConversation>
         {data.list.isPending ? (
           <div className="mx-auto w-full max-w-3xl p-6">
             <ListLoading count={3} />
@@ -53,7 +49,7 @@ export function GroupConversation({ platform, chatId, data, lastSeen }: { platfo
         ) : (
           <EmptyState pose="confused" title="This group is not here any more" description="No agent has talked in it lately, or it was left. Pick another from Groups." />
         )}
-      </div>
+      </NoConversation>
     );
   }
   return <GroupView group={group} data={data} lastSeen={lastSeen} />;

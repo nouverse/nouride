@@ -8,7 +8,9 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
+import { EmptyState } from "@/commons/components/ui/ui";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
+import { useRoom } from "@/commons/hooks/use-room";
 import { useChatAsks } from "@/commons/lib/chat-draft";
 import { RoomActionsProvider } from "@/commons/lib/message-acts";
 import { canWrite, useMe } from "@/commons/lib/session";
@@ -18,12 +20,30 @@ import { useRoomTopics } from "../hooks/use-room-topics";
 import { AgentHeader } from "./AgentHeader";
 import type { FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { HistoryPanel } from "./HistoryPanel";
+import { NoConversation } from "./NoConversation";
 import { NotesPanel } from "./NotesPanel";
 import { RoomHeader } from "./RoomHeader";
 
-export function OpenConversation(
-  { sessionId, roomChatId, agent, draft, data, lastSeen }: { sessionId?: string; roomChatId?: string; agent?: string; draft?: string; data: ChatListData; lastSeen?: number | undefined },
-) {
+interface OpenProps {
+  sessionId?: string;
+  roomChatId?: string;
+  agent?: string;
+  draft?: string;
+  data: ChatListData;
+  lastSeen?: number | undefined;
+}
+
+export function OpenConversation(props: OpenProps) {
+  const { gone } = useRoom(props.roomChatId);
+  if (!gone) return <OpenHere {...props} />;
+  return (
+    <NoConversation>
+      <EmptyState pose="confused" title="This room is not here any more" description="It was deleted, or it is not one your account can open. Pick another from Chats." />
+    </NoConversation>
+  );
+}
+
+function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenProps) {
   const navigate = useNavigate();
   const asks = useChatAsks(sessionId);
   const me = useMe();

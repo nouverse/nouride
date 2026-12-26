@@ -353,7 +353,8 @@ export function useConversation(input: {
         } catch (err) {
           if (err instanceof ApiError && err.status === 404) {
             inFlight = false;
-            return;
+            // Deleted while it is open here: read again, the room says that it is gone (`useRoom`).
+            return void queryClient.invalidateQueries({ queryKey: ["rooms", roomChatId], exact: true });
           }
         }
         inFlight = false;
