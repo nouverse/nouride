@@ -23,7 +23,7 @@ import { api } from "@/commons/lib/api";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
-import type { RoomKind } from "../hooks/use-open-chat";
+import { kindOf, type RoomKind } from "../lib/topics";
 
 /** As the daemon holds a name to. */
 const NAME_MAX = 100;
@@ -36,7 +36,7 @@ interface SettingsProps {
   answers: UntaggedAnswer;
   data: ChatListData;
   onClose: () => void;
-  onDelete: (kind: RoomKind) => void;
+  onDelete: (room: OpenRoom) => void;
   deleting: boolean;
 }
 
@@ -57,7 +57,7 @@ function useRoomRefresh(chatId: string) {
 function Settings({ open, room, name, answers, data, onDelete, deleting }: Omit<SettingsProps, "onClose"> & { open: boolean }) {
   const me = useMe().data ?? null;
   const writes = canWrite(me);
-  const kind: RoomKind = room.topic ? "topic" : "room";
+  const kind = kindOf(room);
   const members = room.members.map((member) => member.agentId);
   const refresh = useRoomRefresh(room.chatId);
   const { ask, dialog } = useConfirm();
@@ -74,7 +74,7 @@ function Settings({ open, room, name, answers, data, onDelete, deleting }: Omit<
       ),
       confirmLabel: `Delete ${kind}`,
     });
-    if (confirmed) onDelete(kind);
+    if (confirmed) onDelete(room);
   };
 
   return (

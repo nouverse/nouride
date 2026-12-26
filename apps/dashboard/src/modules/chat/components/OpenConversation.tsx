@@ -29,9 +29,8 @@ export function OpenConversation(
   const me = useMe();
 
   const open = useOpenChat({
-    ...(sessionId ? { sessionId } : {}),
-    ...(roomChatId ? { roomChatId } : {}),
-    onLeave: () => void navigate({ to: "/chat" }),
+    sessionId,
+    onLeave: (room) => void navigate(room ? { to: "/chat/room/$chatId", params: { chatId: room } } : { to: "/chat" }),
   });
 
   /**
@@ -91,7 +90,7 @@ export function OpenConversation(
           now.room ? (
             <>
               {/* Its own for each room: gone from one to another, what was open or typed in the first is put away with it. */}
-              <RoomHeader key={now.room.chatId} room={now.room} data={data} answers={roomEntry ?? now.room} onDelete={open.deleteOnScreen} deleting={open.deleting} />
+              <RoomHeader key={now.room.chatId} room={now.room} data={data} answers={roomEntry ?? now.room} onDelete={open.deleteRoom} deleting={open.deleting} />
               {topics.brief(now.room)}
             </>
           ) : (
@@ -107,7 +106,7 @@ export function OpenConversation(
               starts={writes && !now.gone}
               history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}
               {...(workNotes.data ? { notes: { open: notesOpen, count: workNotes.data.tasks.length, toggle: () => { setHistoryOpen(false); toggleNotes(); } } } : {})}
-              {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteOnScreen } : {})}
+              {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteConversation } : {})}
               deleting={open.deleting}
             />
           )

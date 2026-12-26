@@ -417,7 +417,48 @@ describe("the agents in the room", () => {
   });
 });
 
+/** What is asked of one room once it is deleted: its page is on screen until it has been left. */
+function askedAfterDelete(chatId: string) {
+  const sent = recordWrites({ [`DELETE /rooms/${chatId}`]: { ok: true, turns: 0, events: 0, messages: 0, files: 0, stopped: 0 } });
+  const asked: string[] = [];
+  const under = globalThis.fetch;
+  globalThis.fetch = ((input: string, init?: RequestInit) => {
+    const { pathname } = new URL(String(input), "http://localhost");
+    if (sent.writes.length > 0) asked.push(pathname.replace(/^\/api\/control/, ""));
+    return under(input, init);
+  }) as typeof fetch;
+  return {
+    /** But its live turns, which are looked at all the time a room is open. */
+    ofRoom: () => asked.filter((path) => path.startsWith(`/rooms/${chatId}`) && !path.endsWith("/live")),
+    listed: () => asked.includes("/chat-list"),
+    restore: () => {
+      globalThis.fetch = under;
+      sent.restore();
+    },
+  };
+}
+
 describe("the room's end", () => {
+  test("a topic deleted is left for the room it was made in and a room for Chats, and neither is asked for again", async () => {
+    answer(roomPages({ messages: [line("m1", "the port")] }));
+    for (const [path, act, goesTo] of [[TOPIC, "Delete topic", ROOM], [ROOM, "Delete room", "/chat"]] as const) {
+      const after = askedAfterDelete(path.split("/").at(-1)!);
+      try {
+        await renderPage(path, async (host, app) => {
+          await open(host);
+          press(settings()!, act);
+          await eventually(() => question() !== null, 2_000, "the question");
+          press(question()!, act);
+          await eventually(() => app.location() !== path && after.listed(), 3_000, "the page left, and the list read again");
+          expect([act, app.location()]).toEqual([act, goesTo]);
+        });
+        expect([act, ...after.ofRoom()]).toEqual([act]);
+      } finally {
+        after.restore();
+      }
+    }
+  });
+
   test("is asked about, with whose conversations go and that its topics stay; then it is deleted and the page left", async () => {
     answer(roomPages({}));
     const sent = recordWrites({ "DELETE /rooms/room_1": { ok: true, turns: 3, events: 0, messages: 1, files: 0, stopped: 0 } });
@@ -498,7 +539,7 @@ describe("a topic's settings", () => {
         // A topic has none of its own to say anything about.
         expect(question()!.textContent).toContain("Delete this topic?The topic, its history, and every member's conversation in it are deleted: Nouva, Nix. Anything running here is cancelled. There is no undo.");
         press(question()!, "Delete topic");
-        await eventually(() => app.location() === "/chat", 3_000, "the page left");
+        await eventually(() => app.location() === ROOM && opener(host)?.getAttribute("aria-label") === "Room settings", 3_000, "its room");
         await said("Topic deleted");
       });
       expect(sent.writes).toEqual(['PUT /rooms/room_2/topic {"done":true}', 'PUT /rooms/room_2/topic {"done":false}', "DELETE /rooms/room_2"]);

@@ -13,11 +13,10 @@ import type { ChatListRoom, OpenRoom, RoomTopic, UntaggedAnswer } from "@nouride
 import { StackedAvatars } from "@/commons/components/chat/Avatars";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
-import type { RoomKind } from "../hooks/use-open-chat";
 import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { RoomSettings } from "./RoomSettings";
 
-export function RoomHeader({ room, data, answers, onDelete, deleting }: { room: OpenRoom; data: ChatListData; /** Who answers there with no tag, by the newest word of it the page has. */ answers: UntaggedAnswer; onDelete: (kind: RoomKind) => void; deleting: boolean }) {
+export function RoomHeader({ room, data, answers, onDelete, deleting }: { room: OpenRoom; data: ChatListData; /** Who answers there with no tag, by the newest word of it the page has. */ answers: UntaggedAnswer; onDelete: (room: OpenRoom) => void; deleting: boolean }) {
   const [open, setOpen] = useState(false);
   const members = room.members.map((member) => member.agentId);
   const name = room.title ?? members.map(data.nameOf).join(", ");

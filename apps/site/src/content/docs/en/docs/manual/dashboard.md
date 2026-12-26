@@ -1072,8 +1072,8 @@ about the room is in it, and each change is saved as you make it:
 - **Agents in this room.** Add one from the list, or take one out with its ✕. What it said stays in the room.
 - **Delete room.** You are asked first, as you are before an agent is taken out.
 
-A topic has the same under **Topic settings**, with **Mark as done** as well. An account that only looks can read all of
-it and change nothing.
+A topic has the same under **Topic settings**, with **Mark as done** as well. After **Delete topic** you are back in the
+room it was made in. An account that only looks can read all of it and change nothing.
 
 **What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
 and **Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone

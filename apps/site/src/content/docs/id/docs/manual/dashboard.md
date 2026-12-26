@@ -1128,8 +1128,8 @@ ada di situ, dan tiap perubahan langsung tersimpan:
   katakan tetap ada di room.
 - **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent.
 
-Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Akun yang hanya boleh melihat bisa membaca
-semuanya dan gak bisa mengubah apa pun.
+Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Setelah **Delete topic** kamu kembali ke
+room tempat topic itu dibuat. Akun yang hanya boleh melihat bisa membaca semuanya dan gak bisa mengubah apa pun.
 
 **Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
 yang isinya **Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah

@@ -17,6 +17,10 @@ const USUAL_TAGS = ["Research", "Finance", "Hiring", "Ops"];
 
 const isTopic = (room: ChatListRoom): room is TopicRoom => room.topic !== undefined;
 
+export type RoomKind = "room" | "topic";
+/** What a room is called in the words about it. */
+export const kindOf = (room: Pick<ChatListRoom, "topic">): RoomKind => (room.topic ? "topic" : "room");
+
 const openThenNewest = (a: TopicRoom, b: TopicRoom): number => Number(Boolean(a.topic.doneAt)) - Number(Boolean(b.topic.doneAt)) || b.at - a.at;
 
 /** A room as its row shows it: with the newest that happened in it or in one of its topics. */

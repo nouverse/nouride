@@ -5,8 +5,9 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 
-export function refreshChatLists(queryClient: QueryClient): void {
+export function refreshChatLists(queryClient: QueryClient, deletedRoom?: string): void {
   void queryClient.invalidateQueries({ queryKey: ["chat-list"] });
   void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-  void queryClient.invalidateQueries({ queryKey: ["rooms"] });
+  // A room just deleted is on screen until the page has left it: asked for again, it would only be not found.
+  void queryClient.invalidateQueries({ queryKey: ["rooms"], predicate: ({ queryKey }) => queryKey[1] !== deletedRoom });
 }
