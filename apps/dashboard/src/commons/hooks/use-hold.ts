@@ -14,16 +14,14 @@ const HOLD_MS = 450;
 const CLICK_MS = 400;
 /** How far a finger held still may drift. */
 const DRIFT_PX = 10;
-/** What a finger held on it is for already: a link's own menu, a button's press, a player's line. */
-const OWN = "a, button, input, textarea, select, summary, audio, video[controls]";
-/** A message's files are part of it, though each is a button or a link. */
-const FILES = "[data-file-rows], [data-album]";
 
 function isFor(frame: Element, target: Element): boolean {
   // One held inside another is the inner one's.
   if (target.closest("[data-hold]") !== frame) return false;
-  const own = target.closest(OWN);
-  return !own || (own.closest(FILES) !== null && !own.matches("audio, video"));
+  // What a finger held on it is for already: a link's own menu, a button's press, a player's line. A message's files are
+  // part of it, though each is a button or a link.
+  const own = target.closest("a, button, input, textarea, select, summary, audio, video[controls]");
+  return !own || (own.closest("[data-file-rows], [data-album]") !== null && !own.matches("audio, video"));
 }
 
 /** The finger that held is lifted, and that is no press: over a picture it would open it. */
