@@ -121,6 +121,12 @@ export interface MessageEnvelope {
   /** Who wrote `quotedText`, when the platform says. Shown to the model beside the quote. */
   quotedSender?: string;
   /**
+   * The agent that wrote it, for a reply written on the dashboard: the message it answers is one the daemon keeps, and
+   * its own record says whose it is. A platform's reply leaves that to be worked out from what was sent there
+   * (`OutboundRegistry`) and from `repliesToSelf`. The engine's to set, from the control API.
+   */
+  quotedAgent?: string;
+  /**
    * What the messages folded into this one replied to, where each was a reply of its own: a burst, or several sent while
    * an agent worked. The fields above are the first message's. The engine's to set (`mergeEnvelopes`).
    */
@@ -269,7 +275,7 @@ export interface MessageEnvelope {
 }
 
 /** A reply folded into another message (`MessageEnvelope.alsoReplied`): what it answered, and its own words. */
-export interface FoldedReply extends Pick<MessageEnvelope, "replyTo" | "quotedText" | "quotedSender" | "repliesToSelf"> {
+export interface FoldedReply extends Pick<MessageEnvelope, "replyTo" | "quotedText" | "quotedSender" | "quotedAgent" | "repliesToSelf"> {
   /** What it said, which is where in the one text its quote goes. */
   words: string;
 }

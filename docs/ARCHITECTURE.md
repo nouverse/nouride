@@ -1165,7 +1165,8 @@ messages a chat. Then the platform's word: the adapter sets `repliesToSelf` when
 (Telegram's `reply_to_message.from`, Discord's `mentions.repliedUser`, WhatsApp's quoted participant against both of
 its addresses), and the reply goes to that connection's agent — so a reply still lands after a restart. Ending a
 conversation (`/new`, `/reset`, the rollover) resets the hop count and keeps the record: a reply to an answer from
-before the reset is addressed to its author, and brings the quoted words with it.
+before the reset is addressed to its author, and brings the quoted words with it. A reply written on the dashboard needs
+neither: the message it answers is one the daemon keeps, which says whose it is (`quotedAgent`).
 
 A message can be for several agents at once: the one routed, every other one it names where they share its connection,
 and each whose words it answers (`pipeline/addressees.ts`). In a chat with one agent's own bot a reply is that agent's,

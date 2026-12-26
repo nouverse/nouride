@@ -6,6 +6,9 @@
 import type { TurnCause } from "@nouride/wire";
 import type { TurnAttachment, TurnQuestion } from "./turns.store.ts";
 
+/** What a record says was asked where files came with no words. */
+export const FILES_ALONE = "(attachment)";
+
 function read(raw: string | null | undefined): unknown {
   if (!raw) return undefined;
   try {

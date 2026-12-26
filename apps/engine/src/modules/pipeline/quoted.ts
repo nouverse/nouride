@@ -21,7 +21,14 @@ export function repliesIn(envelope: MessageEnvelope): Replied[] {
 
 /** What it replies to, as it is kept beside its words: with the message in a room, and with the turn that answers it. */
 export function quotedOf(envelope: MessageEnvelope): QuotedMessage[] {
-  return keptQuotes(repliesIn(envelope).map(({ replyTo, quotedSender, quotedText }) => ({ ...(replyTo ? { id: replyTo } : {}), ...(quotedSender ? { name: quotedSender } : {}), text: quotedText ?? "" })));
+  return keptQuotes(
+    repliesIn(envelope).map(({ replyTo, quotedSender, quotedAgent, quotedText }) => ({
+      ...(replyTo ? { id: replyTo } : {}),
+      ...(quotedSender ? { name: quotedSender } : {}),
+      ...(quotedAgent ? { agentId: quotedAgent } : {}),
+      text: quotedText ?? "",
+    })),
+  );
 }
 
 /** The files on every message `envelope` replies to, by ref: the first `each` of each. */
@@ -34,10 +41,10 @@ export function quotedRefs(envelope: MessageEnvelope, each: number): string[] {
  * before it does: the quote stands over both already.
  */
 export function foldReplies(base: MessageEnvelope, next: MessageEnvelope): FoldedReply[] {
-  const { replyTo, quotedText, quotedSender, repliesToSelf, text } = next;
+  const { replyTo, quotedText, quotedSender, quotedAgent, repliesToSelf, text } = next;
   // Folded itself, its own words are those before the first reply it took in.
   const taken = next.alsoReplied?.[0];
-  const own: FoldedReply = { replyTo, quotedText, quotedSender, repliesToSelf, words: taken ? text.slice(0, wordsAt(text, taken.words)) : text };
+  const own: FoldedReply = { replyTo, quotedText, quotedSender, quotedAgent, repliesToSelf, words: taken ? text.slice(0, wordsAt(text, taken.words)) : text };
   const folded = [...(base.alsoReplied ?? [])];
   for (const reply of [own, ...(next.alsoReplied ?? [])].filter(isReply)) {
     const before = folded.at(-1) ?? base;

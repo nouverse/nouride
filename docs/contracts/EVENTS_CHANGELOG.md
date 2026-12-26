@@ -8,8 +8,8 @@ heading here.
 
 - A `turn`'s start and a command's answer (`note`) may carry `quoted`: the messages the question answers, where a person
   sent it as a reply on a chat app or in the dashboard. Each has its words, `text`, at most 500 characters, and its `id`
-  and who wrote it, `name`, where the platform says. More than one where several messages became one question. A chat
-  app's `prompt` held the quote in front of the words until now, and holds the words alone from here on; rows written
+  and who wrote it, `name`, where the platform says; a reply written on the dashboard says which agent wrote what it
+  answers, `agentId`, where one did. More than one where several messages became one question. A chat app's `prompt` held the quote in front of the words until now, and holds the words alone from here on; rows written
   before keep what they held. A reader that knows no `quoted` shows the words.
 - `steer` may carry `messageId`, the message it is by its id in the chat, and `quoted`, what that one answers.
 

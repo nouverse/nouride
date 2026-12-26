@@ -12,6 +12,7 @@ import type { RoomMessage } from "@nouride/wire";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
 import { personFor } from "@/modules/pipeline/known-rooms.ts";
 import type { Principal } from "@/modules/users/auth.ts";
+import type { UserRecord } from "@/modules/users/users.store.ts";
 import type { ControlDeps } from "./types.ts";
 
 type Where = { gatewayId: string; chatId: string };
@@ -29,6 +30,14 @@ function nameOf(deps: Sources, gatewayId: string, senderId: string): string | un
   );
 }
 
+const accountName = (account: Pick<UserRecord, "displayName" | "username">): string => account.displayName.trim() || account.username.trim();
+
+/** Who wrote a message, by name, where only their id was kept: an account as `writerOf` names it, anybody else as above. */
+export function writtenBy(deps: Sources & Pick<ControlDeps, "users">, gatewayId: string, senderId: string): string | undefined {
+  const account = deps.users?.byId(senderId);
+  return account ? accountName(account) : nameOf(deps, gatewayId, senderId);
+}
+
 /**
  * Who sends a message written on the dashboard, taken from the login rather than from the request.
  *
@@ -43,7 +52,7 @@ function nameOf(deps: Sources, gatewayId: string, senderId: string): string | un
  */
 export function writerOf(principal: Pick<Principal, "user">, body: { senderId?: string; senderName?: string }): { senderId?: string; senderName?: string; senderVerified?: true } | { error: string; plain: string } {
   const account = principal.user;
-  if (account) return { senderId: account.id, senderName: account.displayName.trim() || account.username.trim(), senderVerified: true };
+  if (account) return { senderId: account.id, senderName: accountName(account), senderVerified: true };
   if (body.senderId === SYSTEM_SENDER) return { error: `${SYSTEM_SENDER} is the daemon's own sender. Name another`, plain: "That name is Nouride's own. Pick another one." };
   return { ...(body.senderId ? { senderId: body.senderId } : {}), ...(body.senderName ? { senderName: body.senderName } : {}) };
 }

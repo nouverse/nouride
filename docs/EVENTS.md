@@ -151,8 +151,9 @@ turn that waits on it, marked `via` and `by`, as its steps are.
   edited while it waited and is answered as corrected, a turn of its own when it was edited after it was answered. A
   `steer` carries it when the turn read the edit as it worked, and its line starts `✎ `.
 - **A reply says what it answers** (1.14): `quoted`, on the start of the turn that answers it, on a command's answer and
-  on a `steer`, is a list of `{id?, name?, text}`: the words of the message replied to (at most 500 characters), its id
-  in the chat and who wrote it. One, or several where several messages became one question. `prompt` and a `steer`'s
+  on a `steer`, is a list of `{id?, name?, agentId?, text}`: the words of the message replied to (at most 500
+  characters), its id in the chat, who wrote it, and which agent that was for a reply written on the dashboard. One, or
+  several where several messages became one question. `prompt` and a `steer`'s
   `text` are the person's own words, without it.
 - **`unstep` takes back** steps already written. Nothing is deleted; leave those numbers out.
 - **The answer:** `reply.from` is a splice offset — the answer so far is `text.slice(0, from) + data.text`. A `reply`

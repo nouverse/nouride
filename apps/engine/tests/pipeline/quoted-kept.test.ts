@@ -154,9 +154,10 @@ describe("how much is kept", () => {
   const reply = (id: string, over: Partial<MessageEnvelope>) => envelope({ id, text: `words of ${id}`, replyTo: `to-${id}`, quotedText: `asked in ${id}`, ...over });
 
   test("of several replies that became one question, each one's, in the order they were said", () => {
-    expect(quotedOf([reply("m1", {}), envelope({ id: "m2", text: "and" }), reply("m3", { quotedSender: "Mira" })].reduce(mergeEnvelopes))).toEqual([
+    expect(quotedOf([reply("m1", {}), envelope({ id: "m2", text: "and" }), reply("m3", { quotedSender: "Mira" }), reply("m4", { quotedAgent: "nero" })].reduce(mergeEnvelopes))).toEqual([
       { id: "to-m1", text: "asked in m1" },
       { id: "to-m3", name: "Mira", text: "asked in m3" },
+      { id: "to-m4", agentId: "nero", text: "asked in m4" },
     ]);
   });
 

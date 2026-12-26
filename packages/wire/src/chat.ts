@@ -42,6 +42,8 @@ export interface QuotedMessage {
   id?: string;
   /** Who wrote it, by the name the reply was sent with. */
   name?: string;
+  /** The agent that wrote it, where the reply was written on the dashboard. */
+  agentId?: string;
   /** Its words, the first 500 characters of them. */
   text: string;
 }

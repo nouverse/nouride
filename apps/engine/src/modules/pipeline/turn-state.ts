@@ -16,6 +16,7 @@ import {
 } from "@nouride/shared";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
+import { FILES_ALONE } from "@/modules/turns/columns.ts";
 import type { TurnCause } from "@nouride/wire";
 import type { ChatProgress } from "./chat-progress.ts";
 import type { Preamble } from "./preamble.ts";
@@ -185,7 +186,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
 
 /** What the record says was asked where the message has no words: files alone say so, and a tag alone is the tag, which its adapter took off. */
 function wordless(envelope: MessageEnvelope, agent: LoadedAgent): string {
-  return envelope.attachments?.length ? "(attachment)" : `@${agent.config.displayName}`;
+  return envelope.attachments?.length ? FILES_ALONE : `@${agent.config.displayName}`;
 }
 
 /**
