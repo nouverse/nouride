@@ -195,7 +195,9 @@ describe("the chat's drawers", () => {
         await eventually(() => at().getAttribute("data-drawer") === "right", 2_000, "the notes");
         escape();
         await eventually(() => !dom.document.querySelector('[data-drawer="right"]')!.hasAttribute("data-open"), 2_000, "the notes to close");
-        back.push(at() === more);
+        // Given back a step after the panel is drawn closed.
+        await eventually(() => at() === more, 2_000, "the menu's button");
+        back.push(true);
       });
     } finally {
       proto.focus = real;
