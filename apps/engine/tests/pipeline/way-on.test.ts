@@ -258,9 +258,10 @@ describe("Continue under a person's own turn that ended early", () => {
     expect(await unknown.presses.press(press("go-on:turn_nobody"))).toEqual({ notice: "That is not waiting any more." });
   });
 
-  test("a connection that is gone is said, with the word that still works", async () => {
+  test("a connection that is gone is said, with the word that still works, which in a room takes a tag", async () => {
     const { presses, button } = own({ resumes: false });
-    expect(await presses.press(press(button.data))).toEqual({ notice: `I could not pick that up from here. Say "continue" instead.` });
+    expect(await presses.press({ ...press(button.data), chatType: "dm" })).toEqual({ notice: `I could not pick that up from here: say "continue" instead.` });
+    expect(await presses.press({ ...press(button.data), chatType: "group" })).toEqual({ notice: `I could not pick that up from here: tag me with "continue" instead.` });
   });
 
   test("handed-over work pressed through this button is held to this rule: the room's own is not asked", async () => {
@@ -511,7 +512,8 @@ describe("in a room, through the pipeline", () => {
     const h = await endedWithWork();
     const at = lineWith(h.second, "go-on:");
     const line = h.second.sent[at]!;
-    expect(line.text).toContain(`What I did so far is kept: say "continue" and I will pick up from there.`);
+    // A message in a room that tags nobody is another agent's to answer.
+    expect(line.text).toContain(`What I did so far is kept: tag me with "continue" and I will pick up from there.`);
     // Their own question: nobody else's to hand on.
     expect(line.text).not.toContain("hand it on");
     expect(line.buttons!.map((button) => button.label)).toEqual(["Continue"]);
@@ -546,7 +548,7 @@ describe("in a room, through the pipeline", () => {
   test("a turn the daemon will try again by itself, and one a restart cut off, carry no such button: each has its own way on", async () => {
     const tried = await endedWithWork(true, "group", "down");
     const promise = tried.second.sent.at(-1)!;
-    expect(promise.text).toContain("I'll try again in a few minutes");
+    expect(promise.text).toEndWith(`I'll try again in a few minutes, or tag me with "continue".`);
     expect(promise.buttons).toBeUndefined();
 
     const cut = await endedWithWork(true, "group", "restart");
@@ -557,7 +559,7 @@ describe("in a room, through the pipeline", () => {
 
   test("on a connection with no buttons, and in a one-to-one chat, the line says the same in words and carries none", async () => {
     const plain = await endedWithWork(false);
-    expect(plain.second.sent.at(-1)!.text).toContain(`say "continue"`);
+    expect(plain.second.sent.at(-1)!.text).toContain(`tag me with "continue"`);
     expect(plain.second.sent.at(-1)!.buttons).toBeUndefined();
     const alone = await endedWithWork(true, "dm");
     expect(alone.second.sent.at(-1)!.text).toContain(`say "continue"`);

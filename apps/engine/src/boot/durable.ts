@@ -78,6 +78,8 @@ export function recoverTurns(input: {
   delivery?: Pick<DeliveryPort, "awaiting">;
   /** What was received and never answered: a chat with a message waiting is not asked about the turn before it. */
   inbox?: Pick<InboxPort, "open">;
+  /** Whether a chat is a room: a report there says to tag the agent, where one to one it says to say so. */
+  isRoom: (gatewayId: string, chatId: string) => boolean;
   atomically: <T>(work: () => T) => T;
   maxTurns: number;
   now?: number;
@@ -115,7 +117,7 @@ export function recoverTurns(input: {
         : left || worstCut(closed.cutCalls)?.kind === "asks"
           ? { kind: "kept" }
           : { kind: "now" };
-    const report = closed.answer === undefined ? interruptionReport(closed, prompt, onward) : null;
+    const report = closed.answer === undefined ? interruptionReport(closed, prompt, onward, input.isRoom(head.gatewayId, head.chatId)) : null;
 
     input.atomically(() => {
       const history = input.sessions.load(key).messages;
@@ -212,7 +214,7 @@ export function resumeAfterBoot(input: {
    * marked a question being answered as interrupted.
    */
   startedAt: number;
-  pipeline: Pick<Pipeline, "inbox" | "resumeTurn" | "resumeLater">;
+  pipeline: Pick<Pipeline, "inbox" | "resumeTurn" | "resumeLater" | "chatTypeOf">;
   /** For the turns a restart cut off, and those a provider ended, which are taken up again — `pipeline/restart-resume.ts`. */
   turns: Pick<TurnsPort, "get" | "interruptedSince" | "startedFor" | "failedSince" | "retryPromisedSince" | "heldSince" | "interruptedBetween" | "startedInChatSince" | "markResumeAsked">;
   notifier: Pick<Notifier, "toChat" | "ask">;
@@ -221,6 +223,7 @@ export function resumeAfterBoot(input: {
   keptFor?: (turn: TurnRecord) => ApprovalRequest[];
 }): Promise<void> {
   const warn = (what: string) => (err: unknown) => log.warn(`could not ${what}`, { error: String(err) });
+  const inRoom = (turn: Pick<TurnRecord, "gatewayId" | "chatId">) => (input.pipeline.chatTypeOf(turn.gatewayId, turn.chatId) ?? "dm") !== "dm";
   // Chosen first, so a turn taken up again is not also told it is gone and to send it again. Taken up below,
   // after the inbox.
   // A mission's conversation is the mission's to take up — from its page, with what was cut off (`modules/missions/`).
@@ -240,7 +243,7 @@ export function resumeAfterBoot(input: {
     .then(() => deliverUndelivered({ delivery, notifier: input.notifier }))
     .then(() => {}, warn("send what the last process owed"))
     // On the chat's timeline too: the dashboard reads a chat from its record, and this question is no turn's reply.
-    .then(() => askToCarryOn({ toAsk, turns: input.turns, notifier: input.notifier, now, onAsked: (turn, text) => void input.chatEvents.record({ gatewayId: turn.gatewayId, chatId: turn.chatId, audience: "ui", kind: "restart", text }) }))
+    .then(() => askToCarryOn({ toAsk, turns: input.turns, notifier: input.notifier, now, inRoom, onAsked: (turn, text) => void input.chatEvents.record({ gatewayId: turn.gatewayId, chatId: turn.chatId, audience: "ui", kind: "restart", text }) }))
     .then(() => {}, warn("ask whether to carry on with turns cut off a while ago"));
   const reopened = input.pipeline.inbox.reopen(open);
   if (reopened.redelivered + reopened.stale + reopened.interrupted > 0) log.info("reopened the inbox", { ...reopened });
@@ -251,7 +254,7 @@ export function resumeAfterBoot(input: {
     const cut = worstCut(input.recovered.find((recovered) => recovered.turnId === turn.id)?.cut ?? []);
     if (cut?.kind === "asks") {
       log.info("not taking up a turn cut off in a call the gate asks about", { turn_id: turn.id, agent_id: turn.agentId, tool: cut.call.name });
-      void input.notifier.toChat({ gatewayId: turn.gatewayId, chatId: turn.chatId }, cutAsksNotice(turn.agentId, cut.call)).catch(warn("say a cut-off call is left for a person"));
+      void input.notifier.toChat({ gatewayId: turn.gatewayId, chatId: turn.chatId }, cutAsksNotice(turn.agentId, cut.call, inRoom(turn))).catch(warn("say a cut-off call is left for a person"));
       // That notice asks its person to say whether it goes on: asked, so no later boot asks again or takes it up.
       input.turns.markResumeAsked(turn.id, now);
       continue;

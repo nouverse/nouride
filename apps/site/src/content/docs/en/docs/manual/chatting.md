@@ -322,6 +322,9 @@ itself once. Stopped a second time, it leaves the work to you: the line says it 
 button on Telegram and Discord, in a one-to-one chat too. It leaves it to you the first time if what was cut off
 is a command it asks about before running, such as a delete: check what that did, then say "continue".
 
+In a group, or a room on the dashboard, the line says to tag the agent with "continue" instead: a message there
+that tags nobody is another agent's to answer, or nobody's. Replying to the line works too.
+
 A coding CLI that stops in the middle of its turn is taken up the same way. A scheduled run is not: it is
 [recorded as failed](/en/docs/manual/schedule/#guardrails) and its schedule runs it again. And what you stopped
 yourself never goes on by itself, also where the agent had just said that it would.
@@ -356,7 +359,7 @@ be what you want. The agent asks you instead, once, in the chat the work was in:
 
 Say "continue" and it picks the work up from what it kept. On Telegram and Discord the question has
 a **Continue** button that does the same; in a group, the person who asked for the work or an admin
-presses it. After a power cut or a crash nothing could be said at the time, so that question comes
+presses it, and the words say to tag the agent. After a power cut or a crash nothing could be said at the time, so that question comes
 with the list of what was done and what was cut off. It is not asked if you have written in that
 chat since, if the work was a scheduled run, or if it was cut off more than two days ago. To stop
 the work for good, use `/stop`, not a restart.
@@ -533,7 +536,7 @@ second time, the line it leaves carries **Continue** and **Hand to** for up to t
 room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.
 Anyone who may talk to that agent in the room can press, once, and the line then says who chose what.
-Without buttons the line says the same in words: say "continue", or tag another agent.
+Without buttons the line says the same in words: tag it with "continue", or tag another agent.
 
 **When your own request fails in a room.** If the agent had already done part of the work, the line it leaves
 says so and carries **Continue** (from 0.8.35), so you do not have to tag it again. You, or an admin, can press

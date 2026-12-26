@@ -106,6 +106,7 @@ export async function endEarly(
   const { envelope, record, agent } = turn;
   const { cause, result } = how;
   const again = isResumption(envelope.id);
+  const room = envelope.chatType !== "dm";
   const byCli = saidByCli(turn, result);
   // Scheduled before the turn closes, so the person is told in the same message that it will be tried again.
   const retrying =
@@ -122,10 +123,10 @@ export async function endEarly(
         ? cut.line
         : cause.kind === "restart"
           ? // The daemon is going down and cannot know for how long: what it says holds either way (`restart-resume.ts`).
-            interruptionReport(closed, workOf({ messageId: envelope.id, prompt: turn.text }, (id) => ctx.deps.turns?.get(id)).prompt, again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS })
+            interruptionReport(closed, workOf({ messageId: envelope.id, prompt: turn.text }, (id) => ctx.deps.turns?.get(id)).prompt, again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS }, room)
           : retrying
-            ? [withoutRetryAdvice(how.message), retrySentence(closed, how.retryAt !== undefined)].filter(Boolean).join(" ")
-            : [how.message, keptSentence(closed)].filter(Boolean).join(" ");
+            ? [withoutRetryAdvice(how.message), retrySentence(closed, how.retryAt !== undefined, room)].filter(Boolean).join(" ")
+            : [how.message, keptSentence(closed, room)].filter(Boolean).join(" ");
       // One paragraph, sent as a message of its own: a press on what is under it finds it by that (`lineOf`).
       const said = [line, wayOn ? HAND_ON_WORDS : null].filter(Boolean).join(" ").replace(/\n{2,}/g, "\n");
       // The promise as data on the turn, beside the words that make it: what the boot after a restart reads.
@@ -168,8 +169,8 @@ export async function endEarly(
 const stoppedByItself = (cause: InterruptCause): boolean => cause.kind === "error" || cause.kind === "silent";
 
 /**
- * Continue, under a turn that ended with its work kept and nobody to take it up but its person: the line says to say
- * "continue", and in a room that means tagging the agent again. Null where the line says no such thing.
+ * Continue, under a turn that ended with its work kept and nobody to take it up but its person: the line says how in
+ * words, and a press saves them. Null where the line says no such thing.
  *
  * In a one-to-one chat, where the word alone is as short as a press, only under a turn that had been taken up by itself
  * already (`again`) or is left for its person to check (`asks`): they were told it carries on, and this is where that ended.
@@ -178,7 +179,7 @@ function ownContinue(turn: TurnState, cause: InterruptCause, closed: ClosedTurn,
   if (!turn.record) return null;
   // Cut off by the daemon going down, a second time: the next boot leaves it too, and takes this press.
   if (cause.kind === "restart") return again ? [continueButton(turn.record.id)] : null;
-  if (!asks && (!stoppedByItself(cause) || keptSentence(closed) === null || (turn.envelope.chatType === "dm" && !again))) return null;
+  if (!asks && (!stoppedByItself(cause) || !closed.worked || (turn.envelope.chatType === "dm" && !again))) return null;
   return [continueEndedButton(turn.record.id)];
 }
 

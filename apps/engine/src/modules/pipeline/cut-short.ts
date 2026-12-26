@@ -39,11 +39,12 @@ export function cutShort(ctx: Pick<TurnContext, "choices">, turn: Pick<TurnState
   if (ctx.choices.hasAsked(turn.record?.id)) return { line: "" };
   // A mission takes its own next step.
   if (turn.shape) return { line: stopped };
+  const room = turn.envelope.chatType !== "dm";
   const cut = worstCut(closed.cutCalls) ?? undefined;
-  if (cut?.kind === "asks") return { line: `${stopped} ${cutAsksSentence(cut.call)}`, asks: true };
+  if (cut?.kind === "asks") return { line: `${stopped} ${cutAsksSentence(cut.call, room)}`, asks: true };
   // Without a record nothing would find it taken up already, and it would be taken up for ever.
-  if (!turn.record || isResumption(turn.envelope.id)) return { line: `${stopped} ${sayContinueSentence(closed)}`, asks: true };
-  return { line: `${stopped} ${carryingOnSentence(closed)}`, goesOn: { why, ...(cut ? { cut } : {}) } };
+  if (!turn.record || isResumption(turn.envelope.id)) return { line: `${stopped} ${sayContinueSentence(closed, room)}`, asks: true };
+  return { line: `${stopped} ${carryingOnSentence(closed, room)}`, goesOn: { why, ...(cut ? { cut } : {}) } };
 }
 
 /** A sentence with its end, whatever wrote it. */

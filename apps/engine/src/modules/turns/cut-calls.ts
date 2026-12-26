@@ -13,6 +13,7 @@ import { classifyHardline } from "@nouride/policy";
 import { describeToolCall } from "@/commons/activity.ts";
 import { normalizeCommand } from "@/modules/tools/builtins/exec.ts";
 import { READ_ONLY_TOOLS } from "@/modules/tools/read-only.ts";
+import { goOnWords } from "./go-on-words.ts";
 
 export type CutKind = "read" | "changed" | "asks";
 
@@ -44,18 +45,18 @@ export function worstCut(calls: readonly CutCall[]): { kind: CutKind; call: CutC
 }
 
 /** What a chat is told when its turn is left for a person: what was cut off, and how to go on. */
-export function cutAsksNotice(agentId: string, call: CutCall): string {
+export function cutAsksNotice(agentId: string, call: CutCall, room: boolean): string {
   return (
     `${agentId} was cut off by a restart in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), ` +
-    "and whether it ran is unknown, so I have not taken it up by myself. Check, then say continue if it should go on."
+    `and whether it ran is unknown, so I have not taken it up by myself. Check, then ${goOnWords(room, agentId)} if it should go on.`
   );
 }
 
 /** The same, said by its agent as the turn is cut off, under why it was (`pipeline/cut-short.ts`). */
-export function cutAsksSentence(call: CutCall): string {
+export function cutAsksSentence(call: CutCall, room: boolean): string {
   return (
     `I was in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), and whether it ran is unknown, ` +
-    'so I have not carried on by myself. Check, then say "continue" if it should go on.'
+    `so I have not carried on by myself. Check, then ${goOnWords(room)} if it should go on.`
   );
 }
 
