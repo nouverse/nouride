@@ -10,6 +10,8 @@ import { contained, createLogger, type TurnTime } from "@nouride/shared";
 const log = createLogger("pipeline.turn-clock");
 
 export interface TurnClock extends TurnTime {
+  /** How long the turn may go without a step. */
+  readonly turnMs: number;
   stop(): void;
 }
 
@@ -35,6 +37,7 @@ export function turnClock(turnMs: number, abort: () => void, timers: ClockTimers
   };
   let timer = wind();
   return {
+    turnMs,
     get deadlineAt() {
       return deadlineAt;
     },

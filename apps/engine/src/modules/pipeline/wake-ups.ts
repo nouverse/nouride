@@ -11,12 +11,13 @@
 import { createLogger, newId, type ApprovalDecision, type ApprovalRequest, type ChatType, type GatewayName, type MessageEnvelope } from "@nouride/shared";
 import { maskSecrets } from "@nouride/secrets";
 import type { JobCompletion, JobRecord } from "@/modules/jobs/jobs.store.ts";
-import type { TurnRecord } from "@/modules/turns/turns.store.ts";
+import type { GoesOn } from "./cut-short.ts";
+import type { ResumableTurn } from "./provider-resume.ts";
 import { JobWakes, type JobWakesDeps } from "./job-wakes.ts";
 import { cliStoppedEnvelope, ownWordsEnvelope } from "./own-words-wake.ts";
 import { groupPeopleEnvelope, type GroupPeopleChange } from "./group-people.ts";
 import { approvalResumeEnvelope } from "./approval-resume.ts";
-import { restartResumeEnvelope, type Cut, type ResumeWhy } from "./restart-resume.ts";
+import { restartResumeEnvelope, workOf, type Cut, type ResumeWhy } from "./restart-resume.ts";
 import { ASK_UPDATE, askUpdateMessage, type AskUpdate } from "./ask-update.ts";
 import { signInEnvelope } from "./sign-in-wake.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
@@ -185,12 +186,25 @@ export class WakeUps {
   }
 
   /**
-   * A turn a restart or its provider cut off, taken up again — `restart-resume.ts`, `provider-resume.ts`. `waiting`: the
-   * approvals it was cut off waiting on, which the restart kept.
+   * A turn that was cut off, taken up again — `restart-resume.ts` says by what. `waiting`: the approvals it was cut off
+   * waiting on, which the restart kept. In the words and the name of the person whose work it is, where the turn was
+   * itself taking theirs up. It is on `GoingOn` before it goes into the queue, which may take it at once.
    */
-  resumeTurn(turn: Pick<TurnRecord, "id" | "agentId" | "gatewayId" | "chatId" | "prompt">, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
+  resumeTurn(turn: ResumableTurn, why: ResumeWhy = "restart", waiting: readonly ApprovalRequest[] = [], cut?: Cut): boolean {
+    const { goingOn } = this.o.turnContext;
     const gateway = this.o.deps.gateways.get(turn.gatewayId);
-    if (!gateway) return false;
-    return this.o.queue.push(restartResumeEnvelope(turn, gateway.platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, waiting, cut));
+    const { prompt, senderId } = workOf(turn, (id) => this.o.deps.turns?.get(id));
+    goingOn.add(turn);
+    const taken = gateway !== undefined && this.o.queue.push(restartResumeEnvelope({ ...turn, prompt, senderId }, gateway.platform, this.o.chatTypes.of(turn.gatewayId, turn.chatId) ?? "dm", why, waiting, cut));
+    if (!taken) goingOn.over(turn.id);
+    return taken;
+  }
+
+  /** A turn its clock or its CLI's end has just cut off, its chat told that it goes on (`cut-short.ts`): now, unless its person said stop as it was told. */
+  carryOn(turn: ResumableTurn, goes: GoesOn): void {
+    if (!this.o.turnContext.goingOn.has(turn.id)) return;
+    const said = { turn_id: turn.id, agent_id: turn.agentId, chat_id: turn.chatId, why: goes.why };
+    if (this.resumeTurn(turn, goes.why, [], goes.cut)) log.info("taking up a turn that was cut short", said);
+    else log.warn("a turn that was cut short could not be taken up", said);
   }
 }

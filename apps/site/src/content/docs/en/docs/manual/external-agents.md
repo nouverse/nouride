@@ -334,6 +334,10 @@ folder as its HOME.
 A turn goes on for as long as its CLI takes steps, as [any agent's does](/en/docs/manual/chatting/#how-long-a-reply-may-take):
 hours, where the work is hours long. An hour of silence stops it, or you, at once, with `/stop` or Stop.
 
+Stopped for its silence, or because the CLI itself stopped in the middle of the turn, it goes on by itself, once
+(0.8.73): the chat is told, what it had written so far is sent, and the CLI, started again where it has to be, is
+told what happened and where it was. A second time the line says how to go on, with **Continue** under it.
+
 A session that begins new in a conversation that already has turns is told what was said (0.8.55): the session could
 not be reopened, the agent's persona changed, the agent moved to another CLI or from a model to one. Its first message
 opens with the newest turns, what came in and what the agent answered, about ten of them, said as earlier talk and not
@@ -600,8 +604,9 @@ subscription.
 ## When it cannot answer
 
 When its CLI cannot answer a message (not signed in, not installed, or it failed), the agent's own model answers that
-one, starting with a line that says so, and the CLI answers the next once it can. A message the CLI had begun to answer,
-or one you stopped, is not answered again. The line tells a CLI that did not start from one that started and then
+one, starting with a line that says so, and the CLI answers the next once it can. A message the CLI had begun, by a word
+or by a step of its work, is not given to the other model, which would do that work a second time (0.8.73), nor is one
+you stopped. The line tells a CLI that did not start from one that started and then
 refused the message (an account's limit, say), and where the chat is on a model picked with `/model`, it says so and
 how to go back.
 

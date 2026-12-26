@@ -24,7 +24,7 @@ import { scheduledInChat } from "./job-turns.ts";
 import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import { senderFields } from "./sender-fields.ts";
-import type { TurnContext } from "./turn-context.ts";
+import { SILENT, type TurnContext } from "./turn-context.ts";
 import type { TurnState } from "./turn-state.ts";
 import { doneNotes, doneSources, heldIn } from "./work-done.ts";
 import { sourcesFrom, workNotes } from "./work-now.ts";
@@ -345,8 +345,9 @@ export function turnRequest(
     // from the first step.
     ...outsideOf({ ...envelope, outsideContent: [...(envelope.outsideContent ?? []), ...(mission?.outside ?? []), ...(shape?.outsideContent ?? [])] }),
     // A shutdown ends a turn between steps rather than in the middle of one; a person's new message is read there.
-    // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call.
-    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id), restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),
+    // A shutdown, or the agent put to sleep (0.8.0): either stops the turn at its next step, never mid-call. Its own
+    // clock did stop it mid-call, and the turn ends there too, closed from what it had done (`turn-endings.ts`).
+    pause: () => ctx.paused || ctx.deps.registry.isPaused(agent.config.id) || turn.controller.signal.reason === SILENT, restarting: () => ctx.paused, steer: () => ctx.takeSteers(turnKey),
     steerListen: (poke) => {
       const active = ctx.activeTurns.get(turnKey);
       if (!active) return () => {};

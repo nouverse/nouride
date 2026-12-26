@@ -20,7 +20,9 @@ import type { TurnCause } from "@nouride/wire";
 import type { ChatProgress } from "./chat-progress.ts";
 import type { Preamble } from "./preamble.ts";
 import type { TurnNudges } from "./budget-nudges.ts";
-import { TurnContext } from "./turn-context.ts";
+import { SILENT, TurnContext, type ActiveTurn } from "./turn-context.ts";
+import type { GoesOn } from "./cut-short.ts";
+import { takenUpBy } from "./restart-resume.ts";
 import { turnClock, type TurnClock } from "./turn-clock.ts";
 import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
@@ -51,6 +53,8 @@ export interface TurnState extends TurnGiven {
   /** The turn's identity in the running table — one spelling, `TurnContext.turnKey`'s. */
   readonly turnKey: string;
   readonly controller: AbortController;
+  /** Its row in the running table: what is handed to it there, and whether a person stopped it. */
+  readonly active: ActiveTurn;
   /** What stops it at its time. When that is (`deadlineAt`) is what the approval gate leaves the model room before. */
   readonly clock: TurnClock;
   readonly session: Session;
@@ -83,6 +87,8 @@ export interface TurnState extends TurnGiven {
   journal?: TurnJournal;
   /** Whether the bubble ends as a failure. */
   failed: boolean;
+  /** Cut off by its clock or its CLI's end, and taken up by itself once its place is free (`cut-short.ts`). */
+  goesOn?: GoesOn | undefined;
   /** What a compaction before the answer left, kept if the turn ends early: the summary is paid for either way. */
   upkept?: ChatMessage[];
   /** The agent's own connection, where everything it emits goes — its bubble, its typing, its words. */
@@ -114,11 +120,15 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
     agent.config.llm.maxTurnDurationMs,
     ctx.deps.config.llm.limits.maxTurnDurationMs,
   );
-  const clock = turnClock(turnMs, () => controller.abort(), ctx.deps.turnTimers);
-  ctx.activeTurns.set(turnKey, {
+  const clock = turnClock(turnMs, () => controller.abort(SILENT), ctx.deps.turnTimers);
+  const active: ActiveTurn = {
     controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
     steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,
-  });
+  };
+  ctx.activeTurns.set(turnKey, active);
+  // From here a stop finds the turn at work, not the one it takes up.
+  const resumes = takenUpBy(envelope.id);
+  if (resumes !== null) ctx.goingOn.over(resumes);
 
   const session = ctx.deps.sessions.load(key);
   const history = shape ? [] : session.messages;
@@ -165,7 +175,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
   if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
   return {
-    ...given, turnKey, controller, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
+    ...given, turnKey, controller, active, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };

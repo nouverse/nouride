@@ -44,6 +44,7 @@ import type { LoadNow } from "./messages.ts";
 import type { Voice } from "./voice.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import type { ResumableTurn } from "./provider-resume.ts";
+import type { GoesOn } from "./cut-short.ts";
 import { TurnLanes } from "./lanes.ts";
 import { describePeers } from "@/modules/router/agent-mentions.ts";
 import type { HarnessFacts } from "@/modules/llm/prompt/types.ts";
@@ -62,7 +63,7 @@ import { keepSentCopy, wireFiles, type FilesTo, type SendAttachmentResult } from
 import { fileGoesTo } from "@/modules/tools/builtins/attach.ts";
 import { pagePath } from "@/modules/web/links.ts";
 
-export { RESTARTING, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
+export { RESTARTING, SILENT, STOPPED_BY_PERSON, type ActiveTurn } from "./active-turns.ts";
 
 const log = createLogger("pipeline.turn-context");
 
@@ -88,6 +89,8 @@ export class TurnContext extends ActiveTurns {
   paused = false;
   /** Try a turn its provider ended again, a few minutes on — set by the pipeline, see `provider-resume.ts`. */
   resumeLater?: (turn: ResumableTurn) => boolean;
+  /** Take up now a turn its clock or its CLI's end cut off, unless its person said stop — set by the pipeline (`cut-short.ts`). */
+  carryOn?: (turn: ResumableTurn, goes: GoesOn) => void;
   /** The message a turn answered, handled in the turn's own settle — `InboxDesk.settleWithTurn`. Set by the pipeline. */
   settleMessage?: (envelope: MessageEnvelope) => void;
   /** Tell the agent a job of its reports to, in that job's chat, how long it has run — set by the pipeline (`JobWakes.quiet`). */
@@ -190,23 +193,28 @@ export class TurnContext extends ActiveTurns {
    * or the turn died before the question was composed — what is kept is the question and the note,
    * which is what an interrupted turn always kept.
    */
-  closeUnfinished(
+  closeUnfinished<T>(
     input: {
       key: SessionKey;
       history: ChatMessage[];
       asked: ChatMessage | undefined;
       journal: TurnJournal | undefined;
       cause: InterruptCause;
+      /** What a coding CLI's turn was sent and said: its journal holds its question alone. */
+      said?: readonly ChatMessage[];
+      /** It did something, whatever is read of it here: a coding CLI's own steps are in no journal. */
+      worked?: boolean;
     },
-    finish: (closed: ClosedTurn) => void = () => {},
-  ): ClosedTurn {
-    const entries = input.journal ? input.journal.entries() : input.asked ? [{ message: input.asked }] : [];
-    const closed = closeTurn(entries, input.cause, { complete: input.journal?.complete() ?? true });
+    /** What its end is, decided once: its record is closed by it, in the same transaction, and its chat told. */
+    finish: (closed: ClosedTurn) => T,
+  ): T {
+    const entries = input.said?.map((message) => ({ message })) ?? (input.journal ? input.journal.entries() : input.asked ? [{ message: input.asked }] : []);
+    const closed = closeTurn(entries, input.cause, { complete: input.journal?.complete() ?? true, ...(input.said ? { said: true } : {}), ...(input.worked ? { worked: true } : {}) });
     const kept = entries.length > 0 ? capStoredTurns([...input.history, ...closed.messages], this.deps.config.security.maxConversationTurns) : [];
-    this.atomically(() => {
+    const ended = this.atomically(() => {
       if (kept.length > 0) this.deps.sessions.save(input.key, kept, estimateMessagesTokens(kept));
       if (input.journal) this.deps.journal?.clear(input.journal.turnId);
-      finish(closed);
+      return finish(closed);
     });
     log.info("closed an unfinished turn", {
       cause: input.cause.kind,
@@ -215,7 +223,7 @@ export class TurnContext extends ActiveTurns {
       cut_off: closed.cut.length,
       not_started: closed.notStarted.length,
     });
-    return closed;
+    return ended;
   }
 
   /**

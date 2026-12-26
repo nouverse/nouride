@@ -19,6 +19,7 @@
  */
 
 import { newId, type ButtonPress, type LoadedAgent, type MessageButton, type MessageEnvelope, type PressAnswer } from "@nouride/shared";
+import { lineOf } from "@/modules/turns/close.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnContext } from "./turn-context.ts";
 
@@ -102,7 +103,7 @@ export function handedOnText(from: string, prompt: string): string {
 }
 
 /** The line once a press settled it: what it said, and who chose what. */
-const settledLine = (line: string, chose: string) => `${line}\n\n${chose}`;
+export const settledLine = (line: string, chose: string) => `${line}\n\n${chose}`;
 
 /**
  * A press on Continue under a stopped chain, or on Hand to under handed-over work that ended early. Continue under
@@ -164,7 +165,7 @@ export function wayOnPresses(deps: {
     deps.ctx.returned.set(handed, to.config.id);
     deps.ctx.requeue?.(handed);
     const name = to.config.displayName || to.config.id;
-    return { notice: `Handed to ${name}.`, settled: settledLine(turn.reply, `Handed to ${name} by ${press.senderName}.`) };
+    return { notice: `Handed to ${name}.`, settled: settledLine(lineOf(turn), `Handed to ${name} by ${press.senderName}.`) };
   };
 
   return {

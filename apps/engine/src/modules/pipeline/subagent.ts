@@ -27,7 +27,8 @@ import type { HelperOutcome, RunningHelper } from "@/modules/jobs/helper-jobs.ts
 import { turnClock, waitedTime } from "./turn-clock.ts";
 import type { TurnContext } from "./turn-context.ts";
 import { DelegateSteps, delegateNote, leadHears, leadNudgeText, nudgeBaseMs, watchTurn } from "./budget-nudges.ts";
-import { helperAsking, logLine, quotable, sayingWho, SILENT, stopped, stoppedBy } from "./background-turn.ts";
+import { SILENT } from "./active-turns.ts";
+import { helperAsking, logLine, quotable, sayingWho, stopped, stoppedBy } from "./background-turn.ts";
 import { endedAlready, type MovableTurn } from "./background-move.ts";
 import { beginDelegated, type DelegatedEnd, type DelegatedTurn } from "./delegated-turn.ts";
 import { meter } from "@/modules/llm/metered.ts";

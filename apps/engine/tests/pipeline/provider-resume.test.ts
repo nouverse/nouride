@@ -11,6 +11,7 @@ import { openDatabase } from "@nouride/runtime";
 import { resumeAfterBoot } from "@/boot/durable.ts";
 import { migrate } from "@/db/index.ts";
 import { MIGRATIONS } from "@/db/migrations.ts";
+import { GoingOn } from "@/modules/pipeline/going-on.ts";
 import { HOLD_MAX_MS, providerResumesOwed, scheduleProviderResume, type ResumableTurn } from "@/modules/pipeline/provider-resume.ts";
 import { envelope, FakeGateway, turnStore } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
@@ -26,15 +27,15 @@ const TURN: ResumableTurn = { id: "turn_1", agentId: "nouva", gatewayId: "telegr
 describe("scheduling", () => {
   test("takes the turn up once the delay is over", async () => {
     const resumed: string[] = [];
-    expect(scheduleProviderResume(TURN, { resume: (turn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => false, delayMs: 20 })).toBe(true);
+    expect(scheduleProviderResume(TURN, { goingOn: new GoingOn(() => {}), resume: (turn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => false, delayMs: 20 })).toBe(true);
     await sleep(80);
     expect(resumed).toEqual(["turn_1"]);
   });
 
   test("leaves it to a person who said something since, and to a daemon going down", async () => {
     const resumed: string[] = [];
-    scheduleProviderResume(TURN, { resume: (turn) => (resumed.push(turn.id), true), movedOn: () => true, stopping: () => false, delayMs: 20 });
-    scheduleProviderResume(TURN, { resume: (turn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => true, delayMs: 20 });
+    scheduleProviderResume(TURN, { goingOn: new GoingOn(() => {}), resume: (turn) => (resumed.push(turn.id), true), movedOn: () => true, stopping: () => false, delayMs: 20 });
+    scheduleProviderResume(TURN, { goingOn: new GoingOn(() => {}), resume: (turn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => true, delayMs: 20 });
     await sleep(80);
     expect(resumed).toEqual([]);
   });
@@ -46,14 +47,14 @@ describe("scheduling", () => {
     const closed = () => {
       throw new RangeError("Cannot use a closed database");
     };
-    expect(scheduleProviderResume(TURN, { resume: (turn) => (resumed.push(turn.id), true), movedOn: closed, stopping: () => false, delayMs: 20 })).toBe(true);
+    expect(scheduleProviderResume(TURN, { goingOn: new GoingOn(() => {}), resume: (turn) => (resumed.push(turn.id), true), movedOn: closed, stopping: () => false, delayMs: 20 })).toBe(true);
     await sleep(80);
     expect(resumed).toEqual([]);
   });
 
   test("a turn held for a limit's end waits for that end, not a few minutes; one ending past the longest hold is not held", async () => {
     const resumed: string[] = [];
-    const deps = { resume: (turn: ResumableTurn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => false, delayMs: 10 };
+    const deps = { goingOn: new GoingOn(() => {}), resume: (turn: ResumableTurn) => (resumed.push(turn.id), true), movedOn: () => false, stopping: () => false, delayMs: 10 };
     const end = Date.now() + 150;
     expect(scheduleProviderResume({ ...TURN, retryAt: end }, deps)).toBe(true);
     // Past the few minutes a provider is given here (10 ms), and short of the limit's end: still held.
@@ -65,7 +66,7 @@ describe("scheduling", () => {
   });
 
   test("is not for a cron run, nor for a turn that was itself a second try", () => {
-    const deps = { resume: () => true, movedOn: () => false, stopping: () => false, delayMs: 20 };
+    const deps = { goingOn: new GoingOn(() => {}), resume: () => true, movedOn: () => false, stopping: () => false, delayMs: 20 };
     expect(scheduleProviderResume({ ...TURN, chatId: "cron:job_1" }, deps)).toBe(false);
     expect(scheduleProviderResume({ ...TURN, messageId: "resume:turn_0" }, deps)).toBe(false);
   });

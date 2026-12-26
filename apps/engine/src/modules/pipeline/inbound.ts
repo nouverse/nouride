@@ -832,6 +832,8 @@ export class InboundRouter {
     // wrote one conversation and only the later one could be stopped.
     const begun = this.ctx.turnIn(agent.config.id, envelope.chatId, envelope.gatewayId);
     if (begun) return await atWork(this.ctx, agent, envelope, begun, came);
+    // Nor for a turn it was to take up, where its person said stop meanwhile.
+    if (this.ctx.goingOn.left(envelope.id)) return;
 
     // The quote joins the text *here* — after routing, after the command parser, and only for the
     // model. Everything above reads `envelope.text`, so a quote folded into it earlier turned a

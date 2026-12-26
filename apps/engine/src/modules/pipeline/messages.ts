@@ -337,41 +337,17 @@ export function pageNotes(page: OpenPage | undefined, history: readonly ChatMess
  * Written to be actionable rather than apologetic: the sender can usually fix this, but only if they
  * are told what actually happened.
  *
- * The previous version guessed, and the guess was wrong in the case that mattered. Any turn with a
- * tool call in it was reported as "most likely an approval timed out or was denied" — printed live to
- * a Discord channel after twenty-two tool calls that had all succeeded, with no approval anywhere in
- * the turn. It sent the operator to `nouride approvals`, which showed an empty queue, which read as
- * the daemon being broken in some second way.
- *
- * So `aborted` is passed in rather than inferred. It is the one fact that separates "ran out of time
- * — and anything it was waiting on died with it" from "the model genuinely returned nothing", and
- * those two need different next steps from the reader.
+ * Never a guess at a cause. Any turn with a tool call in it was once reported as "most likely an approval timed out or
+ * was denied" — printed live to a Discord channel after twenty-two tool calls that had all succeeded, with no approval
+ * anywhere in the turn. It sent the operator to `nouride approvals`, which showed an empty queue, which read as the
+ * daemon being broken in some second way. A turn that was cut off is told as what cut it off (`turn-endings.ts`).
  */
 export function emptyTurnMessage(
   stopReason: string,
   toolCalls: number,
-  aborted: boolean,
-  approvalsRefused: number,
   /** Whether whoever reads it may have `/status`: never said by an agent open to everyone, whose strangers do not. */
   status = true,
 ): string {
-  const where = status ? ", or `/status` to see where I am." : ".";
-  if (aborted) {
-    /**
-     * An approval is named only when one was actually refused.
-     *
-     * The previous wording said "anything I was waiting on — an approval, a long command — went with
-     * it" on every timeout, and an operator read that as the agent having asked something they never
-     * saw. It had not: that turn made sixteen tool calls against a slow remote host and simply ran
-     * out of clock. Third time this message has misdescribed a turn by guessing at its cause, which is
-     * why the count is threaded through from the executor rather than inferred here.
-     */
-    return approvalsRefused > 0
-      ? "I ran out of time on that one and stopped part-way, and an approval I was waiting on expired " +
-          `with it. Ask me again and I will pick it up${where}`
-      : "I ran out of time on that one and stopped part-way. It was still working, not stuck on you. " +
-          `Ask me again and I will pick it up${where}`;
-  }
   if (stopReason === "length") {
     return "I ran out of room before I could answer. Try asking for a smaller piece of it.";
   }

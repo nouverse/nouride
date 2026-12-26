@@ -26,7 +26,7 @@ export interface CliTurn {
 
 /**
  * A coding CLI's runner, for the agents whose pack names one: it hands its turn back as the real one does, so one that
- * is stopped is an ordinary result with what it said so far.
+ * is stopped is a result with what it said so far, marked as paused where its turn is not to go on.
  */
 export function standInCli(turns: CliTurn[]) {
   const runnerFor = (agent: LoadedAgent, d: ExecutorDeps): TurnBrain | null => agent.config.external === undefined ? null : ({
@@ -35,12 +35,16 @@ export function standInCli(turns: CliTurn[]) {
         const told: string[] = [];
         let out = 0;
         let calls = 0;
-        const over = (last?: string) => {
-          const whole = [...told, ...(last ? [last] : [])].join("\n\n");
+        let writing = "";
+        // Stopped, it has what it was writing as well: nobody was sent that yet.
+        const over = (last = writing.trim()) => {
+          const said = [...told, ...(last ? [last] : [])];
+          const whole = said.join("\n\n");
           const turn: ChatMessage[] = [req.userMessage, ...(whole ? [{ role: "assistant" as const, content: whole, timestamp: Date.now() }] : [])];
-          const text = last ?? (out === told.length ? (told.at(-1) ?? "") : told.slice(out).join("\n\n"));
-          resolve({ text, ...(out > 0 ? { told: whole } : {}), messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: calls, iterations: 1, approvalsRefused: 0, toolSteps: Array.from({ length: calls }, () => ({ name: "Bash", ok: true })), stopReason: "stop", contextTokens: 0, truncated: false, compaction: COMPACTION, tokenScale: 1 });
+          const text = said.slice(out).join("\n\n") || (told.at(-1) ?? "");
+          resolve({ text, ...(out > 0 ? { told: whole } : {}), messages: [...req.history, ...turn], turnMessages: turn, usage: { inputTokens: 0, outputTokens: 0 }, toolCalls: calls, iterations: 1, approvalsRefused: 0, toolSteps: Array.from({ length: calls }, () => ({ name: "Bash", ok: true })), stopReason: "stop", contextTokens: 0, truncated: false, compaction: COMPACTION, tokenScale: 1, ...(req.pause?.() === true ? { paused: true } : {}) });
         };
+        if (req.signal?.aborted) return over();
         req.signal?.addEventListener("abort", () => over(), { once: true });
         turns.push({
           req,
@@ -50,8 +54,9 @@ export function standInCli(turns: CliTurn[]) {
             await d.onActivity?.("tool", "bun test", { callId, name: "Bash", like: "exec" });
             await d.onActivity?.("tool_done", "Bash ok", { callId, name: "Bash", error: false, outcome: "ok" });
           },
-          write: (words) => d.onText?.(words),
+          write: (words) => ((writing += words), d.onText?.(words)),
           say: async (words) => {
+            writing = "";
             told.push(words);
             d.onText?.(words);
             if ((await d.onPreamble?.(words, { own: true })) === true) out = told.length;

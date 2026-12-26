@@ -619,8 +619,8 @@ dicatat `skipped` (`agent busy: …`) dan jadwal berikutnya datang seperti biasa
 hasilnya di chat dikirim sebagai pesan, dan menunggu di belakang giliran itu. Kalau jatuh tempo lagi
 selagi pesan itu masih menunggu, run-nya juga dicatat `skipped` (`its last message still waits …`),
 jadi giliran yang panjang gak diikuti kerjaan yang sama berkali-kali; yang dibawa webhook atau perintah
-selalu hal baru, dan tetap dikirim. Run yang terpotong restart dicatat `interrupted`. Keduanya gak
-dilaporkan ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
+selalu hal baru, dan tetap dikirim. Run yang terpotong restart, atau dihentikan orang, dicatat `interrupted`,
+beserta yang mana dari keduanya. Keduanya gak dilaporkan ke chat dan gak dihitung ke `fail_streak_limit`. Giliran agent juga menunggu slot di bawah
 `[queue] max_concurrent_turns`, seperti giliran chat, bukan berjalan di luar batas itu. Run yang jatuh tempo saat
 agent-nya tidur juga dicatat `skipped` (`agent asleep: …`), apa pun yang dijalankan job itu, termasuk perintah.
 
@@ -631,9 +631,14 @@ job, dan rantai itu sah. Saat batas tercapai, pembangunannya tetap dikirim dan a
 hasil lalu gak memulai apa pun lagi; menekannya justru akan menyembunyikan persis kegagalan yang
 ingin dijaga. Pesan apa pun dari manusia mereset hitungannya.
 
-Run yang terpotong restart ditandai interrupted di riwayatnya. Job berulang lanjut di jadwal
-berikutnya. Job sekali-jalan mungkin sudah jalan sebagian, jadi ia dijeda alih-alih dinyalakan lagi
-sendiri; `nouride cron run <id>` mencobanya lagi.
+Run yang terpotong restart, atau dihentikan orang, ditandai interrupted di riwayatnya. Job berulang
+lanjut di jadwal berikutnya. Job sekali-jalan mungkin sudah jalan sebagian, jadi ia dijeda alih-alih
+dinyalakan lagi sendiri; `nouride cron run <id>` mencobanya lagi.
+
+Run agent yang satu jam [tanpa satu langkah pun](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan)
+dihentikan, dan itu kegagalan seperti yang lain (0.8.73): `it was stopped after 1 hour without a step`. Ia gak
+lanjut sendiri seperti giliran di chat, karena jadwalnya yang menjalankannya lagi. Job yang menyimpan
+percakapannya menyimpan juga apa yang sudah dikerjakan run itu.
 
 ## Approval jam 3 pagi
 

@@ -47,11 +47,12 @@ import { jobGoal, unattendedPreamble } from "@/modules/cron/prompts.ts";
 import { secondLookFor } from "@/modules/tools/second-look.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { turnClock } from "./turn-clock.ts";
-import { RESTARTING, STOPPED_BY_PERSON, type TurnContext } from "./turn-context.ts";
+import { RESTARTING, SILENT, type ActiveTurn, type TurnContext } from "./turn-context.ts";
+import { causeOf, ENDED_AS, saidByCli, spent, whyEnded } from "./turn-endings.ts";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SCHEDULED } from "@/modules/turns/turns.store.ts";
 import type { InterruptCause } from "@/modules/turns/close.ts";
-import type { Unattended } from "@/modules/llm/executor/types.ts";
+import type { TurnResult, Unattended } from "@/modules/llm/executor/types.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { summarizerFor } from "@/modules/llm/summarizer.ts";
 import { alertOnFallback } from "@/modules/pipeline/fallback-alert.ts";
@@ -219,16 +220,12 @@ export class JobTurns {
     const controller = new AbortController();
     const turnMs = resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.ctx.deps.config.llm.limits.maxTurnDurationMs);
     // As a chat's turn has it: a run is stopped when it takes no step, not when it is long.
-    const clock = turnClock(turnMs, () => controller.abort(), this.ctx.deps.turnTimers);
+    const clock = turnClock(turnMs, () => controller.abort(SILENT), this.ctx.deps.turnTimers);
     // The scheduler's signal is the shutdown path; the clock is the turn's own. Both have
     // to reach the executor, and it takes one signal.
-    request.signal.addEventListener("abort", () => controller.abort(), { once: true });
-    this.ctx.activeTurns.set(turnKey, {
-      controller,
-      agentId: key.agentId,
-      chatId: key.chatId,
-      gatewayId: key.gatewayId,
-    });
+    request.signal.addEventListener("abort", () => controller.abort(RESTARTING), { once: true });
+    const active: ActiveTurn = { controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId };
+    this.ctx.activeTurns.set(turnKey, active);
 
     const executor = brainFor(this.ctx.deps.externalAgents, agent, {
       maxImageBytes: this.ctx.deps.config.media.maxImageBytes,
@@ -307,8 +304,19 @@ export class JobTurns {
     const journal = keepsHistory
       ? this.ctx.deps.journal?.open(record?.id ?? newId("turn"), { agentId: key.agentId, gatewayId: key.gatewayId, chatId: key.chatId, kind: "job", startedAt: Date.now() }, asked)
       : undefined;
-    const fold = (cause: InterruptCause) => {
-      if (journal) this.ctx.closeUnfinished({ key, history: session.messages, asked, journal, cause });
+    /**
+     * Ended before its end: what it did is kept in its conversation, and its record and its run say why. Not taken up
+     * again by itself, as a chat's turn is: its schedule runs it again.
+     */
+    const cutShort = (cause: InterruptCause, result?: TurnResult): JobTurnResult => {
+      const shut = () => close({ status: ENDED_AS[cause.kind], error: whyEnded(cause), ...(result ? spent({ agent }, result, request.model) : {}) });
+      const byCli = saidByCli({ agent, record, asked }, result);
+      if (journal) this.ctx.closeUnfinished({ key, history: session.messages, asked, journal, cause, ...(byCli ? { said: byCli.messages } : {}), worked: (record?.worked ?? 0) > 0 }, shut);
+      else shut();
+      // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
+      if (cause.kind === "restart") return { text: "", interrupted: "interrupted by a daemon restart" };
+      if (cause.kind === "stopped") return { text: "", interrupted: "stopped by a person" };
+      return { text: "", error: cause.kind === "silent" ? `it was stopped after ${cause.after} without a step` : cause.message };
     };
 
     try {
@@ -324,7 +332,8 @@ export class JobTurns {
         history: keepsHistory ? session.messages : [],
         userMessage: asked,
         ...(journal ? { journal } : {}),
-        pause: () => this.ctx.paused,
+        // Its own clock too: it did not finish, whatever call that cut off (`turn-request.ts`).
+        pause: () => this.ctx.paused || controller.signal.reason === SILENT,
         // The conversation's work notes, as a chat turn reads them (`modules/notes/`).
         ...notesOf(this.ctx.deps.notes, { agentId: agent.config.id, gatewayId: request.session.gatewayId, chatId: request.session.chatId }),
         workspaceDir: workspace.shared,
@@ -356,13 +365,8 @@ export class JobTurns {
         },
       });
 
-      // Stopped at a step for a shutdown: closed with what it did, and the run says it was interrupted.
-      if (result.paused) {
-        fold({ kind: "restart" });
-        close({ status: "interrupted", error: "the daemon restarted while this turn was running" });
-        // Interrupted, not failed: nothing about the job went wrong, and a failure report would say it had.
-        return { text: "", interrupted: "interrupted by a daemon restart" };
-      }
+      // Stopped at a step: by a shutdown, its own clock or a person.
+      if (result.paused || active.stopped) return cutShort(causeOf(this.ctx, { agent, controller, active, clock }), result);
 
       // The conversation, the journal and the record move together, as a chat turn's do.
       this.ctx.atomically(() => {
@@ -370,15 +374,7 @@ export class JobTurns {
           this.ctx.deps.sessions.save(key, capStoredTurns(result.messages, this.ctx.deps.config.security.maxConversationTurns), result.contextTokens);
           if (journal) this.ctx.deps.journal?.clear(journal.turnId);
         }
-        close({
-          status: controller.signal.aborted ? "cancelled" : "done",
-          reply: result.text,
-          model: result.answeredBy ?? request.model ?? agent.config.llm.model,
-          toolCalls: result.toolCalls,
-          iterations: result.iterations,
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-        });
+        close({ status: "done", reply: result.text, ...spent({ agent }, result, request.model) });
       });
       this.ctx.deps.providerErrors?.set(agent.config.llm.provider, 0);
 
@@ -392,32 +388,25 @@ export class JobTurns {
       });
       return { text: result.text, ...(held.length > 0 ? { held } : {}) };
     } catch (err) {
+      // Shaped for a human, like any other error that reaches a chat — this one lands in the run
+      // history and, on failure, in the job's chat.
+      const cause = causeOf(this.ctx, { agent, controller, active, clock }, { message: toUserMessage(err) });
+      const said = { agent_id: agent.config.id, job: request.job.id, error: String(err) };
       /**
-       * Cut off by a shutdown in the middle of a call — a model answering slowly does not reach a step in the 15 s the
-       * shutdown gives it, and is aborted (`stopTurns`). Interrupted, as one stopped at a step is: it was not
-       * the job that failed, nor the provider, and both were said — "The model is not responding right now".
+       * Stopped in the middle of a call — a model answering slowly does not reach a step in the 15 s a shutdown gives
+       * it, and is aborted (`stopTurns`): it was not the job that failed, nor the provider, and both were said, "The
+       * model is not responding right now".
        */
-      if (controller.signal.reason === RESTARTING) {
-        fold({ kind: "restart" });
-        close({ status: "interrupted", error: "the daemon restarted while this turn was running" });
-        log.info("cron turn interrupted by a daemon restart", { agent_id: agent.config.id, job: request.job.id });
-        return { text: "", interrupted: "interrupted by a daemon restart" };
+      if (cause.kind !== "error") {
+        log.info("cron turn stopped", { ...said, by: cause.kind });
+        return cutShort(cause);
       }
       if (err instanceof LLMError) {
         const profile = agent.config.llm.provider;
         this.ctx.deps.providerErrors?.set(profile, (this.ctx.deps.providerErrors.get(profile) ?? 0) + 1);
       }
-      log.error("cron turn failed", {
-        agent_id: agent.config.id,
-        job: request.job.id,
-        error: String(err),
-      });
-      // What the run did is kept in its conversation, however it ended.
-      fold(controller.signal.aborted ? { kind: "deadline" } : { kind: "error", message: toUserMessage(err) });
-      close({ status: controller.signal.reason === STOPPED_BY_PERSON ? "cancelled" : "failed", error: toUserMessage(err) });
-      // Shaped for a human, like any other error that reaches a chat — this one lands in the run
-      // history and, on failure, in the job's chat.
-      return { text: "", error: toUserMessage(err) };
+      log.error("cron turn failed", said);
+      return cutShort(cause);
     } finally {
       clock.stop();
       // Through `releaseTurn`, never a bare delete: a wake for a job this turn started waits on the key

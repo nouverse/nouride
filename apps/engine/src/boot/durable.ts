@@ -12,7 +12,8 @@
  *
  * A turn cut off minutes ago is then taken up by itself (`pipeline/restart-resume.ts`). One cut off longer ago is
  * not, and its person is asked whether to carry on, once (`pipeline/resume-ask.ts`): for a turn lost in a crash its
- * report is the question, and for one the last process's shutdown stopped a line of its own asks.
+ * report is the question, and for one the last process's shutdown stopped a line of its own asks. Nor is one that was
+ * itself taking another up, however lately it was cut off: its report asks as well.
  */
 
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -22,8 +23,8 @@ import { capStoredTurns } from "@/modules/llm/context.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import { INBOX_FRESH_MS, InboxStore, type InboxPort } from "@/modules/pipeline/inbox.store.ts";
 import { asksAfterCrash, askToCarryOn, postWithContinue, turnsToAsk } from "@/modules/pipeline/resume-ask.ts";
-import { turnsToResume } from "@/modules/pipeline/restart-resume.ts";
-import { providerResumesOwed } from "@/modules/pipeline/provider-resume.ts";
+import { isResumption, turnsToResume, workOf } from "@/modules/pipeline/restart-resume.ts";
+import { carryingOnOwed, providerResumesOwed } from "@/modules/pipeline/provider-resume.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import { DeliveryStore, type DeliveryPort } from "@/modules/turns/delivery.store.ts";
@@ -56,7 +57,7 @@ export interface RecoveredTurn {
    * which is delivered instead (`boot/delivery.ts`).
    */
   report: string | null;
-  /** The report asks whether to carry on: cut off too long ago to take up unasked. It goes with Continue under it. */
+  /** The report asks whether to carry on: cut off too long ago to take up unasked, or taken up once already. It goes with Continue under it. */
   asked: boolean;
 }
 
@@ -87,10 +88,15 @@ export function recoverTurns(input: {
   for (const turn of input.journal.unsettled()) {
     const { head } = turn;
     const key = { agentId: head.agentId, chatId: head.chatId, gatewayId: head.gatewayId };
-    const closed = closeTurn(turn.entries, { kind: "restart" }, { complete: turn.complete });
     const record = head.kind === "chat" ? input.turns.get(turn.turnId) : null;
+    // A coding CLI's turn journals its question alone: read by that, an hour of its work was "before I could answer", and
+    // what it had said went from its record. Its steps say it was at work, and its record holds its words.
+    const byCli = record !== null && !turn.entries.some((entry) => "started" in entry) && input.turns.stepsSince(turn.turnId).some((step) => step.kind === "tool");
+    const said = byCli ? record.reply.trim() : "";
+    const closed = closeTurn([...turn.entries, ...(said ? [{ message: { role: "assistant" as const, content: said } }] : [])], { kind: "restart" }, { complete: turn.complete, said: byCli, worked: byCli });
     const question = turn.entries.find((entry): entry is { message: ChatMessage } => "message" in entry)?.message;
-    const prompt = record?.prompt ?? (question ? messageText(question.content) : "");
+    // What its person asked, where it was itself taking their turn up: its own words are the daemon's.
+    const prompt = record ? workOf(record, (id) => input.turns.get(id)).prompt : question ? messageText(question.content) : "";
     // Its last step counts beside its journal: a coding CLI's turn journals its question alone, and read by that it was
     // cut off when it began, however long it worked.
     const cutAt = Math.max(record?.startedAt ?? 0, input.turns.lastWroteAt(turn.turnId) ?? 0, ...turn.entries.flatMap((entry) => ("message" in entry ? [entry.message.timestamp ?? 0] : [])));
@@ -98,9 +104,12 @@ export function recoverTurns(input: {
     const agoMs = now - cutAt;
     const scheduled = record?.cause?.via === SCHEDULED;
     const left = scheduled || isMissionChat(head) || waiting.has(chatKey(head));
-    const asked = closed.answer === undefined && record?.status === "running" && !left && asksAfterCrash({ agoMs, chatId: head.chatId, scheduled });
+    const again = isResumption(record?.messageId) && agoMs <= INBOX_FRESH_MS;
+    const asked = closed.answer === undefined && record?.status === "running" && !left && (again || asksAfterCrash({ agoMs, chatId: head.chatId, scheduled }));
     const onward: Onward = asked
-      ? { kind: "asked", agoMs }
+      ? again
+        ? { kind: "once" }
+        : { kind: "asked", agoMs }
       : agoMs > INBOX_FRESH_MS
         ? { kind: "kept", agoMs }
         : left || worstCut(closed.cutCalls)?.kind === "asks"
@@ -117,7 +126,7 @@ export function recoverTurns(input: {
         input.turns.finish(
           turn.turnId,
           closed.answer === undefined
-            ? { status: "interrupted", reply: report ?? "", error: "the daemon restarted while this turn was running", endedAt: cutAt }
+            ? { status: "interrupted", reply: [said, report].filter(Boolean).join("\n\n"), error: "the daemon restarted while this turn was running", endedAt: cutAt }
             : { status: "done", reply: closed.answer, endedAt: cutAt },
         );
         input.delivery?.awaiting(turn.turnId);
@@ -250,6 +259,10 @@ export function resumeAfterBoot(input: {
     if (input.pipeline.resumeTurn(turn, "restart", waiting, cut ?? undefined)) {
       log.info("taking up a turn a restart cut off", { turn_id: turn.id, agent_id: turn.agentId, ...(waiting.length ? { approvals_still_open: waiting.map((request) => request.id) } : {}) });
     }
+  }
+  // A turn its clock or its CLI's end cut off, whose chat was told that it goes on: the last process ended before it did.
+  for (const { turn, why } of carryingOnOwed(input.turns, now)) {
+    if (input.pipeline.resumeTurn(turn, why)) log.info("taking up a turn that was cut short before the restart", { turn_id: turn.id, agent_id: turn.agentId, why });
   }
   // A turn its provider ended and its person was told would be tried again in a few minutes: the timer for that died
   // with the last process, so it is set again from when the turn failed (`pipeline/provider-resume.ts`).

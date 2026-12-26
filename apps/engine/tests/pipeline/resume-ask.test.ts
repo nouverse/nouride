@@ -44,19 +44,24 @@ async function install(options: { turns?: Parameters<typeof scriptedOpenAI>[0]; 
     maxAttempts: 1,
   });
   benches.push(bench);
+  bench.pipeline.setTools(probing(() => options.duringTool?.(bench)));
+  bench.pipeline.attach();
+  return bench;
+}
+
+/** Its one tool, and what happens as it runs. */
+function probing(during: () => void): Map<string, Tool> {
   let runs = 0;
   const probe: Tool = {
     requiresApproval: false,
     definition: { name: "probe", description: "checks a thing", parameters: { type: "object", properties: {} } },
     async execute() {
       runs += 1;
-      options.duringTool?.(bench);
+      during();
       return { content: `probe ${runs} ok`, isError: false };
     },
   };
-  bench.pipeline.setTools(new Map([["probe", probe]]));
-  bench.pipeline.attach();
-  return bench;
+  return new Map([["probe", probe]]);
 }
 
 /** A person's message in the bot's one-to-one chat, answered or cut off before this returns. */
@@ -82,19 +87,19 @@ function aged(bench: Bench, turnId: string, ms: number): void {
 let timeline: { chatId: string; text: string }[] = [];
 
 /** The next process over the same install, booted as `index.ts` boots one. Its gateway carries buttons unless told not to. */
-async function restart(previous: Bench, options: { answers?: string[]; buttons?: boolean; gateways?: FakeGateway[] } = {}): Promise<Bench> {
+async function restart(previous: Bench, options: { answers?: string[]; buttons?: boolean; gateways?: FakeGateway[]; turns?: Parameters<typeof scriptedOpenAI>[0]; duringTool?: (bench: Bench) => void } = {}): Promise<Bench> {
   previous.pipeline.pause();
   timeline = [];
   const gateway = new FakeGateway(BOT);
   if (options.buttons !== false) gateway.buttons = true;
   const next = await previous.reboot({
-    turns: (options.answers ?? ["deployed"]).map((text) => ({ text })),
+    turns: options.turns ?? (options.answers ?? ["deployed"]).map((text) => ({ text })),
     maxAttempts: 1,
     ...(options.gateways ? { gateways: [gateway, ...options.gateways] } : { gateway }),
   });
   // Before anything listens: what the last process left unfinished is closed (`boot/stores.ts`).
   const recovered = recoverTurns({ ...next.durable, sessions: next.sessions, turns: next.turns, maxTurns: 200 });
-  next.pipeline.setTools(new Map());
+  next.pipeline.setTools(options.duringTool ? probing(() => options.duringTool!(next)) : new Map());
   next.pipeline.attach();
   routePresses(next.gateways.values(), [continuePresses({ turns: next.turns, resume: (turn, why) => next.pipeline.resumeTurn(turn, why), isAdmin: () => false })]);
   await resumeAfterBoot({
@@ -126,10 +131,10 @@ function closedByShutdown(bench: Bench, over: { gatewayId?: string; chatId?: str
 }
 
 /** A turn lost in a crash `ago` before now: its record still running, its journal open with a call that was running. */
-function lostInCrash(bench: Bench, ago: number, over: { chatId?: string } = {}): string {
+function lostInCrash(bench: Bench, ago: number, over: { chatId?: string; messageId?: string; prompt?: string } = {}): string {
   const at = Date.now() - ago;
   const chatId = over.chatId ?? CHAT;
-  const turnId = bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${chatId}`, agentId: "nouva", gatewayId: BOT, chatId, prompt: "deploy the site", senderId: CHAT, messageId: "m1" });
+  const turnId = bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${chatId}`, agentId: "nouva", gatewayId: BOT, chatId, prompt: over.prompt ?? "deploy the site", senderId: CHAT, messageId: over.messageId ?? "m1" });
   bench.db.prepare("UPDATE turn_records SET started_at = ? WHERE id = ?").run(at, turnId);
   const question: ChatMessage = { role: "user", content: "deploy the site", timestamp: at };
   const journal = bench.journal.open(turnId, { agentId: "nouva", gatewayId: BOT, chatId, kind: "chat", startedAt: at }, question);
@@ -418,7 +423,8 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     const turnId = cliLostInCrash(bench, 3 * HOUR, MINUTE);
     const next = await restart(bench);
 
-    expect(said(next)[0]).toEndWith(`I'm answering it now. If I don't, say "continue".`);
+    // It was at work, whatever its journal holds: not a message nobody had begun on.
+    expect(said(next)[0]).toBe(`⚠️ I was interrupted by a restart while working on "deploy the site". Everything I did is kept, and I'm carrying on now. If I don't, say "continue".`);
     expect(resumptions(next)).toEqual([`resume:${turnId}`]);
     expect(askedAt(next, turnId)).toBeNull();
     // Its record says when it was cut off: three hours of work, less the last minute.
@@ -432,10 +438,28 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     const next = await restart(bench);
 
     expect(said(next)).toEqual([
-      `⚠️ I was cut off 40 minutes ago before I could answer "deploy the site". Your message is kept. I have not answered it by myself, since it was a while ago. Say "continue" and I will.`,
+      `⚠️ I was cut off 40 minutes ago while working on "deploy the site". Everything I did is kept. ${QUESTION}`,
     ]);
     expect(resumptions(next)).toEqual([]);
     expect(askedAt(next, turnId)).toBeGreaterThan(0);
+  });
+
+  test("what a coding CLI had said by then stays on its record and in its conversation, and is not said twice", async () => {
+    const bench = await install();
+    const turnId = cliLostInCrash(bench, HOUR, MINUTE);
+    bench.turns.setReply(turnId, "Building it first.");
+    const next = await restart(bench);
+
+    const report = `⚠️ I was interrupted by a restart while working on "deploy the site". Everything I did is kept, and I'm carrying on now. If I don't, say "continue".`;
+    expect(said(next)).toEqual([report, "deployed"]);
+    expect(next.turns.get(turnId)!.reply).toBe(`Building it first.\n\n${report}`);
+    expect(JSON.stringify(next.requests.at(-1)!.messages)).toContain("Building it first.\\n\\n[harness] I was interrupted here by a restart, before I finished.");
+
+    // Its report owed until it lands, and alone: what it had said is in the chat.
+    const unsent = await install();
+    unsent.turns.setReply(cliLostInCrash(unsent, HOUR, MINUTE), "Building it first.");
+    recoverTurns({ ...unsent.durable, sessions: unsent.sessions, turns: unsent.turns, maxTurns: 200 });
+    expect(unsent.durable.delivery.undelivered(0).map((owed) => owed.reply)).toEqual([report]);
   });
 
   test("three days on: told what happened and that it is kept, with no question", async () => {
@@ -481,6 +505,70 @@ describe("a turn lost without a shutdown: a power cut, a kill", () => {
     const later = await restart(next);
     expect(said(later)).toEqual([]);
     expect(resumptions(later)).toEqual([]);
+  });
+});
+
+/**
+ * Work is taken up by itself once. A turn that was itself taking another up, cut off by a restart, was promised "I'll
+ * carry on by myself", and no boot ever did.
+ */
+describe("a turn that was itself taking another up", () => {
+  const ONCE = `Everything I did is kept: say "continue" and I will pick up from there.`;
+
+  test("cut off by a shutdown: it says how to go on, with Continue, and no boot takes it up or asks", async () => {
+    const { bench, turnId } = await stoppedMidWork();
+    const second = await restart(bench, { turns: [{ toolCalls: [{ id: "c2", name: "probe", args: {} }] }, { text: "never asked for" }], duringTool: (made) => made.pipeline.pause() });
+    const again = second.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE message_id = ?").get(`resume:${turnId}`)!.id;
+    // By what its person asked: its own words are the daemon's.
+    expect(said(second).at(-1)).toBe(`⚠️ I was interrupted by a restart while working on "deploy the site". Done: \`probe\`. ${ONCE}`);
+    expect(second.gateway.sent.at(-1)?.buttons).toEqual([{ label: "Continue", data: `carry-on:${again}`, style: "positive" }]);
+
+    for (const id of [turnId, again]) aged(second, id, HOUR);
+    const third = await restart(second);
+    expect(said(third)).toEqual([]);
+    expect(resumptions(third)).toEqual([`resume:${turnId}`]);
+    // The button is on a message of the last process's, and works all the same: for the person whose work it is.
+    const press = { chatId: CHAT, chatType: "group" as const, messageId: `${BOT}#1`, data: `carry-on:${again}`, senderName: "Gading" };
+    expect(await third.gateway.press({ ...press, senderId: "902" })).toEqual({ notice: "Only the person who asked for it, or an admin, can say that here." });
+    expect(await third.gateway.press({ ...press, senderId: CHAT })).toEqual({ notice: "Carrying on.", settled: 'I was cut off while working on "deploy the site". Carrying on now, as asked.' });
+    await third.pipeline.idle();
+    expect(resumptions(third)).toEqual([`resume:${turnId}`, `resume:${again}`]);
+    expect(third.db.prepare<{ prompt: string }>("SELECT prompt FROM turn_records WHERE message_id = ?").get(`resume:${again}`)!.prompt).toContain('while you were working on "deploy the site"');
+  });
+
+  test("lost in a crash minutes ago: told the same, once, and not that it is carried on", async () => {
+    const bench = await install();
+    const first = closedByShutdown(bench, { messageId: "m0" });
+    const turnId = lostInCrash(bench, 2 * MINUTE, { messageId: `resume:${first}`, prompt: "[system] The daemon restarted while you were working" });
+    const next = await restart(bench);
+    expect(said(next)).toEqual([
+      `⚠️ I was interrupted by a restart while working on "deploy the site". Done: \`read site.toml\`. Cut off: \`exec ./deploy.sh\` (it may have partly run). ${ONCE}`,
+    ]);
+    expect(next.gateway.sent[0]?.buttons).toEqual([{ label: "Continue", data: `carry-on:${turnId}`, style: "positive" }]);
+    expect(resumptions(next)).toEqual([`resume:${first}`]);
+    expect(askedAt(next, turnId)).toBeGreaterThan(0);
+
+    for (const id of [first, turnId]) aged(next, id, HOUR);
+    const later = await restart(next);
+    expect(said(later)).toEqual([]);
+    expect(resumptions(later)).toEqual([`resume:${first}`]);
+  });
+});
+
+describe("a turn its own clock or its CLI's end cut off, in a process that ended before it went on", () => {
+  test("goes on at the next boot, as its chat was told, once", async () => {
+    for (const [status, why] of [["cancelled", 'You were stopped while you were working on "deploy the site"'], ["failed", 'Your CLI stopped while you were working on "deploy the site"']] as const) {
+      const bench = await install();
+      const turnId = bench.turns.begin({ sessionId: `ses_nouva:${BOT}:${CHAT}`, agentId: "nouva", gatewayId: BOT, chatId: CHAT, prompt: "deploy the site", senderId: CHAT, messageId: "m1" });
+      bench.turns.finish(turnId, { status, reply: "⚠️ I'm carrying on now.", retryPromised: "now" });
+      const next = await restart(bench);
+      expect(said(next)).toEqual(["deployed"]);
+      expect(resumptions(next)).toEqual([`resume:${turnId}`]);
+      expect(next.db.prepare<{ prompt: string }>("SELECT prompt FROM turn_records WHERE message_id = ?").get(`resume:${turnId}`)!.prompt).toContain(why);
+      const later = await restart(next);
+      expect(said(later)).toEqual([]);
+      expect(resumptions(later)).toHaveLength(1);
+    }
   });
 });
 

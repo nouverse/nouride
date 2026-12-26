@@ -12,6 +12,7 @@ import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
 import { mergeEnvelopes, type HandleTools } from "./messages.ts";
+import { GoingOn } from "./going-on.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
 
 const log = createLogger("pipeline.active-turns");
@@ -19,15 +20,17 @@ const log = createLogger("pipeline.active-turns");
 /**
  * Why a turn was aborted, when a person is the reason.
  *
- * The distinction the reply path needs. A turn that ran out of clock should still say what it
- * managed — going silent there is the failure `emptyTurnMessage` exists for. A turn somebody stopped
+ * The distinction the reply path needs. A turn its clock stopped says so, and goes on. A turn somebody stopped
  * should say nothing at all: they have already been told "Paused, and cancelled what I was doing",
  * and a second message afterwards is the agent getting the last word after being asked to stop.
  *
- * A reason on the signal rather than a flag beside it, because `AbortSignal` carries one and every
- * layer between here and the reply path already forwards the signal itself.
+ * A reason on the signal, because `AbortSignal` carries one and every layer between here and the reply path already
+ * forwards the signal itself — and on the turn as well (`ActiveTurn.stopped`), since a signal keeps its first reason.
  */
 export const STOPPED_BY_PERSON = "stopped-by-person";
+
+/** The abort reason of a turn that took no step for as long as one may (`turn-clock.ts`), told from one past its longest time. */
+export const SILENT = "silent";
 
 /**
  * The abort reason a shutdown gives the turns it could not wait for. Told apart from a stop and from the
@@ -40,12 +43,13 @@ export const RESTARTING = "daemon-restarting";
  *
  * The address is *stored* rather than parsed back out of the turn key, and that is not a
  * convenience. A chat id can contain a colon — a cron session's is `cron:<jobId>` — so
- * `<agent>:<chat>:<gateway>` cannot be split back into three reliably, which is why
- * `cancelTurnsInChat` matches with `endsWith` instead of splitting. The shutdown notice needs all
+ * `<agent>:<chat>:<gateway>` cannot be split back into three reliably. A stop and the shutdown notice need all
  * three parts, so guessing was not an option.
  */
 export interface ActiveTurn {
   controller: AbortController;
+  /** A person stopped it, whatever had stopped it a moment before: its clock, or the daemon going down. */
+  stopped?: true;
   agentId: string;
   chatId: string;
   gatewayId: string;
@@ -122,6 +126,8 @@ export class ActiveTurns {
   readonly returned = new WeakMap<MessageEnvelope, string>();
   /** How each waiting hand-over came in. It is an agent's message still when its turn comes, at its depth in the chain. */
   readonly handed = new WeakMap<MessageEnvelope, HandedOver>();
+  /** The turns about to be taken up by the daemon, until the turn that does it begins: a person's stop takes them off. */
+  readonly goingOn = new GoingOn((turnId) => this.deps.turns?.leaveStopped(turnId, Date.now()));
 
   /** When each agent's last turn ended: said by a turn as it ends, and before that read from the records, once. */
   private readonly ended = new Map<string, number | null>();
@@ -417,14 +423,24 @@ export class ActiveTurns {
   }
 
   /**
+   * A person's stop: each turn `match` picks, at work or about to be taken up by itself. How many. One rule for every
+   * way they say it, and for both: work stopped as it ran and begun again by the daemon a minute later was not stopped.
+   */
+  private stopWhere(match: (at: { agentId: string; chatId: string; gatewayId: string }) => boolean): number {
+    const running = this.running().filter(match);
+    for (const turn of running) {
+      turn.stopped = true;
+      turn.controller.abort(STOPPED_BY_PERSON);
+    }
+    return running.length + this.goingOn.stop(match);
+  }
+
+  /**
    * Cancel an in-flight turn by turn key. Returns `true` if a turn was actually running and has been
    * aborted.
    */
   cancelTurn(turnKey: string): boolean {
-    const turn = this.activeTurns.get(turnKey);
-    if (!turn) return false;
-    turn.controller.abort(STOPPED_BY_PERSON);
-    return true;
+    return this.stopWhere((at) => ActiveTurns.turnKey(at.agentId, at.chatId, at.gatewayId) === turnKey) > 0;
   }
 
   /**
@@ -441,13 +457,7 @@ export class ActiveTurns {
    * bookkeeping, and matching on it made `/stop` unreliable in exactly the rooms it matters in.
    */
   cancelTurnsForAgent(agentId: string, chatId: string): number {
-    let stopped = 0;
-    for (const turn of this.activeTurns.values()) {
-      if (turn.agentId !== agentId || turn.chatId !== chatId) continue;
-      turn.controller.abort(STOPPED_BY_PERSON);
-      stopped += 1;
-    }
-    return stopped;
+    return this.stopWhere((at) => at.agentId === agentId && at.chatId === chatId);
   }
 
   /**
@@ -468,15 +478,6 @@ export class ActiveTurns {
    * the browser to name the agent would mean asking it to reimplement routing.
    */
   cancelTurnsInChat(gatewayId: string, chatId: string): number {
-    let stopped = 0;
-    for (const turn of this.activeTurns.values()) {
-      // Compared field by field now that the address is stored. It used to match the key with
-      // `endsWith` because the key cannot be split — see `ActiveTurn`.
-      if (turn.chatId === chatId && turn.gatewayId === gatewayId) {
-        turn.controller.abort(STOPPED_BY_PERSON);
-        stopped += 1;
-      }
-    }
-    return stopped;
+    return this.stopWhere((at) => at.chatId === chatId && at.gatewayId === gatewayId);
   }
 }

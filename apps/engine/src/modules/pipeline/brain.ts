@@ -5,7 +5,8 @@
  *
  * A CLI that cannot answer a turn — signed out, its account at a limit it refuses past, gone — does not leave the person
  * with nothing: the agent's own model answers that turn instead, and says so first (an agent never goes silent). Not
- * where the CLI had already said something — the answer would be told twice — nor a turn a person stopped.
+ * where the CLI had already said something, as the answer would be told twice, or had begun its work, as that would be
+ * done twice; nor a turn a person stopped.
  */
 
 import { createTypingKeepalive } from "@nouride/gateways";
@@ -55,6 +56,12 @@ export interface CliAnswering {
   context: { used: number; size: number } | null;
 }
 
+/**
+ * The code of a message that got no answer because its CLI ended while it worked on it, told from one the CLI refused: a
+ * refusal is the same the next time, and a CLI that crashed is started again (`cut-short.ts`).
+ */
+export const CLI_ENDED = "external_agent_ended";
+
 /** What the pipeline needs of the external agents (`modules/external-agents`). */
 export interface ExternalBrains {
   runnerFor(agent: LoadedAgent, deps: ExecutorDeps): TurnBrain | null;
@@ -92,7 +99,12 @@ export interface ExternalBrains {
 
 export function brainFor(external: ExternalBrains | undefined, agent: LoadedAgent, deps: ExecutorDeps): TurnBrain {
   let said = false;
-  const watched: ExecutorDeps = { ...deps, onText: (delta) => ((said = said || delta.length > 0), deps.onText?.(delta)) };
+  let began = false;
+  const watched: ExecutorDeps = {
+    ...deps,
+    onText: (delta) => ((said = said || delta.length > 0), deps.onText?.(delta)),
+    onActivity: (kind, ...step) => ((began = began || kind === "tool"), deps.onActivity?.(kind, ...step)),
+  };
   const cli = external?.runnerFor(agent, watched);
   if (!cli) return new TurnExecutor(deps);
   return {
@@ -107,9 +119,11 @@ export function brainFor(external: ExternalBrains | undefined, agent: LoadedAgen
         return await cli.run(req);
       } catch (err) {
         typing?.stop();
+        // It had taken a step: our model is given the message as if nothing had been done, and did all of it over.
+        if (said || began || req.signal?.aborted) throw err;
         // A limit that said when it ends is held until then, as the person is told (`provider-resume.ts`): the model
         // answers only where nothing says when the CLI can again.
-        if (said || req.signal?.aborted || (err instanceof NourideError && err.retryAt !== undefined)) throw err;
+        if (err instanceof NourideError && err.retryAt !== undefined) throw err;
         // An agent with no model of Nouride's, on an install set up on a coding CLI alone: nothing else answers, and
         // what its CLI said (signed out, at its limit, not installed) is what the person is told. Asked of a model that
         // is not there, the turn failed on "provider profile is not defined" and the CLI's own reason was lost.

@@ -324,6 +324,21 @@ diatur (`[llm.limits] max_turn_duration_ms`, atau **Turn budget** di Settings ag
 dashboard, menghentikannya saat itu juga. Sebelum 0.8.73 giliran dipotong satu jam setelah dimulai, sedang bekerja
 atau tidak.
 
+Giliran yang dihentikan karena diam bilang begitu, lalu lanjut sendiri dengan yang sudah dikerjakannya:
+
+> ⚠️ I was stopped after 1 hour without a step. What I did so far is kept, and I'm carrying on now. If I
+> don't, say "continue".
+
+Agent diberi tahu perintah mana yang menggantung, jadi ia bisa memberinya batas waktu atau menjalankannya di
+background. Ia lanjut sendiri sekali saja. Kalau dihentikan lagi, kerjanya diserahkan ke kamu: barisnya bilang
+kerjanya disimpan, dengan tombol **Continue** di Telegram dan Discord, di chat satu lawan satu juga. Di kali
+pertama pun kerjanya langsung diserahkan ke kamu kalau yang terpotong adalah perintah yang ia tanyakan dulu sebelum
+dijalankan, misalnya menghapus sesuatu: cek dulu hasil perintah itu, lalu bilang "continue".
+
+Coding CLI yang berhenti di tengah gilirannya dilanjutkan dengan cara yang sama. Run terjadwal gak: ia
+[dicatat gagal](/id/docs/manual/schedule/#pagar-pengaman) dan jadwalnya yang menjalankannya lagi. Dan yang kamu hentikan
+sendiri gak pernah lanjut sendiri, juga kalau agent baru saja bilang ia akan melanjutkan.
+
 Agent yang jalan di model juga punya jumlah langkah: 250 kali pakai tool dalam satu balasan secara default (**Tool
 budget**), dan setelah itu ia bilang sudah sampai mana.
 
@@ -343,8 +358,8 @@ sebelum mengulang apa pun yang mengubah sesuatu. Kalau giliran itu terpotong seb
 pun, agent bilang begitu dan menjawab pesan kamu setelah daemon kembali.
 
 Ia melanjutkan sekali saja. Giliran yang justru sedang melanjutkan kerja yang terpotong gak
-dilanjutkan lagi, jadi giliran yang bikin daemon crash gak bisa berputar terus, dan run terjadwal
-gak dilanjutkan sama sekali.
+dilanjutkan lagi, jadi giliran yang bikin daemon crash gak bisa berputar terus: ia bilang kerjanya
+disimpan, dengan tombol **Continue**. Run terjadwal gak dilanjutkan sama sekali.
 
 Kalau daemon baru kembali lebih dari 15 menit kemudian, gak ada yang jalan sendiri: perintah yang
 dijalankan sejam terlambat bisa jadi sudah bukan yang kamu mau. Sebagai gantinya agent bertanya ke
@@ -532,16 +547,18 @@ pertanyaan dari agent yang sedang bertanya, di percakapan ini: pertanyaan agent 
 `/new` ikut membawa pergi pertanyaan-pertanyaan itu bersama percakapannya. Apa yang ditanyakan dan dijawab
 disimpan di memory chat atas nama agent yang ditanya, dan bisa ditemukan mulai besok seperti isi chat lainnya.
 
-**Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal atau kehabisan
-waktu, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to** untuk paling banyak tiga
-agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent
+**Kalau pekerjaan hasil serah terima gagal.** Kalau agent yang menerima pekerjaan gagal, atau dihentikan
+karena diam untuk kedua kalinya, baris yang ditinggalkannya membawa tombol **Continue** dan **Hand to**
+untuk paling banyak tiga agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent
 lain apa yang tadi diminta ke agent pertama. Siapa pun yang boleh bicara dengan agent itu di room
 bisa menekannya, sekali, dan baris itu lalu menyebut siapa memilih apa. Tanpa tombol, baris itu
 mengatakan hal yang sama dengan kata-kata: bilang "continue", atau tag agent lain.
 
 **Kalau permintaanmu sendiri gagal di room.** Kalau agent sudah mengerjakan sebagian, baris yang ditinggalkannya
 bilang begitu dan membawa tombol **Continue** (sejak 0.8.35), jadi kamu gak perlu men-tag-nya lagi. Kamu, atau
-admin, bisa menekannya, sekali. Di chat satu lawan satu gak ada tombolnya: bilang "continue" sama pendeknya.
+admin, bisa menekannya, sekali. Di chat satu lawan satu bilang "continue" sama pendeknya, jadi tombolnya cuma ada
+di bawah kerja yang sudah pernah lanjut sendiri sekali, atau yang terpotong di perintah yang agent tanyakan dulu
+(0.8.73).
 
 **Di chat satu lawan satu ini gak bekerja begitu, dan memang gak bisa.** Setiap bot punya
 percakapan pribadinya sendiri dengan kamu, jadi tag yang ditulis di DM gak sampai ke siapa pun, bot

@@ -203,6 +203,7 @@ export class Pipeline {
     });
     this.turnContext.borrowSlot = () => this.queue.borrow();
     this.turnContext.resumeLater = (turn) => this.resumeLater(turn);
+    this.turnContext.carryOn = (turn, goes) => this.wakes.carryOn(turn, goes);
     this.inbox = new InboxDesk(deps, this.batcher, (envelope) => this.turnContext.holds(envelope));
     this.turnContext.settleMessage = (envelope) => this.inbox.settleWithTurn(envelope);
     // A delegate in the background that has run long, said to the agent it reports to — the road a quiet job's notice takes.
@@ -462,6 +463,7 @@ export class Pipeline {
     return scheduleProviderResume(
       turn,
       {
+        goingOn: this.turnContext.goingOn,
         resume: (taken) => this.wakes.resumeTurn(taken, taken.retryAt === undefined ? "provider" : "held"),
         movedOn: (taken, since) =>
           (taken.retryAt !== undefined && taken.senderId

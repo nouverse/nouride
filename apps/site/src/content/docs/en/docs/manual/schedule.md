@@ -586,7 +586,7 @@ and delivering quietly or to a webhook is not started over a person's turn there
 sent as a message instead, and waits behind the turn. Due again while that message still waits, it is
 recorded `skipped` too (`its last message still waits …`), so a long turn is not followed by the same
 work many times over; what a webhook or a command brings is new each time, and is sent. A run a restart
-cut off is recorded `interrupted`. Neither is reported into the chat or counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
+cut off, or a person stopped, is recorded `interrupted`, with which of the two. Neither is reported into the chat or counts toward `fail_streak_limit`. An agent turn also waits for a slot under `[queue] max_concurrent_turns`,
 as a chat turn does, rather than running beside the ceiling. A run due while its agent is asleep is recorded `skipped`
 too (`agent asleep: …`), whatever the job runs, a command included.
 
@@ -596,9 +596,14 @@ is set high on purpose: a nine-step install is nine jobs, and that chain is legi
 the wake-up is still delivered and the agent is told to report and start nothing further; suppressing
 it would hide exactly the failures this guards against. Any message from a person resets the count.
 
-A run a restart cut off is marked interrupted in its history. A recurring job carries on at its next
-time. A one-shot may have partly run, so it is paused rather than fired again by itself;
-`nouride cron run <id>` retries it.
+A run a restart cut off, or a person stopped, is marked interrupted in its history. A recurring job
+carries on at its next time. A one-shot may have partly run, so it is paused rather than fired again by
+itself; `nouride cron run <id>` retries it.
+
+An agent's run that goes an hour [without a step](/en/docs/manual/chatting/#how-long-a-reply-may-take) is
+stopped, and is a failure like any other (0.8.73): `it was stopped after 1 hour without a step`. It does not go
+on by itself as a chat's turn does, since its schedule runs it again. A job that keeps its conversation keeps
+what the run had done in it.
 
 ## Approvals at 3am
 

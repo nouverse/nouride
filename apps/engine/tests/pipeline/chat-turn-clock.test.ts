@@ -1,5 +1,6 @@
 /**
- * A turn's clock in a chat and a schedule (`pipeline/turn-clock.ts`), and what becomes of the turn it stops.
+ * A turn's clock in a chat and a schedule (`pipeline/turn-clock.ts`). What becomes of a turn it stops is
+ * `cut-short.test.ts`'s.
  *
  * One message may be hours of work, for a coding CLI's agent and for one of Nouride's own alike. A turn was stopped an
  * hour after it began, in the middle of its steps, while the same work in a mission went on: the hour is of silence,
@@ -7,39 +8,20 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Tool } from "@nouride/shared";
 import { droppedNotice } from "@/modules/pipeline/messages.ts";
 import { envelope } from "../helpers.ts";
-import { HOUR, MINUTE, handClock } from "../hand-clock.ts";
+import { HOUR, MINUTE } from "../hand-clock.ts";
 import { pipelineBench, type Bench, type BenchOptions } from "../pipeline-bench.ts";
 import { eventually } from "../wait.ts";
-import { ON_A_CLI, standInCli, type CliTurn } from "./stand-in-cli.ts";
+import { cliChat as chatOnACli, ownAgent as agentOfOurOwn, recorded, scheduledRun, sent } from "./chats-by-hand.ts";
 
 const benches: Bench[] = [];
 afterEach(() => {
   for (const bench of benches.splice(0)) bench.dispose();
 });
 
-/** A chat with an agent on a coding CLI, its turns held by the test and its clock wound by hand. */
-async function cliChat(options: BenchOptions = {}) {
-  const turns: CliTurn[] = [];
-  const clock = handClock();
-  const { deps, ...rest } = options;
-  const made = await pipelineBench({ agentToml: ON_A_CLI, ...rest, deps: { externalAgents: standInCli(turns), turnTimers: clock.timers, ...(deps as object | undefined) } });
-  benches.push(made);
-  made.pipeline.attach();
-  const ask = async (id: string, text: string, over: Partial<Parameters<typeof envelope>[0]> = {}) => {
-    const before = turns.length;
-    made.gateway.receive(envelope({ id, text, timestamp: Date.now(), ...over }));
-    await eventually(() => turns.length > before, 4_000, `the turn for ${id}`);
-    return turns.at(-1)!;
-  };
-  return { made, clock, turns, ask };
-}
-
-const sent = (bench: Bench) => bench.gateway.sent.map((message) => message.text);
-const recorded = (bench: Bench, messageId: string) =>
-  bench.db.prepare<{ status: string; error: string | null }>("SELECT status, error FROM turn_records WHERE message_id = ?").get(messageId)!;
+const cliChat = (options?: BenchOptions) => chatOnACli(benches, options);
+const ownAgent = (options: Parameters<typeof agentOfOurOwn>[1]) => agentOfOurOwn(benches, options);
 
 describe("a coding CLI's turn in a chat", () => {
   test("goes on past the hour while it takes steps, and is answered as any other", async () => {
@@ -74,7 +56,7 @@ describe("a coding CLI's turn in a chat", () => {
   });
 
   test("is stopped an hour after its last step, not before", async () => {
-    const { made, clock, ask } = await cliChat();
+    const { made, clock, ask, turn: next } = await cliChat();
     const turn = await ask("m1", "port the whole suite");
     clock.advance(50 * MINUTE);
     await turn.step();
@@ -82,40 +64,14 @@ describe("a coding CLI's turn in a chat", () => {
     expect(turn.stopped()).toBe(false);
     clock.advance(MINUTE);
     expect(turn.stopped()).toBe(true);
+    // Taken up by itself, with an hour of its own from the start.
+    const again = await next(2);
+    expect(again.req.clock!.deadlineAt).toBe(clock.timers.now() + HOUR);
+    again.end("Ported.");
     await made.pipeline.idle();
+    expect(clock.standing()).toBe(0);
   });
 });
-
-/**
- * An agent of Nouride's own that calls `slow` round after round and then says `last`: each call takes `minutes` of the
- * clock, or hangs until the turn is stopped where `hangs` names it.
- */
-async function ownAgent(options: { steps: number; minutes: number; last: string; hangs?: number; bench?: BenchOptions }) {
-  const clock = handClock();
-  let ran = 0;
-  const slow: Tool = {
-    requiresApproval: false,
-    definition: { name: "slow", description: "takes a while", parameters: { type: "object", properties: { part: { type: "integer" } } } },
-    async execute(_args, ctx) {
-      ran += 1;
-      if (ran === options.hangs) await new Promise<void>((resolve) => ctx.signal.addEventListener("abort", () => resolve(), { once: true }));
-      else clock.advance(options.minutes * MINUTE);
-      return { content: `part ${ran} done`, isError: false };
-    },
-  };
-  // A call of its own each round: the same one answered the same ends a turn by itself.
-  const rounds = Array.from({ length: options.steps }, (_, part) => ({ toolCalls: [{ id: `c${part}`, name: "slow", args: { part } }] }));
-  const made = await pipelineBench({
-    turns: [...rounds, { text: options.last }],
-    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["slow"]\n',
-    ...options.bench,
-    deps: { turnTimers: clock.timers },
-  });
-  benches.push(made);
-  made.pipeline.setTools(new Map([["slow", slow]]));
-  made.pipeline.attach();
-  return { made, clock, ran: () => ran, say: (id: string, text: string) => made.gateway.receive(envelope({ id, text, timestamp: Date.now() })) };
-}
 
 describe("a turn of Nouride's own agent", () => {
   test("goes on past the hour while it takes steps, and is answered", async () => {
@@ -137,9 +93,11 @@ describe("a turn of Nouride's own agent", () => {
     expect(made.pipeline.runningTurns()[0]!.controller.signal.aborted).toBe(false);
     clock.advance(MINUTE);
     await made.pipeline.idle();
-    expect(ran()).toBe(2);
-    expect(sent(made).join("\n")).not.toContain("Finished.");
     expect(recorded(made, "m1").status).toBe("cancelled");
+    // Taken up by itself, it takes the step that was left and is answered.
+    expect(ran()).toBe(3);
+    expect(sent(made).at(-1)).toBe("Finished.");
+    expect(clock.standing()).toBe(0);
   });
 
   test("is stopped at its 250 round trips as before, whatever its clock says: asked what it did, it says so", async () => {
@@ -210,30 +168,25 @@ describe("what waits behind a turn", () => {
 });
 
 describe("a scheduled run", () => {
-  const job = {
-    id: "job_report", name: "report", agentId: "nouva", session: "isolated", trigger: { kind: "cron", expr: "0 7 * * *" },
-    payload: { kind: "agentTurn", message: "send the daily report" }, target: { gatewayId: "telegram:main", chatId: "chat-1" }, delivery: { mode: "none" }, enabled: true,
-  };
-  const run = (made: Bench) => made.pipeline.cronExecutors().runTurn({ job, session: { gatewayId: "telegram:main", chatId: "cron:job_report" }, message: "send the daily report", signal: new AbortController().signal } as never);
-
   test("of an agent of Nouride's own has the same clock: an hour from its last step", async () => {
     const { made, clock, ran } = await ownAgent({ steps: 6, minutes: 40, hangs: 5, last: "never said" });
     // Four steps of forty minutes, then one that hangs.
-    const report = run(made);
+    const report = scheduledRun(made);
     await eventually(() => ran() === 5, 4_000, "the call that hangs");
     let over = false;
     void report.then(() => (over = true));
     clock.advance(59 * MINUTE);
     expect(over).toBe(false);
     clock.advance(MINUTE);
-    expect((await report).text).not.toContain("never said");
+    // A failure, in words its schedule's page and whoever it reports to can read.
+    expect(await report).toEqual({ text: "", error: "it was stopped after 1 hour without a step" });
     expect(ran()).toBe(5);
     expect(clock.standing()).toBe(0);
   });
 
   test("on a coding CLI too: stopped when it takes no step for an hour, not when it is long", async () => {
     const { made, clock, turns } = await cliChat();
-    const long = run(made);
+    const long = scheduledRun(made);
     await eventually(() => turns.length === 1, 4_000, "the run");
     for (let i = 0; i < 3; i += 1) {
       clock.advance(50 * MINUTE);
@@ -248,11 +201,11 @@ describe("a scheduled run", () => {
     expect((await long).text).toBe("The report.");
     expect(clock.standing()).toBe(0);
 
-    const silent = run(made);
+    const silent = scheduledRun(made);
     await eventually(() => turns.length === 2, 4_000, "the next run");
     clock.advance(HOUR);
     expect(turns[1]!.stopped()).toBe(true);
-    await silent;
+    expect(await silent).toEqual({ text: "", error: "it was stopped after 1 hour without a step" });
   });
 });
 

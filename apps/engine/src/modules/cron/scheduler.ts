@@ -73,7 +73,7 @@ export interface JobTurnResult {
   error?: string;
   /** Not run: its agent was in a turn in that chat. The run is `skipped`, not failed. */
   skipped?: string;
-  /** Cut off by a daemon restart. The run is `interrupted`: nothing failed, and nobody is sent a failure report. */
+  /** Cut off by a daemon restart, or stopped by a person. The run is `interrupted`: nothing failed, and nobody is sent a failure report. */
   interrupted?: string;
   /** What the job's guards held with nobody there to ask (0.8.0) — kept on the run. */
   held?: HeldAction[];

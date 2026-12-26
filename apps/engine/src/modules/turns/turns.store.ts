@@ -165,6 +165,10 @@ export interface TurnView extends TurnRecord {
 
 /** The cause of a scheduled job's own turn (`pipeline/job-turns.ts`): its `job` is the job's id. */
 export const SCHEDULED = "schedule";
+
+/** `turn_records.retry_promised`: tried again once its provider or its plan's limit has had its time, or taken up at once. */
+const PROMISED = { later: 1, now: 2 } as const;
+
 export interface BeginTurn {
   sessionId: string;
   agentId: string;
@@ -187,10 +191,10 @@ export interface FinishTurn {
   inputTokens?: number;
   outputTokens?: number;
   /**
-   * The turn's reply told its person it will be tried again (`pipeline/provider-resume.ts`). On the record, so the
-   * boot after a restart finds the promise whatever words it was made in.
+   * The turn's reply told its person it will be tried again (`pipeline/provider-resume.ts`), or is taken up `now`
+   * (`pipeline/cut-short.ts`). On the record, so the boot after a restart finds the promise whatever words it was made in.
    */
-  retryPromised?: true;
+  retryPromised?: true | "now";
   /** And when, where it is held for a limit that said its end rather than tried a few minutes on. */
   retryAt?: number;
   /** When it ended, where that was before now: a turn closed at boot ended with the process it ran in. */
@@ -400,7 +404,7 @@ export abstract class TurnStore {
         patch.iterations ?? null,
         patch.inputTokens ?? null,
         patch.outputTokens ?? null,
-        patch.retryPromised ? 1 : null,
+        patch.retryPromised === undefined ? null : PROMISED[patch.retryPromised === "now" ? "now" : "later"],
         patch.retryAt ?? null,
         turnId,
       );
@@ -450,24 +454,33 @@ export abstract class TurnStore {
   }
 
   /**
-   * Turns that failed and ended since `since` with the mark that their reply promised another try — at boot, for the
-   * timer the last process took with it (`provider-resume.ts`). Bounded like `interruptedSince`.
+   * Turns that ended since `since` with the mark that their reply promised another try — at boot, for the timer the last
+   * process took with it (`provider-resume.ts`), or for one it was to take up `now`. Bounded like `interruptedSince`.
    */
-  retryPromisedSince(since: number): TurnRecord[] {
+  retryPromisedSince(since: number, when: keyof typeof PROMISED = "later"): TurnRecord[] {
     return this.db
-      .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND retry_promised = 1 AND ${OWN} ORDER BY started_at`)
-      .all(since - LONGEST_TURN_MS, since)
+      .prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND ended_at >= ? AND retry_promised = ? AND ${OWN} ORDER BY started_at`)
+      .all(since - LONGEST_TURN_MS, since, PROMISED[when])
       .map(toRecord);
+  }
+
+  /** Its person said stop before it was taken up: no boot takes it up, whatever was promised, nor asks about it. */
+  leaveStopped(turnId: string, at: number): void {
+    this.db.prepare("UPDATE turn_records SET retry_promised = NULL, retry_at = NULL, resume_asked_at = COALESCE(resume_asked_at, ?) WHERE id = ?").run(at, turnId);
   }
 
   /** Turns that failed and ended since `since` — at boot, for one closed before a record carried that mark, read by its reply. */
   failedSince(since: number): TurnRecord[] {
-    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
+    return this.db.prepare<TurnRow>(`SELECT * FROM turn_records WHERE started_at >= ? AND status = 'failed' AND ended_at >= ? AND resume_asked_at IS NULL AND ${OWN} ORDER BY started_at`).all(since - LONGEST_TURN_MS, since).map(toRecord);
   }
 
-  /** Whether a turn started since `since` with this message id — a resumption, `resume:<turn>`, already ran. */
+  /**
+   * Whether a turn started since `since` with this message id — a resumption, `resume:<turn>`, already ran. Or with it
+   * as an asleep agent was given it back, `resume:<turn>~woke` (`pipeline/asleep.ts`): `~` to the character after it.
+   */
   startedFor(messageId: string, since: number): boolean {
-    return Boolean(this.db.prepare<{ n: number }>("SELECT 1 AS n FROM turn_records WHERE started_at >= ? AND message_id = ? LIMIT 1").get(since, messageId));
+    const row = this.db.prepare<{ n: number }>("SELECT 1 AS n FROM turn_records WHERE started_at >= ? AND (message_id = ? OR (message_id >= ? AND message_id < ?)) LIMIT 1");
+    return Boolean(row.get(since, messageId, `${messageId}~`, `${messageId}\x7f`));
   }
 
   /**

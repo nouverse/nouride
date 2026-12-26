@@ -143,8 +143,7 @@ export function whileBusy(
 ): "steer" | "tell" | "wait" | "quiet" {
   if (!turn) return "quiet";
   if (isSystemEvent(envelope)) return "wait";
-  const started = turn.trigger;
-  const starter = Boolean(envelope.senderId) && started !== undefined && !isSystemEvent(started) && started.senderId === envelope.senderId;
+  const starter = Boolean(envelope.senderId) && turn.trigger !== undefined && startedBy(turn.trigger) === envelope.senderId;
   // The person who started the turn reaches it as they would were it free: in a room whose front desk it is, their
   // follow-up that names nobody was its to answer, and was dropped in silence while it worked, to be sent again once it
   // answered. Anybody else, only by addressing it: theirs is another question, which waits.
@@ -154,6 +153,11 @@ export function whileBusy(
     return "steer";
   }
   return turn.told?.has(envelope.senderId) ? "quiet" : "tell";
+}
+
+/** Who a turn is for: who sent what it answers, or, for work the daemon took up, who had asked for it (`restart-resume.ts`). */
+function startedBy(trigger: MessageEnvelope): unknown {
+  return isSystemEvent(trigger) ? (trigger.raw as { for?: unknown } | null | undefined)?.for : trigger.senderId;
 }
 
 /**

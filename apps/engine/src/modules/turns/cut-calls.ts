@@ -51,6 +51,14 @@ export function cutAsksNotice(agentId: string, call: CutCall): string {
   );
 }
 
+/** The same, said by its agent as the turn is cut off, under why it was (`pipeline/cut-short.ts`). */
+export function cutAsksSentence(call: CutCall): string {
+  return (
+    `I was in the middle of \`${describeToolCall(call.name, call.arguments)}\` (one I ask about), and whether it ran is unknown, ` +
+    'so I have not carried on by myself. Check, then say "continue" if it should go on.'
+  );
+}
+
 /** What taking a turn up again says about the call it was cut off in: named, and how to treat it. */
 export function cutLine(cut: { kind: CutKind; call: CutCall }): string {
   const what = describeToolCall(cut.call.name, cut.call.arguments);

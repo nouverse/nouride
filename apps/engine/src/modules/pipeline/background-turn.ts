@@ -10,6 +10,7 @@ import type { ActivityKind } from "@/commons/activity.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
 import type { SubAgentHandoff } from "@/modules/tools/handoff.ts";
 import { goalLine } from "@/modules/tools/builtins/delegate-brief.ts";
+import { SILENT } from "./active-turns.ts";
 
 /** One step as a line of the job's log: what it called, what came back, what it waited on. Thinking is not a step. */
 export function logLine(kind: ActivityKind, text: string): string | null {
@@ -28,9 +29,6 @@ export function logLine(kind: ActivityKind, text: string): string | null {
       return `· ${text}`;
   }
 }
-
-/** The abort reason of a turn that took no step for as long as one may (`turn-clock.ts`), told from one past its longest time. */
-export const SILENT = "silent";
 
 /** What stopped a turn, by the reason its signal carries, as the agent that asked for the work reads it. */
 function whyStopped(why: unknown): string {

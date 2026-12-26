@@ -2,7 +2,7 @@
  * Closing a turn that did not finish.
  *
  * One function for every way a turn ends early: `/stop`, a provider error after its retries, the
- * turn's deadline, a shutdown, and — at the next boot — a process that died without a signal. It takes
+ * turn's own clock, a shutdown, and — at the next boot — a process that died without a signal. It takes
  * what the journal holds and returns messages a provider accepts:
  *
  * - **Every tool call gets exactly one result.** Both providers refuse a call without one, and an
@@ -24,8 +24,10 @@ import type { JournalEntry } from "./journal.store.ts";
 export type InterruptCause =
   | { kind: "restart" }
   | { kind: "stopped" }
-  | { kind: "deadline" }
-  | { kind: "error"; message: string };
+  /** Its clock: it took no step for as long as one may (`pipeline/turn-clock.ts`). `after`: how long, "1 hour". */
+  | { kind: "silent"; after: string }
+  /** `cliEnded`: its agent's coding CLI stopped, and the turn with it. `message` says so. */
+  | { kind: "error"; message: string; cliEnded?: true };
 
 export interface ClosedTurn {
   /** The turn's messages, from the question on: every call answered, the assistant's word last. */
@@ -43,6 +45,8 @@ export interface ClosedTurn {
   cutCalls: CutCall[];
   /** The calls asked for but never started. Nothing happened. */
   notStarted: string[];
+  /** It did or said something a next turn goes on from. A coding CLI's steps are in no journal: its caller says so. */
+  worked: boolean;
   /**
    * Set when the journal has a hole — a write that failed. What it held is not here, so no call is said
    * not to have started, and the report says the list may be short.
@@ -57,8 +61,8 @@ function phrase(cause: InterruptCause): string {
       return "a restart";
     case "stopped":
       return "a stop";
-    case "deadline":
-      return "the turn's time limit";
+    case "silent":
+      return `the turn's clock, after ${cause.after} without a step`;
     case "error":
       return "an error";
   }
@@ -96,7 +100,14 @@ function neverStarted(cause: InterruptCause): string {
 export function closeTurn(
   entries: readonly JournalEntry[],
   cause: InterruptCause,
-  options: { now?: number; complete?: boolean } = {},
+  options: {
+    now?: number;
+    complete?: boolean;
+    /** The entries are what a coding CLI's turn was sent and said so far, so its last words are no answer. */
+    said?: boolean;
+    /** It did something the entries do not hold. */
+    worked?: boolean;
+  } = {},
 ): ClosedTurn {
   const now = options.now ?? Date.now();
   const complete = options.complete ?? true;
@@ -135,13 +146,18 @@ export function closeTurn(
   }
 
   const last = messages.at(-1);
+  const words = last && last.role === "assistant" && !last.toolCalls?.length ? messageText(last.content).trim() : "";
+  const worked = options.worked === true || done.length + cut.length > 0 || words !== "";
+  const closed = { messages, done, cut, cutCalls, notStarted, worked, ...(complete ? {} : { incomplete: true as const }) };
   // The answer was written and the turn simply never settled: there is nothing to close.
-  if (last && last.role === "assistant" && !(last.toolCalls?.length) && messageText(last.content).trim() && cut.length + notStarted.length === 0) {
-    return { messages, answer: messageText(last.content), done, cut, cutCalls, notStarted, ...(complete ? {} : { incomplete: true as const }) };
-  }
+  if (words && !options.said && cut.length + notStarted.length === 0) return { ...closed, answer: messageText(last!.content) };
+  const note = closingNote(cause, worked);
+  // Onto the words it ends on, where it does: two messages of the assistant's never sit side by side.
+  if (words) messages[messages.length - 1] = { ...last!, content: `${words}
 
-  messages.push({ role: "assistant", content: closingNote(cause, done.length + cut.length > 0), timestamp: now });
-  return { messages, done, cut, cutCalls, notStarted, ...(complete ? {} : { incomplete: true as const }) };
+${note}` };
+  else messages.push({ role: "assistant", content: note, timestamp: now });
+  return closed;
 }
 
 /** At most this many calls named per list; the rest are counted. */
@@ -164,6 +180,8 @@ export type Onward =
   | { kind: "now" }
   /** Said at boot of a turn cut off too long ago to take up unasked: its person is asked. */
   | { kind: "asked"; agoMs: number }
+  /** Of a turn that was itself taking another up: work is taken up by itself once, and then left to its person. */
+  | { kind: "once" }
   /** Said at boot of a turn that is neither: a mission's, a schedule's, one left for a person to check, or one too old to ask about. */
   | { kind: "kept"; agoMs?: number };
 
@@ -192,9 +210,11 @@ export function interruptionReport(closed: ClosedTurn, prompt: string, onward: O
   const quoted = clip(oneLine(prompt), 80);
   const unrecorded = closed.incomplete ? ` Part of what I did could not be recorded, so this may not be all of it. Check before running anything again.` : "";
   const ago = onward.kind === "asked" || onward.kind === "kept" ? onward.agoMs : undefined;
-  if (closed.done.length + closed.cut.length === 0) {
+  if (!closed.worked) {
     const next =
-      onward.kind === "if-soon"
+      onward.kind === "once"
+        ? `Your message is kept: say "continue" and I will answer it.`
+        : onward.kind === "if-soon"
         ? `Your message is kept. If I'm back within ${span(onward.withinMs)} I'll answer it by myself; after that I'll ask you first.`
         : onward.kind === "now"
           ? `Your message is kept, and I'm answering it now. If I don't, say "continue".`
@@ -209,7 +229,9 @@ export function interruptionReport(closed: ClosedTurn, prompt: string, onward: O
   if (closed.notStarted.length) parts.push(`Not started: ${list(closed.notStarted)}.`);
   if (unrecorded) parts.push(unrecorded.trim());
   parts.push(
-    onward.kind === "if-soon"
+    onward.kind === "once"
+      ? `Everything I did is kept: say "continue" and I will pick up from there.`
+      : onward.kind === "if-soon"
       ? `Everything I did is kept. If I'm back within ${span(onward.withinMs)} I'll carry on by myself; after that I'll ask you first.`
       : onward.kind === "now"
         ? `Everything I did is kept, and I'm carrying on now. If I don't, say "continue".`
@@ -234,9 +256,25 @@ export function resumeSettled(prompt: string, now: boolean): string {
   return now ? `I was cut off while working on "${quoted}". Carrying on now, as asked.` : `I was cut off while working on "${quoted}". I have carried on with it already.`;
 }
 
+/**
+ * What a turn that ended early said of its end: the last paragraph of its reply (`pipeline/turn-endings.ts`). What its
+ * coding CLI had said may stand above it on the record, and is in the chat as messages of its own.
+ */
+export const lineOf = (turn: { reply: string }): string => turn.reply.slice(turn.reply.lastIndexOf("\n\n") + 1).trim();
+
 /** The sentence added to an error reply when the turn had done work worth keeping. */
-export function keptSentence(closed: ClosedTurn): string | null {
-  return closed.done.length + closed.cut.length > 0 ? `What I did so far is kept: say "continue" and I will pick up from there.` : null;
+export function keptSentence(closed: Pick<ClosedTurn, "worked">): string | null {
+  return closed.worked ? `What I did so far is kept: say "continue" and I will pick up from there.` : null;
+}
+
+/** Under a turn its clock or its CLI's end cut off (`pipeline/cut-short.ts`): it is taken up now, by itself. */
+export function carryingOnSentence(closed: Pick<ClosedTurn, "worked">): string {
+  return closed.worked ? `What I did so far is kept, and I'm carrying on now. If I don't, say "continue".` : `I'm starting on it again now. If I don't, say "continue".`;
+}
+
+/** Under the same, once it has been taken up by itself already: how its person goes on with it. */
+export function sayContinueSentence(closed: Pick<ClosedTurn, "worked">): string {
+  return keptSentence(closed) ?? `Say "continue" and I will start on it again.`;
 }
 
 /**
@@ -257,9 +295,9 @@ const HELD_PROMISE = `I'll go on by myself once that limit ends, or say "continu
 const RETRY_PROMISE_BEFORE_THE_MARK = `I'll try again in a few minutes, or say "continue".`;
 
 /** The same, for a turn its provider ended that will be tried again by itself — `pipeline/provider-resume.ts`. */
-export function retrySentence(closed: ClosedTurn, held = false): string {
+export function retrySentence(closed: Pick<ClosedTurn, "worked">, held = false): string {
   const promise = held ? HELD_PROMISE : RETRY_PROMISE;
-  return closed.done.length + closed.cut.length > 0 ? `What I did so far is kept, and ${promise}` : promise;
+  return closed.worked ? `What I did so far is kept, and ${promise}` : promise;
 }
 
 /**

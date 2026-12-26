@@ -36,7 +36,7 @@ export interface JobWakesDeps {
   queue: Pick<KeyedQueue<MessageEnvelope>, "push">;
   admission: Pick<Admission, "noteJobWake">;
   chatTypes: Pick<ChatTypes, "of">;
-  turnContext: Pick<TurnContext, "waitUntilFree">;
+  turnContext: Pick<TurnContext, "waitUntilFree" | "goingOn">;
   /** The pipeline's own set, so `idle()` and `drain()` wait for a wake still waiting on a turn. */
   pending: Set<Promise<void>>;
   /** How long answers of one call wait for the rest (`answers-together.ts`); a test's is shorter. */

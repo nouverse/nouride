@@ -351,6 +351,10 @@ Sebuah giliran jalan terus selama CLI-nya masih mengambil langkah, sama seperti
 [agent mana pun](/id/docs/manual/chatting/#berapa-lama-sebuah-balasan-boleh-berjalan): berjam-jam, kalau kerjanya memang
 berjam-jam. Yang menghentikannya satu jam diam, atau kamu, saat itu juga, lewat `/stop` atau Stop.
 
+Kalau dihentikan karena diam, atau karena CLI-nya sendiri berhenti di tengah giliran, ia lanjut sendiri, sekali
+(0.8.73): chat diberi tahu, yang sudah ditulisnya dikirim, dan CLI-nya, dinyalakan lagi kalau perlu, diberi tahu apa
+yang terjadi dan tadi sampai mana. Kedua kalinya, barisnya bilang cara melanjutkan, dengan **Continue** di bawahnya.
+
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
 tidak bisa dibuka lagi, persona agent berubah, agent pindah ke CLI lain atau dari model ke CLI. Pesan pertamanya diawali
 giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, disebut sebagai obrolan sebelumnya, bukan
@@ -630,7 +634,8 @@ jalan pakai langganannya sendiri.
 
 Kalau CLI-nya gak bisa menjawab sebuah pesan (belum login, belum ter-install, atau gagal), model agent itu sendiri yang
 menjawab pesan tersebut, diawali satu baris yang bilang begitu, dan CLI menjawab lagi pesan berikutnya begitu bisa. Pesan
-yang sudah mulai dijawab CLI, atau yang kamu hentikan, gak dijawab ulang. Baris itu membedakan CLI yang gak menyala dari
+yang sudah mulai dikerjakan CLI, dengan sepatah kata atau satu langkah, gak diberikan ke model itu, karena kerjanya akan
+dilakukan dua kali (0.8.73), begitu juga yang kamu hentikan. Baris itu membedakan CLI yang gak menyala dari
 CLI yang menyala lalu menolak pesannya (limit akun, misalnya), dan kalau chat itu sedang di model yang dipilih lewat
 `/model`, baris itu bilang begitu dan cara kembalinya.
 

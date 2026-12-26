@@ -17,6 +17,7 @@
 import { type ApprovalRequest, clip, type MessageEnvelope, oneLine } from "@nouride/shared";
 import { cutLine, type CutCall, type CutKind } from "@/modules/turns/cut-calls.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
+import { firstId } from "./asleep.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { INBOX_FRESH_MS } from "./inbox.store.ts";
 import { describeApprovalParams } from "./messages.ts";
@@ -68,12 +69,32 @@ export function isResumption(messageId: string | null | undefined): boolean {
   return messageId?.startsWith(RESUME_PREFIX) === true;
 }
 
+/** The turn this message takes up, or null for any other message. */
+export function takenUpBy(messageId: string | null | undefined): string | null {
+  return isResumption(messageId) ? firstId(messageId!).slice(RESUME_PREFIX.length) : null;
+}
+
+/**
+ * The turn whose work this one is about: itself, or, for one that took another up, the one that began it. Its words are
+ * what the person asked, and its sender is whose it is: a resumption's own are the daemon's.
+ */
+export function workOf<T extends Pick<TurnRecord, "messageId" | "prompt" | "senderId">>(turn: T, get: (turnId: string) => TurnRecord | null | undefined): T | TurnRecord {
+  let work: T | TurnRecord = turn;
+  for (let before = takenUpBy(work.messageId); before !== null; before = takenUpBy(work.messageId)) {
+    const found = get(before);
+    if (!found) break;
+    work = found;
+  }
+  return work;
+}
+
 /**
  * Why a turn is taken up: the daemon restarted and is back within the window, its model provider failed for longer
  * than a retry rides out, it was held until its plan's limit ended, a restart cut it off a while ago and its person has now said to carry on (`resume-ask.ts`),
- * or it ended early on a failure or its deadline and somebody pressed Continue under the line that said so.
+ * it ended early on a failure or its clock and somebody pressed Continue under the line that said so, or its clock or its
+ * CLI's end has just cut it off (`cut-short.ts`).
  */
-export type ResumeWhy = "restart" | "provider" | "held" | "asked" | "ended";
+export type ResumeWhy = "restart" | "provider" | "held" | "asked" | "ended" | "silent" | "cli";
 
 /** The call a restart cut the turn off in, read for what it may have done (`turns/cut-calls.ts`). */
 export type Cut = { kind: CutKind; call: CutCall };
@@ -84,7 +105,7 @@ export type Cut = { kind: CutKind; call: CutCall };
  * again waits on that question (`approvals-kept.ts`), so it is told to make it rather than to ask in words.
  */
 export function restartResumeEnvelope(
-  turn: Pick<TurnRecord, "id" | "agentId" | "gatewayId" | "chatId" | "prompt">,
+  turn: Pick<TurnRecord, "id" | "agentId" | "gatewayId" | "chatId" | "prompt" | "senderId"> & { handedOver?: true },
   platform: MessageEnvelope["gateway"],
   chatType: MessageEnvelope["chatType"],
   why: ResumeWhy = "restart",
@@ -97,17 +118,20 @@ export function restartResumeEnvelope(
     ? ` The approval you were waiting on (${open.join("; ")}) is still open, and has been put in front of them again. If it ` +
       "is still needed, make that same call again: it waits for their answer instead of asking twice."
     : "";
-  const what =
-    why === "restart"
-      ? `The daemon restarted while you were working on "${quoted}", and it is back.${cut ? ` ${cutLine(cut)}` : ""}${kept}`
-      : why === "asked"
-        ? `The daemon restarted a while ago while you were working on "${quoted}", and they have now asked you to carry on.`
-        : why === "ended"
-          ? // No restart happened, and an agent told one did looks for what a restart cut off.
-            `Your work on "${quoted}" ended before it was finished, and they have now asked you to carry on.`
-          : why === "held"
-            ? `Your plan's limit stopped you while you were working on "${quoted}", and that limit has ended now.`
-            : `Your model provider failed while you were working on "${quoted}", and it has had a few minutes to recover.`;
+  const cutIn = cut ? ` ${cutLine(cut)}` : "";
+  const what = {
+    restart: `The daemon restarted while you were working on "${quoted}", and it is back.${cutIn}${kept}`,
+    asked: `The daemon restarted a while ago while you were working on "${quoted}", and they have now asked you to carry on.`,
+    // No restart happened, and an agent told one did looks for what a restart cut off.
+    ended: `Your work on "${quoted}" ended before it was finished, and they have now asked you to carry on.`,
+    held: `Your plan's limit stopped you while you were working on "${quoted}", and that limit has ended now.`,
+    provider: `Your model provider failed while you were working on "${quoted}", and it has had a few minutes to recover.`,
+    // With what to do about it: the same command begun the same way hangs the same way, and this is the one try it has.
+    silent:
+      `You were stopped while you were working on "${quoted}": nothing came from you, or from what you were running, for longer than a turn may go without a step.${cutIn} ` +
+      "Give what may hang a time limit, or run it in the background.",
+    cli: `Your CLI stopped while you were working on "${quoted}", and has been started again.${cutIn}`,
+  }[why];
   return {
     id: resumptionId(turn.id),
     timestamp: Date.now(),
@@ -123,6 +147,7 @@ export function restartResumeEnvelope(
       `[system] ${what} What you had done, and what was cut off, is in the conversation above. Carry on from ` +
       "where you stopped: check what a cut-off step did before you repeat it. If the work is already done, or " +
       "something said since has changed what is wanted, say so in one line instead.",
-    raw: { via: `${why === "asked" ? "restart" : why} resumed`, turn: turn.id },
+    // `for`: whose work it is, who may put a word into it while it runs (`steering.ts`).
+    raw: { via: `${why === "asked" ? "restart" : why} resumed`, turn: turn.id, ...(turn.senderId ? { for: turn.senderId } : {}), ...(turn.handedOver ? { handedOver: true } : {}) },
   };
 }

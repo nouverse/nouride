@@ -12,6 +12,7 @@
  *   ends it.
  * - **Not if somebody moved on**: a turn started in the chat since the failure — the person said something —
  *   and it is theirs again.
+ * - **Not after a stop.** Until it is taken up it is on `GoingOn`, where a person's stop takes it off.
  *
  * The timer is in memory, and the promise is not: the person was told "I'll try again in a few minutes", and the
  * turn's record says so. A restart inside those minutes used to drop it, with the turn closed `failed` where the
@@ -31,6 +32,8 @@
 import { createLogger } from "@nouride/shared";
 import { promisedRetryBeforeTheMark } from "@/modules/turns/close.ts";
 import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
+import type { GoingOn } from "./going-on.ts";
+import { INBOX_FRESH_MS } from "./inbox.store.ts";
 import { isResumption, resumptionId } from "./restart-resume.ts";
 
 const log = createLogger("pipeline");
@@ -52,6 +55,8 @@ export interface ResumableTurn {
   retryAt?: number;
   /** Who asked: a turn held for hours is theirs again once they say something, not when anybody else does. */
   senderId?: string;
+  /** Another agent handed it over, and its taking up is handed-over work as well (`turn-endings.ts`). */
+  handedOver?: true;
 }
 
 /**
@@ -61,6 +66,7 @@ export interface ResumableTurn {
 export function scheduleProviderResume(
   turn: ResumableTurn,
   deps: {
+    goingOn: Pick<GoingOn, "add" | "has" | "over">;
     resume: (turn: ResumableTurn) => boolean;
     /** Whether a turn has started in this chat since `since`. */
     movedOn: (turn: ResumableTurn, since: number) => boolean;
@@ -75,11 +81,14 @@ export function scheduleProviderResume(
   const wait = deps.delayMs ?? PROVIDER_RESUME_MS + Math.floor(Math.random() * SPREAD_MS);
   // A limit's end, and a moment more: a window said to start again at a second is not always open at that second.
   const delay = turn.retryAt === undefined ? Math.max(0, failedAt + wait - Date.now()) : Math.max(0, turn.retryAt - Date.now()) + (deps.delayMs ?? SPREAD_MS);
+  deps.goingOn.add(turn);
   const timer = setTimeout(() => {
     // A throw out of a timer is an uncaught exception, and the daemon shuts down on one (`boot/shutdown.ts`): a
     // database busy at the wrong moment would have taken every conversation down to retry one.
     try {
-      if (deps.stopping() || deps.movedOn(turn, failedAt)) return;
+      // Its person said stop while it waited.
+      if (!deps.goingOn.has(turn.id)) return;
+      if (deps.stopping() || deps.movedOn(turn, failedAt)) return deps.goingOn.over(turn.id);
       if (deps.resume(turn)) log.info("taking up a turn its provider ended", { turn_id: turn.id, agent_id: turn.agentId });
     } catch (err) {
       log.warn("could not take up a turn its provider ended", { turn_id: turn.id, agent_id: turn.agentId, error: String(err) });
@@ -105,4 +114,16 @@ export function providerResumesOwed(turns: Pick<TurnsPort, "retryPromisedSince" 
   // Held for a limit's end: owed until it is taken up, however long ago it failed, within the longest hold.
   const held = turns.heldSince(now - HOLD_MAX_MS).filter((turn) => !turns.startedFor(resumptionId(turn.id), turn.endedAt ?? turn.startedAt));
   return [...owed, ...held];
+}
+
+/**
+ * The turns the last process said it was carrying on with (`cut-short.ts`), and ended before it did: within the window a
+ * turn a restart cut off is taken up in. `why` is read from how each ended: its clock stops a turn, its CLI's end fails it.
+ */
+export function carryingOnOwed(turns: Pick<TurnsPort, "retryPromisedSince" | "startedFor">, now: number): { turn: TurnRecord; why: "silent" | "cli" }[] {
+  const since = now - INBOX_FRESH_MS;
+  return turns
+    .retryPromisedSince(since, "now")
+    .filter((turn) => !turns.startedFor(resumptionId(turn.id), since))
+    .map((turn) => ({ turn, why: turn.status === "cancelled" ? "silent" : "cli" }));
 }

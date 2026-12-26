@@ -36,6 +36,7 @@ import { ownKey, type OwnChat, type OwnWords } from "./own-words.ts";
 import type { CliProcess } from "./processes.ts";
 import { isMissionChat, MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { RESTARTING } from "@/modules/pipeline/active-turns.ts";
+import { CLI_ENDED } from "@/modules/pipeline/brain.ts";
 import { ownFolderOf } from "@/modules/missions/worktree.ts";
 import { othersBeside, sharedUserFolders } from "@/modules/tools/shared-user.ts";
 import { missionDeleteScope } from "./inside-delete.ts";
@@ -738,7 +739,7 @@ export class ExternalTurnRunner {
       if (connection.closed) this.host.setUnavailable(this.agent.config.id, failed);
       else this.host.setRefused?.(this.agent.config.id, failed);
       const reason = sent.model === undefined ? failed : `${failed}${/[.!?]$/.test(failed) ? "" : "."} ${pickedNote(sent.model, row.name, this.host.models?.of(this.agent.config.id) ?? [])}`;
-      return new NourideError("external_agent", reason, reason, { cause: err });
+      return new NourideError(connection.closed ? CLI_ENDED : "external_agent", reason, reason, { cause: err });
     }
     const reason = unavailableReason(row, err, connection.info ? [] : connection.stderrTail);
     if (signedOut(row, err) || /not installed/.test(reason) || connection.closed) this.host.setUnavailable(this.agent.config.id, reason);

@@ -26,7 +26,7 @@ const log = createLogger("pipeline");
 export function chatQueue(parts: {
   deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory" | "shaper">;
   hooks: HookRegistry;
-  turnContext: Pick<TurnContext, "returned" | "holds" | "asleep">;
+  turnContext: Pick<TurnContext, "returned" | "holds" | "asleep" | "goingOn">;
   inbound: Pick<InboundRouter, "handle">;
   admission: Pick<Admission, "noticeDropped" | "strangerOf">;
   voice: Pick<Voice, "reply">;
@@ -136,6 +136,7 @@ export function chatQueue(parts: {
     onDropped: (envelope, reason) => {
       // A shutdown keeps what was waiting: it stays in the inbox and is answered after the restart.
       if (parts.inbox().dropped(envelope, reason)) return;
+      turnContext.goingOn.dropped(envelope.id);
       log.warn("message dropped", {
         chat_id: envelope.chatId,
         gateway: envelope.gatewayId,
