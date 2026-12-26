@@ -10,9 +10,9 @@
  */
 
 /** Taken whole: anything to press and anything drawn. */
-const DRAWN = 'a, button, input, label, img, svg, pre, figure, canvas, [data-ui], [data-taken]';
-/** Taken line by line: a paragraph is as wide as its column and its words often are not, so the room beside a short line is free. */
-const WRITTEN = 'h1, h2, h3, p, li';
+const DRAWN = 'a, button, input, label, img, svg, pre, figure, canvas, [data-ui]';
+/** What is this near the window counts as in it. */
+const NEAR = 40;
 
 /** How much of a span is inside another, from 0 to 1. @param {number} at @param {number} length @param {number} from @param {number} room */
 const inside = (at, length, from, room) => Math.max(0, Math.min(at + length, from + room) - Math.max(at, from)) / length;
@@ -57,16 +57,19 @@ export function createGround(page, own) {
     takenIn(from) {
       /** @type {Box[]} */
       const taken = [];
-      for (const el of page.querySelectorAll(`${DRAWN}, ${WRITTEN}`)) {
-        const rect = el.getBoundingClientRect();
-        if (!rect.width || rect.bottom < -40 || rect.top > window.innerHeight + 40) continue;
-        if (own.contains(el) || el.closest('.is-away')) continue;
-        if (el.matches(DRAWN)) {
-          taken.push(onPage(rect, from));
-          continue;
-        }
-        range.selectNodeContents(el);
-        for (const line of range.getClientRects()) taken.push(onPage(line, from));
+      /** @param {DOMRect} rect */
+      const take = (rect) => {
+        if (rect.width && rect.bottom >= -NEAR && rect.top <= window.innerHeight + NEAR) taken.push(onPage(rect, from));
+      };
+      for (const el of page.querySelectorAll(DRAWN)) if (!own.contains(el) && !el.closest('.is-away')) take(el.getBoundingClientRect());
+      // All that is written, whatever it is written in, and line by line: a paragraph is as wide as its column and its
+      // words often are not, so the room beside a short line is free.
+      const words = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      while (words.nextNode()) {
+        const text = words.currentNode;
+        if (!text.textContent?.trim() || text.parentElement?.closest(DRAWN)) continue;
+        range.selectNodeContents(text);
+        for (const line of range.getClientRects()) take(line);
       }
       return taken;
     },

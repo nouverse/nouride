@@ -50,7 +50,7 @@ export function drive(root) {
   let grown = { from: 1, since: -SHRINK, way: 0 };
   const hand = { x: 0, y: 0, known: false, at: 0, from: { x: 0, y: 0 }, strayed: 0, mark: { x: 0, y: 0, at: 0 } };
   const at = { frame: 0, slow: 0, settling: 0, last: 0, scrolled: -SETTLED, greeted: 0, dusted: 0, ridden: 0 };
-  /** Something on the page may have changed under a parked cat: looked at once, on its next look up. */
+  /** The page may have changed under the cat: looked at once, when it next stands. */
   let changed = false;
 
   const catBox = () => ({ x: body.x - size.w / 2, y: body.y - size.h * MIDDLE, w: size.w, h: size.h });
@@ -94,6 +94,8 @@ export function drive(root) {
     const moved = Math.max(hand.at, at.scrolled);
 
     const before = mind;
+    const looks = changed && !isRiding(mind);
+    if (looks) changed = false;
     mind = think(mind, {
       now,
       pointer,
@@ -105,11 +107,10 @@ export function drive(root) {
       dozes: dozes && look.has(DOZING),
       cat,
       seen,
-      crowded: changed && !isRiding(mind) && ground.takenIn(from).some((box) => overlaps(cat, box)),
+      crowded: looks && ground.takenIn(from).some((box) => overlaps(cat, box)),
       arrived: hasArrived(body, goal(pointer, view, home)),
       spot: () => pointer && freeSpot({ pointer, size, taken: ground.takenIn(from), view, from: middleOf(cat) }),
     });
-    changed = false;
     const to = goal(pointer, view, home);
     const role = roleOf(ground.chapterAt(to.y, from));
     if (mind !== before) turn(before, now, { to, view, place, seen, role, pointer });
@@ -230,15 +231,17 @@ export function drive(root) {
     clearTimeout(at.settling);
     at.settling = window.setTimeout(lookUp, SETTLED + 30);
   };
+  /** The words run anew in another width, and a chapter's parts are still sliding in when the page already stands. */
+  const onChange = () => {
+    changed = true;
+    lookUp();
+  };
   /** @param {MouseEvent} event */
   const onClick = (event) => {
     if (!isOut(mind)) return;
     // Copied: a small hop, pleased. And whatever was pressed may have opened something where it stands.
     if (event.target instanceof Element && event.target.closest('[data-copy]') && mind.doing === 'parked') look.hop(26);
-    window.setTimeout(() => {
-      changed = true;
-      lookUp();
-    }, 350);
+    window.setTimeout(onChange, 350);
   };
   /** @param {AnimationEvent} event */
   const onHere = (event) => {
@@ -255,8 +258,10 @@ export function drive(root) {
       window.addEventListener('pointermove', onMove, { passive: true });
       window.addEventListener('scroll', onScroll, { passive: true });
       window.addEventListener('resize', onScroll);
+      window.addEventListener('resize', onChange);
       document.addEventListener('click', onClick);
       page.addEventListener('animationend', onHere);
+      page.addEventListener('transitionend', onChange);
       onScroll();
     },
     /** The page as it was drawn: every chapter's picture in its place, and no other cat. */
@@ -269,8 +274,10 @@ export function drive(root) {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', onChange);
       document.removeEventListener('click', onClick);
       page.removeEventListener('animationend', onHere);
+      page.removeEventListener('transitionend', onChange);
       mind = atHome();
       root.classList.remove('is-out', 'is-asleep');
       ground.empty(false);

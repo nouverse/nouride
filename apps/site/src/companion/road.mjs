@@ -17,6 +17,8 @@ import { freeAlong, overlaps } from './spot.mjs';
 /** A chapter's picture is the cat while this much of it is in the window. */
 const IN_VIEW = 0.35;
 const SETTLED = 200;
+/** One part of a chapter after the other slides in, less than this apart, in milliseconds. */
+const ARRIVED = 120;
 const SLEEP_AFTER = 12_000;
 /** How quickly it catches up with where it should be: most of the way in a fifth of a second. */
 const CATCH_UP = 11;
@@ -58,15 +60,20 @@ export function road(root) {
     if (!at.frame) at.frame = requestAnimationFrame(tick);
   };
 
-  /** The page stands: is there room for it where it is? */
+  /** The page stands, or what was still sliding in on it has arrived: is there room for it where it is? */
   const settle = () => {
     const from = ground.corner();
     const view = ground.view(from);
+    const rode = root.classList.contains('is-riding');
     root.classList.remove('is-riding');
     const foot = { x: view.x, y: view.y + view.h - mate.offsetHeight, w: view.w, h: mate.offsetHeight };
     const taken = ground.takenIn(from).filter((box) => overlaps(box, foot));
     const free = freeAlong({ at: to, width: mate.offsetWidth, taken, from: 0, to: room() + mate.offsetWidth });
+    // Asked again and standing well, it is left in peace, asleep or not.
+    if (!rode && free === (root.classList.contains('is-down') ? null : to)) return;
     root.classList.toggle('is-down', free === null);
+    root.classList.remove('is-asleep');
+    clearTimeout(at.sleep);
     if (free !== null) {
       if (Math.abs(free - to) > 6) facing = Math.sign(free - to);
       to = free;
@@ -82,27 +89,35 @@ export function road(root) {
     }, SLEEP_AFTER);
   };
 
-  const onScroll = () => {
-    const y = window.scrollY;
+  /** Where the page puts it and what it carries there: as the page is scrolled, and when the window is another. */
+  const along = () => {
     const from = ground.corner();
     const view = ground.view(from);
     const whole = document.documentElement.scrollHeight - window.innerHeight;
-    const through = whole > 0 ? Math.min(1, Math.max(0, y / whole)) : 0;
+    const through = whole > 0 ? Math.min(1, Math.max(0, window.scrollY / whole)) : 0;
     root.style.setProperty('--p', through.toFixed(4));
     root.classList.toggle('is-out', heroIsBy() && !ground.placeIn(from, view, IN_VIEW));
     clearTimeout(at.settling);
     clearTimeout(at.sleep);
     at.settling = window.setTimeout(settle, SETTLED);
-    if (y === scrolled) return;
-    facing = y < scrolled ? -1 : 1;
-    ridden += Math.abs(y - scrolled) * 0.7;
-    scrolled = y;
     to = through * room();
     role = roleOf(ground.chapterAt(view.y + view.h * 0.6, from));
     look.show(role.ride, facing);
     root.classList.add('is-riding');
     root.classList.remove('is-down', 'is-asleep');
     move();
+  };
+  const onScroll = () => {
+    const y = window.scrollY;
+    if (y !== scrolled) facing = y < scrolled ? -1 : 1;
+    ridden += Math.abs(y - scrolled) * 0.7;
+    scrolled = y;
+    along();
+  };
+  /** A chapter's parts slide in for longer than the page takes to stand. */
+  const onArrived = () => {
+    clearTimeout(at.settling);
+    at.settling = window.setTimeout(settle, ARRIVED);
   };
 
   return {
@@ -112,10 +127,12 @@ export function road(root) {
       scrolled = window.scrollY;
       root.classList.add('is-road');
       look.fetch(['ride', 'ride-left']);
-      look.show('ride', 1);
       window.addEventListener('scroll', onScroll, { passive: true });
-      window.addEventListener('resize', onScroll);
-      onScroll();
+      window.addEventListener('resize', along);
+      page.addEventListener('transitionend', onArrived);
+      along();
+      // It comes up where the page is, and does not race there from the edge.
+      x = to;
     },
     stop() {
       on = false;
@@ -124,7 +141,8 @@ export function road(root) {
       clearTimeout(at.settling);
       clearTimeout(at.sleep);
       window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
+      window.removeEventListener('resize', along);
+      page.removeEventListener('transitionend', onArrived);
       root.classList.remove('is-road', 'is-out', 'is-riding', 'is-down', 'is-asleep');
     },
   };
