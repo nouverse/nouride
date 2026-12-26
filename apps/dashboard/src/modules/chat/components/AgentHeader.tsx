@@ -51,6 +51,7 @@ export function AgentHeader({
   title,
   readOnly,
   gone,
+  starts,
   history,
   notes,
   choice,
@@ -69,6 +70,8 @@ export function AgentHeader({
   readOnly?: { platform: string };
   /** The agent was deleted: its chats are read, and no new one is begun. */
   gone?: boolean;
+  /** Whether a new chat with it is offered: not where it was deleted, nor to an account that only looks. */
+  starts: boolean;
   /** History's drawer, drawn by the conversation's pane under this bar; its toggle is here. */
   history: { open: boolean; toggle: () => void };
   /** The work notes drawer's toggle; absent where there are none to show. */
@@ -144,12 +147,12 @@ export function AgentHeader({
             <History size={17} aria-hidden="true" />
             <span className={WORD}>History</span>
           </button>
-          {gone ? null : (
+          {starts ? (
             <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, "bar-packed:hidden", SQUARE)} aria-label={`New chat with ${name}`}>
               <Plus size={17} aria-hidden="true" />
               <span className={WORD}>New chat</span>
             </Link>
-          )}
+          ) : null}
         </>
       ) : null}
       <ConversationMore
@@ -159,6 +162,7 @@ export function AgentHeader({
         {...(title !== undefined ? { title } : {})}
         readOnly={Boolean(readOnly)}
         gone={gone}
+        starts={starts}
         history={history}
         packed={packed}
         {...(notes ? { notes } : {})}

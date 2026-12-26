@@ -39,6 +39,8 @@ export interface MoreProps {
   /** It answers no more here: a deleted agent, or a chat that lives on a chat app. */
   readOnly: boolean;
   gone: boolean | undefined;
+  /** Whether a new chat with its agent is offered (`AgentHeader`). */
+  starts: boolean;
   history: { open: boolean; toggle: () => void };
   /** A wide window's bar too narrow for History and a new chat: they are rows of the menu. */
   packed?: boolean;
@@ -92,7 +94,7 @@ export function ConversationMore(props: MoreProps) {
   );
 }
 
-function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionId, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
+function MoreMenu({ agentId, name, title, starts, history, packed, notes, sessionId, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
   const removes = Boolean(sessionId && onDelete);
   if (!notes && !removes && !packed) return null;
   return (
@@ -113,7 +115,7 @@ function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionI
               </button>
             </li>
           ) : null}
-          {packed && !gone ? (
+          {packed && starts ? (
             <li>
               <Link to="/chat" search={{ agent: agentId }} className="min-h-11 gap-3 rounded-xl text-sm" onClick={close} aria-label={`New chat with ${name}`}>
                 <Plus size={16} aria-hidden="true" /> New chat
@@ -148,7 +150,7 @@ function MoreMenu({ agentId, name, title, gone, history, packed, notes, sessionI
   );
 }
 
-function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, history, notes, choice, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
+function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, starts, history, notes, choice, onDelete, deleting, buttonClassName, onRemove, onRename, onButton }: MoreProps & Acts) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   /** A row that does its thing once the sheet has gone. */
@@ -164,11 +166,11 @@ function MoreSheet({ agentId, name, title, sessionId, readOnly, gone, history, n
           {!gone ? <LimitRing agentId={agentId} name={name} buttonClassName="" row={close} /> : null}
           <hr className="mx-2.5 my-1.5 border-base-content/[0.08]" />
           <SheetRow icon={<History size={17} />} title="History" detail={`${name}'s conversations`} aria-expanded={history.open} onClick={then(history.toggle)} />
-          {gone ? null : (
+          {starts ? (
             <Link to="/chat" search={{ agent: agentId }} className={SHEET_ROW} onClick={close} aria-label={`New chat with ${name}`}>
               <RowBody icon={<Plus size={17} />} title="New chat" />
             </Link>
-          )}
+          ) : null}
           {notes ? <SheetRow icon={<NotebookPen size={17} />} title={notesWords(notes)} detail={notes.open ? undefined : notesCount(notes.count)} onClick={then(notes.toggle)} /> : null}
           {sessionId && onDelete ? (
             <>

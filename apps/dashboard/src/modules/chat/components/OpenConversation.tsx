@@ -104,6 +104,7 @@ export function OpenConversation(
               {...(writes && now.title !== undefined ? { title: now.title } : {})}
               {...(now.elsewhere ? { readOnly: { platform: now.elsewhere } } : {})}
               gone={now.gone}
+              starts={writes && !now.gone}
               history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}
               {...(workNotes.data ? { notes: { open: notesOpen, count: workNotes.data.tasks.length, toggle: () => { setHistoryOpen(false); toggleNotes(); } } } : {})}
               {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteOnScreen } : {})}

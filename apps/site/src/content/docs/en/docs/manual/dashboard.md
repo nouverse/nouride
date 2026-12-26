@@ -1021,7 +1021,8 @@ picture or one video alone is drawn as before, a video with its player in place.
 
 **Your chats are yours.** Each account sees its own: its conversations with each agent here, its private chats with the
 agents on Telegram, Discord and WhatsApp (by the person it is under People), the groups that person spoke in, and the
-rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. An operator or a
+rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. A viewer reads its
+chats and starts none: it has no box to write in, no **New chat** and no new room. An operator or a
 viewer never sees anyone else's: not in the list, not by its link. An admin picks whose chats in the dropdown beside the
 search, in the list and in History: **Mine** (where it starts), **Everyone**, which lists every conversation set apart by
 person, then what scheduled jobs said on their own, then the private chats of people not yet under People, one person
