@@ -146,4 +146,10 @@ const other = locale === 'id' ? 'en' : 'id';
       font-size: 1rem;
     }
   }
+  /* Held upright there is height for a stage that the card fits on, however small the phone. */
+  @media (max-width: 47.99rem) and (orientation: portrait) {
+    main {
+      --tall: clamp(18.5rem, 100svh - 21rem, 30rem);
+    }
+  }
 </style>

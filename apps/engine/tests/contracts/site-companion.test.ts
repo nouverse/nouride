@@ -296,11 +296,13 @@ describe("the companion's pictures", () => {
 
   test("where the cat is in a chapter's picture is where `data-cat` says: it leaves and comes back without a jump", () => {
     /** Each picture's import, the element that shows it, and the part of it that is the cat. */
-    const shown = [...landing.matchAll(/<img class="([\w-]+)"[^>]*data-place data-cat="([\d. ]+)" src=\{(\w+)\.src\}/g)].map((match) => ({
-      file: new RegExp(`import ${match[3]} from '@brand/([^']+)';`).exec(landing)![1]!,
-      says: match[2]!.split(" ").map(Number),
-    }));
-    expect(shown.map(({ file }) => file).sort()).toEqual(["mascot/riding/08-delivery.webp", "mascot/standing/05-laptop.webp", "mascot/standing/06-sleeping.webp"]);
+    const shown = [landing, read("src/components/play/Game.astro")].flatMap((page) =>
+      [...page.matchAll(/<img class="([\w-]+)"[^>]*data-place data-cat="([\d. ]+)" src=\{(\w+)\.src\}/g)].map((match) => ({
+        file: new RegExp(`import ${match[3]} from '@brand/([^']+)';`).exec(page)![1]!,
+        says: match[2]!.split(" ").map(Number),
+      })),
+    );
+    expect(shown.map(({ file }) => file).sort()).toEqual(["mascot/companion/hello.webp", "mascot/riding/08-delivery.webp", "mascot/standing/05-laptop.webp", "mascot/standing/06-sleeping.webp"]);
     // The cat is the largest thing drawn: the sparks and the letters of its sleep beside it are not it.
     const measure = `
       const sharp = (await import("sharp")).default;

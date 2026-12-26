@@ -398,6 +398,19 @@ describe("the game's pictures", () => {
     }
     expect(beyond).toBeGreaterThan(20);
   });
+
+  test("on a narrow stage the start keeps over the ears of the cat that waits there", () => {
+    const game = read("src/components/play/Game.astro");
+    const frame = /const FRAME = \{ w: ([\d.]+), h: ([\d.]+), foot: ([\d.]+) \};/.exec(read("src/play/scene.mjs"))!.slice(1).map(Number);
+    // How high it stands on the stage, and which part of its picture is the cat: `site-companion.test.ts` holds that to the drawing.
+    const stands = Number(/\.waits \{[^}]*bottom: calc\((\d+) \* var\(--u\)\);/.exec(game)![1]);
+    const above = Number(/class="waits" data-place data-cat="[\d.]+ ([\d.]+) /.exec(game)![1]);
+    const sheet = Number(/@container \(max-width: 40rem\) and \(max-aspect-ratio: 2 \/ 1\) \{\s*\.at-start \{\s*bottom: calc\((\d+) \* var\(--u\)\);/.exec(game)![1]);
+    const ears = stands + frame[1]! * (1 - above);
+    expect(sheet).toBeGreaterThanOrEqual(ears);
+    expect(sheet).toBeLessThan(ears + 12);
+    expect(game).toContain("  .stage,\n  .sheet {\n");
+  });
 });
 
 describe("the words around it", () => {

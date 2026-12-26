@@ -151,9 +151,12 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
   .game p {
     margin: 0;
   }
-  .stage {
+  .stage,
+  .sheet {
     /* One of the road's units, as the canvas has it (`play/scene.mjs`): what stands on the poster stands where the game draws it. */
     --u: min(100cqw / 540, 100cqh / 350);
+  }
+  .stage {
     position: absolute;
     inset: 0;
   }
@@ -464,6 +467,39 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
     }
     .chip {
       font-size: 0.875rem;
+    }
+  }
+
+  /* A narrow stage: the cat waits under the button, so all that is said before a run is over its ears. On a stage that
+     is wide for its height it waits beside them. */
+  @container (max-width: 40rem) and (max-aspect-ratio: 2 / 1) {
+    .at-start {
+      bottom: calc(162 * var(--u));
+      gap: 0.6rem;
+      padding-block: 0.5rem;
+    }
+  }
+  /* A low stage, on the smallest phones and on any held sideways: the card is whole on it. */
+  @container (max-height: 20rem) {
+    .card {
+      gap: 0.15rem;
+      padding: 0.65rem 0.75rem 0.75rem;
+    }
+    .card .said {
+      font-size: 1.0625rem;
+    }
+    .total b {
+      font-size: 2.25rem;
+    }
+    .acts {
+      flex-wrap: nowrap;
+      gap: 0.5rem;
+      margin-top: 0.35rem;
+    }
+    .acts .go {
+      min-height: 2.75rem;
+      padding: 0.5rem 0.95rem;
+      font-size: 0.9375rem;
     }
   }
 
