@@ -351,6 +351,19 @@ describe("under a room's box", () => {
       await says("No tag: Nix answers.");
     });
   });
+
+  test("a room that is in no list of the reader's says itself who answers any message; the list's word is the newer", async () => {
+    answer(roomPages({ ...ROOM, row: null }));
+    await renderPage("/chat/room/room_1", () => says("No tag: Nouva answers."));
+    answer(roomPages({ ...ROOM, row: { untagged: "nix" } }));
+    await renderPage("/chat/room/room_1", () => says("No tag: Nix answers."));
+    // Changed to nobody: a row that names none says so, whatever the room said as it was opened.
+    answer(roomPages({ ...ROOM, row: {} }));
+    await renderPage("/chat/room/room_1", async (host) => {
+      await shows(host, "t1");
+      await says("No tag: nobody answers here.");
+    });
+  });
 });
 
 describe("the chat over a page, minimized", () => {

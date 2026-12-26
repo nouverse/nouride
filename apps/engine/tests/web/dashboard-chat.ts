@@ -1,6 +1,6 @@
 /**
- * The dashboard's own chat over the real pipeline: its connection, the chat's routes and a room's, the uploads and the
- * list of files, with an account of an operator and one of an admin signed in by turns. For a test of what a message
+ * The dashboard's own chat over the real pipeline: its connection, the routes of the chat, its list, a room and the
+ * Groups page, the uploads and the list of files, with an account of an operator and one of an admin signed in by turns. For a test of what a message
  * sent there leaves behind, and what the page is handed of it.
  */
 
@@ -17,8 +17,11 @@ import { RoomMessageStore } from "@/modules/chat-events/room-messages.store.ts";
 import { LocalGateway } from "@/modules/gateways/local.ts";
 import { RoomPinStore } from "@/modules/rooms/room-pins.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
+import { registerChatListRoutes } from "@/modules/web/control/routes/chat-list.ts";
 import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
+import { registerGroupRoutes } from "@/modules/web/control/routes/groups.ts";
 import { registerRoomTopicRoutes } from "@/modules/web/control/routes/room-topics.ts";
+import { registerRoomRoutes } from "@/modules/web/control/routes/rooms.ts";
 import { UploadStore } from "@/modules/web/control/uploads.ts";
 import { conversationOf } from "../helpers.ts";
 import { pipelineBench, type Bench, type BenchOptions } from "../pipeline-bench.ts";
@@ -86,8 +89,7 @@ async function dashboardChat(benches: Bench[], { answers = [{ text: "Tuesday or 
     c.set("principal", { kind: "user", actor: who.username, role: who.role, user: who });
     await next();
   });
-  registerChatRoutes(app as never, deps as never);
-  registerRoomTopicRoutes(app as never, deps as never);
+  for (const register of [registerChatRoutes, registerRoomRoutes, registerRoomTopicRoutes, registerChatListRoutes, registerGroupRoutes]) register(app as never, deps as never);
   const send = async (body: Record<string, unknown>): Promise<Sent> => {
     const answer = await app.request("/chat/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     return { status: answer.status, body: (await answer.json()) as Sent["body"] };

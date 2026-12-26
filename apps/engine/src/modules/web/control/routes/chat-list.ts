@@ -15,6 +15,7 @@ import { personFor, SESSIONS_READ, speakersOf, SPOKEN } from "@/modules/pipeline
 import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
+import { untaggedAnswer } from "../untagged.ts";
 import { isMine, readerAs, readerOf, Spoke, whoseAsked, type Reader } from "../whose.ts";
 import { openAgentsOn } from "../agent-open.ts";
 
@@ -140,13 +141,10 @@ function goneOf(deps: ControlDeps, rooms: Set<string>, reader: Reader): ChatList
 }
 
 /** The dashboard's rooms, with who answers a message there that tags nobody. */
-function roomsOf(deps: ControlDeps, local: string, platform: GatewayName): ChatListRoom[] {
+function roomsOf(deps: ControlDeps, local: string, platform: string): ChatListRoom[] {
   return (deps.rooms?.list(local) ?? []).map((room) => {
     const turn = deps.turns?.forChat(local, room.chatId, 1).at(-1) ?? null;
     const line = newer(turnLine(turn), saidLast(deps, [local], room.chatId));
-    const untagged = deps.pipeline.untaggedAnswerer({ gateway: platform, gatewayId: local, chatId: room.chatId });
-    // The room's own choice, the one `/mention` writes there: what its header's picker shows as picked.
-    const own = deps.pipeline.roomMention(platform, room.chatId);
     return {
       chatId: room.chatId,
       ...(room.title ? { title: room.title } : {}),
@@ -155,8 +153,7 @@ function roomsOf(deps: ControlDeps, local: string, platform: GatewayName): ChatL
       at: Math.max(room.createdAt, line?.at ?? 0, turn?.startedAt ?? 0),
       ...bare(line),
       working: (deps.turns?.runningForChat(local, room.chatId) ?? []).length > 0,
-      ...(untagged ? { untagged } : {}),
-      ...(own ? { mention: { requireTag: own.requireMention, ...(own.answerer ? { answerer: own.answerer } : {}) } } : {}),
+      ...untaggedAnswer(deps, { platform, gatewayId: local, chatId: room.chatId }),
     };
   });
 }

@@ -4,6 +4,7 @@
  */
 
 import type { TurnEventData, TurnStepKind } from "@nouride/shared";
+import type { UntaggedAnswer } from "./groups.ts";
 
 /**
  * The page a message was written from, as `POST /chat/send` takes it in `page`: sent by the chat that floats over the
@@ -558,6 +559,9 @@ export interface Room {
   topic?: RoomTopic;
   members: { agentId: string; addedBy?: string; addedAt: number }[];
 }
+
+/** A room read by its id, with who answers there: it is opened by a link too, from no list the reader has. */
+export type OpenRoom = Room & UntaggedAnswer;
 
 /** What `POST /chat/send` answers: where the message went, its id, and its words as the daemon kept them. */
 export interface ChatSent {

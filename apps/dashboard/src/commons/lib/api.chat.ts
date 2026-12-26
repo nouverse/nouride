@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, LiveEditOffer, LiveTurn, OpenPage, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, LiveEditOffer, LiveTurn, OpenPage, OpenRoom, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -34,7 +34,7 @@ export const chatApi = {
    */
   chatList: (whose = "mine") => request<ChatListPayload>(`${control}/chat-list${whose !== "mine" ? `?${new URLSearchParams({ whose })}` : ""}`),
 
-  room: (chatId: string) => request<{ room: Room }>(`${control}/rooms/${encodeURIComponent(chatId)}`),
+  room: (chatId: string) => request<{ room: OpenRoom }>(`${control}/rooms/${encodeURIComponent(chatId)}`),
 
   createRoom: (input: { agentIds: string[]; title?: string; /** The room it is a topic of, and the word it is filed under. */ topic?: { of: string; tag?: string } }) =>
     post<{ room: Room }>(`${control}/rooms`, input),

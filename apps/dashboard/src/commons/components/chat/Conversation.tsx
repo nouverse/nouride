@@ -15,7 +15,7 @@
 
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LiveTurn, OpenPage, Room } from "@nouride/wire";
+import type { LiveTurn, OpenPage, OpenRoom, UntaggedAnswer } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { agentState, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
@@ -64,7 +64,7 @@ export interface ConversationNow {
    */
   status: { state?: AgentState; title?: string; words?: string; more?: string };
   /** The room, when it is one: nobody may have spoken in it yet. */
-  room: Room | null;
+  room: OpenRoom | null;
   /** The chat app a private chat lives on: read here, answered there. */
   elsewhere: string | undefined;
   /** Its agent was deleted: the chat is kept to read, and nothing is written in it while no agent has the id. */
@@ -91,8 +91,11 @@ export interface ConversationProps {
   draft?: { text: string | undefined; onTaken: () => void };
   /** The elements picked on an artifact's page for this conversation: drawn over the box and sent with its next message. */
   asks?: ChatAsks;
-  /** In a room, who answers a message that tags nobody, as the chat list says it. */
-  untagged?: string | undefined;
+  /**
+   * In a room, who answers a message that tags nobody, as the reader's chat list says it, which is read again every few
+   * seconds. A room that is not in the list, or not yet, says it itself.
+   */
+  answers?: UntaggedAnswer | undefined;
   /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
   lastSeen?: number | undefined;
   /** The Chats list's row it is, where it is shown elsewhere: read here, the row is marked read (`use-stream-marks.ts`). */
@@ -169,7 +172,7 @@ function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<Conversa
   };
 }
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, answers, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
 
@@ -363,7 +366,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               room={room}
               agents={agents}
               agentName={currentAgent?.displayName}
-              untagged={untagged}
+              untagged={(answers ?? room)?.untagged}
               nameOf={chat.nameOf}
               attachments={attachments}
               conversation={conversation}

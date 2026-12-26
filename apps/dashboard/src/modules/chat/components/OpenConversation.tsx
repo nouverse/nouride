@@ -79,7 +79,7 @@ export function OpenConversation(
         {...(roomChatId ? { roomChatId } : {})}
         {...(agent ? { agent } : {})}
         agents={data}
-        untagged={roomEntry?.untagged}
+        answers={roomEntry}
         lastSeen={lastSeen}
         onSession={goToStarted}
         // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
@@ -90,7 +90,7 @@ export function OpenConversation(
         header={(now) =>
           now.room ? (
             <>
-              <RoomHeader room={now.room} data={data} said={roomEntry} onDelete={open.deleteOnScreen} deleting={open.deleting} />
+              <RoomHeader room={now.room} data={data} said={roomEntry ?? now.room} onDelete={open.deleteOnScreen} deleting={open.deleting} />
               {topics.brief(now.room)}
             </>
           ) : (

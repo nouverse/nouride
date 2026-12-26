@@ -16,13 +16,14 @@
  * `roomAgents` already handles.
  */
 
-import type { Room } from "@nouride/wire";
+import type { OpenRoom, Room } from "@nouride/wire";
 import { newId } from "@nouride/shared";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayOpen, readerOf, Spoke } from "../whose.ts";
 import { jsonBody } from "../payloads.ts";
 import { CHAT_OFF } from "../plain.ts";
+import { untaggedAnswer } from "../untagged.ts";
 import { startedWords, topicAsked } from "./room-topics.ts";
 
 /** A room's chat id, generated here so the client never invents one. Matches the DM prefix shape. */
@@ -105,7 +106,7 @@ export function registerRoomRoutes(control: ControlApp, deps: ControlDeps): void
     if (!deps.rooms || !local) return c.json({ error: "rooms are not available" }, 501);
     const room = deps.rooms.get(local, c.req.param("chatId"));
     if (!room || !yours(c.get("principal"), room.chatId)) return c.json({ error: "no such room" }, 404);
-    return c.json({ room } satisfies { room: Room });
+    return c.json({ room: { ...room, ...untaggedAnswer(deps, { ...room, platform: deps.local?.platform ?? "web" }) } } satisfies { room: OpenRoom });
   });
 
   /**

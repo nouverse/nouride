@@ -69,7 +69,7 @@ export function ConversationComposer({
   room: Room | null;
   agents: ChatAgents["agents"];
   agentName: string | undefined;
-  /** In a room, who answers a message that tags nobody and answers no agent's, as the chat list says it. */
+  /** In a room, who answers a message that tags nobody and answers no agent's. */
   untagged: string | undefined;
   nameOf: (agentId: string) => string;
   attachments: Attachments;

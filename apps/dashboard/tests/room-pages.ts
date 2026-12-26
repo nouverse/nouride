@@ -4,7 +4,7 @@
  * is the test's to say.
  */
 
-import type { ChatTurn, LiveTurn, Room, RoomMessage, RoomPin, RoomTopic } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, OpenRoom, RoomMessage, RoomPin, RoomTopic, UntaggedAnswer } from "@nouride/wire";
 import { WIRE } from "./mount-harness.ts";
 
 type Pages = Record<string, { status: number; body: unknown }>;
@@ -34,18 +34,29 @@ interface Said {
   me?: unknown;
 }
 
+interface InRoom extends Said {
+  messages?: RoomMessage[];
+  pins?: RoomPin[];
+  members?: string[];
+  /** Who answers there with no tag; null for nobody. */
+  untagged?: string | null;
+  /** What the rooms' rows in the chat list say of that instead; null where the reader's list has no such rows. */
+  row?: UntaggedAnswer | null;
+}
+
 const shell = (me: unknown, members: string[]) => ({
   "/auth/me": ok(me),
   "/status": ok({ ...STATUS, orchestrator: "nouva", agents: members.map((id) => ({ ...STATUS.agents[0], id, displayName: nameOf(id), headline: null })) }),
 });
 
 /** The room at `/chat/room/room_1`, and beside it the topic `room_2` started in it. */
-export function roomPages({ messages = [], turns = [], live = [], pins = [], members = ["nouva", "nix"], untagged = "nouva", me = as("admin") }: Said & { messages?: RoomMessage[]; pins?: RoomPin[]; members?: string[]; untagged?: string | null }): Pages {
-  const opened = (chatId: string, title: string, topic?: RoomTopic): Room => ({ gatewayId: DASHBOARD, chatId, title, createdAt: NOW - 60 * MINUTE, ...(topic ? { topic } : {}), members: members.map((agentId) => ({ agentId, addedAt: NOW - 60 * MINUTE })) });
+export function roomPages({ messages = [], turns = [], live = [], pins = [], members = ["nouva", "nix"], untagged = "nouva", row, me = as("admin") }: InRoom): Pages {
+  const answers: UntaggedAnswer = untagged ? { untagged } : {};
+  const opened = (chatId: string, title: string, topic?: RoomTopic): OpenRoom => ({ gatewayId: DASHBOARD, chatId, title, createdAt: NOW - 60 * MINUTE, ...answers, ...(topic ? { topic } : {}), members: members.map((agentId) => ({ agentId, addedAt: NOW - 60 * MINUTE })) });
   const rooms = [opened("room_1", "Launch"), opened("room_2", "Port permits", { of: "room_1", tag: "Research" })];
   return {
     ...shell(me, [...new Set(["nouva", "nix", "nexa", ...members])]),
-    "/chat-list": ok({ agents: [], groups: [], gone: [], rooms: rooms.map(({ chatId, title, topic }) => ({ chatId, title, members, at: NOW - MINUTE, working: false, ...(untagged ? { untagged } : {}), ...(topic ? { topic } : {}) })) }),
+    "/chat-list": ok({ agents: [], groups: [], gone: [], rooms: row === null ? [] : rooms.map(({ chatId, title, topic }) => ({ chatId, title, members, at: NOW - MINUTE, working: false, ...(row ?? answers), ...(topic ? { topic } : {}) })) }),
     ...Object.fromEntries(
       rooms.flatMap((room, at) => [
         [`/rooms/${room.chatId}`, ok({ room })],

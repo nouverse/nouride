@@ -5,6 +5,7 @@
  */
 
 import type { RoomTopic } from "./chat.ts";
+import type { UntaggedAnswer } from "./groups.ts";
 
 /** The last thing said somewhere, cut to a line: by an agent (its id) or by a person (the name their app shows). */
 export interface ChatListLine {
@@ -29,7 +30,7 @@ export interface ChatListAgent {
 }
 
 /** A room made in the dashboard: one conversation with several agents. */
-export interface ChatListRoom {
+export interface ChatListRoom extends UntaggedAnswer {
   chatId: string;
   title?: string;
   /** Absent for a room that is no topic of another. */
@@ -38,16 +39,6 @@ export interface ChatListRoom {
   at: number;
   last?: ChatListLine;
   working: boolean;
-  /**
-   * Who answers a message that tags nobody, as the router decides it (`InboundRouter.untaggedAnswerer`): absent when
-   * nobody does, and such a message is only kept in the room.
-   */
-  untagged?: string;
-  /**
-   * The room's own answer to that, where it gave one with `/mention` or from its header: a tag is needed, or none is
-   * and the agent named answers. Absent while the room follows its members' rule.
-   */
-  mention?: { requireTag: boolean; answerer?: string };
 }
 
 /**
