@@ -1081,8 +1081,9 @@ click is your browser's own menu.
 
 **Reply** answers one message among many (0.8.73). The message goes over the box, with who said it, and what you send
 next answers it: the agent reads the two together. **✕** takes it off again. In a room, the agent whose message you
-answer is the one that answers you, with no tag. What you sent then has that message in a line over its words: press the
-line to go to it. A chat on a chat app is answered in that app, so its messages have no **Reply** here.
+answer is the one that answers you, with no tag. Tag another agent in it, and both answer. What you sent then has that
+message in a line over its words: press the line to go to it. A chat on a chat app is answered in that app, so its
+messages have no **Reply** here.
 
 **Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it.
 

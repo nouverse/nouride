@@ -1137,9 +1137,9 @@ membuka semuanya. Klik kanan tetap membuka menu browser-mu.
 
 **Reply** menjawab satu pesan di antara yang banyak (0.8.73). Pesan itu muncul di atas kotak ketik, dengan nama yang
 menulisnya, dan yang kamu kirim berikutnya menjawab pesan itu: agent membaca keduanya bersama. **✕** membatalkannya. Di
-room, agent yang pesannya kamu jawab adalah yang menjawabmu, tanpa tag. Setelah terkirim, pesan yang dijawab ada di
-sebaris di atas kata-katamu: tekan baris itu untuk menuju ke sana. Chat di aplikasi chat dijawab di aplikasinya, jadi
-pesannya gak punya **Reply** di sini.
+room, agent yang pesannya kamu jawab adalah yang menjawabmu, tanpa tag. Kalau di situ kamu tag agent lain, keduanya
+menjawab. Setelah terkirim, pesan yang dijawab ada di sebaris di atas kata-katamu: tekan baris itu untuk menuju ke sana.
+Chat di aplikasi chat dijawab di aplikasinya, jadi pesannya gak punya **Reply** di sini.
 
 **Pins, Topics, dan Scheduled** ada di atas chat sebuah room, jadi room yang panjang bisa dibaca dari yang penting saja.
 

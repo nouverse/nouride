@@ -324,6 +324,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 agent={currentAgent}
                 look={currentAgent ? chat.looks.get(currentAgent.id) : undefined}
                 room={room}
+                answers={(answers ?? room)?.untagged}
+                nameOf={chat.nameOf}
                 senderName={senderName}
                 narrow={narrow}
                 onPick={looksOnly ? undefined : (prompt) => composerRef.current?.pickPrompt(prompt)}

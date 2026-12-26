@@ -165,7 +165,7 @@ export function Composer(props: ComposerProps) {
                 !writable
                   ? "Read-only: this conversation belongs to another chat app"
                   : room
-                    ? "Message the room"
+                    ? `Message the ${room.topic ? "topic" : "room"}`
                     : `Message ${currentAgent?.displayName || "agent"}…`
               }
               rows={1}
