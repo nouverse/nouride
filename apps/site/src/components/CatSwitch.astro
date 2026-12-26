@@ -5,6 +5,7 @@
  * The same switch stands on the landing page and by the docs' corner cat, and both read one choice, kept in the
  * reader's browser (`companion/choice.mjs`): it is one cat. A reader who asked for less motion has a cat that stands
  * still, and with no script there is none that moves, so in both cases there is nothing to turn off and no switch.
+ * While the game is played the cat is in it, and the switch is out of the way of the finger that plays.
  */
 
 import head from '@brand/mascot/standing/12-head.webp';
@@ -33,6 +34,7 @@ const t = catCopy(locale);
       const show = () => button.setAttribute('aria-checked', String(catIsOn()));
       button.addEventListener('click', () => setCat(!catIsOn()));
       document.addEventListener(CHANGED, show);
+      document.addEventListener('nouride:play', (event) => button.classList.toggle('is-out', (event as CustomEvent<{ on: boolean }>).detail.on));
       show();
       button.hidden = false;
       // Out of the docs page's own layer, which lies under the table of contents' column: there a click never reached it.
@@ -62,6 +64,9 @@ const t = catCopy(locale);
   .cat-switch[hidden],
   .cat-switch.in-docs {
     display: none;
+  }
+  .cat-switch.is-out {
+    visibility: hidden;
   }
   @media screen and (min-width: 72rem) and (min-height: 40rem) {
     .cat-switch.in-docs:not([hidden]) {

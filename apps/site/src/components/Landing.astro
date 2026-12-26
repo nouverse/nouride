@@ -43,6 +43,8 @@ import Tour from './landing/Tour.astro';
 import HeroRiding from './landing/HeroRiding.astro';
 import Companion from './landing/Companion.astro';
 import CatSwitch from './CatSwitch.astro';
+import Game from './play/Game.astro';
+import { playCopy } from '../i18n/play.mjs';
 import { Icon } from '@astrojs/starlight/components';
 import {
   INSTALL_COMMAND,
@@ -108,6 +110,7 @@ const { locale, t, canonical } = Astro.props;
 const href = (slug: string) => `/${locale}/${slug}/`;
 const year = new Date().getFullYear();
 const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
+const game = playCopy(locale);
 ---
 
 <Site locale={locale} title={t.meta.title} description={t.meta.description} canonical={canonical}>
@@ -366,6 +369,15 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
         );
       })}
     </ul>
+  </section>
+
+  <!-- The game: something to do while they work. Its picture is markup, and the game is fetched when Play is pressed. -->
+  <section class="chapter play" id="play" data-role="play" data-reveal>
+    <div class="play-head">
+      <h2 class="display" style="--i:0">{game.section.title}</h2>
+      <p class="lead" style="--i:1">{game.section.lead} <a class="text-link" href={`/${locale}/play/`}>{game.section.link}</a></p>
+    </div>
+    <div class="play-stage" style="--i:2"><Game locale={locale} /></div>
   </section>
 
   <!-- The footprint: one measured number, with its date, and the cat asleep beside it: at home on very little. -->
@@ -1503,6 +1515,19 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
     }
   }
 
+  /* ── The game: its stage across the page ───────────────────────────────────────────────────────────────────────── */
+  .play {
+    padding-top: 0;
+  }
+  .play-head {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: 1.5rem 3rem;
+    align-items: end;
+    max-width: 77.5rem;
+    margin: 0 auto clamp(1.75rem, 3.5vw, 3rem);
+  }
+
   /* ── The footprint: one figure ────────────────────────────────────────────────────────────────────────────────── */
   .box {
     position: relative;
@@ -1864,8 +1889,11 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
       width: 10rem;
       margin: 0 auto 0.75rem;
     }
-    .office {
+    .office,
+    .play-head {
       grid-template-columns: minmax(0, 1fr);
+    }
+    .office {
       min-height: 0;
     }
     .keeps {
@@ -1883,6 +1911,11 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
     }
     .hero-top {
       padding-top: 0.5rem;
+    }
+    /* From edge to edge: the more of the road is seen, the more time there is. */
+    .play-stage {
+      --round: 0;
+      margin-inline: calc(-1 * var(--m));
     }
     .tagline {
       font-size: var(--s-body);

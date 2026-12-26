@@ -127,7 +127,20 @@ ride. With a mouse it rides after the pointer; with a finger it rides along the 
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
-A picture no pose holds (asleep on the scooter, the stamp in its paw) is generated with a pose beside it as the
+**The game** (`apps/site/src/play/`, on a page through `components/play/Game.astro`) is the same cat on the same
+scooter, bringing messages home: a section of the landing page and a page of its own (`/play/`).
+
+- Its rules know no screen (`rules.mjs`, `course.mjs`): a run is the same on a phone and on a desk, and whatever the
+  road brings can be got through with the one button. A new piece of road is one line in `PIECES`, and its test plays it.
+- The cat and what stands on the road are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in
+  code (`town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
+- **What is there before anybody plays is the game's own first frame**, drawn at build time (`poster.mjs`). The game is
+  fetched when Play is pressed: a reader who plays nothing pays for nothing.
+- It takes Space and the arrows only while it is ridden, stops when nobody looks, is silent until its sound is turned
+  on, and keeps the best score in the browser and nowhere else.
+- One cat still: while it is ridden the companion and its switch are away (`nouride:play`).
+
+A picture no pose holds (asleep on the scooter, the stamp in its paw, the tumble) is generated with a pose beside it as the
 reference, never drawn by hand in code; the ones in use are in `docs/design/mascot/drawn`.
 
 Three poses are also cut into parts, for motion that moves the tail, an ear or the head where a pose can only be

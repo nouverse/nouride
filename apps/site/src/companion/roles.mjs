@@ -18,6 +18,7 @@ export const ROLES = {
   approvals: { ride: 'stamp', rest: 'stamp' },
   office: { ride: 'night', rest: 'night' },
   learn: { ride: 'ride', rest: 'book' },
+  play: { ride: 'ride', rest: 'peace' },
   box: { ride: 'ride', rest: 'coffee' },
   editions: { ride: 'ride', rest: 'coffee' },
   close: { ride: 'ride', rest: 'peace' },
