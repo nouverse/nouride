@@ -63,7 +63,7 @@ describe("a mission that ends, through the pipeline", () => {
     d.bench.pipeline.queueTurn(system({ via: MISSION_WORD, mission: id, outcome: "finished", at: 1 }));
     await d.bench.pipeline.idle();
     expect(d.bench.requests).toHaveLength(2);
-    d.bench.pipeline.queueTurn(system({ via: "job quiet", job: "job_1" }));
+    d.bench.pipeline.queueTurn(system({ via: "approval resumed", approval: "apr_1" }));
     await d.bench.pipeline.idle();
     expect(d.bench.requests).toHaveLength(3);
   });
