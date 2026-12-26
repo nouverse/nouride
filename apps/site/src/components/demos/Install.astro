@@ -1,10 +1,11 @@
 ---
 /** The Install page's picker, above its tabs: which machine, and what to run there (`demos/install.mjs`). */
 import { DEFAULT_PORT } from '../../consts.mjs';
-import { MACHINES, PLAIN, ownCommands, stepsFor, stepsMarkup } from '../../demos/install.mjs';
+import { PLAIN, ownCommands, stepsFor, stepsMarkup } from '../../demos/install.mjs';
 import { rich } from '../../demos/markup.mjs';
 import * as frame from '../../i18n/demos/frame.mjs';
 import * as copy from '../../i18n/demos/install.mjs';
+import Chips from './Chips.astro';
 import Frame from './Frame.astro';
 
 interface Props {
@@ -14,17 +15,11 @@ interface Props {
 const { locale } = Astro.props;
 const t = copy[locale];
 const own = ownCommands(Astro.locals.starlightRoute.entry.body ?? '');
-const machines = Object.keys(MACHINES) as (keyof typeof MACHINES)[];
 const switches = Object.keys(t.switches) as (keyof typeof t.switches)[];
 ---
 
 <Frame demo="install" locale={locale} title={t.title} note={t.note} words={t} own={own}>
-  <fieldset class="demo-set">
-    <legend class="sr-only">{t.machine}</legend>
-    <div class="demo-chips">
-      {machines.map((machine) => <label class="demo-chip"><input type="radio" name="demo-machine" value={machine} checked={machine === 'linux'} /><span>{t.machines[machine]}</span></label>)}
-    </div>
-  </fieldset>
+  <Chips name="machine" legend={t.machine} quiet options={t.machines} checked="linux" />
   <fieldset class="demo-set demo-switches">
     <legend class="sr-only">{t.extras}</legend>
     {

@@ -2,10 +2,12 @@
 /** A page of the manual, and in it the demo that belongs to it, where it has one (`demos/places.mjs`). */
 import Default from '@astrojs/starlight/components/MarkdownContent.astro';
 import { around, placeOf } from '../demos/places.mjs';
+import Approvals from './demos/Approvals.astro';
 import Install from './demos/Install.astro';
 
 const DEMOS = {
   install: Install,
+  approvals: Approvals,
 };
 
 const { id, lang } = Astro.locals.starlightRoute;

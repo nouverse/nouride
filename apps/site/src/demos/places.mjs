@@ -8,13 +8,14 @@
  * language stops the build, with the page and the place named.
  *
  * @typedef {'en' | 'id'} Locale
- * @typedef {'install'} DemoName
+ * @typedef {'install' | 'approvals'} DemoName
  * @typedef {{ demo: DemoName, under: Record<Locale, string> } | { demo: DemoName, before: string }} Place  Under a heading, by its id in each language, or before the first of an element.
  */
 
 /** @type {Readonly<Record<string, Place>>} */
 export const PLACES = {
   'docs/start/install': { demo: 'install', before: 'starlight-tabs' },
+  'docs/manual/approvals': { demo: 'approvals', under: { en: 'answering', id: 'menjawab' } },
 };
 
 /** The place on a page, by the page's id (`en/docs/start/install`). @param {string} id @returns {Place | null} */

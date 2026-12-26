@@ -112,10 +112,13 @@ describe("what every demo is", () => {
   });
 
   test("what a reader types is shown as text, and a chat's own marks as they look there", async () => {
-    const { rich, codeBlock } = (await import(join(SITE, "src/demos/markup.mjs"))) as { rich: (text: string) => string; codeBlock: (text: string, words: { copy: string }, name?: string) => string };
+    const { rich, plain, codeBlock } = (await import(join(SITE, "src/demos/markup.mjs"))) as { rich: (text: string) => string; plain: (text: string) => string; codeBlock: (text: string, words: { copy: string }, name?: string) => string };
     expect(rich("**nouva** runs `rm <x>`\nnow")).toBe("<b>nouva</b> runs <code>rm &lt;x&gt;</code><br>now");
     expect(rich("one\n\n```\nnpm test\n**not bold**\n```\ntwo")).toBe("one<pre>npm test\n**not bold**</pre>two");
     expect(rich(`<img src=x onerror="alert(1)">`)).toBe("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+    // A mark with a backslash before it is only itself, as a chat app shows it.
+    expect(rich("\\`git\\` and \\*\\*this\\*\\* in C:\\dir")).toBe("`git` and **this** in C:\\dir");
+    expect(plain("**a** `b`\n\\`c\\`")).toBe("a b c");
     // A command breaks between its words and behind a slash, never inside a flag; a file is its text.
     const pieces = (command: string) => /<code data-code>(.*)<\/code>/s.exec(codeBlock(command, { copy: "Copy" }))![1];
     expect(pieces(`echo "<b>"  --no-tail\nnow`)).toBe("<span>echo</span> <span>&quot;&lt;b&gt;&quot;</span>  <span>--no-tail</span>\n<span>now</span>");

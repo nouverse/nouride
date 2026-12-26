@@ -26,7 +26,7 @@ async function toClipboard(code) {
 
 /** @template Words @param {HTMLElement} root @param {{ copied?: () => void }} [on] */
 export function openDemo(root, on = {}) {
-  /** @type {Words & { copy: string, copied: string, selected: string }} */
+  /** @type {Words & { copy: string, copied: string, selected: string, you: string }} */
   const words = JSON.parse(root.dataset.words ?? '{}');
   let glad = false;
   /** @type {Map<string, string>} */

@@ -27,7 +27,7 @@ const t = frame[locale];
 
 <link rel="stylesheet" href={sheet} />
 <noscript><style>.demo { display: none; }</style></noscript>
-<section class="demo not-content" data-demo={demo} data-words={JSON.stringify({ ...words, copy: t.copy, copied: t.copied, selected: t.selected })} data-own={own && JSON.stringify(own)} aria-labelledby={`demo-${demo}`} data-pagefind-ignore>
+<section class="demo not-content" data-demo={demo} data-words={JSON.stringify({ ...words, copy: t.copy, copied: t.copied, selected: t.selected, you: t.you })} data-own={own && JSON.stringify(own)} aria-labelledby={`demo-${demo}`} data-pagefind-ignore>
   <header class="demo-head">
     <span class="demo-tag">{t.try}</span>
     <p class="demo-title" id={`demo-${demo}`}>{title}</p>

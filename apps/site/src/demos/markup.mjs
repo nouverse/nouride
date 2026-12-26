@@ -4,6 +4,8 @@
  * browser whenever something in it changes. One way to write it, so the two are the same.
  *
  * Whatever a reader typed goes through `safe`.
+ *
+ * @typedef {{ press: string, label: string, tone?: 'yes' | 'no' }} Press  A button under a message, by the word its press is told by.
  */
 
 /** @type {Readonly<Record<string, string>>} */
@@ -11,21 +13,31 @@ const HELD = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39
 /** @param {string} text */
 export const safe = (text) => text.replace(/[&<>"']/g, (sign) => HELD[sign] ?? sign);
 
-/** Text as a chat app shows it: **bold**, `code`, a fenced block, and its lines. @param {string} text */
+/** A mark with a backslash before it, which is only itself; `code`; **bold**; the end of a line. */
+const MARKS = /\\([^\w\s])|`([^`]+)`|\*\*([^*]+)\*\*|\n/g;
+
+/** Text as a chat app shows it: its marks, a fenced block, and its lines. @param {string} text */
 export function rich(text) {
+  /** @param {string} part */
+  const marked = (part) =>
+    safe(part.replace(/^\n+|\n+$/g, '')).replace(MARKS, (_, itself, code, bold) => itself ?? (code ? `<code>${code}</code>` : bold ? `<b>${bold}</b>` : '<br>'));
   return text
     .split(/```\n?([\s\S]*?)\n?```\n?/)
-    .map((part, i) =>
-      i % 2
-        ? `<pre>${safe(part)}</pre>`
-        : safe(part)
-            .replace(/`([^`]+)`/g, '<code>$1</code>')
-            .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-            .replace(/^\n+|\n+$/g, '')
-            .replace(/\n/g, '<br>'),
-    )
+    .map((part, i) => (i % 2 ? `<pre>${safe(part)}</pre>` : marked(part)))
     .join('');
 }
+
+/** Text without a chat app's marks, on one line: for what reads it aloud. @param {string} text */
+export const plain = (text) => text.replace(/[*`]|\\(?=[^\w\s])/g, '').replace(/\s+/g, ' ').trim();
+
+/** One message of a chat with the buttons under it. @param {string} from  Who wrote it. @param {string} text @param {readonly Press[]} [buttons] */
+export function message(from, text, buttons = []) {
+  const under = buttons.map(({ press, label, tone }) => `<button type="button" class="demo-button" data-press="${press}"${tone ? ` data-tone="${tone}"` : ''}>${safe(label)}</button>`).join('');
+  return `<li class="demo-msg"><b class="demo-from">${safe(from)}</b><div class="demo-said">${rich(text)}</div>${under ? `<div class="demo-press">${under}</div>` : ''}</li>`;
+}
+
+/** The reader's own message: on the other side, as in any chat, which a screen reader is told in a word. @param {{ you: string }} words @param {string} text */
+export const mine = (words, text) => `<li class="demo-msg" data-mine><b class="sr-only">${safe(words.you)}</b><div class="demo-said">${rich(text)}</div></li>`;
 
 /** Where a command may go over to the next line: between its words, and behind a slash in one. Not inside a flag. */
 const PIECES = /(?<=\w\/)(?=\w)|(?=[ \n])|(?<=[ \n])/;
