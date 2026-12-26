@@ -18,7 +18,8 @@ describe("an address that leads nowhere", () => {
   type Page = { href: string; label: string };
   /** What a copy has, by name: every line of it, however deep. */
   const shape = (copy: object): string[] => Object.entries(copy).flatMap(([key, value]) => (typeof value === "string" ? [key] : shape(value as object).map((inner) => `${key}.${inner}`)));
-  const load = async () => (await import(join(SITE, "src/lost/nearest.mjs"))) as { nearest: (path: string, pages: readonly Page[], most?: number) => Page[] };
+  const load = async () =>
+    (await import(join(SITE, "src/lost/nearest.mjs"))) as { nearest: (path: string, pages: readonly Page[], most?: number) => Page[]; inLanguage: (path: string, locale: string, locales: string[]) => string };
   /** The manual as its sidebar lists it. */
   const pagesOf = (locale: "en" | "id"): Page[] =>
     [...read("astro.config.mjs").matchAll(/\{ label: '([^']+)', slug: '([^']+)'(?:, translations: \{ id: '([^']+)' \})? \}/g)].map(([, label, slug, translated]) => ({
@@ -43,6 +44,10 @@ describe("an address that leads nowhere", () => {
       "/en/docs/reference/configuration": "/en/docs/reference/config/",
       "/automations": "/en/docs/manual/schedule/",
       "/en/docs/manual/%61pprovals2": "/en/docs/manual/approvals/",
+      // A letter written as its number, as a chat app may: read as it stands it is three letters off.
+      "/en/docs/manual/mis%73ions": "/en/docs/manual/missions/",
+      // The end cut off.
+      "/trouble": "/en/docs/start/troubleshooting/",
     };
     for (const [asked, href] of Object.entries(meant)) expect([asked, nearest(asked, pages)[0]?.href]).toEqual([asked, href]);
     expect(nearest("/id/docs/misi", pagesOf("id"))[0]?.href).toBe("/id/docs/manual/missions/");
@@ -51,8 +56,32 @@ describe("an address that leads nowhere", () => {
   test("an address with nothing of the manual in it is told nothing, and one that is not even text does no harm", async () => {
     const { nearest } = await load();
     const pages = pagesOf("en");
-    for (const asked of ["/", "/en/", "/docs/", "/wp-login.php", "/xyzzy/42", "/%E0%A4%A", "/%3Cscript%3E"]) expect([asked, nearest(asked, pages)]).toEqual([asked, []]);
+    // The words other sites have pages for are half of one of this one's, and no page of it is meant by them.
+    for (const asked of ["/", "/en/", "/docs/", "/wp-login.php", "/xyzzy/42", "/%E0%A4%A", "/%3Cscript%3E", "/cart", "/team", "/press"]) expect([asked, nearest(asked, pages)]).toEqual([asked, []]);
     expect(nearest("/docs/manual/", pages).length).toBeLessThanOrEqual(3);
+  });
+
+  test("the last word says the page, and three letters are another word when one of them is", async () => {
+    const { nearest } = await load();
+    const page = (href: string, label = "") => ({ href, label });
+    const first = (asked: string, pages: Page[]) => nearest(asked, pages)[0]?.href;
+    // A page called so is meant before the ones in a folder called so, and an address cut short means what is in it.
+    const folders = [page("/en/docs/agents/routing/"), page("/en/docs/start/agents/"), page("/en/docs/agents/tools/")];
+    expect([first("/en/docs/agents", folders), first("/en/docs/agents/tool", folders)]).toEqual(["/en/docs/start/agents/", "/en/docs/agents/tools/"]);
+    const short = [page("/en/docs/reference/app/", "Connect a chat app"), page("/en/docs/reference/cli/", "CLI")];
+    expect([nearest("/api", short), first("/app", short), first("/cli", short)]).toEqual([[], "/en/docs/reference/app/", "/en/docs/reference/cli/"]);
+  });
+
+  test("in another language the same address is asked for, so what was meant is not lost", async () => {
+    const { inLanguage } = await load();
+    const locales = ["en", "id"];
+    expect(["/nope/", "/en/docs/manual/mision", "/id/docs/misi/", "/en", "/english/x"].map((path) => inLanguage(path, "id", locales))).toEqual(["/id/nope/", "/id/docs/manual/mision", "/id/docs/misi/", "/id", "/id/english/x"]);
+    expect(inLanguage("/id/docs/misi/", "en", locales)).toBe("/en/docs/misi/");
+    // Told to the framework's own picker, by the name it gives it, which goes to where its choice says.
+    expect(read("src/components/Lost.astro")).toContain("querySelectorAll<HTMLOptionElement>('starlight-lang-select option')");
+    const picker = read("node_modules/@astrojs/starlight/dist/components/LanguageSelect.astro");
+    expect(picker).toContain("<starlight-lang-select>");
+    expect(picker).toContain("window.location.pathname = e.currentTarget.value;");
   });
 
   test("each language has the page, where the host looks for it", async () => {

@@ -51,7 +51,7 @@ const t = lostCopy(locale);
 </StarlightPage>
 
 <script>
-  import { nearest } from '../lost/nearest.mjs';
+  import { inLanguage, nearest } from '../lost/nearest.mjs';
 
   const near = document.querySelector<HTMLElement>('[data-near]');
   const pages = document.querySelector('[data-lost-pages]');
@@ -68,6 +68,11 @@ const t = lostCopy(locale);
     );
     near.hidden = found.length === 0;
   }
+
+  // In another language the same address is asked for, and not this page's own: that one says nothing of what was meant.
+  const languages = [...document.querySelectorAll<HTMLOptionElement>('starlight-lang-select option')];
+  const locales = languages.map((language) => language.value.split('/')[1]!);
+  for (const [i, language] of languages.entries()) language.value = inLanguage(location.pathname, locales[i]!, locales);
 </script>
 
 <style>

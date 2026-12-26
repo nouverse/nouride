@@ -33,6 +33,8 @@ function changes(a, b) {
 /** How alike two words are, from 0 to 1. One that begins the other is close, the more so the more of it there is. @param {string} a @param {string} b */
 function alike(a, b) {
   const [short, long] = a.length < b.length ? [a, b] : [b, a];
+  // With one of three letters changed it is another word: "api" is no "app".
+  if (long.length < 4) return a === b ? 1 : 0;
   if (short.length >= 4 && long.startsWith(short)) return 0.6 + (0.4 * short.length) / long.length;
   const likeness = 1 - changes(a, b) / long.length;
   return likeness >= LEAST ? likeness : 0;
@@ -45,6 +47,12 @@ function readable(path) {
   } catch {
     return path;
   }
+}
+
+/** The same address in another language of the site, which its first part says where it says one. @param {string} path @param {string} locale @param {readonly string[]} locales */
+export function inLanguage(path, locale, locales) {
+  const [first = '', ...rest] = path.slice(1).split('/');
+  return `/${[locale, ...(locales.includes(first) ? rest : [first, ...rest])].join('/')}`;
 }
 
 /**
