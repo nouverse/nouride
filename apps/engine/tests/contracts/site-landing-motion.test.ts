@@ -77,8 +77,11 @@ describe("the landing page's motion", () => {
   });
 
   test("what a script moves, it leaves still for a reader who asked for that", () => {
-    // The companion and the hero's cat are moved by script, which no stylesheet's media query stops.
-    expect(read("src/components/landing/Companion.astro")).toContain("if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {");
+    // The companion and the hero's cat are moved by script, which no stylesheet's media query stops. The companion
+    // asks each time it is to come out or go home, so that it also goes for a reader who asks in the middle of a visit.
+    const companion = read("src/components/landing/Companion.astro");
+    expect(companion).toContain("const calm = matchMedia('(prefers-reduced-motion: reduce)');");
+    expect(companion).toMatch(/void send\([^?]*\|\| calm\.matches \|\| [^?]* \? null : /);
     expect(read("src/components/Landing.astro")).toContain("if (ride && !matchMedia('(prefers-reduced-motion: reduce)').matches)");
     expect(read("src/components/DocsCat.astro")).toContain("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(read("src/components/landing/Tour.astro")).toContain("matchMedia('(prefers-reduced-motion: reduce)').matches ||");
