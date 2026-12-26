@@ -18,6 +18,7 @@
 import { clip, messageText, type ChatMessage, oneLine } from "@nouride/shared";
 import type { CutCall } from "./cut-calls.ts";
 import { describeToolCall } from "@/commons/activity.ts";
+import { goOnSentence, goOnWords } from "./go-on-words.ts";
 import type { JournalEntry } from "./journal.store.ts";
 
 /** Why a turn ended before it finished. */
@@ -199,27 +200,28 @@ function opening(agoMs: number | undefined): string {
   return agoMs === undefined ? "I was interrupted by a restart" : `I was cut off ${span(agoMs)} ago`;
 }
 
-const ASK_TO_CARRY_ON = `I have not carried on by myself, since it was a while ago. Say "continue" and I will pick it up.`;
+const askToCarryOn = (room: boolean): string => `I have not carried on by myself, since it was a while ago. ${goOnSentence(room)} and I will pick it up.`;
 
 /**
  * What the person is told about a turn a restart cut off — built from the journal, never asked of the
  * model, so it cannot claim work that did not happen. It ends on what happens next (`Onward`), and promises
  * nothing that may not.
  */
-export function interruptionReport(closed: ClosedTurn, prompt: string, onward: Onward): string {
+export function interruptionReport(closed: ClosedTurn, prompt: string, onward: Onward, room: boolean): string {
   const quoted = clip(oneLine(prompt), 80);
+  const goOn = goOnWords(room);
   const unrecorded = closed.incomplete ? ` Part of what I did could not be recorded, so this may not be all of it. Check before running anything again.` : "";
   const ago = onward.kind === "asked" || onward.kind === "kept" ? onward.agoMs : undefined;
   if (!closed.worked) {
     const next =
       onward.kind === "once"
-        ? `Your message is kept: say "continue" and I will answer it.`
+        ? `Your message is kept: ${goOn} and I will answer it.`
         : onward.kind === "if-soon"
         ? `Your message is kept. If I'm back within ${span(onward.withinMs)} I'll answer it by myself; after that I'll ask you first.`
         : onward.kind === "now"
-          ? `Your message is kept, and I'm answering it now. If I don't, say "continue".`
+          ? `Your message is kept, and I'm answering it now. If I don't, ${goOn}.`
           : onward.kind === "asked"
-            ? `Your message is kept. I have not answered it by myself, since it was a while ago. Say "continue" and I will.`
+            ? `Your message is kept. I have not answered it by myself, since it was a while ago. ${goOnSentence(room)} and I will.`
             : "Your message is kept.";
     return `⚠️ ${opening(ago)} before I could answer "${quoted}".${unrecorded} ${next}`;
   }
@@ -230,13 +232,13 @@ export function interruptionReport(closed: ClosedTurn, prompt: string, onward: O
   if (unrecorded) parts.push(unrecorded.trim());
   parts.push(
     onward.kind === "once"
-      ? `Everything I did is kept: say "continue" and I will pick up from there.`
+      ? `Everything I did is kept: ${goOn} and I will pick up from there.`
       : onward.kind === "if-soon"
       ? `Everything I did is kept. If I'm back within ${span(onward.withinMs)} I'll carry on by myself; after that I'll ask you first.`
       : onward.kind === "now"
-        ? `Everything I did is kept, and I'm carrying on now. If I don't, say "continue".`
+        ? `Everything I did is kept, and I'm carrying on now. If I don't, ${goOn}.`
         : onward.kind === "asked"
-          ? `Everything I did is kept. ${ASK_TO_CARRY_ON}`
+          ? `Everything I did is kept. ${askToCarryOn(room)}`
           : "Everything I did is kept.",
   );
   return parts.join(" ");
@@ -246,8 +248,8 @@ export function interruptionReport(closed: ClosedTurn, prompt: string, onward: O
  * What a chat is asked at boot about a turn the last process's shutdown stopped longer ago than a turn is taken up
  * unasked. Its person was told what it had done as it stopped, so this says only what, how long ago, and how to go on.
  */
-export function resumeQuestion(prompt: string, agoMs: number): string {
-  return `${opening(agoMs)} while working on "${clip(oneLine(prompt), 80)}". ${ASK_TO_CARRY_ON}`;
+export function resumeQuestion(prompt: string, agoMs: number, room: boolean): string {
+  return `${opening(agoMs)} while working on "${clip(oneLine(prompt), 80)}". ${askToCarryOn(room)}`;
 }
 
 /** What that question's message reads once its Continue was pressed: taken up now, or already taken up before. */
@@ -263,40 +265,40 @@ export function resumeSettled(prompt: string, now: boolean): string {
 export const lineOf = (turn: { reply: string }): string => turn.reply.slice(turn.reply.lastIndexOf("\n\n") + 1).trim();
 
 /** The sentence added to an error reply when the turn had done work worth keeping. */
-export function keptSentence(closed: Pick<ClosedTurn, "worked">): string | null {
-  return closed.worked ? `What I did so far is kept: say "continue" and I will pick up from there.` : null;
+export function keptSentence(closed: Pick<ClosedTurn, "worked">, room: boolean): string | null {
+  return closed.worked ? `What I did so far is kept: ${goOnWords(room)} and I will pick up from there.` : null;
 }
 
 /** Under a turn its clock or its CLI's end cut off (`pipeline/cut-short.ts`): it is taken up now, by itself. */
-export function carryingOnSentence(closed: Pick<ClosedTurn, "worked">): string {
-  return closed.worked ? `What I did so far is kept, and I'm carrying on now. If I don't, say "continue".` : `I'm starting on it again now. If I don't, say "continue".`;
+export function carryingOnSentence(closed: Pick<ClosedTurn, "worked">, room: boolean): string {
+  return `${closed.worked ? "What I did so far is kept, and I'm carrying on now." : "I'm starting on it again now."} If I don't, ${goOnWords(room)}.`;
 }
 
 /** Under the same, once it has been taken up by itself already: how its person goes on with it. */
-export function sayContinueSentence(closed: Pick<ClosedTurn, "worked">): string {
-  return keptSentence(closed) ?? `Say "continue" and I will start on it again.`;
+export function sayContinueSentence(closed: Pick<ClosedTurn, "worked">, room: boolean): string {
+  return keptSentence(closed, room) ?? `${goOnSentence(room)} and I will start on it again.`;
 }
 
 /**
  * What a turn its provider ended promises its person, last in its reply — `pipeline/provider-resume.ts`. Only said:
  * that a turn promised it is a mark on its record (`FinishTurn.retryPromised`), so these words are free to change.
  */
-const RETRY_PROMISE = `I'll try again in a few minutes, or say "continue".`;
+const retryPromise = (room: boolean): string => `I'll try again in a few minutes, or ${goOnWords(room)}.`;
 
 /** The same, for a turn held until the limit it was refused for ends, which what it was told says. */
-const HELD_PROMISE = `I'll go on by myself once that limit ends, or say "continue".`;
+const heldPromise = (room: boolean): string => `I'll go on by myself once that limit ends, or ${goOnWords(room)}.`;
 
 /**
  * The words that promise was made in before a turn's record carried the mark, and the only trace of one made then.
- * Never reworded, whatever `RETRY_PROMISE` becomes: a turn that failed under them minutes before the update that
+ * Never reworded, whatever `retryPromise` says: a turn that failed under them minutes before the update that
  * brought the mark is found by them at that update's own restart, and by nothing else. The next minor deletes this
  * and its reader: a promise is kept within the few minutes its timer waits, so none made then is still owed.
  */
 const RETRY_PROMISE_BEFORE_THE_MARK = `I'll try again in a few minutes, or say "continue".`;
 
 /** The same, for a turn its provider ended that will be tried again by itself — `pipeline/provider-resume.ts`. */
-export function retrySentence(closed: Pick<ClosedTurn, "worked">, held = false): string {
-  const promise = held ? HELD_PROMISE : RETRY_PROMISE;
+export function retrySentence(closed: Pick<ClosedTurn, "worked">, held: boolean, room: boolean): string {
+  const promise = (held ? heldPromise : retryPromise)(room);
   return closed.worked ? `What I did so far is kept, and ${promise}` : promise;
 }
 

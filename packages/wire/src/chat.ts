@@ -4,6 +4,7 @@
  */
 
 import type { TurnEventData, TurnStepKind } from "@nouride/shared";
+import type { UntaggedAnswer } from "./groups.ts";
 
 /**
  * The page a message was written from, as `POST /chat/send` takes it in `page`: sent by the chat that floats over the
@@ -32,6 +33,21 @@ export interface LiveEditOffer {
 
 /** An automation with an agent's change made, as its page is handed it: the `value` of an offer of kind `automation`. */
 export type { AutomationChange } from "@nouride/shared";
+
+/**
+ * A message another one answers: what a reply replied to, on a chat app or in the dashboard. A copy from when the reply was
+ * sent, since the message itself may be gone by the time it is read.
+ */
+export interface QuotedMessage {
+  /** Its id in the chat, where the one who sent the reply said it. */
+  id?: string;
+  /** Who wrote it, by the name the reply was sent with. */
+  name?: string;
+  /** The agent that wrote it, where the reply was written on the dashboard. */
+  agentId?: string;
+  /** Its words, the first 500 characters of them. */
+  text: string;
+}
 
 export interface ChatMessageStep {
   name: string;
@@ -96,6 +112,9 @@ export interface TurnStep {
   liveEdit?: string;
   /** A `steer` that is a person's edit: the message it changes (stream 1.3). Absent from a daemon before it. */
   editOf?: string;
+  /** A `steer`: the message it is, by its id, and what that one answers (stream 1.14). Absent from a daemon before it. */
+  messageId?: string;
+  quoted?: QuotedMessage[];
 }
 
 export type TurnStatus =
@@ -193,6 +212,11 @@ export interface ChatTurn {
   attachments?: TurnAttachment[];
   status: TurnStatus;
   prompt: string;
+  /**
+   * What the question answers, where it was sent as a reply: drawn over its words. More than one where several messages
+   * became one question.
+   */
+  quoted?: QuotedMessage[];
   reply: string;
   error?: string;
   model?: string;
@@ -251,6 +275,11 @@ export interface LiveTurn extends ChatTurn {
   cursor: number;
   /** The newest line of output of a call the turn runs now, with the call it is of: drawn under that call's step. */
   output?: { callId: string; line: string };
+  /**
+   * In a room, that the turn is the reader's own and still reads what they send its agent, words alone: whoever else
+   * tags the agent is told it is busy. Absent where it is not so, and in a chat with one agent.
+   */
+  readsYours?: boolean;
 }
 
 /**
@@ -376,6 +405,22 @@ export interface RunningHere {
    * otherwise, and in a room's read.
    */
   aside?: true;
+  /**
+   * What was sent to a conversation with one agent and no turn has taken yet, the oldest first: it stands behind the
+   * turn at work. Absent with none, and in a room, whose messages are on its own record as they come.
+   */
+  waiting?: WaitingMessage[];
+}
+
+/** A message that no turn has taken yet. One sent into the turn at work is on that turn's record as well, by the same id. */
+export interface WaitingMessage {
+  id: string;
+  /** Without the agent's name in front. Empty for files alone. */
+  text: string;
+  /** How many files came with it. */
+  files?: number;
+  /** What it answers. */
+  quoted?: QuotedMessage[];
 }
 
 export type WaitState = "working" | "needs you" | "done" | "failed";
@@ -531,6 +576,9 @@ export interface Room {
   members: { agentId: string; addedBy?: string; addedAt: number }[];
 }
 
+/** A room read by its id, with who answers there: it is opened by a link too, from no list the reader has. */
+export type OpenRoom = Room & UntaggedAnswer;
+
 /** What `POST /chat/send` answers: where the message went, its id, and its words as the daemon kept them. */
 export interface ChatSent {
   sessionId: string;
@@ -541,6 +589,18 @@ export interface ChatSent {
   text: string;
 }
 
+/**
+ * A file sent with a room's message. `url` is a path of the control API itself, from its `/`, since a message belongs to
+ * no session. Absent where its bytes are not on this machine: swept with time, or a chat app's that no agent opened.
+ */
+export interface MessageFile {
+  name: string;
+  mimeType: string;
+  kind: string;
+  bytes?: number;
+  url?: string;
+}
+
 export interface RoomMessage {
   id: string;
   gatewayId: string;
@@ -548,10 +608,12 @@ export interface RoomMessage {
   senderId: string;
   senderName?: string;
   text: string;
-  attachments?: { name: string; mimeType: string; kind: string }[];
+  attachments?: MessageFile[];
   at: number;
   /** Its sender passed it on from another chat: the bubble says "Forwarded" above its words. */
   forwarded?: true;
+  /** The message it answers, where it was sent as a reply: drawn over its words. */
+  quoted?: QuotedMessage[];
 }
 
 export interface Transcript {

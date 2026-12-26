@@ -1,7 +1,7 @@
 /**
  * The list's +: start a chat with an agent, or make a room. A chat with an agent is a new conversation with it — the
  * agent's row already carries on its newest one — so its picker lists every agent, the orchestrator first, under a
- * field to type a name into (`AgentPickList`).
+ * field to type a name into (`AgentPickList`). Not there for an account that only looks: the daemon refuses it both.
  */
 
 import { useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { AgentPickList } from "@/commons/components/agents/AgentPickList";
 import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { PopoverSheet } from "@/commons/components/ui/PopoverSheet";
 import { orchestratorFirst } from "@/commons/lib/agents";
+import { canWrite, useMe } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { NewRoomDialog } from "./NewRoom";
 
@@ -20,6 +21,7 @@ export function StartMenu({ data }: { data: ChatListData }) {
   const [picking, setPicking] = useState(false);
   const [making, setMaking] = useState(false);
   const agents = orchestratorFirst(data.agents, data.orchestrator);
+  if (!canWrite(useMe().data ?? null)) return null;
 
   return (
     <span ref={anchor} className="inline-flex">

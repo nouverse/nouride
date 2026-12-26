@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { boxIn, card, floatButton } from "./floating-chat-harness.ts";
+import { heldPosts } from "./message-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -40,7 +41,7 @@ const refusal = () => one("textarea[data-composer]")?.closest("div.mx-auto")?.qu
 const send = () => one<HTMLButtonElement>('button[aria-label="Send message"]');
 const row = (name: string) => one(`[aria-label="Remove ${name}"]`)?.parentElement ?? null;
 /** Every key this browser keeps of a chat's box. */
-const kept = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-chat-(words|files):/.test(key)).sort();
+const kept = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-chat-(words|files|answers):/.test(key)).sort();
 /** The box holds these words: waited for, as a chat moved to is drawn a moment after its address. */
 const holds = (text: string) => eventually(() => words() === text, 2_000, `"${text}" in the box, which holds "${words()}"`);
 
@@ -66,7 +67,7 @@ async function leaveTo(path: string, app: MountedApp) {
 /** Whose each conversation here is, and what each room is called. */
 const CALLED: Record<string, string> = { "/ses_1": "Nouva", "/ses_2": "Nix", "/room/room_1": "Build crew", "/room/room_2": "Night shift" };
 /** The chat on screen as a person tells one from another: what its bar says, and whether there is something to delete. */
-const shown = () => ({ bar: one('[aria-label="Conversation"] header')?.textContent ?? "", begun: one('button[aria-label^="More for this"]') !== null });
+const shown = () => ({ bar: one('[aria-label="Conversation"] header')?.textContent ?? "", begun: one('button[aria-label^="More for this"], button[aria-label="Room settings"]') !== null });
 /** To a chat by a link on the page, its row in the list or New chat in its bar, and that chat drawn: its address comes first. */
 async function open(app: MountedApp, to: string) {
   const [path, agent] = to.split("?agent=") as [string, string | undefined];
@@ -78,20 +79,12 @@ async function open(app: MountedApp, to: string) {
   await eventually(() => app.location().endsWith(`/chat${path}`) && app.search().agent === agent && there(), 4_000, `the chat at ${to}`);
 }
 
-/** POSTs to `path` held until the test answers them, as on a slow line: each with what it carried. */
-function slow(path: string) {
-  const waiting: { sent: unknown; answer: (answer: { status: number; body: unknown }) => void }[] = [];
-  const spy = globalThis.fetch;
-  globalThis.fetch = ((input: unknown, init?: RequestInit) => {
-    const url = new URL(String(typeof input === "string" ? input : (input as Request).url), "http://localhost");
-    if (init?.method !== "POST" || url.pathname !== `/api/control${path}`) return (spy as typeof fetch)(input as RequestInfo, init);
-    const sent = typeof init.body === "string" ? JSON.parse(init.body) : null;
-    return new Promise<Response>((resolve) => waiting.push({ sent, answer: ({ status: code, body }) => resolve(new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } })) }));
-  }) as typeof fetch;
-  restores.push(() => void (globalThis.fetch = spy));
-  return waiting;
-}
 const restores: (() => void)[] = [];
+const slow = (path: string) => {
+  const { waiting, restore } = heldPosts(path);
+  restores.push(restore);
+  return waiting;
+};
 afterEach(() => {
   for (const restore of restores.splice(0).reverse()) restore();
 });
@@ -698,6 +691,7 @@ describe("the chat over a page", () => {
       await eventually(() => field()?.value === "a warmer red", 2_000, "the field alone");
       one<HTMLButtonElement>('[data-page-chat-field] button[aria-label="Send"]')!.click();
       await eventually(() => sends.length === 1 && field()!.value === "", 2_000, "sent");
+      expect(one("[data-page-chat-line]")?.textContent).toBe("Sending to Nouva…");
       sends[0]!.answer({ status: 409, body: { error: "nouva is asleep" } });
       await eventually(() => field()!.value === "a warmer red", 2_000, "back in the field");
       seen.line = [one("[data-page-chat-line]")?.getAttribute("data-page-chat-line"), one("[data-page-chat-line]")?.textContent, notice()];

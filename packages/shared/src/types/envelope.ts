@@ -70,6 +70,11 @@ export interface MessageEdit {
 export interface MessageEnvelope {
   id: string;
   timestamp: number;
+  /**
+   * When the daemon had it, no two at the same: the order messages came in, and the first's of several made one. The
+   * engine's to fill, never an adapter's. `timestamp` is the platform's, and to the second on some.
+   */
+  receivedAt?: number;
   /** Platform, for formatting decisions. */
   gateway: GatewayName;
   /**
@@ -120,6 +125,17 @@ export interface MessageEnvelope {
   quotedText?: string;
   /** Who wrote `quotedText`, when the platform says. Shown to the model beside the quote. */
   quotedSender?: string;
+  /**
+   * The agent that wrote it, for a reply written on the dashboard: the message it answers is one the daemon keeps, and
+   * its own record says whose it is. A platform's reply leaves that to be worked out from what was sent there
+   * (`OutboundRegistry`) and from `repliesToSelf`. The engine's to set, from the control API.
+   */
+  quotedAgent?: string;
+  /**
+   * What the messages folded into this one replied to, where each was a reply of its own: a burst, or several sent while
+   * an agent worked. The fields above are the first message's. The engine's to set (`mergeEnvelopes`).
+   */
+  alsoReplied?: FoldedReply[];
   /**
    * The platform says this message was forwarded from somebody else — its text is outside content, whoever sent it
    * on. Absent where a platform does not say.
@@ -261,6 +277,12 @@ export interface MessageEnvelope {
   open?: OpenInPane;
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
   raw: unknown;
+}
+
+/** A reply folded into another message (`MessageEnvelope.alsoReplied`): what it answered, and its own words. */
+export interface FoldedReply extends Pick<MessageEnvelope, "replyTo" | "quotedText" | "quotedSender" | "quotedAgent" | "repliesToSelf"> {
+  /** What it said, which is where in the one text its quote goes. */
+  words: string;
 }
 
 /** What the panel beside a conversation has open, as a message written there says (`MessageEnvelope.open`). */

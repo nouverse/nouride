@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { Hono } from "hono";
 import { removePath } from "@nouride/runtime";
 import { sessionIdFor } from "@nouride/shared";
-import type { RunningJob } from "@nouride/wire";
+import type { RunningJob, WaitingMessage } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { registerChatRoutes } from "@/modules/web/control/routes/chat.ts";
@@ -28,7 +28,7 @@ const WHERE = { agentId: "nouva", gatewayId: "web:dashboard", chatId: "web-1" };
 const SESSION = sessionIdFor(WHERE);
 const AT = 1_800_000_000_000;
 
-async function mount(options: { pendingFor?: { agentId: string; chatId: string }[]; principal?: unknown } = {}) {
+async function mount(options: { pendingFor?: { agentId: string; chatId: string }[]; principal?: unknown; messages?: WaitingMessage[] } = {}) {
   const dataDir = tempDir("waits");
   cleanup.push(() => removePath(dataDir));
   const db = await openAndMigrate(join(dataDir, "test.db"));
@@ -43,6 +43,7 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
   const stops: string[] = [];
   const pipeline = {
     asideIn: () => false,
+    messagesWaiting: (at: typeof WHERE) => (at.agentId === WHERE.agentId && at.gatewayId === WHERE.gatewayId && at.chatId === WHERE.chatId ? (options.messages ?? []) : []),
     waitedIn: (gatewayId: string, chatId: string) => waited.filter((work) => work.gatewayId === gatewayId && work.chatId === chatId),
     findWaited: (id: string) => waited.find((work) => work.id === id),
     stopWaited: (id: string) => (stops.push(id), waited.find((work) => work.id === id)?.state === "working"),
@@ -72,7 +73,7 @@ async function mount(options: { pendingFor?: { agentId: string; chatId: string }
   registerConversationRoutes(app as never, deps);
   return {
     stops,
-    live: async () => (await (await app.request(`/sessions/${encodeURIComponent(SESSION)}/live`)).json()) as { jobs: RunningJob[]; elsewhere?: number },
+    live: async () => (await (await app.request(`/sessions/${encodeURIComponent(SESSION)}/live`)).json()) as { jobs: RunningJob[]; elsewhere?: number; waiting?: WaitingMessage[] },
     stop: async (id: string) => {
       const res = await app.request(`/waits/${id}/stop`, { method: "POST" });
       return [res.status, await res.json()] as const;
@@ -98,6 +99,12 @@ test("needs you: an approval of that agent's waiting in this chat, and not one i
   const h = await mount({ pendingFor: [{ agentId: "nox", chatId: WHERE.chatId }, { agentId: "nera", chatId: "web-7" }] });
   const states = Object.fromEntries((await h.live()).jobs.map((row) => [row.id, row.state]));
   expect(states).toEqual({ wait_1: "needs you", wait_2: "done", job_ask: "working", job_helper: "working", job_cmd: undefined, job_srv: undefined });
+});
+
+test("the messages no turn has taken yet, as the pipeline says them; with none, nothing", async () => {
+  const messages = [{ id: "m2", text: "and this one" }, { id: "m3", text: "", files: 2 }];
+  expect((await (await mount({ messages })).live()).waiting).toEqual(messages);
+  expect("waiting" in (await (await mount()).live())).toBe(false);
 });
 
 test("Stop: one working is stopped; one ended is not running; one not there is not found", async () => {

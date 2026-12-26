@@ -36,6 +36,7 @@ import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { ToolOutputSpill } from "@/modules/llm/spill.ts";
 import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
+import { chatKind } from "@/modules/pipeline/known-rooms.ts";
 import { DraftStore } from "@/modules/reflection/index.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
@@ -143,7 +144,13 @@ export async function openStores(input: {
    * everything it did, so the next message has it — `boot/durable.ts`. What is left `running` after this
    * has no journal (a build from before one existed) and is swept as before.
    */
-  const recoveredTurns = recoverTurns({ ...durable, sessions, turns, maxTurns: config.security.maxConversationTurns });
+  const recoveredTurns = recoverTurns({
+    ...durable,
+    sessions,
+    turns,
+    isRoom: (gatewayId, chatId) => chatKind({ rooms, roomMessages }, gatewayId, chatId) === "group",
+    maxTurns: config.security.maxConversationTurns,
+  });
   /**
    * Swept here, reported much later.
    *
@@ -238,7 +245,7 @@ export async function openStores(input: {
    * In `data/`, unlike the jobs' logs and the tools' long output: what is here is the daemon's to read, copied into the
    * agent's attachments before any command is handed a path. Swept by the same daily pass.
    */
-  const uploads = new UploadStore(join(config.daemon.dataDir, "uploads"));
+  const uploads = new UploadStore(join(config.daemon.dataDir, "uploads"), attachmentIndex);
 
   // Where a tool result too big for the context goes. Beside the jobs' logs because it is the same kind of
   // thing — a file the daemon wrote and handed the agent a path to — and swept by the same pass.

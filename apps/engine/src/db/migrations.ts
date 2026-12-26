@@ -98,6 +98,7 @@ import missionGist from "./migrations/115_mission_gist.sql" with { type: "text" 
 import missionWord from "./migrations/116_mission_word.sql" with { type: "text" };
 import roomTopics from "./migrations/117_room_topics.sql" with { type: "text" };
 import conversationPins from "./migrations/118_conversation_pins.sql" with { type: "text" };
+import quotedMessages from "./migrations/119_quoted_messages.sql" with { type: "text" };
 
 export interface Migration {
   /** Parsed from the filename prefix, and what `user_version` is set to once applied. */
@@ -168,6 +169,7 @@ export const MIGRATIONS: readonly Migration[] = [
   { version: 116, name: "116_mission_word.sql", sql: missionWord },
   { version: 117, name: "117_room_topics.sql", sql: roomTopics },
   { version: 118, name: "118_conversation_pins.sql", sql: conversationPins },
+  { version: 119, name: "119_quoted_messages.sql", sql: quotedMessages },
 ];
 
 /**

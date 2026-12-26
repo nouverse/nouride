@@ -40,7 +40,11 @@ export function DropdownMenu({
   const [place, setPlace] = useState<CSSProperties | null>(null);
   const button = useRef<HTMLButtonElement | null>(null);
   const menu = useRef<HTMLUListElement>(null);
-  const close = () => setOpen(false);
+  /** By an item or by Escape. The focus, where the menu had it, is its button's again: so is it once what the item opened is closed. */
+  const close = () => {
+    if (menu.current?.contains(document.activeElement)) button.current?.focus({ preventScroll: true });
+    setOpen(false);
+  };
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -74,7 +78,7 @@ export function DropdownMenu({
       if (!button.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") close();
     };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", escape);

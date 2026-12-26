@@ -17,14 +17,15 @@
  * the daemon would have inside the window. Saying "continue" does the same without one.
  *
  * A person's own turn that ended early in a room with work kept has one too (`turn-endings.ts`), and, in any chat, one
- * that was taken up by itself already: its line says to say "continue", which in a room means tagging the agent again,
- * and the press saves that. It needs nothing kept here either: the turn's record says how it ended.
+ * that was taken up by itself already: its line says how to go on, which in a room means tagging the agent again, and
+ * the press saves that. It needs nothing kept here either: the turn's record says how it ended.
  */
 
 import { createLogger, type ButtonPress, type MessageButton, type PressAnswer } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { mayAnswer } from "@/modules/tools/approval-answerers.ts";
 import { lineOf, resumeQuestion, resumeSettled } from "@/modules/turns/close.ts";
+import { goOnWords } from "@/modules/turns/go-on-words.ts";
 import { SCHEDULED, type TurnRecord, type TurnsPort } from "@/modules/turns/turns.store.ts";
 import { INBOX_FRESH_MS, INBOX_KEEP_MS } from "./inbox.store.ts";
 import { isResumption, resumptionId, workOf } from "./restart-resume.ts";
@@ -94,11 +95,13 @@ export async function askToCarryOn(input: {
   turns: Pick<TurnsPort, "markResumeAsked">;
   notifier: Asker;
   onAsked: (turn: TurnRecord, question: string) => void;
+  /** Whether the turn's chat is a room: there its question says to tag the agent. */
+  inRoom: (turn: TurnRecord) => boolean;
   now: number;
 }): Promise<number> {
   let asked = 0;
   for (const turn of input.toAsk) {
-    const question = resumeQuestion(turn.prompt, input.now - (turn.endedAt ?? turn.startedAt));
+    const question = resumeQuestion(turn.prompt, input.now - (turn.endedAt ?? turn.startedAt), input.inRoom(turn));
     if (!(await postWithContinue(input.notifier, turn, question))) continue;
     input.turns.markResumeAsked(turn.id, input.now);
     input.onAsked(turn, question);
@@ -129,7 +132,7 @@ export function continuePresses(deps: {
 }): { owns(data: string): boolean; press(press: ButtonPress): Promise<PressAnswer> } {
   const gone: PressAnswer = { notice: "That is not waiting any more." };
   const notTheirs: PressAnswer = { notice: "Only the person who asked for it, or an admin, can say that here." };
-  const couldNot: PressAnswer = { notice: `I could not pick that up from here. Say "continue" instead.` };
+  const couldNot = (press: ButtonPress): PressAnswer => ({ notice: `I could not pick that up from here: ${goOnWords(press.chatType !== "dm")} instead.` });
   const here = (turn: TurnRecord, press: ButtonPress) => turn.gatewayId === press.gatewayId && turn.chatId === press.chatId;
   /** The turn whose work it is: one that took another up has the daemon for its sender, and the daemon's words. */
   const work = (turn: TurnRecord) => workOf(turn, deps.turns.get.bind(deps.turns));
@@ -145,7 +148,7 @@ export function continuePresses(deps: {
     if (!theirs(turn, press)) return notTheirs;
     // Once: the turn that takes it up is found by the id it is given.
     if (deps.turns.startedFor(resumptionId(turn.id), turn.startedAt)) return { notice: "I have carried on with that already." };
-    if (!deps.resume(turn, "ended")) return couldNot;
+    if (!deps.resume(turn, "ended")) return couldNot(press);
     log.info("taking up a turn that ended early, as its person asked", { turn_id: turn.id, agent_id: turn.agentId });
     return { notice: "Carrying on.", settled: continued(turn, press) };
   };
@@ -160,7 +163,7 @@ export function continuePresses(deps: {
       if (handed) {
         if (!deps.handedOver!.mayAsk(press, turn.agentId)) return { notice: "Only someone who may talk to that agent here can say that." };
         // Handed-over work still: ended early again, its room is offered the same way on.
-        if (!deps.resume({ ...turn, handedOver: true }, "ended")) return couldNot;
+        if (!deps.resume({ ...turn, handedOver: true }, "ended")) return couldNot(press);
         deps.handedOver!.settle(turn.id);
         log.info("taking up handed-over work its room asked to carry on", { turn_id: turn.id, agent_id: turn.agentId });
         return { notice: "Carrying on.", settled: continued(turn, press) };
@@ -168,7 +171,7 @@ export function continuePresses(deps: {
       if (!theirs(turn, press)) return notTheirs;
       // Taken up already: by an earlier press, or by the daemon inside its window.
       if (deps.turns.startedFor(resumptionId(turn.id), turn.startedAt)) return { notice: "I have carried on with that already.", settled: resumeSettled(work(turn).prompt, false) };
-      if (!deps.resume(turn, "asked")) return couldNot;
+      if (!deps.resume(turn, "asked")) return couldNot(press);
       log.info("taking up a turn its person asked to carry on", { turn_id: turn.id, agent_id: turn.agentId });
       return { notice: "Carrying on.", settled: resumeSettled(work(turn).prompt, true) };
     },

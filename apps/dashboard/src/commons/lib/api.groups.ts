@@ -4,7 +4,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { GroupRecord, KnownChat } from "@nouride/wire";
+import type { GroupRecord, KnownChat, UntaggedAnswer } from "@nouride/wire";
 
 export const groupsApi = {
   /** Every chat some agent can send into, most recently active first (0.8.0). */
@@ -17,7 +17,7 @@ export const groupsApi = {
    * own setting is gone. An admin's. The setting `/mention` writes from the room.
    */
   setGroupMention: (room: { gatewayId: string; chatId: string } & ({ mention: "required" | "default" } | { mention: "agent"; agent: string })) =>
-    post<{ ok: boolean } & Pick<GroupRecord, "mention" | "untagged">>(`${control}/groups/mention`, room),
+    post<{ ok: boolean } & UntaggedAnswer>(`${control}/groups/mention`, room),
   /** Whether a WhatsApp group's agent is told when a person joins or leaves it. An admin's; each such line starts a turn. */
   setGroupPeople: (room: { gatewayId: string; chatId: string; on: boolean }) => post<{ ok: boolean; tellsPeople: boolean }>(`${control}/groups/people`, room),
 };

@@ -946,6 +946,8 @@ describe("what a busy agent does with a message for it", () => {
     expect(whileBusy(turn(), from(), { ...ways, fromPerson: false })).toBe("tell");
     // A turn the daemon started has nobody who started it.
     expect(whileBusy(turn({ trigger: { ...started, senderId: "nouride:system" } }), from(), ways)).toBe("tell");
+    // A run started again may not know whose it was: a message that does not say who sent it is not theirs for that.
+    expect(whileBusy(turn({ trigger: { ...started, senderId: "" } }), from({ senderId: "" }), ways)).toBe("tell");
   });
 
   test("the one who started it reaches it by a message routed to it though it named nobody; anybody else does not", () => {

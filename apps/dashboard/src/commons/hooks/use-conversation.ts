@@ -16,16 +16,18 @@
  * list.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { filesWords, splitForDisplay } from "@/commons/lib/turn-display";
+import { follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
 import { useRevealing, useRoomRevealing } from "@/commons/hooks/use-revealing";
 import { usePageVisible } from "@/commons/hooks/use-page-visible";
+import { usePendingMessages, wordsAndFiles, type PendingMessage } from "@/commons/hooks/use-pending-messages";
 import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
+import type { Answered } from "@/commons/lib/said";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
 
 /**
@@ -45,14 +47,6 @@ const STREAMED_LIVE_MS = 2_000;
 const IDLE_MS = 4_000;
 /** …and while the tab is hidden: a net, not a feed — nobody is looking. */
 const HIDDEN_MS = 30_000;
-/**
- * How long a sent message waits for a turn to exist before the page says something.
- *
- * A dispatch that produces no turn is possible — a message the router dropped, an agent paused in the
- * moment between the check and the queue — and the failure mode without this is a spinner that never
- * resolves, which is the exact thing the daemon's own timeout rule exists to avoid.
- */
-const START_GRACE_MS = 30_000;
 
 /** What the pane beside the conversation has open as a message is written in it, to send with it; a room has no pane. */
 function openBeside(sessionId: string | undefined): { open?: PaneReport } {
@@ -60,32 +54,11 @@ function openBeside(sessionId: string | undefined): { open?: PaneReport } {
   return open ? { open: { ...open } } : {};
 }
 
-/**
- * Whether a message sent at `since` has waited its grace out with nothing started on it.
- *
- * A side question being answered is something started, though no turn says so: its answer is recorded as a turn only
- * when it is written, up to a minute after it was asked. While the daemon says one is in flight (`aside`) the wait
- * starts over, so the page said "no agent started" half a minute into an answer that then came, and kept saying it
- * beside the answer. Once it is no longer in flight the wait runs again: an answer that never becomes a turn is said.
- */
-function waitedOut(since: { current: number }, turn: LiveTurn | null, aside: boolean): boolean {
-  if (aside) since.current = Date.now();
-  return turn?.status !== "running" && Date.now() - since.current > START_GRACE_MS;
-}
-
 /** No turns, the same list every time: a new one each draw would be read as a change. */
 const NO_TURNS: ChatTurn[] = [];
-/** Nothing running here or elsewhere: what a conversation holds before its first live read. */
+/** Nothing running here or elsewhere, and no turn followed: what a conversation holds before its first live read. */
 const NOTHING_RUNNING: RunningHere = { jobs: [] };
-
-/**
- * Whether the history holds the message just sent: a room's by its record, a one-to-one chat's by its turn. A command's
- * answer is a finished turn read from the history, and with another turn at work no live turn is there to clear it.
- */
-function inHistory(room: boolean, data: { turns: ChatTurn[]; messages?: RoomMessage[] } | undefined, sentId: string | null): boolean {
-  if (room) return (data?.messages ?? []).some((message) => message.id === sentId);
-  return (data?.turns ?? []).some((turn) => turn.messageId !== undefined && turn.messageId === sentId);
-}
+const NONE_FOLLOWED: Followed = { now: null };
 
 /**
  * Something finished beside the turn at work: a command's answer, or a side question's. The live read holds the turn at
@@ -104,7 +77,7 @@ function readBeside(client: QueryClient, sessionId: string, settled: Set<string>
  * hook. Without this the person's own message vanishes for the half second before the first poll
  * answers. Module scope, keyed by session, cleared on read.
  */
-const justSent = new Map<string, { text: string; messageId: string; at: number }>();
+const justSent = new Map<string, { message: Omit<PendingMessage, "key">; at: number }>();
 
 export interface Conversation {
   session: ChatSession | null;
@@ -158,8 +131,8 @@ export interface Conversation {
   jobsRead: boolean;
   /** How many more things its agents have running from other conversations: a number, never what they are. */
   elsewhere: number;
-  /** A message sent whose turn has not appeared yet. */
-  pending: string | null;
+  /** The messages sent that the conversation does not show yet, from here or from elsewhere, in the order they were sent. */
+  pending: readonly PendingMessage[];
   /**
    * This conversation opened on a message the page sent a moment before, from a new chat: what it then holds is what
    * arrives in it, not what it was opened on.
@@ -172,8 +145,7 @@ export interface Conversation {
   streaming: boolean;
   /** A send that was refused, or a turn that never started. */
   error: Error | null;
-  /** `page`: the dashboard page it is written from, which the agent is then told (the floating chat's alone). */
-  send: (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => void;
+  send: (text: string, more?: SentWith) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
   /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. A mission is stopped on its page. */
@@ -185,6 +157,16 @@ export interface Conversation {
  * still the one on screen; the person may have gone to another, or left the page, before the daemon answered.
  */
 export type Outcome = (came: { here: boolean; sessionId?: string | undefined; error?: Error }) => void;
+
+/** What goes with a message besides its words. */
+interface SentWith {
+  files?: ReadyAttachment[];
+  /** The message it answers. */
+  answers?: Answered | null;
+  /** The dashboard page it is written from, which the agent is then told (the floating chat's alone). */
+  page?: OpenPage | undefined;
+  outcome?: Outcome;
+}
 
 /** Whether a chat is the one on screen here: no more once another is, or the page it was on is left. */
 function useOnScreen(chat: string | undefined): (chat: string | undefined) => boolean {
@@ -223,23 +205,16 @@ export function useConversation(input: {
   const firstChoice = useRef(input.firstChoice);
   firstChoice.current = input.firstChoice;
 
-  const [live, setLive] = useState<LiveTurn | null>(null);
+  const [followed, setFollowed] = useState(NONE_FOLLOWED);
+  const live = followed.now;
   const { turnId: revealing, read: readForReveal, say: reveals, reset: resetReveal } = useRevealing();
   /** A room's running turns. Plural — see `Conversation.liveTurns`. */
   const [liveTurns, setLiveTurns] = useState<LiveTurn[]>([]);
   /** Which turns were running at the last poll, so one leaving the list can settle the transcript. */
   const seenRunning = useRef(new Set<string>());
   const [running, setRunning] = useState(NOTHING_RUNNING);
-  const [pending, setPending] = useState<string | null>(null);
   const [startedHere, setStartedHere] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
-  const pendingSince = useRef(0);
-  /**
-   * The message behind the placeholder, by the id its send was answered with: its turn, or in a room its record, is
-   * known by it. Matched by the words it was not, once a credential in them was kept as a handle: the typed words
-   * stayed on screen, and the page then said no agent had started on a message an agent was answering.
-   */
-  const sentId = useRef<string | null>(null);
 
   const transcript = useQuery({
     /**
@@ -261,22 +236,16 @@ export function useConversation(input: {
   const room = useRoomRevealing((roomChatId && transcript.data?.turns) || NO_TURNS, liveTurns, transcript.dataUpdatedAt);
   const { read: readRoom, reset: resetRoom } = room;
 
-  /**
-   * The placeholder goes the moment the real message is on screen.
-   *
-   * In a room the daemon records a person's message *before* routing decides anything, so the
-   * transcript refetch that follows the send already contains it — while `pending` was still waiting
-   * for a *turn* to appear. Between those two moments the same message was drawn twice: once as the
-   * optimistic bubble and once as the real one, collapsing back to one a second later when a turn
-   * finally started. The room's record is the envelope's, so it carries the id the send answered with.
-   */
-  useEffect(() => {
-    if (pending && inHistory(Boolean(roomChatId), transcript.data, sentId.current)) setPending(null);
-  }, [roomChatId, pending, transcript.data]);
+  // One decision, in one place — see `lib/turn-display.ts` for what splitting it in two cost.
+  const shown = splitForDisplay(transcript.data?.turns ?? NO_TURNS, followed, revealing, transcript.dataUpdatedAt);
 
-  /** Read inside the loop, which closes over the first render's state. */
-  const pendingRef = useRef<string | null>(null);
-  pendingRef.current = pending;
+  /**
+   * In a room the daemon records a person's message before routing decides anything, so the read that follows the send
+   * has it, whether or not anybody answers. A command's answer is a finished turn, read from the history.
+   */
+  const { pending, now: pendingNow, add: addPending, taken, drop: dropPending, waitedOut } = usePendingMessages(
+    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}) },
+  );
   /** Set by the polling effect, called by `send`. Replaced by a no-op while nothing is polling. */
   const wake = useRef<() => void>(() => {});
 
@@ -300,13 +269,15 @@ export function useConversation(input: {
   /** Turns whose completion has already been folded into the transcript, so it is refetched once. */
   const settled = useRef(new Set<string>());
 
-  useEffect(() => {
+  // Before the conversation is on the page: what is done here a moment later was seen, and took a message sent in that
+  // moment off the page with the last conversation's.
+  useLayoutEffect(() => {
     // A different conversation is a different feed. Everything derived from the last one goes, a message on its way
     // there included: it was drawn in the one opened next until a turn started here, and then said to have none.
-    setPending(null);
+    dropPending();
     cursor.current = { turnId: "", seq: 0 };
     settled.current = new Set();
-    setLive(null);
+    setFollowed(NONE_FOLLOWED);
     resetReveal();
     resetRoom();
     setLiveTurns([]);
@@ -356,14 +327,7 @@ export function useConversation(input: {
           readRoom(atWork);
           setLiveTurns(atWork);
 
-          if (turns.length > 0 || pendingRef.current) wait = streamed.current ? STREAMED_LIVE_MS : LIVE_MS;
-
-          /**
-           * The placeholder goes as soon as a turn is running — the transcript refetch below is what
-           * puts the real bubble on screen, and it comes from the room's messages rather than from a
-           * turn.
-           */
-          if (pendingRef.current && turns.length > 0) setPending(null);
+          if (turns.length > 0 || pendingNow.current.length > 0) wait = streamed.current ? STREAMED_LIVE_MS : LIVE_MS;
 
           /**
            * A turn that has just left the running list has finished, so the transcript is refetched
@@ -381,25 +345,16 @@ export function useConversation(input: {
           seenRunning.current = runningIds;
 
           /**
-           * Nothing running and nothing to wait for. That is **not** an error in a room.
-           *
-           * A message that addresses nobody is answered by nobody, which is how a group chat works
-           * and is most of what gets typed in one. The old behaviour treated it as a failure: the
-           * placeholder sat there, the send button stayed a stop button, and thirty seconds later the
-           * client announced that no turn had started — for a message that was never meant to start
-           * one.
-           *
-           * So the placeholder is simply dropped once the message itself is on screen, and the
-           * transcript is refetched to put it there.
+           * That nobody started on it is **not** an error in a room: a message that addresses nobody is answered by
+           * nobody, which is most of what gets typed in a group chat. It waits only to be read back, so one still
+           * waiting was in a read that was lost, and the room is read again.
            */
-          if (pendingRef.current && turns.length === 0 && Date.now() - pendingSince.current > 1_500) {
-            setPending(null);
-            void queryClient.invalidateQueries({ queryKey: ["transcript", "room", roomChatId] });
-          }
+          if (waitedOut(false)) void queryClient.invalidateQueries({ queryKey: ["transcript", "room", roomChatId] });
         } catch (err) {
           if (err instanceof ApiError && err.status === 404) {
             inFlight = false;
-            return;
+            // Deleted while it is open here: read again, the room says that it is gone (`useRoom`).
+            return void queryClient.invalidateQueries({ queryKey: ["rooms", roomChatId], exact: true });
           }
         }
         inFlight = false;
@@ -424,12 +379,7 @@ export function useConversation(input: {
     justSent.delete(sessionId);
     const fresh = carried !== undefined && Date.now() - carried.at < 60_000;
     setStartedHere(fresh);
-    if (carried && fresh) {
-      // Its words alone: a first message of files alone carries none, and has no placeholder to clear.
-      sentId.current = carried.messageId;
-      setPending(carried.text);
-      pendingSince.current = carried.at;
-    }
+    if (carried && fresh) addPending(carried.message);
 
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -478,32 +428,20 @@ export function useConversation(input: {
 
         readBeside(queryClient, sessionId, settled.current, newer);
 
-        if (!turn) {
-          setLive(null);
-        } else if (turn.id !== cursor.current.turnId) {
-          /**
-           * A turn this client has not been following: take it whole — and the one it was following is over,
-           * whether or not a poll caught it finished. A message the turn never read starts the next one the
-           * moment it ends, so this can come between two polls; without a refetch the answer just written was in
-           * neither the history nor the live slot until the tab was focused again.
-           */
-          const followed = cursor.current.turnId;
-          if (followed && !settled.current.has(followed)) {
-            settled.current.add(followed);
-            void queryClient.invalidateQueries({ queryKey: ["transcript", sessionId] });
-            void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
-          }
-          cursor.current = { turnId: turn.id, seq: turn.cursor };
-          setLive(turn);
-        } else {
-          cursor.current = { turnId: turn.id, seq: turn.cursor };
-          // Extend, never replace: the steps in this response are only the ones since the cursor.
-          setLive((previous) =>
-            previous && previous.id === turn.id
-              ? { ...turn, steps: [...previous.steps, ...turn.steps] }
-              : turn,
-          );
+        /**
+         * A turn this client has not been following: the one it was following is over, whether or not a poll caught
+         * it finished. A message the turn never read starts the next one the moment it ends, so this can come
+         * between two polls; without a refetch the answer just written was in neither the history nor the live slot
+         * until the tab was focused again.
+         */
+        const before = cursor.current.turnId;
+        if (turn && turn.id !== before && before && !settled.current.has(before)) {
+          settled.current.add(before);
+          void queryClient.invalidateQueries({ queryKey: ["transcript", sessionId] });
+          void queryClient.invalidateQueries({ queryKey: notesKey(sessionId) });
         }
+        if (turn) cursor.current = { turnId: turn.id, seq: turn.cursor };
+        setFollowed((was) => follow(was, turn, Date.now()));
 
         // The agent rewrote its plan: the strip above the composer reads it again now, not when the turn ends (0.8.0).
         if (turn?.steps.some((step) => step.kind === "tool_done" && step.name === "notes")) {
@@ -511,10 +449,7 @@ export function useConversation(input: {
         }
 
         // Fast while something is happening, and fast while waiting for something to start.
-        if (turn?.status === "running" || pendingRef.current) wait = streamed.current ? STREAMED_LIVE_MS : LIVE_MS;
-
-        // The person's own message has arrived as a real turn; the placeholder can go.
-        if (turn && pendingRef.current && turn.messageId !== undefined && turn.messageId === sentId.current) setPending(null);
+        if (turn?.status === "running" || pendingNow.current.length > 0) wait = streamed.current ? STREAMED_LIVE_MS : LIVE_MS;
 
         /**
          * A turn that has just ended, folded into the history exactly once.
@@ -535,9 +470,10 @@ export function useConversation(input: {
           for (const key of ["chat-choices", "active-artifact"]) void queryClient.invalidateQueries({ queryKey: [key, sessionId] });
         }
 
-        // Sent, but nothing is running and nothing was recorded. Say so rather than spin.
-        if (pendingRef.current && waitedOut(pendingSince, turn, here.aside === true)) {
-          setPending(null);
+        // Sent, but nothing is running and nothing was recorded. Say so rather than spin. A side question's answer is a
+        // turn only once it is written, up to a minute after it was asked: the daemon says one is in flight (`aside`).
+        // And what waits for its turn, where every agent's place is taken for a while (`waiting`).
+        if (waitedOut(turn?.status === "running" || here.aside === true || here.waiting !== undefined)) {
           setStartError(
             new Error(
               "Nouride took the message, but no agent started on it: check which agent answers this chat on the Agents page",
@@ -572,16 +508,10 @@ export function useConversation(input: {
      * a room showed the bubble and nothing else, no working card, no steps, until the page was
      * reloaded. The daemon was reporting the running turn within two seconds the whole time.
      */
-  }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom]);
+  }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom, pendingNow, addPending, dropPending, waitedOut]);
 
   const sendMutation = useMutation({
-    mutationFn: (input: {
-      text: string;
-      attachments?: ReadyAttachment[];
-      page?: OpenPage;
-      outcome?: Outcome;
-      from: { chat: string | undefined; sessionId: string | undefined };
-    }) =>
+    mutationFn: (input: SentWith & { text: string; message: PendingMessage; from: { chat: string | undefined; sessionId: string | undefined } }) =>
       /**
        * No sender in the payload, deliberately.
        *
@@ -606,22 +536,20 @@ export function useConversation(input: {
               // A conversation that has begun keeps its own choice, made on its page: only a first message carries one.
               ...(sessionId ? {} : firstChoice.current?.()),
             }),
-        ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+        ...(input.files?.length ? { attachments: input.files } : {}),
+        ...(input.answers ? { replyTo: input.answers.id } : {}),
         ...(input.page ? { page: input.page } : {}),
         ...openBeside(roomChatId ? undefined : sessionId),
       }),
     // What came of a message is told of the chat it was sent from (`from`): these are the newest render's, and the chat
     // on screen by then, with a message of its own on the way, took the other's words, its error and its address.
-    onSuccess: (result, { outcome, from }) => {
+    onSuccess: (result, { outcome, from, message }) => {
       const here = onScreen(from.chat);
       outcome?.({ here, sessionId: result.sessionId });
       void queryClient.invalidateQueries({ queryKey: ["sessions"] });
       // What had come back on Helpers and waited for an answer has it now: its page does not go on saying it needs one.
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
-      // From here the placeholder is the message as the daemon kept it, a credential in it a handle, and its turn is
-      // known by its id. Files alone keep their count, having no words; a placeholder already gone stays gone.
-      if (here) sentId.current = result.messageId;
-      if (here && result.text) setPending((shown) => (shown === null ? null : result.text));
+      taken(message, result.messageId, result.text);
       // A room stays where it is: it is already addressed by its chat id, and there is no session to
       // navigate to — a member's session appears only once that member has taken a turn.
       if (roomChatId) {
@@ -640,40 +568,29 @@ export function useConversation(input: {
       }
       // A new conversation, or the same chat with a different agent. Carry the message across the
       // route change so it does not blink out of existence.
-      justSent.set(result.sessionId, { text: result.text, messageId: result.messageId, at: Date.now() });
+      justSent.set(result.sessionId, { message: { text: result.text || message.text, answers: message.answers, id: result.messageId }, at: Date.now() });
       onSession(result.sessionId, result.agentId, here);
     },
     // Refused: no turn comes to clear the message drawn as sent. It stayed, with the chat held as busy and a question's
     // choices held, until the wait for a turn to start ran out; the error says what happened.
-    onError: (error, { outcome, from }) => {
-      const here = onScreen(from.chat);
-      if (here) setPending(null);
-      outcome?.({ here, error });
+    onError: (error, { outcome, from, message }) => {
+      dropPending(message);
+      outcome?.({ here: onScreen(from.chat), error });
     },
   });
 
   const send = useCallback(
-    (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => {
+    (text: string, more: SentWith = {}) => {
       const trimmed = text.trim();
+      const files = more.files?.length ?? 0;
       // A message may be nothing but files — the same rule the daemon applies.
-      if (!trimmed && !attachments?.length) return;
+      if (!trimmed && files === 0) return;
       setStartError(null);
-      /**
-       * Sent while this one-to-one chat's turn runs: the daemon reads it into that turn at its next step
-       * (`pipeline/steering.ts` in the engine), so no turn of its own appears to clear a placeholder — one
-       * set here would end as "no turn started". It is drawn from the running turn's record instead, with
-       * what the agent said back. Words only, the daemon's rule: files and commands still start their own.
-       */
-      const steering = !roomChatId && live?.status === "running" && Boolean(trimmed) && !attachments?.length && !trimmed.startsWith("/");
-      if (!steering) {
-        sentId.current = null;
-        setPending(trimmed || filesWords(attachments!.length));
-        pendingSince.current = Date.now();
-      }
-      sendMutation.mutate({ text: trimmed, from: { chat, sessionId }, ...(attachments?.length ? { attachments } : {}), ...(page ? { page } : {}), ...(outcome ? { outcome } : {}) });
+      const message = addPending({ ...wordsAndFiles(trimmed, files), answers: more.answers ?? null });
+      sendMutation.mutate({ ...more, text: trimmed, message, from: { chat, sessionId } });
       wake.current();
     },
-    [sendMutation, roomChatId, sessionId, chat, live?.status],
+    [sendMutation, addPending, sessionId, chat],
   );
   /** The last message sent, while the chat it was sent from is the one on screen. */
   const sent = sendMutation.variables?.from.chat === chat ? sendMutation : undefined;
@@ -704,16 +621,13 @@ export function useConversation(input: {
   });
   const stopWaiting = useCallback((job: RunningJob) => stopWaitingMutation.mutate(job), [stopWaitingMutation]);
 
-  // One decision, in one place — see `lib/display.ts` for what splitting it in two cost.
-  const { history, live: liveShown } = splitForDisplay(transcript.data?.turns ?? [], live, revealing);
-
   return {
     session: transcript.data?.session ?? null,
-    turns: roomChatId ? room.history : history,
+    turns: roomChatId ? room.history : shown.history,
     earlier: transcript.data?.earlier ?? [],
     events: [...(transcript.data?.events ?? [])].sort((a, b) => a.at - b.at),
     messages: transcript.data?.messages ?? [],
-    liveTurns: roomChatId ? room.live : liveShown ? [liveShown] : [],
+    liveTurns: roomChatId ? room.live : shown.live,
     reveals: roomChatId ? room.say : reveals,
     jobs: running.jobs,
     jobsRead: running !== NOTHING_RUNNING,
@@ -732,7 +646,7 @@ export function useConversation(input: {
         ? liveTurns.some((turn) => turn.status === "running")
         : live?.status === "running") ||
       sent?.isPending === true ||
-      Boolean(pending),
+      pending.length > 0,
     loading: transcript.isLoading,
     streaming,
     error: startError ?? sent?.error ?? null,

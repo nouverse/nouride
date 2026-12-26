@@ -73,6 +73,13 @@ describe("a job's title", () => {
     expect(bench.db.prepare<{ purpose: string; turn_id: string | null }>("SELECT purpose, turn_id FROM llm_usage ORDER BY rowid DESC LIMIT 1").get()).toEqual({ purpose: "title", turn_id: turnId });
   });
 
+  test("a command run for a reply is named with what the reply answered: its own words may be two", async () => {
+    await wired([{ text: "Restart the staging cache" }]);
+    const ran = command({ turnId: bench.turns.begin({ sessionId: "s", ...AT, prompt: "yes, that one", quoted: [{ id: "q1", name: "Nouva", text: "Shall I restart the staging cache?" }] }) });
+    await titled(ran.id, "Restart the staging cache");
+    for (const words of ["Shall I restart the staging cache?", "yes, that one"]) expect(read(0)).toContain(words);
+  });
+
   test("of a long brief the small model reads the start of each part", async () => {
     await wired([{ text: "Check every page" }]);
     const goal = `Check every page of the docs. ${"One by one, from the first. ".repeat(100)}The last words of it.`;

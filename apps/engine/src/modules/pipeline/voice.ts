@@ -11,6 +11,7 @@ import { createLogger, newId, type Gateway, type GatewayName, type MessageButton
 import { OutboundRegistry } from "@nouride/persona";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { quotedId } from "./edit-rules.ts";
+import { repliesIn } from "./quoted.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 
 const log = createLogger("pipeline.voice");
@@ -111,8 +112,10 @@ export class Voice {
   }
 
   /**
-   * The agent a person's reply is addressed to: whoever our record says wrote the quoted message, else — when the
-   * platform says it was this connection's own (`repliesToSelf`) — the agent that owns the connection.
+   * The agents a person's reply is addressed to: whoever our record says wrote the quoted message, else — when the
+   * platform says it was this connection's own (`repliesToSelf`) — the agent that owns the connection. One, but for a
+   * message several replies were folded into, which is for each agent they answered. Written on the dashboard, the
+   * reply says so itself (`quotedAgent`).
    *
    * The record first, because it is the only answer when several agents share one bot; the platform's word when the
    * record has nothing, which it does after a restart and for anything older than the last sixty messages of a chat.
@@ -122,10 +125,14 @@ export class Voice {
    * agent who speaks through this very connection, whose numbering it is. Live (2026-10-21): a reply to Nix's message
    * read as one to Nouva's, Nix's copy left it to Nouva's connection, and Nix never answered.
    */
-  replyAuthor(envelope: MessageEnvelope, owner: string | undefined): string | undefined {
-    const recorded = this.outbound.authorOf(envelope.gateway, envelope.chatId, envelope.replyTo) ?? undefined;
-    if (recorded && (!envelope.idsPerConnection || this.voiceGatewayId(recorded, envelope.gatewayId) === envelope.gatewayId)) return recorded;
-    return envelope.repliesToSelf ? owner : undefined;
+  replyAuthors(envelope: MessageEnvelope, owner: string | undefined): string[] {
+    const authors = repliesIn(envelope).map((reply) => {
+      if (reply.quotedAgent) return reply.quotedAgent;
+      const recorded = this.outbound.authorOf(envelope.gateway, envelope.chatId, reply.replyTo) ?? undefined;
+      if (recorded && (!envelope.idsPerConnection || this.voiceGatewayId(recorded, envelope.gatewayId) === envelope.gatewayId)) return recorded;
+      return reply.repliesToSelf ? owner : undefined;
+    });
+    return [...new Set(authors.filter((author) => author !== undefined))];
   }
 
   /**

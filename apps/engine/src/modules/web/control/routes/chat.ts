@@ -13,10 +13,10 @@
  * is the history, with the steps and the timings that used to be lost. Nothing here waits for a model.
  */
 
-import type { AskAnswer, ChatSent, ChatTurn, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
+import type { AskAnswer, LiveTurn, RunningHere, SlashCommand, Transcript, UploadedFile } from "@nouride/wire";
 import { roomJobs, runningJobs } from "../chat-waits.ts";
 import { sessionIdFor } from "@nouride/shared";
-import { personWhoOpened, type SessionsPort } from "@/modules/sessions/sessions.store.ts";
+import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import { statFile } from "@nouride/runtime";
@@ -27,95 +27,25 @@ import {
   toTurnPayload,
   withDurations,
 } from "@/modules/turns/transcript.ts";
-import { asciiName, fileResponse } from "../file-response.ts";
-import { jsonBody, parseAttachments } from "../payloads.ts";
+import { chatFileResponse } from "../file-response.ts";
 import { conversationNamed, conversationToChange, isNamed, shownName } from "../conversation.ts";
-import { keepFirstChoice } from "./chat-choices.ts";
-import { writtenFrom, writtenThere, type WrittenFrom } from "../page.ts";
-import { wroteFrom } from "../job-rows.ts";
+import { registerChatSendRoute } from "./chat-send.ts";
+import { registerMessageFileRoute } from "./message-files.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
-import type { Room } from "@/modules/rooms/rooms.store.ts";
 import type { Principal } from "@/modules/users/auth.ts";
 import type { Session } from "@nouride/shared";
-import { MAX_FILES_PER_REQUEST, refuseAttached, refuseUpload } from "../uploads.ts";
+import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
-import { askedBy, groupLog, writerOf } from "../senders.ts";
+import { withFiles } from "../said-files.ts";
+import { askedBy, groupLog } from "../senders.ts";
 import { withGonePages } from "../gone-pages.ts";
-
-/** What a client sends. `sessionId` is what it has; everything else is optional. */
-interface SendBody extends WrittenFrom {
-  text?: string;
-  /** The conversation to continue, as it appears in the URL. */
-  sessionId?: string;
-  /** Or the chat id inside one, for a client that has that instead. */
-  chatId?: string;
-  agent?: string;
-  senderId?: string;
-  senderName?: string;
-  attachments?: unknown;
-
-  /** A model and an effort chosen on the page for this conversation, before its first message (`chat-choices.ts`). */
-  model?: unknown;
-  effort?: unknown;
-}
-
-/**
- * Types a browser renders without running anything in them.
- *
- * SVG is deliberately absent: it is an image to a person and a script host to a browser. PDF is in,
- * because every current browser renders it in an isolated viewer, and a report the agent produced is
- * the main thing an operator wants to *look* at rather than download.
- */
-const INLINE_TYPES = new Set([
-  "image/png",
-  "image/jpeg",
-  "image/gif",
-  "image/webp",
-  "image/avif",
-  "image/bmp",
-  "image/x-icon",
-  "application/pdf",
-  "text/plain",
-  /**
-   * Audio, so the chat can play it where it stands.
-   *
-   * A voice note served as a download is a voice note nobody listens to — `<audio>` needs the bytes
-   * inline. Safe for the same reason images are: a browser decodes these with a codec, not a script
-   * engine, and unlike SVG there is no scripting surface in the format to abuse.
-   */
-  "audio/ogg",
-  "audio/opus",
-  "audio/mpeg",
-  "audio/mp4",
-  "audio/aac",
-  "audio/wav",
-  "audio/webm",
-  /**
-   * Video, for the same reason and with the same safety argument as audio.
-   *
-   * A clip served as a download is a clip nobody watches: `<video>` needs the bytes inline, and an
-   * agent that just recorded a screen capture has produced the one thing an operator most wants to
-   * *look* at. These are container formats decoded by a codec — there is no scripting surface in them
-   * to abuse, unlike SVG, which is why that one is still absent.
-   */
-  "video/mp4",
-  "video/webm",
-  "video/ogg",
-  "video/quicktime",
-  "video/mpeg",
-]);
-
-export function rendersInline(mimeType: string): boolean {
-  return INLINE_TYPES.has(mimeType.split(";")[0]?.trim().toLowerCase() ?? "");
-}
 
 /**
  * A conversation this reader may not open is answered as one that is not there (`whose.ts`): a transcript of nothing,
  * a feed with no turn, a 404 where a missing one gets a 404.
  */
 const NOTHING: Transcript = { events: [], room: null, session: null, earlier: [], messages: [], turns: [] };
-const NOT_THERE = { error: "no such conversation", plain: "That conversation is not there any more." } as const;
 
 export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void {
   const readerIn = (c: { get(key: "principal"): Principal }): Reader => readerOf(c.get("principal"), deps.ctx.config.people);
@@ -194,159 +124,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
     return c.json({ commands: deps.pipeline.commands() } satisfies { commands: SlashCommand[] });
   });
 
-  /**
-   * Start a turn. Do not wait for it.
-   *
-   * Answers with the conversation's id, which is the only thing the caller needs: everything else
-   * about the turn is readable from `/sessions/:id/live` a moment later, by this client or any other.
-   *
-   * The checks that happen here are the ones a client cannot recover from on its own — no local
-   * gateway, no such agent, an agent that is disabled or paused. Everything else is the pipeline's to
-   * decide, and it decides asynchronously.
-   */
-  control.post("/chat/send", async (c) => {
-    if (!deps.local) {
-      return c.json({ error: "the local gateway is not enabled: set [control] chat = true", plain: CHAT_OFF }, 409);
-    }
-    if (!deps.turns) return c.json({ error: "turn records are not available" }, 501);
-
-    const json = await jsonBody(c);
-    if (!json) return c.json({ error: "body must be a JSON object" }, 400);
-    const body = json as SendBody;
-
-    const attachments = parseAttachments(body.attachments);
-    if ((typeof body.text !== "string" || !body.text.trim()) && attachments.length === 0) {
-      return c.json({ error: "`text` or `attachments` is required" }, 400);
-    }
-
-    const unattached = refuseAttached(deps.uploads, attachments);
-    if (unattached) return c.json(unattached, 400);
-
-    /**
-     * Which conversation this belongs to, resolved from the id the client already has.
-     *
-     * The client holds a *session* id — it is in the URL — and not the chat id inside it. Making it
-     * parse one out of the other would put the id format in two places, and it is the kind of format
-     * that changes. So the session is looked up here and its chat id used — through its running turn
-     * while the first one has not ended, which is when the row is written (`conversationNamed`).
-     */
-    const asked = body.sessionId?.trim();
-    const existing = asked ? conversationNamed(deps, asked) : body.chatId?.trim() ? deps.sessions?.find(body.chatId.trim()) : null;
-    // Never into a conversation the sender may not open: another person's chat is not there to send into.
-    const reader = readerIn(c);
-    if (existing && !mayOpen(deps, reader, existing)) return c.json(NOT_THERE, 404);
-
-    /**
-     * A room, or a one-to-one chat with one agent — decided by whether the chat has a membership
-     * list, not by a flag the client sends.
-     *
-     * Derived rather than declared because the two must never disagree: the router reads the
-     * membership list to decide who may answer here, so a client that said "this is a DM" about a
-     * chat with three members would be sending into a conversation the daemon routes as a room.
-     *
-     * The whole DM path below is untouched. That is deliberate and not laziness — in a one-to-one
-     * chat a tag reaches nobody, because each bot has its own private conversation with the person,
-     * and the handover goes over `ask_agent` instead so the agent being spoken to stays the only
-     * voice. Making a DM "a room of one" would turn that back on, and `voice.ts` records what it
-     * cost: a second agent answering under the first one's name, with its progress lines and its
-     * approval prompts arriving in a conversation the person opened with somebody else.
-     */
-    const roomChatId = existing?.chatId ?? body.chatId?.trim() ?? "";
-    const room =
-      roomChatId && deps.rooms ? deps.rooms.get(deps.local.id, roomChatId) : null;
-
-    if (room && !mayOpen(deps, reader, { gatewayId: deps.local.id, chatId: room.chatId })) return c.json(NOT_THERE, 404);
-    if (room) {
-      const sent = sendToRoom(deps, {
-        room,
-        ...(body.text ? { text: body.text } : {}),
-        attachments: body.attachments,
-        principal: c.get("principal"),
-      });
-      return c.json(sent.body, sent.status);
-    }
-
-    // Named by the client, the conversation's own agent, or the orchestrator — in that order. A
-    // client that names a different agent for an existing chat gets that agent's own conversation in
-    // it, which is what the session key already means.
-    const agentId = (body.agent ?? existing?.agentId ?? deps.ctx.config.daemon.orchestrator ?? "").trim();
-    const agent = agentId ? deps.registry.get(agentId) : undefined;
-    if (!agent) {
-      const known = deps.registry.enabled().map((a) => a.config.id);
-      return c.json(
-        {
-          error: agentId
-            ? `there is no agent called "${agentId}". Available: ${known.join(", ") || "none"}`
-            : "name an agent: this daemon has no default",
-          plain: agentId ? `There is no agent called "${agentId}". Pick another one.` : "Pick an agent to talk to first.",
-        },
-        404,
-      );
-    }
-    if (!agent.config.enabled) return c.json({ error: `${agent.config.id} is disabled` }, 409);
-    // Refused up front, and this is the one refusal worth being synchronous about: a paused agent
-    // produces no turn at all, so a client that got a 200 here would wait for a record that is never
-    // written and eventually decide the daemon is broken. Except a command it still answers — `/start`
-    // above all, which the composer offers like any other: refused here, a person who typed `/stop` in
-    // this chat could not type `/start` after it (found on 0.7.15's run). It is answered, and the answer
-    // written down as a turn's record, as on any platform.
-    if (deps.registry.isPaused(agent.config.id) && !deps.pipeline.answersWhilePaused(typeof body.text === "string" ? body.text : "")) {
-      return c.json({ error: `${agent.config.id} is asleep. Wake it from Agents, or send /wake`, plain: `${agent.config.displayName} is asleep. Wake it on the Agents page, or send /wake in its chat.` }, 409);
-    }
-
-    const chatId = existing?.chatId ?? body.chatId?.trim() ?? `web-${Date.now()}`;
-    const key = { agentId: agent.config.id, chatId, gatewayId: deps.local.id };
-    const sessionId = sessionIdFor(key);
-
-    /**
-     * A conversation that happened somewhere else is readable here, not writable.
-     *
-     * The history list spans every gateway — that is what makes the dashboard a monitor — and typing
-     * into a Discord conversation used to silently start a *different*, local one with the same chat
-     * id: two transcripts, one name, and the agent answering into the wrong one. This daemon cannot
-     * post as the person on Discord, so the honest answer is to say so.
-     */
-    if (existing && existing.gatewayId !== deps.local.id) {
-      return c.json(
-        {
-          error: `this conversation belongs to ${existing.gatewayId}: you can read it here, but replies have to be sent from there`,
-        },
-        409,
-      );
-    }
-
-    const sender = writerOf(c.get("principal"), body);
-    if ("error" in sender) return c.json(sender, 400);
-
-    // A model and an effort picked on the page before the conversation had a message come with its first one.
-    const refused = keepFirstChoice(deps, agent, chatId, body);
-    if (refused) return c.json(refused, 400);
-    // A new conversation is its sender's from here, before its message is a turn: the id answered below names it.
-    if (!existing) deps.sessions?.keepOpened(key, personWhoOpened({ gatewayId: deps.local.id, ...sender }));
-
-    const from = writtenThere(deps, c.get("principal"), writtenFrom(body, (kind) => deps.pipeline.liveEdits?.()?.knows(kind) === true));
-    const { messageId, text: kept } = deps.local.dispatch({
-      ...(body.text ? { text: body.text } : {}),
-      chatId,
-      agent: agent.config.id,
-      ...sender,
-      ...(attachments.length > 0 ? { attachments } : {}),
-      ...from,
-    });
-    wroteFrom(deps, readerIn(c), agent.config.id, from.page?.path);
-    deps.uploads?.markSent(attachments);
-
-    deps.audit.record({
-      action: "chat_sent",
-      actor: c.get("principal").actor,
-      agentId: agent.config.id,
-      chatId,
-      details: { session: sessionId, message: messageId },
-    });
-
-    // `text`: the words as kept, a credential in them a handle, for the sender's own bubble (`gateways/local.ts`).
-    return c.json({ sessionId, chatId, messageId, agentId: agent.config.id, text: kept } satisfies ChatSent);
-  });
+  registerChatSendRoute(control, deps);
 
   /**
    * The whole conversation: recorded turns, and whatever came before them.
@@ -431,6 +209,7 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
 
     const running = deps.turns.runningForChat(deps.local.id, chatId);
     const answers = deps.turns.answersFor(running);
+    const reader = c.get("principal").user?.id;
     return c.json({
       turns: running.map((view) => ({
         ...toTurnPayload(view),
@@ -438,9 +217,10 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
         // Measured from the turn's own start, as the per-session feed does — the client draws a clock
         // that has to agree with the one the daemon will record.
         steps: withDurations(view.steps, view.startedAt),
+        ...(reader && deps.pipeline.takesWordsFrom(view.agentId, chatId, view.gatewayId, reader) ? { readsYours: true } : {}),
       })),
       ...roomJobs(deps, c.get("principal"), deps.local.id, chatId, deps.rooms.membersOf(deps.local.id, chatId)),
-    } satisfies { turns: ChatTurn[] } & RunningHere);
+    } satisfies { turns: Omit<LiveTurn, "cursor">[] } & RunningHere);
   });
 
   /**
@@ -513,14 +293,6 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
    * Addressed by position, never by path. That is the whole security design: the client cannot name a
    * file, so it cannot name a file it was not shown — and the daemon checks that the turn belongs to
    * the conversation asked for before it opens anything.
-   *
-   * ## Why the disposition matters more than it looks
-   *
-   * Serving somebody's uploaded file from the dashboard's own origin is how a stored-XSS gets in. An
-   * HTML file, or an SVG — which can carry script — rendered inline would run with the dashboard's
-   * cookies. So `inline` is an allowlist of types that browsers render without executing anything, and
-   * everything else downloads. `nosniff` is already set globally, which stops a browser deciding for
-   * itself that a `.txt` is HTML.
    */
   control.get("/sessions/:id/turns/:turnId/files/:index", async (c) => {
     if (!deps.turns) return c.json({ error: "turn records are not available" }, 501);
@@ -544,13 +316,9 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
       return c.json({ error: "that file is no longer on disk: attachments are swept by retention" }, 410);
     }
 
-    return fileResponse(file.path, stat.size, c.req.header("range"), {
-      "content-type": file.mimeType || "application/octet-stream",
-      "content-disposition": `${rendersInline(file.mimeType) ? "inline" : "attachment"}; filename="${asciiName(file.name)}"`,
-      // Private, because this is somebody's file, and short because a retention sweep can remove it.
-      "cache-control": "private, max-age=300",
-    });
+    return chatFileResponse(file.path, stat.size, c.req.header("range"), file);
   });
+  registerMessageFileRoute(control, deps);
 
   /**
    * Delete a conversation.
@@ -585,87 +353,6 @@ export function registerChatRoutes(control: ControlApp, deps: ControlDeps): void
 
     return c.json({ ok: true, turns, stopped } satisfies { ok: true; turns: number; stopped: number });
   });
-}
-
-/**
- * Send into a room, where nobody is pinned and the tag decides.
- *
- * The DM path resolves exactly one agent and hands `agent:` to the gateway, which becomes a mention
- * the message's own text cannot override — right for a conversation with one agent in it, and wrong
- * here: in a room the person chooses who they are talking to by tagging them, and the router already
- * knows how to read that (`findMentioned` matches an id or a display name, a leading `nero:` or an
- * `@nero` anywhere in the text).
- *
- * So this dispatches the message as written, with `chatType: "group"`, and lets routing do its job.
- * Everything that makes a room a room follows from that flag: the mention gate, the room's shared
- * history, and the handover between agents.
- *
- * ## Several agents in one message
- *
- * Nothing special happens here, and that is the point. The route dispatches one message; the pipeline
- * decides who it addressed and runs each of them — see `InboundRouter.addressees`.
- *
- * It was briefly done in this route, in both available shapes, and both are wrong. Dispatching once
- * per member with fresh message ids makes `GroupContext.record` store the person's message once per
- * member, because its dedupe is by message id, so the room's own history repeats it. Dispatching with
- * one shared id makes the queue drop every copy but the first, because that is precisely its dedupe
- * key. A message has to stay one message through observation and the queue and only then fan out,
- * which puts the fan-out inside the pipeline rather than out here.
- */
-function sendToRoom(
-  deps: ControlDeps,
-  input: {
-    room: Room;
-    text?: string;
-    attachments?: unknown;
-    /** Taken from the login by the caller, so a room send cannot introduce itself as somebody else. */
-    principal: Principal;
-  },
-): { status: 200 | 400 | 409; body: Record<string, unknown> } {
-  const fail = (status: 400 | 409, error: string) => ({ status, body: { error } }) as const;
-  if (!deps.local) return { status: 409, body: { error: "the local gateway is not enabled", plain: CHAT_OFF } };
-
-  const attachments = parseAttachments(input.attachments);
-  const text = input.text?.trim() ?? "";
-  if (!text && attachments.length === 0) return fail(400, "`text` or `attachments` is required");
-
-  const live = input.room.members.filter((member) => {
-    const agent = deps.registry.get(member.agentId);
-    return agent?.config.enabled && !deps.registry.isPaused(member.agentId);
-  });
-  if (live.length === 0) {
-    return fail(409, "no agent in this room can answer: every member is disabled or paused");
-  }
-
-  const account = input.principal.user;
-  const sender = account
-    ? {
-        senderId: account.id,
-        senderName: account.displayName.trim() || account.username.trim(),
-        senderVerified: true,
-      }
-    : {};
-
-
-  const { messageId, text: kept } = deps.local.dispatch({
-    ...(text ? { text } : {}),
-    chatId: input.room.chatId,
-    // The flag the whole room behaviour hangs off. Without it this is a DM with several agents in
-    // it, which is the arrangement `busConventionLines` exists to describe and refuse.
-    chatType: "group",
-    ...sender,
-    ...(attachments.length > 0 ? { attachments } : {}),
-  });
-  deps.uploads?.markSent(attachments);
-
-  deps.audit.record({
-    action: "chat_sent",
-    actor: input.principal.actor,
-    chatId: input.room.chatId,
-    details: { room: true, members: live.map((member) => member.agentId), message: messageId },
-  });
-
-  return { status: 200, body: { chatId: input.room.chatId, messageId, text: kept, room: true } };
 }
 
 
@@ -833,7 +520,7 @@ function transcript(
           }
         : null,
       earlier,
-      messages,
+      messages: withFiles(deps, messages),
       turns: withGonePages(deps, turns.map((turn) => ({ ...toTurnPayload(turn), ...askedBy(deps, turn), ...answersOn(answers, turn.id) }))),
     };
   }

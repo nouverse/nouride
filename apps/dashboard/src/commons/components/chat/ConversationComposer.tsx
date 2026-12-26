@@ -5,7 +5,7 @@
  * transcript above it; the conversation hands in what the box sends with and is told only what was sent.
  */
 
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject, type SetStateAction } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LiveTurn, Room, SlashCommand } from "@nouride/wire";
 import type { Attachments } from "@/commons/hooks/use-attachments";
@@ -13,15 +13,28 @@ import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
-import { takeMessage, useWords, type Outgoing } from "@/commons/lib/chat-box";
+import { takeMessage, useAnswers, useWords, type Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { fitTextarea } from "@/commons/lib/fit-textarea";
+import { answeredAs, type SaidMessage } from "@/commons/lib/said";
 import { Composer } from "./Composer";
 import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
+import { Answering } from "./Quoted";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 
 export interface ConversationComposerHandle {
   pickPrompt: (prompt: string) => void;
+  /** Puts a message over the box: what is written there answers it. */
+  reply: (said: SaidMessage) => void;
+}
+
+/** Under a room's box: who answers a message that tags nobody. The daemon's own answer, never a guess. */
+function untaggedWords(answers: string | undefined, nameOf: (agentId: string) => string): ReactNode {
+  return (
+    <>
+      Type @ to tag an agent. No tag: {answers ? <b className="font-semibold">{nameOf(answers)} answers</b> : "nobody answers here"}.
+    </>
+  );
 }
 
 /**
@@ -38,7 +51,8 @@ export function ConversationComposer({
   room,
   agents,
   agentName,
-  untaggedHint,
+  untagged,
+  nameOf,
   attachments,
   conversation,
   asks,
@@ -55,7 +69,9 @@ export function ConversationComposer({
   room: Room | null;
   agents: ChatAgents["agents"];
   agentName: string | undefined;
-  untaggedHint?: string | undefined;
+  /** In a room, who answers a message that tags nobody and answers no agent's. */
+  untagged: string | undefined;
+  nameOf: (agentId: string) => string;
   attachments: Attachments;
   conversation: Pick<ConversationState, "error" | "liveTurns" | "session" | "stop">;
   /** Elements picked on a page: they go with the next message, as a list after what is typed, and are gone once it is sent. */
@@ -64,6 +80,7 @@ export function ConversationComposer({
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useWords(box);
+  const [answers, setAnswers] = useAnswers(box);
   // As tall as the words in it, however they came there: typed, kept from before, put back.
   useLayoutEffect(() => {
     if (textareaRef.current) fitTextarea(textareaRef.current);
@@ -76,13 +93,17 @@ export function ConversationComposer({
         setInput(prompt);
         textareaRef.current?.focus();
       },
+      reply(said: SaidMessage) {
+        setAnswers(answeredAs(said));
+        textareaRef.current?.focus({ preventScroll: true });
+      },
     }),
-    [setInput],
+    [setInput, setAnswers],
   );
 
-  // A message written for the person to send (`AskAgentButton`): in the box once, in place of what it held, files
-  // attached included, and never sent from here.
-  useDraft({ draft: known ? draft?.text : undefined, onTaken: () => draft?.onTaken(), setInput, onPut: attachments.clear, textareaRef });
+  // A message written for the person to send (`AskAgentButton`): in the box once, in place of all it held, and never
+  // sent from here.
+  useDraft({ draft: known ? draft?.text : undefined, onTaken: () => draft?.onTaken(), setInput, onPut: () => (attachments.clear(), setAnswers(null)), textareaRef });
 
   const { slash, mention } = useCompletionMenus({
     input,
@@ -91,6 +112,7 @@ export function ConversationComposer({
     room,
     agents,
     liveTurns: conversation.liveTurns,
+    withFiles: attachments.files.length > 0,
     textareaRef,
   });
 
@@ -99,6 +121,13 @@ export function ConversationComposer({
 
   const submit = () => {
     if (canSend) onSend(takeMessage(box, asks));
+  };
+
+  // A reply to an agent's message goes to that agent, as on a chat app, while the agent is in the room.
+  const answered = room?.members.some((member) => member.agentId === answers?.agentId) ? answers?.agentId : undefined;
+  const drop = () => {
+    setAnswers(null);
+    textareaRef.current?.focus();
   };
 
   return (
@@ -112,7 +141,8 @@ export function ConversationComposer({
       textareaRef={textareaRef}
       room={room}
       agentName={agentName}
-      {...(room ? { untaggedHint } : {})}
+      hint={room ? untaggedWords(answered ?? untagged, nameOf) : null}
+      over={answers ? <Answering message={answers} onDrop={drop} /> : null}
       attachments={attachments}
       conversation={conversation}
       asks={asks}
@@ -130,6 +160,7 @@ function useCompletionMenus({
   room,
   agents,
   liveTurns,
+  withFiles,
   textareaRef,
 }: {
   input: string;
@@ -138,6 +169,7 @@ function useCompletionMenus({
   room: Room | null;
   agents: ChatAgents["agents"];
   liveTurns: readonly LiveTurn[];
+  withFiles: boolean;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
 }) {
   /**
@@ -194,15 +226,14 @@ function useCompletionMenus({
    */
   const mentionAt = room ? mentionToken(input) : null;
   /**
-   * Who is mid-turn right now, from the room's own live feed.
+   * Who is mid-turn right now, from the room's own live feed, and whether it reads what this person sends it.
    *
-   * The daemon refuses a message addressed to an agent that is already working, so the menu says so
-   * before the message is sent rather than after — and it is the same fact either way, read from the
-   * running turns rather than guessed.
+   * The daemon refuses a message addressed to an agent that is working for somebody else, so the menu says so
+   * before the message is sent rather than after, and it is the same fact either way, read from the running turns
+   * rather than guessed. An agent working on what this person asked reads their words into its turn; a file is
+   * a message of its own, and is refused as anybody else's is.
    */
-  const busyAgents = new Set(
-    liveTurns.filter((turn) => turn.status === "running").map((turn) => turn.agentId),
-  );
+  const atWork = new Map(liveTurns.filter((turn) => turn.status === "running").map((turn) => [turn.agentId, turn.readsYours === true && !withFiles]));
   const mentionMatches =
     room && mentionAt !== null && !mentionDismissed
       ? orderMentions(
@@ -211,7 +242,8 @@ function useCompletionMenus({
             agents.map((agent) => ({
               agentId: agent.id,
               displayName: agent.displayName,
-              busy: busyAgents.has(agent.id),
+              busy: atWork.get(agent.id) === false,
+              listening: atWork.get(agent.id) === true,
             })),
             mentionAt,
             input,
@@ -225,7 +257,7 @@ function useCompletionMenus({
 
   const pickMention = (agentId: string) => {
     // The keyboard path needs the same refusal the disabled row gives the mouse.
-    if (busyAgents.has(agentId)) return;
+    if (atWork.get(agentId) === false) return;
     setInput((current) => applyMention(current, agentId));
     setMentionActive(0);
     setMentionDismissed(false);

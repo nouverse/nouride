@@ -33,6 +33,7 @@ describe("an agent's reply", () => {
       seen.name = column?.firstElementChild?.textContent;
       seen.nameClass = classes(column?.firstElementChild?.firstElementChild);
       seen.column = [...(column?.children ?? [])].map((part) => part.textContent ?? "");
+      seen.row = classes(column?.lastElementChild);
       seen.copy = classes(column?.lastElementChild?.querySelector("button"));
     });
     expect(seen.face).toBe(true);
@@ -49,8 +50,9 @@ describe("an agent's reply", () => {
     expect(column.findIndex((part) => part.includes("step"))).toBeGreaterThan(0);
     expect(column.findIndex((part) => part.includes("40% used"))).toBeGreaterThan(column.findIndex((part) => part.includes("step")));
     expect(column.at(-1)).toContain("Copy");
-    // Its icon where the answer's words start: drawn back by the padding it has.
-    expect(seen.copy).toEqual(expect.arrayContaining(["px-2", "-ml-2"]));
+    // Its icon where the answer's words start: the row is drawn back by the padding its buttons have, a finger's too.
+    expect(seen.copy).toEqual(expect.arrayContaining(["px-[9px]", "by-finger:px-[11px]"]));
+    expect(seen.row).toEqual(expect.arrayContaining(["-ml-[9px]", "by-finger:-ml-[11px]"]));
   });
 
   test("only the orchestrator's cat is ringed: another agent's reply has its cat bare", async () => {

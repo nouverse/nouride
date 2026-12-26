@@ -41,8 +41,8 @@ const WORKING = { ...BASE, "/rooms/room_1/live": ok({ turns: [atWork], jobs: [] 
 const OVER = (reply: string) => ({ ...BASE, "/rooms/room_1/live": ok({ turns: [], jobs: [] }), "/rooms/room_1/turns": transcript([over(reply)]) });
 
 const said = (host: HTMLElement) => host.querySelector("[data-stream]")?.textContent ?? host.textContent ?? "";
-/** The answers the history draws: each has its Copy under it, and a live turn has none. */
-const finished = (host: HTMLElement) => [...host.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Copy").length;
+/** The answers the history draws: each has its row under it, and a live turn has none. */
+const finished = (host: HTMLElement) => host.querySelectorAll("[data-agent] [data-message-row]").length;
 
 describe("in a room, an answer that comes whole as its turn ends", () => {
   test("is written out: some of it is there before all of it, the turn never gone in between, and then it is the history's, once", async () => {

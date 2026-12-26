@@ -82,13 +82,14 @@ describe("what the inventory reads as wording", () => {
     ]);
   });
 
-  test("code is not wording: class lists, routes, keys, a value compared against, an import, a type", () => {
+  test("code is not wording: class lists, selectors, routes, keys, a value compared against, an import, a type", () => {
     const found = read(`
       import { api } from "@/commons/lib/api";
       type Kind = "Gateway Token";
       export function Row({ kind }: { kind: Kind }) {
         const query = useQuery({ queryKey: ["cli-accounts"], queryFn: api.status });
         const tone = cn("btn btn-ghost", kind === "Gateway Token" && "text-error");
+        const onClick = (event: Press) => event.target.closest("a, button, video[controls]")?.matches("audio, video") ?? document.querySelector("nav, main");
         return <Link to="/chat" className="link link-hover" href="https://example.test/Some Page">{kind === "Daemon Config" ? null : null}</Link>;
       }
     `);

@@ -30,10 +30,6 @@ export const BUDGET: Record<string, Budget> = {
     lines: 508,
     why: "one annotation per setting, the list `config explain` and the dashboard read; it grows by an entry (the dashboard's trusted proxies, now), and splitting it would hide the list it is",
   },
-  "apps/engine/src/modules/web/control/routes/chat.ts": {
-    lines: 436,
-    why: "the chat's routes together: upload, send with its page and model, live with a running call's line, transcripts with asked agents' answers and gone pages, files, delete, each held to its type and owner",
-  },
   "apps/engine/src/modules/external-agents/index.ts": {
     lines: 781,
     why: "the service the agents' CLIs run under: which process a turn goes to and what it waits for, sessions (a chat's, a helper's, a restart's), sign-ins, models, lent tools, versions, installs, use",
@@ -76,7 +72,7 @@ export const BUDGET: Record<string, Budget> = {
     why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is asked for once",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
-    lines: 510,
+    lines: 493,
     why: "the turn record, its question, causes, files, a sent file's artifact page, the clause leaving a delegate's turns out of a chat, queries, a chat's last agent, asks handed on, marks, a call's words",
   },
   "apps/engine/src/modules/missions/missions.ts": {
@@ -94,10 +90,6 @@ export const BUDGET: Record<string, Budget> = {
   "packages/gateways/src/channels/discord/gateway.ts": {
     lines: 432,
     why: "one Discord connection: its client's events, sends in parts at Discord's pace, edits, the one-message limit, files as a set, buttons and links a refusal keeps, presence, reconnect, a login's timeout",
-  },
-  "apps/engine/src/modules/pipeline/inbound.ts": {
-    lines: 406,
-    why: "whether a message gets a turn and whose, every decision that costs nothing and their order: who could answer in the room, the door, the claim, commands and a command's reply, kept and archived",
   },
   "apps/engine/src/modules/reflection/index.ts": {
     lines: 403,

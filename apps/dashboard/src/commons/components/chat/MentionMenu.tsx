@@ -19,12 +19,14 @@ export interface MentionCandidate {
   agentId: string;
   displayName: string;
   /**
-   * Already working in this room, so tagging it now would be refused.
+   * Already working in this room for somebody else, so tagging it now would be refused.
    *
    * Shown rather than hidden. A name that disappears from the list looks like an agent that left the
    * room, and the useful thing to say is "not yet" — it will answer again the moment it finishes.
    */
   busy?: boolean;
+  /** Working on what this person asked: it reads what they send it now, so it can be tagged. */
+  listening?: boolean;
 }
 
 /**
@@ -141,9 +143,9 @@ export function MentionMenu({
             @{candidate.agentId}
           </AgentTag>
           <span className="truncate text-[11px] text-base-content/65">{candidate.displayName}</span>
-          {candidate.busy ? (
+          {candidate.busy || candidate.listening ? (
             <span className="ml-auto shrink-0 text-[10px] font-medium text-base-content/65">
-              working, ask again when it finishes
+              {candidate.busy ? "working, ask again when it finishes" : "working, will read this too"}
             </span>
           ) : null}
         </button>

@@ -19,6 +19,7 @@
  */
 
 import { newId, type ButtonPress, type LoadedAgent, type MessageButton, type MessageEnvelope, type PressAnswer } from "@nouride/shared";
+import { askedWith } from "@/commons/quoted-messages.ts";
 import { lineOf } from "@/modules/turns/close.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -158,7 +159,7 @@ export function wayOnPresses(deps: {
       chatType: press.chatType,
       senderId: press.senderId,
       senderName: press.senderName,
-      text: handedOnText(turn.agentId, turn.prompt),
+      text: handedOnText(turn.agentId, askedWith(turn)),
       timestamp: now(),
       raw: null,
     };

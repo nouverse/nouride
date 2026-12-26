@@ -25,7 +25,7 @@ import {
   type AttachmentOutcome,
   type StoredAttachment,
 } from "@/modules/attachments/store.ts";
-import { messageAttachmentRefs, ownAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
+import { ownAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 import { HearingCheck, type Hearing } from "@/modules/attachments/hearing.ts";
 import { canTranscribe, transcribe } from "@/modules/attachments/transcribe.ts";
 import { splitVideo } from "@/modules/attachments/video.ts";
@@ -40,6 +40,7 @@ import {
 import { readImage as askVisionModel } from "@/modules/attachments/vision.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import type { PipelineDeps } from "./deps.ts";
+import { quotedRefs } from "./quoted.ts";
 
 /**
  * Who a voice note in this turn would be sent to — the agent's profile and the model it runs on, which
@@ -136,10 +137,9 @@ export class AttachmentIntake {
    * returns nothing and the turn proceeds exactly as it did before.
    */
   quotedFiles(envelope: MessageEnvelope): CarriedFile[] {
-    const replyTo = envelope.replyTo;
     const index = this.deps.attachmentIndex;
-    if (!replyTo || !index) return [];
-    return messageAttachmentRefs(envelope, replyTo, MAX_CARRIED_IMAGES)
+    if (!index) return [];
+    return quotedRefs(envelope, MAX_CARRIED_IMAGES)
       .map((ref) => index.find(ref, envelope))
       .filter((file) => file !== null);
   }

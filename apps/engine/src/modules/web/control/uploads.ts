@@ -24,7 +24,8 @@
  * Once it is sent, the durable copy is the agent's attachment store: the intake reads these bytes, writes them into
  * the conversation's own directory, and everything afterwards — the model, `read`, the retention sweep — works from
  * there. What is left here is a spare copy of something already saved, so it goes a day after the send rather than
- * living out the retention window twice.
+ * living out the retention window twice. Where nobody was asked to read it, a picture sent in a room with no tag, no
+ * agent has one and this is the file: it stays until the conversation's list of files lets it go.
  */
 
 import {
@@ -38,6 +39,7 @@ import {
   writeFileAtomic,
 } from "@nouride/runtime";
 import { createLogger, newId } from "@nouride/shared";
+import type { ChatAttachmentsPort } from "@/modules/attachments/chat-attachments.store.ts";
 
 const log = createLogger("control.uploads");
 
@@ -127,7 +129,11 @@ export class UploadStore {
   /** When each file went with a message: from then on what is here is a spare copy. Forgotten by a restart, which keeps it for the week. */
   private readonly sent = new Map<string, number>();
 
-  constructor(readonly dir: string) {}
+  constructor(
+    readonly dir: string,
+    /** The conversations' lists of files: which of what is here one still names and nothing else holds. */
+    private readonly listed: Pick<ChatAttachmentsPort, "onlyCopies">,
+  ) {}
 
   /**
    * Write one file and say where it went.
@@ -167,10 +173,12 @@ export class UploadStore {
   sweep(days: number = WAITING_DAYS, now: number = Date.now()): number {
     if (days <= 0) return 0;
     const day = 24 * 60 * 60_000;
+    const needed = this.listed.onlyCopies("web");
     let removed = 0;
     for (const entry of listDir(this.dir)) {
       if (entry.isDirectory) continue;
       const path = join(this.dir, entry.name);
+      if (needed.has(path)) continue;
       const sentAt = this.sent.get(path);
       const stat = statFile(path);
       if (stat && (sentAt === undefined ? stat.mtimeMs < now - days * day : sentAt < now - SPARE_DAYS * day)) {

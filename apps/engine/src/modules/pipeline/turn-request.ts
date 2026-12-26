@@ -25,6 +25,7 @@ import type { AttachmentIntake } from "./attachments.ts";
 import type { RoomMemory } from "./room-memory.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SILENT, type TurnContext } from "./turn-context.ts";
+import { withQuotedContext } from "./quoted.ts";
 import type { TurnState } from "./turn-state.ts";
 import { doneNotes, doneSources, heldIn } from "./work-done.ts";
 import { sourcesFrom, workNotes } from "./work-now.ts";
@@ -72,7 +73,9 @@ export async function compose(
   kit: Pick<TurnKit, "toolset" | "override">,
 ): Promise<{ asked: ChatMessage; workspace: ReturnType<TurnContext["workspaceFor"]> }> {
   const { override } = kit;
-  const { agent, envelope, text, session, history, record } = turn;
+  const { agent, envelope, session, history, record } = turn;
+  // With what it answers over it: here, for the model, and never in the record of what was asked (`quoted.ts`).
+  const text = withQuotedContext(envelope, turn.text);
   const { rooms, attachments } = with_;
   /**
    * The turn's journal — `modules/turns/journal.store.ts` — opened before anything slow.
@@ -242,7 +245,7 @@ export function turnRequest(
     // An open agent's words go to anyone who asks, so nothing of the household is put beside the message it reads: not
     // who else is at work here and in which folder, not how full the box is, not a page of the dashboard.
     reminders: isOpenAgent(agent) ? [] : [
-      ...turnReminders(turn.text, toolset.definitions, { running: ctx.helpersRunning(agent.config.id, envelope), now: Date.now() }, ctx.loadNow(agent)),
+      ...turnReminders(withQuotedContext(envelope, turn.text), toolset.definitions, { running: ctx.helpersRunning(agent.config.id, envelope), now: Date.now() }, ctx.loadNow(agent)),
       // The other agents of this chat, and what else is at work on the box (`work-now.ts`).
       ...workNotes(sourcesFrom(ctx, agent, envelope, reader), now),
       // And how full the box is, where it is short of room (`commons/box-full.ts`).

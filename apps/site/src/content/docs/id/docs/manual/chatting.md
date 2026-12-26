@@ -84,7 +84,8 @@ sendiri dengan berpikir singkat, dalam satu menit. Dari sana ia tidak melakukan 
 dijalankan atau diubah. Minta ia mengerjakan sesuatu, dan ia bilang dengan kata-katanya sendiri bahwa itu lebih baik
 disampaikan di chat utama, tempat ia bisa mengerjakannya. Jawabannya diawali `btw:` dan tidak masuk ke percakapan:
 pekerjaan berjalan seperti semula, dan pesan berikutnya dijawab seolah pertanyaan itu tidak pernah ada. Dashboard
-menampilkannya di samping giliran. Satu per chat dalam satu waktu.
+menampilkannya di samping giliran. Satu per chat dalam satu waktu. Kirim sebagai balasan (reply) ke sebuah pesan, dan
+pertanyaannya tentang pesan itu (0.8.73): `/btw ini maksudnya apa?`
 
 Kirim gambar atau file dengan `/btw ...` sebagai caption-nya, dan pertanyaannya juga tentang file itu. Di sana agent
 gak punya tool, jadi Nouride yang membacakan file-nya dulu, dalam satu menit yang sama. Gambar ditunjukkan ke agent di
@@ -183,8 +184,9 @@ pesan approval itu sendiri). "Iya" yang diketik sebagai pesan gak menjawabnya.
   giliran membaca lima dengan cara ini; setelah itu, pesan menunggu gilirannya selesai, dan kamu diberi
   tahu sekali: "⏳ Nouva is still working on "…": this message waits for it, and is answered next."
 - **Giliran yang sudah menulis jawaban akhirnya** gak punya langkah berikutnya. Pesan kamu gak hilang:
-  ia memulai giliran berikutnya begitu giliran ini selesai. Kalau daemon mati duluan, restart-nya yang
-  menjawab; setelah `/stop`, ia diperlakukan seperti pesan apa pun ke agent yang dijeda.
+  ia memulai giliran berikutnya begitu giliran ini selesai, sebelum file atau apa pun yang kamu kirim
+  setelahnya. Kalau daemon mati duluan, restart-nya yang menjawab; setelah `/stop`, ia diperlakukan
+  seperti pesan apa pun ke agent yang dijeda.
 - **Cuma kata-kata yang dibaca begini.** File atau gambar menunggu gilirannya, dan perintah slash
   dijawab saat itu juga, seperti biasa.
 - **Agent yang dijawab Claude Code atau Codex** (sejak 0.8.10) menerima pesan kamu di tengah prompt yang
@@ -335,6 +337,9 @@ kerjanya disimpan, dengan tombol **Continue** di Telegram dan Discord, di chat s
 pertama pun kerjanya langsung diserahkan ke kamu kalau yang terpotong adalah perintah yang ia tanyakan dulu sebelum
 dijalankan, misalnya menghapus sesuatu: cek dulu hasil perintah itu, lalu bilang "continue".
 
+Di grup, atau di room dashboard, barisnya menyuruh men-tag agent itu dengan "continue": pesan di sana yang gak
+men-tag siapa pun dijawab agent lain, atau gak dijawab sama sekali. Membalas (reply) baris itu juga bisa.
+
 Coding CLI yang berhenti di tengah gilirannya dilanjutkan dengan cara yang sama. Run terjadwal gak: ia
 [dicatat gagal](/id/docs/manual/schedule/#pagar-pengaman) dan jadwalnya yang menjalankannya lagi. Dan yang kamu hentikan
 sendiri gak pernah lanjut sendiri, juga kalau agent baru saja bilang ia akan melanjutkan.
@@ -370,11 +375,11 @@ kamu, sekali, di chat tempat kerja itu berlangsung:
 
 Bilang "continue" dan ia melanjutkan dari yang sudah disimpannya. Di Telegram dan Discord
 pertanyaannya punya tombol **Continue** yang melakukan hal yang sama; di grup, yang menekannya orang
-yang meminta kerja itu atau admin. Setelah listrik mati atau crash, gak ada yang bisa disampaikan
-saat itu, jadi pertanyaannya datang bersama daftar apa yang sudah selesai dan apa yang terpotong.
-Pertanyaan itu gak diajukan kalau kamu sudah menulis lagi di chat itu, kalau kerjanya run terjadwal,
-atau kalau terpotongnya sudah lebih dari dua hari. Kalau mau kerjanya benar-benar berhenti, pakai
-`/stop`, bukan restart.
+yang meminta kerja itu atau admin, dan kata-katanya menyuruh men-tag agent itu. Setelah listrik mati
+atau crash, gak ada yang bisa disampaikan saat itu, jadi pertanyaannya datang bersama daftar apa yang
+sudah selesai dan apa yang terpotong. Pertanyaan itu gak diajukan kalau kamu sudah menulis lagi di chat
+itu, kalau kerjanya run terjadwal, atau kalau terpotongnya sudah lebih dari dua hari. Kalau mau kerjanya
+benar-benar berhenti, pakai `/stop`, bukan restart.
 
 Pesan dicatat begitu tiba, jadi pesan yang dikirim selama restart juga gak hilang. Yang dikirim dalam
 15 menit terakhir dijawab begitu daemon kembali; yang lebih lama mendapat catatan singkat bahwa pesan
@@ -427,8 +432,8 @@ grupnya, bukan milik satu bot: kalau ada beberapa bot kita di grup itu, semuanya
 sama, dan perintahnya dijawab sekali. Mengubahnya hak admin, sama seperti `/daemon-restart`; orang lain
 diberi tahu begitu dan gak ada yang berubah. Di DM perintah ini gak berbuat apa-apa: DM selalu dijawab.
 Pilihan yang sama ada di halaman **Groups** di dashboard, satu daftar per grup, dan yang dikatakan satu
-tempat terlihat di tempat lainnya. Room yang dibuat di dashboard juga punya pilihan ini di header-nya
-(0.8.39): **Who answers with no tag**, untuk admin, di antara agent room itu sendiri.
+tempat terlihat di tempat lainnya. Room yang dibuat di dashboard juga punya pilihan ini di **Room
+settings**-nya: **Who answers a message with no tag**, untuk admin, di antara agent room itu sendiri.
 
 `/mention@NovelistBot`, cara menu perintah Telegram menulis perintah untuk satu bot, dijawab oleh bot
 itu: ia bilang siapa yang menjawab di sini sekarang, dan cara memberikan grup itu kepadanya.
@@ -552,7 +557,7 @@ karena diam untuk kedua kalinya, baris yang ditinggalkannya membawa tombol **Con
 untuk paling banyak tiga agent lain di room (0.8.33). Continue membuat agent yang sama melanjutkannya. Hand to memberi agent
 lain apa yang tadi diminta ke agent pertama. Siapa pun yang boleh bicara dengan agent itu di room
 bisa menekannya, sekali, dan baris itu lalu menyebut siapa memilih apa. Tanpa tombol, baris itu
-mengatakan hal yang sama dengan kata-kata: bilang "continue", atau tag agent lain.
+mengatakan hal yang sama dengan kata-kata: tag agent itu dengan "continue", atau tag agent lain.
 
 **Kalau permintaanmu sendiri gagal di room.** Kalau agent sudah mengerjakan sebagian, baris yang ditinggalkannya
 bilang begitu dan membawa tombol **Continue** (sejak 0.8.35), jadi kamu gak perlu men-tag-nya lagi. Kamu, atau

@@ -11,6 +11,7 @@ import { PINS_MAX } from "@/modules/rooms/room-pins.store.ts";
 import type { RoomTopic } from "@/modules/rooms/rooms.store.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
+import { saidInRoom } from "../said-here.ts";
 import { mayOpen, readerOf } from "../whose.ts";
 
 const TAG_MAX = 40;
@@ -86,7 +87,7 @@ export function registerRoomTopicRoutes(control: ControlApp, deps: ControlDeps):
     const pins = deps.roomPins.forChat(gatewayId, chatId);
     const messageId = c.req.param("messageId");
     if (pins.some((pin) => pin.id === messageId)) return c.json({ pins } satisfies { pins: RoomPin[] });
-    const pin = saidThere(deps, gatewayId, chatId, messageId);
+    const pin = saidInRoom(deps, room, messageId);
     if (!pin) return c.json({ error: "no such message in this room" }, 404);
     if (pins.length >= PINS_MAX) {
       return c.json({ error: `a room keeps ${PINS_MAX} pins`, plain: `This room has ${PINS_MAX} pins, as many as it keeps. Take one off first.` }, 409);
@@ -103,15 +104,4 @@ export function registerRoomTopicRoutes(control: ControlApp, deps: ControlDeps):
     deps.roomPins.remove(room.gatewayId, room.chatId, c.req.param("messageId"));
     return c.json({ pins: deps.roomPins.forChat(room.gatewayId, room.chatId) } satisfies { pins: RoomPin[] });
   });
-}
-
-/** What was said in this room under an id: a person's message, or an agent's answer by its turn. Null for anything else. */
-function saidThere(deps: ControlDeps, gatewayId: string, chatId: string, id: string): RoomPin | null {
-  const message = deps.roomMessages?.find(gatewayId, chatId, id);
-  if (message?.text.trim()) return { id, ...(message.senderName ? { name: message.senderName } : {}), text: message.text, at: message.at };
-  const turn = deps.turns?.get(id);
-  if (turn?.gatewayId !== gatewayId || turn.chatId !== chatId) return null;
-  // The answer as the chat draws it: the question it asked, or its reply without the reasoning a provider put in it.
-  const text = turn.question?.text ?? turn.reply.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "").trim();
-  return text ? { id, agentId: turn.agentId, text, at: turn.endedAt ?? turn.startedAt } : null;
 }

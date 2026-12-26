@@ -6,8 +6,8 @@
  *
  * It stays drawn while closed, out of sight (`invisible`) and out of reach (`inert`), so it is seen to go as well as to
  * come; what is inside can wait for the first opening (`lazy`) and goes a moment after it closes. Escape closes it; it
- * takes the focus as it opens — its first field from a tablet's width up, the panel itself on a phone, where a field
- * would bring the keyboard up over it — and gives it back to whatever had it.
+ * takes the focus as it opens — its first field from a tablet's width up, the panel itself where it has none and on a
+ * phone, where a field would bring the keyboard up over it — and gives it back to whatever had it.
  *
  * It is placed in its parent, which is `relative`: the conversation's pane, under its bar. It is a panel beside the
  * conversation (`<aside>`), as History and the notes always were, not a dialog: the page around it stays where it was,
@@ -23,21 +23,23 @@ import { cn } from "@/commons/lib/utils";
 
 /** How long a drawer takes to come and go, and how; the shade fades in the same time. */
 export const MOTION_MS = 200;
-export const DRAWER_MOTION = "transition-[translate,visibility] duration-200 ease-out";
+export const DRAWER_MOTION = "duration-200 ease-out";
 /** The shade under an open drawer. */
-export const DRAWER_SHADE = "bg-black/40 transition-[opacity,visibility] duration-200 ease-out";
+export const DRAWER_SHADE = "bg-black/40 duration-200 ease-out";
+/** Come, it is visible at once: while its visibility was part of the slide it was still hidden as it opened, and a browser gives no focus to what is hidden. */
+export const COME = "visible transition-[translate]";
 /**
  * Put away, it takes no tap from the moment it starts to go, not only once it is hidden: it
  * stays visible for the 200 ms it slides, and a tap in that time landed on whatever of it was passing under the finger.
  * A phone's More slid down over the tab bar, and a quick tap on a tab opened a page from the menu instead.
  */
-export const GONE = "invisible pointer-events-none";
-export const SHADE_PLACE = { open: "visible opacity-100", closed: `${GONE} opacity-0` } as const;
+export const GONE = "invisible pointer-events-none transition-[translate,visibility]";
+export const SHADE_PLACE = { open: "visible opacity-100 transition-[opacity]", closed: "invisible pointer-events-none opacity-0 transition-[opacity,visibility]" } as const;
 
 const SIDES = {
   // A phone keeps a strip of the conversation beside it: a tap there closes it, and it reads as over the chat.
-  left: { box: "inset-y-0 left-0 w-[min(24rem,calc(100%-2.5rem))] border-r border-base-content/[0.08] bg-base-100 shadow-xl", open: "visible translate-x-0", closed: `${GONE} -translate-x-full` },
-  right: { box: "inset-y-0 right-0 w-[min(24rem,calc(100%-2.5rem))] border-l border-base-content/[0.08] bg-base-100 shadow-xl", open: "visible translate-x-0", closed: `${GONE} translate-x-full` },
+  left: { box: "inset-y-0 left-0 w-[min(24rem,calc(100%-2.5rem))] border-r border-base-content/[0.08] bg-base-100 shadow-xl", open: `${COME} translate-x-0`, closed: `${GONE} -translate-x-full` },
+  right: { box: "inset-y-0 right-0 w-[min(24rem,calc(100%-2.5rem))] border-l border-base-content/[0.08] bg-base-100 shadow-xl", open: `${COME} translate-x-0`, closed: `${GONE} translate-x-full` },
 } as const;
 
 export function Drawer({
@@ -73,7 +75,8 @@ export function Drawer({
     return () => clearTimeout(gone);
   }, [open, lazy]);
 
-  useOpenFocus(open, panel, onClose, wide);
+  // Once what is inside is drawn, so a drawer that waited to be opened has its first field.
+  useOpenFocus(open && drawn, panel, onClose, wide);
 
   const place = SIDES[side];
   return (
@@ -101,17 +104,17 @@ export function Drawer({
 }
 
 /**
- * While a drawer or a sheet is open: Escape closes it (`useEscape`), it takes the focus — its first field when `field`,
- * else the panel itself — and as it closes it gives the focus back to whatever had it.
+ * While a drawer, a sheet or a dialog is open: Escape closes it (`useEscape`), it takes the focus — its first field when
+ * `field` and it has one, else the panel itself — and as it closes it gives the focus back to whatever had it.
  */
 export function useOpenFocus(open: boolean, panel: RefObject<HTMLElement | null>, onClose: () => void, field: boolean): void {
   useEscape(open, panel, onClose);
   useEffect(() => {
     if (!open) return undefined;
     const before = document.activeElement as HTMLElement | null;
-    // Visible from the frame it opens in (visibility turns on at once and off only at the end), so it can take it now.
-    const first = field ? panel.current?.querySelector<HTMLElement>("input, textarea, button, a[href]") : null;
-    (first ?? panel.current)?.focus();
+    const first = field ? panel.current?.querySelector<HTMLElement>("input, textarea") : null;
+    // Without bringing it into view: it is still outside its pane, which would be scrolled to it.
+    (first ?? panel.current)?.focus({ preventScroll: true });
     return () => {
       // Back to whatever had it, when the focus was still in here: not when it had moved on by itself.
       const inside = panel.current?.contains(document.activeElement) || document.activeElement === document.body;

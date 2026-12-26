@@ -17,6 +17,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { AgentCardButton } from "@/commons/components/agents/AgentCard";
 import { TagsInMarkdown } from "@/commons/components/chat/AgentTag";
+import { PinnedMark } from "@/commons/components/chat/MessageRow";
 import { useAgentFace } from "@/commons/hooks/use-agent-face";
 
 /** The face's place in a row, a person's and an agent's alike: smaller on a phone, where the column needs the width. */
@@ -39,7 +40,7 @@ export function AgentReply({
   const face = useAgentFace(agentId);
   return (
     <div
-      className={`group flex w-full items-start ${FACE_GAP} origin-top-left ${motion}`}
+      className={`flex w-full items-start ${FACE_GAP} origin-top-left ${motion}`}
       data-agent={agentId}
       style={face?.tint ? ({ "--agent-tint": face.tint } as CSSProperties) : undefined}
     >
@@ -59,6 +60,7 @@ export function AgentReply({
                 {face.name}
               </AgentCardButton>
             ) : null}
+            <PinnedMark />
             {aside}
           </div>
         ) : null}

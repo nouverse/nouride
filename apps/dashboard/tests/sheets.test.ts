@@ -187,6 +187,20 @@ describe("a sheet", () => {
     }
   });
 
+  // A browser gives no focus to what is hidden. While its visibility was part of its slide a sheet was still hidden as it
+  // opened, so the focus stayed on what had opened it, under the shade, for as long as it was open.
+  test("is visible the moment it opens, so it is given the focus it asks for, and hidden only once it has gone", async () => {
+    const sheet = await drawSheet();
+    const slides = () => [...sheet.panel.classList].filter((one) => /^(in)?visible$|^transition/.test(one));
+    try {
+      expect(slides()).toEqual(["visible", "transition-[translate]"]);
+      sheet.draw(false);
+      expect(slides()).toEqual(["invisible", "transition-[translate,visibility]"]);
+    } finally {
+      sheet.gone();
+    }
+  });
+
   test("gives the focus back to what opened it as it closes", async () => {
     const sheet = await drawSheet();
     try {
@@ -210,6 +224,46 @@ describe("a sheet", () => {
       expect(sheet.closed()).toBe(1);
     } finally {
       sheet.gone();
+    }
+  });
+});
+
+/** An agent's card in the chat over a page, which is a sheet itself on a phone. */
+describe("a sheet inside another", () => {
+  async function both() {
+    const React = await import("react");
+    const { Sheet } = await import("@/commons/components/ui/Sheet");
+    let inner = 0;
+    const outer = await drawSheet({ children: React.createElement(Sheet, { open: true, onClose: () => void (inner += 1), label: "About Nouva", children: React.createElement("p", null, "who it is") }) });
+    const panel = dom.document.querySelector('[data-sheet][aria-label="About Nouva"]') as unknown as HTMLElement;
+    return { outer, panel, inner: () => inner };
+  }
+  const level = (element: Element | null) => Number((element as HTMLElement).style.zIndex);
+
+  test("stands over it with its shade, though the body holds it first", async () => {
+    const { outer, panel } = await both();
+    try {
+      const inBody = [...dom.document.querySelectorAll("[data-sheet]")].map((one) => one.getAttribute("aria-label"));
+      expect(inBody).toEqual(["About Nouva", "Add a step"]);
+      expect(outer.panel.style.zIndex).toBe("");
+      const shade = level(panel.previousElementSibling);
+      expect([shade > 50, level(panel) > shade]).toEqual([true, true]);
+    } finally {
+      outer.gone();
+    }
+  });
+
+  test("a swipe down its head puts it away, and the one under it stays where it is", async () => {
+    const { outer, panel, inner } = await both();
+    try {
+      const head = panel.querySelector("[data-sheet-grab]")!;
+      pointer(head, "pointerdown", 100);
+      pointer(dom.window, "pointermove", 250);
+      expect([panel.style.translate, outer.panel.style.translate]).toEqual(["0 150px", ""]);
+      letGo(head, 250);
+      expect([inner(), outer.closed()]).toEqual([1, 0]);
+    } finally {
+      outer.gone();
     }
   });
 });

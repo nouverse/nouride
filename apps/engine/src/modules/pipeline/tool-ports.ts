@@ -14,10 +14,11 @@ import type { AskStart, PeerTurnRequest, PeerTurnResult } from "@/modules/tools/
 import type { MovableRun } from "@/modules/tools/builtins/wait-then-move.ts";
 import type { AttachmentReadOptions, OpenedAttachment } from "@/modules/tools/builtins/attachment.ts";
 import type { SendMessageOptions } from "@/modules/tools/builtins/send-message.ts";
-import { messageAttachmentRefs, ownAttachmentRefs, type ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
+import { ownAttachmentRefs, type ChatAttachment } from "@/modules/attachments/chat-attachments.store.ts";
 import { isStored } from "@/modules/attachments/store.ts";
 import type { PipelineDeps } from "./deps.ts";
 import { MAX_CARRIED_IMAGES, type AttachmentIntake } from "./attachments.ts";
+import { quotedRefs } from "./quoted.ts";
 import type { ChatTypes } from "./chat-types.ts";
 import type { TurnContext } from "./turn-context.ts";
 import type { SendAttachmentResult } from "./sent-files.ts";
@@ -156,9 +157,8 @@ export class ToolPorts {
     const index = this.o.deps.attachmentIndex;
     if (!index) return [];
     const own = ownAttachmentRefs(envelope);
-    const quoted = envelope.replyTo ? messageAttachmentRefs(envelope, envelope.replyTo, MAX_CARRIED_IMAGES) : [];
     const files: { name: string; bytes: Uint8Array }[] = [];
-    for (const ref of [...own, ...quoted]) {
+    for (const ref of [...own, ...quotedRefs(envelope, MAX_CARRIED_IMAGES)]) {
       const file = index.find(ref, envelope);
       if (!file) continue;
       const opened = await this.openAttachment({ agentId, gatewayId: envelope.gatewayId, chatId: envelope.chatId }, file);

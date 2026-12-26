@@ -60,7 +60,7 @@ const VISIBLE_KEYS = new Set([
 ]);
 
 /** Calls whose arguments are classes or selectors, never words. */
-const CODE_CALLS = new Set(["cn", "clsx", "twMerge", "querySelector", "querySelectorAll", "getElementById", "matchMedia"]);
+const CODE_CALLS = new Set(["cn", "clsx", "twMerge", "querySelector", "querySelectorAll", "closest", "matches", "getElementById", "matchMedia"]);
 
 /** A literal that reads as a sentence where nothing else says it is shown: two words or more, the first capitalised. */
 const SENTENCE = /^[A-Z][A-Za-z']*[,:]?\s+[A-Za-z(]/;

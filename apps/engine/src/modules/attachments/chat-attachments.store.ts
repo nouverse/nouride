@@ -231,6 +231,21 @@ export class ChatAttachmentIndex {
     return row ? toAttachment(row) : null;
   }
 
+  /**
+   * The files of a platform that no agent has a copy of, each by where it came from. For the dashboard's uploads
+   * that is the one copy there is: a picture sent in a room with nobody tagged has no reader, and was deleted with the
+   * spare copies a day later, before anybody could be asked about it.
+   */
+  onlyCopies(gateway: string): Set<string> {
+    const rows = this.db
+      .prepare<{ came_from: string | null }>(
+        `SELECT json_extract(handle, '$.url') AS came_from FROM chat_attachments
+         WHERE gateway = ? AND local_path IS NULL AND json_valid(handle)`,
+      )
+      .all(gateway);
+    return new Set(rows.flatMap(({ came_from }) => (came_from ? [came_from] : [])));
+  }
+
   /** A conversation's files, newest first. What the tool answers a bare listing with. */
   recent(scope: FileScope, limit: number): ChatAttachment[] {
     return this.db

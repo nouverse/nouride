@@ -33,6 +33,8 @@ const ownAgent = (options: Parameters<typeof agentOfOurOwn>[1]) => agentOfOurOwn
 const STOPPED = "⚠️ I was stopped after 1 hour without a step.";
 const GOES_ON = `What I did so far is kept, and I'm carrying on now. If I don't, say "continue".`;
 const SAY = `What I did so far is kept: say "continue" and I will pick up from there.`;
+/** In a room, where a message that tags nobody is another agent's to answer. */
+const TAG = `What I did so far is kept: tag me with "continue" and I will pick up from there.`;
 /** What the real runner says of a CLI that ended with a message in hand (`external-agents/runner.ts`). */
 const died = () => new NourideError(CLI_ENDED, "Claude Code stopped while it was answering", "Claude Code stopped while it was answering");
 
@@ -392,6 +394,7 @@ describe("in a room", () => {
     await (await turn(2)).step();
     clock.advance(HOUR);
     await made.pipeline.idle();
+    expect(sent(made)).toEqual([`${STOPPED} What I did so far is kept, and I'm carrying on now. If I don't, tag me with "continue".`, `${STOPPED} ${TAG}`]);
     expect(buttons(made)).toEqual([[], ["Continue"]]);
     expect(await press(made, { chatType: "group", senderId: "user-2", senderName: "Mira" })).toEqual({ notice: "Only the person who asked for it, or an admin, can say that here." });
     expect(turns).toHaveLength(2);
@@ -441,7 +444,7 @@ describe("in a room", () => {
     clock.advance(HOUR);
     await made.pipeline.idle();
     const line = second.sent.at(-1)!;
-    expect(line.text).toBe(`${STOPPED} ${SAY} Or tag another agent to hand it on.`);
+    expect(line.text).toBe(`${STOPPED} ${TAG} Or tag another agent to hand it on.`);
     expect(line.buttons?.map((button) => button.label)).toEqual(["Continue", "Hand to Nouva"]);
     // Nobody's own question: whoever may talk to the agent there may say so.
     const answer = await second.press({ chatId: "chat-1", chatType: "group", messageId: `${second.id}#${second.sent.length}`, data: line.buttons![0]!.data, senderId: "user-7", senderName: "Mira" });

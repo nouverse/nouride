@@ -142,11 +142,15 @@ describe("a coding CLI's update, on Home", () => {
       await eventually(() => host.textContent?.includes("Your agents") === true, 3_000, "Home");
       expect(badge(host)).toBeNull();
     });
-    answer({ ...HOME([agent("nouva"), NIX]), "/auth/me": ok({ ...ME, role: "operator", user: { ...ME.user, role: "operator" } }) });
-    await renderPage("/", async (host) => {
-      await eventually(() => host.textContent?.includes("Your agents") === true, 3_000, "Home");
-      expect(badge(host)).toBeNull();
-    });
+    // Nor asked for: an account that only looks was refused the answer on every visit.
+    for (const role of ["operator", "viewer"]) {
+      answer({ ...HOME([agent("nouva"), NIX]), "/auth/me": ok({ ...ME, role, user: { ...ME.user, role } }) });
+      await renderPage("/", async (host, app) => {
+        await eventually(() => host.textContent?.includes("Your agents") === true, 3_000, "Home");
+        expect(badge(host)).toBeNull();
+        expect(app.queryClient.getQueryState(["external-clis"])).toMatchObject({ fetchStatus: "idle", dataUpdateCount: 0, errorUpdateCount: 0 });
+      });
+    }
   });
 });
 

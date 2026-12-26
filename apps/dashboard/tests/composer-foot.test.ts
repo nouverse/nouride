@@ -50,7 +50,7 @@ describe("under the message box", () => {
   });
 
   test("a room: the row is drawn at every width, with who answers a message that tags nobody", () => {
-    const html = draw({ room: { chatId: "r1", members: ["nova"] } as unknown as Room, untaggedHint: "No tag: Nova answers." });
+    const html = draw({ room: { chatId: "r1", members: ["nova"] } as unknown as Room, hint: "No tag: Nova answers." });
     expect(row(html)).toContain("flex");
     expect(row(html)).not.toContain("hidden");
     expect(html).toContain("No tag: Nova answers.");

@@ -28,6 +28,8 @@ import { ConversationMore } from "./ConversationMore";
 import { ChatChoice, type FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { LimitRing } from "@/commons/components/chat/LimitRing";
 
+/** A conversation's bar: an agent's, a room's, a group's. */
+export const HEADER = "z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5";
 /** A header's button: a word beside its icon from a phone's width up, the icon alone on a phone. */
 export const HEADER_BUTTON = "btn btn-ghost h-11 min-h-11 gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold text-base-content/80 hover:bg-base-content/[0.06] max-sm:w-11 max-sm:px-0 sm:h-9 sm:min-h-9";
 /** The words of the bar's buttons, and the buttons without them, once the bar has no room for both (`useBarFit`). */
@@ -49,6 +51,7 @@ export function AgentHeader({
   title,
   readOnly,
   gone,
+  starts,
   history,
   notes,
   choice,
@@ -67,6 +70,8 @@ export function AgentHeader({
   readOnly?: { platform: string };
   /** The agent was deleted: its chats are read, and no new one is begun. */
   gone?: boolean;
+  /** Whether a new chat with it is offered: not where it was deleted, nor to an account that only looks. */
+  starts: boolean;
   /** History's drawer, drawn by the conversation's pane under this bar; its toggle is here. */
   history: { open: boolean; toggle: () => void };
   /** The work notes drawer's toggle; absent where there are none to show. */
@@ -87,7 +92,7 @@ export function AgentHeader({
   const packed = useBarFit(head) === "packed" && wide;
 
   return (
-    <header ref={head} className="z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5 sm:data-[fit=packed]:gap-1.5 sm:data-[fit=packed]:px-3">
+    <header ref={head} className={cn(HEADER, "sm:data-[fit=packed]:gap-1.5 sm:data-[fit=packed]:px-3")}>
       <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
         <ChevronLeft size={22} aria-hidden="true" />
       </Link>
@@ -142,12 +147,12 @@ export function AgentHeader({
             <History size={17} aria-hidden="true" />
             <span className={WORD}>History</span>
           </button>
-          {gone ? null : (
+          {starts ? (
             <Link to="/chat" search={{ agent: agentId }} className={cn(HEADER_BUTTON, "bar-packed:hidden", SQUARE)} aria-label={`New chat with ${name}`}>
               <Plus size={17} aria-hidden="true" />
               <span className={WORD}>New chat</span>
             </Link>
-          )}
+          ) : null}
         </>
       ) : null}
       <ConversationMore
@@ -157,6 +162,7 @@ export function AgentHeader({
         {...(title !== undefined ? { title } : {})}
         readOnly={Boolean(readOnly)}
         gone={gone}
+        starts={starts}
         history={history}
         packed={packed}
         {...(notes ? { notes } : {})}

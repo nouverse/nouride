@@ -38,6 +38,7 @@ import { formatDuration } from "@/modules/hooks/format.ts";
 import { meter } from "@/modules/llm/metered.ts";
 import { conversationSoFar } from "./aside-context.ts";
 import { isSystemEvent } from "./deps.ts";
+import { repliesIn } from "./quoted.ts";
 import { unaddressed } from "./steering.ts";
 import type { ActiveTurn, TurnContext } from "./turn-context.ts";
 import type { TurnStep } from "@/modules/turns/turns.store.ts";
@@ -196,6 +197,7 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
       const startedAt = Date.now();
       const steps = stepsSoFar(ctx, turn);
       const open = stillRunning(steps);
+      const answered = repliesIn(envelope).find((one) => one.quotedText?.trim());
       const reply = await steerReply(
         {
           provider: watched(providerOf(ctx.deps.providers, agent), "steering reply", agent),
@@ -209,9 +211,7 @@ export function replyToSteer(ctx: TurnContext, turn: ActiveTurn, envelope: Messa
           steps,
           ...(open ? { running: { text: open.text, forMs: Date.now() - open.at } } : {}),
           said: unaddressed(envelope.text, ...names),
-          ...(envelope.quotedText?.trim()
-            ? { repliedTo: { text: envelope.quotedText, ...(envelope.quotedSender ? { sender: envelope.quotedSender } : {}) } }
-            : {}),
+          ...(answered?.quotedText ? { repliedTo: { text: answered.quotedText, ...(answered.quotedSender ? { sender: answered.quotedSender } : {}) } } : {}),
           timeoutMs: queue.steerReplyTimeoutMs,
           signal: AbortSignal.any([turn.controller.signal, abort.signal]),
         },

@@ -129,7 +129,7 @@ export class Pipeline {
     this.secrets = deps.heldSecrets ? new ChatSecrets(deps.heldSecrets) : undefined;
     this.voice = new Voice(deps);
     this.admission = new Admission(deps, (envelope) =>
-      this.voice.replyAuthor(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
+      this.voice.replyAuthors(envelope, deps.config.gateways.find((gateway) => gateway.id === envelope.gatewayId)?.agent),
     );
     this.rooms = new RoomMemory(deps, this.voice);
     this.attachments = new AttachmentIntake(deps);
@@ -194,7 +194,8 @@ export class Pipeline {
     this.turnContext.askUpdate = (update) => this.wakes.wakeForAskUpdate(update);
     this.turnContext.leftSignIn = (chat) => this.wakes.wakeForSignIn(chat);
     this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
-    this.turnContext.requeue = (envelope) => void this.queue.push(envelope);
+    this.turnContext.requeue = (envelope, after) => void this.queue.push(envelope, after);
+    this.turnContext.queued = (match) => this.queue.find(match);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
     this.turnContext.asleep.requeue = (envelope) => void this.queue.push(envelope);
     deps.registry.onWoke?.((agentId) => {
@@ -482,9 +483,11 @@ export class Pipeline {
   cancelTurnsInChat(...args: Parameters<TurnControl["cancelTurnsInChat"]>) { return this.control.cancelTurnsInChat(...args); }
   steerInto(...args: Parameters<TurnControl["steerInto"]>) { return this.control.steerInto(...args); }
   steerReach(...args: Parameters<TurnControl["steerReach"]>) { return this.control.steerReach(...args); }
+  takesWordsFrom(...args: Parameters<TurnControl["takesWordsFrom"]>) { return this.control.takesWordsFrom(...args); }
   onToldRead(...args: Parameters<TurnControl["onToldRead"]>) { return this.control.onToldRead(...args); }
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
   waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }
+  messagesWaiting(...args: Parameters<TurnControl["messagesWaiting"]>) { return this.control.messagesWaiting(...args); }
   /** A side question is being answered in this conversation now (`SideQuestions.answeringIn`). */
   asideIn(sessionId: string): boolean { return this.sideQuestions.answeringIn(sessionId); }
   findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }

@@ -147,7 +147,8 @@ describe("the chat's drawers", () => {
     expect(width).toBeDefined();
     expect(closed.notes).toContain(width!);
     const open = seen.open as { history: string[]; inert: boolean; shade: string[]; notes: string[]; list: string };
-    expect(open.history).toEqual(expect.arrayContaining(["visible", "translate-x-0"]));
+    // Visible at once, or it would be hidden still as it asks for the focus.
+    expect(open.history).toEqual(expect.arrayContaining(["visible", "translate-x-0", "transition-[translate]"]));
     expect(open.inert).toBe(false);
     expect(open.shade).toEqual(expect.arrayContaining(["visible", "opacity-100"]));
     expect(open.notes).toContain("translate-x-full");
@@ -156,5 +157,73 @@ describe("the chat's drawers", () => {
     expect(swapped.history).toContain("-translate-x-full");
     expect(swapped.notes).toContain("translate-x-0");
     expect(seen.escaped).toBe(true);
+  });
+
+  /** Opens the notes from the conversation's menu, by the button that has the menu. */
+  async function openNotes(host: HTMLElement) {
+    const more = host.querySelector<HTMLElement>('button[aria-label="More for this conversation"]')!;
+    more.click();
+    const item = () => [...dom.document.body.querySelectorAll("button")].find((one) => one.textContent?.includes("ork notes")) as unknown as HTMLElement | undefined;
+    await eventually(() => item() !== undefined, 2_000, "the menu");
+    item()!.focus();
+    item()!.click();
+    return more;
+  }
+
+  test("each takes the focus as it opens, its first field or itself, and gives it back; the conversation is not scrolled to it", async () => {
+    const proto = dom.window.HTMLElement.prototype as unknown as { focus: (this: HTMLElement, options?: FocusOptions) => void };
+    const real = proto.focus;
+    /** Whoever asked for the focus in a drawer, and whether the browser may move the page to it: it is outside its pane still. */
+    const asked: [string | null, boolean][] = [];
+    proto.focus = function (this: HTMLElement, options?: FocusOptions) {
+      if (this.closest("[data-drawer]")) asked.push([this.getAttribute("aria-label"), options?.preventScroll !== true]);
+      return real.call(this, options);
+    };
+    const at = () => dom.document.activeElement as unknown as HTMLElement;
+    const escape = () => dom.document.dispatchEvent(new dom.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as never);
+    const back: boolean[] = [];
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => host.querySelector('button[aria-label="Nouva\'s conversations"]') !== null, 4_000, "the chat");
+        const history = host.querySelector<HTMLElement>('button[aria-label="Nouva\'s conversations"]')!;
+        history.focus();
+        history.click();
+        await eventually(() => at().getAttribute("aria-label") === "Search Nouva's conversations", 2_000, "the search");
+        escape();
+        await eventually(() => at() === history, 2_000, "History's button");
+        const more = await openNotes(host);
+        await eventually(() => at().getAttribute("data-drawer") === "right", 2_000, "the notes");
+        escape();
+        await eventually(() => !dom.document.querySelector('[data-drawer="right"]')!.hasAttribute("data-open"), 2_000, "the notes to close");
+        // Given back a step after the panel is drawn closed.
+        await eventually(() => at() === more, 2_000, "the menu's button");
+        back.push(true);
+      });
+    } finally {
+      proto.focus = real;
+    }
+    expect(asked).toEqual([["Search Nouva's conversations", false], ["Work notes", false]]);
+    // The menu it was opened from is gone: the button that has the menu.
+    expect(back).toEqual([true]);
+  });
+
+  test("on a phone History itself takes it, not its field, whose keyboard would come up over it", async () => {
+    dom.happyDOM.setViewport({ width: 390, height: 844 });
+    let has = "";
+    try {
+      await renderPage("/chat/ses_1", async (host) => {
+        const row = () => [...dom.document.querySelectorAll('[data-sheet][data-open] button')].find((one) => one.textContent?.startsWith("History")) as unknown as HTMLElement | undefined;
+        await eventually(() => host.querySelector('button[aria-label="More for this conversation"]') !== null, 4_000, "the chat");
+        host.querySelector<HTMLElement>('button[aria-label="More for this conversation"]')!.click();
+        await eventually(() => row() !== undefined, 2_000, "More");
+        row()!.click();
+        await eventually(() => dom.document.querySelector('[data-drawer="left"] input') !== null, 2_000, "History");
+        await eventually(() => dom.document.activeElement?.closest("[data-drawer]") !== null, 2_000, "the focus");
+        has = (dom.document.activeElement as unknown as HTMLElement).tagName;
+      });
+    } finally {
+      dom.happyDOM.setViewport({ width: 1024, height: 768 });
+    }
+    expect(has).toBe("ASIDE");
   });
 });

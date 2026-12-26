@@ -80,7 +80,8 @@ itself, in your language, from the conversation so far and the work it has in pr
 briefly, within a minute. From there it does nothing: no tools, nothing run or changed. Ask it to do something and it
 says, in its own words, that this is better asked in the chat itself, where it can. The answer starts with `btw:` and
 is kept out of the conversation: the work goes on as it was, and the next message is answered as if it was never asked.
-The dashboard shows it beside the turn. One at a time per chat.
+The dashboard shows it beside the turn. One at a time per chat. Send it as a reply to a message and the question is
+about that message (0.8.73): `/btw what does this mean?`
 
 Send a picture or a file with `/btw ...` as its caption and the question is about that file too. The agent has no
 tools there, so Nouride reads the file for it first, inside the same minute. A picture is shown to the agent beside
@@ -173,8 +174,9 @@ approval's own message). A "yes" typed as a message does not answer it.
   way; after that, a message waits for the turn to finish, and you are told so once:
   `⏳ Nouva is still working on "…": this message waits for it, and is answered next.`
 - **A turn already writing its final answer** has no next step. Your message is not lost: it starts
-  the next turn the moment this one ends. If the daemon goes down first, the restart answers it; after
-  `/stop`, it is treated like any message to a paused agent.
+  the next turn the moment this one ends, before a file or anything else you sent after it. If the
+  daemon goes down first, the restart answers it; after `/stop`, it is treated like any message to a
+  paused agent.
 - **Only words are read this way.** A file or a picture waits for the turn, and a slash command is
   answered at once, as always.
 - **An agent answered by Claude Code or Codex** (from 0.8.10) is handed your message in the prompt it is
@@ -320,6 +322,9 @@ itself once. Stopped a second time, it leaves the work to you: the line says it 
 button on Telegram and Discord, in a one-to-one chat too. It leaves it to you the first time if what was cut off
 is a command it asks about before running, such as a delete: check what that did, then say "continue".
 
+In a group, or a room on the dashboard, the line says to tag the agent with "continue" instead: a message there
+that tags nobody is another agent's to answer, or nobody's. Replying to the line works too.
+
 A coding CLI that stops in the middle of its turn is taken up the same way. A scheduled run is not: it is
 [recorded as failed](/en/docs/manual/schedule/#guardrails) and its schedule runs it again. And what you stopped
 yourself never goes on by itself, also where the agent had just said that it would.
@@ -354,7 +359,7 @@ be what you want. The agent asks you instead, once, in the chat the work was in:
 
 Say "continue" and it picks the work up from what it kept. On Telegram and Discord the question has
 a **Continue** button that does the same; in a group, the person who asked for the work or an admin
-presses it. After a power cut or a crash nothing could be said at the time, so that question comes
+presses it, and the words say to tag the agent. After a power cut or a crash nothing could be said at the time, so that question comes
 with the list of what was done and what was cut off. It is not asked if you have written in that
 chat since, if the work was a scheduled run, or if it was cut off more than two days ago. To stop
 the work for good, use `/stop`, not a restart.
@@ -411,8 +416,8 @@ It belongs to the group, not to one bot: with several of our bots in the group, 
 same setting, and the command is answered once. Changing it is an admin's, as for `/daemon-restart`;
 anyone else is told so and nothing changes. In a DM it does nothing: a DM always gets an answer. The
 same choice is on the dashboard's **Groups** page, one list per group, and what either says the other
-shows. A room made in the dashboard has it in its header too (0.8.39): **Who answers with no tag**, for an
-admin, among the room's own agents.
+shows. A room made in the dashboard has it in its **Room settings** too: **Who answers a message with no
+tag**, for an admin, among the room's own agents.
 
 `/mention@NovelistBot`, the way Telegram's command menu writes a command for one bot, is answered by
 that bot: it says who answers here now, and how to give the group to it.
@@ -531,7 +536,7 @@ second time, the line it leaves carries **Continue** and **Hand to** for up to t
 room (0.8.33).
 Continue has the same agent take it up again. Hand to gives another agent what the first was asked.
 Anyone who may talk to that agent in the room can press, once, and the line then says who chose what.
-Without buttons the line says the same in words: say "continue", or tag another agent.
+Without buttons the line says the same in words: tag it with "continue", or tag another agent.
 
 **When your own request fails in a room.** If the agent had already done part of the work, the line it leaves
 says so and carries **Continue** (from 0.8.35), so you do not have to tag it again. You, or an admin, can press

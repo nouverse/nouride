@@ -649,6 +649,51 @@ describe("find", () => {
   });
 });
 
+/** One that was here before what waits now, and comes back: a message a turn at work was handed and never read. */
+describe("one that comes back", () => {
+  /** Each item's chat and number as it ran, the first held until `release`. */
+  function held(options: { maxConcurrentTotal?: number; now?: () => number } = {}) {
+    let release: () => void = () => {};
+    const ran: string[] = [];
+    const queue = new KeyedQueue<Job>({
+      key: (j) => j.chat,
+      ...options,
+      handler: async (j) => {
+        if (j.n === 0) await new Promise<void>((resolve) => (release = resolve));
+        ran.push(`${j.chat}${j.n}`);
+      },
+    });
+    return { queue, ran, release: () => release(), back: (chat: string, n: number) => queue.push({ chat, n }, (waiting) => waiting.n > n) };
+  }
+
+  test("goes in ahead of the first that came after it, and last where none did", async () => {
+    const h = held();
+    h.queue.push({ chat: "a", n: 0 });
+    await tick();
+    for (const n of [2, 4, 6]) h.queue.push({ chat: "a", n });
+    for (const n of [3, 7, 1]) h.back("a", n);
+    h.release();
+    await h.queue.idle();
+    expect(h.ran).toEqual(["a0", "a1", "a2", "a3", "a4", "a6", "a7"]);
+  });
+
+  test("leaves its key where it stood among those that wait for a slot", async () => {
+    let now = 0;
+    const h = held({ maxConcurrentTotal: 1, now: () => now });
+    h.queue.push({ chat: "x", n: 0 });
+    await tick();
+    for (const [at, chat] of [[1, "a"], [2, "b"]] as const) {
+      now = at;
+      h.queue.push({ chat, n: 5 });
+    }
+    now = 3;
+    h.back("a", 1);
+    h.release();
+    await h.queue.idle();
+    expect(h.ran).toEqual(["x0", "a1", "a5", "b5"]);
+  });
+});
+
 describe("a share of the ceiling", () => {
   /** Handlers that each wait to be let go, by their item's chat and number, and the order they began in. */
   function gated() {

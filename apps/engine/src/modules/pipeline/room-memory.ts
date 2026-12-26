@@ -21,6 +21,7 @@ import { speakerName } from "@/modules/people/match.ts";
 import { ownAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 import type { CarriedFile } from "./attachments.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
+import { repliesIn } from "./quoted.ts";
 import { isSideAnswer, isSideQuestion } from "./side-question.ts";
 import type { Voice } from "./voice.ts";
 
@@ -178,7 +179,7 @@ export class RoomMemory {
       before: envelope.timestamp,
       // The raw envelope text rather than the composed question: the composed one has the quote
       // folded in with `> ` markers, and what has to be matched is the message as the room said it.
-      carried: [envelope.text, ...(envelope.quotedText ? [envelope.quotedText] : [])],
+      carried: [envelope.text, ...repliesIn(envelope).flatMap((reply) => reply.quotedText ?? [])],
       limit: this.groupContextLimit(envelope.gatewayId),
       excludeAgent: agent.config.id,
     });

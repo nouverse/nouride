@@ -17,6 +17,10 @@ const USUAL_TAGS = ["Research", "Finance", "Hiring", "Ops"];
 
 const isTopic = (room: ChatListRoom): room is TopicRoom => room.topic !== undefined;
 
+export type RoomKind = "room" | "topic";
+/** What a room is called in the words about it. */
+export const kindOf = (room: Pick<ChatListRoom, "topic">): RoomKind => (room.topic ? "topic" : "room");
+
 const openThenNewest = (a: TopicRoom, b: TopicRoom): number => Number(Boolean(a.topic.doneAt)) - Number(Boolean(b.topic.doneAt)) || b.at - a.at;
 
 /** A room as its row shows it: with the newest that happened in it or in one of its topics. */
@@ -39,22 +43,12 @@ export function foldTopics(rooms: readonly ChatListRoom[]): { rooms: ChatListRoo
 /** A name for a topic started from a message: its first line of its own words, cut at a word. */
 export function suggestName(text: string): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one && !one.startsWith(">")) ?? "";
-  const words = line.replace(/(^|\s)@[\w-]+/g, " ").replace(/[*_`#]+/g, "").replace(/\s+/g, " ").trim();
+  // A `_` is a mark at a word's edge, and part of the name inside one: `Q3_report.pdf`.
+  const words = line.replace(/(^|\s)@[\w-]+/g, " ").replace(/[*`#]+/g, "").replace(/(^|[\s(])_+|_+(?=[\s).,;:!?]|$)/g, "$1").replace(/\s+/g, " ").trim();
   if (words.length <= SUGGESTED_MAX) return words;
   const cut = words.slice(0, SUGGESTED_MAX + 1);
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim().slice(0, SUGGESTED_MAX);
 }
-
-/** A message on one line, without the marks of its Markdown. */
-export const preview = (text: string): string =>
-  text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|?)+\s*$/gm, " ")
-    .replace(/^\s*(?:#{1,6}|>)\s+/gm, "")
-    .replace(/[*`]+/g, "")
-    .replaceAll("|", " ")
-    .replace(/\s+/g, " ")
-    .trim();
 
 export const quoted = (who: string, text: string): string => `${`**${who}:** ${text.trim()}`.split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}\n\n`;
 

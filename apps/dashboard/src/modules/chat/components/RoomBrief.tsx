@@ -16,7 +16,8 @@ import { whenNextRuns } from "@/commons/lib/automation-day";
 import { cn } from "@/commons/lib/utils";
 import { shortWhen } from "@/commons/lib/when";
 import { startWords } from "@/commons/lib/automation-trigger";
-import { preview, type TopicRoom } from "../lib/topics";
+import { preview } from "@/commons/lib/said";
+import type { TopicRoom } from "../lib/topics";
 import { TopicRow } from "./TopicRow";
 
 const TABS = ["pins", "topics", "scheduled"] as const;
@@ -99,7 +100,7 @@ const Empty = ({ children }: { children: ReactNode }) => <p className="px-2 py-3
 function Pins({ pins, nameOf, onUnpin, onGoTo }: { pins: RoomPin[]; nameOf: (agentId: string) => string } & Pick<RoomBriefProps, "onUnpin" | "onGoTo">) {
   /** Read here, whole: its message is not on the page to go to. */
   const [read, setRead] = useState<string | null>(null);
-  if (pins.length === 0) return <Empty>{onUnpin ? "Nothing pinned yet. Right-click or hold a message, then press Pin." : "Nothing pinned yet."}</Empty>;
+  if (pins.length === 0) return <Empty>{onUnpin ? "Nothing pinned yet. Press … under a message, or hold it on a phone, then press Pin." : "Nothing pinned yet."}</Empty>;
   return (
     <ul className="pt-1">
       {pins.map((pin) => {

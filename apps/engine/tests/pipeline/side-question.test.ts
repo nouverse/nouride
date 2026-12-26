@@ -102,6 +102,13 @@ describe("/btw", () => {
     expect(h.turns.exchangesBetween(h.gateway.id, "chat-1", 0, Date.now() + 60_000).map((exchange) => exchange.prompt)).not.toContain("/btw what port was that?");
   });
 
+  test("sent as a reply, it is asked with the message it answers over it, and its record keeps that beside the command", async () => {
+    const h = await bench({ main: [], side: [{ text: "The staging one." }] });
+    await h.say("/btw what does this mean?", { replyTo: "q1", quotedText: "Port 18390 is taken,\nI used 18391.", quotedSender: "Nouva" });
+    expect(lastUser(h.sideBodies[0]!)).toContain(JSON.stringify("[The side question, the one to answer:]\n> [Nouva]: Port 18390 is taken,\n> I used 18391.\n\nwhat does this mean?").slice(1, -1));
+    expect(h.turns.forChat(h.gateway.id, "chat-1")[0]).toMatchObject({ prompt: "/btw what does this mean?", quoted: [{ id: "q1", name: "Nouva", text: "Port 18390 is taken,\nI used 18391." }] });
+  });
+
   test("while a turn runs: sees its last steps, and the turn ends as it would have, without the side question", async () => {
     let entered!: () => void;
     let release!: () => void;

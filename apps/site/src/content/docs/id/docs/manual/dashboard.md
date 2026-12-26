@@ -961,8 +961,8 @@ terakhirnya.
 
 ### Tulisanmu menunggu kamu
 
-Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72). Buka halaman lain atau
-chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
+Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72) dan pesan yang
+dijawabnya. Buka halaman lain atau chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
 dengan tiap agent dan sebuah room, dan chat kecil di atas halaman menampilkan kotak yang sama dengan Chats untuk
 percakapan yang sama. Isinya hilang setelah kamu kirim atau kosongkan, dan ikut terhapus kalau percakapannya kamu
 hapus.
@@ -1074,7 +1074,8 @@ tempat.
 **Chat kamu milik kamu.** Tiap akun melihat miliknya sendiri: percakapannya dengan tiap agent di sini, chat pribadinya
 dengan agent di Telegram, Discord, dan WhatsApp (lewat orang yang jadi akun itu di People), grup tempat orang itu pernah
 bicara, dan room yang ia buat atau pernah bicara di dalamnya. Dua akun yang bicara dengan agent yang sama masing-masing
-punya percakapan sendiri. Operator atau viewer tidak pernah melihat milik orang lain: tidak di daftar, tidak juga lewat
+punya percakapan sendiri. Viewer membaca chat-nya dan gak memulai yang baru: gak ada kotak untuk menulis, **New chat**,
+atau room baru. Operator atau viewer tidak pernah melihat milik orang lain: tidak di daftar, tidak juga lewat
 link-nya. Admin memilih chat siapa lewat dropdown di sebelah kolom cari, di daftar dan di History: **Mine** (bawaannya),
 **Everyone**, yang menampilkan semua percakapan dipisah per orang, lalu yang dikatakan jadwal sendirian, lalu chat
 pribadi orang yang belum ada di People, satu orang (ketik sebagian namanya untuk mencarinya), atau **Not known**. Namamu
@@ -1108,26 +1109,48 @@ Setelah orang terakhir menekan **Unpin**, percakapan itu dihapus menurut umurnya
 conversation** menghapus yang di-pin juga.
 
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud
-(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Header room menampilkan anggotanya sebagai tag yang kamu
-ketik, dan bilang siapa yang menjawab pesan tanpa tag, kalau memang ada: orchestrator kalau ia ada di room itu, atau
-satu-satunya agent di room itu. Admin memilihnya di situ (0.8.39): **Who answers with no tag**, di sebelah tag-tagnya,
-menawarkan bawaannya, **A tag is needed** dan tiap agent di room itu; di HP pilihannya ada di menu room. `/mention` yang
-diketik di room itu berbuat sama, dan setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku di sini.
-**Add agent** memasukkan agent lain; menu room untuk mengganti nama, mengeluarkan agent, atau
-menghapus room. Kalau satu agent di room bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu
-sendiri, di atas balasan agent yang bertanya (0.8.39).
+(`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Selagi agent mengerjakan permintaanmu, tag lagi untuk
+[menambahkan sesuatu](/id/docs/manual/chatting/#mengirim-pesan-selagi-ia-bekerja): ia membacanya di langkah berikutnya.
+Agent yang sedang bekerja untuk orang lain, atau pesan berisi file, harus menunggu sampai ia selesai, dan daftar namanya
+bilang begitu. Pesan tanpa tag dijawab orchestrator kalau ia ada di room itu, atau satu-satunya agent di room itu;
+baris di bawah kotak ketik bilang siapa yang akan menjawab, atau bahwa gak ada yang menjawab. Kalau satu agent di room
+bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu sendiri, di atas balasan agent yang
+bertanya (0.8.39).
+
+**Room settings** adalah tombol di ujung header room, dan nama room-nya juga membukanya (0.8.73). Semua tentang room itu
+ada di situ, dan tiap perubahan langsung tersimpan:
+
+- **Name.** Kosongkan, dan room itu memakai nama agent di dalamnya.
+- **Who answers a message with no tag.** Admin yang memilih: **Default**, **A tag is needed**, atau satu agent di room
+  itu. `/mention` yang diketik di room berbuat sama. Setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku
+  di sini.
+- **Agents in this room.** Tambah agent dari daftarnya, atau keluarkan dengan ✕ di sebelah namanya. Yang sudah ia
+  katakan tetap ada di room.
+- **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent.
+
+Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Setelah **Delete topic** kamu kembali ke
+room tempat topic itu dibuat. Akun yang hanya boleh melihat bisa membaca semuanya dan gak bisa mengubah apa pun.
+
+**Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
+yang isinya **Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah
+pesan terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
+membuka semuanya. Klik kanan tetap membuka menu browser-mu.
+
+**Reply** menjawab satu pesan di antara yang banyak (0.8.73). Pesan itu muncul di atas kotak ketik, dengan nama yang
+menulisnya, dan yang kamu kirim berikutnya menjawab pesan itu: agent membaca keduanya bersama. **✕** membatalkannya. Di
+room, agent yang pesannya kamu jawab adalah yang menjawabmu, tanpa tag. Kalau di situ kamu tag agent lain, keduanya
+menjawab. Setelah terkirim, pesan yang dijawab ada di sebaris di atas kata-katamu: tekan baris itu untuk menuju ke sana.
+Chat di aplikasi chat dijawab di aplikasinya, jadi pesannya gak punya **Reply** di sini.
 
 **Pins, Topics, dan Scheduled** ada di atas chat sebuah room, jadi room yang panjang bisa dibaca dari yang penting saja.
-Klik kanan sebuah pesan, tahan pesannya di HP, atau tekan **…** di sebelahnya untuk **Start topic**, **Pin**, dan
-**Copy**.
 
 - **Topic** adalah satu bahasan dengan riwayatnya sendiri: agent di dalamnya membaca topic itu, bukan seluruh room. Beri
   nama, tag kalau perlu, dan pilih agent room yang ikut. Kalau dimulai dari sebuah pesan, pesan itu menunggu di kotak
-  ketik topic untuk kamu kirim. **Mark as done** di menu topic memindahkannya ke bawah topic yang masih jalan. Di Chats,
+  ketik topic untuk kamu kirim. **Mark as done** di **Topic settings** memindahkannya ke bawah topic yang masih jalan. Di Chats,
   topic ada di baris room-nya, dan kolom cari menemukannya dari namanya. Kalau room-nya dihapus, topic-nya tetap ada,
   masing-masing jadi room sendiri.
 - **Pin** menyimpan sebuah pesan di atas untuk semua orang di room itu, lengkap dengan isinya, meski pesannya sendiri
-  sudah tidak ada.
+  sudah tidak ada. Di chat-nya, pesan itu ditandai **Pinned**, di sebelah nama agent-nya atau di atas pesanmu sendiri.
 - **Scheduled** menampilkan automation yang melapor ke room ini, dan **New schedule** membuat yang baru.
 
 **Semua yang dari aplikasi chat hanya bisa dibaca di sini.** Grup, atau chat pribadi dengan agent di Telegram, Discord,
@@ -1148,7 +1171,9 @@ Approval menunggu di bawah percakapan, yang sedang dijalankan percakapan itu tam
 server, helper, mission, masing-masing dengan halamannya sendiri dan Stop-nya), dan mengetik `/` menampilkan perintah slash.
 `/stop` dan `/approve` langsung bertindak, gak menunggu di belakang giliran yang mau dihentikan atau dijawabnya. Di chat
 satu lawan satu, **Send** tetap ada di sebelah **Stop** selagi agent bekerja: yang kamu kirim saat itu dibaca giliran
-yang sedang jalan di langkah berikutnya.
+yang sedang jalan di langkah berikutnya. Pesan berisi file menunggu gilirannya sendiri, begitu juga yang dikirim saat
+jawabannya sudah mulai ditulis. Sampai saat itu pesannya tetap tampil di percakapan seperti waktu kamu kirim, juga di
+tab kedua dan setelah reload, dan yang menunggu dijawab sesuai urutan kamu mengirimnya.
 
 Di atas kotak ketik, plan agent untuk percakapan itu tampil selagi ia bekerja: berapa langkah yang sudah
 selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Plan-nya dipegang agent;

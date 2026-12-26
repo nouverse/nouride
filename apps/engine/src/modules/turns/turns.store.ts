@@ -21,8 +21,10 @@ import { createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type Se
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
-import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
+import type { AskAnswer, QuotedMessage, TurnCause, TurnStatus } from "@nouride/wire";
+import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 import { askAnswers } from "./ask-answers.store.ts";
+import { parseAttachments, parseCause, parseQuestion } from "./columns.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
 import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
@@ -109,6 +111,9 @@ export interface TurnStep {
   liveEdit?: string;
   /** A `steer` that is a person's edit: the message it changes (`steer.editOf`, 1.3). */
   editOf?: string;
+  /** A `steer`: the message it is, by its id, and what that one answers (1.14). */
+  messageId?: string;
+  quoted?: QuotedMessage[];
 }
 
 export interface TurnRecord {
@@ -120,7 +125,10 @@ export interface TurnRecord {
   messageId?: string;
   senderId?: string;
   status: TurnStatus;
+  /** What was asked, in the words it was asked in. */
   prompt: string;
+  /** The messages it answers, where it was sent as a reply: beside the words, never in them. */
+  quoted?: QuotedMessage[];
   /** Grows while the turn runs, so a reader sees the answer being written. */
   reply: string;
   error?: string;
@@ -170,6 +178,7 @@ export interface BeginTurn {
   gatewayId: string;
   chatId: string;
   prompt: string;
+  quoted?: readonly QuotedMessage[];
   messageId?: string;
   senderId?: string;
   attachments?: TurnAttachment[];
@@ -229,8 +238,8 @@ export abstract class TurnStore {
     this.db
       .prepare(
         `INSERT INTO turn_records (id, session_id, agent_id, gateway_id, chat_id, message_id,
-                                   sender_id, status, prompt, reply, started_at, attachments, cause, seq, public)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, '', ?, ?, ?, ?, ?)`,
+                                   sender_id, status, prompt, quoted, reply, started_at, attachments, cause, seq, public)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, '', ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -241,6 +250,7 @@ export abstract class TurnStore {
         input.messageId ?? null,
         input.senderId ?? null,
         input.prompt,
+        quotedColumn(input.quoted),
         now,
         input.attachments?.length ? JSON.stringify(input.attachments) : null,
         input.cause ? JSON.stringify(input.cause) : null,
@@ -264,8 +274,8 @@ export abstract class TurnStore {
     this.db
       .prepare(
         `INSERT INTO turn_records (id, session_id, agent_id, gateway_id, chat_id, message_id,
-                                   sender_id, status, prompt, reply, started_at, ended_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?)`,
+                                   sender_id, status, prompt, quoted, reply, started_at, ended_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'done', ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -276,6 +286,7 @@ export abstract class TurnStore {
         input.messageId ?? null,
         input.senderId ?? null,
         input.prompt,
+        quotedColumn(input.quoted),
         input.reply,
         now,
         now,
@@ -614,8 +625,8 @@ export abstract class TurnStore {
    */
   exchangesBetween(gatewayId: string, chatId: string, after: number, until: number): TurnExchange[] {
     return this.db
-      .prepare<{ agent_id: string; sender_id: string | null; prompt: string; reply: string; started_at: number; ended_at: number | null; public: number | null }>(
-        `SELECT agent_id, sender_id, prompt, reply, started_at, ended_at, public FROM turn_records
+      .prepare<{ agent_id: string; sender_id: string | null; prompt: string; quoted: string | null; reply: string; started_at: number; ended_at: number | null; public: number | null }>(
+        `SELECT agent_id, sender_id, prompt, quoted, reply, started_at, ended_at, public FROM turn_records
          WHERE gateway_id = ? AND chat_id = ? AND started_at > ? AND started_at <= ?
            AND status <> 'running' AND NOT (status = 'done' AND model IS NULL) AND ${OWN}
          ORDER BY started_at, seq`,
@@ -625,6 +636,7 @@ export abstract class TurnStore {
         agentId: row.agent_id,
         ...(row.sender_id ? { senderId: row.sender_id } : {}),
         prompt: row.prompt,
+        ...parseQuoted(row.quoted),
         reply: row.reply,
         startedAt: row.started_at,
         endedAt: row.ended_at ?? row.started_at,
@@ -821,6 +833,7 @@ export interface TurnExchange {
   agentId: string;
   senderId?: string;
   prompt: string;
+  quoted?: QuotedMessage[];
   reply: string;
   startedAt: number;
   endedAt: number;
@@ -838,6 +851,7 @@ export interface TurnRow {
   sender_id: string | null;
   status: string;
   prompt: string;
+  quoted?: string | null;
   reply: string;
   error: string | null;
   model: string | null;
@@ -864,6 +878,7 @@ export function toRecord(row: TurnRow): TurnRecord {
     ...(row.sender_id ? { senderId: row.sender_id } : {}),
     status: row.status as TurnStatus,
     prompt: row.prompt,
+    ...parseQuoted(row.quoted),
     reply: row.reply,
     ...(row.error ? { error: row.error } : {}),
     ...(row.model ? { model: row.model } : {}),
@@ -874,50 +889,10 @@ export function toRecord(row: TurnRow): TurnRecord {
     startedAt: row.started_at,
     ...(row.ended_at === null ? {} : { endedAt: row.ended_at }),
     ...(parseAttachments(row.attachments) ?? {}),
-    ...(parseCause(row.cause ?? null) ?? {}),
+    ...(parseCause(row.cause) ?? {}),
     ...(row.retry_at ? { retryAt: row.retry_at } : {}),
-    ...parseQuestion(row.question ?? null),
+    ...parseQuestion(row.question),
   };
-}
-
-/** As the cause: a column that does not read is a turn that asked nothing, not one that cannot open. */
-function parseQuestion(raw: string | null): { question: TurnQuestion } | Record<string, never> {
-  if (!raw) return {};
-  try {
-    const value = JSON.parse(raw) as Partial<TurnQuestion> | null;
-    return value && typeof value.text === "string" && Array.isArray(value.choices) ? { question: { text: value.text, choices: value.choices.map(String) } } : {};
-  } catch {
-    return {};
-  }
-}
-
-/** Like the attachments: a column that does not read is a turn with no stated cause, not one that cannot open. */
-export function parseCause(raw: string | null): { cause: TurnCause } | undefined {
-  if (!raw) return undefined;
-  try {
-    const value = JSON.parse(raw) as Partial<TurnCause> | null;
-    return value && typeof value.via === "string" ? { cause: value as TurnCause } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * A malformed column reads as "nothing attached" rather than throwing.
- *
- * The same rule the session context follows: losing the note that a file was sent is bad, and a
- * transcript that cannot be opened at all is worse.
- */
-function parseAttachments(raw: string | null): { attachments: TurnAttachment[] } | undefined {
-  if (!raw) return undefined;
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) && parsed.length > 0
-      ? { attachments: parsed as TurnAttachment[] }
-      : undefined;
-  } catch {
-    return undefined;
-  }
 }
 
 /**

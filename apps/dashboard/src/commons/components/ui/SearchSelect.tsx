@@ -11,6 +11,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown } from "lucide-react";
+import { usePressAway } from "@/commons/hooks/use-press-away";
 import { outOfSight, placeMenu } from "@/commons/lib/menu-place";
 import { cn } from "@/commons/lib/utils";
 
@@ -192,16 +193,7 @@ export function SearchSelect<V extends string>({
     (field.current ?? list.current)?.focus();
   }, [open, placed]);
 
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (trigger.current?.contains(target) || panel.current?.contains(target))) return;
-      setOpen(false);
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [open]);
+  usePressAway(open, [trigger, panel], () => setOpen(false));
 
   const pick = (option: SearchSelectOption<V>) => {
     onChange(option.value);
@@ -216,6 +208,8 @@ export function SearchSelect<V extends string>({
   const keys = (event: KeyboardEvent, short: boolean) => {
     const plain = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (event.key === "Escape" || (short && event.key === "Tab")) {
+      // The list's alone: a dialog or a sheet it is in closes on Escape too, and took what was typed in it along.
+      if (event.key === "Escape") event.stopPropagation();
       setOpen(false);
       trigger.current?.focus();
     } else if (event.key === "Enter" || (short && event.key === " ")) {

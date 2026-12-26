@@ -8,9 +8,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
+import { EmptyState } from "@/commons/components/ui/ui";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
+import { useRoom } from "@/commons/hooks/use-room";
 import { useChatAsks } from "@/commons/lib/chat-draft";
-import { RoomActionsProvider } from "@/commons/lib/room-actions";
+import { RoomActionsProvider } from "@/commons/lib/message-acts";
 import { canWrite, useMe } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { useOpenChat } from "../hooks/use-open-chat";
@@ -18,20 +20,37 @@ import { useRoomTopics } from "../hooks/use-room-topics";
 import { AgentHeader } from "./AgentHeader";
 import type { FirstChoice } from "@/commons/components/chat/ChatChoice";
 import { HistoryPanel } from "./HistoryPanel";
+import { NoConversation } from "./NoConversation";
 import { NotesPanel } from "./NotesPanel";
 import { RoomHeader } from "./RoomHeader";
 
-export function OpenConversation(
-  { sessionId, roomChatId, agent, draft, data, lastSeen }: { sessionId?: string; roomChatId?: string; agent?: string; draft?: string; data: ChatListData; lastSeen?: number | undefined },
-) {
+interface OpenProps {
+  sessionId?: string;
+  roomChatId?: string;
+  agent?: string;
+  draft?: string;
+  data: ChatListData;
+  lastSeen?: number | undefined;
+}
+
+export function OpenConversation(props: OpenProps) {
+  const { gone } = useRoom(props.roomChatId);
+  if (!gone) return <OpenHere {...props} />;
+  return (
+    <NoConversation>
+      <EmptyState pose="confused" title="This room is not here any more" description="It was deleted, or it is not one your account can open. Pick another from Chats." />
+    </NoConversation>
+  );
+}
+
+function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenProps) {
   const navigate = useNavigate();
   const asks = useChatAsks(sessionId);
   const me = useMe();
 
   const open = useOpenChat({
-    ...(sessionId ? { sessionId } : {}),
-    ...(roomChatId ? { roomChatId } : {}),
-    onLeave: () => void navigate({ to: "/chat" }),
+    sessionId,
+    onLeave: (room) => void navigate(room ? { to: "/chat/room/$chatId", params: { chatId: room } } : { to: "/chat" }),
   });
 
   /**
@@ -79,7 +98,7 @@ export function OpenConversation(
         {...(roomChatId ? { roomChatId } : {})}
         {...(agent ? { agent } : {})}
         agents={data}
-        untagged={roomEntry?.untagged}
+        answers={roomEntry}
         lastSeen={lastSeen}
         onSession={goToStarted}
         // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
@@ -88,10 +107,11 @@ export function OpenConversation(
         asks={asks}
         firstChoice={() => first}
         header={(now) =>
-          now.room ? (
+          roomChatId ? (
             <>
-              <RoomHeader room={now.room} data={data} said={roomEntry} onDelete={open.deleteOnScreen} deleting={open.deleting} />
-              {topics.brief(now.room)}
+              {/* Its own for each room: gone from one to another, what was open or typed in the first is put away with it. */}
+              <RoomHeader key={roomChatId} room={now.room} row={roomEntry} data={data} onDelete={open.deleteRoom} deleting={open.deleting} />
+              {now.room ? topics.brief(now.room) : null}
             </>
           ) : (
             <AgentHeader
@@ -103,9 +123,10 @@ export function OpenConversation(
               {...(writes && now.title !== undefined ? { title: now.title } : {})}
               {...(now.elsewhere ? { readOnly: { platform: now.elsewhere } } : {})}
               gone={now.gone}
+              starts={writes && !now.gone}
               history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}
               {...(workNotes.data ? { notes: { open: notesOpen, count: workNotes.data.tasks.length, toggle: () => { setHistoryOpen(false); toggleNotes(); } } } : {})}
-              {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteOnScreen } : {})}
+              {...(writes ? { choice: { first, onFirst: setFirst }, onDelete: open.deleteConversation } : {})}
               deleting={open.deleting}
             />
           )
@@ -124,7 +145,7 @@ export function OpenConversation(
               />
             ) : null}
 
-            {now.room ? topics.panel : <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} agentId={now.agentId} agentName={now.agentName} gone={now.gone} current={sessionId} list={data.list.data} />}
+            {roomChatId ? topics.panel : <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} agentId={now.agentId} agentName={now.agentName} gone={now.gone} current={sessionId} list={data.list.data} />}
           </>
         )}
       />

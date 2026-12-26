@@ -19,6 +19,7 @@ import { useWhose } from "@/commons/hooks/use-whose";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
 import { useSeen } from "@/commons/hooks/use-seen";
+import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { chatsView, groupKey, type ChatRow } from "../lib/chat-list";
 import { foldTopics } from "../lib/topics";
 import { EveryoneList } from "./EveryoneList";
@@ -55,6 +56,7 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
   const [tab, setTab] = useState<"chats" | "groups">(opened.group ? "groups" : "chats");
   // An admin reads their own by default; everyone's, one person's or nobody known's when they pick it beside the search.
   const { whose, setWhose, canPick } = useWhose("chat");
+  const me = useMe().data ?? null;
   const [query, setQuery] = useState("");
   const [pinnedGroups] = usePinnedGroups();
   const seen = useSeen();
@@ -146,7 +148,7 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
         ) : whose !== "mine" ? (
           <EveryoneList data={data} query={query} whose={whose} current={open.sessionId} />
         ) : data.agents.length === 0 ? (
-          <EmptyState icon={MessagesSquare} title="No agents yet" description="Make an agent on Agents, and you can talk to it here." />
+          <EmptyState icon={MessagesSquare} title="No agents yet" description={isAdmin(me) ? "Make an agent on Agents, and you can talk to it here." : "An admin makes the first one on Agents."} />
         ) : view.pinned.length === 0 && view.recent.length === 0 && view.untouched.length === 0 && view.gone.length === 0 ? (
           <p className="px-3 py-8 text-center text-sm text-base-content/65">Nothing matches “{query.trim()}”.</p>
         ) : (
@@ -161,7 +163,7 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
             {view.recent.length === 0 && !view.pinned.some((row) => row.entry?.sessionId) && !query.trim() ? (
               <p className="flex items-center gap-2 px-3 py-2 text-[13px] text-base-content/65">
                 <UsersRound size={14} aria-hidden="true" className="shrink-0" />
-                Nobody has been talked to here yet. Pick an agent to say hi.
+                {canWrite(me) ? "Nobody has been talked to here yet. Pick an agent to say hi." : "Nobody has been talked to here yet."}
               </p>
             ) : null}
             {view.untouched.length > 0 ? <ListHeading>Not talked to yet</ListHeading> : null}

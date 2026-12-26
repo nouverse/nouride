@@ -4,6 +4,8 @@
  */
 
 import type { ToolContext, ToolResult } from "@nouride/shared";
+import type { QuotedMessage } from "@nouride/wire";
+import { askedWith } from "@/commons/quoted-messages.ts";
 
 /**
  * The turn log, for reading back what compaction archived.
@@ -12,7 +14,7 @@ import type { ToolContext, ToolResult } from "@nouride/shared";
  * a memory tool has no business reaching.
  */
 export interface EarlierTurns {
-  between(gatewayId: string, chatId: string, after: number, until: number): { agentId: string; prompt: string; reply: string; startedAt: number }[];
+  between(gatewayId: string, chatId: string, after: number, until: number): { agentId: string; prompt: string; quoted?: QuotedMessage[]; reply: string; startedAt: number }[];
   timezone: string;
 }
 
@@ -72,7 +74,7 @@ export function readEarlier(turns: EarlierTurns, ctx: ToolContext, range: string
   const needle = query?.trim().toLowerCase();
   const exchanges = turns
     .between(ctx.gatewayId, ctx.chatId, from - 1, to)
-    .filter((e) => !needle || `${e.prompt}\n${e.reply}`.toLowerCase().includes(needle));
+    .filter((e) => !needle || `${askedWith(e)}\n${e.reply}`.toLowerCase().includes(needle));
   if (exchanges.length === 0) {
     return {
       content: needle
@@ -93,7 +95,7 @@ export function readEarlier(turns: EarlierTurns, ctx: ToolContext, range: string
   let size = out[0]!.length;
   for (const [index, exchange] of exchanges.entries()) {
     const show = (text: string) => (needle ? snippets(text, needle) || "(no match here)" : clipEntry(text));
-    const entry = [`### ${when(exchange.startedAt)} · ${exchange.agentId}`, `Asked: ${show(exchange.prompt)}`, `Answered: ${show(exchange.reply || "(no reply)")}`].join("\n");
+    const entry = [`### ${when(exchange.startedAt)} · ${exchange.agentId}`, `Asked: ${show(askedWith(exchange))}`, `Answered: ${show(exchange.reply || "(no reply)")}`].join("\n");
     if (size + entry.length > EARLIER_MAX_CHARS) {
       out.push(`[… ${exchanges.length - index} more exchange(s) in this range; narrow it with \`query\`]`);
       break;

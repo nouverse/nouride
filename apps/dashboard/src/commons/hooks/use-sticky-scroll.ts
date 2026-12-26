@@ -14,22 +14,49 @@
  *    an unusable one: if the reader has moved away from the end, nothing here is allowed to drag them
  *    back. Scrolling to the bottom again re-arms it.
  * 4. **Go to the end when asked.** What the reader sends is theirs to see, wherever they were reading
- *    (`toEnd`), and `away` says they are not at the end, for a way back to it.
+ *    (`toEnd`), and `away` says they are far enough from the end for a way back to it.
  *
  * Only the reader stops it. Every scroll said whether the view was at the end, and that was read as the reader's
  * word: the view's own move to the end is a scroll too, said a frame later, and where the content had grown by more
  * than a few lines in that frame (an answer handed over whole, a long conversation still laying itself out) the view
  * was found away from the end it had just gone to, and stopped following. A reader leaves the end by moving up;
- * nothing the page does moves the view up but content getting shorter, which leaves it at the end.
+ * nothing the page does moves the view up but content getting shorter, or its box taller.
+ *
+ * However little they move up. A few lines from the end still counted as at it, so a reader who went up by less was
+ * taken back by the next words of the answer, and while one was being written could not leave by small steps at all.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-/** How close to the end still counts as "watching". Roughly a line and a half of text. */
+/** How close to the end somebody coming back to it has to be, to be at it. A few lines of text. */
 const NEAR_BOTTOM_PX = 140;
+/** At the very end, but for rounding. */
+const AT_END_PX = 2;
+
+/** Where the view stands, how tall what it shows is, and how much of that is seen. */
+interface View {
+  top: number;
+  height: number;
+  seen: number;
+}
+const viewOf = (box: HTMLElement): View => ({ top: box.scrollTop, height: box.scrollHeight, seen: box.clientHeight });
+/** How much is below what is seen. */
+const below = (view: View): number => view.height - view.top - view.seen;
+
+/** Whether the end is followed once the view has gone from `was` to `now`, by the reader's hand or by the page's. */
+function followsAfter(followed: boolean, was: View, now: View): boolean {
+  if (below(now) <= AT_END_PX) return true;
+  const near = below(now) <= NEAR_BOTTOM_PX;
+  if (now.top > was.top) return followed || near;
+  if (now.top === was.top) return followed;
+  // Up, as what is there got shorter or the box taller: the page's own doing, unless it leaves the view far away.
+  return (now.height < was.height || now.seen > was.seen) && near && followed;
+}
 
 export interface StickyScroll {
-  /** The reader has left the end, and what is newer is below what they see. */
+  /** The reader has left the end: what comes is not followed, and they have not seen it. */
+  left: boolean;
+  /** They have left it, and are too far from it to see what is newest: the way back is offered. */
   away: boolean;
   /** To the end now, and following again: `smooth` for a press the reader watches, at once for what they sent. */
   toEnd: (how?: "smooth") => void;
@@ -46,36 +73,44 @@ export function useStickyScroll<T extends HTMLElement>(options: {
   const { container, content, resetKey } = options;
   /** Whether the reader is at the end. Starts true: a new view opens at the bottom. */
   const following = useRef(true);
-  const [away, setAway] = useState(false);
+  /** Where that leaves them, as the page is told it. */
+  const [place, setPlace] = useState<"end" | "near" | "away">("end");
   /** What watches the content grow, and the content it watches now. */
   const growth = useRef<ResizeObserver | null>(null);
   const watched = useRef<HTMLElement | null>(null);
-  /** Where the view last was, by a scroll or by this hook's own hand: a reader leaves the end by moving up from there. */
-  const last = useRef(0);
+  /** The view as it last was, by a scroll, a growth or this hook's own hand: what a move is measured from. */
+  const last = useRef<View>({ top: 0, height: 0, seen: 0 });
+  const land = useCallback((box: HTMLElement) => {
+    box.scrollTop = box.scrollHeight;
+    last.current = viewOf(box);
+  }, []);
 
   useEffect(() => {
     const box = container.current;
     if (!box) return undefined;
+    last.current = viewOf(box);
 
-    const atBottom = () =>
-      box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_BOTTOM_PX;
-    last.current = box.scrollTop;
-
+    // Away is the reader's leaving, not the view's distance alone: on its way to the end it is short of it, and not away.
+    const say = () => setPlace(following.current ? "end" : below(last.current) > NEAR_BOTTOM_PX ? "away" : "near");
     const onScroll = () => {
-      const up = box.scrollTop < last.current - 1;
-      last.current = box.scrollTop;
-      if (atBottom()) following.current = true;
-      else if (up) following.current = false;
-      // Away is the reader's leaving, not the view's distance: on its way to the end it is short of it, and not away.
-      setAway(!following.current);
+      const now = viewOf(box);
+      // Under a pixel is rounding. A hand that slow adds up to one.
+      if (Math.abs(now.top - last.current.top) < 1) now.top = last.current.top;
+      following.current = followsAfter(following.current, last.current, now);
+      last.current = now;
+      say();
     };
     box.addEventListener("scroll", onScroll, { passive: true });
 
     if (typeof ResizeObserver !== "undefined") {
       growth.current = new ResizeObserver(() => {
-        if (!following.current) return;
-        box.scrollTop = box.scrollHeight;
-        last.current = box.scrollTop;
+        if (following.current) return land(box);
+        // A keyboard, or a strip over the composer, takes its room from the foot of the box: a reader a line or two up
+        // from the end would lose what they were reading behind it.
+        const taken = last.current.seen - box.clientHeight;
+        if (taken > 0 && below(last.current) <= NEAR_BOTTOM_PX) box.scrollTop += taken;
+        last.current = viewOf(box);
+        say();
       });
       growth.current.observe(box);
     }
@@ -86,7 +121,7 @@ export function useStickyScroll<T extends HTMLElement>(options: {
       growth.current = null;
       watched.current = null;
     };
-  }, [container]);
+  }, [container, land]);
 
   /**
    * The content is watched from the draw it first appears in, looked for after every draw.
@@ -116,32 +151,27 @@ export function useStickyScroll<T extends HTMLElement>(options: {
     const box = container.current;
     if (!box) return undefined;
     following.current = true;
-    setAway(false);
-    const land = () => {
-      box.scrollTop = box.scrollHeight;
-      last.current = box.scrollTop;
-    };
-    land();
-    const settle = requestAnimationFrame(land);
+    setPlace("end");
+    land(box);
+    const settle = requestAnimationFrame(() => land(box));
     return () => cancelAnimationFrame(settle);
-  }, [container, resetKey]);
+  }, [container, land, resetKey]);
 
   const toEnd = useCallback(
     (how?: "smooth") => {
       const box = container.current;
       if (!box) return;
       following.current = true;
-      setAway(false);
+      setPlace("end");
       // Moving there is for a reader who asked to be taken: not for one who asked for less motion, and never for
       // what was just sent, which is at the end before the eye looks for it.
       const smooth = how === "smooth" && typeof matchMedia === "function" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
       // Moved there over a few frames, each scroll of it is further down than the last: none reads as leaving.
       if (smooth && typeof box.scrollTo === "function") return box.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
-      box.scrollTop = box.scrollHeight;
-      last.current = box.scrollTop;
+      land(box);
     },
-    [container],
+    [container, land],
   );
 
-  return { away, toEnd };
+  return { left: place !== "end", away: place === "away", toEnd };
 }

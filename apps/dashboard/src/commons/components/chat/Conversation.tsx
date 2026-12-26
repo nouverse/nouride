@@ -13,9 +13,9 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { Fragment, useRef, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LiveTurn, OpenPage, Room } from "@nouride/wire";
+import type { LiveTurn, OpenPage, OpenRoom, UntaggedAnswer } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
 import { agentState, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { NothingWritten } from "@/commons/components/chat/ReadOnlyNote";
@@ -25,9 +25,10 @@ import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
-import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
+import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
+import { useRoom } from "@/commons/hooks/use-room";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
 import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
 import { orchestratorFirst } from "@/commons/lib/agents";
@@ -37,25 +38,21 @@ import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
+import { roomName } from "@/commons/lib/room-name";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { newChatWith, startWith } from "@/commons/lib/start-with";
+import { cn } from "@/commons/lib/utils";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
 import { EmptyState } from "./EmptyState";
 import { JobStrip } from "./Jobs";
+import { BETWEEN_MESSAGES } from "./MessageRow";
 import { PlanStrip } from "./PlanStrip";
 import { ToNewest } from "./ToNewest";
-import { EntryMarks } from "./StreamMarks";
-import { EarlierMessage, UserBubble } from "./Turn";
-import { StreamEntry, type StreamContext } from "./StreamEntry";
+import { Stream } from "./Stream";
+import type { StreamContext } from "./StreamEntry";
 import { cardsInForce } from "./mission-cards";
-
-/** What the composer says under a room's box about a message that tags nobody: the router's answer, in words. */
-function untaggedWords(untagged: string | undefined, nameOf: (agentId: string) => string): string {
-  return untagged ? `Type @ to tag an agent. No tag: ${nameOf(untagged)} answers.` : "Type @ to tag an agent. No tag: nobody answers here.";
-}
-
 
 /** What a conversation knows of itself now, for the bar over it and the panels beside it, which its caller draws. */
 export interface ConversationNow {
@@ -69,7 +66,7 @@ export interface ConversationNow {
    */
   status: { state?: AgentState; title?: string; words?: string; more?: string };
   /** The room, when it is one: nobody may have spoken in it yet. */
-  room: Room | null;
+  room: OpenRoom | null;
   /** The chat app a private chat lives on: read here, answered there. */
   elsewhere: string | undefined;
   /** Its agent was deleted: the chat is kept to read, and nothing is written in it while no agent has the id. */
@@ -96,8 +93,11 @@ export interface ConversationProps {
   draft?: { text: string | undefined; onTaken: () => void };
   /** The elements picked on an artifact's page for this conversation: drawn over the box and sent with its next message. */
   asks?: ChatAsks;
-  /** In a room, who answers a message that tags nobody, as the chat list says it. */
-  untagged?: string | undefined;
+  /**
+   * In a room, who answers a message that tags nobody, as the reader's chat list says it, which is read again every few
+   * seconds. A room that is not in the list, or not yet, says it itself.
+   */
+  answers?: UntaggedAnswer | undefined;
   /** What this browser last saw of it, on the Chats page: where its unread part begins is drawn (`unread-line.ts`). */
   lastSeen?: number | undefined;
   /** The Chats list's row it is, where it is shown elsewhere: read here, the row is marked read (`use-stream-marks.ts`). */
@@ -111,21 +111,23 @@ export interface ConversationProps {
 }
 
 const NO_TURNS: readonly LiveTurn[] = [];
+/** Whom a message in a room is to, until the room has been read. */
+const THE_ROOM = "the room";
 
 /**
  * Which agent a conversation belongs to: the daemon's answer (`sessionAgent`), since a conversation is keyed by (agent,
  * chat) and the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
  */
-function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
-  const { sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
+function whoseChat(chat: { inRoom: boolean; sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
+  const { inRoom, sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
   // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
   // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
-  // conversation was headed by the wrong name and asked for the wrong limits.
-  const unknown = Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents);
+  // conversation was headed by the wrong name and asked for the wrong limits. A room is several agents', and never one's.
+  const unknown = inRoom || (Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents));
   const selectedAgent = unknown ? "" : sessionAgent || newChatWith(named, { agents, orchestrator });
   // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
   // its id and not as the first agent of the list, which it never was with.
-  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
+  const gone = !unknown && Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
   const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
   return { unknown, selectedAgent, gone, currentAgent };
 }
@@ -148,16 +150,36 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   };
 }
 
-export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
+/**
+ * Approvals for *this* conversation.
+ *
+ * Was `chatId === chat || agentId === agent`, so a prompt from any other conversation with the same
+ * agent appeared here too — and answering it from the wrong window is a decision made without the
+ * context it belonged to.
+ */
+function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<ConversationHeld, "busy" | "streaming" | "session" | "liveTurns">): ComponentProps<typeof ApprovalStrip> {
+  const query = useQuery({
+    queryKey: ["approvals"],
+    queryFn: api.approvals,
+    // With the stream open it says when one is about to be asked (a `waiting` step refetches this), and the timer is
+    // a net. Without it, a running turn is watched every second, as before.
+    refetchInterval: busy ? (streaming ? 10_000 : 1_000) : 15_000,
+    retry: false,
+  });
+  const chatId = session?.chatId ?? liveTurns[0]?.chatId;
+  // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
+  const answer = useAnswerApproval();
+  return {
+    requests: (query.data?.pending ?? []).filter((request) => chatId && request.chatId === chatId),
+    answering: answer.isPending,
+    onAnswer: (request, decision) => answer.mutate({ request, decision }),
+  };
+}
+
+export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, answers, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
-
-  /**
-   * The room, fetched by id rather than read out of the transcript: the bar has to be right before anybody has spoken,
-   * and a room created a second ago has no turns and no sessions, only its name and its members.
-   */
-  const roomQuery = useQuery({ queryKey: ["rooms", roomChatId], queryFn: () => api.room(roomChatId!), enabled: Boolean(roomChatId) });
-  const room = roomQuery.data?.room ?? null;
+  const { room } = useRoom(roomChatId);
 
   /** The orchestrator first, as every list of agents has it: the one a new chat opens with when none is named. */
   const agents = orchestratorFirst(chat.agents, chat.orchestrator);
@@ -187,7 +209,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   usePageFollows(page ? conversation.liveTurns : NO_TURNS);
 
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  const whose = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
+  const inRoom = roomChatId !== undefined;
+  const whose = whoseChat({ inRoom, sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
   const { selectedAgent, gone, currentAgent } = whose;
 
   /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
@@ -201,29 +224,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    * this plus the file's position on its turn, so it has to be the id the daemon will look up.
    */
   const transcriptId = conversation.session?.id ?? sessionId ?? "";
-  const busy = conversation.busy;
-
-  /**
-   * Approvals for *this* conversation.
-   *
-   * Was `chatId === chat || agentId === agent`, so a prompt from any other conversation with the same
-   * agent appeared here too — and answering it from the wrong window is a decision made without the
-   * context it belonged to.
-   */
-  const approvalsQuery = useQuery({
-    queryKey: ["approvals"],
-    queryFn: api.approvals,
-    // With the stream open it says when one is about to be asked (a `waiting` step refetches this), and the timer is
-    // a net. Without it, a running turn is watched every second, as before.
-    refetchInterval: busy ? (conversation.streaming ? 10_000 : 1_000) : 15_000,
-    retry: false,
-  });
-  const chatId = conversation.session?.chatId ?? conversation.liveTurns[0]?.chatId;
-  const pendingApprovals = (approvalsQuery.data?.pending ?? []).filter(
-    (request) => chatId && request.chatId === chatId,
-  );
-  // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
-  const answerApproval = useAnswerApproval();
+  const approvals = useApprovalsHere(conversation);
 
   const composerRef = useRef<ConversationComposerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -245,7 +246,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   };
 
   const send = (message: Outgoing) => {
-    conversation.send(message.text, message.files, page?.(), outcomeOf(message, now.room?.title ?? now.agentName));
+    const { text, files, answers } = message;
+    conversation.send(text, { files, answers, page: page?.(), outcome: outcomeOf(message, room ? roomName(room, chat.nameOf) : inRoom ? THE_ROOM : now.agentName) });
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -273,7 +275,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   // Where each day begins, in the reader's own time zone, where what came since they last saw it begins, and what came
   // below the reader since they were last at the end: what an agent said, by when it came.
-  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.away, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading, readAs });
+  const { days, unread, below } = useStreamMarks(stream.map(({ item }) => ({ at: item.at, fromAgent: item.kind === "turn" || item.kind === "live", saidAt: item.kind === "turn" ? (item.turn.endedAt ?? item.at) : item.at })), lastSeen, { away: scroll.left, scope: roomChatId ?? sessionId ?? "", loaded: !conversation.loading, readAs });
 
   const empty =
     conversation.turns.length === 0 &&
@@ -282,7 +284,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     // existed there was nothing to count here, which is part of why an untagged message vanished.
     conversation.messages.length === 0 &&
     conversation.liveTurns.length === 0 &&
-    !conversation.pending &&
+    conversation.pending.length === 0 &&
     conversation.jobs.length === 0;
 
   /** A private chat on a chat app: read here, answered on its app, and its composer is a note saying so. */
@@ -314,52 +316,35 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               the chat, and a target the size of a text box is a target people miss. */}
           {drop.dragging && <DropOverlay />}
           <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 flex flex-col">
-            {conversation.loading ? (
+            {conversation.loading || (inRoom && !room) ? (
               <ChatLoading />
             ) : empty ? (
               <EmptyState
                 agent={currentAgent}
                 look={currentAgent ? chat.looks.get(currentAgent.id) : undefined}
                 room={room}
+                answers={(answers ?? room)?.untagged}
+                nameOf={chat.nameOf}
                 senderName={senderName}
                 narrow={narrow}
                 onPick={looksOnly ? undefined : (prompt) => composerRef.current?.pickPrompt(prompt)}
               />
             ) : (
-              <div ref={streamRef} className="max-w-3xl mx-auto w-full space-y-5 py-6 pb-6">
-                {conversation.earlier.map((message, index) => (
-                  <EarlierMessage key={`earlier-${index}`} message={message} />
-                ))}
-                {/*
-                  Turns and room events in one stream, ordered by when they happened.
-                  Interleaved rather than listed in two blocks: a pill that says "a message was
-                  dropped" means nothing above the whole conversation and everything between the
-                  message before it and the one after.
-                */}
-                {stream.map(({ key, item: entry, motion }, index) => (
-                  <Fragment key={key}>
-                    <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
-                    <StreamEntry
-                      entry={entry}
-                      motion={motion}
-                      at={streamAt}
-                      // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work
-                      // is drawn after it, and so is a message sent and not yet answered.
-                      onChoose={entry.kind === "turn" && entry.turn.question && index === stream.length - 1 && writable && !conversation.pending ? choose : undefined}
-                    />
-                  </Fragment>
-                ))}
-                {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
-                {conversation.pending && <UserBubble text={conversation.pending} motion={ENTER} />}
+              <div ref={streamRef} className={cn("max-w-3xl mx-auto w-full py-6", BETWEEN_MESSAGES)}>
+                <Stream
+                  earlier={conversation.earlier}
+                  pending={conversation.pending}
+                  entries={stream}
+                  days={days}
+                  unread={unread}
+                  at={streamAt}
+                  onChoose={writable ? choose : undefined}
+                  onReply={writable && !gone ? (said) => composerRef.current?.reply(said) : undefined}
+                />
                 {/* Still running after the turn that started it ended, and what the agent runs from other chats, counted. */}
                 <JobStrip jobs={conversation.jobs} elsewhere={conversation.elsewhere} onStop={conversation.stopWaiting} />
 
-                <ApprovalStrip
-                  requests={pendingApprovals}
-                  answering={answerApproval.isPending}
-                  onAnswer={(request, decision) => answerApproval.mutate({ request, decision })}
-                />
-
+                <ApprovalStrip {...approvals} />
               </div>
             )}
           </div>
@@ -378,11 +363,12 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               draft={draft}
               asks={asks}
               writable={writable}
-              busy={busy}
+              busy={conversation.busy}
               room={room}
               agents={agents}
-              agentName={currentAgent?.displayName}
-              {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
+              agentName={inRoom ? THE_ROOM : currentAgent?.displayName}
+              untagged={(answers ?? room)?.untagged}
+              nameOf={chat.nameOf}
               attachments={attachments}
               conversation={conversation}
               onSend={send}

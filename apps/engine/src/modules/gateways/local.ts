@@ -38,6 +38,15 @@ const log = createLogger("gateway.local");
  */
 export const TERMINAL_SENDER = "terminal";
 
+/** A message of the conversation that another one answers, as the daemon keeps it (`web/control/said-here.ts`). */
+export interface Answered {
+  id: string;
+  text: string;
+  /** Who wrote it, by name, and which agent where it was one: a reply in a room is for the agent it answers. */
+  name?: string;
+  agentId?: string;
+}
+
 export interface LocalTurnRequest {
   /** Optional when attachments are present — the same rule the platform adapters use. */
   text?: string;
@@ -51,6 +60,8 @@ export interface LocalTurnRequest {
   agent?: string;
   /** Local file paths, so `nouride chat` can attach a file. `url` is the path. */
   attachments?: Attachment[];
+  /** The message it replies to, in the fields a chat app's reply fills: read by the daemon, never words the caller sent. */
+  answers?: Answered;
   /** The dashboard page it was written from: see `MessageEnvelope.page`. */
   page?: OpenPage;
   /** What the panel beside the chat had open as it was written: see `MessageEnvelope.open`. */
@@ -223,11 +234,16 @@ export class LocalGateway implements Gateway {
       ...(request.attachments && request.attachments.length > 0
         ? { attachments: request.attachments }
         : {}),
+      ...(request.answers ? replying(request.answers) : {}),
       ...(request.page ? { page: request.page } : {}),
       ...(request.open ? { open: request.open } : {}),
       raw: { via: "dev endpoint" },
     };
   }
+}
+
+function replying({ id, text, name, agentId }: Answered): Pick<MessageEnvelope, "replyTo" | "quotedText" | "quotedSender" | "quotedAgent"> {
+  return { replyTo: id, quotedText: text, ...(name ? { quotedSender: name } : {}), ...(agentId ? { quotedAgent: agentId } : {}) };
 }
 
 /** `<agent>: ` before what a person wrote to one agent, or nothing: a command, or files alone (`envelopeFor`). */

@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ChatListRoom } from "@nouride/wire";
-import { foldTopics, preview, quoted, suggestName, tagsFor } from "@/modules/chat/lib/topics";
+import { foldTopics, quoted, suggestName, tagsFor } from "@/modules/chat/lib/topics";
 
 const room = (chatId: string, at: number, more: Partial<ChatListRoom> = {}): ChatListRoom => ({ chatId, title: chatId, members: ["nouva"], at, working: false, ...more });
 
@@ -39,12 +39,10 @@ describe("the words", () => {
   test("a name is suggested from the message's own first line, without its tags of agents, cut at a word", () => {
     expect(suggestName("@nouva @nix Look into the port permits\nfor the new berth")).toBe("Look into the port permits");
     expect(suggestName("> an old quote\n\n**Plan** the launch")).toBe("Plan the launch");
+    // An underscore is a mark around a word, and part of a name inside one.
+    expect(suggestName("_Maybe_ look at `build_pro.ts` (__today__), then Q3_plan.pdf_")).toBe("Maybe look at build_pro.ts (today), then Q3_plan.pdf");
     const long = suggestName("word ".repeat(40));
     expect([long.length <= 60, long.endsWith("word")]).toEqual([true, true]);
-  });
-
-  test("a message is shown on one line without its Markdown", () => {
-    expect(preview("## Result\n\n1. **Permit** [form](https://example.com)\n\n| A | B |\n| --- | --- |\n| 3 | `x_y` |\n\n> done - yes")).toBe("Result 1. Permit form A B 3 x_y done - yes");
   });
 
   test("a quote says whose words they are, on every line", () => {

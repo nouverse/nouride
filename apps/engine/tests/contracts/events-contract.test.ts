@@ -136,6 +136,11 @@ async function writtenRows(): Promise<{ rows: EventRow[]; db: SqliteDb }> {
   turns.step(id, "reasoning", "thinking it through");
   const steer = turns.step(id, "steer", "also check lint");
   turns.step(id, "steer_reply", "↪ Got it");
+  // A reply read as it worked (1.14), as a turn's own question, and as a command's.
+  const quoted = [{ id: "m0", name: "Nouva", text: "Which one?" }];
+  turns.step(id, "steer", "the second", { messageId: "m2", quoted });
+  turns.finish(turns.begin({ ...where, prompt: "the second", quoted, messageId: "m3" }), { status: "done", reply: "ok" });
+  turns.note({ ...where, prompt: "/status", quoted, reply: "all good" });
   // A person's edit read as the turn worked, and a turn answering one (1.3).
   turns.step(id, "steer", "✎ also check the types", { editOf: "m1" });
   turns.finish(turns.begin({ ...where, prompt: "check the types", messageId: "m1:edited:1", cause: { via: "edit", of: "m1" } }), { status: "done", reply: "ok" });

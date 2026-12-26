@@ -58,6 +58,16 @@ describe("memory earlier", () => {
     expect(result.content.length).toBeLessThan(1_500);
   });
 
+  test("a reply comes back with what it answered, and is found by it", async () => {
+    const replied: EarlierTurns = {
+      timezone: "UTC",
+      between: () => [{ agentId: "nouva", prompt: "the second", quoted: [{ id: "q1", name: "Nouva", text: "Which port, 6543 or 6544?" }], reply: "using 6544", startedAt: 1_000 }],
+    };
+    const tool = createMemoryTool({} as never, replied);
+    expect((await tool.execute({ earlier: "0-5000" }, ctx)).content).toContain("Asked: > [Nouva]: Which port, 6543 or 6544?\n\nthe second\nAnswered: using 6544");
+    expect((await tool.execute({ earlier: "0-5000", query: "6543" }, ctx)).content).toContain("Which port, 6543");
+  });
+
   test("a malformed range is refused with the shape to copy", async () => {
     const result = await read.execute({ earlier: "part 1" }, ctx);
     expect(result.isError).toBe(true);

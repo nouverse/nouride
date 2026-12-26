@@ -5,7 +5,7 @@
  */
 
 import type { LogEntry, StopReason, TurnEventData } from "@nouride/shared";
-import type { TurnCause, TurnStatus, TurnStep } from "@nouride/wire";
+import type { QuotedMessage, TurnCause, TurnStatus, TurnStep } from "@nouride/wire";
 
 /** How much work runs at once (`commons/machine.ts`). */
 export interface AtOnce {
@@ -108,6 +108,7 @@ export interface TurnInspection {
     agentId: string;
     status: TurnStatus;
     prompt: string;
+    quoted?: QuotedMessage[];
     reply: string;
     messageId?: string;
     error?: string;

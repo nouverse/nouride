@@ -16,6 +16,7 @@ import {
 } from "@nouride/shared";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import type { TurnJournal } from "@/modules/turns/journal.store.ts";
+import { FILES_ALONE } from "@/modules/turns/columns.ts";
 import type { TurnCause } from "@nouride/wire";
 import type { ChatProgress } from "./chat-progress.ts";
 import type { Preamble } from "./preamble.ts";
@@ -28,6 +29,7 @@ import type { TurnOutcome, TurnShape } from "./turn-shape.ts";
 import { editCause } from "./edit-rules.ts";
 import { wakeCause } from "./job-wakes.ts";
 import { isSystemEvent } from "./deps.ts";
+import { quotedOf } from "./quoted.ts";
 import { pageOfJob } from "./active-artifact.ts";
 import { jobWake } from "./pages-owed.ts";
 import { redact } from "@nouride/secrets";
@@ -43,7 +45,7 @@ export interface TurnGiven {
   agent: LoadedAgent;
   envelope: MessageEnvelope;
   key: SessionKey;
-  /** What the person wrote, the address taken off by the caller. */
+  /** What the person wrote, the address taken off by the caller. What it answers is the envelope's, and joins it for the model alone. */
   text: string;
   /** A turn that is not a chat's — a mission's (`turn-shape.ts`): its page, its person, its parked approvals. */
   shape: TurnShape | undefined;
@@ -151,7 +153,8 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
     // What the person actually wrote. The overheard-context block and the attachment notice are the
     // harness talking, and a transcript that shows them as the question is a transcript of a
     // conversation nobody had.
-    prompt: text.trim() || "(attachment)",
+    prompt: text.trim() || wordless(envelope, agent),
+    quoted: quotedOf(envelope),
     // What the daemon pushed this for, when nobody typed it — the transcript's heading for it.
     ...(cause ? { cause } : {}),
     // Metadata only, and taken from the envelope rather than from what the store managed to save:
@@ -179,6 +182,11 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };
+}
+
+/** What the record says was asked where the message has no words: files alone say so, and a tag alone is the tag, which its adapter took off. */
+function wordless(envelope: MessageEnvelope, agent: LoadedAgent): string {
+  return envelope.attachments?.length ? FILES_ALONE : `@${agent.config.displayName}`;
 }
 
 /**

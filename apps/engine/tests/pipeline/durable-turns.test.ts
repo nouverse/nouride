@@ -123,7 +123,7 @@ describe("closing a turn, at every boundary", () => {
 
   test("the report says what finished and what was cut off, in the person's own words", () => {
     const closed = closeTurn(SCRIPTED.slice(0, 7), { kind: "restart" });
-    const report = interruptionReport(closed, "deploy the site", { kind: "now" });
+    const report = interruptionReport(closed, "deploy the site", { kind: "now" }, false);
     expect(report).toContain('while working on "deploy the site"');
     expect(report).toContain("Done: `read site.toml`, `grep deploy`.");
     expect(report).toContain("Cut off: `exec ./build.sh` (it may have partly run).");
@@ -381,7 +381,7 @@ describe("a crash while the files that came with a message download (P6)", () =>
     expect(asked).toContain("still arriving when this was written: photo.png");
 
     // The next boot, on what was left behind.
-    const recovered = recoverTurns({ journal: r.journal, sessions: r.sessions, turns: r.turns, atomically: (w) => r.db.transaction(w), maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, journal: r.journal, sessions: r.sessions, turns: r.turns, atomically: (w) => r.db.transaction(w), maxTurns: 200 });
     expect(recovered[0]?.report).toContain('I was interrupted by a restart before I could answer "what is this?"');
     expect(r.turns.interruptOrphaned().conversations).toEqual([]);
     expect(r.sessions.load({ agentId: "nouva", chatId: "chat-1", gatewayId: r.gateway.id }).messages[0]?.content).toBe(asked);
@@ -708,7 +708,7 @@ describe("a journal a dead process left behind", () => {
     j.started(["e1"]);
     // …and the power went.
 
-    const recovered = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(recovered).toHaveLength(1);
     expect(recovered[0]!.report).toContain("Cut off: `exec ./deploy.sh` (it may have partly run).");
@@ -732,7 +732,7 @@ describe("a journal a dead process left behind", () => {
     expect(j.complete()).toBe(false);
     expect(s.journal.failures()).toMatchObject({ count: 1, lastAt: expect.any(Number) });
 
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     // e1's start was never recorded, and it ran: it is cut off, never "nothing happened".
     expect(turn!.report).toContain("Cut off: `exec ./deploy.sh`");
@@ -757,7 +757,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "./deploy.sh" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
     const resumed: string[] = [];
@@ -784,7 +784,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "rm -rf /srv/site-old" })] });
     j.started(["e1"]);
     const durable = durableStores(s.db, s.events);
-    const recovered = recoverTurns({ ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
+    const recovered = recoverTurns({ isRoom: () => false, ...durable, sessions: s.sessions, turns: s.turns, maxTurns: 200 });
     expect(recovered[0]!.cut).toEqual([{ name: "exec", arguments: { command: "rm -rf /srv/site-old" } }]);
     const sent: string[] = [];
     const notifier = { toChat: async (_target: unknown, text: string) => (sent.push(text), true), ask: async (_target: unknown, text: (buttons: boolean) => string) => (sent.push(text(false)), { ids: [], buttons: false }) };
@@ -792,12 +792,14 @@ describe("a journal a dead process left behind", () => {
     const pipeline = {
       inbox: { reopen: () => ({ redelivered: 0, stale: 0, interrupted: 0 }) },
       resumeTurn: (turn: { id: string }) => (resumed.push(turn.id), true),
+      chatTypeOf: () => "group",
     } as unknown as Parameters<typeof resumeAfterBoot>[0]["pipeline"];
 
     await resumeAfterBoot({ recovered, orphaned: [], stores: durable, startedAt: Date.now(), pipeline, turns: s.turns, notifier, chatEvents: { record: () => null } });
 
     expect(resumed).toEqual([]);
-    expect(sent.join("\n")).toContain("so I have not taken it up by myself. Check, then say continue if it should go on.");
+    // In a room: said there with no tag, it would be another agent's to answer.
+    expect(sent.join("\n")).toContain('so I have not taken it up by myself. Check, then tag nouva with "continue" if it should go on.');
   });
 
   test("whose answer was already written settles as done — the answer is delivered, not a report", async () => {
@@ -807,7 +809,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "Deployed." });
 
     const delivery = new DeliveryStore(s.db);
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(turn!.report).toBeNull();
     expect(s.turns.get(turnId)).toMatchObject({ status: "done", reply: "Deployed." });
@@ -825,7 +827,7 @@ describe("a journal a dead process left behind", () => {
     s.db.prepare("UPDATE turn_records SET started_at = ? WHERE id = ?").run(at - 60_000, turnId);
     s.journal.open(turnId, { ...KEY, kind: "chat", startedAt: at - 60_000 }, { ...QUESTION, timestamp: at - 60_000 }).record({ role: "assistant", content: "Deployed.", timestamp: at });
     const delivery = new DeliveryStore(s.db);
-    recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, delivery, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(s.turns.get(turnId)).toMatchObject({ status: "done", reply: "Deployed.", endedAt: at });
     expect(await deliverUndelivered({ delivery, notifier: { toChat: async () => true } })).toBe(0);
@@ -838,7 +840,7 @@ describe("a journal a dead process left behind", () => {
     j.record({ role: "assistant", content: "", toolCalls: [call("e1", "exec", { command: "backup" })] });
     j.started(["e1"]);
 
-    const [turn] = recoverTurns({ journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
+    const [turn] = recoverTurns({ isRoom: () => false, journal: s.journal, sessions: s.sessions, turns: s.turns, atomically: (w) => s.db.transaction(w), maxTurns: 200 });
 
     expect(turn!.report).toBeNull();
     expect(s.sessions.load(cron).messages.at(-1)?.role).toBe("assistant");

@@ -13,12 +13,17 @@
  * a few lines in that frame, the view was found away from the end it had just gone to, and stopped following. What
  * the reader sends takes them to the end wherever they were reading, and on the Chats page a small button does.
  *
+ * And its reader stops it by going up at all. Up to 140 px from the end still counted as at it, so whoever went up by
+ * less was taken back by the next words. Measured in a browser while an answer was written: four moves of 40 px up,
+ * and at the end after each.
+ *
  * A browser's layout is not here, so the observer is the test's: it says what it was given to watch, and the test
  * says when that grew.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { answer, dom, recordPosts, renderPage, type, useMountHarness } from "./mount-harness.ts";
+import type { ChatTurn } from "@nouride/wire";
+import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { AT_REST, boxIn, card, floatButton, LAST_AGENT_KEY, sendIn } from "./floating-chat-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -79,7 +84,13 @@ function reads(box: HTMLElement, at: { height: number; seen: number; top: number
   laidOut(box, at);
   scrolled(box);
 }
-const toNewest = (root: ParentNode | null) => (root?.querySelector('button[aria-label="Go to the newest message"]') ?? null) as HTMLButtonElement | null;
+const toNewest = (root: ParentNode | null) => (root?.querySelector('button[aria-label^="Go to the newest message"]') ?? null) as HTMLButtonElement | null;
+/** The content grows to `height`, with the view where it was: whether it then stands at the end. */
+function followed(box: HTMLElement, content: HTMLElement, height: number): boolean {
+  Object.defineProperty(box, "scrollHeight", { value: height, configurable: true });
+  WatchedGrowth.grow(content);
+  return box.scrollTop === height;
+}
 
 /** The floating chat open over a page, its conversation read and drawn, and watched. */
 async function floating(host: HTMLElement): Promise<{ box: HTMLElement; content: HTMLElement }> {
@@ -140,6 +151,87 @@ describe("the conversation in the floating chat", () => {
       laidOut(box, { height: 1_500, seen: 400, top: 600 });
       WatchedGrowth.grow(content);
       expect(box.scrollTop).toBe(1_500);
+    });
+  });
+
+  test("a reader who goes up is not taken back, however little they went, until they come down to it again", async () => {
+    answer(AT_REST);
+    await renderPage("/skills", async (host) => {
+      const { box, content } = await floating(host);
+      reads(box, { height: 1_200, seen: 400, top: 800 });
+      reads(box, { height: 1_200, seen: 400, top: 790 });
+      // The browser may say one move twice.
+      scrolled(box);
+      expect(followed(box, content, 1_230)).toBe(false);
+      // Up by a little more, in the frame some words were written in.
+      reads(box, { height: 1_260, seen: 400, top: 780 });
+      expect(followed(box, content, 1_300)).toBe(false);
+      // Or in the one where something there was folded, which takes the view up by itself.
+      reads(box, { height: 1_280, seen: 400, top: 775 });
+      expect(followed(box, content, 1_300)).toBe(false);
+      expect(box.scrollTop).toBe(775);
+
+      reads(box, { height: 1_300, seen: 400, top: 800 });
+      expect(followed(box, content, 1_400)).toBe(true);
+    });
+  });
+
+  test("nor one whose hand moves by less than a pixel a frame", async () => {
+    answer(AT_REST);
+    await renderPage("/skills", async (host) => {
+      const { box, content } = await floating(host);
+      for (const top of [800, 799.4, 798.8, 798.2, 797.6]) reads(box, { height: 1_200, seen: 400, top });
+      expect(followed(box, content, 1_230)).toBe(false);
+    });
+  });
+
+  test("what the page does to the view is not its reader's: it is followed still", async () => {
+    answer(AT_REST);
+    await renderPage("/skills", async (host) => {
+      const { box, content } = await floating(host);
+      const from = (now: { height: number; seen: number; top: number }) => {
+        reads(box, { height: 1_200, seen: 400, top: 800 });
+        reads(box, now);
+        return followed(box, content, 1_500);
+      };
+      // Steps folded away above, and the answer's first words under them.
+      expect(from({ height: 1_100, seen: 400, top: 600 })).toBe(true);
+      // A keyboard put away as some words came.
+      expect(from({ height: 1_250, seen: 500, top: 700 })).toBe(true);
+      // The end's own place, less a part of a pixel, said after a paragraph was written under it.
+      expect(from({ height: 1_400, seen: 400, top: 799.6 })).toBe(true);
+      // Pulled past the end by a finger, and let go.
+      reads(box, { height: 1_200, seen: 400, top: 830 });
+      expect(from({ height: 1_200, seen: 400, top: 800 })).toBe(true);
+      // But a long way up is somebody's hand, whatever else happened in that frame.
+      expect(from({ height: 1_190, seen: 400, top: 300 })).toBe(false);
+    });
+  });
+
+  test("a keyboard takes no words from a reader a line up from the end: what they saw last stays over it", async () => {
+    answer(AT_REST);
+    await renderPage("/skills", async (host) => {
+      const { box, content } = await floating(host);
+      const keyboard = (height: number, top: number) => {
+        laidOut(box, { height, seen: 100, top });
+        WatchedGrowth.grow(box);
+        return box.scrollTop;
+      };
+      reads(box, { height: 1_200, seen: 400, top: 800 });
+      reads(box, { height: 1_200, seen: 400, top: 770 });
+      expect(keyboard(1_200, 770)).toBe(1_070);
+      // Put away again, it takes nothing: the browser leaves the view where it can stay.
+      laidOut(box, { height: 1_200, seen: 400, top: 800 });
+      WatchedGrowth.grow(box);
+      expect(box.scrollTop).toBe(800);
+
+      // Far from the end, by going there or by what was written since: their place is their place.
+      reads(box, { height: 1_200, seen: 400, top: 300 });
+      expect(keyboard(1_200, 300)).toBe(300);
+      reads(box, { height: 1_200, seen: 400, top: 800 });
+      reads(box, { height: 1_200, seen: 400, top: 770 });
+      expect(followed(box, content, 1_700)).toBe(false);
+      expect(keyboard(1_700, 770)).toBe(770);
     });
   });
 
@@ -236,6 +328,29 @@ describe("the conversation on the Chats page", () => {
       type(host.querySelector("textarea") as HTMLTextAreaElement, "thanks");
       await eventually(() => (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement | null)?.disabled === false, 2_000, "drawn again");
       expect(toNewest(host)).toBeNull();
+    });
+  });
+
+  test("a line up from the end there is no way back to offer; what comes then is counted on it, once it is out of sight", async () => {
+    const transcript = WIRE["/sessions/ses_1/turns"] as { turns: ChatTurn[] };
+    answer(AT_REST);
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await eventually(() => watching(contentOf(boxOf(host))), 4_000, "the conversation drawn and watched");
+      const box = boxOf(host)!;
+      reads(box, { height: 3_000, seen: 600, top: 2_400 });
+      reads(box, { height: 3_000, seen: 600, top: 2_350 });
+      type(host.querySelector("textarea") as HTMLTextAreaElement, "let me see");
+      await eventually(() => (host.querySelector('button[aria-label="Send message"]') as HTMLButtonElement | null)?.disabled === false, 2_000, "drawn again");
+      expect(toNewest(host)).toBeNull();
+
+      const came = { ...transcript.turns.at(-1)!, id: "turn_later", prompt: "and the domain?", reply: "The domain is the same.", startedAt: Date.now() + 1_000, endedAt: Date.now() + 2_000 };
+      answer({ ...AT_REST, "/sessions/ses_1/turns": { status: 200, body: { ...transcript, turns: [...transcript.turns, came] } } });
+      await app.queryClient.invalidateQueries();
+      await eventually(() => host.textContent?.includes("The domain is the same.") === true, 3_000, "the answer");
+      laidOut(box, { height: 3_400, seen: 600, top: 2_350 });
+      WatchedGrowth.grow(contentOf(box)!);
+      await eventually(() => toNewest(host) !== null, 2_000, "the way back");
+      expect([box.scrollTop, toNewest(host)!.getAttribute("aria-label")]).toEqual([2_350, "Go to the newest message, 1 new message"]);
     });
   });
 });

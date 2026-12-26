@@ -1390,7 +1390,7 @@ nouride turns show turn_8f3a1c0b2d4e6f708192
 nouride turns show turn_8f3a1c     # a shortened id works when it names one turn
 ```
 
-`show` prints one turn whole: the question and how it ended; every model call with its tokens, cost,
+`show` prints one turn whole: the question, what it answers where it was sent as a reply, and how it ended; every model call with its tokens, cost,
 latency and attempts — and, when a gateway such as Nougate said who answered it, `via <provider>` with the
 model it served when that is not the one asked for (since 0.7.4, `069_baseline.sql`), and why it ended as the
 provider said — `stop`, `tool_calls`, `max_tokens` (cut at the output limit) or `error`, nothing when it gave no

@@ -3,12 +3,12 @@
  * came from as the person's own message. Over it, a line: what the agent is doing and for how long while it works,
  * what it answered once a turn ends (closed by the person), why a message was refused, or that it waits for a yes, which
  * is answered on the conversation's own card in the panel, opened from here. The field is the conversation's box (`chat-box.ts`), one with
- * the panel's: files attached there wait here too, counted, and go with what is sent from here.
+ * the panel's: files attached there wait here too, counted, and go with what is sent from here, as does the message it answers.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUp, ChevronUp, Paperclip, X } from "lucide-react";
+import { ArrowUp, ChevronUp, Paperclip, Reply, X } from "lucide-react";
 import type { ChatTurn, OpenPage } from "@nouride/wire";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { ErrorNote } from "@/commons/components/ui/ui";
@@ -16,11 +16,13 @@ import { useAttachments } from "@/commons/hooks/use-attachments";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Conversation } from "@/commons/hooks/use-conversation";
 import { api } from "@/commons/lib/api";
-import { takeMessage, useWords } from "@/commons/lib/chat-box";
+import { takeMessage, useAnswers, useWords } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { formatElapsed, newestStep } from "@/commons/lib/steps";
 
 const ROUND = "btn btn-ghost btn-circle btn-sm min-h-11 min-w-11 shrink-0 text-base-content/65 hover:text-base-content sm:min-h-9 sm:min-w-9";
+/** What goes with the message besides its words, pressed to be shown in the panel. */
+const WITH = "btn btn-ghost btn-sm -ml-1 min-h-11 shrink-0 gap-1 rounded-full px-2 text-xs sm:min-h-9";
 const LINE = "pointer-events-auto flex w-full items-start gap-2 rounded-2xl border border-base-content/10 bg-base-100/95 px-3 py-2 text-sm shadow-soft";
 
 /** The conversation's turn at work, else its newest: an answer recorded beside a turn at work (a side question's) is not what the agent is doing. */
@@ -34,6 +36,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
   const { box, outcomeOf } = useChatBox({ sessionId: from });
   const conversation = useConversation({ sessionId: from, agentId, chat: box, onSession: () => {} });
   const [words, setWords] = useWords(box);
+  const [answers] = useAnswers(box);
   const { files, ready, uploading } = useAttachments(box);
   const canSend = !uploading && (words.trim() !== "" || ready.length > 0 || asks.rows.length > 0);
   // Since it was minimized: an answer read in the panel before is not said again over the field.
@@ -59,7 +62,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
         Answer
       </button>
     </div>
-  ) : conversation.pending || working ? (
+  ) : conversation.pending.length > 0 || working ? (
     <p className={LINE} data-page-chat-line="working" role="status">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere] line-clamp-3">
         {working ? `${who} is at work · ${newestStep(turn.steps)} · ${formatElapsed(Math.max(0, now - turn.startedAt))}` : `Sending to ${who}…`}
@@ -90,13 +93,18 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
           event.preventDefault();
           if (!canSend) return;
           const message = takeMessage(box, asks);
-          conversation.send(message.text, message.files, page(), outcomeOf(message, who));
+          conversation.send(message.text, { files: message.files, answers: message.answers, page: page(), outcome: outcomeOf(message, who) });
         }}
         data-page-chat-field
       >
         {grip ? <span className="-ml-2">{grip}</span> : null}
+        {answers ? (
+          <button type="button" className={WITH} aria-label="This message is a reply. Show what it answers" title="A reply" onClick={onOpen} data-page-chat-answers>
+            <Reply size={14} aria-hidden="true" />
+          </button>
+        ) : null}
         {files.length > 0 ? (
-          <button type="button" className="btn btn-ghost btn-sm -ml-1 min-h-11 shrink-0 gap-1 rounded-full px-2 text-xs sm:min-h-9" aria-label={`${files.length === 1 ? "1 file goes" : `${files.length} files go`} with this message. Show ${files.length === 1 ? "it" : "them"}`} title="Attached to this message" onClick={onOpen} data-page-chat-files={files.length}>
+          <button type="button" className={WITH} aria-label={`${files.length === 1 ? "1 file goes" : `${files.length} files go`} with this message. Show ${files.length === 1 ? "it" : "them"}`} title="Attached to this message" onClick={onOpen} data-page-chat-files={files.length}>
             <Paperclip size={14} aria-hidden="true" />
             {files.length}
           </button>

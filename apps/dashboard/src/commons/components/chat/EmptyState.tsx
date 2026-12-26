@@ -14,6 +14,7 @@ import { Mascot } from "@/commons/components/brand/Mascot";
 import { CatPortrait } from "@/commons/cat/CatPortrait";
 import type { Look } from "@/commons/cat/look";
 import { api } from "@/commons/lib/api";
+import { roomName } from "@/commons/lib/room-name";
 import { openers, type CarriedSkill } from "./openers";
 
 export interface EmptyStateProps {
@@ -23,6 +24,10 @@ export interface EmptyStateProps {
   look?: Look | undefined;
   /** Suggestions are for a one-to-one chat: a room has no single agent to introduce. */
   room: Room | null;
+  /** In a room, the agent that answers a message that tags nobody; absent where nobody does. */
+  answers?: string | undefined;
+  /** What an agent is called, for a room's words. */
+  nameOf?: (agentId: string) => string;
   /** Greeted by name when the daemon knows who is signed in. */
   senderName: string | undefined;
   /**
@@ -41,7 +46,36 @@ export interface EmptyStateProps {
 /** An opener as its button reads: one left for the person to finish says so. */
 const shown = (prompt: string) => (prompt.endsWith(": ") ? `${prompt}…` : prompt);
 
-export function EmptyState({ agent, look, room, senderName, narrow = false, skills, seed, onPick }: EmptyStateProps) {
+/** What is written before an agent's name in the box, as a person types it. */
+const TAG = <code className="bg-base-200 px-1 py-0.5 rounded font-mono text-[11px]">@</code>;
+
+/** What a room is before anybody wrote in it: who is there, and who answers, as the line under its box says it too. */
+function RoomGreeting({ room, answers, nameOf, looksOnly }: { room: Room; answers: string | undefined; nameOf: (agentId: string) => string; looksOnly: boolean }) {
+  const kind = room.topic ? "topic" : "room";
+  const count = room.members.length;
+  return (
+    <div className="space-y-1">
+      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-base-content">{roomName(room, nameOf)}</h2>
+      <p className="text-sm text-base-content/65 max-w-md mx-auto leading-relaxed">
+        {count === 0 ? "No agent is" : count === 1 ? "One agent is" : `${count} agents are`} in this {kind}.{" "}
+        {looksOnly ? (
+          "Nobody has written here yet."
+        ) : answers ? (
+          <>
+            <b>{nameOf(answers)}</b> answers what you write here.
+            {count > 1 ? <> To ask another one, tag it with {TAG}: it reads everything said since it last spoke.</> : null}
+          </>
+        ) : count > 0 ? (
+          <>
+            Nobody answers until you tag {count === 1 ? "it" : "one"} with {TAG}. It reads everything said since it last spoke.
+          </>
+        ) : null}
+      </p>
+    </div>
+  );
+}
+
+export function EmptyState({ agent, look, room, answers, nameOf = (agentId) => agentId, senderName, narrow = false, skills, seed, onPick }: EmptyStateProps) {
   const agentName = agent?.displayName;
   const reading = !skills && !room ? agent?.id : undefined;
   const carried = useQuery({ queryKey: ["agent-skills", reading], queryFn: () => api.agentSkills(reading!), enabled: Boolean(reading), retry: false, staleTime: 60_000 });
@@ -65,19 +99,7 @@ export function EmptyState({ agent, look, room, senderName, narrow = false, skil
           agent had answered last.
         */}
         {room ? (
-          <div className="space-y-1">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-base-content">
-              {room.title ?? room.members.map((member) => member.agentId).join(", ")}
-            </h2>
-            <p className="text-sm text-base-content/65 max-w-md mx-auto leading-relaxed">
-              {room.members.length === 1
-                ? "One agent is in this room."
-                : `${room.members.length} agents are in this room.`}{" "}
-              Type to talk to the room; nobody answers unless you tag them. Tag one with{" "}
-              <code className="bg-base-200 px-1 py-0.5 rounded font-mono text-[11px]">@</code>{" "}
-              and they read everything said since they last spoke.
-            </p>
-          </div>
+          <RoomGreeting room={room} answers={answers} nameOf={nameOf} looksOnly={!onPick} />
         ) : (
           <div className="space-y-1">
             <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-base-content">

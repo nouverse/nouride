@@ -13,7 +13,8 @@
  * stated rule with two exceptions is not the rule anybody is following.
  *
  * A file with no `url` is one whose bytes were never saved, or were swept by retention. It still shows
- * — the fact that it *was* sent is part of the conversation — but it does not pretend to be openable.
+ * — the fact that it *was* sent is part of the conversation — but it does not pretend to be openable, and says no
+ * more than that they are not on the server: a chat app's that no agent opened never were.
  *
  * Two or more pictures and videos in one message are an album (`Album.tsx`), above its other files: a video plays in
  * the gallery then, where one alone plays in place.
@@ -181,7 +182,7 @@ function FileRow({ src, file, onRead, onOpen, keeps = false }: { src: string | n
         <span className="block truncate font-medium">{file.name}</span>
         <span className="block text-[10px] text-base-content/65 font-mono">
           {file.bytes === undefined ? file.mimeType : formatBytes(file.bytes)}
-          {src ? "" : " · no longer on disk"}
+          {src ? "" : " · not on this server"}
         </span>
       </span>
       {src && onOpen ? <span className="shrink-0 font-semibold text-secondary">Open</span> : src && keeps ? <Download size={13} className="shrink-0 text-base-content/50" aria-hidden="true" /> : src ? <ChevronRight size={12} className="shrink-0 text-base-content/35" /> : null}
@@ -252,11 +253,12 @@ function DownloadAll({ files, align }: { files: { name: string; url: string }[];
 }
 
 export function AttachmentList({
-  sessionId,
+  sessionId = "",
   files,
   align = "start",
 }: {
-  sessionId: string;
+  /** Whose files they are, a turn's: a room message's say where they are themselves (`api.attachmentUrl`). */
+  sessionId?: string;
   files: TurnAttachment[];
   align?: "start" | "end";
 }) {

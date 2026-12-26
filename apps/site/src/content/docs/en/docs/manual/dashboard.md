@@ -915,8 +915,8 @@ message.
 
 ### What you write waits for you
 
-A message you have not sent stays in its chat's box, with the files you attached (0.8.72). Open another page or another
-chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
+A message you have not sent stays in its chat's box, with the files you attached (0.8.72) and the message it answers.
+Open another page or another chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
 included, and the small chat over a page shows the same box as Chats does for the same conversation. It goes once you
 send it or empty the box, and with the conversation when you delete that.
 
@@ -1021,7 +1021,8 @@ picture or one video alone is drawn as before, a video with its player in place.
 
 **Your chats are yours.** Each account sees its own: its conversations with each agent here, its private chats with the
 agents on Telegram, Discord and WhatsApp (by the person it is under People), the groups that person spoke in, and the
-rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. An operator or a
+rooms it made or spoke in. Two accounts talking to the same agent each have their own conversation. A viewer reads its
+chats and starts none: it has no box to write in, no **New chat** and no new room. An operator or a
 viewer never sees anyone else's: not in the list, not by its link. An admin picks whose chats in the dropdown beside the
 search, in the list and in History: **Mine** (where it starts), **Everyone**, which lists every conversation set apart by
 person, then what scheduled jobs said on their own, then the private chats of people not yet under People, one person
@@ -1055,23 +1056,44 @@ whole, with what the agent did and the files sent in it, for as long as anybody 
 unpins it, it is deleted by its age like the rest. **Delete conversation** deletes a pinned one too.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
-(`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,
-and says who answers a message with no tag, if anyone does: the orchestrator when it is in the room, or the room's only
-agent. An admin picks it there (0.8.39): **Who answers with no tag**, beside the tags, offers the default, **A tag is
-needed** and each agent of the room; on a phone it is in the room's menu. `/mention` typed in the room does the same,
-and the setting that makes chat-app groups wait for a tag does not apply here. **Add
-agent** brings another one in; the room's menu renames it, takes an agent out, or deletes it. When one agent of the
-room asks another that is in it, the answer is that agent's own message, above the reply of the one that asked
-(0.8.39).
+(`@nox`): a tag is how a message reaches a particular agent. While an agent works on what you asked, tag it again to
+[add to that](/en/docs/manual/chatting/#sending-a-message-while-it-works): it reads your message at its next step. One
+at work for somebody else, or a message with a file, has to wait until it is done, and the list of names says so. A
+message with no tag goes to the orchestrator when it is in the room, or to the room's only agent; the line under the box
+says who will answer it, or that nobody does. When one agent of the room asks another that is in it, the answer is that
+agent's own message, above the reply of the one that asked (0.8.39).
 
-**Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it. Right-click a
-message, hold it on a phone, or press its **…** for **Start topic**, **Pin** and **Copy**.
+**Room settings** is the button at the end of the room's header, and the room's name opens it too (0.8.73). Everything
+about the room is in it, and each change is saved as you make it:
+
+- **Name.** Leave it empty and the room goes by its agents' names.
+- **Who answers a message with no tag.** An admin picks it: **Default**, **A tag is needed**, or one agent of the room.
+  `/mention` typed in the room does the same. The setting that makes chat-app groups wait for a tag does not apply here.
+- **Agents in this room.** Add one from the list, or take one out with its ✕. What it said stays in the room.
+- **Delete room.** You are asked first, as you are before an agent is taken out.
+
+A topic has the same under **Topic settings**, with **Mark as done** as well. After **Delete topic** you are back in the
+room it was made in. An account that only looks can read all of it and change nothing.
+
+**What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
+and **Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone
+they stand under an agent's message, and holding a finger on any message, your own too, brings up all of them. A right
+click is your browser's own menu.
+
+**Reply** answers one message among many (0.8.73). The message goes over the box, with who said it, and what you send
+next answers it: the agent reads the two together. **✕** takes it off again. In a room, the agent whose message you
+answer is the one that answers you, with no tag. Tag another agent in it, and both answer. What you sent then has that
+message in a line over its words: press the line to go to it. A chat on a chat app is answered in that app, so its
+messages have no **Reply** here.
+
+**Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it.
 
 - **A topic** is one subject with its own history: its agents read that topic, not the whole room. Give it a name, a tag
   if you like, and the room's agents that should be in it. Started from a message, that message waits in the topic's box
-  for you to send. **Mark as done**, in the topic's menu, moves it under the open ones. In Chats a topic is in its room's
+  for you to send. **Mark as done**, in **Topic settings**, moves it under the open ones. In Chats a topic is in its room's
   row, and the search finds it by name. Delete the room and its topics stay, each a room of its own.
 - **A pin** keeps a message at the top for everyone in the room, with its words, even after the message itself is gone.
+  In the chat the message says **Pinned**, beside its agent's name or over your own words.
 - **Scheduled** lists the automations that report to this room, and **New schedule** starts one that does.
 
 **Anything from a chat app is read-only here.** A group, or a private chat with an agent on Telegram, Discord or
@@ -1092,6 +1114,9 @@ under the conversation, what the conversation has running shows while it runs (a
 a helper, a mission, each with its own page and its Stop), and typing `/` lists the slash commands. `/stop` and
 `/approve` act at once rather than waiting behind the turn they are meant to stop or answer. In a one-to-one chat,
 **Send** stays next to **Stop** while the agent works: what you send then is read by the running turn at its next step.
+A message with a file waits for a turn of its own, as does one sent while the answer is already being written. It
+stays in the conversation as you sent it until then, in a second tab and after a reload too, and what waits is answered
+in the order you sent it.
 
 Above the box you type in, the agent's plan for the conversation shows while it works: how many steps
 are done and the one in hand, with the whole list a press away. The agent keeps the plan; the line only

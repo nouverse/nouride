@@ -9,7 +9,10 @@ import { answer, buttons, dom, press, recordPosts, renderPage, type, useMountHar
 import { eventually } from "./wait.ts";
 
 useMountHarness();
-afterEach(() => dom.localStorage.clear());
+afterEach(() => {
+  dom.localStorage.clear();
+  dom.happyDOM.setViewport({ width: 1024, height: 768 });
+});
 
 const ok = (body: unknown) => ({ status: 200, body });
 const NOW = Date.now();
@@ -138,6 +141,21 @@ describe("a message's menu", () => {
     }
   });
 
+  test("the form takes the keys as it opens, on its name; on a phone it waits for a tap, whose keyboard would come up over it", async () => {
+    for (const [width, has] of [[1024, "What it is about"], [390, "Start topic"]] as const) {
+      dom.happyDOM.setViewport({ width, height: 844 });
+      answer(pages());
+      await renderPage("/chat/room/room_1", async (host) => {
+        await drawn(host);
+        press(brief(host)!, "New topic");
+        const form = () => [...body(host).querySelectorAll('[role="dialog"][aria-label="Start topic"]')].find((one) => !one.closest("[inert]"));
+        await eventually(() => form()?.contains(host.ownerDocument.activeElement) === true, 2_000, "the form in focus");
+        const at = host.ownerDocument.activeElement!;
+        expect(at.getAttribute("placeholder") ?? at.getAttribute("aria-label")).toBe(has);
+      });
+    }
+  });
+
   test("pins it by its id, and then offers to unpin it", async () => {
     answer(pages());
     const sent = recordWrites({ "PUT /rooms/room_1/pins/m1": { pins: [{ id: "m1", name: "Mira", text: "x", at: NOW }, ...PINS] } });
@@ -159,26 +177,17 @@ describe("a message's menu", () => {
 });
 
 describe("a topic", () => {
-  test("its bar goes back to its room and says which that is; done, it says so and can be opened again", async () => {
+  test("its bar goes back to its room and says which that is", async () => {
     answer(pages());
-    const sent = recordWrites({ "PUT /rooms/room_2/topic": { room: {} } });
-    try {
-      await renderPage("/chat/room/room_2", async (host) => {
-        await eventually(() => host.querySelector('header a[aria-label="Back to the room"]') !== null, 4_000, "the way back");
-        expect(host.querySelector('header a[aria-label="Back to the room"]')!.getAttribute("href")).toBe("/dashboard/chat/room/room_1");
-        expect(host.querySelector('header a[aria-label="Back to the room"]')!.closest("header")!.textContent).toContain("Topic in Launch · Research · 2 agents and you");
-        // One level deep: a topic has the other two.
-        await eventually(() => brief(host) !== null, 2_000, "the brief");
-        expect(tabs(host)).toEqual(["Pins0", "Scheduled0"]);
-        host.querySelector<HTMLElement>('button[aria-label="More for this room"]')!.click();
-        await eventually(() => menuItem(host, "Mark as done") !== undefined, 2_000, "the menu");
-        menuItem(host, "Mark as done")!.click();
-        await eventually(() => sent.writes.length === 1, 2_000, "the change");
-      });
-      expect(sent.writes).toEqual(['PUT /rooms/room_2/topic {"done":true}']);
-    } finally {
-      sent.restore();
-    }
+    await renderPage("/chat/room/room_2", async (host) => {
+      const back = () => host.querySelector('header a[aria-label="Back to the room"]');
+      await eventually(() => back() !== null, 4_000, "the way back");
+      expect(back()!.getAttribute("href")).toBe("/dashboard/chat/room/room_1");
+      expect(back()!.closest("header")!.textContent).toContain("Topic in Launch · Research · 2 agents and you");
+      // One level deep: a topic has the other two.
+      await eventually(() => brief(host) !== null, 2_000, "the brief");
+      expect(tabs(host)).toEqual(["Pins0", "Scheduled0"]);
+    });
   });
 
   test("in the list it is in its room's row, which is the one marked; a search finds it by its own name", async () => {

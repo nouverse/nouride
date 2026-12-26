@@ -19,7 +19,7 @@ import {
   type LoadedAgent,
   type MessageEnvelope,
   type SessionKey, sessionIdFor, toUserMessage} from "@nouride/shared";
-import { mentionedAgents, routeMessage, stripAddressPrefix } from "@/modules/router/index.ts";
+import { routeMessage, stripAddressPrefix } from "@/modules/router/index.ts";
 import { frontDeskFor, unaddressedFallback } from "@/modules/router/front-desk.ts";
 import {
   agentMayAnswer,
@@ -29,12 +29,13 @@ import {
   exhaustedNotice,
 } from "@/modules/router/agent-mentions.ts";
 import { HookRegistry, parseCommand } from "@/modules/hooks/registry.ts";
-import { withQuotedContext } from "./messages.ts";
+import { quotedOf } from "./quoted.ts";
 import { heldToOpenAgent, strangerAsleep, strangerCommand, tagsNobody, turnedAway } from "./open-door.ts";
 import { requireMentionHere } from "./room-mention.ts";
 import { isSystemEvent } from "./deps.ts";
 import type { Admission } from "./admission.ts";
 import type { SessionLifecycle } from "./session-lifecycle.ts";
+import { addressees, repliedAgents } from "./addressees.ts";
 import { atWork } from "./at-work.ts";
 import { isEdit } from "./edit-rules.ts";
 import { TurnContext } from "./turn-context.ts";
@@ -255,12 +256,12 @@ export class InboundRouter {
     // A human replied to something an agent said. No mention, no name — the platform gives a message
     // id, and that is enough to send it back to whoever wrote it. Without this the message reaches
     // nobody, which reads as the agent ignoring them.
-    const repliedTo = verdict.kind === "human" ? this.ctx.voice.replyAuthor(envelope, instance?.agent) : undefined;
+    const repliedTo = repliedAgents(this.ctx, envelope, verdict, instance?.agent);
 
-    const decision = this.route(enriched, instance, repliedTo);
+    const decision = this.route(enriched, instance, repliedTo[0]);
     // What this copy knows of whom the message is for, left for the other copies — the front desk's (`noteRouted`).
     if (decision.agent && (decision.reason === "mention" || decision.reason === "reply")) this.admission.noteRouted(envelope, decision.agent.config.id);
-    if (repliedTo) this.admission.noteRouted(envelope, repliedTo);
+    for (const author of repliedTo) this.admission.noteRouted(envelope, author);
 
     // A message from an agent is routed by an explicit mention or not at all.
     //
@@ -451,7 +452,7 @@ export class InboundRouter {
      * turns. `allSettled`, so one agent failing does not cancel the others: they are separate
      * conversations that happen to share a message.
      */
-    const targets = this.addressees(envelope, decision.agent, repliedTo);
+    const targets = addressees(this.ctx, envelope, decision.agent, repliedTo);
     if (targets.length > 1) {
       // A room's fan-out is otherwise invisible: nothing else says how many agents one message woke,
       // and "only one of the two answered" is exactly the report that needs this line to diagnose.
@@ -502,73 +503,6 @@ export class InboundRouter {
   }
 
   /**
-   * Which agents this message should run, given the one routing already chose.
-   *
-   * Only ever widens on an explicit mention — a fallback (`gateway_owner`, `orchestrator`) names one
-   * agent by definition, and widening there would answer an unaddressed message several times over,
-   * which is the six-replies bug this daemon already has scars from.
-   *
-   * And only to agents that **share this connection**. An agent with its own bot on this platform is
-   * handed its own copy of the message and will route it itself; running it from here as well would
-   * be two connections racing for one turn. The claim table would pick a winner, but the loser has
-   * already paid for a session lookup and a rollover check — and the predicate is free, because it is
-   * the same one `emitHandovers` uses to decide whether a handover needs re-injecting at all.
-   */
-  private addressees(envelope: MessageEnvelope, routed: LoadedAgent, repliedTo?: string): LoadedAgent[] {
-    // The daemon's own events name the one agent they are for in `mentions`, and their text quotes what nobody chose to
-    // address — a job's log, its command. An `@name` printed by a job ran that agent too (0.7.17, found live on #10).
-    if (isSystemEvent(envelope)) return [routed];
-    /**
-     * Named and replied to: both answer. On a platform that tells every copy of the reply, each
-     * runs the one it was replied to as well as the one named, and the claim keeps it to one turn each; where only the
-     * replied bot's copy knows, it is that copy that runs it.
-     */
-    const replied = repliedTo && repliedTo !== routed.config.id ? this.ctx.deps.registry.enabled().find((agent) => agent.config.id === repliedTo) : undefined;
-    if (replied) return [routed, replied];
-    /**
-     * Matched against the room's members, not every agent on the daemon.
-     *
-     * Caught by its own test: tagging `@nox` in a room Nox is not in ran Nox, which is the exact
-     * failure the membership list was added to prevent — reached this time through the new door. The
-     * prompt does not offer a non-member either, so the only way to write that tag is to know a name
-     * the room never mentioned, and it should read as a word in a sentence rather than an address.
-     *
-     * `roomAgents` returns null where nothing knows — every platform chat — and the fallback is the
-     * whole registry, which is the behaviour a Discord channel has always had.
-     */
-    const reachable = this.ctx.roomAgents(envelope);
-    const candidates = reachable
-      ? this.ctx.deps.registry.enabled().filter((agent) => reachable.includes(agent.config.id))
-      : this.ctx.deps.registry.enabled();
-    const mentioned = mentionedAgents(envelope, candidates);
-    // Never widened in a one-to-one chat, which is one agent's conversation with one person: nobody else is there to
-    // be addressed, so a tag in it is something the person said, as routing reads it. Widened, the agent tagged ran
-    // too, in a conversation the person never opened with it, and both turns kept the name the page had addressed
-    // the message with.
-    if (envelope.chatType === "dm" || mentioned.length <= 1) return [routed];
-
-    const shared = mentioned.filter(
-      (agent) =>
-        this.ctx.voice.voiceGatewayId(agent.config.id, envelope.gatewayId, envelope.chatId) === envelope.gatewayId,
-    );
-    // The routed agent is always in, whether or not it shares the connection: routing already said
-    // this message is for it, and a filter that could drop it would silence the one certain answer.
-    const targets = shared.some((agent) => agent.config.id === routed.config.id)
-      ? shared
-      : [routed, ...shared];
-    if (targets.length <= 1) {
-      // Several names matched and only one survived the connection filter. On a shared connection
-      // that should never happen, so it is worth a line rather than a silent narrowing.
-      log.debug("several agents addressed, one reachable", {
-        chat_id: envelope.chatId,
-        mentioned: mentioned.map((agent) => agent.config.id),
-        reachable: targets.map((agent) => agent.config.id),
-      });
-    }
-    return targets.length > 0 ? targets : [routed];
-  }
-
-  /**
    * One agent's admission and turn: the claim, the checks that are about *it*, and the run.
    *
    * Split from `handle` when a message became able to address several agents. Everything above it
@@ -613,6 +547,7 @@ export class InboundRouter {
         messageId: envelope.id,
         senderId: envelope.senderId,
         prompt,
+        quoted: quotedOf(envelope),
         reply,
       });
       // The command came in as a person's message; its answer is the agent's, in memory's archive as in the chat.
@@ -835,11 +770,10 @@ export class InboundRouter {
     // Nor for a turn it was to take up, where its person said stop meanwhile.
     if (this.ctx.goingOn.left(envelope.id)) return;
 
-    // The quote joins the text *here* — after routing, after the command parser, and only for the
-    // model. Everything above reads `envelope.text`, so a quote folded into it earlier turned a
-    // replied-to `/approve` into ordinary chat and let a quoted `@othername` reroute the message. See
-    // `MessageEnvelope.quotedText`.
-    await this.turns.runTurn(agent, envelope, key, withQuotedContext(envelope, asked));
+    // The words alone. What they answer joins them later, for the model (`turn-request.ts`): folded in up here, a quote
+    // turned a replied-to `/approve` into ordinary chat, let a quoted `@othername` reroute the message, and stood as the
+    // person's question in its record. See `MessageEnvelope.quotedText`.
+    await this.turns.runTurn(agent, envelope, key, asked);
   }
 }
 

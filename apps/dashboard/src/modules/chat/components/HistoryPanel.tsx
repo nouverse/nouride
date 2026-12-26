@@ -206,7 +206,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
           </button>
         ) : null}
       </div>
-      {gone ? null : (
+      {gone || !writes ? null : (
         <div className="shrink-0 border-t border-base-content/[0.06] p-3">
           <Link to="/chat" search={{ agent: agentId }} onClick={onClose} className="btn btn-primary h-11 w-full rounded-[14px]">
             <Plus size={16} aria-hidden="true" /> New chat with {agentName}
