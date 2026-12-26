@@ -5,6 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { JobRunSummary, StepRunOutcome } from "@nouride/wire";
+import { runOutcomeToast } from "@/commons/lib/run-outcome";
 import { exitTaken, live, outcomeWords, outcomesOf, pathTaken, ranFor, runWords, sameAsLastTime, took, whenWords } from "@/modules/automations/lib/runs";
 import type { Step } from "@/modules/automations/lib/steps";
 
@@ -83,7 +84,7 @@ describe("the words", () => {
     expect(said("declined")).toEqual({ label: "Stopped", tone: "quiet" });
     expect(said("expired")).toEqual({ label: "Nobody answered", tone: "quiet" });
     expect(said("skipped")).toEqual({ label: "Skipped", tone: "quiet" });
-    expect(said("interrupted")).toEqual({ label: "Cut off by a restart", tone: "quiet" });
+    expect(said("interrupted")).toEqual({ label: "Cut off", tone: "quiet" });
     // A wait for a person is what needs you; a wait for a mission is the automation at work.
     expect(outcomeWords(out("ok", "waiting"))).toEqual({ label: "Waiting for you", tone: "needs" });
     expect(outcomeWords({ id: "m", kind: "mission", status: "waiting", startedAt: 1 })).toEqual({ label: "Waiting for its mission", tone: "working" });
@@ -110,8 +111,17 @@ describe("the words", () => {
     expect(runWords({ status: "running" })).toEqual({ label: "Working", tone: "working" });
     expect(runWords({ status: "waiting", waiting: { kind: "approval", step: "ok", since: 1, until: 2, ask: "Go?" } })).toEqual({ label: "Waiting for you", tone: "needs" });
     expect(runWords({ status: "waiting", waiting: { kind: "mission", step: "m", missionId: "msn_1", since: 1 } })).toEqual({ label: "Waiting for a mission", tone: "working" });
-    expect([runWords({ status: "skipped" }).label, runWords({ status: "interrupted" }).label]).toEqual(["Skipped", "Cut off by a restart"]);
+    expect([runWords({ status: "skipped" }).label, runWords({ status: "interrupted" }).label]).toEqual(["Skipped", "Cut off"]);
     expect([live({ status: "running" }), live({ status: "waiting" }), live({ status: "success" }), live(undefined)]).toEqual([true, true, false, false]);
+  });
+
+  test("what a press on Run now is told: a run cut off is no failure, and what cut it off is under it", () => {
+    expect(runOutcomeToast("Report", { status: "interrupted", result: "stopped by a person" })).toEqual({ kind: "warning", message: "Report was cut off", detail: "stopped by a person" });
+    expect(runOutcomeToast("Report", { status: "error", result: "it was stopped after 1 hour without a step" })).toEqual({
+      kind: "error",
+      message: "Report failed",
+      detail: "it was stopped after 1 hour without a step",
+    });
   });
 
   test("when it was, by the day: today, yesterday, tomorrow, then the date", () => {

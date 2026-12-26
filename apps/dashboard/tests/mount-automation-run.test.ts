@@ -183,7 +183,7 @@ describe("each way a step can end", () => {
       seen.reached = stepCard(host, "i").textContent ?? "";
       seen.breathing = NINE.filter((step) => stepCard(host, step.id).querySelector("[data-working].animate-pulse") !== null).map((step) => step.id);
     });
-    expect(chips).toEqual(["Done in 48 s", "Nothing to say", "Working", "Waiting for its mission", "Stopped by Gading", "Nobody answered", "Skipped", "Cut off by a restart", ""]);
+    expect(chips).toEqual(["Done in 48 s", "Nothing to say", "Working", "Waiting for its mission", "Stopped by Gading", "Nobody answered", "Skipped", "Cut off", ""]);
     expect(seen.folded).toBe(true);
     expect(seen.mission).toBe("/dashboard/missions/msn_9");
     expect(seen.pulse).toEqual([false, false, true, true, false, false, false, false, false]);

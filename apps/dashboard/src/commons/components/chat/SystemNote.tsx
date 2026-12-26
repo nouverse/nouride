@@ -12,9 +12,9 @@
  */
 
 import { useState } from "react";
-import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, KeyRound, MessageCircleQuestionMark, MessagesSquare, RotateCw, Send, SquareTerminal, Target, Users } from "lucide-react";
+import { Bot, CalendarClock, ChevronDown, Cog, Hourglass, KeyRound, MessageCircleQuestionMark, MessagesSquare, Play, RotateCw, Send, ShieldCheck, SquareTerminal, Target, Users } from "lucide-react";
 import type { TurnCause } from "@nouride/wire";
-import { systemHeading, systemOutcome } from "@/commons/lib/turn-display";
+import { pickedUp, systemHeading, systemOutcome } from "@/commons/lib/turn-display";
 
 /** What woke it, at a glance: the same reasons `systemHeading` puts in words. */
 function causeIcon(cause: TurnCause | undefined): typeof Cog {
@@ -42,8 +42,10 @@ function causeIcon(cause: TurnCause | undefined): typeof Cog {
       return MessageCircleQuestionMark;
     case "sent message":
       return Send;
+    case "approval resumed":
+      return ShieldCheck;
     default:
-      return Cog;
+      return pickedUp(cause) ? Play : Cog;
   }
 }
 

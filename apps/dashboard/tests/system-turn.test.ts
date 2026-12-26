@@ -49,6 +49,13 @@ describe("a turn the daemon started", () => {
     expect(systemOutcome(undefined)).toBe("Woke the agent · what it was told");
   });
 
+  test("work that was cut off and is taken up says so, whatever cut it off, and an approval answered late says that", () => {
+    for (const via of ["restart resumed", "provider resumed", "held resumed", "ended resumed", "silent resumed", "cli resumed"]) {
+      expect(systemHeading({ via })).toBe("it picked up work that was cut off");
+    }
+    expect(systemHeading({ via: "approval resumed" })).toBe("an approval was answered");
+  });
+
   test("and one that gives no reason — from before 0.7.8, or a reason this page does not know — claims none", () => {
     expect(systemHeading(undefined)).toBe("Nouride started this turn");
     expect(systemHeading({ via: "something newer" })).toBe("Nouride started this turn");

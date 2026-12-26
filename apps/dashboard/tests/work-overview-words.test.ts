@@ -187,7 +187,7 @@ describe("the day's automations as beats", () => {
   test("every other way a run ends has its own words, and one this build does not know is said as it came", () => {
     const said = (status: string) => dayBeats({ runs: [run("r", "c", "X", at(8), { status: status as CronRunEntry["status"] })], automations: [], timezone: ZONE, now: NOW })[0];
     expect(said("skipped")).toMatchObject({ kind: "skipped", said: "skipped" });
-    expect(said("interrupted")).toMatchObject({ kind: "cut", said: "cut off by a restart" });
+    expect(said("interrupted")).toMatchObject({ kind: "cut", said: "cut off" });
     expect(said("running")).toMatchObject({ kind: "running", said: "running now" });
     expect(said("waiting")).toMatchObject({ kind: "waiting", said: "waiting at a step" });
     expect(said("paused")).toMatchObject({ kind: "cut", said: "paused" });

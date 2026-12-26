@@ -109,6 +109,13 @@ const MISSION_STANDS: Record<NonNullable<TurnCause["outcome"]>, string> = {
 };
 
 /**
+ * Whether a turn takes another up: one a restart, its provider, its plan's limit, its own clock or its coding CLI's end
+ * cut off, by itself or because its person said Continue. What it was told, under the heading, says which. One an
+ * approval answered late takes up has words and a mark of its own, asked for first.
+ */
+export const pickedUp = (cause: TurnCause | undefined): boolean => cause?.via.endsWith(" resumed") === true;
+
+/**
  * The heading of a turn the daemon started, from why it did (`ChatTurn.cause`). It matched the wake-up message's
  * wording before — a rewording in the engine changed what the chat said had happened to a job, with every test green.
  * A turn that gives no reason says only that the daemon started it.
@@ -156,6 +163,8 @@ export function systemHeading(cause: TurnCause | undefined): string {
   if (cause?.via === "shown answer") return cause.asked ? `a question from ${cause.asked}` : "a question from another agent";
   // What it sent here with `send` from another chat: nobody asked in this one.
   if (cause?.via === "sent message") return "sent from another chat";
+  if (cause?.via === "approval resumed") return "an approval was answered";
+  if (pickedUp(cause)) return "it picked up work that was cut off";
   return "Nouride started this turn";
 }
 

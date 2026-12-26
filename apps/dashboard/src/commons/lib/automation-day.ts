@@ -77,7 +77,7 @@ const RAN: Record<CronRunEntry["status"], { kind: BeatKind; said: string }> = {
   success: { kind: "fine", said: "all fine" },
   error: { kind: "failed", said: "failed" },
   skipped: { kind: "skipped", said: "skipped" },
-  interrupted: { kind: "cut", said: "cut off by a restart" },
+  interrupted: { kind: "cut", said: "cut off" },
   running: { kind: "running", said: "running now" },
   waiting: { kind: "waiting", said: "waiting at a step" },
 };

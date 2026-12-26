@@ -104,8 +104,9 @@ export function outcomeWords(outcome: StepRunOutcome, whom?: string): { label: s
       return { label: "Nobody answered", tone: "quiet" };
     case "skipped":
       return { label: "Skipped", tone: "quiet" };
+    // By a restart, a person's stop, or its automation changed under it: what it says beside this names which.
     case "interrupted":
-      return { label: "Cut off by a restart", tone: "quiet" };
+      return { label: "Cut off", tone: "quiet" };
   }
 }
 
@@ -119,7 +120,7 @@ export function runWords(run: Pick<JobRunSummary, "status" | "waiting">, whom?: 
     case "skipped":
       return { label: "Skipped", tone: "quiet" };
     case "interrupted":
-      return { label: "Cut off by a restart", tone: "quiet" };
+      return { label: "Cut off", tone: "quiet" };
     case "running":
       return { label: "Working", tone: "working" };
     case "waiting":

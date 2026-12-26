@@ -52,7 +52,7 @@ export function ScheduleRuns() {
               ) : run.status === "skipped" ? (
                 <Clock size={13} className="mt-0.5 shrink-0 text-base-content/40" />
               ) : run.status === "interrupted" ? (
-                <RotateCcw size={13} className="mt-0.5 shrink-0 text-warning" aria-label="interrupted by a daemon restart" />
+                <RotateCcw size={13} className="mt-0.5 shrink-0 text-warning" aria-label="cut off" />
               ) : (
                 <AlertTriangle size={13} className="text-error mt-0.5 shrink-0" />
               )}

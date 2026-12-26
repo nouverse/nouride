@@ -37,7 +37,7 @@ export function runOutcomeToast(name: string, outcome: RunNowOutcome): ToastRequ
     case "skipped":
       return said({ kind: "info", message: `${name} skipped this run` });
     case "interrupted":
-      return said({ kind: "warning", message: `${name} was cut off by a restart` });
+      return said({ kind: "warning", message: `${name} was cut off` });
     case "unavailable":
       return said({ kind: "warning", message: `${name} did not start` });
     case "error":

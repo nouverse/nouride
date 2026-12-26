@@ -48,6 +48,9 @@ describe("a turn the daemon started", () => {
     expect(icon({ via: "mission word", outcome: "finished" })).toBe("target");
     expect(icon({ via: "job completion", outcome: "finished", helper: true })).toBe("bot");
     expect(icon({ via: "job completion", outcome: "finished", asked: "nox" })).toBe("messages-square");
+    expect(icon({ via: "silent resumed" })).toBe("play");
+    // The mark an approval has on every other page.
+    expect(icon({ via: "approval resumed" })).toBe("shield-check");
     expect(icon(undefined)).toBe("cog");
   });
 });
