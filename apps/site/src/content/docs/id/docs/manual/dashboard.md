@@ -1171,7 +1171,8 @@ server, helper, mission, masing-masing dengan halamannya sendiri dan Stop-nya), 
 `/stop` dan `/approve` langsung bertindak, gak menunggu di belakang giliran yang mau dihentikan atau dijawabnya. Di chat
 satu lawan satu, **Send** tetap ada di sebelah **Stop** selagi agent bekerja: yang kamu kirim saat itu dibaca giliran
 yang sedang jalan di langkah berikutnya. Pesan berisi file menunggu gilirannya sendiri, begitu juga yang dikirim saat
-jawabannya sudah mulai ditulis, dan sampai saat itu tetap tampil di percakapan seperti waktu kamu kirim.
+jawabannya sudah mulai ditulis. Sampai saat itu pesannya tetap tampil di percakapan seperti waktu kamu kirim, juga di
+tab kedua dan setelah reload, dan yang menunggu dijawab sesuai urutan kamu mengirimnya.
 
 Di atas kotak ketik, plan agent untuk percakapan itu tampil selagi ia bekerja: berapa langkah yang sudah
 selesai dan langkah yang sedang dikerjakan, dengan daftar lengkapnya sekali tekan. Plan-nya dipegang agent;

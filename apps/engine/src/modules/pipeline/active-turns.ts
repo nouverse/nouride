@@ -12,6 +12,7 @@ import type { PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
 import { mergeEnvelopes, type HandleTools } from "./messages.ts";
+import { giveBack } from "./given-back.ts";
 import { GoingOn } from "./going-on.ts";
 import type { AgentMessageVerdict } from "@/modules/router/agent-mentions.ts";
 
@@ -114,8 +115,10 @@ export class ActiveTurns {
   /** Peer turns, by the same key: an agent at work for another agent is at work in that chat (`holdPeer`). */
   private readonly peerTurns = new Map<string, ActiveTurn>();
   private readonly turnEndWaiters = new Map<string, (() => void)[]>();
-  /** Where a steer no turn read goes — the queue, as the next turn. Set by the pipeline. */
-  requeue?: (envelope: MessageEnvelope) => void;
+  /** Where a steer no turn read goes — the queue, as the next turn: ahead of what came after it, or last. Set by the pipeline. */
+  requeue?: (envelope: MessageEnvelope, after?: (waiting: MessageEnvelope) => boolean) => void;
+  /** The first message waiting there that `match` picks. Set by the pipeline. */
+  queued?: (match: (waiting: MessageEnvelope) => boolean) => MessageEnvelope | undefined;
   /** A person's `tell` its mission's turn was handed (0.8.10): marked read on the mission. Set where missions run. */
   toldRead?: (missionId: string, tellIds: string[]) => void;
   /**
@@ -207,12 +210,13 @@ export class ActiveTurns {
     if (turn && unread.length > 0) this.undraw(turn, unread);
     // A `tell` its turn never read stays unread on the mission, and its next turn's page carries it — as the next
     // message it would start a turn whose reason is the person's words, or be dropped by a mission no longer running.
-    const chat = unread.filter((envelope) => !isTell(envelope));
-    if (turn && chat.length > 0) {
-      const merged = chat.reduce((first, next) => mergeEnvelopes(first, next));
-      this.returned.set(merged, turn.agentId);
-      this.requeue?.(merged);
-    }
+    giveBack(unread.filter((envelope) => !isTell(envelope)), {
+      find: (match) => this.queued?.(match),
+      put: (envelope, after) => {
+        if (turn) this.returned.set(envelope, turn.agentId);
+        this.requeue?.(envelope, after);
+      },
+    });
     if (turn) this.ended.set(turn.agentId, Date.now());
     if (turn) this.handBack(turn);
     this.wakeWaiters(turnKey);

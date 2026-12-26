@@ -227,6 +227,9 @@ export function unaddressed(text: string, ...names: string[]): string {
   return text.replace(new RegExp(`^\\s*(?:@${name}(?![\\p{L}\\p{N}_-])\\s*[:,]?|${name}\\s*[:,])\\s*`, "iu"), "");
 }
 
+/** What a person wrote to one agent, without its name in front, unless that was all there was. */
+export const wordsTo = (text: string, ...names: string[]): string => unaddressed(text, ...names).trim() || text.trim();
+
 /**
  * What the model reads: that it came while it worked, from whom, and the words — one user message for them all.
  * `names` are the agent's, taken off the front of each: the buffer keeps a message as it arrived, because one no

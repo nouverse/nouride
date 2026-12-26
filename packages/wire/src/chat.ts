@@ -405,6 +405,22 @@ export interface RunningHere {
    * otherwise, and in a room's read.
    */
   aside?: true;
+  /**
+   * What was sent to a conversation with one agent and no turn has taken yet, the oldest first: it stands behind the
+   * turn at work. Absent with none, and in a room, whose messages are on its own record as they come.
+   */
+  waiting?: WaitingMessage[];
+}
+
+/** A message that no turn has taken yet. One sent into the turn at work is on that turn's record as well, by the same id. */
+export interface WaitingMessage {
+  id: string;
+  /** Without the agent's name in front. Empty for files alone. */
+  text: string;
+  /** How many files came with it. */
+  files?: number;
+  /** What it answers. */
+  quoted?: QuotedMessage[];
 }
 
 export type WaitState = "working" | "needs you" | "done" | "failed";

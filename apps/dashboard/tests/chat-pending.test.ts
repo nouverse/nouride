@@ -6,7 +6,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { ChatTurn, LiveTurn, RoomMessage, TurnStep } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, RoomMessage, TurnStep, WaitingMessage } from "@nouride/wire";
 import { json, useConversationHook, type View } from "./conversation-hook.ts";
 import { eventually } from "./wait.ts";
 
@@ -42,6 +42,8 @@ function daemon() {
     live: null as ChatTurn | null,
     /** A side question is being answered. */
     aside: false,
+    /** What the daemon says no turn has taken yet. */
+    waiting: [] as WaitingMessage[],
     /** A finished turn recorded beside the one at work. */
     newer: undefined as string | undefined,
     recorded: [] as ChatTurn[],
@@ -76,7 +78,7 @@ function daemon() {
     }
     if (pathname.endsWith("/live")) {
       held.lives += 1;
-      return json({ turn: held.live && liveOf(held.live, searchParams), jobs: [], ...(held.aside ? { aside: true } : {}), ...(held.newer ? { newer: held.newer } : {}) });
+      return json({ turn: held.live && liveOf(held.live, searchParams), jobs: [], ...(held.aside ? { aside: true } : {}), ...(held.waiting.length > 0 ? { waiting: held.waiting } : {}), ...(held.newer ? { newer: held.newer } : {}) });
     }
     if (pathname.endsWith("/rooms/room_1/turns")) return json({ session: null, room: null, earlier: [], turns: [], events: [], messages: held.messages });
     if (pathname.endsWith("/turns")) {
@@ -212,6 +214,121 @@ describe("messages that stand behind a turn", () => {
       await waits(view, "/btw how long is left?");
     });
   });
+});
+
+describe("a message its turn never read", () => {
+  const WORDS = "and say how long it took";
+
+  /** A page on a turn that has it among what was said while it worked, not read yet. */
+  async function drawnIn(held: Daemon, check: (view: View, from: number) => Promise<void>): Promise<void> {
+    held.live = turn("turn_1", "m0", "build it");
+    await on(held, async (view) => {
+      (await send(view, held, WORDS)).take("m1");
+      held.live = { ...held.live!, steps: [readIn("m1", WORDS)] };
+      held.waiting = [{ id: "m1", text: WORDS }];
+      await waits(view);
+      await check(view, view.drawn.length);
+    });
+  }
+  /** Its turn over, its line taken back off the record. */
+  const givenBack = (held: Daemon): ChatTurn => ({ ...over(held.live!), steps: [] });
+  const notOnce = (view: View, from: number) => view.drawn.slice(from).map((one) => times(one, WORDS)).filter((count) => count !== 1);
+
+  test("is on the page at every moment, once, until a turn of its own asks it", async () => {
+    const held = daemon();
+    await drawnIn(held, async (view, from) => {
+      // Something sent before it is asked first.
+      held.live = givenBack(held);
+      held.recorded = [held.live];
+      await eventually(() => view.latest()!.liveTurns[0]?.status === "done", 3_000, "the turn over");
+      // Written out on the page, it is drawn from the history.
+      view.latest()!.reveals("turn_1", false);
+      await waits(view, WORDS);
+      held.live = turn("turn_2", "m9", "from another tab");
+      await read(held);
+      expect(view.waits()).toEqual([WORDS]);
+      held.recorded = [...held.recorded, over(held.live)];
+      held.live = held.recorded[1]!;
+      // Taken by its turn, whose record is not there yet.
+      held.waiting = [];
+      await read(held);
+      expect(view.waits()).toEqual([WORDS]);
+      held.live = turn("turn_3", "m1", WORDS);
+      await waits(view);
+      expect(notOnce(view, from)).toEqual([]);
+    });
+  }, 20_000);
+
+  test("is there once where its own turn begins as that one ends, and the history is read a moment later", async () => {
+    const held = daemon();
+    await drawnIn(held, async (view, from) => {
+      let answered = () => {};
+      held.history = new Promise((resolve) => (answered = resolve));
+      held.recorded = [givenBack(held)];
+      held.live = turn("turn_2", "m1", WORDS);
+      held.waiting = [];
+      await eventually(() => view.latest()!.liveTurns.length === 2, 3_000, "both turns");
+      answered();
+      await eventually(() => view.latest()!.turns.length === 1, 3_000, "the first turn in the history");
+      expect(notOnce(view, from)).toEqual([]);
+    });
+  });
+});
+
+describe("what the daemon says waits", () => {
+  const first: WaitingMessage = { id: "m1", text: "", files: 2 };
+  const second: WaitingMessage = { id: "m2", text: "and this one", quoted: [{ id: "m0", agentId: "ren", text: "Which of them?" }] };
+
+  test("is there where this page did not send it, until a turn asks it", async () => {
+    const held = daemon();
+    held.live = turn("turn_1", "m0", "build it");
+    held.waiting = [first, second];
+    await on(held, async (view) => {
+      await waits(view, "2 files", "and this one");
+      expect(view.latest()!.pending.map((one) => one.answers?.text ?? null)).toEqual([null, "Which of them?"]);
+      // Before the message sent from here, which came after them.
+      (await send(view, held, "the last", FILE)).take("m3");
+      await waits(view, "2 files", "and this one", "the last");
+      held.live = turn("turn_2", "m1", "(attachment)");
+      held.waiting = [second];
+      await waits(view, "and this one", "the last");
+      expect(view.latest()!.busy).toBe(true);
+    });
+  });
+
+  test("one of this page's own is drawn once, its send answered or not, and is not taken off by a later one's turn", async () => {
+    const held = daemon();
+    held.live = turn("turn_1", "m0", "build it");
+    await on(held, async (view) => {
+      const late = await send(view, held, "", FILE);
+      held.waiting = [{ id: "m1", text: "", files: 1 }];
+      const from = view.drawn.length;
+      await read(held);
+      late.take("m1", { text: "" });
+      await read(held);
+      (await send(view, held, "asked first")).take("m2");
+      held.live = turn("turn_2", "m2", "asked first");
+      await waits(view, "1 file");
+      expect(view.drawn.slice(from).filter((one) => one.pending.filter((each) => each.text === "1 file").length !== 1)).toEqual([]);
+    });
+  });
+
+  test("nobody is said to have missed one that waits for room, however long; one it knows nothing of, as before", async () => {
+    const held = daemon();
+    await on(held, async (view) => {
+      (await send(view, held, "hello")).take("m1");
+      held.waiting = [{ id: "m1", text: "hello" }];
+      await read(held);
+      moved += 10 * HALF_A_MINUTE;
+      await read(held);
+      expect([said(view), view.waits()]).toEqual([null, ["hello"]]);
+      held.waiting = [];
+      await read(held);
+      moved += HALF_A_MINUTE;
+      await waits(view);
+      expect(said(view)).toContain("no agent started on it");
+    });
+  }, 20_000);
 });
 
 describe("two sent one after the other", () => {

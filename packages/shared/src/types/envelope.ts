@@ -70,6 +70,11 @@ export interface MessageEdit {
 export interface MessageEnvelope {
   id: string;
   timestamp: number;
+  /**
+   * When the daemon had it, no two at the same: the order messages came in, and the first's of several made one. The
+   * engine's to fill, never an adapter's. `timestamp` is the platform's, and to the second on some.
+   */
+  receivedAt?: number;
   /** Platform, for formatting decisions. */
   gateway: GatewayName;
   /**

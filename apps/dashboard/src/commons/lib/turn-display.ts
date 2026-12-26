@@ -32,12 +32,14 @@ export interface Followed {
 
 /**
  * What is followed after one more read. A turn followed already is extended, never replaced: a read carries the steps
- * since the last. With another turn there, the one followed until now is kept beside it.
+ * since the last. With another turn there, the one followed until now is kept beside it, without the message this one
+ * asks: sent into it and never read, it is off that turn's record, and drawn in both it reads as sent twice.
  */
 export function follow(was: Followed, turn: LiveTurn | null, at: number): Followed {
   if (!turn || !was.now) return { now: turn };
   if (was.now.id === turn.id) return { ...was, now: { ...turn, steps: [...was.now.steps, ...turn.steps] } };
-  return { now: turn, before: { turn: was.now, leftAt: at } };
+  const steps = turn.messageId ? was.now.steps.filter((step) => step.messageId !== turn.messageId) : was.now.steps;
+  return { now: turn, before: { turn: { ...was.now, steps }, leftAt: at } };
 }
 
 export function splitForDisplay(recorded: ChatTurn[], { now: live, before }: Followed, revealing: string | null = null, readAt = 0): Display {

@@ -184,8 +184,9 @@ pesan approval itu sendiri). "Iya" yang diketik sebagai pesan gak menjawabnya.
   giliran membaca lima dengan cara ini; setelah itu, pesan menunggu gilirannya selesai, dan kamu diberi
   tahu sekali: "⏳ Nouva is still working on "…": this message waits for it, and is answered next."
 - **Giliran yang sudah menulis jawaban akhirnya** gak punya langkah berikutnya. Pesan kamu gak hilang:
-  ia memulai giliran berikutnya begitu giliran ini selesai. Kalau daemon mati duluan, restart-nya yang
-  menjawab; setelah `/stop`, ia diperlakukan seperti pesan apa pun ke agent yang dijeda.
+  ia memulai giliran berikutnya begitu giliran ini selesai, sebelum file atau apa pun yang kamu kirim
+  setelahnya. Kalau daemon mati duluan, restart-nya yang menjawab; setelah `/stop`, ia diperlakukan
+  seperti pesan apa pun ke agent yang dijeda.
 - **Cuma kata-kata yang dibaca begini.** File atau gambar menunggu gilirannya, dan perintah slash
   dijawab saat itu juga, seperti biasa.
 - **Agent yang dijawab Claude Code atau Codex** (sejak 0.8.10) menerima pesan kamu di tengah prompt yang

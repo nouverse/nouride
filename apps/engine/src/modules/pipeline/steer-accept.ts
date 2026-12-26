@@ -16,7 +16,7 @@ import { createLogger, type Gateway, type MessageEnvelope, type TurnStepKind } f
 import { editLine, isEdit } from "./edit-rules.ts";
 import { quotedOf } from "./quoted.ts";
 import { replyToSteer } from "./steer-reply.ts";
-import { busyNotice, cappedTarget, STEER_ACK_EDIT, STEER_ACK_PARKED, steerAck, steerTarget, unaddressed } from "./steering.ts";
+import { busyNotice, cappedTarget, STEER_ACK_EDIT, STEER_ACK_PARKED, steerAck, steerTarget, wordsTo } from "./steering.ts";
 import type { ActiveTurn, TurnContext } from "./turn-context.ts";
 
 const log = createLogger("pipeline.steering");
@@ -150,7 +150,7 @@ export function acceptSteer(
  */
 function drawSaid(ctx: TurnContext, turn: ActiveTurn, envelope: MessageEnvelope, draw: Draw): void {
   const agent = ctx.deps.registry.get(turn.agentId);
-  const said = unaddressed(envelope.text, turn.agentId, agent?.config.displayName ?? "").trim() || envelope.text.trim();
+  const said = wordsTo(envelope.text, turn.agentId, agent?.config.displayName ?? "");
   const quoted = quotedOf(envelope);
   const which = { messageId: envelope.id, ...(quoted.length > 0 ? { quoted } : {}) };
   if (envelope.edit) draw("steer", editLine(said), { editOf: envelope.edit.of, ...which });

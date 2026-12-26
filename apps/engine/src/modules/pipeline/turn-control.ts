@@ -5,6 +5,7 @@
  */
 
 import type { MessageEnvelope } from "@nouride/shared";
+import type { WaitingMessage } from "@nouride/wire";
 import type { ModelOverrides } from "@/modules/hooks/registry.ts";
 import type { StoppedInBackground } from "@/modules/hooks/types.ts";
 import type { PipelineDeps } from "./deps.ts";
@@ -12,7 +13,8 @@ import type { TurnContext, ActiveTurn } from "./turn-context.ts";
 import type { Voice } from "./voice.ts";
 import { statusOf, type AgentStatus } from "./agent-status.ts";
 import { endConversation, type Ended, type EndingConversation, type EndMode } from "./conversation-end.ts";
-import { readsFrom, steerReach } from "./steering.ts";
+import { quotedOf } from "./quoted.ts";
+import { readsFrom, steerReach, wordsTo } from "./steering.ts";
 import { runningIn, type RunningIn } from "./running-here.ts";
 import type { WaitedWork } from "./waited.ts";
 
@@ -22,7 +24,7 @@ export class TurnControl {
       deps: Pick<
         PipelineDeps,
         | "config" | "registry" | "providers" | "jobs" | "externalAgents" | "missionCommands" | "approvals" | "sessions" | "turns"
-        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone"
+        | "chatEvents" | "spill" | "projects" | "notes" | "memory" | "gateways" | "workDone" | "inbox"
       >;
       turnContext: TurnContext;
       voice: Pick<Voice, "outbound">;
@@ -76,6 +78,17 @@ export class TurnControl {
   /** What a chat's turns wait on now, the asks and helpers not yet in the background: the chat's strip (`waited.ts`). */
   waitedIn(gatewayId: string, chatId: string): WaitedWork[] {
     return this.o.turnContext.waited.in(gatewayId, chatId);
+  }
+
+  /** What was sent to a conversation with one agent and no turn has taken yet, as its page draws it (`RunningHere.waiting`). */
+  messagesWaiting({ agentId, gatewayId, chatId }: { agentId: string; gatewayId: string; chatId: string }): WaitingMessage[] {
+    const { inbox, registry } = this.o.deps;
+    const sent = (inbox?.queuedIn(gatewayId, chatId) ?? []).filter((envelope) => envelope.chatType === "dm");
+    return sent.map((envelope) => {
+      const quoted = quotedOf(envelope);
+      const files = envelope.attachments?.length ?? 0;
+      return { id: envelope.id, text: wordsTo(envelope.text, agentId, registry.get(agentId)?.config.displayName ?? ""), ...(files > 0 ? { files } : {}), ...(quoted.length > 0 ? { quoted } : {}) };
+    });
   }
 
   findWaited(id: string): WaitedWork | undefined {

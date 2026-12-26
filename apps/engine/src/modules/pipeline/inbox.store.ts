@@ -130,6 +130,21 @@ export class InboxStore {
     );
   }
 
+  /** What came in one chat and no turn has taken yet, the oldest first. Asked at every live read of the chat's page. */
+  queuedIn(gatewayId: string, chatId: string): MessageEnvelope[] {
+    return this.db
+      // Both words for the state: the first is what lets the index of the open rows be used.
+      .prepare<Pick<Row, "envelope">>("SELECT envelope FROM inbox WHERE status IN ('queued', 'placed') AND status = 'queued' AND gateway_id = ? AND chat_id = ? ORDER BY received_at, rowid")
+      .all(gatewayId, chatId)
+      .flatMap(({ envelope }) => {
+        try {
+          return [JSON.parse(envelope) as MessageEnvelope];
+        } catch {
+          return [];
+        }
+      });
+  }
+
   /** Every message received before `receivedBefore` and not yet settled, oldest first — read once, at boot. */
   open(receivedBefore: number = Date.now()): InboxRow[] {
     const rows = this.db

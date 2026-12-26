@@ -174,8 +174,9 @@ approval's own message). A "yes" typed as a message does not answer it.
   way; after that, a message waits for the turn to finish, and you are told so once:
   `⏳ Nouva is still working on "…": this message waits for it, and is answered next.`
 - **A turn already writing its final answer** has no next step. Your message is not lost: it starts
-  the next turn the moment this one ends. If the daemon goes down first, the restart answers it; after
-  `/stop`, it is treated like any message to a paused agent.
+  the next turn the moment this one ends, before a file or anything else you sent after it. If the
+  daemon goes down first, the restart answers it; after `/stop`, it is treated like any message to a
+  paused agent.
 - **Only words are read this way.** A file or a picture waits for the turn, and a slash command is
   answered at once, as always.
 - **An agent answered by Claude Code or Codex** (from 0.8.10) is handed your message in the prompt it is

@@ -126,8 +126,11 @@ export class KeyedQueue<T> {
     this.now = options.now ?? Date.now;
   }
 
-  /** Returns false when the item was dropped rather than accepted. */
-  push(item: T): boolean {
+  /**
+   * Returns false when the item was dropped rather than accepted. `after`: for one that comes back and was here first,
+   * which of what waits came after it. It goes in ahead of the first of those, and last where there is none.
+   */
+  push(item: T, after?: (waiting: T) => boolean): boolean {
     if (this.draining) {
       this.drop(item, "shutdown");
       return false;
@@ -148,7 +151,10 @@ export class KeyedQueue<T> {
     const state = this.states.get(key) ?? { waiting: [], running: 0 };
     this.states.set(key, state);
 
-    state.waiting.push({ item, enqueuedAt: this.now() });
+    const at = after ? state.waiting.findIndex((entry) => after(entry.item)) : -1;
+    // Counted as waiting for as long as the one it goes ahead of has: its key keeps its place among the others.
+    const enqueuedAt = state.waiting[at]?.enqueuedAt ?? this.now();
+    state.waiting.splice(at < 0 ? state.waiting.length : at, 0, { item, enqueuedAt });
 
     const maxDepth = this.options.maxQueueDepth ?? 20;
     while (state.waiting.length > maxDepth) {

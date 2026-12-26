@@ -131,7 +131,7 @@ export interface Conversation {
   jobsRead: boolean;
   /** How many more things its agents have running from other conversations: a number, never what they are. */
   elsewhere: number;
-  /** The messages sent that the conversation does not show yet, in the order they were sent. */
+  /** The messages sent that the conversation does not show yet, from here or from elsewhere, in the order they were sent. */
   pending: readonly PendingMessage[];
   /**
    * This conversation opened on a message the page sent a moment before, from a new chat: what it then holds is what
@@ -236,12 +236,15 @@ export function useConversation(input: {
   const room = useRoomRevealing((roomChatId && transcript.data?.turns) || NO_TURNS, liveTurns, transcript.dataUpdatedAt);
   const { read: readRoom, reset: resetRoom } = room;
 
+  // One decision, in one place — see `lib/turn-display.ts` for what splitting it in two cost.
+  const shown = splitForDisplay(transcript.data?.turns ?? NO_TURNS, followed, revealing, transcript.dataUpdatedAt);
+
   /**
    * In a room the daemon records a person's message before routing decides anything, so the read that follows the send
    * has it, whether or not anybody answers. A command's answer is a finished turn, read from the history.
    */
   const { pending, now: pendingNow, add: addPending, taken, drop: dropPending, waitedOut } = usePendingMessages(
-    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: [...(transcript.data?.turns ?? []), ...(live ? [live] : [])] },
+    roomChatId ? { messages: transcript.data?.messages ?? [] } : { turns: shown.history, live: shown.live, ...(running.waiting ? { waiting: running.waiting } : {}) },
   );
   /** Set by the polling effect, called by `send`. Replaced by a no-op while nothing is polling. */
   const wake = useRef<() => void>(() => {});
@@ -466,7 +469,8 @@ export function useConversation(input: {
 
         // Sent, but nothing is running and nothing was recorded. Say so rather than spin. A side question's answer is a
         // turn only once it is written, up to a minute after it was asked: the daemon says one is in flight (`aside`).
-        if (waitedOut(turn?.status === "running" || here.aside === true)) {
+        // And what waits for its turn, where every agent's place is taken for a while (`waiting`).
+        if (waitedOut(turn?.status === "running" || here.aside === true || here.waiting !== undefined)) {
           setStartError(
             new Error(
               "Nouride took the message, but no agent started on it: check which agent answers this chat on the Agents page",
@@ -613,9 +617,6 @@ export function useConversation(input: {
     onSettled: () => wake.current(),
   });
   const stopWaiting = useCallback((job: RunningJob) => stopWaitingMutation.mutate(job), [stopWaitingMutation]);
-
-  // One decision, in one place — see `lib/display.ts` for what splitting it in two cost.
-  const shown = splitForDisplay(transcript.data?.turns ?? NO_TURNS, followed, revealing, transcript.dataUpdatedAt);
 
   return {
     session: transcript.data?.session ?? null,
