@@ -98,6 +98,23 @@ describe("Reply", () => {
     });
   });
 
+  test("on a phone leaves the browser to bring the box over the keyboard that comes up, from the row and from the sheet", async () => {
+    phone();
+    answer(roomPages(ROOM));
+    await renderPage("/chat/room/room_1", async (host) => {
+      await shows(host, "m1", "t1");
+      const [at, brought] = [box()!, [] as boolean[]];
+      const focus = at.focus.bind(at);
+      at.focus = (options) => (brought.push(options?.preventScroll !== true), focus(options));
+      reply(host, "t1");
+      await isOver("Nix | Thursday, if the build is green.");
+      await hold(framed(host, "m1")!.querySelector("p")!);
+      pressIn("Reply");
+      await isOver("Your message | Which day for the launch?");
+      expect(brought).toEqual([true, true]);
+    });
+  });
+
   test("of files alone calls them by their names; of an account's message that is not the reader's, by its name", async () => {
     answer(roomPages({ messages: [line("m1", "", { attachments: [PLAN] }), line("m2", "Thursday then.", { senderId: "acc_rudi", senderName: "Rudi" })] }));
     await renderPage("/chat/room/room_1", async (host) => {
