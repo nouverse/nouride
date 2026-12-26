@@ -370,13 +370,33 @@ describe("the game's pictures", () => {
     expect(gzipSync(poster).length).toBeLessThan(3000);
   });
 
-  test("its road and town are drawn as far as the widest stage shows", () => {
+  test("its road and town are drawn as far as the widest stage shows", async () => {
+    type Brush = Record<"dip" | "box" | "dot" | "shape" | "wire", (...args: never[]) => void>;
+    type Strip = { length: number; paint: (brush: Brush, paint: Record<string, string>, night: boolean) => void };
+    const { TALL, DAY, svgBrush, ...town } = (await import(join(SITE, "src/play/town.mjs"))) as { TALL: number; DAY: Record<string, string>; svgBrush: (end: number) => { brush: Brush; lines: string[] } } & Record<"HILLS" | "TOWN" | "POLES", Strip>;
+    const { poster } = (await import(join(SITE, "src/play/poster.mjs"))) as { poster: string };
     const longest = Number(/const LONGEST = (\d+);/.exec(read("src/play/poster.mjs"))![1]);
+    // Whatever height a page or a window gives it, a stage is no wider than so many of the road's units.
     const game = read("src/components/play/Game.astro");
-    const [widest, lowest] = [Number(/max-width: ([\d.]+)rem;\n    height: var\(--tall/.exec(game)![1]) * 16, 512];
-    // At the full width the stage is 32rem high or higher, on any of its pages.
-    expect(game).toContain("height: var(--tall, clamp(21rem, 40vw, 32rem));");
-    expect(widest / (lowest / 350)).toBeLessThan(longest);
+    expect(game).toContain(`max-width: min(77.5rem, var(--high) * ${longest} / ${TALL});\n    height: var(--high);`);
+    // All that reaches into view is drawn, a hill whose middle is past the end too, and nothing that does not.
+    const named = Object.fromEntries(Object.keys(DAY).map((name) => [name, `var(--play-${name})`]));
+    let beyond = 0;
+    for (const strip of [town.HILLS, town.TOWN, town.POLES]) {
+      const { brush, lines } = svgBrush(Infinity);
+      strip.paint(brush, named, false);
+      const from = (line: string) => {
+        const [middle, radius, left, ...corners] = [/ cx="(-?[\d.]+)"/, / rx="([\d.]+)" ry/, / x="(-?[\d.]+)"/, /d="M(-?[\d.]+)/, /L(-?[\d.]+) \S+?z/].map((part) => Number(part.exec(line)?.[1] ?? NaN));
+        return Number.isNaN(middle!) ? Math.min(...[left!, ...corners].filter((x) => !Number.isNaN(x))) : middle! - radius!;
+      };
+      for (const line of lines) expect([line, poster.includes(line)]).toEqual([line, from(line) < longest]);
+      beyond += lines.filter((line) => from(line) >= longest).length;
+      // A strip that ends before that comes again, as often as it takes.
+      const again = [...poster.matchAll(/<g transform="translate\((\d+)\)">/g)].map((shift) => Number(shift[1]));
+      if (strip.length < longest) expect(again).toContain(strip.length);
+      if (strip.length < longest) expect(strip.length * 2).toBeGreaterThanOrEqual(longest);
+    }
+    expect(beyond).toBeGreaterThan(20);
   });
 });
 

@@ -13,18 +13,18 @@
 
 import { DAY, DEEP, HILLS, LIGHT, MARKS, NIGHT, POLES, SKY, TALL, TOWN, WIDE, svgBrush } from './town.mjs';
 
-/** As much of a strip as the widest stage shows, in the road's units. */
-const LONGEST = 960;
+/** As much of the road as the widest stage shows, in the road's units: a stage is no wider for its height (`Game.astro`). */
+const LONGEST = 1200;
 
 const colours = /** @type {Colour[]} */ (Object.keys(DAY));
 const NAMED = /** @type {import('./town.mjs').Paint} */ (Object.fromEntries(colours.map((name) => [name, `var(--play-${name})`])));
 
 /** @param {Strip} strip @param {boolean} [night] */
 function painted({ length, paint }, night = false) {
-  const { brush, lines } = svgBrush();
+  const { brush, lines } = svgBrush(LONGEST);
   paint(brush, NAMED, night);
-  // What starts beyond the widest stage is seen by nobody. A strip that is shorter than it comes again.
-  const whole = lines.filter((line) => Number(/ (?:cx|x)="(-?[\d.]+)"|d="M(-?[\d.]+)/.exec(line)?.slice(1).find(Boolean) ?? 0) < LONGEST).join('');
+  const whole = lines.join('');
+  // A strip that is shorter than the widest stage comes again.
   return length < LONGEST ? `${whole}<g transform="translate(${length})">${whole}</g>` : whole;
 }
 
@@ -33,7 +33,7 @@ const stars = () => painted(HILLS, true).slice(0, -painted(HILLS).length);
 
 /** The road's surface and its dashes. */
 function road() {
-  const { brush, lines } = svgBrush();
+  const { brush, lines } = svgBrush(LONGEST);
   brush.dip(NAMED.ground);
   brush.box(0, 0, LONGEST, DEEP + 2);
   brush.dip(NAMED.edge);

@@ -188,12 +188,16 @@ export function canvasBrush(pen) {
 /** A number as short as it can be said. @param {number} value */
 const short = (value) => String(Math.round(value * 10) / 10);
 
-/** The brush that writes: what was painted is in `lines`. @returns {{ brush: Brush, lines: string[] }} */
-export function svgBrush() {
+/** The brush that writes: what was painted is in `lines`, but for what lies wholly beyond `end`, which nobody sees. @param {number} end @returns {{ brush: Brush, lines: string[] }} */
+export function svgBrush(end) {
   /** @type {string[]} */
   const lines = [];
   let fill = '';
   let ink = '';
+  /** @param {number} left @param {string} line */
+  const put = (left, line) => {
+    if (left < end) lines.push(line);
+  };
   return {
     lines,
     brush: {
@@ -201,10 +205,10 @@ export function svgBrush() {
         ink = colour;
         fill = `fill="${colour}"${seen < 1 ? ` opacity="${short(seen)}"` : ''}`;
       },
-      box: (x, y, w, h, r = 0) => void lines.push(`<rect x="${short(x)}" y="${short(y)}" width="${short(w)}" height="${short(h)}"${r ? ` rx="${short(r)}"` : ''} ${fill}/>`),
-      dot: (x, y, r, ry = r) => void lines.push(`<ellipse cx="${short(x)}" cy="${short(y)}" rx="${short(r)}" ry="${short(ry)}" ${fill}/>`),
-      shape: (points) => void lines.push(`<path d="M${points.map((point) => point.map(short).join(' ')).join('L')}z" ${fill}/>`),
-      wire: (x, y, length, sag) => void lines.push(`<path d="M${short(x)} ${short(y)}q${short(length / 2)} ${short(sag)} ${short(length)} 0" fill="none" stroke="${ink}" stroke-width="2"/>`),
+      box: (x, y, w, h, r = 0) => put(x, `<rect x="${short(x)}" y="${short(y)}" width="${short(w)}" height="${short(h)}"${r ? ` rx="${short(r)}"` : ''} ${fill}/>`),
+      dot: (x, y, r, ry = r) => put(x - r, `<ellipse cx="${short(x)}" cy="${short(y)}" rx="${short(r)}" ry="${short(ry)}" ${fill}/>`),
+      shape: (points) => put(Math.min(...points.map(([x]) => x)), `<path d="M${points.map((point) => point.map(short).join(' ')).join('L')}z" ${fill}/>`),
+      wire: (x, y, length, sag) => put(x, `<path d="M${short(x)} ${short(y)}q${short(length / 2)} ${short(sag)} ${short(length)} 0" fill="none" stroke="${ink}" stroke-width="2"/>`),
     },
   };
 }

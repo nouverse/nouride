@@ -136,10 +136,11 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
     position: relative;
     isolation: isolate;
     overflow: clip;
+    --high: var(--tall, clamp(21rem, 40vw, 32rem));
     width: 100%;
-    /* No wider than the poster is drawn, and the road is laid. */
-    max-width: 77.5rem;
-    height: var(--tall, clamp(21rem, 40vw, 32rem));
+    /* No wider for its height than the poster is drawn: 1200 of the road's units, of which the height is 350. */
+    max-width: min(77.5rem, var(--high) * 1200 / 350);
+    height: var(--high);
     margin-inline: auto;
     border-radius: var(--round, 1.75rem);
     background: var(--play-low);
@@ -439,7 +440,7 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
   /* A small stage: the card at the top, so that what happened under it is still to be seen. */
   @media (max-width: 47.99rem) {
     .game {
-      height: var(--tall, 22.5rem);
+      --high: var(--tall, 22.5rem);
     }
     .at-end {
       align-content: start;
