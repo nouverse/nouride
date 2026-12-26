@@ -10,7 +10,7 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { SHOWN_ANSWER } from "@nouride/shared";
+import { childSessionsOf, SHOWN_ANSWER } from "@nouride/shared";
 
 export interface EarlierAsk {
   task: string;
@@ -35,8 +35,7 @@ export function earlierAsks(db: SqliteDb, askingSession: string, agentId: string
          AND started_at >= COALESCE((SELECT started_at FROM sessions WHERE id = ?), 0)
        ORDER BY started_at DESC, seq DESC LIMIT ?`,
     )
-    // The asking conversation's children, `<id>:…` (`childrenOf` in `turns.store.ts`, not imported: it imports this).
-    .all(`${askingSession}:`, `${askingSession};`, agentId, askingSession, limit)
+    .all(...childSessionsOf(askingSession), agentId, askingSession, limit)
     .map((row) => ({ task: row.prompt, answer: row.reply, status: row.status, endedAt: row.ended_at ?? row.started_at }));
 }
 

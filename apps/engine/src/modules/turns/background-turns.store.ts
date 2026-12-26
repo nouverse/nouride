@@ -8,9 +8,9 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { sessionIdFor } from "@nouride/shared";
+import { childSessionsOf, sessionIdFor } from "@nouride/shared";
 import { stepsOfTurn, stepsWaitedOn } from "@/modules/events/turn-events.store.ts";
-import { childrenOf, type TurnStep } from "./turns.store.ts";
+import type { TurnStep } from "./turns.store.ts";
 
 /**
  * How long after its wake-up was taken from the queue a job's turn may begin, and still be the one: what is between them
@@ -108,7 +108,7 @@ export class BackgroundTurns {
           WHERE session_id > ? AND session_id < ? AND json_extract(cause, '$.job') = ? AND json_extract(cause, '$.update') IS NULL
           ORDER BY started_at DESC LIMIT 1`,
       )
-      .get(...childrenOf(asking ?? sessionIdFor(job)), job.id);
+      .get(...childSessionsOf(asking ?? sessionIdFor(job)), job.id);
     const as = job.ask ? { via: "ask_agent", by: job.ask.agent } : { via: "delegate", by: job.agentId };
     return {
       ...(own ? { turnId: own.id, said: own.reply } : {}),

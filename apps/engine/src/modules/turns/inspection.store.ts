@@ -10,10 +10,10 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import type { StopReason, TurnEventData } from "@nouride/shared";
+import { childSessionsOf, type StopReason, type TurnEventData } from "@nouride/shared";
 import type { TurnCause } from "@nouride/wire";
 import { contextOfTurn, stepsOfTurn } from "@/modules/events/turn-events.store.ts";
-import { childrenOf, parseCause, toRecord, type TurnRecord, type TurnRow, type TurnStep } from "./turns.store.ts";
+import { parseCause, toRecord, type TurnRecord, type TurnRow, type TurnStep } from "./turns.store.ts";
 
 /** One provider call the turn made — its own agent's, or a helper's or a peer's charged to it. */
 export interface ModelCall {
@@ -213,7 +213,7 @@ function handedOff(db: SqliteDb, turnId: string, sessionId: string): HandedOff[]
       `SELECT id, agent_id, status, prompt, started_at, ended_at, cause FROM turn_records
         WHERE session_id > ? AND session_id < ? AND json_extract(cause, '$.parent') = ?`,
     )
-    .all(...childrenOf(sessionId), turnId)
+    .all(...childSessionsOf(sessionId), turnId)
     // A handful, in order here: across child conversations no index holds them by when they started.
     .sort((a, b) => a.started_at - b.started_at)
     .map((row) => ({

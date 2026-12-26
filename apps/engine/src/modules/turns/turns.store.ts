@@ -17,7 +17,7 @@
  * `EventedTurnStore` (`modules/events/turn-events.store.ts`).
  */
 
-import { createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
+import { childSessionsOf, createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
@@ -59,12 +59,6 @@ const OWN = `(cause IS NULL OR json_extract(cause, '$.via') NOT IN (${DELEGATED.
  * turn started, not for a turn: one goes on for as long as it takes steps (`pipeline/turn-clock.ts`).
  */
 export const LONGEST_TURN_MS = 7 * 24 * 60 * 60_000;
-
-/** The bounds of a conversation's children's ids, `<id>:…` — a range the session index reads, never a `LIKE`. */
-export function childrenOf(sessionId: string): [string, string] {
-  // `;` is the character after `:`: every id that starts with `<id>:` sorts between the two.
-  return [`${sessionId}:`, `${sessionId};`];
-}
 
 /**
  * A file that arrived with the question.
@@ -779,20 +773,19 @@ export abstract class TurnStore {
       .get(sessionId);
     // Its delegates' turns go with it — a helper's brief and report are this conversation's — and are not counted: the
     // number is what the person had, said back to them by `/reset`.
-    this.db.prepare(`DELETE FROM turn_records WHERE session_id > ? AND session_id < ? AND NOT ${OWN}`).run(...childrenOf(sessionId));
+    this.db.prepare("DELETE FROM turn_records WHERE session_id > ? AND session_id < ?").run(...childSessionsOf(sessionId));
     this.db.prepare("DELETE FROM turn_records WHERE session_id = ?").run(sessionId);
     return row?.n ?? 0;
   }
 
   /**
    * The turns of a conversation's delegates (0.7.26): in conversations of their own, each a child of this one
-   * (`childSessionId`: `<this>:sub:…`, `<this>:peer:…`), and marked by their cause — a thread's conversation can begin
-   * with this one's id too, and is not one of them.
+   * (`childSessionId`: `<this>:sub:…`, `<this>:peer:…`).
    */
   protected delegatesOf(sessionId: string): string[] {
     return this.db
-      .prepare<{ id: string }>(`SELECT id FROM turn_records WHERE session_id > ? AND session_id < ? AND NOT ${OWN}`)
-      .all(...childrenOf(sessionId))
+      .prepare<{ id: string }>("SELECT id FROM turn_records WHERE session_id > ? AND session_id < ?")
+      .all(...childSessionsOf(sessionId))
       .map((row) => row.id);
   }
 
