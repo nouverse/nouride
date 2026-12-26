@@ -149,6 +149,17 @@ describe("in a room that answers only who is addressed", () => {
     expect(String(conversationOf(r.bench.requests[0]?.messages ?? []).at(-1)?.content)).toContain("> [nix]: what nix said\n\nis it this one?");
   });
 
+  test("a photo, then a reply whose platform says only that it is to Nix's own: Nix answers", async () => {
+    const r = await room();
+    const photo = { attachments: [{ type: "image" as const, mimeType: "image/jpeg", url: "file:///tmp/none.jpg" }] };
+    for (const bot of r.bots) {
+      r.connections[bot]!.receive(r.copy(bot, "m1", "", undefined, photo));
+      r.connections[bot]!.receive(r.copy(bot, "m2", "is it this one?", undefined, bot === "nix" ? { repliesToSelf: true } : {}));
+    }
+    await r.bench.pipeline.idle();
+    expect(r.speakers()).toEqual(["nix"]);
+  });
+
   test("two replies left waiting at a restart, one to each: each agent answers", async () => {
     const r = await room();
     const now = Date.now();

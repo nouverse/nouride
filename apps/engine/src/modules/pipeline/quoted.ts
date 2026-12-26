@@ -12,7 +12,8 @@ import { messageAttachmentRefs } from "@/modules/attachments/chat-attachments.st
 /** What one message replied to. */
 export type Replied = Omit<FoldedReply, "words">;
 
-const isReply = (one: Replied): boolean => Boolean(one.replyTo || one.quotedText?.trim());
+/** The platform's word that the message answered is this bot's own is enough by itself: with neither its id nor its words, whom the reply is for is known. */
+const isReply = (one: Replied): boolean => Boolean(one.replyTo || one.repliesToSelf || one.quotedText?.trim());
 
 /** Everything `envelope` replies to, in the order it was said. Empty for a message that replies to nothing. */
 export function repliesIn(envelope: MessageEnvelope): Replied[] {
@@ -48,7 +49,7 @@ export function foldReplies(base: MessageEnvelope, next: MessageEnvelope): Folde
   const folded = [...(base.alsoReplied ?? [])];
   for (const reply of [own, ...(next.alsoReplied ?? [])].filter(isReply)) {
     const before = folded.at(-1) ?? base;
-    if (reply.replyTo !== before.replyTo || reply.quotedText !== before.quotedText) folded.push(reply);
+    if (reply.replyTo !== before.replyTo || reply.quotedText !== before.quotedText || Boolean(reply.repliesToSelf) !== Boolean(before.repliesToSelf)) folded.push(reply);
   }
   return folded;
 }
