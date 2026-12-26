@@ -6,7 +6,8 @@
  *
  * A private chat on a chat app opens read-only here: it is answered on its app.
  *
- * Each row has a menu at its end, but for an account that only looks. Rename puts a field in the row's place
+ * Each row has a menu at its end (`HistoryRowMenu`), but for an account that only looks. Pin puts the row first, under Pinned, and
+ * no longer under its day: the reader's own pins, whatever page of the list each is on. Rename puts a field in the row's place
  * (`NameForm`), and a name given there stays until it is changed or emptied, whatever the agent would have called the
  * conversation. Delete is asked as the conversation's own bar asks it (`DELETE_CONVERSATION`), and is here too since a
  * row is where one is looked for, not only the conversation open on screen.
@@ -18,14 +19,13 @@
 import { useRef, useState } from "react";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Loader2, Monitor, Pencil, Plus, Trash2 } from "lucide-react";
+import { Loader2, Monitor, Plus } from "lucide-react";
 import type { ChatListPayload, SessionSummary } from "@nouride/wire";
 import { ConversationRow, ListHeading } from "@/commons/components/chat/ConversationRow";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { PeopleFilter } from "@/commons/components/people/PeopleFilter";
 import { useConfirm } from "@/commons/components/ui/confirm";
 import { Drawer, DrawerHead } from "@/commons/components/ui/Drawer";
-import { DropdownMenu } from "@/commons/components/ui/DropdownMenu";
 import { useToast } from "@/commons/components/ui/toast";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -38,7 +38,9 @@ import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
 import { DELETE_CONVERSATION, groupByDate, groupByPerson, ownConversations } from "../lib/history";
+import { usePinConversation } from "../hooks/use-pin-conversation";
 import { EVERYONE_WORDS } from "./EveryoneList";
+import { HistoryRowMenu } from "./HistoryRowMenu";
 import { NameForm } from "./NameForm";
 
 const PAGE = 50;
@@ -88,9 +90,14 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     initialPageParam: 0,
     getNextPageParam: (page) => page.nextBefore ?? undefined,
   });
-  const own = ownConversations((sessions.data?.pages ?? []).flatMap((page) => page.sessions), list);
+  const pinned = sessions.data?.pages[0]?.pinned ?? [];
+  const pinnedIds = new Set(pinned.map((session) => session.id));
+  const own = ownConversations((sessions.data?.pages ?? []).flatMap((page) => page.sessions), list).filter((session) => !pinnedIds.has(session.id));
   // Under the day each belongs to; everyone's under the person each is with.
-  const groups = whose !== "mine" ? groupByPerson(own, EVERYONE_WORDS) : groupByDate(own).map((group) => ({ ...group, key: group.label }));
+  const groups = [
+    ...(pinned.length > 0 ? [{ key: "pinned", label: "Pinned", sessions: pinned }] : []),
+    ...(whose !== "mine" ? groupByPerson(own, EVERYONE_WORDS) : groupByDate(own).map((group) => ({ ...group, key: group.label }))),
+  ];
   const { ask, dialog } = useConfirm();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -115,6 +122,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
     setRenaming(null);
   };
   const rename = useRename(doneRenaming);
+  const pin = usePinConversation();
   const writes = canWrite(useMe().data ?? null);
 
   return (
@@ -130,7 +138,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
           <div className="px-2 py-1">
             <ListLoading count={3} />
           </div>
-        ) : own.length === 0 ? (
+        ) : groups.length === 0 ? (
           <p className="px-4 py-8 text-center text-sm text-base-content/65">
             {term ? `Nothing matches “${term}”. Only each conversation's name and what was first asked in it are searched.` : `No conversations with ${agentName} yet.`}
           </p>
@@ -169,41 +177,21 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                     tone={session.running ? "working" : "said"}
                     current={session.id === current}
                     menu={!writes ? undefined : (
-                      <DropdownMenu
-                        trigger={<Ellipsis size={16} aria-hidden="true" />}
-                        triggerClassName="btn btn-ghost btn-square size-11 rounded-xl text-base-content/65 hover:text-base-content sm:size-9"
-                        ariaLabel={`More for “${name}”`}
-                        width={220}
-                        menuClassName="rounded-2xl border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft"
+                      <HistoryRowMenu
+                        name={name}
+                        pinned={pinnedIds.has(session.id)}
+                        deleting={remove.isPending}
+                        onPin={(pinned) => pin.mutate({ id: session.id, pinned })}
+                        onRename={() => setRenaming(session.id)}
+                        onDelete={async () => {
+                          if (await ask(DELETE_CONVERSATION)) remove.mutate(session.id);
+                        }}
                         onButton={(button) => {
                           if (!button || focusBack.current !== session.id) return;
                           focusBack.current = null;
                           button.focus({ preventScroll: true });
                         }}
-                      >
-                        {(close) => (
-                          <>
-                            <li>
-                              <button type="button" className="min-h-11 gap-3 rounded-xl text-sm" onClick={() => { close(); setRenaming(session.id); }}>
-                                <Pencil size={16} aria-hidden="true" /> Rename
-                              </button>
-                            </li>
-                            <li>
-                              <button
-                                type="button"
-                                className="min-h-11 gap-3 rounded-xl text-sm text-error"
-                                disabled={remove.isPending}
-                                onClick={async () => {
-                                  close();
-                                  if (await ask(DELETE_CONVERSATION)) remove.mutate(session.id);
-                                }}
-                              >
-                                <Trash2 size={16} aria-hidden="true" /> Delete conversation
-                              </button>
-                            </li>
-                          </>
-                        )}
-                      </DropdownMenu>
+                      />
                     )}
                   />
                 );

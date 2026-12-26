@@ -1097,6 +1097,11 @@ dan nama otomatisnya kembali. Chat pribadi di aplikasi chat juga bisa diganti na
 ada yang berubah. **Delete conversation** ada di dua menu yang sama; kamu ditanya dulu, dan gak ada yang bisa
 membatalkannya.
 
+**Pin** di menu sebuah baris di History menyimpan percakapan itu di paling atas, di bawah **Pinned**, setua apa pun
+(0.8.73). **Unpin** mengembalikannya ke harinya. Kamu bisa pin sampai 10 percakapan dengan tiap agent. Pin itu milikmu
+sendiri: gak ada orang lain yang melihatnya di History mereka. Percakapan yang di-pin tetap dihapus kalau sudah gak ada
+yang menulis di situ selama batas waktu percakapan disimpan.
+
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud
 (`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Header room menampilkan anggotanya sebagai tag yang kamu
 ketik, dan bilang siapa yang menjawab pesan tanpa tag, kalau memang ada: orchestrator kalau ia ada di room itu, atau

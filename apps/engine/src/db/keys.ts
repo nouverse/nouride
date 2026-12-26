@@ -99,6 +99,9 @@ export const KEY_COLUMNS: readonly KeyColumn[] = [
   { table: "room_pins", column: "chat_id", kind: "chatId" },
   { table: "room_pins", column: "agent_id", kind: "agent" },
 
+  { table: "conversation_pins", column: "session_id", kind: "session" },
+  { table: "conversation_pins", column: "agent_id", kind: "agent" },
+
   { table: "cron_jobs", column: "agent_id", kind: "agent" },
   { table: "cron_jobs", column: "target_gateway_id", kind: "gateway" },
   { table: "cron_jobs", column: "target_chat_id", kind: "chatId" },
@@ -250,6 +253,8 @@ export const ON_CONVERSATION_DELETE: Readonly<Record<string, "deleted" | "expire
   sessions: "deleted",
   // Its messages: `SessionStore.delete` takes them in the same transaction.
   session_messages: "deleted",
+  // Whoever pinned it: their pins, as its messages, with the row.
+  conversation_pins: "deleted",
   turn_records: "deleted",
   // A turn's rows go with the turn (`EventedTurnStore.deleteForSession`).
   events: "deleted",
@@ -340,6 +345,8 @@ export const ON_AGENT_DELETE: Readonly<Record<string, AgentDeleteRule>> = {
   "room_mention.agent_id": "deleted",
   // What it said that somebody pinned: the room's, like the rest of its history.
   "room_pins.agent_id": "kept",
+  // Its chats stay to be read, and the ones pinned stay pinned.
+  "conversation_pins.agent_id": "kept",
   "rsi_tool_seen.agent_id": "deleted",
   // Its chats.
   "sessions.agent_id": "kept",

@@ -1045,6 +1045,11 @@ you change it, also when the conversation starts again with `/new`; leave it emp
 private chat on a chat app can be renamed here too, and nothing changes in the app. **Delete conversation** is in the
 same two menus; you are asked first, and nothing undoes it.
 
+**Pin** in the menu on a row in History keeps that conversation at the top, under **Pinned**, however old it is (0.8.73).
+**Unpin** puts it back under its day. You can pin up to 10 conversations with each agent. Pins are your own: nobody else
+sees them in their History. A pinned conversation is still deleted once nobody has written in it for as long as
+conversations are kept.
+
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,
 and says who answers a message with no tag, if anyone does: the orchestrator when it is in the room, or the room's only

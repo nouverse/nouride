@@ -66,6 +66,7 @@ import type { TurnInspector } from "@/modules/turns/inspection.store.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
 import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
+import type { ConversationPinsPort } from "@/modules/sessions/conversation-pins.store.ts";
 import type { RoomPinsPort } from "@/modules/rooms/room-pins.store.ts";
 import type { RoomsPort } from "@/modules/rooms/rooms.store.ts";
 import type { RoomMessagesPort } from "@/modules/chat-events/room-messages.store.ts";
@@ -250,6 +251,8 @@ export interface ControlDeps {
   chatEvents?: ChatEventsPort;
   /** Who is in a room. Absent for a chat means nothing knows — see the store's own note. */
   rooms?: RoomsPort;
+  /** What each account pinned in an agent's History. */
+  conversationPins?: ConversationPinsPort;
   /** What was pinned in a room. */
   roomPins?: RoomPinsPort;
   /** What people said in a room. */

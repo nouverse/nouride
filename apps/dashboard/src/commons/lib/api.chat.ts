@@ -128,7 +128,7 @@ export const chatApi = {
     if (options.before) params.set("before", String(options.before));
     if (options.agent) params.set("agent", options.agent);
     const query = params.toString();
-    return request<{ sessions: SessionSummary[]; total: number; nextBefore?: number }>(
+    return request<{ sessions: SessionSummary[]; pinned?: SessionSummary[]; total: number; nextBefore?: number }>(
       `${control}/sessions${query ? `?${query}` : ""}`,
     );
   },
@@ -142,6 +142,10 @@ export const chatApi = {
    */
   attachmentUrl: (sessionId: string, file: TurnAttachment): string | null =>
     file.url ? `${control}/sessions/${encodeURIComponent(sessionId)}/${file.url}` : null,
+
+  /** Pinned in its agent's History for the account signed in, or taken off. */
+  pinSession: (id: string) => request<{ pinned: boolean }>(`${control}/sessions/${encodeURIComponent(id)}/pin`, { method: "PUT" }),
+  unpinSession: (id: string) => request<{ pinned: boolean }>(`${control}/sessions/${encodeURIComponent(id)}/pin`, { method: "DELETE" }),
 
   /** A conversation's name, given by a person: null gives the automatic one back. Answers what it is called now. */
   renameSession: (id: string, title: string | null) =>

@@ -29,6 +29,7 @@ import { registerLogRoutes } from "./routes/logs.ts";
 import { registerSystemRoutes } from "./routes/system.ts";
 import { registerConversationRoutes } from "./routes/conversations.ts";
 import { registerConversationNameRoutes } from "./routes/conversation-name.ts";
+import { registerConversationPinRoutes } from "./routes/conversation-pins.ts";
 import { registerChatListRoutes } from "./routes/chat-list.ts";
 import { registerChatRoutes } from "./routes/chat.ts";
 import { registerChatChoiceRoutes } from "./routes/chat-choices.ts";
@@ -132,6 +133,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerSystemRoutes(control, deps);
   registerConversationRoutes(control, deps);
   registerConversationNameRoutes(control, deps);
+  registerConversationPinRoutes(control, deps);
   registerChatListRoutes(control, deps);
   registerChatRoutes(control, deps);
   registerChatChoiceRoutes(control, deps);
