@@ -93,9 +93,9 @@ export function TurnBudgetControl() {
       </div>
 
       <p className="text-xs text-base-content/65 mt-3">
-        Allowed {data?.min ?? 30}–{data?.max ?? 3600} seconds. The default of 300 covers a turn that
-        reads a few files and runs something; anything genuinely slower belongs in a background job,
-        which does not hold the chat.
+        Allowed {data?.min ?? 30}–{data?.max ?? 3600} seconds. An agent on a coding CLI is stopped after this long
+        without a step instead, however long its work takes. What only waits on something slow, a build or a long test,
+        is better as a background job, which does not hold the chat.
       </p>
       {crowdsTheQueue && !outOfRange && (
         <p className="text-xs text-warning mt-1">

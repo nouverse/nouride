@@ -459,7 +459,8 @@ and asks that work on in the background are bounded by `[delegate] max_backgroun
 
 `queue_timeout_ms` is matched to `max_turn_duration_ms` rather than picked on its own: a message
 queued behind a turn has to outlive that turn, or one slow reply silently costs the next message. The
-loader warns if it is the shorter of the two.
+loader warns if it is the shorter of the two. Behind an agent [on a coding CLI](/en/docs/manual/external-agents/#how-it-runs)
+nothing is dropped for its wait: such a turn goes on for as long as it takes steps.
 
 ## When the provider fails
 

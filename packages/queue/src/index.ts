@@ -61,6 +61,11 @@ export interface QueueOptions<T> {
   maxQueueDepth?: number;
   /** Drop an item that has waited longer than this. Default 120_000. */
   queueTimeoutMs?: number;
+  /**
+   * Whether an item past `queueTimeoutMs` is dropped for it, asked as it comes to run and only then. Absent: each is.
+   * For a key whose work has no longest time: what waited behind it is still wanted, however long that was.
+   */
+  lapses?: (item: T) => boolean;
   /** Ignore a repeat of the same dedup id inside this window. Default 1000. */
   dedupWindowMs?: number;
   /** Identity for deduplication. Return null to opt an item out. */
@@ -305,7 +310,7 @@ export class KeyedQueue<T> {
     let next: Entry<T> | undefined;
 
     while ((next = state.waiting.shift())) {
-      if (this.now() - next.enqueuedAt > timeout) {
+      if (this.now() - next.enqueuedAt > timeout && (this.options.lapses?.(next.item) ?? true)) {
         this.drop(next.item, "timeout");
         continue;
       }

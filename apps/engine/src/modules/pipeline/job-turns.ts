@@ -46,6 +46,7 @@ import { type CronExecutors, type JobTurnRequest, type JobTurnResult } from "@/m
 import { jobGoal, unattendedPreamble } from "@/modules/cron/prompts.ts";
 import { secondLookFor } from "@/modules/tools/second-look.ts";
 import { SYSTEM_SENDER } from "./deps.ts";
+import { turnClock } from "./turn-clock.ts";
 import { RESTARTING, STOPPED_BY_PERSON, type TurnContext } from "./turn-context.ts";
 import { APPLIANCE_REPLY_FLUSH, TurnRecorder } from "@/modules/turns/recorder.ts";
 import { SCHEDULED } from "@/modules/turns/turns.store.ts";
@@ -214,14 +215,10 @@ export class JobTurns {
 
     const turnKey = `${key.agentId}:${key.chatId}:${key.gatewayId}`;
     const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      resolveTurnDurationMs(
-        agent.config.llm.maxTurnDurationMs,
-        this.ctx.deps.config.llm.limits.maxTurnDurationMs,
-      ),
-    );
-    // The scheduler's signal is the shutdown path; the timer is the turn's own ceiling. Both have
+    const turnMs = resolveTurnDurationMs(agent.config.llm.maxTurnDurationMs, this.ctx.deps.config.llm.limits.maxTurnDurationMs);
+    // As a chat's turn has it: a coding CLI's run is stopped when it takes no step, not when it is long.
+    const clock = turnClock(turnMs, () => controller.abort(), agent.config.external !== undefined, this.ctx.deps.turnTimers);
+    // The scheduler's signal is the shutdown path; the clock is the turn's own ceiling. Both have
     // to reach the executor, and it takes one signal.
     request.signal.addEventListener("abort", () => controller.abort(), { once: true });
     this.ctx.activeTurns.set(turnKey, {
@@ -271,7 +268,7 @@ export class JobTurns {
       // Its steps, rows of its own turn in the conversation it runs in — `cron:<job>` for a job with a history of its
       // own: `nouride events`, `nouride turns` and that conversation's page show them. They went to the target chat's
       // in-memory feed until 0.7.11, which only `nouride chat` read, and only for the dashboard's chat.
-      onActivity: (kind, text, detail) => record?.step(kind, text, detail),
+      onActivity: (kind, text, detail) => (clock.stillWorking(), record?.step(kind, text, detail)),
       onRequest: (line) => record?.context(line),
       ...(record ? { onText: (delta: string) => record.delta(delta) } : {}),
       onGrantUsed: (agentId, grantKey) => {
@@ -419,7 +416,7 @@ export class JobTurns {
       // history and, on failure, in the job's chat.
       return { text: "", error: toUserMessage(err) };
     } finally {
-      clearTimeout(timer);
+      clock.stop();
       // Through `releaseTurn`, never a bare delete: a wake for a job this turn started waits on the key
       // (`waitUntilFree`), and a delete leaves that wait unanswered — the job's result never arrives.
       this.ctx.releaseTurn(turnKey);

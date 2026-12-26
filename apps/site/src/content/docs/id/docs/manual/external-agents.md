@@ -347,6 +347,11 @@ seperti menunggu job background. Tiap percakapan punya sesi CLI-nya sendiri, dib
 Kalau tiap agent [punya user sendiri](/id/docs/architecture/overview/#tiap-agent-punya-user-sendiri), CLI jalan sebagai user
 itu, dengan folder agent sebagai HOME-nya.
 
+Sebuah giliran jalan terus selama CLI-nya masih mengambil langkah, di chat juga (0.8.73): berjam-jam, kalau kerjanya
+memang berjam-jam. Yang menghentikannya adalah diam, satu jam tanpa satu langkah pun secara default (`[llm.limits]
+max_turn_duration_ms`, atau **Turn budget** milik agent itu sendiri), atau kamu, saat itu juga, lewat `/stop` atau Stop.
+Sebelum 0.8.73 giliran di chat dipotong satu jam setelah dimulai, sedang bekerja atau tidak.
+
 Sesi yang mulai baru di percakapan yang sudah punya giliran diberi tahu apa yang sudah dibicarakan (0.8.55): sesinya
 tidak bisa dibuka lagi, persona agent berubah, agent pindah ke CLI lain atau dari model ke CLI. Pesan pertamanya diawali
 giliran-giliran terbaru, pesan yang masuk dan jawaban agent, sekitar sepuluh, disebut sebagai obrolan sebelumnya, bukan

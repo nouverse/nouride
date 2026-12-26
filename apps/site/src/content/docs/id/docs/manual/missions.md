@@ -14,7 +14,8 @@ input dari kamu (development panjang, analisis mendalam, scan panjang, riset dar
 CI, kerjaan yang harus jalan terus waktu kamu pergi), agent membuat **draft** misi dan bilang apa yang akan dikerjakan
 dan bagaimana ia dinilai selesai. Yang cuma beberapa menit ia kerjakan langsung di chat; yang lebih lama tapi kurang
 dari sejam diserahkan ke helper atau agent lain di background, dan chat tetap bebas untukmu. Sejam itu batas satu
-balasan: kerja yang mungkin lewat dari itu adalah urusan misi, yang gilirannya tahan restart dan jalan sendiri.
+balasan, walau agent [di coding CLI](/id/docs/manual/external-agents/#cara-jalannya) boleh lewat selama masih mengambil
+langkah: kerja yang mungkin selama itu adalah urusan misi, yang gilirannya tahan restart dan jalan sendiri.
 
 Draft tidak menjalankan apa pun sampai kamu memulainya. Notifikasinya berupa kartu (0.8.73):
 

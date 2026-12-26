@@ -306,7 +306,7 @@ temperature = 0.7                   # a model that takes none is sent none
 [llm.limits]
 max_tokens_per_turn = 32000
 max_tool_iterations = 250
-max_turn_duration_ms = 3600000
+max_turn_duration_ms = 3600000      # on a coding CLI, this long without a step
 max_daily_cost_usd = 0              # 0 = off
 max_daily_tokens = 0                # 0 = off. Applies to every model, priced or not
 cost_alert_threshold_pct = 80
@@ -665,7 +665,7 @@ has a control for behind **Advanced**. Each works exactly as it always did when 
 | `[llm.context] preserve_recent_tool_results` | `3` | Recent tool results kept in full when room is made inside a turn. |
 | `[queue] max_concurrent_per_agent` | `1` | Turns at once in one conversation. Must be 1; the loader refuses more. |
 | `[queue] max_queue_depth` | `20` | Messages waiting per conversation before the oldest is dropped. |
-| `[queue] queue_timeout_ms` | `3600000` | How long a message may wait. Matched to `max_turn_duration_ms`; the loader warns when it is shorter. |
+| `[queue] queue_timeout_ms` | `3600000` | How long a message may wait. Matched to `max_turn_duration_ms`; the loader warns when it is shorter. Behind a coding CLI's turn, none is dropped for its wait. |
 | `[queue] steer_reply` | `true` | Under a steered message's "Got it", one sentence in the agent's own words. |
 | `[queue] steer_reply_model` | `""` | The model that sentence is asked of; empty is the agent's own, and a tier's name works. The Models page shows it with the other helpers. |
 | `[queue] steer_reply_timeout_ms` | `15000` | Past this, "Got it" stands alone. |

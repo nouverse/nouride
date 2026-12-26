@@ -474,7 +474,9 @@ berjalan bergantian, bukan sekaligus. Helper dan permintaan yang lanjut di latar
 
 `queue_timeout_ms` disamakan dengan `max_turn_duration_ms`, bukan dipilih sendiri: pesan yang mengantre
 di belakang sebuah giliran harus hidup lebih lama dari giliran itu, atau satu balasan lambat diam-diam
-memakan pesan berikutnya. Loader memperingatkan kalau angka ini yang lebih pendek.
+memakan pesan berikutnya. Loader memperingatkan kalau angka ini yang lebih pendek. Di belakang agent
+[yang jalan di coding CLI](/id/docs/manual/external-agents/#cara-jalannya) gak ada pesan yang dibuang karena menunggu:
+gilirannya jalan terus selama masih mengambil langkah.
 
 ## Kalau provider gagal
 

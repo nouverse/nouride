@@ -190,7 +190,7 @@ and none of its pack's, `exec` among them.
 | `tool_max_output_bytes` | 100 MB | output one call may produce; a large one is spilled to disk and only its ends are held |
 | `approval_timeout_ms` | 5 min | unanswered requests expire as denials |
 | `max_tool_iterations` | 250 | tool calls in a single turn |
-| `max_turn_duration_ms` | 1 hour | wall clock on one whole turn |
+| `max_turn_duration_ms` | 1 hour | wall clock on one whole turn; on a coding CLI, how long it may go without a step |
 | `command_timeout_ms` | 10 min | a scheduled `--command` payload |
 
 The two turn budgets are large on purpose, so one turn can carry a long piece of work through the way

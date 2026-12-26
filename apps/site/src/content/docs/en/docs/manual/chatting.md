@@ -220,7 +220,8 @@ The room is told once:
 When the turn ends, the busy agent takes the hand-over as its next turn. A second hand-over from the
 same agent meanwhile joins the first, so both are done in one turn. One that has waited longer than a
 message may wait in the queue (`queue_timeout_ms`, an hour by default) is left, and the agent it was
-for says so in the room.
+for says so in the room. An agent on a coding CLI leaves none: its turn may go on for hours, and what was
+handed to it meanwhile is still done.
 
 ## When an agent asks you to pick
 

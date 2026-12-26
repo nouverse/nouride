@@ -588,6 +588,8 @@ max_tool_iterations = 250
 # which each bound a single step.
 # An hour, the most allowed. A ceiling, not a target — nearly every turn finishes in seconds.
 # Allowed 30-3600 seconds; per agent, set [llm] max_turn_seconds in its own config.toml.
+# For an agent a coding CLI answers (Claude Code, Codex, …) it is counted from its last step:
+# hours of work that is still taking steps are not cut.
 max_turn_duration_ms = 3600000
 # Two ceilings, and 0 on either means that one is off. Both are enforced before the provider is
 # called, and whichever is reached first refuses the turn.

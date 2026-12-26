@@ -10,6 +10,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { messageText, type MessageEnvelope, type Tool } from "@nouride/shared";
 import { ActiveTurns, type ActiveTurn } from "@/modules/pipeline/active-turns.ts";
+import { lapsedHandover } from "@/modules/pipeline/at-work.ts";
 import { lapsedHandoverNotice, whileBusy } from "@/modules/pipeline/steering.ts";
 import { AutoApprovalGate, conversationOf, envelope, eventually, FakeGateway, type scriptedOpenAI } from "../helpers.ts";
 import { pipelineBench } from "../pipeline-bench.ts";
@@ -133,6 +134,17 @@ describe("what the room is told of one that waited too long", () => {
     expect(notice).toContain("nouva handed me work that waited 1h 1m");
     expect(notice).toContain("Hand it over again");
     expect(notice).not.toContain("@");
+  });
+});
+
+describe("a hand-over past the time a message may wait", () => {
+  const ctx = { deps: { config: { queue: { queueTimeoutMs: 1_000 } } }, voice: { reply: async () => [] } } as never;
+  const agent = (external?: { cli: string }) => ({ config: { id: "nox", ...(external ? { external } : {}) } }) as never;
+  const handed = { from: "nouva", hops: 1, since: Date.now() - 60_000 };
+
+  test("is left for an agent of Nouride's own, and taken up by one a coding CLI answers: its turn has no longest time", async () => {
+    expect(await lapsedHandover(ctx, agent(), tagged("m2", "nox: restart the cache"), handed)).toBe(true);
+    expect(await lapsedHandover(ctx, agent({ cli: "claude-code" }), tagged("m2", "nox: restart the cache"), handed)).toBe(false);
   });
 });
 

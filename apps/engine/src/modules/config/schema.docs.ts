@@ -375,7 +375,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
     caveat: "Every round-trip re-sends the conversation, compacted as it grows, so a long turn costs more than a short one. Work that waits on something slow (a build, a coding agent's run) belongs in a background job, which wakes the agent when it is done.",
   },
   "llm.limits.max_turn_duration_ms": { live: true,
-    description: "Wall-clock cap on one turn, including time spent waiting for a human.",
+    description: "Wall-clock cap on one turn, including time spent waiting for a human. A turn a coding CLI answers may take longer: it is stopped after this long without a step.",
     caveat:
       "A parked approval dies with the turn, so this also bounds `security.approval_timeout_ms` in practice.",
   },
@@ -429,7 +429,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "queue.max_queue_depth": { description: "Messages waiting per conversation before the oldest is dropped." },
   "queue.queue_timeout_ms": {
     description: "How long a message may wait before it is dropped as stale.",
-    caveat: "Below `llm.limits.max_turn_duration_ms`, a message queued behind one full-length turn is dropped before it ever runs.",
+    caveat: "Below `llm.limits.max_turn_duration_ms`, a message queued behind one full-length turn is dropped before it ever runs. Behind a turn a coding CLI answers, none is dropped for its wait.",
   },
   "queue.steer_reply": { live: true, description: "In place of the instant \"Got it\" a steered message gets (rewritten into it where the platform edits messages, under it where not), a one-sentence reply in the agent's own words saying what it will do with it. One small call to the agent's model, beside the turn. None of the conversation is sent.", caveat: "Not sent if it takes longer than `steer_reply_timeout_ms` or the turn reads the message first; \"Got it\" alone then. Needs `steer`." },
   "queue.steer_reply_model": { live: true, description: "Model the steering reply is asked of, on the agent's own provider. A fast one without long reasoning answers in a second. Empty uses the agent's own model. Also a tier's name (`small`, `default` or `high`) for each agent's own model of that tier (0.8.0)." },

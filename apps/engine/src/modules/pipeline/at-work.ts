@@ -18,12 +18,13 @@ const log = createLogger("pipeline");
 
 /**
  * A hand-over that waited longer than a message may wait in the queue is left: it asked for work in a room that
- * has moved on since. Said in the room by the agent it was for, so nobody takes it for done.
+ * has moved on since. Said in the room by the agent it was for, so nobody takes it for done. Not one for an agent a
+ * coding CLI answers, whose turn goes on for as long as it takes steps, as the queue leaves none out behind one.
  */
 export async function lapsedHandover(ctx: TurnContext, agent: LoadedAgent, envelope: MessageEnvelope, handed: HandedOver): Promise<boolean> {
   const limit = ctx.deps.config.queue.queueTimeoutMs;
   const waited = Date.now() - handed.since;
-  if (limit <= 0 || waited <= limit) return false;
+  if (limit <= 0 || waited <= limit || agent.config.external !== undefined) return false;
   const id = agent.config.id;
   log.info("a hand-over waited too long for its agent", { agent_id: id, from: handed.from, chat_id: envelope.chatId, waited_ms: waited });
   const notice = lapsedHandoverNotice(handed.from, waited);

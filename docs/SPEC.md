@@ -274,9 +274,11 @@ small_model = "haiku"      # the CLI's model for work on the small tier, and `hi
   same session — kept beside the database (`keepSession`) and reopened after a restart with `session/load` where the
   CLI offers it; a CLI without `loadSession` starts a new one then. It is let go when the mission ends (`letGoCli` →
   `forgetSession`). Such a mission is held to time and tokens, not turns: one turn is a whole prompt the CLI may work
-  on for an hour or more, and it is stopped after the turn's time *without a step* (`pipeline/turn-clock.ts`), not
-  after the turn's time. Its tokens are what the CLI reports in `PromptResponse.usage` — unstable in ACP — and its
+  on for an hour or more (its clock: "A turn's clock" below). Its tokens are what the CLI reports in `PromptResponse.usage` — unstable in ACP — and its
   helpers' metered tokens; where the CLI reports none, its page and `show` say "tokens unknown", never 0.
+- **A turn's clock:** a turn a coding CLI answers, in a chat, a mission or a scheduled run, is stopped after the turn's
+  time *without a step* (`pipeline/turn-clock.ts`), not after the turn's time. What waited behind it in its chat is
+  answered however long that was (`KeyedQueue`'s `lapses`), and so is another agent's hand-over to it.
 - **Accounts:** an agent's account is its `profile`. **Models → Coding CLIs** lists each CLI's accounts and the agents
   on each; the names added there are kept in the database (`daemon_state`, `cli-accounts.json` before 0.8.18). A Claude Code account is shared:
   it signs in once, there, with Claude Code's own `setup-token`, run as the daemon's user in a folder of its own that
@@ -585,7 +587,7 @@ User message
     Summarize progress and ask user how to proceed." → one final LLM call
 ```
 
-A turn is also bounded in time: `[llm.limits] max_turn_duration_ms` (default one hour, which is also the most allowed), wrapped up the same way.
+A turn is also bounded in time: `[llm.limits] max_turn_duration_ms` (default one hour, which is also the most allowed), wrapped up the same way. A turn a coding CLI answers is bounded by that long without a step.
 Both limits are large on purpose, so one turn can carry a long piece of work through the way a coding agent does: the conversation is compacted as it grows (§6.4), and `/stop` ends a turn at once.
 Work that waits on something slow — a build, a coding agent's run — still belongs in a background job, which wakes the agent when it is done.
 Both limits can be set per agent (`nouride tool-budget`, `nouride turn-budget`).
@@ -1688,7 +1690,7 @@ it and the slower one's save drops the other exchange, with nothing logged — m
 
 `queue_timeout_ms` is matched to `max_turn_duration_ms`, not chosen independently: a message queued
 behind a turn has to outlive that turn, or one slow reply costs the next message. The loader warns when
-it is the shorter of the two.
+it is the shorter of the two. A turn a coding CLI answers has no longest time, so nothing lapses behind one.
 
 **The inbox comes first.** A message is written to the `inbox` table after admission and before anything acts on it, keyed by the platform's own message id.
 - A message the platform delivers twice — an update a dead process never confirmed — is recognised and answered once.

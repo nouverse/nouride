@@ -88,6 +88,36 @@ describe("an account at its limit, with other sessions of the agent in its CLI",
     expect(opened(TELL_WHAT_CAME).map((prompt) => prompt.startsWith(SAID_IN_TWO))).toEqual([true]);
   });
 
+  test("and the turn that is told it starts on the next account, where the one gone on with is near its limit too", async () => {
+    const { chat, open, woken, starts } = setup({ env: { FAKE_USE: JSON.stringify({ "tok-second": 0.95 }) }, external: { moveAt: 90, accounts: ["first", "second", "third"] } });
+    await chat("1").send("LEAVES:download");
+    open("download.says", "reads");
+    open("download", "quiet");
+    await eventually(() => woken.length > 0, 4_000, "the chat woken for the first of it");
+    await chat("2").send("push the fix");
+    open("download.read");
+    // It sends its CLI a prompt, as any turn does, so it goes where any would: not one that only reads what was said.
+    expect((await chat("1").woken()).text).toStartWith("_Account second has used 95% of a limit that starts again in about 60 minutes. Coder goes on with third._\n\n");
+    expect(starts()).toEqual(["tok-first", "tok-second", "tok-third"]);
+  });
+
+  test("and the turn that is told it is on its own clock still, which each of its steps moves", async () => {
+    const { service, chat, open, woken } = setup();
+    await chat("1").send("LEAVES:download");
+    open("download.says", "reads");
+    open("download", "quiet");
+    await eventually(() => woken.length > 0, 4_000, "the chat woken for the first of it");
+    await chat("2").send("push the fix");
+    open("download.read");
+    const lent: TurnRequest[] = [];
+    const lend = service.lend.bind(service);
+    service.lend = (agentId, key, req, deps) => (lent.push(req), lend(agentId, key, req, deps));
+    let rings = 1_000;
+    await chat("1").send("(woken)", { ownWords: true, systemEvent: true, get deadlineAt() { return rings; } });
+    rings = 2_000;
+    expect(lent.map((req) => req.deadlineAt)).toEqual([2_000]);
+  });
+
   test("three sessions refused at once: each goes on with the next account, in the one process started for it", async () => {
     const { chat, open, did, audits } = setup();
     const chats = ["1", "2", "3"].map((id) => chat(id));

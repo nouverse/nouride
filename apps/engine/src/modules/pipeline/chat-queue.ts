@@ -108,6 +108,11 @@ export function chatQueue(parts: {
     share: (envelope) => (admission.strangerOf(envelope) ? { name: "strangers", most: strangerSlots(deps.config.queue.maxConcurrentTurns) } : null),
     maxQueueDepth: deps.config.queue.maxQueueDepth,
     queueTimeoutMs: deps.config.queue.queueTimeoutMs,
+    // A coding CLI's turn goes on for as long as it takes steps (`turn-clock.ts`): what waited behind one is answered still.
+    lapses: (envelope) => {
+      const behind = deps.turns?.lastAgentIn(envelope.gatewayId, envelope.chatId);
+      return !behind || deps.registry.get(behind)?.config.external === undefined;
+    },
     /**
      * The inbox follows the message through: taken by a turn, then handled — however it was handled. A
      * message whose turn the daemon could not finish is closed with its work kept and its person told,

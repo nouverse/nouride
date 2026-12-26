@@ -496,6 +496,11 @@ export abstract class TurnStore {
     );
   }
 
+  /** The agent of the newest turn of a chat, or null where none ran: whom a message that waited there waited behind. */
+  lastAgentIn(gatewayId: string, chatId: string): string | null {
+    return this.db.prepare<{ agent_id: string }>(`SELECT agent_id FROM turn_records WHERE gateway_id = ? AND chat_id = ? AND ${OWN} ORDER BY started_at DESC, seq DESC LIMIT 1`).get(gatewayId, chatId)?.agent_id ?? null;
+  }
+
   /** Whether anything started in this chat after `since` — a person who has moved on since a turn failed. */
   startedInChatSince(gatewayId: string, chatId: string, since: number): boolean {
     return Boolean(this.db.prepare<{ n: number }>(`SELECT 1 AS n FROM turn_records WHERE gateway_id = ? AND chat_id = ? AND started_at > ? AND ${OWN} LIMIT 1`).get(gatewayId, chatId, since));

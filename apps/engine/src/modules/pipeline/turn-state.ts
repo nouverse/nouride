@@ -51,8 +51,7 @@ export interface TurnState extends TurnGiven {
   /** The turn's identity in the running table — one spelling, `TurnContext.turnKey`'s. */
   readonly turnKey: string;
   readonly controller: AbortController;
-  /** When the turn's clock runs out — the approval gate leaves the model room to react before it. */
-  readonly deadlineAt: number;
+  /** What stops it at its time. When that is (`deadlineAt`) is what the approval gate leaves the model room before. */
   readonly clock: TurnClock;
   readonly session: Session;
   /** What the turn starts from: the conversation so far — or, for a mission's turn, nothing but its page. */
@@ -118,9 +117,8 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
     agent.config.llm.maxTurnDurationMs,
     ctx.deps.config.llm.limits.maxTurnDurationMs,
   );
-  const deadlineAt = Date.now() + turnMs;
-  // A coding CLI's mission turn is stopped after the turn's time without a step, not after the turn's time (0.8.7).
-  const clock = turnClock(turnMs, () => controller.abort(), shape !== undefined && agent.config.external !== undefined);
+  // A coding CLI's turn is stopped after the turn's time without a step, not after the turn's time.
+  const clock = turnClock(turnMs, () => controller.abort(), agent.config.external !== undefined, ctx.deps.turnTimers);
   ctx.activeTurns.set(turnKey, {
     controller, agentId: key.agentId, chatId: key.chatId, gatewayId: key.gatewayId,
     steers: [], steered: 0, startedAt: Date.now(), trigger: envelope,
@@ -171,7 +169,7 @@ export function beginTurn(ctx: TurnContext, given: TurnGiven): TurnState {
   if (record) record.onPage = (page) => ctx.pagesOwed.carried(session.id, page);
   if (record) jobPageStep(ctx, record, envelope, { agentId: agent.config.id, sessionId: session.id });
   return {
-    ...given, turnKey, controller, deadlineAt, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
+    ...given, turnKey, controller, clock, session, history, person, asPerson, gateway, cause, record, answersIn: taken?.note,
     told: false, finished: false, failed: false,
     voiceGateway: undefined, progress: undefined, preamble: undefined, nudges: undefined,
   };

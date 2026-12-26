@@ -263,7 +263,6 @@ export class ExternalTurnRunner {
       },
       post: async (words) => (await this.deps.onPreamble?.(asNote(words).trim(), { own: true })) === true,
     });
-    let turn = req;
     let instead: string | undefined;
     let spoke: CliProcess | undefined;
     if (req.ownWords && this.host.moved) {
@@ -271,15 +270,15 @@ export class ExternalTurnRunner {
       const where = await this.host.moved.spoke(this.agent.config.id, keyOf(req), spent, req.signal);
       // Read by a prompt meanwhile, or its CLI gone with it: there is nothing to say.
       if (where === null) return this.result(req, so, "stop", false);
-      if (where === "told") [turn, instead] = [{ ...req, ownWords: false }, TELL_WHAT_CAME];
+      if (where === "told") instead = TELL_WHAT_CAME;
       else spoke = where;
     }
     const attempt = (ran: Attempt) => {
       const within = spoke;
       spoke = undefined;
-      return this.attempt(turn, so, ran, moves, within);
+      return this.attempt(req, so, ran, moves, within);
     };
-    return await moves.run(turn, attempt, instead);
+    return await moves.run(req, attempt, instead);
   }
 
   /** Whether a CLI's question is about a tool of Nouride's own that this turn is lent: Nouride's gate decides that call. */
@@ -392,7 +391,7 @@ export class ExternalTurnRunner {
     const endLending = this.host.lend?.(agentId, key, req, this.deps);
     // A turn the daemon started for what the CLI said by itself reads it in the session it was said in. One gone since —
     // the CLI stopped, the conversation ended — has nothing to read, and the turn says nothing. Not once a message that
-    // came meanwhile was refused: that one is what goes on to the next account.
+    // came meanwhile was refused: that one is what goes on to the next account. Nor where it is told what was said (`instead`).
     const follow = req.ownWords === true && ran.sends === req.userMessage;
     // The session this turn works in, held from when it has one to its end (0.8.8): a `/new` that lands between its
     // prompts lets the conversation go, and the session is closed once the turn is done with it rather than under it.

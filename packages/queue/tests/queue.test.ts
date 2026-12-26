@@ -166,6 +166,38 @@ describe("KeyedQueue backpressure", () => {
 
     expect(dropped).toEqual(["timeout"]);
   });
+
+  test("runs one past the timeout that `lapses` says is wanted still, and asks of none that waited less", async () => {
+    const dropped: number[] = [];
+    const handled: number[] = [];
+    const asked: number[] = [];
+    let now = 1000;
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    const queue = new KeyedQueue<Job>({
+      key: (j) => j.chat,
+      queueTimeoutMs: 500,
+      now: () => now,
+      lapses: (j) => (asked.push(j.n), j.n === 3),
+      handler: async (j) => {
+        handled.push(j.n);
+        if (j.n === 1) await gate;
+      },
+      onDropped: (job) => dropped.push(job.n),
+    });
+    queue.push({ chat: "a", n: 1 });
+    await tick();
+    queue.push({ chat: "a", n: 2 });
+    queue.push({ chat: "a", n: 3 });
+    now += 600;
+    queue.push({ chat: "a", n: 4 });
+    release();
+    await queue.idle();
+
+    expect(handled).toEqual([1, 2, 4]);
+    expect(dropped).toEqual([3]);
+    expect(asked).toEqual([2, 3]);
+  });
 });
 
 describe("KeyedQueue dedup", () => {

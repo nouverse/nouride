@@ -1,7 +1,7 @@
 /**
  * A coding CLI's mission (0.8.7): its tokens are what the CLI reported over ACP — unknown, never 0, where it reported
  * none — its helpers' tokens are counted too, its limits are time and tokens and not turns, and the page says which hold.
- * And a CLI's mission turn is stopped after an hour without a step, not after an hour.
+ * And a CLI's turn is stopped after an hour without a step, not after an hour (`pipeline/turn-clock.ts`).
  */
 
 import { describe, expect, spyOn, test } from "bun:test";
@@ -11,6 +11,7 @@ import { limitReached, nearLimit } from "@/modules/missions/decide.ts";
 import { hoursLimit, limitsLine } from "@/modules/missions/page.ts";
 import { outcomeOf } from "@/modules/pipeline/turn-shape.ts";
 import { turnClock } from "@/modules/pipeline/turn-clock.ts";
+import { handClock } from "../hand-clock.ts";
 import { missionsHarness } from "./harness.ts";
 
 const cli = (agentId: string) => agentId === "nova";
@@ -93,28 +94,16 @@ describe("helpers' tokens", () => {
   });
 });
 
-describe("a CLI's mission turn is stopped when quiet, not when long", () => {
-  /** A hand-wound clock: `advance` moves time and rings what is due. */
-  function hand() {
-    let now = 0;
-    const due = new Map<number, { at: number; fn: () => void }>();
-    let next = 0;
-    return {
-      timers: { set: (fn: () => void, ms: number) => (due.set(++next, { at: now + ms, fn }), next), clear: (handle: unknown) => void due.delete(handle as number) },
-      advance(ms: number) {
-        now += ms;
-        for (const [id, timer] of [...due]) if (timer.at <= now) (due.delete(id), timer.fn());
-      },
-    };
-  }
-
+describe("a CLI's turn is stopped when quiet, not when long", () => {
   test("each step starts the clock again; silence still stops it", () => {
     let aborted = false;
-    const h = hand();
+    const h = handClock();
     const clock = turnClock(60, () => void (aborted = true), true, h.timers);
     for (let i = 0; i < 4; i += 1) {
       h.advance(30);
       clock.stillWorking();
+      // What it says of when it rings moves with it: what waits on a person leaves room before that.
+      expect(clock.deadlineAt).toBe(h.timers.now() + 60);
     }
     expect(aborted).toBe(false);
     h.advance(60);
@@ -123,11 +112,13 @@ describe("a CLI's mission turn is stopped when quiet, not when long", () => {
 
   test("any other turn is stopped at its time, steps or not", () => {
     let aborted = false;
-    const h = hand();
+    const h = handClock();
     const clock = turnClock(60, () => void (aborted = true), false, h.timers);
+    const rings = clock.deadlineAt;
     for (let i = 0; i < 4; i += 1) {
       h.advance(30);
       clock.stillWorking();
+      expect(clock.deadlineAt).toBe(rings);
     }
     expect(aborted).toBe(true);
     clock.stop();

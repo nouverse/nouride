@@ -85,8 +85,8 @@ export class AccountMoves {
   /** The turn, attempted on one account after another until one answers it or none is left. `instead`: sent in place of its message. */
   async run(req: TurnRequest, attempt: (ran: Attempt) => Promise<TurnResult>, instead?: string): Promise<TurnResult> {
     // The account it is on is near a limit and it asked to move on early: the turn starts on the next. Not one that reads
-    // what its CLI said by itself, wherever that was said: it sends nothing.
-    const early = !req.ownWords && this.row && this.agent ? (this.host.rotation?.early(this.row, this.agent, this.model) ?? null) : null;
+    // what its CLI said by itself where that was said: it sends nothing. One that is told it instead sends that.
+    const early = (!req.ownWords || instead !== undefined) && this.row && this.agent ? (this.host.rotation?.early(this.row, this.agent, this.model) ?? null) : null;
     this.leaving = early && { ...early, early: true };
     const inPlace = (content: string): ChatMessage => ({ ...req.userMessage, content });
     let sends = instead === undefined ? req.userMessage : inPlace(instead);

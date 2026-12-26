@@ -331,6 +331,11 @@ background job. Each conversation keeps its own CLI session, reopened after a re
 [its own user](/en/docs/architecture/overview/#each-agent-its-own-user), the CLI runs as that user, with the agent's
 folder as its HOME.
 
+A turn goes on for as long as its CLI takes steps, in a chat too (0.8.73): hours, where the work is hours long. What
+stops it is silence, an hour with no step by default (`[llm.limits] max_turn_duration_ms`, or the agent's own **Turn
+budget**), or you, at once, with `/stop` or Stop. Before 0.8.73 a turn in a chat was cut an hour after it began, at work
+or not.
+
 A session that begins new in a conversation that already has turns is told what was said (0.8.55): the session could
 not be reopened, the agent's persona changed, the agent moved to another CLI or from a model to one. Its first message
 opens with the newest turns, what came in and what the agent answered, about ten of them, said as earlier talk and not

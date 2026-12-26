@@ -126,7 +126,8 @@ export function setup(options: Options = {}) {
     const onPreamble = Array.isArray(posts) ? (words: string) => posts.push(words) > 0 : posts;
     const deps = { ...clockDeps, now: () => new Date(clockDeps.now().getTime() + later), approvals, onText: (delta: string) => void (read += delta), onActivity: () => {}, onPreamble } as unknown as ExecutorDeps;
     const request = { agent, toolset: { definitions: [], get: () => undefined }, history: [], gateway: "telegram", gatewayId: "telegram:coder", chatId, senderId: "555", senderName: "Mira" };
-    const send = (text: string, extra: Partial<TurnRequest> = {}) => service.runnerFor(agent, deps)!.run({ ...request, userMessage: { role: "user", content: text }, ...extra } as unknown as TurnRequest);
+    // With what is read as it goes on (a getter: the turn's deadline) still read, not copied once.
+    const send = (text: string, extra: Partial<TurnRequest> = {}) => service.runnerFor(agent, deps)!.run(Object.defineProperties({ ...request, userMessage: { role: "user", content: text } }, Object.getOwnPropertyDescriptors(extra)) as unknown as TurnRequest);
     return {
       read: () => read,
       send,

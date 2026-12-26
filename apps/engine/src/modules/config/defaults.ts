@@ -322,6 +322,9 @@ export const DEFAULT_CONFIG: GlobalConfig = {
        * It is a ceiling, not a target: the overwhelming majority of turns finish in seconds and pay
        * nothing for this being larger. What it costs is the tail — see `queue_timeout_ms`, which is
        * matched to it deliberately and has to move with it.
+       *
+       * A turn a coding CLI answers is held to it from its last step, not from its start: one prompt there is hours of
+       * work (`pipeline/turn-clock.ts`).
        */
       maxTurnDurationMs: 3_600_000,
       // 0 = off, and now that means off rather than unimplemented. Every model call is metered
@@ -398,6 +401,7 @@ export const DEFAULT_CONFIG: GlobalConfig = {
     // waiting for was still legitimately in progress. It moved from 300s to 600s to an hour with the
     // turn clock, and has to keep moving with it: a queue that expires sooner than a turn may legally
     // run drops the next message in a busy chat, silently and only while something long is in flight.
+    // Behind a coding CLI's turn, which has no longest time, nothing lapses (`pipeline/chat-queue.ts`).
     queueTimeoutMs: 3_600_000,
     // On: a long turn should hear "use the staging DB" at its next step, not an hour later.
     steer: true,

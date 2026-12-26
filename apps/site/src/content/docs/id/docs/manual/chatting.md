@@ -231,6 +231,8 @@ Begitu giliran itu selesai, agent yang tadi sibuk mengambil serah terima itu seb
 berikutnya. Serah terima kedua dari agent yang sama digabung ke yang pertama, jadi dua-duanya
 dikerjakan dalam satu giliran. Yang menunggu lebih lama dari batas tunggu pesan di antrean
 (`queue_timeout_ms`, satu jam secara default) ditinggal, dan agent yang dituju mengatakannya di room.
+Agent di coding CLI gak meninggalkan satu pun: gilirannya bisa berjam-jam, dan yang diserahkan kepadanya
+sementara itu tetap dikerjakan.
 
 ## Ketika agent memintamu memilih
 
