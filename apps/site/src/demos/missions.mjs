@@ -43,20 +43,27 @@ export const indexOf = (name) => MOMENTS.findIndex((moment) => moment.name === n
 /** A card as a chat app gets it, any mark in its state with a backslash before it. @param {string} sign @param {string} state @param {string[]} words */
 const card = (sign, state, ...words) => [`${sign} **${TITLE}**\n${state}`, ...words].join('\n\n');
 
+/** The line that says how far it is, written from its checklist. @param {number} done */
+const progress = (done) => `… ${TITLE} (${ID}): ${done} of ${STEPS.length} steps done (last: ${STEPS[done - 1]})`;
+
 /** What the agent's side of the chat has by then. @param {number} at @param {number} picked  Which answer was tapped. @param {Words} words @returns {Message[]} */
 export function chatAt(at, picked, words) {
   /** @param {Name} name @param {string} text @param {import('./markup.mjs').Press[]} [buttons] @returns {Message[]} */
   const since = (name, text, buttons) => (at < indexOf(name) ? [] : [{ text, ...(buttons ? { buttons } : {}) }]);
   const open = { press: 'open', label: 'Open' };
+  const done = MOMENTS[at]?.done ?? 0;
+  // One line, which goes on being the same message for as long as the daemon knows which one that was: until its restart.
+  const before = Math.min(done, MOMENTS[indexOf('restart')]?.done ?? 0);
   const lettered = words.options.map((text, i) => ({ letter: 'AB'[i], text }));
   const asks = card('❓', 'Asks you, and works on meanwhile', `${words.question}\n\n${lettered.map(({ letter, text }) => `${letter}) ${text}`).join('\n')}`, 'Tap an answer, or reply to this in your own words.');
   return [
     ...since('draft', card('📝', 'Draft, not started', words.gist), [open]),
     ...since('started', card('▶', 'Started', 'Works on its own model: no stronger model is set.'), [open]),
-    ...since('working', `… ${TITLE} (${ID}): 2 of ${STEPS.length} steps done (last: ${STEPS[1]})`),
+    ...since('working', progress(before)),
     ...(at < indexOf('answered')
       ? since('asks', asks, [...lettered.map(({ letter, text }, i) => ({ press: `pick-${i}`, label: `${letter}: ${text}` })), open])
       : since('answered', card('❓', `Answered by ${PERSON}: ${words.options[picked]}`, words.question), [open])),
+    ...since('failed', progress(done)),
     ...since('done', card('✓', 'Done \\(checks passed, reviewed\\)', SUMMARY[picked] ?? ''), [open]),
     ...since('done', words.own[picked] ?? ''),
   ];

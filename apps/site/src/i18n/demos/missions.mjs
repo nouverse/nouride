@@ -38,8 +38,8 @@ export const en = {
 export const id = {
   title: 'Semalam bersama sebuah misi',
   time: 'Geser sepanjang malam',
-  back: 'Lebih awal',
-  on: 'Lebih lanjut',
+  back: 'Sebelumnya',
+  on: 'Berikutnya',
   chat: 'Di chat kamu',
   page: 'Di dashboard',
   none: 'Belum ada misi.',

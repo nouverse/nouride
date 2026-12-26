@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { askCard, type Card, cardText, doneCard, draftCard, pressedCard, startedCard } from "@/modules/missions/cards.ts";
 import { progressNotice } from "@/modules/missions/notices.ts";
 import { optionButtons, optionsOf, questionAlone, withOptions } from "@/modules/missions/options.ts";
+import { ProgressLines } from "@/modules/missions/progress-line.ts";
 import { leavePage, type Locale, openPage, ROOT, site, wordsOf } from "./site-demo/page.ts";
 
 type Name = "asked" | "draft" | "started" | "working" | "asks" | "restart" | "answered" | "failed" | "reviewed" | "done";
@@ -51,6 +52,30 @@ const missionOf = (words: Words, summary = "") => ({ id: `${demo.ID}0123456789`,
 const sent = (card: Card) => cardText(card, card.answer?.(true) ?? "");
 
 describe("what the chat is sent", () => {
+  /** The lines that say how far it is, at each moment, as the engine's own sender leaves them in a chat that can edit. */
+  async function progressAt(): Promise<Record<string, string[]>> {
+    const chat: string[] = [];
+    const ends = { send: async (_: object, text: string) => String(chat.push(text) - 1), edit: async (_: object, id: string, text: string) => ((chat[Number(id)] = text), true) };
+    let lines = new ProgressLines(ends);
+    let told = 0;
+    const by: Record<string, string[]> = {};
+    for (const { name, done } of MOMENTS) {
+      if (done > told) await lines.say(demo.ID, { gatewayId: "telegram", chatId: "1" }, progressNotice({ id: demo.ID, title: TITLE }, { steps: STEPS.map((text, i) => ({ text, state: i < done ? "done" : "pending" })) } as Parameters<typeof progressNotice>[1]));
+      told = done;
+      // What it had sent is kept in memory.
+      if (name === "restart") lines = new ProgressLines(ends);
+      by[name] = [...chat];
+    }
+    return by;
+  }
+
+  test("how far it is, is one line written over, and a new one after the restart", async () => {
+    const words = await wordsOf<Words>("missions", "en");
+    const by = await progressAt();
+    for (const { name } of MOMENTS) expect([name, demo.chatAt(indexOf(name), 0, words).map(({ text }) => text).filter((text) => text.startsWith("…"))]).toEqual([name, by[name]!]);
+    expect(["started", "working", "asks", "restart", "answered", "failed", "done"].map((name) => by[name]!.map((line) => Number(/(\d) of 5/.exec(line)![1])))).toEqual([[], [2], [3], [4], [4], [4, 5], [4, 5]]);
+  });
+
   test("each card is the engine's, in both languages and with either answer", async () => {
     for (const locale of LOCALES) {
       const words = await wordsOf<Words>("missions", locale);
@@ -59,22 +84,22 @@ describe("what the chat is sent", () => {
       const mission = missionOf(words);
       const draft = sent(draftCard(mission, (id) => id));
       const started = sent(startedCard(mission, { stronger: false }, null, false));
-      const progress = progressNotice(mission, { steps: STEPS.map((text, i) => ({ text, state: i < 2 ? "done" : "pending" })) } as Parameters<typeof progressNotice>[1]);
-      const texts = (at: number, picked = 0) => demo.chatAt(at, picked, words).map(({ text }) => text);
-      expect(texts(indexOf("asks"))).toEqual([draft, started, progress, sent(askCard(mission, question, true))]);
+      // Among them the lines that say how far it is, which the test above has.
+      const texts = (at: number, picked = 0) => demo.chatAt(at, picked, words).map(({ text }) => (text.startsWith("…") ? "…" : text));
+      expect(texts(indexOf("asks"))).toEqual([draft, started, "…", sent(askCard(mission, question, true))]);
       const [ask] = demo.chatAt(indexOf("asks"), 0, words).slice(-1);
       expect(ask!.buttons!.map(({ label }) => label)).toEqual([...optionButtons(mission.id, optionsOf(asked), asked).map(({ label }) => label), "Open"]);
       for (const picked of [0, 1]) {
         const answered = cardText(pressedCard(mission, "❓", `Answered by ${PERSON}: ${words.options[picked]}`, questionAlone(asked)));
         const done = sent(doneCard(missionOf(words, SUMMARY[picked]), false, { files: [], goes: "" }));
-        expect(texts(indexOf("done"), picked)).toEqual([draft, started, progress, answered, done, words.own[picked]!]);
+        expect(texts(indexOf("done"), picked)).toEqual([draft, started, "…", answered, "…", done, words.own[picked]!]);
       }
     }
   });
 
   test("it hears nothing of a restart, a failed check or the reviewer", async () => {
     const words = await wordsOf<Words>("missions", "en");
-    const count = (name: Name) => demo.chatAt(indexOf(name), 0, words).length;
+    const count = (name: Name) => demo.chatAt(indexOf(name), 0, words).filter(({ text }) => !text.startsWith("…")).length;
     expect([count("asked"), count("restart") - count("asks"), count("reviewed") - count("answered")]).toEqual([0, 0, 0]);
   });
 });
