@@ -4,10 +4,10 @@
  *
  *     bun run apps/site/scripts/cut-mascot-motion.ts [output directory]
  *
- * Three sheets in `docs/design/mascot/grids`, each drawn on white, become three transparent files in
- * `packages/shared/assets/mascot/motion`: `hero.webp` (the cat on its scooter, large), `idle.webp` (four frames
- * standing, side by side) and `ride.webp` (six frames riding, side by side). A strip's frames share one cell size and
- * one anchor, so a page steps through them by moving the background and the cat stays put.
+ * Two sheets in `docs/design/mascot/grids`, each drawn on white, become two transparent files in
+ * `packages/shared/assets/mascot/motion`: `hero.webp` (the cat on its scooter, large) and `idle.webp` (four frames
+ * standing, side by side). The strip's frames share one cell size and one anchor, so a page steps through them by
+ * moving the background and the cat stays put.
  *
  * It lives under `apps/site` because that is where `sharp` is installed, with Astro: Bun resolves a bare import from
  * the script's own directory, so a copy in `scripts/` would not find it.
@@ -15,7 +15,7 @@
  * ## Why not key the white out by colour
  *
  * The cat's face, paws and scooter are white too. So white is background only where it can be reached from the
- * sheet's edge without crossing the dark outline, which is drawn closed around every figure. None of these three
+ * sheet's edge without crossing the dark outline, which is drawn closed around every figure. Neither of these
  * sheets has a pocket of background the outline closes off; one that does would keep it white, and show it.
  *
  * The outline's soft edge is a blend of ink and white. Left as drawn it is a pale fringe on a dark page, so each
@@ -129,23 +129,18 @@ const extract = (img: Cut, b: Box) =>
   });
 
 /**
- * Frames side by side, every one `cell` tall, standing on the same line.
- *
- * `anchor` says which side of a frame holds still from one to the next: the scooter's front for the ride (the tail
- * behind it sways), the feet's middle for the cat standing (its tail swings out to the left).
+ * Frames side by side, every one `cell` tall, standing on the same line. The feet's middle holds still from one frame
+ * to the next: the tail swings out to the left.
  */
-async function strip(img: Cut, boxes: Box[], cell: number, anchor: "right" | "feet", out: string) {
+async function strip(img: Cut, boxes: Box[], cell: number, out: string) {
   const tallest = Math.max(...boxes.map((b) => b.y1 - b.y0 + 1));
   const scale = cell / tallest;
   const frames = await Promise.all(
     boxes.map(async (b) => {
       const w = Math.round((b.x1 - b.x0 + 1) * scale);
       const h = Math.round((b.y1 - b.y0 + 1) * scale);
-      let hold = w;
-      if (anchor === "feet") {
-        const [feet] = runs(img, { ...b, y0: b.y1 - Math.round((b.y1 - b.y0) * 0.06) }, "x").slice(-1);
-        hold = Math.round((((feet?.[0] ?? b.x0) + (feet?.[1] ?? b.x1)) / 2 - b.x0) * scale);
-      }
+      const [feet] = runs(img, { ...b, y0: b.y1 - Math.round((b.y1 - b.y0) * 0.06) }, "x").slice(-1);
+      const hold = Math.round((((feet?.[0] ?? b.x0) + (feet?.[1] ?? b.x1)) / 2 - b.x0) * scale);
       return { w, h, hold, png: await extract(img, b).resize(w, h).png().toBuffer() };
     }),
   );
@@ -168,9 +163,4 @@ console.log("  hero.webp");
 const idle = await cut("nouride-idle.jpeg");
 const idleBoxes = figures(idle);
 if (idleBoxes.length !== 4) throw new Error(`nouride-idle.jpeg: ${idleBoxes.length} figures found, 4 drawn`);
-await strip(idle, idleBoxes, 480, "feet", `${OUT}/idle.webp`);
-
-const ride = await cut("nouride-loop.jpeg");
-const rideBoxes = figures(ride);
-if (rideBoxes.length !== 6) throw new Error(`nouride-loop.jpeg: ${rideBoxes.length} figures found, 6 drawn`);
-await strip(ride, rideBoxes, 320, "right", `${OUT}/ride.webp`);
+await strip(idle, idleBoxes, 480, `${OUT}/idle.webp`);

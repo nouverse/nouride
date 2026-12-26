@@ -131,15 +131,10 @@ describe("the mascot's strips of frames", () => {
 
   test("a strip is as many whole cells as the page steps through", () => {
     const idle = webpSize(join(MASCOT, "motion/idle.webp"));
-    const ride = webpSize(join(MASCOT, "motion/ride.webp"));
     expect(frames("src/components/Landing.astro", "IDLE_FRAMES")).toBe(4);
     expect(idle.width % 4).toBe(0);
-    expect(ride.width % 6).toBe(0);
-    // A cell is taller than wide for the cat standing, and close to square on its scooter: a strip cut the other way
-    // (frames stacked) or with another count would not be.
+    // A cell is taller than wide: a strip cut the other way (frames stacked) or with another count would not be.
     expect(idle.width / 4).toBeLessThan(idle.height);
-    expect(ride.width / 6 / ride.height).toBeGreaterThan(0.8);
-    expect(ride.width / 6 / ride.height).toBeLessThan(1.1);
   });
 
   test("the companion's pictures are one size, its riding strip six of them: one takes another's place without a jump", () => {
@@ -156,12 +151,12 @@ describe("the mascot's strips of frames", () => {
     expect(read("src/components/landing/Companion.astro")).toContain(`aspect-ratio: ${cell.width / 48} / ${cell.height / 48};`);
   });
 
-  test("the script that cuts them is told the same counts, and reads sheets that are there", () => {
-    const script = read("scripts/cut-mascot-motion.ts");
-    expect(script).toContain("idleBoxes.length !== 4");
-    expect(script).toContain("rideBoxes.length !== 6");
-    for (const sheet of script.matchAll(/cut\("([\w-]+\.jpeg)"\)/g)) {
-      expect(existsSync(join(ROOT, "docs/design/mascot/grids", sheet[1]!))).toBe(true);
-    }
+  test("the scripts that cut them are told the same counts, and read sheets that are there", () => {
+    const [standing, riding] = [read("scripts/cut-mascot-motion.ts"), read("scripts/cut-mascot-companion.ts")];
+    expect(standing).toContain("idleBoxes.length !== 4");
+    expect(riding).toContain("const FRAMES = 6;");
+    const sheets = [...standing.matchAll(/cut\("([\w-]+\.jpeg)"\)/g), ...riding.matchAll(/grids\/([\w-]+\.jpeg)`/g)].map((sheet) => sheet[1]!);
+    expect(sheets).toHaveLength(3);
+    for (const sheet of sheets) expect(existsSync(join(ROOT, "docs/design/mascot/grids", sheet))).toBe(true);
   });
 });
