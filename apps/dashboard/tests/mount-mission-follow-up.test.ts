@@ -208,13 +208,13 @@ describe("what waits is on top of Follow-up", () => {
     for (const words of ["Nouva wanted to run a command", "nouva asks to add the connector crm for itself.", "Denied"]) expect(seen.row).toContain(words);
   });
 
-  test("every other wait keeps the waiting cat over the tabs, and is no card of its agent's", async () => {
+  test("every other wait has the waiting cat where the page says what it does now, and is no card of its agent's", async () => {
     const seen: Record<string, unknown> = {};
     for (const [wait, over] of Object.entries({ paused: { pausedBy: "Rina" }, retry: { reason: "usage limit" }, limit: { reason: "its limit of 8 hours" }, stuck: { reason: "no step moved" }, unknown_outcome: { reason: "a call" }, accept: { report: "Done." } })) {
       answer(record({ ...WAITS, waitKind: wait, ...over }));
       await renderPage(PAGE, async (host) => {
         await drawn(host);
-        const card = one(host, 'main [role="status"].alert');
+        const card = one(host, 'main [data-stands="waits"]');
         seen[wait] = [one<HTMLImageElement>(card!, "img")?.getAttribute("src")?.includes("waiting"), one(host, "[data-ask]") === null, reading(host)];
       });
     }
@@ -226,9 +226,9 @@ describe("what waits is on top of Follow-up", () => {
     let said = "";
     await renderPage(PAGE, async (host) => {
       await drawn(host);
-      said = text(host, 'main [role="status"].alert');
+      said = text(host, 'main [data-stands="waits"]');
     });
-    expect(said).toBe("What it waited for is answered. It goes on in a moment.");
+    expect(said).toBe("AnsweredWhat it waited for is answered. It goes on in a moment.");
   });
 });
 
@@ -540,27 +540,28 @@ describe("a note", () => {
   });
 });
 
-describe("the line of how far it is, and its end", () => {
-  test("a limit it has nearly reached is on the line in the colour of a warning, while its meters are in Details", async () => {
+describe("how far it is, and its end", () => {
+  test("a limit it has nearly reached is in the colour of a warning, on the tab it opens on", async () => {
     const seen: Record<string, unknown> = {};
     for (const [name, workedMs] of [["early", 3 * 3_600_000], ["near", 7.5 * 3_600_000]] as const) {
       answer(record({ workedMs }));
       await renderPage(PAGE, async (host) => {
         await drawn(host);
-        seen[name] = [text(host, "[data-progress] p"), one(host, "[data-progress] .text-warning") !== null, one(host, '[aria-label="Progress and limits"]') !== null];
+        const hours = all(host, '#mission-progress [role="listitem"]').find((meter) => meter.textContent?.startsWith("Hours"))!;
+        seen[name] = [reading(host), hours.textContent, one(hours, ".text-warning") !== null];
       });
     }
-    expect(seen).toEqual({ early: ["1 of 3 done · 3h 00m", false, false], near: ["1 of 3 done · 7h 30m of 8h", true, false] });
+    expect(seen).toEqual({ early: ["Progress", "Hours3h 00m of 8h", false], near: ["Progress", "Hours7h 30m of 8h", true] });
   });
 
-  test("a finished one opens on Progress with its result over the tabs; nothing can be told to it, and what was said stays", async () => {
+  test("a finished one opens on Progress with its result over its checklist; nothing can be told to it, and what was said stays", async () => {
     answer(record({ status: "done", seen: "done", endedAt: T + 99, workedMs: 206 * 60_000, reviewed: true, report: "It is in the shop.", told: [{ id: "tel_1", by: "Rina", at: T, text: "use the second tab" }] }));
     const seen = { tab: "", before: false, how: "", box: true, tell: true, history: "" };
     await renderPage(PAGE, async (host) => {
       await drawn(host);
       seen.tab = reading(host) ?? "";
       const result = all(host, "section").find((section) => section.textContent?.startsWith("Result"))!;
-      seen.before = (result.compareDocumentPosition(one(host, '[role="tablist"]')!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      seen.before = (result.compareDocumentPosition(one(host, "#mission-progress [data-checklist]")!) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
       seen.how = result.textContent ?? "";
       seen.box = one(host, "[data-tell]") !== null;
       seen.tell = buttons(host).some((label) => label.startsWith("Tell"));
@@ -572,13 +573,13 @@ describe("the line of how far it is, and its end", () => {
     expect(seen.history).toContain("Nouva did not read it");
   });
 
-  test("while it still works, what it handed back so far is on Progress and not over it", async () => {
+  test("what it handed back so far, while it still works, is under what it does now", async () => {
     answer(record({ report: "Half of it." }));
     let after = false;
     await renderPage(PAGE, async (host) => {
       await drawn(host);
       const result = all(host, "section").find((section) => section.textContent?.startsWith("Result"))!;
-      after = (one(host, '[role="tablist"]')!.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      after = (one(host, "#mission-progress [data-now]")!.compareDocumentPosition(result) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     });
     expect(after).toBe(true);
   });

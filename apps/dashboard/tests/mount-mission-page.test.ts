@@ -130,7 +130,7 @@ test("a paused one says so under its own word, with who paused it, and offers Re
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Resume"), 2_000, "Resume");
     offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Answer"].includes(label));
-    said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     const record = recordPosts();
     press(host, "Resume");
     await eventually(() => record.posts.length > 0, 2_000, "the resume");
@@ -139,7 +139,7 @@ test("a paused one says so under its own word, with who paused it, and offers Re
   });
   expect(offered).toEqual(["Resume", "Stop"]);
   // Its own words, and not "Needs you": nothing is asked of the reader until they want it to go on.
-  expect(said).toBe("Paused by Gading. Its work so far is kept, and the time it is paused is not counted. Resume lets it go on from its checklist, whenever you like.");
+  expect(said).toMatch(/^Paused by Gading · .+Its work is kept, the clock is stopped\. Resume goes on from /);
   expect(sent).toEqual([{ path: "/missions/msn_1/continue", body: {} }]);
 });
 
@@ -154,7 +154,7 @@ test("one held up for its model says so under its own word, with when it tries a
   const page = { said: "", badge: "", offered: [] as string[] };
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Continue"), 2_000, "Continue");
-    page.said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    page.said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     page.offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Answer"].includes(label));
   });
   expect(page.said).toBe("Held upIts model could not answer: usage limit reached. It tries again by itself in 43 min, then an hour apart at most, for about a day. Continue tries now.");
@@ -350,13 +350,13 @@ test("its actions keep one row beside its title where the page is wide enough: S
   expect(actions?.className).toContain("@4xl/mission:flex-nowrap");
 });
 
-test("from the top: whose it is, what it does now, how far it is, then the three parts of its page; Details has its limits, its brief, its folder and what decides it is done", async () => {
+test("from the top: whose it is, then the three parts of its page; Progress has how far it is, what it does now, its checklist and its turns, Details its brief, its folder and what decides it is done", async () => {
   missionTurns([missionTurn(1, {})], { "/missions/msn_1": detailOf({}, { brief: "The brief it works from.", briefPath: "/w/private/nova/missions/msn_1/BRIEF.md" }) });
   const seen = { order: [] as string[], tabs: [] as string[], progress: [] as string[], details: [] as string[], away: true };
   const titled = (root: Element) => [...root.querySelectorAll("h2, h3")].map((head) => head.textContent ?? "");
   await renderPage("/missions/msn_1", async (host) => {
-    await eventually(() => host.querySelector("[data-progress]") !== null && host.querySelector("ul.timeline") !== null, 2_000, "the page");
-    const at = { head: "main header", now: "[data-now]", progress: "[data-progress]", tabs: '[role="tablist"]', part: '[role="tabpanel"]:not([hidden])' };
+    await eventually(() => host.querySelector("ul.timeline") !== null, 2_000, "the page");
+    const at = { head: "main header", tabs: '[role="tablist"]', part: '[role="tabpanel"]:not([hidden])', meters: '#mission-progress [aria-label="Progress and limits"]', now: "#mission-progress [data-now]", list: "#mission-progress [data-checklist]" };
     const found = Object.entries(at).map(([name, one]) => ({ name, at: host.querySelector(one)! }));
     seen.order = [...found].sort((one, other) => ((one.at.compareDocumentPosition(other.at) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ? -1 : 1)).map((one) => one.name);
     seen.tabs = [...host.querySelectorAll('[role="tab"]')].map((tab) => tab.textContent ?? "");
@@ -368,10 +368,10 @@ test("from the top: whose it is, what it does now, how far it is, then the three
     const details = host.querySelector("[data-details]")!;
     seen.details = [...details.querySelectorAll('[aria-label="Progress and limits"], h2, h3')].map((one) => one.getAttribute("aria-label") ?? one.textContent ?? "");
   });
-  expect(seen.order).toEqual(["head", "now", "progress", "tabs", "part"]);
+  expect(seen.order).toEqual(["head", "tabs", "part", "meters", "now", "list"]);
   expect(seen.tabs).toEqual(["Progress", "Follow-up", "Details"]);
   expect(seen.progress).toEqual(["Checklist", "Turns"]);
-  expect(seen.details).toEqual(["Progress and limits", "Brief", "Folder", "Done when"]);
+  expect(seen.details).toEqual(["Brief", "Folder", "Done when"]);
   expect(seen.away).toBe(true);
 });
 
@@ -391,15 +391,14 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
   let before: unknown[] = [];
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Change the draft"), 2_000, "the draft's card");
-    // Nothing of a draft has run: no line of how far it is, no tabs, no box to tell it something, and no "Needs you".
+    // Nothing of a draft has run: no meters, no tabs, no box to tell it something, and no "Needs you".
     // As yes or no, not the elements themselves: a failure that prints a whole page's nodes never ends.
-    there = ["[data-progress]", '[role="tablist"]', "[data-tell]", '[role="status"].alert'].map((what) => host.querySelector(what) !== null);
-    // The brief folded until opened, then read in place.
-    openBrief(host);
-    await eventually(() => host.textContent?.includes("The owner's answers, first.") === true, 2_000, "the brief, opened");
+    there = ['[aria-label="Progress and limits"]', '[role="tablist"]', "[data-tell]", '[data-stands="waits"]'].map((what) => host.querySelector(what) !== null);
+    // The brief and what decides it is done are open: they are read before the start.
+    await eventually(() => host.textContent?.includes("The owner's answers, first.") === true, 2_000, "the brief, open");
     shown = host.textContent ?? "";
     // What will be asked of it and what it is held to, both before the form is opened.
-    before = [shown.includes("1 check passes, then a reviewer signs it off."), host.querySelector("[data-asks-after]")?.textContent ?? ""];
+    before = [shown.includes("1 check passes, then a reviewer signs it off."), host.querySelector("[data-done-when]")?.textContent?.includes("test -s RFC.md"), [...host.querySelectorAll("[data-limits] > div")].map((one) => `${one.querySelector("dd")?.textContent} ${one.querySelector("dt")?.textContent}`)];
     press(host, "Change the draft");
     await eventually(() => buttons(host).includes("Save the draft"), 2_000, "the form");
     const checks = [...host.querySelectorAll("textarea")].find((area) => area.value === "test -s RFC.md") as HTMLTextAreaElement;
@@ -423,8 +422,8 @@ test("a draft (0.8.11): its brief shown, and changed before it starts — only w
     record.restore();
     sent = record.posts;
   });
-  expect(shown).toContain("Nothing has run. Change it here, then start it, or delete it.");
-  expect(before).toEqual([true, "It asks you whether to go on after 8h of work, 50 turns or 50M tokens, whichever comes first."]);
+  expect(shown).toContain("Nothing has run yet. Read it, change what you want, then start it.");
+  expect(before).toEqual([true, true, ["8h of work", "50 turns", "50M tokens"]]);
   expect(there).toEqual([false, false, false, false]);
   expect(shown).toContain("drafted");
   // Its badge says Draft, as its card on the board does: a draft is no call on the reader.
@@ -473,11 +472,13 @@ test("a mission at work has no draft form, and its brief is still shown — fold
 });
 
 test("a mission's page: four meters against its limits, the checklist with each step's note, how it is judged done — and only Stop while it works", async () => {
-  const seen: { html?: string; buttons?: string[]; checklist?: string } = {};
+  const seen: { html?: string; buttons?: string[]; checklist?: string; meters?: (string | null)[] } = {};
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => host.querySelector("[data-checklist]") !== null, 2_000, "the checklist");
     seen.checklist = host.querySelector("[data-checklist]")!.textContent ?? "";
+    seen.meters = [...host.querySelectorAll('[aria-label="Progress and limits"] > div')].map((meter) => meter.textContent);
   });
+  expect(seen.meters).toEqual(["Checklist1 of 3", expect.stringMatching(/^Turns0 of 50/), "Hours0m of 8h", "Tokens0 of 50M"]);
   expect(seen.checklist).toContain("du in sizes.txt — build/ is 41 GB");
   await renderPage("/missions/msn_1?tab=details", async (host) => {
     await eventually(() => doneWhen(host) !== undefined, 2_000, "Details");
@@ -487,7 +488,7 @@ test("a mission's page: four meters against its limits, the checklist with each 
     seen.html = host.innerHTML;
     seen.buttons = buttons(host);
   });
-  for (const words of ["1 of 3", "0 of 50", "0m of 8h", "0 of 50M", "test -s report.md", "/srv/nouride/workspace/shared/report"]) {
+  for (const words of ["test -s report.md", "/srv/nouride/workspace/shared/report"]) {
     expect(seen.html).toContain(words);
   }
   expect(seen.buttons).toContain("Stop");
@@ -827,7 +828,7 @@ test("one whose first failed says so, offers Start it anyway and Stop alone, and
   await renderPage("/missions/msn_1", async (host) => {
     await eventually(() => buttons(host).includes("Start it anyway"), 2_000, "Start it anyway");
     page.offered = buttons(host).filter((label) => ["Pause", "Resume", "Stop", "Accept as it is", "Continue", "Start it anyway", "Answer"].includes(label));
-    page.said = host.querySelector('[role="status"].alert')?.textContent ?? "";
+    page.said = host.querySelector('[data-stands="waits"]')?.textContent ?? "";
     page.line = host.querySelector("[data-after]")?.textContent ?? "";
     page.link = host.querySelector("[data-after] a")?.getAttribute("href") ?? "";
     const record = recordPosts();

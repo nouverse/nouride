@@ -197,12 +197,13 @@ Hal yang sama bisa ditanyakan ke agent di chat-nya: "apa saja yang ada di backlo
 miliknya sendiri, yang ia kerjakan dan yang ia buatkan draft-nya untuk agent lain: semua yang masih terbuka berapa pun
 umurnya, draft disebut sebagai draft yang belum dimulai, dan dua puluh yang terakhir selesai.
 
-**Halaman sebuah misi** (0.8.73) menampilkan agent-nya di atas, dengan wajah dan namanya, dan satu baris tentang apa yang
-sedang ia kerjakan dan sudah sejauh mana. Misi yang sudah berakhir menampilkan hasilnya di situ, atau kenapa ia berakhir.
-Di bawahnya ada tiga tab:
+**Halaman sebuah misi** (0.8.73) menampilkan agent-nya di atas, dengan wajah dan namanya, apa yang bisa kamu lakukan
+dengan misinya, dan tiga tab:
 
-- **Progress**: checklist-nya, tiap langkah dengan catatannya, dan setiap gilirannya, yang terbaru di atas,
-  masing-masing ditandai apa yang memulainya (langkah berikutnya, jawaban agent lain, job selesai, approval, coba lagi)
+- **Progress**: langkah, giliran, jam dan token terhadap batasnya, lalu apa yang sedang ia kerjakan. Misi yang dijeda,
+  menunggu atau berakhir sebelum selesai menyebutkannya di tempat yang sama, dan checklist-nya menandai langkah
+  terakhirnya. Di bawahnya ada hasilnya, checklist dengan catatan tiap langkah, dan setiap gilirannya, yang terbaru di
+  atas, masing-masing ditandai apa yang memulainya (langkah berikutnya, jawaban agent lain, job selesai, approval, coba lagi)
   dan bagaimana hasilnya, dengan jeda sebelumnya, dan kegagalan yang sama berturut-turut ditampilkan sekali. Checklist
   yang lebih dari delapan langkah menampilkan yang di sekitar langkah yang sedang dikerjakan, dan gilirannya lima yang
   terbaru; sisanya tinggal ditekan.
@@ -210,13 +211,12 @@ Di bawahnya ada tiga tab:
   pilihannya dan kotak untuk kata-katamu sendiri, panggilan yang butuh "ya" dari kamu, cek yang mau ia ganti. Lalu kotak
   untuk [menyampaikan sesuatu](#menyampaikan-sesuatu-saat-ia-bekerja), dan di bawahnya riwayatnya, yang terbaru di atas:
   tiap pertanyaan dengan jawabanmu, tiap catatanmu berikut sudah dibaca agent-nya atau belum, tiap ya dan tidak.
-- **Details**: langkah, giliran, jam dan token terhadap batasnya, brief-nya, folder dan branch-nya, dan apa yang
-  menentukan ia selesai.
+- **Details**: brief-nya, folder dan branch-nya, dan apa yang menentukan ia selesai.
 
 Halamannya terbuka di Follow-up kalau ada yang menunggu kamu. Pertanyaan yang datang waktu kamu membaca tab lain gak
 memindahkanmu: angka di Follow-up bertambah, dan satu baris di atas Progress mengantarmu ke sana. Stop, Pause, Continue
-dan **Accept as it is** ada di atas kalau berlaku. Halaman draft gak punya tab, cuma yang bisa kamu ubah sebelum ia
-dimulai.
+dan **Accept as it is** ada di atas kalau berlaku. Halaman draft gak punya tab: isinya brief-nya, apa yang
+menentukan ia selesai dan batasnya, dan **Change the draft** mengubahnya sebelum ia dimulai.
 
 **Yang menunggu kamu bilang apa yang ditunggu** (0.8.39), di Home, di Work dan di daftar: pertanyaan dengan
 pertanyaannya, hasil yang perlu diterima, batas yang tercapai. Misi yang bertanya sambil

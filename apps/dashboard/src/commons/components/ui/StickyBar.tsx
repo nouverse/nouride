@@ -14,6 +14,7 @@
 
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { scrollerOf } from "@/commons/lib/scroller";
 import { cn } from "@/commons/lib/utils";
 import { HEAD_CHANGED } from "@/commons/hooks/use-head";
 
@@ -43,15 +44,6 @@ const watch = (tell: () => void) => {
 
 /** Over the page: the page's own ground, and a short fade under the row, so a card goes under it rather than being cut by it. */
 const OVER = "bg-app-bar after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-app-bar-fade after:content-['']";
-
-/** What scrolls the row: the nearest box above it that scrolls down, or the window. */
-function scrollerOf(row: HTMLElement): HTMLElement | null {
-  for (let at = row.parentElement; at; at = at.parentElement) {
-    const flow = getComputedStyle(at).overflowY;
-    if (flow === "auto" || flow === "scroll") return at;
-  }
-  return null;
-}
 
 /**
  * Whether the row is where the page put it, with nothing passing under it. It is drawn with no ground then: a ground

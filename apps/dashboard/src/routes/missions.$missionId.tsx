@@ -17,7 +17,8 @@ function MissionRoute() {
       key={missionId}
       missionId={missionId}
       {...(tab ? { tab } : {})}
-      onTab={(next, stay) => void navigate({ search: { tab: next }, replace: true, state: stay ? { inPlace: true } : {} })}
+      // In place: the page keeps its own tabs where they are (`useTabsInPlace`), and is not shown from its top.
+      onTab={(next) => void navigate({ search: { tab: next }, replace: true, state: { inPlace: true } })}
     />
   );
 }

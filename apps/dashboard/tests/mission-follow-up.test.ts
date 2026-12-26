@@ -25,7 +25,7 @@ import {
   wantsSaid,
   whyAsked,
 } from "@/modules/missions/lib/follow-up";
-import { doneSaid, goalSaid, needsYouSaid, progressOf, rowLine, seenAs, seenTone, standingLine } from "@/modules/missions/lib/mission";
+import { doneSaid, goalSaid, meters, needsYouSaid, rowLine, seenAs, seenTone, standingLine } from "@/modules/missions/lib/mission";
 import { badgeOf, cardLine, headLine } from "@/modules/missions/lib/board";
 import { noticeWords } from "@/commons/lib/mission-notices";
 import { waitingLine } from "@/commons/lib/mission-waits";
@@ -196,35 +196,28 @@ describe("an answer, as it is sent", () => {
   });
 });
 
-describe("the head of the page and the line under it", () => {
+describe("the head of the page and how far it is", () => {
   const plan = (done: number, all: number) => ({ steps: Array.from({ length: all }, (_, at) => ({ state: at < done ? "done" : "pending" })) });
 
-  test("how far it is: the steps settled and the time worked; a limit at eight tenths takes the time's place, the nearest one first", () => {
-    expect(progressOf(mission(), plan(4, 7))).toEqual({ steps: "4 of 7 done", share: 4 / 7, spent: "3h 04m", near: false });
-    expect(progressOf(mission(), null)).toMatchObject({ steps: null, share: null, spent: "3h 04m" });
-    // Rounded, as the chat and the command line say it (`hoursAndMinutes`); and one done in seconds is not "0m".
-    expect([60_000, 89_000, 90_000, 215_591, 3_576_000, 3 * HOUR + 220_000].map((ms) => progressOf(mission({ workedMs: ms }), null).spent)).toEqual(["1m", "1m", "2m", "4m", "1h 00m", "3h 04m"]);
-    expect([0, 1, 40_000, 59_999].map((ms) => progressOf(mission({ workedMs: ms }), null).spent)).toEqual(["0m", "under 1m", "under 1m", "under 1m"]);
-    // One skipped is settled too: nothing is left to do of it.
-    expect(progressOf(mission(), { steps: [{ state: "done" }, { state: "skipped" }, { state: "pending" }] }).steps).toBe("2 of 3 done");
-    expect(progressOf(mission({ workedMs: 19.2 * HOUR }), plan(1, 2))).toMatchObject({ spent: "19h 12m of 24h", near: true });
-    expect(progressOf(mission({ workedMs: 19.1 * HOUR }), plan(1, 2)).near).toBe(false);
-    expect(progressOf(mission({ workedMs: 20 * HOUR, tokensUsed: 790_000_000 }), plan(1, 2)).spent).toBe("790M of 800M tokens");
-    // Its turns are a limit only where that limit is shown as one, and nothing stops one that has ended.
-    expect(progressOf(mission({ turnsUsed: 99 }), plan(1, 2)).near).toBe(false);
-    expect(progressOf(mission({ turnsUsed: 99, shown: { turns: true, tokens: "known" } }), plan(1, 2)).spent).toBe("99 of 100 turns");
-    expect(progressOf(mission({ seen: "done", status: "done", workedMs: 23 * HOUR }), plan(2, 2))).toMatchObject({ spent: "23h 00m", near: false });
+  test("how far it is: the steps settled, a skipped one among them, and the time worked, rounded as the chat says it", () => {
+    const hours = (ms: number) => meters(mission({ workedMs: ms }), null)[2]!.said;
+    expect([60_000, 89_000, 90_000, 215_591, 3_576_000, 3 * HOUR + 220_000].map(hours)).toEqual(["1m", "1m", "2m", "4m", "1h 00m", "3h 04m"].map((said) => `${said} of 24h`));
+    // One done in seconds is not "0m".
+    expect([0, 1, 40_000, 59_999].map(hours)).toEqual(["0m", "under 1m", "under 1m", "under 1m"].map((said) => `${said} of 24h`));
+    expect(standingLine(mission(), { steps: [{ state: "done" }, { state: "skipped" }, { state: "pending" }] })).toBe("Working · 2 of 3 done");
   });
 
   test("done, its bar is whole whatever its agent ticked off, and the steps it never did are not said to be left to do", () => {
-    const over = (seen: string) => mission({ seen, status: seen } as Partial<MissionView>);
-    const said = (at: MissionView, of: ReturnType<typeof plan> | null) => ({ steps: progressOf(at, of).steps, share: progressOf(at, of).share, standing: standingLine(at, of) });
-    expect(said(over("done"), plan(4, 9))).toEqual({ steps: "4 of 9 steps ticked off", share: 1, standing: "Done · 4 of 9 steps ticked off" });
-    expect(said(over("done"), plan(9, 9))).toEqual({ steps: "9 of 9 done", share: 1, standing: "Done · 9 of 9" });
-    expect(said(over("done"), null)).toEqual({ steps: null, share: 1, standing: "Done" });
+    const over = (seen: string) => mission({ seen, status: seen === "ended" ? "failed" : seen, workedMs: 23 * HOUR } as Partial<MissionView>);
+    const said = (at: MissionView, of: ReturnType<typeof plan> | null) => [meters(at, of)[0]!.said, meters(at, of)[0]!.share, standingLine(at, of)];
+    expect(said(over("done"), plan(4, 9))).toEqual(["4 of 9 ticked off", 1, "Done · 4 of 9 steps ticked off"]);
+    expect(said(over("done"), plan(9, 9))).toEqual(["9 of 9", 1, "Done · 9 of 9"]);
+    expect(said(over("done"), null)).toEqual(["no checklist", null, "Done"]);
     // One that did not get there says how far it got.
-    expect(said(over("ended"), plan(4, 9))).toMatchObject({ steps: "4 of 9 done", share: 4 / 9 });
-    expect(said(mission(), plan(4, 9))).toMatchObject({ steps: "4 of 9 done", share: 4 / 9 });
+    expect(said(over("ended"), plan(4, 9))).toEqual(["4 of 9", 4 / 9, "Ended · failed · 4 of 9 done"]);
+    expect(said(mission(), plan(4, 9))).toEqual(["4 of 9", 4 / 9, "Working · 4 of 9 done"]);
+    // No limit stops one that has ended, so none is near.
+    expect([mission({ workedMs: 23 * HOUR }), over("done"), over("ended")].map((at) => meters(at, null)[2]!.near)).toEqual([true, false, false]);
   });
 
   test("how it came to be done: its checks and its reviewer, or why a person closed it", () => {

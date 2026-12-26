@@ -1,16 +1,15 @@
 /**
- * What a mission was set up with, apart from the work and the talk: each limit it is held to and how much of it is used,
- * its brief, the folder it works in and what decides it is done. On a phone what it is to do and its model are here too.
+ * What a mission was set up with, apart from the work and the talk: its brief, the folder it works in and what decides it
+ * is done. On a phone what it is to do and its model are here too.
  */
 
 import { FolderOpen, GitBranch } from "lucide-react";
 import type { MissionDetail } from "@nouride/wire";
 import { FilePath } from "@/commons/components/ui/FilePath";
 import { Card } from "@/commons/components/ui/ui";
-import { branchSaid, briefShown, goalSaid, meters } from "../lib/mission";
+import { branchSaid, briefShown, goalSaid } from "../lib/mission";
 import { BriefCard } from "./BriefCard";
 import { DoneWhenCard } from "./DoneWhenCard";
-import { Meters } from "./Meters";
 import { AboutMission } from "./MissionHeader";
 
 export function MissionDetails({ detail, writable, about }: { detail: MissionDetail; writable: boolean; /** Its goal and its model are said here, not in the header. */ about: boolean }) {
@@ -25,7 +24,6 @@ export function MissionDetails({ detail, writable, about }: { detail: MissionDet
           </div>
         </Card>
       )}
-      <Meters meters={meters(mission, detail.plan, detail.steps)} />
       {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
       <div className="grid items-start gap-[18px] @2xl/mission:grid-cols-2">
         {/* The folder it works in, named as the cards beside it are: a bare path read as nothing in particular. For an

@@ -6,7 +6,7 @@
 
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Pencil, X } from "lucide-react";
+import { X } from "lucide-react";
 import { api } from "@/commons/lib/api";
 import type { MissionEdit, MissionView } from "@nouride/wire";
 import { useToast } from "@/commons/components/ui/toast";
@@ -82,16 +82,15 @@ function changeOf(before: Values, after: Values): MissionEdit {
   };
 }
 
-export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
+export function DraftForm({ mission, brief, ownFolder, writable, onClose, inputs = [] }: { mission: MissionView; brief: string | null; ownFolder: boolean; writable: boolean; onClose: () => void; /** The files it was given, by name and size. */ inputs?: { name: string; size: number }[] }) {
   const queryClient = useQueryClient();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
   const before = valuesOf(mission, brief, ownFolder);
   const [values, setValues] = useState(before);
   const set = (key: keyof Values) => (value: string | boolean) => setValues((now) => ({ ...now, [key]: value }));
   const change = changeOf(before, values);
   // What it may start after: the reader's other missions not ended, and the one it follows now, whatever became of it.
-  const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), enabled: open, retry: false });
+  const listed = useQuery({ queryKey: ["missions", "followable"], queryFn: () => api.missions(), retry: false });
   const followable = (listed.data?.missions ?? []).filter((one) => one.id !== mission.id && (one.seen === "working" || one.seen === "needs_you" || one.id === before.after));
   // Given and taken away at once, apart from Save: each is a file in its folder and a line in its brief.
   const files = useMutation({
@@ -105,26 +104,10 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
       // The page's words (0.8.23): what changed is the chat's list, a folder's path among it, and a brief's failure the
       // server's error.
       toast.success("Draft changed", answer.plain ?? (answer.briefFailed ? `${answer.changed.join(", ")}. The brief could not be written: ${answer.briefFailed}` : answer.changed.join(", ")));
-      setOpen(false);
+      onClose();
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["missions"] }),
   });
-
-  if (!open) {
-    return (
-      <button
-        type="button"
-        className="btn btn-ghost btn-sm gap-1.5 rounded-xl"
-        disabled={!writable}
-        onClick={() => {
-          setValues(valuesOf(mission, brief, ownFolder));
-          setOpen(true);
-        }}
-      >
-        <Pencil size={13} aria-hidden="true" /> Change the draft
-      </button>
-    );
-  }
 
   return (
     <form
@@ -194,7 +177,7 @@ export function DraftForm({ mission, brief, ownFolder, writable, inputs = [] }: 
           {save.isPending ? <span className="loading loading-spinner loading-xs" /> : null}
           Save the draft
         </button>
-        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={() => setOpen(false)}>
+        <button type="button" className="btn btn-ghost btn-sm gap-1.5 rounded-xl" onClick={onClose}>
           <X size={13} aria-hidden="true" /> Cancel
         </button>
         {Object.keys(change).length === 0 && <span className="text-[11px] text-base-content/65">Nothing changed yet.</span>}

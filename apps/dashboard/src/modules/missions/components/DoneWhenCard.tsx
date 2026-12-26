@@ -3,7 +3,7 @@
  * reviewer signs it off") until opened, as the brief is. Open, it is the daemon's start notice in full: the commands
  * that must pass, and the reviewer. Ten commands open at the top of the page pushed the result down it.
  *
- * What refused its last result opens it by itself, a check or the reviewer: that is the one thing here a person came to read. A check put in
+ * A draft's is open: it is read before the start. What refused its last result opens it by itself, a check or the reviewer: that is the one thing here a person came to read. A check put in
  * place of another on the way has that one under it, with who agreed.
  */
 
@@ -47,8 +47,8 @@ function RefusedLast({ lastCheck }: { lastCheck: string }) {
   );
 }
 
-export function DoneWhenCard({ mission }: { mission: MissionView }) {
-  const [open, setOpen] = useState(Boolean(mission.lastCheck));
+export function DoneWhenCard({ mission, unfolded = false }: { mission: MissionView; unfolded?: boolean }) {
+  const [open, setOpen] = useState(unfolded || Boolean(mission.lastCheck));
   const said = doneWhen(mission);
   return (
     <Card title="Done when" description={`${said.charAt(0).toUpperCase()}${said.slice(1)}.`} folded={{ open, toggle: () => setOpen((was) => !was) }}>

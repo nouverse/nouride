@@ -191,23 +191,25 @@ An agent can be asked the same in its chat: "what is in your backlog?" It answer
 works and the ones it drafted for another agent: every one still open however old, a draft named as a draft that has
 not started, and the last twenty that ended.
 
-**A mission's page** (0.8.73) has its agent at the top, by face and name, and one line on what it does now and how far
-it is. One that ended shows its result there, or why it ended. Under that are three tabs:
+**A mission's page** (0.8.73) has its agent at the top, by face and name, what you can do with the mission, and three
+tabs:
 
-- **Progress**: its checklist, each step with its note, and every turn it took, newest first, each marked by what
-  started it (the next step, another agent's answer, a job's end, an approval, a retry) and by how it went, with the
-  wait before it and the same failure in a row shown once. A checklist of more than eight steps shows those around the
-  one at work, and the turns their newest five, with the rest a press away.
+- **Progress**: its steps, turns, hours and tokens against their limits, then what it does now. One that is paused,
+  waits or ended short says so in that same place, and the checklist marks the step it was on. Under it are its result,
+  the checklist with each step's note, and every turn it took, newest first, each marked by what started it (the next
+  step, another agent's answer, a job's end, an approval, a retry) and by how it went, with the wait before it and the
+  same failure in a row shown once. A checklist of more than eight steps shows those around the one at work, and the
+  turns their newest five, with the rest a press away.
 - **Follow-up**: all that is said between the two of you. What waits for you is on top: a question with its options
   and a box for your own words, a call it needs your yes for, a check it wants to replace. Then the box to
   [tell it something](#telling-it-something-while-it-works), and under it the history, newest first: each question with
   your answer, each of your notes with whether its agent has read it, each yes and no.
-- **Details**: its steps, turns, hours and tokens against their limits, its brief, its folder and branch, and what
-  decides that it is done.
+- **Details**: its brief, its folder and branch, and what decides that it is done.
 
 The page opens on Follow-up when something waits for you. A question that comes while you read another tab leaves you
 there: the count on Follow-up goes up, and a line on top of Progress leads to it. Stop, Pause, Continue and **Accept as
-it is** stand at the top where they apply. A draft's page has no tabs, only what you can change before it starts.
+it is** stand at the top where they apply. A draft's page has no tabs: it shows its brief, what decides that it is done
+and its limits, and **Change the draft** changes them before it starts.
 
 **What waits for you says what it waits for** (0.8.39), on Home, on Work and in the list: a question with the question,
 a result to accept, a limit reached. A mission that asked and works on meanwhile is among

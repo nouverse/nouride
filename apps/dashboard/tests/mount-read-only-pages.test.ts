@@ -254,7 +254,7 @@ describe("a mission's page, for a reader who only reads it", () => {
       seen.badge = host.querySelector("main header")?.textContent ?? "";
       seen.says = says(host);
       seen.text = host.querySelector("main")?.textContent ?? "";
-      seen.alerts = host.querySelectorAll('main [role="status"].alert').length;
+      seen.alerts = host.querySelectorAll('main [data-stands]').length;
     });
     expect(seen.badge).toContain("Waiting for Gading");
     expect(seen.says).toEqual({ actions: [], tell: 0, answer: 0, approve: 0 });

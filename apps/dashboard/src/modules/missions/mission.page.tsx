@@ -1,8 +1,8 @@
 /**
- * One mission: whose it is and what can be said to it, what it does this moment and how far it is, then three tabs.
- * Progress is its checklist and its turns; Follow-up what its agent asks, what it is told and all that was said; Details
- * what it was set up with. A finished one shows its result first. A draft has no tabs: nothing of it has run, and what it
- * will do, and what will decide that it is done, is read and changed here before it starts.
+ * One mission: whose it is and what can be said to it, then three tabs right under it. Progress is how far it is against
+ * its limits, what it does this moment or why it does nothing, what it handed back, its checklist and its turns;
+ * Follow-up what its agent asks, what it is told and all that was said; Details what it was set up with. A draft has no
+ * tabs (`DraftParts`).
  *
  * Two sources. The record (`useMission`). And its conversation, read exactly as the chat reads one
  * (`useConversation`): the same live loop and event stream, so the "now" line and the turns are what the chat would
@@ -31,13 +31,12 @@ import { missionName } from "@/commons/lib/mission-name";
 import { isDraft } from "@/commons/lib/mission-waits";
 import { canWrite, isAdmin, useMe } from "@/commons/lib/session";
 import { AskPanel } from "./components/AskPanel";
-import { BriefCard } from "./components/BriefCard";
 import { Checklist } from "./components/Checklist";
-import { DoneWhenCard } from "./components/DoneWhenCard";
-import { DraftForm } from "./components/DraftForm";
+import { DraftParts } from "./components/DraftParts";
 import { FollowUp, reads } from "./components/FollowUp";
 import { MissionActions } from "./components/MissionActions";
 import { MissionDetails } from "./components/MissionDetails";
+import { Meters } from "./components/Meters";
 import { useCalled } from "./components/MissionFace";
 import { MissionHeader } from "./components/MissionHeader";
 import { MissionResult } from "./components/MissionResult";
@@ -45,13 +44,15 @@ import { MissionTabs, PARTS } from "./components/MissionTabs";
 import { MissionTimeline } from "./components/MissionTimeline";
 import { NowLine } from "./components/NowLine";
 import { OtherWait } from "./components/OtherWait";
-import { ProgressLine } from "./components/ProgressLine";
+import { StandsBox } from "./components/StandsBox";
 import { WaitStrip } from "./components/WaitStrip";
 import { noSuchMission, useMission, useReadMissionAgain } from "./hooks/use-mission";
 import { useMissionDelete } from "./hooks/use-mission-delete";
 import { useMissionTab } from "./hooks/use-mission-tab";
+import { useTabsInPlace } from "./hooks/use-tabs-in-place";
 import { waitsOf, type MissionTab } from "./lib/follow-up";
-import { asksAfter, briefShown, capitalised, doneSaid, progressOf } from "./lib/mission";
+import { capitalised, doneSaid, meters } from "./lib/mission";
+import { haltedAt } from "./lib/stands";
 
 /** The page's own width, in rems, from which its goal and its model stand in its header: `@2xl`, as its classes ask. */
 const ROOMY = 42;
@@ -62,7 +63,7 @@ export interface MissionPageProps {
   missionId: string;
   /** The tab the address names, and how it is told of another: absent where the page stands in a panel, which has none. */
   tab?: MissionTab;
-  onTab?: (tab: MissionTab, stay: boolean) => void;
+  onTab?: (tab: MissionTab) => void;
   /**
    * It stands in a panel beside a chat: what becomes of the panel once the mission is deleted, and `ask` where a
    * question to its agent goes in that chat's own box. Nothing leads back to the list, which is not where it was
@@ -110,6 +111,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
   const waits = waitsOf(detail, writable);
   const { shown, choose } = useMissionTab({ waits, settled: current && !me.isPending, ...(tab ? { tab } : {}), ...(onTab ? { onTab } : {}) });
 
+  const tabs = useTabsInPlace();
   const page = useRef<HTMLDivElement>(null);
   const byWindow = useWide();
   const roomy = useOwnWidth(page, (width, rem) => width >= ROOMY * rem) ?? byWindow;
@@ -123,7 +125,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
     setAim(null);
   }, [aim, shown]);
   const lead = (to: NonNullable<typeof aim>) => {
-    choose("follow-up", true);
+    choose("follow-up");
     if (to === "tell") setTelling(true);
     setAim(to);
   };
@@ -138,13 +140,13 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
 
   const live = conversation.liveTurns[0];
   const over = mission.seen === "done" || mission.seen === "ended";
-  // Its result comes first once there is nothing left to do but read it: it ended, or waits to be accepted.
-  const resultFirst = over || mission.waitKind === "accept";
+  // All of it, once there is nothing left to do but read it: it ended, or waits to be accepted.
+  const whole = over || mission.waitKind === "accept";
   const handedBack = mission.report !== null || mission.files.length > 0;
   const result = handedBack && (
     <Card
       title="Result"
-      description={resultFirst ? "What it handed back." : "What it handed back so far."}
+      description={whole ? "What it handed back." : "What it handed back so far."}
       {...(mission.seen === "done" ? { actions: <Mascot pose="trophy" decorative className="-my-3 w-16" /> } : {})}
     >
       <MissionResult missionId={mission.id} report={mission.report} files={mission.files} workdir={mission.workdir} endedAt={mission.endedAt} />
@@ -174,43 +176,35 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
         />
       </MissionHeader>
 
-      {/* Not over a draft: it waits to be started, which its own card says, and asks nothing of anybody. */}
-      {mission.seen === "needs_you" && !draft && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} />}
-
       {draft ? (
-        <>
-          <Card title="Draft" description="Nothing has run. Change it here, then start it, or delete it.">
-            {/* Told before the press, not after it: Start it then puts it in the queue, and it says "queued" as if nothing came of it. */}
-            {detail.behind && <p className="mb-3 text-sm text-base-content/80 [overflow-wrap:anywhere]" data-behind>{`Started now, it waits its turn: ${detail.behind}. It then starts by itself.`}</p>}
-            <p className="mb-4 text-sm text-base-content/80" data-asks-after>{asksAfter(mission)}</p>
-            <DraftForm key={mission.updatedAt} mission={mission} brief={detail.brief ?? null} ownFolder={mission.workdir.endsWith(`/missions/${mission.id}`)} writable={writable} inputs={detail.inputs ?? []} />
-          </Card>
-          {/* Who signs it off is read before the start, not only in the form: the notice that leads here leaves it to the page. */}
-          <DoneWhenCard mission={mission} />
-          {detail.brief && <BriefCard brief={detail.brief} shown={briefShown(detail.briefPath, mission.id)} />}
-        </>
+        <DraftParts detail={detail} writable={writable} />
       ) : (
-        <>
-          {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
-          <ProgressLine progress={progressOf(mission, plan)} />
-          {mission.seen === "ended" && mission.reason && (
-            <Card title="Why it ended">
-              <p className="flex items-center gap-3 text-sm text-base-content/80 [overflow-wrap:anywhere]">
-                <Mascot pose="stuck" decorative className="w-14" />
-                <span className="min-w-0">{capitalised(mission.reason)}</span>
-              </p>
-            </Card>
-          )}
-          {resultFirst && result}
-          <div className="-mt-2 space-y-2">
-            <MissionTabs shown={shown} waiting={waits.n} onChoose={(next) => choose(next, false)} />
+        <div style={tabs.room ? { minHeight: tabs.room } : undefined} data-tabs>
+          <div ref={tabs.mark} />
+          <MissionTabs
+            shown={shown}
+            waiting={waits.n}
+            onChoose={(next) => {
+              tabs.hold();
+              choose(next);
+            }}
+          />
+          <div className="mt-2">
             <div {...partProps(PARTS, "progress", shown)} className="animate-fade space-y-[18px]">
               {shown === "progress" && (
                 <>
                   <WaitStrip mission={mission} waits={waits} agent={agent} onLook={() => lead(waits.question ? "question" : "yes")} />
-                  {!resultFirst && result}
+                  <Meters meters={meters(mission, plan, detail.steps)} />
+                  {mission.seen === "working" && <NowLine mission={mission} live={live?.status === "running" ? live : undefined} jobs={conversation.jobs} {...(detail.reviewing ? { reviewing: detail.reviewing } : {})} />}
+                  {mission.seen === "needs_you" && waits.n === 0 && !readsOnly(mission) && <OtherWait mission={mission} plan={plan} />}
+                  {mission.seen === "ended" && mission.reason && (
+                    <StandsBox tone="ended" label="Why it ended">
+                      {capitalised(mission.reason)}
+                    </StandsBox>
+                  )}
+                  {result}
                   <Card title="Checklist" description="Kept by the agent; every turn starts from it.">
-                    <Checklist plan={plan} />
+                    <Checklist plan={plan} halted={haltedAt(mission)} />
                   </Card>
                   <Card title="Turns" description="Newest first. Open a turn's steps to see what it did." className="min-w-0">
                     <MissionTimeline turns={conversation.turns} live={live} />
@@ -226,7 +220,7 @@ function Mission({ detail, current, tab, onTab, pane }: Omit<MissionPageProps, "
               {shown === "details" && <MissionDetails detail={detail} writable={writable} about={!roomy} />}
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {detail.asks && !pane?.ask && <AskPanel detail={detail} asks={detail.asks} yeses={waits.approvals.length} open={asking} onClose={() => setAsking(false)} />}

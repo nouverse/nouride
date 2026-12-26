@@ -206,14 +206,19 @@ function tokens(n: number): string {
  * A coding CLI's mission is held to no turn limit, so its turns are a count with no bar — "2 turns · 215 steps", where
  * msn_53b16d read "2 of 100" — and its tokens are unknown where the CLI reports none, at least a count where it reported
  * for some turns only (0.8.8).
+ *
+ * Done is done: its bar is whole, and steps its agent never ticked off are said as that, since "4 of 9" beside "Done"
+ * read as a mission that had stopped halfway. Once it has ended no limit stops it, so none is near.
  */
 export function meters(
-  mission: Pick<MissionView, "turnsUsed" | "tokensUsed" | "workedMs" | "limits" | "shown">,
+  mission: Pick<MissionView, "seen" | "turnsUsed" | "tokensUsed" | "workedMs" | "limits" | "shown">,
   plan: { steps: { state: string }[] } | null,
   steps?: number,
 ): Meter[] {
-  const total = plan?.steps.length ?? 0;
-  const settled = plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0;
+  const { settled, total } = settledOf(plan);
+  const done = mission.seen === "done";
+  const open = !done && mission.seen !== "ended";
+  const near = (used: number | null) => open && (used ?? 0) >= WARN_AT;
   const turns = share(mission.turnsUsed, mission.limits.turns);
   const hours = share(mission.workedMs, mission.limits.hours * 3_600_000);
   const spent = share(mission.tokensUsed, mission.limits.tokens);
@@ -222,71 +227,43 @@ export function meters(
   const soFar = share(mission.tokensUsed + running, mission.limits.tokens);
   const stepsSaid = steps ? ` · ${steps} step${steps === 1 ? "" : "s"}` : "";
   return [
-    { label: "Checklist", said: total > 0 ? `${settled} of ${total}` : "no checklist yet", share: total > 0 ? settled / total : null, near: false },
+    total === 0
+      ? { label: "Checklist", said: open ? "no checklist yet" : "no checklist", share: null, near: false, ...(open ? {} : { bar: false as const }) }
+      : { label: "Checklist", said: `${settled} of ${total}${done && settled < total ? " ticked off" : ""}`, share: done ? 1 : settled / total, near: false },
     mission.shown.turns
-      ? { label: "Turns", said: `${mission.turnsUsed} of ${mission.limits.turns}${stepsSaid}`, share: turns, near: (turns ?? 0) >= WARN_AT }
+      ? { label: "Turns", said: `${mission.turnsUsed} of ${mission.limits.turns}${stepsSaid}`, share: turns, near: near(turns) }
       : { label: "Turns", said: `${mission.turnsUsed} turn${mission.turnsUsed === 1 ? "" : "s"}${stepsSaid}`, share: null, near: false, bar: false },
-    { label: "Hours", said: `${hoursWorked(mission.workedMs)} of ${hoursLimit(mission.limits.hours)}`, share: hours, near: (hours ?? 0) >= WARN_AT },
+    { label: "Hours", said: `${hoursWorked(mission.workedMs)} of ${hoursLimit(mission.limits.hours)}`, share: hours, near: near(hours) },
     running > 0
-      ? { label: "Tokens", said: `about ${tokens(mission.tokensUsed + running)} of ${tokens(mission.limits.tokens)} so far, an estimate`, share: soFar, near: (soFar ?? 0) >= WARN_AT } // plain-words-ok: tokens, the unit a model's use is billed in
+      ? { label: "Tokens", said: `about ${tokens(mission.tokensUsed + running)} of ${tokens(mission.limits.tokens)} so far, an estimate`, share: soFar, near: near(soFar) } // plain-words-ok: tokens, the unit a model's use is billed in
       : mission.shown.tokens === "unknown"
       ? { label: "Tokens", said: `unknown of ${tokens(mission.limits.tokens)} (its coding CLI reports none)`, share: null, near: false, bar: false } // plain-words-ok: tokens, the unit a model's use is billed in
       : {
           label: "Tokens", // plain-words-ok: tokens, the unit a model's use is billed in
           said: `${mission.shown.tokens === "partial" ? "at least " : ""}${tokens(mission.tokensUsed)} of ${tokens(mission.limits.tokens)}`,
           share: spent,
-          near: (spent ?? 0) >= WARN_AT,
+          near: near(spent),
         },
   ];
 }
 
-/** The limits a draft will stop at, in words: nothing of them is used yet, so there is no meter to draw. */
-export function asksAfter(mission: Pick<MissionView, "limits" | "shown">): string {
+/** Where it stops to ask whether to go on, the limits it is held to: its turns only where that limit holds. */
+export function limitsHeld(mission: Pick<MissionView, "limits" | "shown">): { most: string; of: string }[] {
   const { hours, turns, tokens: spent } = mission.limits;
-  const first = [`${hoursLimit(hours)} of work`, ...(mission.shown.turns ? [`${turns} turns`] : [])].join(", ");
-  return `It asks you whether to go on after ${first} or ${tokens(spent)} tokens, whichever comes first.`; // plain-words-ok: tokens, the unit a model's use is billed in
+  return [{ most: hoursLimit(hours), of: "of work" }, ...(mission.shown.turns ? [{ most: String(turns), of: "turns" }] : []), { most: tokens(spent), of: "tokens" }]; // plain-words-ok: tokens, the unit a model's use is billed in
 }
 
-/** How far it is, in one line: the steps settled, and how long it has worked or the limit it is near. */
-export interface Progress {
-  /** "4 of 7 done"; null before it wrote a checklist. */
-  steps: string | null;
-  /** 0 to 1 of the checklist, for the bar, all of it once the mission is done; null with no checklist. */
-  share: number | null;
-  /** "3h 04m", or the limit it is near: "7h 10m of 8h". */
-  spent: string;
-  near: boolean;
-}
-
-/**
- * That line, over the page's tabs. A limit nearly reached takes the place of the time and its meter's colour: the
- * meters stand in Details, and the one that will stop the mission soon is what a person came to see. Once it has ended
- * no limit stops it.
- *
- * Done is done: steps its agent never ticked off are said as that. "4 of 9 done" beside "Done" read as a mission that
- * had stopped halfway.
- */
-export function progressOf(mission: Pick<MissionView, "seen" | "turnsUsed" | "tokensUsed" | "workedMs" | "limits" | "shown">, plan: { steps: { state: string }[] } | null): Progress {
-  const total = plan?.steps.length ?? 0;
-  const settled = plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0;
-  const open = mission.seen === "working" || mission.seen === "needs_you";
-  const spent = mission.tokensUsed + (mission.shown.running ?? 0);
-  const limits = [
-    { share: share(mission.workedMs, mission.limits.hours * 3_600_000), said: `${hoursWorked(mission.workedMs)} of ${hoursLimit(mission.limits.hours)}` },
-    { share: mission.shown.turns ? share(mission.turnsUsed, mission.limits.turns) : null, said: `${mission.turnsUsed} of ${mission.limits.turns} turns` },
-    { share: mission.shown.tokens === "unknown" ? null : share(spent, mission.limits.tokens), said: `${mission.shown.running ? "about " : ""}${tokens(spent)} of ${tokens(mission.limits.tokens)} tokens` }, // plain-words-ok: tokens, the unit a model's use is billed in
-  ];
-  const near = limits.filter((limit) => open && (limit.share ?? 0) >= WARN_AT).sort((one, other) => (other.share ?? 0) - (one.share ?? 0))[0];
-  const done = mission.seen === "done";
-  const steps = total === 0 ? null : done && settled < total ? `${settled} of ${total} steps ticked off` : `${settled} of ${total} done`;
-  return { steps, share: done ? 1 : total > 0 ? settled / total : null, spent: near?.said ?? hoursWorked(mission.workedMs), near: near !== undefined };
+/** The steps settled of its checklist, a skipped one among them: nothing is left to do of it. */
+function settledOf(plan: { steps: { state: string }[] } | null): { settled: number; total: number } {
+  return { settled: plan?.steps.filter((step) => step.state === "done" || step.state === "skipped").length ?? 0, total: plan?.steps.length ?? 0 };
 }
 
 /** How a mission stands and how far it is, where its page is not what is looked at: "Working · 4 of 7 done", "Done · 7 of 7". */
-export function standingLine(mission: Parameters<typeof seenAs>[0] & Parameters<typeof progressOf>[0], plan: Parameters<typeof progressOf>[1], yeses = 0): string {
-  const { steps } = progressOf(mission, plan);
-  // "Done" is said of the whole of it already.
-  const far = mission.seen === "done" ? steps?.replace(/ done$/, "") : steps;
+export function standingLine(mission: Parameters<typeof seenAs>[0] & Pick<MissionView, "seen">, plan: { steps: { state: string }[] } | null, yeses = 0): string {
+  const { settled, total } = settledOf(plan);
+  const count = `${settled} of ${total}`;
+  // "Done" is said of the whole of it already; steps its agent never ticked off are said as that.
+  const far = total === 0 ? null : mission.seen !== "done" ? `${count} done` : settled < total ? `${count} steps ticked off` : count;
   return far ? `${seenAs(mission, yeses)} · ${far}` : seenAs(mission, yeses);
 }
 
