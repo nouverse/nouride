@@ -806,13 +806,10 @@ export class InboundRouter {
      * not be steered on arrival. And "telling them" used to mean a line only the dashboard drew: on a
      * platform the refusal was silence. `atWork` says it in the chat now.
      */
+    // Routed here, whether or not it addressed the agent: every message `admit` is handed was routed to it.
+    const came = { addressed, routed: true, fromPerson: verdict.kind === "human", ...(verdict.kind === "agent" ? { handed: verdict } : {}) };
     const working = this.ctx.turnIn(agent.config.id, envelope.chatId, envelope.gatewayId);
-    if (working) {
-      // Routed here, whether or not it addressed the agent: every message `admit` is handed was routed to it.
-      await atWork(this.ctx, agent, envelope, working, { addressed, routed: true, fromPerson: verdict.kind === "human", ...(verdict.kind === "agent" ? { handed: verdict } : {}) });
-      return;
-    }
-
+    if (working) return await atWork(this.ctx, agent, envelope, working, came);
 
     /**
      * A conversation that is not a chat's — a mission's (0.8.0): the mission decides whether this turn runs, and hands
@@ -829,6 +826,12 @@ export class InboundRouter {
     // After the command check, so `/new` does not capture twice, and before the turn, so the incoming
     // message joins the fresh conversation rather than the one being closed.
     await this.lifecycle.rollOverIfStale(agent, key);
+
+    // Asked again, with nothing awaited between this answer and the turn that takes the agent's place in the chat
+    // (`beginTurn`): two messages that came together both found it free above, and each began a turn, so two of them
+    // wrote one conversation and only the later one could be stopped.
+    const begun = this.ctx.turnIn(agent.config.id, envelope.chatId, envelope.gatewayId);
+    if (begun) return await atWork(this.ctx, agent, envelope, begun, came);
 
     // The quote joins the text *here* — after routing, after the command parser, and only for the
     // model. Everything above reads `envelope.text`, so a quote folded into it earlier turned a

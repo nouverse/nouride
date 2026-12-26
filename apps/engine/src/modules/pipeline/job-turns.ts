@@ -131,7 +131,23 @@ export class JobTurns {
     const busy = () => this.ctx.isBusy(agent.config.id, request.session.chatId, request.session.gatewayId);
     const skipped = { text: "", skipped: `agent busy: ${agent.config.id} was in a turn in that chat` };
     if (busy()) return skipped;
-    return await this.slot(async () => (busy() ? skipped : await this.run(request, agent)));
+    return await this.slot(async () => {
+      if (busy()) return skipped;
+      /**
+       * A conversation that has gone stale is captured and closed before this turn joins it.
+       *
+       * The same rollover a person's message triggers, on the same policy — and it was missing here
+       * entirely, which is the half of the context problem that had nothing to do with which chat a job
+       * used. An `isolated` job ran against a private history that no clock and no idle timer ever
+       * ended: it grew until `max_conversation_turns` capped it, and every run in between paid to send
+       * it and then paid a summarizer to compress it.
+       *
+       * Skipped for `fresh`, which has no history to roll over by definition. And asked after it once more: nothing is
+       * awaited between the last answer and the run taking the agent's place in the chat.
+       */
+      if (carriesHistory(request.job)) await this.rollOver(agent, { agentId: agent.config.id, ...request.session });
+      return busy() ? skipped : await this.run(request, agent);
+    });
   }
 
   private async run(request: JobTurnRequest, agent: LoadedAgent): Promise<JobTurnResult> {
@@ -140,23 +156,7 @@ export class JobTurns {
       gatewayId: request.session.gatewayId,
       chatId: request.session.chatId,
     };
-    // Resolved up here because the rollover below needs its platform, not only the turn.
     const gateway = this.ctx.deps.gateways.get(request.session.gatewayId);
-
-    /**
-     * A conversation that has gone stale is captured and closed before this turn joins it.
-     *
-     * The same rollover a person's message triggers, on the same policy — and it was missing here
-     * entirely, which is the half of the context problem that had nothing to do with which chat a job
-     * used. An `isolated` job ran against a private history that no clock and no idle timer ever
-     * ended: it grew until `max_conversation_turns` capped it, and every run in between paid to send
-     * it and then paid a summarizer to compress it.
-     *
-     * Skipped for `fresh`, which has no history to roll over by definition.
-     */
-    if (carriesHistory(request.job)) {
-      await this.rollOver(agent, key);
-    }
 
     // `"cron"` as the session type, so an operator reading the sessions table can tell a scheduled
     // conversation from one a person had. An isolated job's chat id (`cron:<jobId>`) says the same
