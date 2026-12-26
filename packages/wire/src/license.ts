@@ -66,8 +66,8 @@ export interface LicenseChange {
 }
 
 /**
- * One of the two editions as the Nouverse Vault has it now: none of its words, its picture or its price is written in
- * this program, so what is changed there is on the page at once.
+ * One of the two editions as the Nouverse Vault tells of it, so what is changed there is on the page with nothing
+ * changed here.
  */
 export interface LicenseEdition {
   /** Its page in the Vault. */
@@ -80,11 +80,20 @@ export interface LicenseEdition {
    * the dashboard asks no other host for a picture by itself, and another picture is another address.
    */
   picture: { v: string; alt: string } | null;
-  /** Null: it is free. `credits` and the higher price before it, `was`, are whole numbers; `fiat` is about how much money that is, `≈ $50`. */
-  price: { credits: string; was: string | null; unit: string; fiat: string } | null;
-  /** How often its license can be moved to another machine: `limit` times in any `months`. Null when it needs none. */
+  /** Null: it is free. `credits` and the higher price before it, `was`, are whole numbers of NOU. */
+  price: { credits: string; was: string | null; unit: "NOU" } | null;
+  /** How often its license can be moved to another machine: `limit` times in any `months`. Null when it needs none, and in what was kept: that is asked of Nouverse. */
   moves: { limit: number; months: number } | null;
 }
+
+/**
+ * What there is to show of an edition, and whose word it is. `vault`: the Vault's, now. `kept`: its last whole one, of
+ * `readAt`, where it gives none now. `release`: nothing was ever read here, and the page has the copy it came with.
+ * `edition` is null where it is not on sale, which is the Vault's word alone.
+ *
+ * What is bought, connected or moved goes by `vault` alone: a kept one is there to be read.
+ */
+export type LicenseShown = { from: "vault"; edition: LicenseEdition | null } | { from: "kept"; edition: LicenseEdition | null; readAt: number } | { from: "release" };
 
 /**
  * The Pro there is for this machine. `available`: this Nouride can become Pro now. `older`: the newest is older than
@@ -103,12 +112,9 @@ export interface LicenseStatus {
   license: LicenseHeld | null;
   connect: LicenseConnect | null;
   change: LicenseChange | null;
-  /**
-   * The two editions there are to have. Null for one the Vault does not have on sale; both, where Nouverse could not be
-   * asked, and on a Nouride whose license came with it (a Box, one Nouverse runs), which has none to choose.
-   */
-  community: LicenseEdition | null;
-  pro: LicenseEdition | null;
+  /** The two editions there are to have. Null on a Nouride whose license came with it (a Box, one Nouverse runs), which has none to choose. */
+  community: LicenseShown | null;
+  pro: LicenseShown | null;
   /** With a license, what that one brings. Null on a Pro whose license holds, and where Nouverse could not be asked. */
   build: LicenseBuild | null;
   /** The machines Pro is made for: `linux-x64`, `darwin-arm64`. */

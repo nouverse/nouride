@@ -1,0 +1,28 @@
+{
+  "release": "0.8.72",
+  "writtenAt": "2026-12-26",
+  "community": {
+    "url": "https://app.nouverse.tech/vault/products/nouride-community",
+    "description": "For one person, with agents on their own machine.",
+    "benefits": [
+      "All your agents, with memory, automations and missions",
+      "Telegram, Discord, WhatsApp and your browser",
+      "Your own subscription or API key for the models",
+      "One account on the dashboard"
+    ],
+    "alt": "Nouride Community: one Nouride just for you"
+  },
+  "pro": {
+    "url": "https://app.nouverse.tech/vault/products/nouride-pro",
+    "description": "One Nouride for the whole family or team: an account for each person, with chats of their own.",
+    "benefits": [
+      "An account for each person",
+      "Their own chats, automations and missions",
+      "Admin, operator and viewer roles",
+      "Runs on your own machine, Linux or Mac",
+      "Everything on your Nouride stays when you change to Pro",
+      "Can move to another machine, from your library"
+    ],
+    "alt": "Nouride Pro: one Nouride for all of you"
+  }
+}

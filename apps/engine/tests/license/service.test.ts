@@ -17,9 +17,10 @@ import { COMMUNITY, dataDirectory, ID, JPEG, PRO, SECRET } from "./nouverse.ts";
 
 const SERVER: InstallFacts = { version: "0.8.72", edition: "basic", installDir: "/srv/nouride", installDirWritable: true, supervisor: "systemd", restartsOnExit: true, compiled: true, platform: "linux", arch: "x64", musl: false };
 const OFFER: Offered = { community: COMMUNITY, pro: PRO, build: "available", targets: ["linux-x64"], libraryUrl: "https://app.nouverse.tech/vault/library" };
-/** Both as the page is given them, and neither. */
-const EDITIONS = { community: { price: null }, pro: { price: { credits: "500" } } };
-const NO_EDITIONS = { community: null, pro: null };
+/** Both as the page is given them; neither, where nothing was ever read here; and none to choose. */
+const EDITIONS = { community: { from: "vault", edition: { price: null } }, pro: { from: "vault", edition: { price: { credits: "500" } } } };
+const NO_EDITIONS = { community: { from: "release" }, pro: { from: "release" } };
+const NO_CHOICE = { community: null, pro: null };
 const PAGES = { link: "https://app.nouverse.tech/connect?code=Y0FT-J72N", url: "https://app.nouverse.tech/connect", buyUrl: "https://app.nouverse.tech/vault/products/nouride-pro?connect=Y0FT-J72N" };
 const TAKEN: Taken = { identity: { deviceId: ID, endpoint: "https://service.nouverse.tech", appUrl: "https://app.nouverse.tech/", edition: "pro" }, owner: { email: "ana@example.com", name: "Ana" } };
 const BUILD: Brought = { state: "build", build: { tag: "v0.8.99", notesUrl: null, artifact: "nouride-pro-linux-x64", checksumFile: "CHECKSUMS-pro", url: "https://b/1", checksumUrl: "https://b/2", signatureUrl: "https://b/3", expiresAt: Number.MAX_SAFE_INTEGER } };
@@ -41,7 +42,10 @@ afterEach(() => {
 const secretOf = (machine: Machine) => machine.secret;
 const files = () => (existsSync(at.appliance) ? readdirSync(at.appliance).sort() : []);
 
-/** A daemon around the service: what it was asked, in order, and what each part of it answers. */
+/**
+ * A daemon around the service: what it was asked, in order, and what each part of it answers. The Vault's pictures are
+ * had beside all of it, once it has answered, and are `editions.test.ts`'s.
+ */
 function daemon(over: Partial<Omit<LicensesDeps, "service">> & { service?: Partial<LicenseService>; now?: () => number } = {}) {
   const seen: string[] = [];
   const secrets: string[] = [];
@@ -51,7 +55,7 @@ function daemon(over: Partial<Omit<LicensesDeps, "service">> & { service?: Parti
     take: async (code, machine) => (seen.push(`take ${code}`), secrets.push(secretOf(machine)), TAKEN),
     connect: async (machine) => (seen.push("connect"), secrets.push(secretOf(machine)), { deviceCode: "device-code", userCode: "Y0FT-J72N", ...PAGES, expiresAt: (over.now ?? Date.now)() + 600_000, pollMs: 2 }),
     poll: async () => (seen.push("poll"), PENDING),
-    picture: async (url) => (seen.push(`picture ${url}`), { type: "image/jpeg", bytes: JPEG }),
+    picture: async () => ({ type: "image/jpeg", bytes: JPEG }),
     build: async () => (seen.push("build"), BUILD),
     ...over.service,
   };
@@ -435,16 +439,16 @@ describe("Pro with a license", () => {
     expect(seen).toEqual(["offer", "offer"]);
   });
 
-  test("a sync that fails, or that takes long, does not keep the page from what is known", async () => {
-    const failing = pro({ held: { unreachable: true }, sync: async () => Promise.reject(new Error("away")) });
-    failing.at(9_000_000);
-    expect(await failing.licenses.status()).toMatchObject({ license: { state: "active" }, unreachable: true });
+  test("a sync that takes long, or that fails, does not keep the page from what is known", async () => {
     // Nor do the two editions, which are asked for beside it: waited for one after the other, it would be six seconds.
     const slow = pro({ sync: () => new Promise(() => {}), service: { offer: () => new Promise(() => {}) } });
     slow.at(9_000_000);
     const asked = Date.now();
     expect(await slow.licenses.status()).toMatchObject({ license: { state: "active" }, ...NO_EDITIONS, unreachable: true });
     expect(Date.now() - asked).toBeLessThan(4_500);
+    const failing = pro({ held: { unreachable: true }, sync: async () => Promise.reject(new Error("away")) });
+    failing.at(9_000_000);
+    expect(await failing.licenses.status()).toMatchObject({ license: { state: "active" }, unreachable: true });
   });
 
   test("the editions that could not be read are that, with the license as it is", async () => {
@@ -454,8 +458,8 @@ describe("Pro with a license", () => {
 
   test("a Box's came with it: it has no edition to choose, and nothing is asked about one", async () => {
     const { licenses, seen } = pro({ held: { kind: "box" } });
-    expect(await licenses.status()).toMatchObject({ license: { kind: "box", state: "active" }, ...NO_EDITIONS, unreachable: false });
-    expect(await licenses.picture("pro")).toBeNull();
+    expect(await licenses.status()).toMatchObject({ license: { kind: "box", state: "active" }, ...NO_CHOICE, unreachable: false });
+    expect(await licenses.picture("pro", "0123456789abcdef")).toBeNull();
     expect(seen).toEqual([]);
   });
 
@@ -474,8 +478,8 @@ describe("Pro with a license", () => {
 
   test("where Nouverse runs it, it is hosted, for whom, and nothing is asked", async () => {
     const { licenses, seen } = daemon({ edition: "pro", hostedFor: () => ({ email: "ana@example.com", name: "" }) });
-    expect(await licenses.status()).toMatchObject({ license: { kind: "hosted", id: null, state: "active", owner: { email: "ana@example.com" } }, ...NO_EDITIONS, unreachable: false });
-    expect(await licenses.picture("pro")).toBeNull();
+    expect(await licenses.status()).toMatchObject({ license: { kind: "hosted", id: null, state: "active", owner: { email: "ana@example.com" } }, ...NO_CHOICE, unreachable: false });
+    expect(await licenses.picture("pro", "0123456789abcdef")).toBeNull();
     expect(seen).toEqual([]);
   });
 });
@@ -492,8 +496,8 @@ describe("Community as the page shows it", () => {
       license: null,
       connect: null,
       change: null,
-      community: { ...COMMUNITY, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: COMMUNITY.picture.alt } },
-      pro: { ...PRO, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: PRO.picture.alt } },
+      community: { from: "vault", edition: { ...COMMUNITY, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: COMMUNITY.picture.alt } } },
+      pro: { from: "vault", edition: { ...PRO, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: PRO.picture.alt } } },
       build: "available",
       targets: ["linux-x64"],
       unreachable: false,
@@ -506,20 +510,18 @@ describe("Community as the page shows it", () => {
     expect(asked[1]).toMatchObject({ target: "linux-arm" });
   });
 
-  test("a picture is handed on from where the Vault keeps it, and named here by that place alone", async () => {
-    const seenAs = async (url: string) => {
-      const { licenses, seen } = daemon({ service: { offer: async () => ({ ...OFFER, community: { ...COMMUNITY, picture: null }, pro: { ...PRO, picture: { url, alt: "" } } }) } });
+  test("a picture is named here by the place the Vault keeps it at, and by nothing that opens it for a day", async () => {
+    const namedAs = async (url: string) => {
+      const { licenses } = daemon({ service: { offer: async () => ({ ...OFFER, community: { ...COMMUNITY, picture: null }, pro: { ...PRO, picture: { url, alt: "" } } }) } });
       const { community, pro } = await licenses.status();
-      expect(community!.picture).toBeNull();
-      expect(await licenses.picture("community")).toBeNull();
-      expect(await licenses.picture("pro")).toEqual({ type: "image/jpeg", bytes: JPEG });
-      expect(seen).toEqual([`picture ${url}`]);
-      return pro!.picture!.v;
+      expect(community).toMatchObject({ from: "vault", edition: { picture: null } });
+      return pro!.from === "vault" ? pro!.edition!.picture!.v : "";
     };
-    const today = await seenAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1");
+    const today = await namedAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1");
+    expect(today).toMatch(/^[0-9a-f]{16}$/);
     // Tomorrow's address of the same picture is another one, and what a browser kept of it still counts.
-    expect(await seenAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261226T000000Z&X-Amz-Signature=2")).toBe(today);
-    expect(await seenAs("https://files.example/vault-images/2.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1")).not.toBe(today);
+    expect(await namedAs("https://files.example/vault-images/1.jpg?X-Amz-Date=20261226T000000Z&X-Amz-Signature=2")).toBe(today);
+    expect(await namedAs("https://files.example/vault-images/2.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Signature=1")).not.toBe(today);
     // What opens it for a day is not the page's to have.
     expect(JSON.stringify(await daemon().licenses.status())).not.toMatch(/files\.example|X-Amz/);
   });

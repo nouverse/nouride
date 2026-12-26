@@ -4,23 +4,28 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { LicenseHeld, LicenseStatus } from "@nouride/wire";
+import type { LicenseHeld, LicenseShown, LicenseStatus } from "@nouride/wire";
 import { PRO_OFF_ACCOUNTS } from "@/commons/lib/pro-off";
+import { dollars, grouped, rupiah } from "@/modules/license/nou";
 import { lookAgainIn } from "@/modules/license/use-license";
-import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, madeFor, moveSaid, stillHere, takesOne, troubleSaid, vaultAway, yesSaid } from "@/modules/license/words";
-import { STATES, type StateName } from "./license-states.ts";
+import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, madeFor, moveSaid, notOnSaleSaid, onSale, priceSaid, stillHere, takesOne, troubleSaid, vaultAway, vaultSaid, yesSaid } from "@/modules/license/words";
+import { READ_AT, STATES, type StateName } from "./license-states.ts";
 
 const states = Object.entries(STATES) as [StateName, LicenseStatus][];
 /** The states a rule holds for, by name. */
 const those = (rule: (status: LicenseStatus) => boolean): string[] => states.filter(([, status]) => rule(status)).map(([name]) => name).sort();
 const FAILURES = ["download", "check", "install", "start"] as const;
 const MOVES = { limit: 3, months: 3 };
+/** Pro, by whose word it is. */
+const [NOW, KEPT, CARRIED] = (["community", "unreachableNow", "unreachable"] as const).map((state) => STATES[state].pro as LicenseShown) as [LicenseShown, LicenseShown, LicenseShown];
+const READ_ON = new Date(READ_AT).toLocaleDateString(undefined, { dateStyle: "long" });
 /** Every sentence the page can say from here, so a rule about all of them is asked of all of them. */
 const EVERY = [
   ...states.flatMap(([, status]) => {
-    const trouble = troubleSaid(status);
-    return [trouble?.title, trouble?.said, trouble?.write, status.license && heldSaid(status.license, status.edition)].filter((said) => typeof said === "string");
+    const [trouble, vault] = [troubleSaid(status), vaultSaid(status)];
+    return [trouble?.title, trouble?.said, trouble?.write, vault?.title, vault?.said, status.license && heldSaid(status.license, status.edition)].filter((said) => typeof said === "string");
   }),
+  ...[NOW, KEPT, CARRIED].flatMap((shown) => [notOnSaleSaid(shown), priceSaid(shown, false), priceSaid(shown, true)]),
   ...(["older", "update_first", "none"] as const).map((build) => buildSaid(build, ["linux-x64"])!),
   ...FAILURES.map(failedSaid),
   ...Object.values(connectSaid),
@@ -109,7 +114,7 @@ describe("the license's own card", () => {
 describe("what can be done about it", () => {
   test("one is taken here where there is room for it: on any Pro, and on a Community that can become Pro by itself", () => {
     expect(those(takesOne)).toEqual(
-      ["community", "communityNotListed", "connecting", "movedAndOff", "moved", "movedOnCommunity", "notOnSale", "otherHardware", "ranOut", "refundedAndOff", "refundedAndUnreachable", "refundedOnCommunity", "revoked", "turnedDown", "unlicensedAndNotOnSale", "unlicensedAndUnreachable", "unlicensedPro"].sort(),
+      ["community", "communityNotListed", "connecting", "movedAndOff", "moved", "movedOnCommunity", "notOnSale", "otherHardware", "ranOut", "refundedAndOff", "refundedAndUnreachable", "refundedOnCommunity", "revoked", "turnedDown", "unlicensedAndNotOnSale", "unlicensedAndUnreachable", "unlicensedPro", "unreadable", "unreadableNow"].sort(),
     );
     // A Box's own, over or not, is not replaced from this page.
     expect(takesOne({ ...STATES.box, license: { ...STATES.box.license!, state: "ended", ended: { reason: "retired", at: null } } })).toBe(false);
@@ -119,12 +124,32 @@ describe("what can be done about it", () => {
     expect(those((status) => !chooses(status))).toEqual(["box", "hosted"]);
   });
 
-  test("the Vault is away where nothing of it could be read; where only the license was not asked about, it is not", () => {
-    expect(those(vaultAway)).toEqual(["didNotStartAndUnreachable", "heldAndUnreachable", "licensedAndUnreachable", "refundedAndUnreachable", "unlicensedAndUnreachable", "unreachable"]);
+  const AWAY = ["containerAndUnreachable", "didNotStartAndUnreachable", "heldAndUnreachable", "licensedAndUnreachable", "notOnSaleAndUnreachable", "refundedAndUnreachable", "unlicensedAndUnreachable", "unreachable", "unreachableNow"];
+  const UNREADABLE = ["containerAndUnreadable", "didNotStartAndUnreadable", "unreadable", "unreadableNow"];
+
+  test("the Vault is away where Pro is not its word now and Nouverse is out of reach; where only the license was not asked about, it is not", () => {
+    expect(those(vaultAway)).toEqual(AWAY);
     // Nothing to choose, so nothing of the Vault's is missing.
     expect(vaultAway({ ...STATES.box, unreachable: true })).toBe(false);
-    // Both off the shelf, and Nouverse answered.
-    expect(vaultAway({ ...STATES.community, community: null, pro: null })).toBe(false);
+  });
+
+  test("where Pro is not the Vault's word now, that is said, with from when the page is; an answer that could not be read is not one that never came", () => {
+    expect(those((status) => vaultSaid(status) !== null)).toEqual([...AWAY, ...UNREADABLE].sort());
+    expect(vaultSaid(STATES.unreachableNow)).toEqual({
+      title: "The Vault could not be reached",
+      said: "Nouride itself works as usual. What each edition has is shown as the Vault last gave it. Check this machine's internet connection, then try again.",
+    });
+    expect(vaultSaid(STATES.unreachable)!.said).toBe("Nouride itself works as usual. What each edition has is shown as it was when this version of Nouride came out. Check this machine's internet connection, then try again.");
+    expect(vaultSaid(STATES.unreadableNow)).toEqual({ title: "The Vault's answer could not be read", said: "Nouride itself works as usual. What each edition has is shown as the Vault last gave it. Try again in a while." });
+    // Pro is the Vault's word, whatever became of Community: that one is free.
+    expect(vaultSaid(STATES.communityNotListed)).toBeNull();
+  });
+
+  test("Pro is on sale on the Vault's word alone, never on one that was kept or that the release brought", () => {
+    const sold = those((status) => onSale(status) !== null);
+    for (const state of [...AWAY, ...UNREADABLE, "notOnSale", "unlicensedAndNotOnSale", "licensedAndNotOnSale", "box", "hosted"]) expect(sold).not.toContain(state);
+    expect(sold).toEqual(expect.arrayContaining(["community", "container", "licensed", "unlicensedPro"]));
+    expect(onSale(STATES.community)).toBe((NOW as Extract<LicenseShown, { from: "vault" }>).edition);
   });
 
   test("whoever was sent for one is told where the page with the button is: the code is compared in every case", () => {
@@ -139,6 +164,31 @@ describe("what can be done about it", () => {
     for (const what of FAILURES) expect(failedSaid(what)).toMatch(/is as it was\./);
     expect(failedSaid("start")).toContain("went back to Community by itself");
     expect(failedSaid("check")).toContain("it was thrown away");
+  });
+});
+
+describe("what it costs", () => {
+  test("in dollars and in rupiah, each at its own fixed price, for any number of NOU", () => {
+    expect(["500", "1250000", "10", "505", "1"].map((credits) => [grouped(credits), dollars(credits), rupiah(credits)])).toEqual([
+      ["500", "$50", "Rp500.000"],
+      ["1,250,000", "$125,000", "Rp1.250.000.000"],
+      ["10", "$1", "Rp10.000"],
+      ["505", "$50.50", "Rp505.000"],
+      ["1", "$0.10", "Rp1.000"],
+    ]);
+    // More digits than a number holds, and not one of them lost.
+    expect(["90071992547409930", "90071992547409935"].map(dollars)).toEqual(["$9,007,199,254,740,993", "$9,007,199,254,740,993.50"]);
+    expect(rupiah("90071992547409931")).toBe("Rp90.071.992.547.409.931.000");
+  });
+
+  test("a price that was kept says when it was read; the Vault's own needs no day, and the release has none to give one to", () => {
+    expect([NOW, KEPT, CARRIED].map((shown) => priceSaid(shown, false))).toEqual(["Pay once, for one machine", `Pay once, for one machine. Price read on ${READ_ON}.`, "Pay once, for one machine"]);
+    expect([NOW, KEPT].map((shown) => priceSaid(shown, true))).toEqual(["For one machine", `For one machine. Price read on ${READ_ON}.`]);
+  });
+
+  test("that Pro is not on sale is said of now on the Vault's word, and of the day it said so once it is away", () => {
+    expect(notOnSaleSaid(NOW)).toBe("Pro is not on sale just now.");
+    expect(notOnSaleSaid(KEPT)).toBe(`Pro was not on sale on ${READ_ON}, when the Vault was last read.`);
   });
 });
 

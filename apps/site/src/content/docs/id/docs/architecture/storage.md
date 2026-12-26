@@ -23,6 +23,7 @@ audit, gak ada yang mau membaca itu sebagai file.
 │   ├── secrets.enc            0600, terenkripsi (0.8.19), cuma bisa ditulis dari luar; kuncinya disimpan di tempat lain
 │   ├── secrets.sealed         salinan yang disegel ke password backup, dibuat ulang di tiap perubahan (0.8.19)
 │   ├── .control-token         0640 - yang dibaca CLI untuk autentikasi (bisa dibaca grup)
+│   ├── editions/              isi Community dan Pro yang terakhir dibaca halaman License, untuk saat offline (0.8.73)
 │   ├── whatsapp/              sesi Baileys, AES-256-GCM saat disimpan
 │   ├── backups/agents/        salinan bertanggal persona pack, termasuk skills.toml dan mcp.toml-nya
 │   ├── backups/config/        salinan bertanggal config.toml, people/, agents/mcp.toml dan secrets.sealed (0.8.18)

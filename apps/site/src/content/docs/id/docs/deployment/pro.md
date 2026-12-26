@@ -38,6 +38,18 @@ sebelumnya. Kalau Pro gak mau start, Community kembali sendiri dan halaman Licen
 Kalau Pro gak bisa jalan di mesinmu, halamannya bilang kenapa di tempat tombolnya:
 [Kalau halamannya gak bisa](#kalau-halamannya-gak-bisa).
 
+### Berapa harganya, dan apa itu NOU
+
+Kamu bayar sekali, untuk satu mesin. Halamannya menulis harganya dalam NOU, lalu dalam dolar AS dan rupiah, misalnya
+`500 NOU · $50 or Rp500.000`. Tekan **NOU** di sampingnya untuk membaca apa itu:
+
+- **NOU adalah kredit Nouverse.** Kamu mengisinya di Nouverse, lalu memakainya untuk membayar apa pun di sana.
+- **10 NOU harganya $1, atau Rp10.000.** Ini harga per wilayah: harga rupiahnya ditetapkan untuk Indonesia dan gak
+  mengikuti kurs.
+- **Kredit yang kamu beli gak kedaluwarsa** selama akunmu aktif. Saat membayar bisa ada tambahan biaya pembayaran.
+
+Selengkapnya ada di [halaman Nouverse tentang NOU](https://www.nouverse.com/credits).
+
 ## Memakai lisensi yang sudah kamu punya
 
 Tekan **I have a license, connect it**. Nouverse terbuka di tab baru dan bertanya soal mesin ini. Masuk dengan akun yang
@@ -118,7 +130,10 @@ lisensinya pindah atau di-refund.
 - **Di install yang gak bisa [memperbarui dirinya](/id/docs/deployment/updating/#install-yang-gak-bisa-memperbarui-dirinya-sendiri).**
   Jalankan perintah dari Library-mu sekali saja. Semua isi install-nya tetap.
 - **Di mesin yang belum ada Pro-nya.** Halamannya menyebut mesin apa saja yang didukung.
-- **Tanpa internet.** Lisensi dan Pro yang dibawanya sama-sama datang dari `service.nouverse.tech`.
+- **Tanpa internet.** Lisensi dan Pro yang dibawanya sama-sama datang dari `service.nouverse.tech`. Halamannya tetap
+  menampilkan isi tiap edisi seperti terakhir kali dibaca dari Vault, berikut tanggal harganya dibaca. Kalau Nouride ini
+  belum pernah menghubungi Vault, yang tampil adalah isi yang ikut dengan versinya, dan link ke harganya. Tekan
+  **Try again** begitu mesinnya online lagi (0.8.73).
 
 ## Kembali ke Community
 
@@ -139,7 +154,8 @@ atas Nouride berlisensi dengan `--version`.
 
 Selama seorang admin membuka halaman License, Nouride bertanya ke Nouverse apa isi dan harga tiap edisi, berikut
 gambarnya. Ia menyebut versinya dan jenis mesin tempatnya jalan, dan dari situ halamannya tahu apakah ada Pro untuk mesin
-itu. Selain itu Community gak bertanya apa pun ke Nouverse soal Pro.
+itu. Jawaban terakhirnya disimpan di mesin ini, untuk saat Nouverse gak bisa dihubungi. Selain itu Community gak bertanya
+apa pun ke Nouverse soal Pro.
 
 Mendapatkan Pro di sana, atau memasang lisensi, juga mengirim nama mesinnya dan sebuah rahasia yang dibuat mesin itu
 sendiri, yang sejak itu dipakai Nouverse untuk mengenalinya. Halaman yang meminta yes darimu menampilkan nama itu, dan

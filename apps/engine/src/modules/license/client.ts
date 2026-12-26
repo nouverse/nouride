@@ -35,9 +35,20 @@ export interface Edition extends Omit<LicenseEdition, "picture"> {
   picture: { url: string; alt: string } | null;
 }
 
+/** A picture's bytes, and what a browser is told they are. */
+export interface Picture {
+  type: string;
+  bytes: Uint8Array;
+}
+
+/**
+ * What the Vault said of the two. Null is its word that Pro is not on sale; undefined is no word, where an answer does
+ * not have the edition or this build cannot read it. The two were one, and an answer from a service that did not send
+ * the editions yet had the page say that Pro was not on sale. Community is free: one the Vault does not list is no word.
+ */
 export interface Offered {
-  community: Edition | null;
-  pro: Edition | null;
+  community: Edition | undefined;
+  pro: Edition | null | undefined;
   build: LicenseBuild;
   targets: string[];
   libraryUrl: string | null;
@@ -109,7 +120,7 @@ export class LicenseUnreachable extends Error {
 export interface LicenseService {
   offer(asking: Asking): Promise<Offered>;
   /** The picture at an address the offer named, or null where there is none a browser draws. */
-  picture(url: string): Promise<{ type: string; bytes: Uint8Array } | null>;
+  picture(url: string): Promise<Picture | null>;
   take(code: string, machine: Machine): Promise<Taken>;
   connect(machine: Machine): Promise<Connecting>;
   poll(deviceCode: string): Promise<Polled>;
@@ -142,15 +153,17 @@ const credits = (value: unknown): string | null => (typeof value === "string" &&
 const whole = (value: unknown): value is number => Number.isInteger(value) && Number(value) >= 1;
 
 /**
- * An edition as its product in the Vault tells of it. One with no page is none, and so is one whose price cannot be
- * read: without a price it would be said to be free.
+ * An edition as its product in the Vault tells of it: null where the Vault says there is none, and undefined where what
+ * it says is no edition. One with no page is none, and so is one whose price cannot be read: without a price it would be
+ * said to be free. A price in anything but NOU is such a one, as what it is in money is worked out from NOU's own.
  */
-function readEdition(said: unknown, secure: boolean): Edition | null {
+export function readEdition(said: unknown, secure: boolean): Edition | null | undefined {
+  if (said === null) return null;
   const { url, description, benefits, picture, price, moves } = raw(said);
   const page = webAddress(url);
   const asked = raw(price);
   const cost = credits(asked.credits);
-  if (!page || (price !== null && (cost === null || !text(asked.unit)))) return null;
+  if (!page || (price !== null && (cost === null || asked.unit !== "NOU"))) return undefined;
   // This machine asks for it, where a page's address is a person's to press.
   const drawn = webAddress(raw(picture).url, secure);
   const { limit, months } = raw(moves);
@@ -159,7 +172,7 @@ function readEdition(said: unknown, secure: boolean): Edition | null {
     description: text(description) || null,
     benefits: Array.isArray(benefits) ? benefits.filter((line) => text(line)) : [],
     picture: drawn ? { url: drawn, alt: text(raw(picture).alt) } : null,
-    price: cost === null ? null : { credits: cost, was: credits(asked.was), unit: text(asked.unit), fiat: text(asked.fiat) },
+    price: cost === null ? null : { credits: cost, was: credits(asked.was), unit: "NOU" },
     moves: whole(limit) && whole(months) ? { limit, months } : null,
   };
 }
@@ -247,7 +260,7 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
       const said = await given(`/offer?${new URLSearchParams(asking)}`);
       const state = raw(said.build).state;
       return {
-        community: readEdition(said.community, secure),
+        community: readEdition(said.community, secure) ?? undefined,
         pro: readEdition(said.pro, secure),
         build: BUILDS.find((known) => known === state) ?? "none",
         targets: Array.isArray(said.targets) ? said.targets.filter((target) => typeof target === "string") : [],

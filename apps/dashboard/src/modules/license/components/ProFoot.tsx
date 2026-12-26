@@ -11,7 +11,7 @@ import { ErrorNote } from "@/commons/components/ui/ui";
 import { DOCS_URL } from "@/commons/lib/docs";
 import { openTabAhead } from "@/commons/lib/open-in-tab";
 import type { LicenseActions } from "../use-license";
-import { buildSaid, editionNow, hasRoom, takesOne } from "../words";
+import { buildSaid, editionNow, hasRoom, onSale, takesOne, vaultAway } from "../words";
 
 export function ProFoot({ status, actions }: { status: LicenseStatus; actions: LicenseActions }) {
   const foot = footOf(status, actions);
@@ -20,7 +20,7 @@ export function ProFoot({ status, actions }: { status: LicenseStatus; actions: L
 
 function footOf(status: LicenseStatus, actions: LicenseActions): ReactNode {
   const { license, install, build, targets } = status;
-  if (takesOne(status)) return <Take status={status} actions={actions} />;
+  if (takesOne(status)) return vaultAway(status) ? null : <Take status={status} actions={actions} />;
   const room = hasRoom(license);
   if (status.edition === "pro" || (!room && license?.state !== "active")) return null;
   const why = buildSaid(build, targets);
@@ -46,6 +46,7 @@ const DOOR = "btn h-12 w-full gap-2 text-[15px]";
 
 function Take({ status, actions }: { status: LicenseStatus; actions: LicenseActions }) {
   const { connect, code } = actions;
+  const sold = onSale(status) !== null;
   const busy = connect.isPending || code.isPending;
   const to = connect.isPending ? connect.variables.to : null;
   // The tab is opened in the press itself: no browser lets one open later.
@@ -56,12 +57,12 @@ function Take({ status, actions }: { status: LicenseStatus; actions: LicenseActi
       {status.license === null && status.edition === "pro" && (
         <p className="text-sm leading-relaxed text-base-content/65">This Nouride has no license. Everything on it works, and a license is what brings it Pro updates.</p>
       )}
-      {status.pro && (
+      {sold && (
         <button type="button" className={`${DOOR} btn-primary`} disabled={busy} onClick={() => start("vault")}>
           {editionNow(status) === "pro" ? "Get a license in the Vault" : "Get Pro in the Vault"} <Going going={to === "vault"} />
         </button>
       )}
-      <button type="button" className={`${DOOR} ${status.pro ? "btn-outline" : "btn-primary"}`} disabled={busy} onClick={() => start("nouverse")}>
+      <button type="button" className={`${DOOR} ${sold ? "btn-outline" : "btn-primary"}`} disabled={busy} onClick={() => start("nouverse")}>
         I have a license, connect it {to === "nouverse" && <Going going />}
       </button>
       <ErrorNote error={connect.error} />
@@ -86,6 +87,7 @@ function Change({ change }: { change: LicenseActions["change"] }) {
 
 /** How a license becomes Pro on this kind of machine, where that is not this page's to do. */
 function ByInstall({ status, install, buys }: { status: LicenseStatus; install: Exclude<LicenseStatus["install"], "self">; buys: boolean }) {
+  const pro = buys ? onSale(status) : null;
   if (install === "home_app") return <Why said="This Nouride runs inside Nouride Home, which brings its own. Pro is not part of Nouride Home yet." />;
   const container = install === "container";
   return (
@@ -96,8 +98,8 @@ function ByInstall({ status, install, buys }: { status: LicenseStatus; install: 
           : "Nouride cannot put Pro in place by itself here. Whoever runs this server does it once, with the command your Nouverse Library shows beside the license's code, and everything on this Nouride stays."
       }
     >
-      {buys && status.pro && (
-        <a href={status.pro.url} target="_blank" rel="noreferrer" className={`${DOOR} btn-primary`}>
+      {pro && (
+        <a href={pro.url} target="_blank" rel="noreferrer" className={`${DOOR} btn-primary`}>
           Get Pro in the Vault <ExternalLink size={17} aria-hidden="true" />
         </a>
       )}

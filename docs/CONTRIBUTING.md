@@ -317,6 +317,8 @@ now that the repository is public (2026-11-06).
 
 The whole procedure — the checks, the end-to-end run on the maintainers' box, the rollout to Boxes — is in the
 maintainers' private release runbook; the order, for anyone, is in `.agents/skills/nouride-contributing/references/repos-and-releases.md`.
+Once the version is set, `bun run scripts/release/license-copy.ts` writes the License page's copy of the two editions
+from the Nouverse Vault, which `publish.ts` refuses a release without (0.8.73).
 In short, since 0.8.36: the release branch goes to `main` by a pull request, merged with a merge commit (never a
 squash: every commit a note cites stays in `main`), the branch is deleted, and the tag goes on the merge commit. The
 pull request's own check is the whole suite; the Pro half of it is asked for beside it, and neither runs a second

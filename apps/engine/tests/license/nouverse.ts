@@ -8,6 +8,7 @@
 import { join } from "node:path";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import type { Edition } from "@/modules/license/client.ts";
 
 export const ID = "NRD-SERV-TEST-0002";
 export const SECRET = "s".repeat(43);
@@ -39,28 +40,30 @@ export const COMMUNITY = {
   picture: { url: "https://files.example/vault-images/29c81023/31484a1f.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Expires=172800&X-Amz-Signature=1", alt: "Nouride Community: one Nouride just for you" },
   price: null,
   moves: null,
-};
+} satisfies Edition;
 export const PRO = {
   url: "https://app.nouverse.tech/vault/products/nouride-pro",
   description: "For a family or a team that shares one Nouride.",
   benefits: ["An account for each person", "Their own chats, automations and missions", "Admin, operator and viewer roles"],
   picture: { url: "https://files.example/vault-images/4be2bff7/b1b6fe33.jpg?X-Amz-Date=20261225T000000Z&X-Amz-Expires=172800&X-Amz-Signature=2", alt: "Nouride Pro: one Nouride for all of you" },
-  price: { credits: "500", was: null, unit: "NOU", fiat: "≈ $50" },
+  price: { credits: "500", was: null, unit: "NOU" as const },
   moves: { limit: 3, months: 3 },
-};
+} satisfies Edition;
 /** The smallest picture there is: its format's own mark, and nothing after it. */
 export const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70]);
 
+/** What an offer says beside the two editions, and all it said before a service that has them. */
+const BESIDE = {
+  product: { name: "Nouride Pro", url: PRO.url },
+  build: { state: "none", tag: null },
+  targets: [],
+  libraryUrl: "https://app.nouverse.tech/vault/library",
+  connectUrl: "https://app.nouverse.tech/connect",
+};
+
 export const ANSWERS = {
-  offer: said({
-    community: { name: "Nouride Community", ...COMMUNITY },
-    pro: { name: "Nouride Pro", ...PRO },
-    product: { name: "Nouride Pro", url: PRO.url },
-    build: { state: "none", tag: null },
-    targets: [],
-    libraryUrl: "https://app.nouverse.tech/vault/library",
-    connectUrl: "https://app.nouverse.tech/connect",
-  }),
+  offer: said({ community: { name: "Nouride Community", ...COMMUNITY }, pro: { name: "Nouride Pro", ...PRO, price: { ...PRO.price, fiat: "≈ $50" } }, ...BESIDE }),
+  offerWithoutEditions: said(BESIDE),
   offerRefused: refused(422, "Validation failed", { version: "Invalid input: expected string, received undefined" }),
   taken: said(TAKEN, "License taken"),
   unknownCode: refused(404, "No license has this code. Check it, or make a new one in your Nouverse Library", { license: "NOT_FOUND" }),

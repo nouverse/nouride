@@ -7,7 +7,7 @@
  * renewal: what the page can tell is whose the license is, where it is, and how to have one here.
  */
 
-import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseEdition, LicenseHeld, LicenseStatus } from "@nouride/wire";
+import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseEdition, LicenseHeld, LicenseShown, LicenseStatus } from "@nouride/wire";
 import { PRO_OFF_ACCOUNTS, PRO_OFF_SAID } from "@/commons/lib/pro-off";
 
 /** Where a person writes about a license that is suspended, or was ended and should not have been. */
@@ -19,7 +19,7 @@ type EditionName = LicenseStatus["edition"];
 export const editionNow = ({ edition, proOff }: Pick<LicenseStatus, "edition" | "proOff">): EditionName => (proOff ? "community" : edition);
 
 /** "23 December 2026", in the reader's own language and order. */
-const day = (at: string): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });
+const day = (at: string | number): string => new Date(at).toLocaleDateString(undefined, { dateStyle: "long" });
 
 /** What it changes here when a license is not in force: nothing that is on it, and on Pro, that no newer Pro comes. */
 const GOES_ON: Readonly<Record<EditionName, string>> = {
@@ -96,11 +96,36 @@ export const hasRoom = (license: LicenseHeld | null): boolean => license === nul
 /** Whether this Nouride takes one from this page: a Pro anywhere, and a Community that can become Pro by itself. */
 export const takesOne = ({ license, edition, install, build }: LicenseStatus): boolean => hasRoom(license) && (edition === "pro" || (install === "self" && build === "available"));
 
-/** Whether there are editions to choose from at all: a Box and a Nouride that Nouverse runs came as what they are. */
-export const chooses = ({ license }: LicenseStatus): boolean => license === null || license.kind === "server";
+/** A Nouride with two editions to choose from: a Box and one that Nouverse runs came as what they are, and have none. */
+export type Choosing = LicenseStatus & { community: LicenseShown; pro: LicenseShown };
+export const chooses = (status: LicenseStatus): status is Choosing => status.community !== null && status.pro !== null;
 
-/** Nothing of the Vault could be read: what each edition brings and costs is not on the page then. */
-export const vaultAway = (status: LicenseStatus): boolean => chooses(status) && status.unreachable && !status.community && !status.pro;
+/** Pro as it is to be had: on the Vault's own word, and never on what is only here to be read. */
+export const onSale = ({ pro }: Pick<LicenseStatus, "pro">): LicenseEdition | null => (pro?.from === "vault" ? pro.edition : null);
+
+/**
+ * Why the editions on the page are not the Vault's word now, and from when they are. Null where Pro is: Community is free
+ * and needs nothing from there, so nobody waits on a word about it.
+ */
+export function vaultSaid(status: LicenseStatus): Trouble | null {
+  if (!chooses(status) || status.pro.from === "vault") return null;
+  const shown = `What each edition has is shown as ${status.pro.from === "kept" ? "the Vault last gave it" : "it was when this version of Nouride came out"}.`;
+  return status.unreachable
+    ? { title: "The Vault could not be reached", said: `Nouride itself works as usual. ${shown} Check this machine's internet connection, then try again.` }
+    : { title: "The Vault's answer could not be read", said: `Nouride itself works as usual. ${shown} Try again in a while.` };
+}
+
+/** Nouverse is out of reach with that: nothing can be bought or connected from here until it is back. */
+export const vaultAway = (status: LicenseStatus): boolean => status.unreachable && vaultSaid(status) !== null;
+
+/** In a price's place, where Pro is not on sale. Said of now on the Vault's word alone. */
+export const notOnSaleSaid = (shown: LicenseShown): string => (shown.from === "kept" ? `Pro was not on sale on ${day(shown.readAt)}, when the Vault was last read.` : "Pro is not on sale just now.");
+
+/** Under a price: what it is for, and from when it is where it may be another one by now. */
+export function priceSaid(shown: LicenseShown, free: boolean): string {
+  const said = free ? "For one machine" : "Pay once, for one machine";
+  return shown.from === "kept" ? `${said}. Price read on ${day(shown.readAt)}.` : said;
+}
 
 /** Where a press sent somebody for a license, and whether a tab was opened for it. */
 export interface Sent {

@@ -12,12 +12,13 @@
  */
 
 import { contained, createLogger } from "@nouride/shared";
-import { randomBytes, sha256Text } from "@nouride/runtime";
-import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseEdition, LicenseHeld, LicenseStatus, ProOff } from "@nouride/wire";
+import { randomBytes } from "@nouride/runtime";
+import type { LicenseBuild, LicenseChange, LicenseConnect, LicenseHeld, LicenseStatus, ProOff } from "@nouride/wire";
 import { failureOutcome } from "@/modules/update/failure.ts";
 import { EditionNotOffered, type DownloadSnapshot, type EditionChange, type UpdatePlan } from "@/modules/update/index.ts";
 import { installTarget, type InstallFacts } from "@/modules/update/facts.ts";
-import { LicenseRefused, LicenseUnreachable, type Asking, type Brought, type Edition, type LicenseService, type Machine, type Offered, type Taken, type Waiting } from "./client.ts";
+import { LicenseRefused, LicenseUnreachable, type Asking, type Brought, type LicenseService, type Machine, type Offered, type Picture, type Taken, type Waiting } from "./client.ts";
+import { Editions, type EditionName } from "./editions.ts";
 import { attemptOn, failureOn, forgetFailure, identityOn, keepAttempt, keepFailure, keepLicense, ownerOn, type Attempt, type ChangeFailure } from "./files.ts";
 import { installKind } from "./install-kind.ts";
 import { keptAnswer } from "./kept-answer.ts";
@@ -102,11 +103,13 @@ export class Licenses {
   private takeUp: () => Promise<void> = async () => {};
   private readonly facts: (force?: boolean) => Promise<InstallFacts>;
   private readonly offered: (force?: boolean) => Promise<Offered>;
+  private readonly editions: Editions;
 
   constructor(private readonly deps: LicensesDeps) {
     this.now = deps.now ?? Date.now;
     this.facts = keptAnswer(deps.facts, (facts) => (facts ? FACTS_KEPT_MS : 0), this.now);
-    this.offered = keptAnswer(async () => deps.service.offer(await this.asking()), (offer) => (offer ? OFFER_KEPT_MS : NO_OFFER_KEPT_MS), this.now);
+    this.editions = new Editions({ dataDir: deps.dataDir, picture: (url) => deps.service.picture(url), now: this.now });
+    this.offered = keptAnswer(() => this.askOffer(), (offer) => (offer ? OFFER_KEPT_MS : NO_OFFER_KEPT_MS), this.now);
   }
 
   /** What the page shows. `force` asks Nouverse again, as a person who pressed for it. */
@@ -128,8 +131,8 @@ export class Licenses {
       ...standing,
       connect: this.connecting(),
       change: this.changing(),
-      community: shown(offer?.community),
-      pro: shown(offer?.pro),
+      community: chooses ? this.editions.shown("community", offer) : null,
+      pro: chooses ? this.editions.shown("pro", offer) : null,
       build: standing.build ?? (room ? (offer?.build ?? null) : null),
       targets: offer?.targets ?? [],
       unreachable: standing.unreachable || (chooses && !offer),
@@ -137,10 +140,9 @@ export class Licenses {
     };
   }
 
-  /** An edition's picture, handed on from the Vault: the dashboard asks no other host for one by itself. */
-  async picture(edition: LicenseStatus["edition"]): Promise<{ type: string; bytes: Uint8Array } | null> {
-    const url = this.chooses() ? (await this.offered())[edition]?.picture?.url : undefined;
-    return url ? this.deps.service.picture(url) : null;
+  /** An edition's picture by its name on the page: the dashboard asks no other host for one by itself. */
+  picture(edition: EditionName, v: string): Promise<Picture | null> {
+    return this.editions.picture(edition, v);
   }
 
   /** Take the license a code from its owner's Library opens. */
@@ -204,6 +206,13 @@ export class Licenses {
     if (this.deps.edition === "community") return true;
     const plugin = this.deps.plugin();
     return plugin ? plugin.license().kind === "server" : this.deps.hostedFor() === undefined;
+  }
+
+  /** What the Vault has for this machine now, its shop window kept for when it does not answer. */
+  private async askOffer(): Promise<Offered> {
+    const offer = await this.deps.service.offer(await this.asking());
+    this.editions.answered(offer);
+    return offer;
   }
 
   private async asking(): Promise<Asking> {
@@ -413,13 +422,6 @@ export class Licenses {
 /** What a page waits for no longer than it does for anything here: null where it is not there by then. */
 const soon = <T>(answer: Promise<T> | null): Promise<T | null> =>
   answer === null ? Promise.resolve(null) : Promise.race([answer, new Promise<null>((resolve) => setTimeout(resolve, PAGE_WAITS_MS, null).unref?.())]);
-
-/** An edition for the page, its picture by what names it there: where it is kept, less what opens it for a day. */
-function shown(edition: Edition | null | undefined): LicenseEdition | null {
-  if (!edition) return null;
-  const { picture } = edition;
-  return { ...edition, picture: picture && { v: sha256Text(picture.url.split("?")[0]!).slice(0, 16), alt: picture.alt } };
-}
 
 /** Where a license stands by what it brings: held back or over by Nouverse's word, moved when its secret is not its own any more. */
 const STANDS: Readonly<Record<Brought["state"], LicenseHeld["state"]>> = {

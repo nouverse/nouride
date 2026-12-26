@@ -8,7 +8,8 @@ export function Panel({ title, said, badge, tone, children }: { title: string; s
   return (
     <section className={cn("rounded-[22px] border bg-base-100 p-5 shadow-soft sm:px-6 sm:py-[1.375rem]", tone ? "border-warning/40" : "border-base-content/[0.08]")}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h2 className="text-lg text-base-content">{title}</h2>
+        {/* Fredoka draws a V close up against the space before it: kerned, "The Vault" reads as one word. */}
+        <h2 className="text-lg text-base-content [font-kerning:none]">{title}</h2>
         {badge}
       </div>
       {said && <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-base-content/65">{said}</p>}

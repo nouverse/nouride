@@ -23,6 +23,7 @@ audit trail, none of which anybody wants to read as a file.
 │   ├── secrets.enc            0600, encrypted (0.8.19), write-only from outside; its key is kept elsewhere
 │   ├── secrets.sealed         a copy sealed to the backup password, made again at each change (0.8.19)
 │   ├── .control-token         0640 - what the CLI reads to authenticate (group-readable)
+│   ├── editions/              what the License page last read of Community and Pro, for when it is offline (0.8.73)
 │   ├── whatsapp/              Baileys session, AES-256-GCM at rest
 │   ├── backups/agents/        dated copies of the persona packs, their skills.toml and mcp.toml too
 │   ├── backups/config/        dated copies of config.toml, people/, agents/mcp.toml and secrets.sealed (0.8.18)

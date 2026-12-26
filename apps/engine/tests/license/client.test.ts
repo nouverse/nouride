@@ -29,17 +29,27 @@ describe("the two editions, and what Pro there is for this machine", () => {
     expect(asked.map(({ method, url, body }) => ({ method, url, body }))).toEqual([{ method: "GET", url: `${BASE}/api/licenses/nouride/offer?version=0.8.72&target=linux-x64&track=latest`, body: null }]);
   });
 
-  test("one that is not on sale is none, and an address that is no web address is none to press", async () => {
-    expect(await offered({ community: null })).toMatchObject({ community: null, pro: { url: PRO.url } });
-    expect(await offered({ pro: { ...PRO, url: "javascript:alert(1)" }, libraryUrl: "file:///etc/passwd" })).toMatchObject({ community: { url: COMMUNITY.url }, pro: null, libraryUrl: null });
+  test("Pro is not on sale where the Vault says so, and an answer that does not have it, or not in a way that can be read, says nothing of it", async () => {
+    expect((await offered({ pro: null })).pro).toBeNull();
+    // The answer of a service that did not send the two yet.
+    const before = await createLicenseService(BASE, nouverse({ "/offer": ANSWERS.offerWithoutEditions }).fetchImpl).offer(ASKING);
+    expect([before.community, before.pro, before.libraryUrl]).toEqual([undefined, undefined, "https://app.nouverse.tech/vault/library"]);
+    for (const pro of ["soon", 7, [], {}, { ...PRO, url: undefined }]) expect({ pro, said: (await offered({ pro })).pro }).toEqual({ pro, said: undefined });
+    // Community is free, so none in the Vault is no word on whether it is to be had.
+    expect(await offered({ community: null })).toMatchObject({ community: undefined, pro: { url: PRO.url } });
+  });
+
+  test("an address that is no web address is none to press", async () => {
+    expect(await offered({ pro: { ...PRO, url: "javascript:alert(1)" }, libraryUrl: "file:///etc/passwd" })).toMatchObject({ community: { url: COMMUNITY.url }, pro: undefined, libraryUrl: null });
     expect(await offered({ build: { state: "available", tag: "v0.8.99" }, targets: ["linux-x64", 7, "darwin-arm64"] })).toMatchObject({ build: "available", targets: ["linux-x64", "darwin-arm64"] });
     // A state from a later Nouverse: nothing is offered on a guess.
     expect((await offered({ build: { state: "soon" } })).build).toBe("none");
   });
 
   test("a price that cannot be read is no edition to show: with none beside it, it would be said to be free", async () => {
-    for (const price of [undefined, {}, { ...PRO.price, credits: 500 }, { ...PRO.price, credits: "5.00" }, { ...PRO.price, credits: "" }, { ...PRO.price, unit: "" }]) {
-      expect({ price, pro: (await offered({ pro: { ...PRO, price } })).pro }).toEqual({ price, pro: null });
+    // In NOU alone: what it is in money is worked out from what a NOU costs.
+    for (const price of [undefined, {}, { ...PRO.price, credits: 500 }, { ...PRO.price, credits: "5.00" }, { ...PRO.price, credits: "" }, { ...PRO.price, unit: "" }, { ...PRO.price, unit: "USD" }]) {
+      expect({ price, pro: (await offered({ pro: { ...PRO, price } })).pro }).toEqual({ price, pro: undefined });
     }
     // The higher one it had is only shown beside the one it has, and is left out where it cannot be.
     expect((await offered({ pro: { ...PRO, price: { ...PRO.price, was: "1000" } } })).pro!.price).toMatchObject({ credits: "500", was: "1000" });

@@ -44,8 +44,9 @@ A second release's work beside the first is a second worktree, not a second clon
 
 The order, since 0.8.36:
 
-1. **On the release branch:** the version (`./bump-version X.Y.Z`), the notes (`docs/releases/` names a file for each version, and they are
-   the release page, word for word), the release's RFC closed in the private tree (what is done archived, what is
+1. **On the release branch:** the version (`./bump-version X.Y.Z`), the License page's copy of the two editions, written
+   from the Vault for that version (`bun run scripts/release/license-copy.ts`, since 0.8.73), the notes (`docs/releases/`
+   names a file for each version, and they are the release page, word for word), the release's RFC closed in the private tree (what is done archived, what is
    left a backlog line), the checks (`bun run verify`, `bun run audit`). Push the private branch first, then this one.
 2. **A pull request** from `releases/vX.Y.Z` to `main`. Its own check is the whole suite, beside the CLA check, and
    the Pro half of the suite is asked for with it (`gh workflow run ci.yml --ref releases/vX.Y.Z -f half=private`).

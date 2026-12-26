@@ -38,6 +38,18 @@ Pro does not start, Community comes back by itself and the License page says so.
 Where Pro cannot run on a machine, the page says why in place of the button:
 [Where the page cannot do it](#where-the-page-cannot-do-it).
 
+### What it costs, and what NOU is
+
+You pay once, for one machine. The page gives the price in NOU, then in US dollars and in Indonesian rupiah, for example
+`500 NOU · $50 or Rp500.000`. Press **NOU** beside it to read what it is:
+
+- **NOU is Nouverse's credit.** You top it up at Nouverse, then pay with it for anything there.
+- **10 NOU costs $1, or Rp10.000.** These are regional prices: the rupiah price is set for Indonesia and does not follow
+  the exchange rate.
+- **Credits you buy do not expire** while your account is active. A payment fee may be added at checkout.
+
+[Nouverse's page about NOU](https://www.nouverse.com/credits) has more.
+
 ## Use a license you have
 
 Press **I have a license, connect it**. Nouverse opens in a new tab and asks about this machine. Sign in with the account
@@ -115,7 +127,10 @@ or was refunded.
 - **On an install that cannot [update itself](/en/docs/deployment/updating/#installs-that-cannot-update-themselves).**
   Run the command from your Library once instead. Everything on the install stays.
 - **On a machine there is no Pro for.** The page names the machines it is made for.
-- **Without the internet.** A license and the Pro it brings both come from `service.nouverse.tech`.
+- **Without the internet.** A license and the Pro it brings both come from `service.nouverse.tech`. The page still shows
+  what each edition has, as the Vault last gave it, with the day its price was read. Where this Nouride never reached the
+  Vault, it shows what came with its version and a link to the price. Press **Try again** once the machine is online
+  (0.8.73).
 
 ## Back to Community
 
@@ -136,7 +151,8 @@ Nouride with `--version`.
 
 While an admin has the License page open, Nouride asks Nouverse what each edition brings and costs, with its picture. It
 says which version it is and what kind of machine it runs on, which is how the page knows whether there is a Pro for it.
-Community asks Nouverse nothing else about Pro.
+The last answer is kept on this machine, for when Nouverse cannot be reached. Community asks Nouverse nothing else about
+Pro.
 
 Getting Pro there, or connecting a license, also sends the machine's name and a secret the machine made for itself, by
 which Nouverse knows it from then on. The page that asks for your yes shows the name, and the address the request came

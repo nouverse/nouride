@@ -6,8 +6,8 @@
  *   bun run scripts/release/publish.ts vX.Y.Z [--lts | --quiet] [--dry-run]
  *
  * It refuses, naming every reason at once, unless: the checkout is on the release's branch (`releases/vX.Y.Z`, or
- * `lts/<line>` for a long-term patch); the version files and the notes say this version; every tree is clean and
- * pushed; every submodule's pin is on its remote; each `main` can fast-forward to what the release pins (a long-term
+ * `lts/<line>` for a long-term patch); the version files, the notes and the License page's copy of the two editions
+ * (`license-copy.ts`) are this version's; every tree is clean and pushed; every submodule's pin is on its remote; each `main` can fast-forward to what the release pins (a long-term
  * patch leaves the mains alone); CI passed on the commit; the tag does not exist; and the `gh` here is new enough to
  * be asked for a pull request's checks (`ghRefusal`). A stepping stone leaving the
  * mirror's first page with the release on top is said and stops nothing (`mirror-page.ts`). Then, the order since 0.8.36: it opens the pull request
@@ -28,6 +28,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { copyRefusals } from "./license-copy.ts";
 import { floorOf, strandedFloors, type MirrorEntry } from "./mirror-page.ts";
 import { CHECK_LINES, checksUnread, ghRefusal, PR_WORKFLOWS, settledChecks, UNREAD_ENDS, unlistedChecks } from "./pull-checks.ts";
 
@@ -46,6 +47,8 @@ export interface PublishFacts {
   /** `package.json`'s version, and whether `docs/releases/<tag>.md` exists. */
   version: string;
   notes: boolean;
+  /** Why the copy of the two editions it carries is not this version's, whole (`copyRefusals`). */
+  licenseCopy: string[];
   /** Paths with uncommitted changes, `<tree>: <path>`. */
   dirty: string[];
   /** The branch's commit, and the remote's for it (null when it was never pushed). */
@@ -92,6 +95,7 @@ export function refusals(f: PublishFacts): string[] {
   }
   if (f.version !== version) out.push(`package.json says ${f.version}, not ${version}: run ./bump-version ${version}`);
   if (!f.notes) out.push(`docs/releases/${f.tag}.md is missing: the release pages are written from it`);
+  out.push(...f.licenseCopy);
   for (const path of f.dirty) out.push(`uncommitted: ${path}`);
   if (f.pushedHead === null) out.push(`${f.branch} was never pushed`);
   else if (f.pushedHead !== f.head) out.push(`${f.branch} is not pushed as it stands (here ${f.head.slice(0, 8)}, the remote ${f.pushedHead.slice(0, 8)})`);
@@ -408,6 +412,7 @@ function gather(tag: string, mode: Mode): PublishFacts {
     branch,
     version: (JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { version: string }).version,
     notes: existsSync(join(ROOT, "docs/releases", `${tag}.md`)),
+    licenseCopy: copyRefusals(tag.slice(1)),
     dirty,
     head,
     pushedHead: remote.ok ? remote.out : null,

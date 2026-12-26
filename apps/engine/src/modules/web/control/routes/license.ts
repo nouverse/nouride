@@ -51,11 +51,11 @@ const UNREACHABLE = "Nouverse could not be reached. Check this machine's interne
 export function registerLicenseRoutes(control: ControlApp, deps: ControlDeps): void {
   control.get("/license", (c) => answer(c, deps, async () => {}, c.req.query("force") === "1"));
 
-  /** An edition's picture in the Vault. The `v` it is asked with names the picture, so a browser may keep what it got. */
+  /** An edition's picture, by the `v` that names it: another picture has another address, so a browser may keep what it got. */
   control.get("/license/picture/:edition", (c) =>
     held(c, deps, async (licenses) => {
       const edition = c.req.param("edition");
-      const picture = edition === "community" || edition === "pro" ? await licenses.picture(edition) : null;
+      const picture = edition === "community" || edition === "pro" ? await licenses.picture(edition, c.req.query("v") ?? "") : null;
       if (!picture) return c.json({ error: "no such picture" }, 404);
       return new Response(picture.bytes, { headers: { "content-type": picture.type, "cache-control": "private, max-age=86400" } });
     }),

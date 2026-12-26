@@ -983,6 +983,8 @@ stop (`stop_grace_period`) rather than Docker's 10, so a running turn stops at a
 │   ├── secrets.enc            # 0600, encrypted (0.8.19), write-only from outside
 │   ├── .control-token         # 0640, the CLI's credential — the service group reads it
 │   ├── backups/               # db/ (daily, and before a migration), agents/, memory/ (§14.2 SPEC)
+│   ├── editions/              # the Vault's last word on Community and Pro, with their pictures, for the License page
+│   │                           #   while Nouverse is out of reach (0.8.73)
 │   └── whatsapp/              # Baileys session, AES-256-GCM at rest
 ├── attachments/<agent>/<conversation>/<date>/ # inbound media, GC'd on [retention] session_days
 ├── jobs/<agent>/              # background jobs' logs

@@ -2,9 +2,10 @@
  * License: the two editions there are, the one this Nouride has, and how it gets the other.
  *
  * Community and Pro stand beside each other in the Vault's own words, with its pictures and prices as they are now, so
- * nobody has to go there to know what Pro is; the press that goes there buys. Under them is the license this Nouride
- * has, and over them what is wrong with it. While Nouverse is waited for, and while Community changes to Pro, that is
- * all there is to see.
+ * nobody has to go there to know what Pro is; the press that goes there buys. Where the Vault cannot be read, they are
+ * as it last gave them or as this release carries them, and the page says so over them. Under them is the license this
+ * Nouride has, and over them what is wrong with it. While Nouverse is waited for, and while Community changes to Pro,
+ * that is all there is to see.
  */
 
 import { RefreshCw } from "lucide-react";
@@ -19,7 +20,7 @@ import { Editions } from "./components/Editions";
 import { HeldCard } from "./components/HeldCard";
 import { Note, Panel, WriteTo } from "./components/Panel";
 import { useLicense, type LicenseActions } from "./use-license";
-import { chooses, connectSaid, editionNow, hasRoom, stillHere, takesOne, troubleSaid, vaultAway } from "./words";
+import { chooses, connectSaid, editionNow, hasRoom, stillHere, takesOne, troubleSaid, vaultAway, vaultSaid } from "./words";
 
 export default function LicensePage() {
   const admin = isAdmin(useMe().data ?? null);
@@ -44,7 +45,7 @@ export default function LicensePage() {
         title="License"
         {...(status && !underWay(status) ? { description: ON[editionNow(status)] } : {})}
         actions={
-          status && !underWay(status) && !vaultAway(status) ? (
+          status && !underWay(status) && !vaultSaid(status) ? (
             <button type="button" className="btn btn-ghost h-11 gap-2 px-4 max-sm:w-11 max-sm:px-0" aria-label="Check again" disabled={again.isPending} onClick={() => again.mutate()}>
               <RefreshCw size={18} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> <span className="max-sm:hidden">Check again</span>
             </button>
@@ -69,7 +70,6 @@ function Standing({ status, actions }: { status: LicenseStatus; actions: License
   if (connect?.state === "waiting" && hasRoom(license)) return <ConnectCard connect={connect} actions={actions} />;
 
   const trouble = troubleSaid(status);
-  const away = vaultAway(status);
   const canTryAgain = license?.state === "active" && status.build === "available" && !status.unreachable;
   return (
     <>
@@ -81,20 +81,22 @@ function Standing({ status, actions }: { status: LicenseStatus; actions: License
       )}
       {change?.failed && <FailedCard failed={change.failed} again={canTryAgain ? actions.change : null} />}
       {connect && connect.state !== "waiting" && <Note title="Nothing was connected">{connectSaid[connect.state]}</Note>}
-      {away ? <VaultAway again={actions.again} /> : chooses(status) && <Editions status={status} actions={actions} />}
-      {!away && takesOne(status) && <CodeCard actions={actions} />}
+      <VaultNote status={status} again={actions.again} />
+      {chooses(status) && <Editions status={status} actions={actions} />}
+      {takesOne(status) && !vaultAway(status) && <CodeCard actions={actions} />}
       {license && stillHere(license) && <HeldCard license={license} status={status} actions={actions} />}
     </>
   );
 }
 
-function VaultAway({ again }: { again: LicenseActions["again"] }) {
+/** That the two editions are not the Vault's word now, over them, with the way to ask it again. */
+function VaultNote({ status, again }: { status: LicenseStatus; again: LicenseActions["again"] }) {
+  const vault = vaultSaid(status);
+  if (!vault) return null;
   return (
-    <Panel
-      title="The Vault could not be reached"
-      said="Nouride itself works as usual. What each edition has, and its price, are read from the Vault. Check this machine's internet connection, then try again."
-    >
-      <button type="button" className="btn btn-primary mt-4 h-11 gap-2 px-5" disabled={again.isPending} onClick={() => again.mutate()}>
+    <Panel title={vault.title} said={vault.said}>
+      {/* The first thing to do while Nouverse is out of reach. Where it answers, that is on the cards below. */}
+      <button type="button" className={`btn mt-4 h-11 gap-2 px-5 ${status.unreachable ? "btn-primary" : "btn-outline"}`} disabled={again.isPending} onClick={() => again.mutate()}>
         <RefreshCw size={16} className={again.isPending ? "animate-spin" : undefined} aria-hidden="true" /> Try again
       </button>
     </Panel>

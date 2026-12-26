@@ -10,7 +10,7 @@ import { ToggleRow } from "@/commons/components/ui/ToggleRow";
 import { applianceApi } from "@/commons/lib/api.appliance";
 import { ago } from "@/commons/lib/format";
 import type { LicenseActions } from "../use-license";
-import { heldSaid, moveSaid } from "../words";
+import { heldSaid, moveSaid, onSale } from "../words";
 import { Panel } from "./Panel";
 
 export function HeldCard({ license, status, actions }: { license: LicenseHeld; status: LicenseStatus; actions: LicenseActions }) {
@@ -61,7 +61,7 @@ export function HeldCard({ license, status, actions }: { license: LicenseHeld; s
       {holds && automaticUpdates !== null && <AutomaticUpdates on={automaticUpdates} after={() => void actions.license.refetch()} />}
       {holds && (
         <div className={`${PART} flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch`}>
-          <p className="max-w-[52ch] text-sm leading-relaxed text-base-content/65">{moveSaid(status.edition, status.pro?.moves ?? null)}</p>
+          <p className="max-w-[52ch] text-sm leading-relaxed text-base-content/65">{moveSaid(status.edition, onSale(status)?.moves ?? null)}</p>
           <a href={libraryUrl} target="_blank" rel="noreferrer" className="btn btn-outline h-11 gap-2 px-5">
             Move to another machine <ExternalLink size={16} aria-hidden="true" />
           </a>

@@ -8,9 +8,10 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { LicenseStatus } from "@nouride/wire";
+import type { LicenseEdition, LicenseShown, LicenseStatus } from "@nouride/wire";
+import { CARRIED } from "@/modules/license/release-copy";
 import { answer, dom, enabled, press, recordPosts, renderPage, RESPONSES, type, useMountHarness, WIRE } from "./mount-harness.ts";
-import { STATES, type StateName } from "./license-states.ts";
+import { READ_AT, STATES, type StateName } from "./license-states.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -26,8 +27,16 @@ const button = (host: HTMLElement, words: string) => [...host.querySelectorAll<H
 /** One of the two cards. */
 const card = (host: HTMLElement, edition: "community" | "pro") => host.querySelector<HTMLElement>(`main [data-edition="${edition}"]`)!;
 const benefits = (host: HTMLElement, edition: "community" | "pro") => [...card(host, edition).querySelectorAll("li")].map(said);
+/** What the Pro card has to press: beside its price what NOU is, and under it the ways to have it. */
+const pressable = (host: HTMLElement) => [...card(host, "pro").querySelectorAll("a, button")].map(said);
 const code = (host: HTMLElement) => host.querySelector<HTMLInputElement>("main details input")!;
-const { community: COMMUNITY, pro: PRO } = STATES.community as { [K in "community" | "pro"]: NonNullable<LicenseStatus[K]> };
+const pictures = (host: HTMLElement) => [...host.querySelectorAll<HTMLImageElement>("main [data-edition] img")];
+const drawnAt = (host: HTMLElement) => pictures(host).map((one) => [one.getAttribute("src"), one.alt]);
+/** What the Vault says of one, in `community`'s answer. */
+const inVault = (shown: LicenseShown | null) => (shown as { edition: LicenseEdition }).edition;
+const [COMMUNITY, PRO] = [inVault(STATES.community.community), inVault(STATES.community.pro)];
+/** A Community whose Vault has Pro so now. */
+const withPro = (over: Partial<LicenseEdition>): LicenseStatus => ({ ...STATES.community, pro: { from: "vault", edition: { ...PRO, ...over } } });
 
 type App = Parameters<NonNullable<Parameters<typeof renderPage>[1]>>[1];
 
@@ -58,6 +67,9 @@ function browserTabs(refuses = false) {
 }
 
 const TWO = ["Community", "Pro"];
+/** Over the two, where they are not the Vault's word now. */
+const AWAY = "The Vault could not be reached";
+const UNREADABLE = "The Vault's answer could not be read";
 
 /** What a person finds: the cards by their titles, the edition marked as theirs, the one thing to do first if there is one, what is wrong if anything is, and whether a code can be typed. */
 const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; main?: string; note?: string; code?: true; again?: false }> = {
@@ -70,7 +82,13 @@ const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; ma
   container: { cards: TWO, here: "community", main: "Get Pro in the Vault" },
   homeApp: { cards: TWO, here: "community" },
   byHand: { cards: TWO, here: "community", main: "Get Pro in the Vault" },
-  unreachable: { cards: ["The Vault could not be reached"], main: "Try again", again: false },
+  unreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
+  unreachableNow: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
+  notOnSaleAndUnreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
+  containerAndUnreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
+  unreadable: { cards: [UNREADABLE, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
+  unreadableNow: { cards: [UNREADABLE, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
+  containerAndUnreadable: { cards: [UNREADABLE, ...TWO], here: "community", again: false },
   connecting: { cards: ["Say yes at Nouverse"], main: "Open Nouverse", again: false },
   turnedDown: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "Nothing was connected", code: true },
   ranOut: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "Nothing was connected", code: true },
@@ -81,15 +99,16 @@ const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; ma
   heldOnCommunity: { cards: [...TWO, "Your license"], here: "community", main: "Change to Pro" },
   heldAndOlder: { cards: [...TWO, "Your license"], here: "community" },
   heldAndContainer: { cards: [...TWO, "Your license"], here: "community" },
-  heldAndUnreachable: { cards: ["The Vault could not be reached", "Your license"], main: "Try again", again: false },
-  didNotStartAndUnreachable: { cards: ["Nouride did not change to Pro", "The Vault could not be reached", "Your license"], main: "Try again", again: false },
+  heldAndUnreachable: { cards: [AWAY, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
+  didNotStartAndUnreachable: { cards: ["Nouride did not change to Pro", AWAY, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
+  didNotStartAndUnreadable: { cards: ["Nouride did not change to Pro", UNREADABLE, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
   refundedOnCommunity: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license was refunded on", code: true },
   movedOnCommunity: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license is on another machine now", code: true },
   movedAndOlder: { cards: TWO, here: "community", note: "This license is on another machine now" },
   movedAndContainer: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license is on another machine now" },
   unlicensedPro: { cards: TWO, here: "pro", main: "Get a license in the Vault", code: true },
   unlicensedAndNotOnSale: { cards: TWO, here: "pro", main: "I have a license, connect it", code: true },
-  unlicensedAndUnreachable: { cards: ["The Vault could not be reached"], main: "Try again", again: false },
+  unlicensedAndUnreachable: { cards: [AWAY, ...TWO], here: "pro", main: "Try again", again: false },
   licensed: { cards: [...TWO, "Your license"], here: "pro" },
   licensedAndNotOnSale: { cards: [...TWO, "Your license"], here: "pro" },
   pending: { cards: [...TWO, "Your license"], here: "pro" },
@@ -99,8 +118,8 @@ const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; ma
   movedAndOff: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license is on another machine now, so Pro is off here", code: true },
   refundedAndOff: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license was refunded, so Pro is off here", code: true },
   revoked: { cards: [...TWO, "Your license"], here: "pro", main: "Get a license in the Vault", note: "Nouverse ended this license on", code: true },
-  refundedAndUnreachable: { cards: ["The Vault could not be reached"], main: "Try again", note: "This license was refunded, so Pro is off here", again: false },
-  licensedAndUnreachable: { cards: ["The Vault could not be reached", "Your license"], main: "Try again", again: false },
+  refundedAndUnreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", note: "This license was refunded, so Pro is off here", again: false },
+  licensedAndUnreachable: { cards: [AWAY, ...TWO, "Your license"], here: "pro", main: "Try again", again: false },
   licensedAndNotAsked: { cards: [...TWO, "Your license"], here: "pro" },
   box: { cards: ["Your license"] },
   hosted: { cards: ["Your license"] },
@@ -147,35 +166,36 @@ describe("the two editions", () => {
       expect(said(card(host, "community"))).toContain("Free");
       expect(said(card(host, "community"))).toContain("No license needed");
       expect(said(card(host, "community"))).toContain(COMMUNITY.description!);
-      expect(said(card(host, "pro"))).toContain("500NOU ≈ $50Pay once, for one machine");
+      expect(said(card(host, "pro"))).toContain("500 NOU · $50 or Rp500.000Pay once, for one machine");
       expect(said(card(host, "pro"))).toContain(PRO.description!);
     }));
 
   test("what is changed in the Vault is on the page with nothing changed here", async () => {
-    const changed = { ...STATES.community, pro: { ...PRO, description: "For the whole house.", benefits: ["A door for everyone"], price: { credits: "1250000", was: "2000000", unit: "NOU", fiat: "≈ $125,000" } } };
-    await drawnAs(changed, (host) => {
+    await drawnAs(withPro({ description: "For the whole house.", benefits: ["A door for everyone"], price: { credits: "1250000", was: "2000000", unit: "NOU" } }), (host) => {
       expect(benefits(host, "pro")).toEqual(["Everything in Community", "A door for everyone"]);
       expect(said(card(host, "pro"))).toContain("For the whole house.");
-      expect(said(card(host, "pro"))).toContain("Before: 2,000,0001,250,000NOU ≈ $125,000");
-      expect(said(card(host, "pro").querySelector("s"))).toContain("2,000,000");
+      expect(said(card(host, "pro"))).toContain("Before: 2,000,000 1,250,000 NOU · $125,000 or Rp1.250.000.000Pay once, for one machine");
+      expect(said(card(host, "pro").querySelector("s"))).toBe("Before: 2,000,000");
     });
-    await drawnAs({ ...STATES.community, pro: { ...PRO, price: null } }, (host) => expect(said(card(host, "pro"))).toContain("FreeFor one machine"));
+    await drawnAs(withPro({ price: null }), (host) => expect(said(card(host, "pro"))).toContain("FreeFor one machine"));
   });
 
   test("its picture is asked of this Nouride, by the name the Vault's has now, and one that does not come leaves no hole", () =>
     page("community", async (host) => {
-      const pictures = () => [...host.querySelectorAll<HTMLImageElement>("main [data-edition] img")];
-      expect(pictures().map((one) => [one.getAttribute("src"), one.alt])).toEqual([
+      expect(drawnAt(host)).toEqual([
         [`/api/control/license/picture/community?v=${COMMUNITY.picture!.v}`, COMMUNITY.picture!.alt],
         [`/api/control/license/picture/pro?v=${PRO.picture!.v}`, PRO.picture!.alt],
       ]);
-      pictures()[1]!.dispatchEvent(new dom.Event("error") as unknown as Event);
-      await eventually(() => pictures().length === 1, 3_000, "the picture that did not come, gone");
+      pictures(host)[1]!.dispatchEvent(new dom.Event("error") as unknown as Event);
+      await eventually(() => pictures(host).length === 1, 3_000, "the picture that did not come, gone");
       expect(cards(host)).toEqual(TWO);
     }));
 
-  test("one the Vault does not have on sale is there by name: Community is free all the same, and Pro says so", async () => {
-    await page("communityNotListed", (host) => expect(said(card(host, "community"))).toBe("Community You have thisFreeNo license needed"));
+  test("a Pro the Vault does not have on sale is there by name, and says so; a Community it does not list is whole all the same", async () => {
+    await page("communityNotListed", (host) => {
+      expect(benefits(host, "community")).toEqual(CARRIED.community.benefits);
+      expect(said(card(host, "community"))).toStartWith(`Community You have thisFreeNo license needed${CARRIED.community.description}`);
+    });
     await page("notOnSale", (host) => {
       expect(said(card(host, "pro"))).toBe("ProPro is not on sale just now.I have a license, connect it");
       expect(button(host, "Get Pro in the Vault")).toBeUndefined();
@@ -184,17 +204,77 @@ describe("the two editions", () => {
   });
 });
 
+describe("without the Vault", () => {
+  const readOn = new Date(READ_AT).toLocaleDateString(undefined, { dateStyle: "long" });
+  const nou = (host: HTMLElement) => host.querySelector("main button[aria-haspopup='dialog']");
+
+  test("on a Nouride that never read it the two are whole, in the release's words and pictures, with the way to the price in its place", async () => {
+    for (const state of ["unreachable", "unreadable"] as const) {
+      await page(state, (host) => {
+        expect(benefits(host, "community")).toEqual(CARRIED.community.benefits);
+        expect(benefits(host, "pro")).toEqual(["Everything in Community", ...CARRIED.pro.benefits]);
+        expect(said(card(host, "community"))).toContain(`FreeNo license needed${CARRIED.community.description}`);
+        expect(said(card(host, "pro"))).toContain(`See the price in the Vault Pay once, for one machine${CARRIED.pro.description}`);
+        // Each its own, of the files the release brings.
+        expect(drawnAt(host)).toEqual((["community", "pro"] as const).map((which) => [expect.stringMatching(new RegExp(`/${which}\\.webp$`)) as string, CARRIED[which].picture.alt]));
+        const price = link(host, "See the price in the Vault")!;
+        expect([price.href, price.target, price.rel]).toEqual([CARRIED.pro.url, "_blank", "noreferrer"]);
+        // The release has no price, so none is said, nor what one is in.
+        expect(text(host)).not.toMatch(/NOU|\$|Rp\d/);
+        expect(nou(host)).toBeNull();
+      });
+    }
+  });
+
+  test("on one that has, they are as it last gave them, with their pictures from here and the day the price was read", async () => {
+    for (const state of ["unreachableNow", "unreadableNow", "licensedAndUnreachable"] as const) {
+      await page(state, (host) => {
+        expect(benefits(host, "pro")).toEqual(["Everything in Community", ...PRO.benefits]);
+        expect(said(card(host, "pro"))).toContain(`500 NOU · $50 or Rp500.000Pay once, for one machine. Price read on ${readOn}.${PRO.description}`);
+        expect(drawnAt(host).map(([src]) => src)).toEqual([`/api/control/license/picture/community?v=${COMMUNITY.picture!.v}`, `/api/control/license/picture/pro?v=${PRO.picture!.v}`]);
+        expect(nou(host)).not.toBeNull();
+        expect(link(host, "See the price in the Vault")).toBeUndefined();
+      });
+    }
+    await page("notOnSaleAndUnreachable", (host) => expect(said(card(host, "pro"))).toBe(`ProPro was not on sale on ${readOn}, when the Vault was last read.`));
+  });
+
+  test("nothing is sold by a price that is not the Vault's own now, and nothing is connected while Nouverse is away", async () => {
+    for (const state of ["unreachableNow", "containerAndUnreachable", "unlicensedAndUnreachable", "unreadableNow", "containerAndUnreadable"] as const) {
+      await page(state, (host) => {
+        const doors = ["Get Pro in the Vault", "Get a license in the Vault", "I have a license, connect it"].filter((words) => button(host, words) ?? link(host, words));
+        expect({ state, doors }).toEqual({ state, doors: state === "unreadableNow" ? ["I have a license, connect it"] : [] });
+      });
+    }
+    // How a container is moved is in the docs, whether or not Nouverse is there.
+    await page("containerAndUnreachable", (host) => expect(link(host, "How it is moved")).toBeDefined());
+  });
+
+  test("how often a license can move is the Vault's to say now: it is left out until it does", async () => {
+    await page("licensedAndUnreachable", (host) => expect(text(host)).toContain("You can move it in your Nouverse Library. This Nouride then goes back"));
+  });
+
+  test("Try again asks it once more, and the page is then in its words", () =>
+    page("unreachable", async (host) => {
+      answer({ "/license": ok(STATES.community) });
+      press(host, "Try again");
+      await drawn(host, "500 NOU · $50 or Rp500.000");
+      expect(cards(host)).toEqual(TWO);
+      expect(mains(host)).toEqual(["Get Pro in the Vault"]);
+    }));
+});
+
 describe("Pro, where it cannot be had from here", () => {
   test("no Pro is made for this machine: which there are, and nothing to buy", () =>
     page("noBuild", (host) => {
       expect(said(card(host, "pro"))).toEndWith("There is no Pro for this kind of machine yet. It is made for Linux (x64 and ARM64) and Macs with Apple silicon.");
-      expect(card(host, "pro").querySelectorAll("a, button")).toHaveLength(0);
+      expect(pressable(host)).toEqual(["NOU"]);
     }));
 
   test("an older Pro than this, and one that needs an update first, each say what to wait for or do", async () => {
     await page("olderPro", (host) => {
       expect(text(host)).toContain("You can change to Pro here once a newer one is out.");
-      expect(card(host, "pro").querySelectorAll("a, button")).toHaveLength(0);
+      expect(pressable(host)).toEqual(["NOU"]);
     });
     await page("updateFirst", (host) => {
       expect(text(host)).toContain("This Nouride has to be updated before it can change to Pro.");
@@ -221,7 +301,7 @@ describe("Pro, where it cannot be had from here", () => {
   test("inside Nouride Home Pro is not to be had yet, and is not sold as if it were", () =>
     page("homeApp", (host) => {
       expect(text(host)).toContain("Pro is not part of Nouride Home yet.");
-      expect(card(host, "pro").querySelectorAll("a, button")).toHaveLength(0);
+      expect(pressable(host)).toEqual(["NOU"]);
     }));
 
   test("a license that is here already is not sold again on a machine Pro is put on by hand", () =>

@@ -1,29 +1,33 @@
 /**
  * Community and Pro beside each other, one under the other on a phone, and the one this Nouride has marked. The words,
  * the picture and the price of each are the Vault's as they are now, so whoever reads this page has read what the
- * Vault says before they go there.
+ * Vault says before they go there. Where the Vault gives none now they are the last it gave, with the day its price is
+ * from; and before it ever gave any, this release's own, with the way to the price in its place.
  */
 
 import { useState, type ReactNode } from "react";
-import { Check, Plus } from "lucide-react";
-import type { LicenseEdition, LicenseStatus } from "@nouride/wire";
+import { Check, ExternalLink, Plus } from "lucide-react";
+import type { LicenseEdition, LicenseShown } from "@nouride/wire";
 import { control } from "@/commons/lib/api.client";
 import { cn } from "@/commons/lib/utils";
+import { dollars, grouped, rupiah } from "../nou";
+import { CARRIED } from "../release-copy";
 import type { LicenseActions } from "../use-license";
-import { editionNow } from "../words";
+import { editionNow, notOnSaleSaid, priceSaid, type Choosing } from "../words";
+import { Nou } from "./Nou";
 import { ProFoot } from "./ProFoot";
 
-export function Editions({ status, actions }: { status: LicenseStatus; actions: LicenseActions }) {
+export function Editions({ status, actions }: { status: Choosing; actions: LicenseActions }) {
   const now = editionNow(status);
   const { community, pro } = status;
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-      <EditionCard which="community" edition={community} here={now === "community"} price={<Price amount="Free" once="No license needed" />} />
+      <EditionCard which="community" edition={drawnAs("community", community)} here={now === "community"} price={<Price under="No license needed">Free</Price>} />
       <EditionCard
         which="pro"
-        edition={pro}
+        edition={drawnAs("pro", pro)}
         here={now === "pro"}
-        price={pro ? <ProPrice price={pro.price} /> : <p className="mt-3.5 text-[15px] leading-relaxed text-base-content/65">Pro is not on sale just now.</p>}
+        price={<ProPrice shown={pro} />}
         first="Everything in Community"
         foot={<ProFoot status={status} actions={actions} />}
       />
@@ -32,6 +36,18 @@ export function Editions({ status, actions }: { status: LicenseStatus; actions: 
 }
 
 const NAMES = { community: "Community", pro: "Pro" } as const;
+
+/** What a card draws of its edition, whoever's words they are. */
+interface Drawn extends Pick<LicenseEdition, "description" | "benefits"> {
+  picture: { src: string; alt: string } | null;
+}
+
+/** Null where it is not on sale: there is nothing to say of it then but that. */
+function drawnAs(which: keyof typeof NAMES, shown: LicenseShown): Drawn | null {
+  if (shown.from === "release") return CARRIED[which];
+  const { edition } = shown;
+  return edition && { ...edition, picture: edition.picture && { src: `${control}/license/picture/${which}?v=${edition.picture.v}`, alt: edition.picture.alt } };
+}
 
 function EditionCard({
   which,
@@ -42,7 +58,7 @@ function EditionCard({
   foot,
 }: {
   which: keyof typeof NAMES;
-  edition: LicenseEdition | null;
+  edition: Drawn | null;
   here: boolean;
   price: ReactNode;
   /** What it has of the other one, before what it brings itself. */
@@ -51,7 +67,7 @@ function EditionCard({
 }) {
   return (
     <section data-edition={which} className={cn("flex flex-col overflow-hidden rounded-[22px] border bg-base-100 shadow-soft", here ? "border-secondary ring-1 ring-secondary" : "border-base-content/[0.08]")}>
-      {edition?.picture && <Picture which={which} picture={edition.picture} here={here} />}
+      {edition?.picture && <Picture {...edition.picture} here={here} />}
       <div className="flex flex-1 flex-col p-5 sm:px-6 sm:py-[1.375rem]">
         <div className="flex min-h-[1.875rem] items-center justify-between gap-2.5">
           <h2 className="text-xl text-base-content">{NAMES[which]}</h2>
@@ -87,42 +103,60 @@ function Benefit({ icon: Icon, said, className }: { icon: typeof Check; said: st
 }
 
 /** Its place is kept while it is on its way, and given up where it does not come. */
-function Picture({ which, picture, here }: { which: keyof typeof NAMES; picture: NonNullable<LicenseEdition["picture"]>; here: boolean }) {
+function Picture({ src, alt, here }: { src: string; alt: string; here: boolean }) {
   const [missing, setMissing] = useState<string | null>(null);
-  if (missing === picture.v) return null;
+  if (missing === src) return null;
   return (
     <img
-      src={`${control}/license/picture/${which}?v=${picture.v}`}
-      alt={picture.alt}
+      src={src}
+      alt={alt}
       decoding="async"
       className={cn("block aspect-video w-full border-b border-base-content/[0.08] bg-base-200 object-cover", here && "max-md:aspect-[2/1]")}
-      onError={() => setMissing(picture.v)}
+      onError={() => setMissing(src)}
     />
   );
 }
 
-function Price({ amount, unit, was, once }: { amount: string; unit?: string; was?: string | undefined; once: string }) {
+function Price({ under, children }: { under: string; children: ReactNode }) {
   return (
     <div className="mt-3.5">
-      <p className="flex flex-wrap items-baseline gap-x-2 text-[26px] font-bold leading-tight tracking-[-0.015em] tabular-nums text-base-content">
-        {was && (
-          <s className="text-lg font-semibold text-base-content/65">
-            <span className="sr-only">Before: </span>
-            {was}
-          </s>
-        )}
-        {amount}
-        {unit && <span className="text-[15px] font-semibold tracking-normal text-base-content/65">{unit}</span>}
-      </p>
-      <p className="mt-0.5 text-[13px] leading-relaxed text-base-content/65">{once}</p>
+      <p className="text-[26px] font-bold leading-tight tracking-[-0.015em] tabular-nums text-base-content">{children}</p>
+      <p className="mt-0.5 text-[13px] leading-relaxed text-base-content/65">{under}</p>
     </div>
   );
 }
 
-/** `1000` as `1,000`: a whole number that may hold more digits than a number does. */
-const grouped = (credits: string): string => BigInt(credits).toLocaleString("en-US");
+function ProPrice({ shown }: { shown: LicenseShown }) {
+  if (shown.from === "release") {
+    return (
+      <Price under={priceSaid(shown, false)}>
+        <a href={CARRIED.pro.url} target="_blank" rel="noreferrer" className="-my-1.5 inline-flex min-h-11 items-center gap-1.5 align-top text-[15px] tracking-normal text-secondary hover:underline">
+          See the price in the Vault <ExternalLink size={16} aria-hidden="true" />
+        </a>
+      </Price>
+    );
+  }
+  if (!shown.edition) return <p className="mt-3.5 text-[15px] leading-relaxed text-base-content/65">{notOnSaleSaid(shown)}</p>;
+  const { price } = shown.edition;
+  return <Price under={priceSaid(shown, price === null)}>{price ? <InNou {...price} /> : "Free"}</Price>;
+}
 
-function ProPrice({ price }: { price: LicenseEdition["price"] }) {
-  if (!price) return <Price amount="Free" once="For one machine" />;
-  return <Price amount={grouped(price.credits)} unit={`${price.unit} ${price.fiat}`.trim()} was={price.was ? grouped(price.was) : undefined} once="Pay once, for one machine" />;
+/** In NOU, which opens what that is, and in the two currencies it is sold for: one `or` the other, as each is its own price. */
+function InNou({ credits, was }: NonNullable<LicenseEdition["price"]>) {
+  return (
+    <>
+      {was && (
+        <>
+          <s className="text-lg font-semibold text-base-content/65">
+            <span className="sr-only">Before: </span>
+            {grouped(was)}
+          </s>{" "}
+        </>
+      )}
+      {grouped(credits)}{" "}
+      <span className="text-[15px] font-semibold tracking-normal text-base-content/65">
+        <Nou /> · {dollars(credits)} <span className="whitespace-nowrap">or {rupiah(credits)}</span>
+      </span>
+    </>
+  );
 }
