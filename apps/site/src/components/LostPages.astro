@@ -1,0 +1,13 @@
+---
+/**
+ * The manual's pages by name, for the script that finds the nearest one (`Lost.astro`): the sidebar's own list, which
+ * only something inside a Starlight page can read.
+ */
+
+type Entry = (typeof Astro.locals.starlightRoute.sidebar)[number];
+
+const linksOf = (entries: readonly Entry[]): Array<{ href: string; label: string }> =>
+  entries.flatMap((entry) => (entry.type === 'group' ? linksOf(entry.entries) : [{ href: entry.href, label: entry.label }]));
+---
+
+<script is:inline type="application/json" data-lost-pages set:html={JSON.stringify(linksOf(Astro.locals.starlightRoute.sidebar)).replaceAll('<', '\\u003c')} />

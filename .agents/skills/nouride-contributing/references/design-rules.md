@@ -128,7 +128,8 @@ ride. With a mouse it rides after the pointer; with a finger it rides along the 
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
 **The game** (`apps/site/src/play/`, on a page through `components/play/Game.astro`) is the same cat on the same
-scooter, bringing messages home: a section of the landing page and a page of its own (`/play/`).
+scooter, bringing messages home: a section of the landing page, a page of its own (`/play/`), and the page of an
+address that leads nowhere (`Lost.astro`), which helps the reader on first.
 
 - Its rules know no screen (`rules.mjs`, `course.mjs`): a run is the same on a phone and on a desk, and whatever the
   road brings can be got through with the one button. A new piece of road is one line in `PIECES`, and its test plays it.
