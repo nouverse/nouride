@@ -1111,14 +1111,24 @@ conversation** menghapus yang di-pin juga.
 (`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Selagi agent mengerjakan permintaanmu, tag lagi untuk
 [menambahkan sesuatu](/id/docs/manual/chatting/#mengirim-pesan-selagi-ia-bekerja): ia membacanya di langkah berikutnya.
 Agent yang sedang bekerja untuk orang lain, atau pesan berisi file, harus menunggu sampai ia selesai, dan daftar namanya
-bilang begitu. Header room menampilkan anggotanya sebagai tag yang kamu
-ketik, dan bilang siapa yang menjawab pesan tanpa tag, kalau memang ada: orchestrator kalau ia ada di room itu, atau
-satu-satunya agent di room itu. Admin memilihnya di situ (0.8.39): **Who answers with no tag**, di sebelah tag-tagnya,
-menawarkan bawaannya, **A tag is needed** dan tiap agent di room itu; di HP pilihannya ada di menu room. `/mention` yang
-diketik di room itu berbuat sama, dan setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku di sini.
-**Add agent** memasukkan agent lain; menu room untuk mengganti nama, mengeluarkan agent, atau
-menghapus room. Kalau satu agent di room bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu
-sendiri, di atas balasan agent yang bertanya (0.8.39).
+bilang begitu. Pesan tanpa tag dijawab orchestrator kalau ia ada di room itu, atau satu-satunya agent di room itu;
+baris di bawah kotak ketik bilang siapa yang akan menjawab, atau bahwa gak ada yang menjawab. Kalau satu agent di room
+bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu sendiri, di atas balasan agent yang
+bertanya (0.8.39).
+
+**Room settings** adalah tombol di ujung header room, dan nama room-nya juga membukanya (0.8.73). Semua tentang room itu
+ada di situ, dan tiap perubahan langsung tersimpan:
+
+- **Name.** Kosongkan, dan room itu memakai nama agent di dalamnya.
+- **Who answers a message with no tag.** Admin yang memilih: **Default**, **A tag is needed**, atau satu agent di room
+  itu. `/mention` yang diketik di room berbuat sama. Setelan yang membuat grup di aplikasi chat menunggu tag gak berlaku
+  di sini.
+- **Agents in this room.** Tambah agent dari daftarnya, atau keluarkan dengan ✕ di sebelah namanya. Yang sudah ia
+  katakan tetap ada di room.
+- **Delete room.** Kamu ditanya dulu, sama seperti sebelum mengeluarkan agent.
+
+Topic punya semuanya juga, di **Topic settings**, ditambah **Mark as done**. Akun yang hanya boleh melihat bisa membaca
+semuanya dan gak bisa mengubah apa pun.
 
 **Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
 yang isinya **Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah
@@ -1135,7 +1145,7 @@ pesannya gak punya **Reply** di sini.
 
 - **Topic** adalah satu bahasan dengan riwayatnya sendiri: agent di dalamnya membaca topic itu, bukan seluruh room. Beri
   nama, tag kalau perlu, dan pilih agent room yang ikut. Kalau dimulai dari sebuah pesan, pesan itu menunggu di kotak
-  ketik topic untuk kamu kirim. **Mark as done** di menu topic memindahkannya ke bawah topic yang masih jalan. Di Chats,
+  ketik topic untuk kamu kirim. **Mark as done** di **Topic settings** memindahkannya ke bawah topic yang masih jalan. Di Chats,
   topic ada di baris room-nya, dan kolom cari menemukannya dari namanya. Kalau room-nya dihapus, topic-nya tetap ada,
   masing-masing jadi room sendiri.
 - **Pin** menyimpan sebuah pesan di atas untuk semua orang di room itu, lengkap dengan isinya, meski pesannya sendiri

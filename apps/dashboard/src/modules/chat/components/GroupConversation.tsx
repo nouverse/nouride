@@ -28,7 +28,7 @@ import { usePinnedGroups } from "../hooks/use-pinned";
 import { groupKey } from "../lib/chat-list";
 import { groupStream, readTags, type GroupEntry } from "@/commons/lib/group-stream";
 import { lastSaid, saidInRoom, saidInTurn } from "@/commons/lib/said";
-import { HEADER_BUTTON } from "./AgentHeader";
+import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
 import { EntryMarks } from "@/commons/components/chat/StreamMarks";
@@ -101,7 +101,7 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
-      <header className="z-20 flex h-[4.25rem] shrink-0 items-center gap-1.5 border-b border-base-content/[0.08] bg-base-100/80 px-2 backdrop-blur-xl sm:gap-2.5 sm:px-5">
+      <header className={HEADER}>
         <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
           <ChevronLeft size={22} aria-hidden="true" />
         </Link>

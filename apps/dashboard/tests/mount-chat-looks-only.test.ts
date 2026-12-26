@@ -55,13 +55,13 @@ describe("an account that only looks", () => {
     });
   });
 
-  test.each([["viewer", false], ["operator", true]] as const)("a room's bar, for a %s", async (role, writes) => {
+  test.each([["viewer", false], ["operator", true]] as const)("a room's box, for a %s", async (role, writes) => {
     const room = { gatewayId: "web:dashboard", chatId: "room_1", title: "Build crew", createdAt: 1, members: [{ agentId: "elsewhere", addedAt: 1 }] };
     answer({ ...as(role), "/rooms/room_1": ok({ room }) });
     await renderPage("/chat/room/room_1", async (host) => {
       await eventually(() => host.querySelector("header h2")?.textContent === "Build crew", 3_000, "the room's bar");
-      await eventually(() => (writes ? box() !== null : note() !== null), 3_000, "what is under it");
-      expect([button("More for this room") !== null, [...host.querySelectorAll("header button")].some((one) => one.textContent?.includes("Add agent"))]).toEqual([writes, writes]);
+      await eventually(() => box() !== null || note() !== null, 3_000, "what is under it");
+      expect([box() !== null, note() !== null]).toEqual([writes, !writes]);
     });
   });
 

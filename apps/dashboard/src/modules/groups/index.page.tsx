@@ -12,6 +12,7 @@ import { platformName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { FOLD } from "@/commons/components/ui/fold-table";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
+import { WhoAnswers } from "@/commons/components/chat/WhoAnswers";
 import { isAdmin, useMe } from "@/commons/lib/session";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -28,7 +29,6 @@ import { ListLoading } from "@/commons/components/ui/Spinner";
 import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { TellsPeople } from "./components/TellsPeople";
-import { WhoAnswers } from "./components/WhoAnswers";
 
 /** A room nobody named, by a short form of its id: what there is to tell two of them apart. */
 function shortChatId(chatId: string): string {
@@ -192,7 +192,7 @@ function GroupRow({
       <td className={cn("text-xs align-top sm:px-3 sm:py-3", FOLD.whole)}>
         {/* Named on a phone, where there is no column header to say what is picked. */}
         <span className={cn("mb-1 block text-base-content/65", FOLD.label)}>No tag: who answers</span>
-        <WhoAnswers group={group} agents={agents} orchestrator={orchestrator} editable={editable} onChanged={onChanged} />
+        <WhoAnswers room={group} agents={agents} orchestrator={orchestrator} editable={editable} onChanged={onChanged} small />
       </td>
       <td className={cn("text-xs text-base-content/80 align-top sm:px-3 sm:py-3", FOLD.whole)}>
         {/* Named on a phone, where there is no column header to say what the names are. */}

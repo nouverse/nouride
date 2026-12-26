@@ -428,8 +428,8 @@ grupnya, bukan milik satu bot: kalau ada beberapa bot kita di grup itu, semuanya
 sama, dan perintahnya dijawab sekali. Mengubahnya hak admin, sama seperti `/daemon-restart`; orang lain
 diberi tahu begitu dan gak ada yang berubah. Di DM perintah ini gak berbuat apa-apa: DM selalu dijawab.
 Pilihan yang sama ada di halaman **Groups** di dashboard, satu daftar per grup, dan yang dikatakan satu
-tempat terlihat di tempat lainnya. Room yang dibuat di dashboard juga punya pilihan ini di header-nya
-(0.8.39): **Who answers with no tag**, untuk admin, di antara agent room itu sendiri.
+tempat terlihat di tempat lainnya. Room yang dibuat di dashboard juga punya pilihan ini di **Room
+settings**-nya: **Who answers a message with no tag**, untuk admin, di antara agent room itu sendiri.
 
 `/mention@NovelistBot`, cara menu perintah Telegram menulis perintah untuk satu bot, dijawab oleh bot
 itu: ia bilang siapa yang menjawab di sini sekarang, dan cara memberikan grup itu kepadanya.

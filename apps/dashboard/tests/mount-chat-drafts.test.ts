@@ -67,7 +67,7 @@ async function leaveTo(path: string, app: MountedApp) {
 /** Whose each conversation here is, and what each room is called. */
 const CALLED: Record<string, string> = { "/ses_1": "Nouva", "/ses_2": "Nix", "/room/room_1": "Build crew", "/room/room_2": "Night shift" };
 /** The chat on screen as a person tells one from another: what its bar says, and whether there is something to delete. */
-const shown = () => ({ bar: one('[aria-label="Conversation"] header')?.textContent ?? "", begun: one('button[aria-label^="More for this"]') !== null });
+const shown = () => ({ bar: one('[aria-label="Conversation"] header')?.textContent ?? "", begun: one('button[aria-label^="More for this"], button[aria-label="Room settings"]') !== null });
 /** To a chat by a link on the page, its row in the list or New chat in its bar, and that chat drawn: its address comes first. */
 async function open(app: MountedApp, to: string) {
   const [path, agent] = to.split("?agent=") as [string, string | undefined];

@@ -3,17 +3,15 @@
  * put in the new topic's box, to read and send: nothing is asked of an agent from here.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { Hash, Plus, X } from "lucide-react";
+import { Hash, Plus } from "lucide-react";
 import { AgentMultiSelect } from "@/commons/components/agents/AgentMultiSelect";
-import { Leaving, overPage } from "@/commons/components/ui/OverPage";
-import { Sheet } from "@/commons/components/ui/Sheet";
+import { DialogSheet } from "@/commons/components/ui/DialogSheet";
 import { useToast } from "@/commons/components/ui/toast";
 import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
-import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
 import { callOf, preview, type SaidMessage } from "@/commons/lib/said";
 import { cn } from "@/commons/lib/utils";
@@ -36,48 +34,15 @@ interface StartTopicProps {
 
 type FormProps = Omit<StartTopicProps, "start"> & { start: TopicStart };
 
-/** Over the page's middle, and on a phone a sheet from the foot of the screen. */
 export function StartTopicDialog({ start, ...rest }: StartTopicProps) {
-  const isWide = useWide();
-  // A sheet is still drawn as it goes, with what it held.
-  const last = useRef(start);
-  if (start) last.current = start;
-  if (isWide) return <Leaving value={start}>{(shown) => <StartTopicBox start={shown} {...rest} />}</Leaving>;
   return (
-    <Sheet open={start !== null} onClose={rest.onClose} label="Start topic" closeLabel="Close" lazy>
-      {last.current ? <StartTopicForm start={last.current} className="px-4 pt-2 pb-4" {...rest} /> : null}
-    </Sheet>
+    <DialogSheet value={start} label="Start topic" field onClose={rest.onClose}>
+      {(shown) => <StartTopicForm start={shown} {...rest} />}
+    </DialogSheet>
   );
 }
 
-function StartTopicBox(props: FormProps) {
-  const { onClose } = props;
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [onClose]);
-
-  return overPage(
-    <div className="modal modal-open" role="dialog" aria-label="Start topic">
-      <div className="modal-box flex max-h-[90dvh] max-w-lg flex-col gap-4 overflow-hidden rounded-[26px] p-6">
-        <div className="flex items-center gap-3">
-          <h2 className="min-w-0 flex-1 font-display text-xl font-medium tracking-tight">Start topic</h2>
-          <button type="button" className="btn btn-ghost btn-square size-9 rounded-xl" aria-label="Close" onClick={onClose}>
-            <X size={16} />
-          </button>
-        </div>
-        <StartTopicForm {...props} isTyping className="-m-1 p-1" />
-      </div>
-      <button type="button" className="modal-backdrop" aria-label="Close" onClick={onClose} />
-    </div>,
-  );
-}
-
-/** `isTyping`: its name takes the keys at once. Not on a phone, whose keyboard would come up over the rest. */
-function StartTopicForm({ start, members, tags, onClose, onMade, isTyping = false, className }: FormProps & { isTyping?: boolean; className?: string }) {
+function StartTopicForm({ start, members, tags, onClose, onMade }: FormProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -100,7 +65,7 @@ function StartTopicForm({ start, members, tags, onClose, onMade, isTyping = fals
   const isReady = name.trim() !== "" && agentIds.length > 0;
   return (
     <form
-      className={cn("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain", className)}
+      className="flex flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (isReady) create.mutate();
@@ -121,7 +86,7 @@ function StartTopicForm({ start, members, tags, onClose, onMade, isTyping = fals
         Topic name
         <span className="input w-full gap-2 rounded-[14px]">
           <Hash size={16} className="shrink-0 text-secondary" aria-hidden="true" />
-          <input autoFocus={isTyping} className="min-w-0 grow font-medium" value={name} maxLength={TITLE_MAX} placeholder="What it is about" onChange={(event) => setName(event.target.value)} />
+          <input className="min-w-0 grow font-medium" value={name} maxLength={TITLE_MAX} placeholder="What it is about" onChange={(event) => setName(event.target.value)} />
         </span>
       </label>
 

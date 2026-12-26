@@ -1,10 +1,9 @@
 /**
- * Who answers a message that tags nobody in one room, as a picker's values have it: the room's own setting, the one
- * `/mention` writes from the chat. Picked on the Groups page and in the header of a room made in the dashboard, by one
- * set of values and in the same words, so neither says something the other does not.
+ * Who answers a message that tags nobody in one room, as its picker's values have it (`WhoAnswers`): the room's own
+ * setting, the one `/mention` writes from the chat.
  */
 
-import type { GroupRecord } from "@nouride/wire";
+import type { UntaggedAnswer } from "@nouride/wire";
 
 export const DEFAULT = "default";
 export const REQUIRED = "required";
@@ -14,7 +13,7 @@ const AGENT = "agent:";
 export const agentChoice = (agentId: string): string => `${AGENT}${agentId}`;
 
 /** What is picked now, as the list's values have it: an agent picked that is gone reads as nobody, by its absence. */
-export function pickedOf(room: Pick<GroupRecord, "mention" | "untagged">): string {
+export function pickedOf(room: UntaggedAnswer): string {
   if (!room.mention) return DEFAULT;
   if (room.mention.requireTag) return REQUIRED;
   return agentChoice(room.mention.answerer ?? room.untagged ?? "");

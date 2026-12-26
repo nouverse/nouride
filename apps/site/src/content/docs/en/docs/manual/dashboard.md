@@ -1057,15 +1057,22 @@ unpins it, it is deleted by its age like the rest. **Delete conversation** delet
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. While an agent works on what you asked, tag it again to
 [add to that](/en/docs/manual/chatting/#sending-a-message-while-it-works): it reads your message at its next step. One
-at work for somebody else, or a message with a file, has to wait until it is done, and the list of names says so. The
-room's header shows its members as the tags you type,
-and says who answers a message with no tag, if anyone does: the orchestrator when it is in the room, or the room's only
-agent. An admin picks it there (0.8.39): **Who answers with no tag**, beside the tags, offers the default, **A tag is
-needed** and each agent of the room; on a phone it is in the room's menu. `/mention` typed in the room does the same,
-and the setting that makes chat-app groups wait for a tag does not apply here. **Add
-agent** brings another one in; the room's menu renames it, takes an agent out, or deletes it. When one agent of the
-room asks another that is in it, the answer is that agent's own message, above the reply of the one that asked
-(0.8.39).
+at work for somebody else, or a message with a file, has to wait until it is done, and the list of names says so. A
+message with no tag goes to the orchestrator when it is in the room, or to the room's only agent; the line under the box
+says who will answer it, or that nobody does. When one agent of the room asks another that is in it, the answer is that
+agent's own message, above the reply of the one that asked (0.8.39).
+
+**Room settings** is the button at the end of the room's header, and the room's name opens it too (0.8.73). Everything
+about the room is in it, and each change is saved as you make it:
+
+- **Name.** Leave it empty and the room goes by its agents' names.
+- **Who answers a message with no tag.** An admin picks it: **Default**, **A tag is needed**, or one agent of the room.
+  `/mention` typed in the room does the same. The setting that makes chat-app groups wait for a tag does not apply here.
+- **Agents in this room.** Add one from the list, or take one out with its ✕. What it said stays in the room.
+- **Delete room.** You are asked first, as you are before an agent is taken out.
+
+A topic has the same under **Topic settings**, with **Mark as done** as well. An account that only looks can read all of
+it and change nothing.
 
 **What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
 and **Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone
@@ -1081,7 +1088,7 @@ line to go to it. A chat on a chat app is answered in that app, so its messages 
 
 - **A topic** is one subject with its own history: its agents read that topic, not the whole room. Give it a name, a tag
   if you like, and the room's agents that should be in it. Started from a message, that message waits in the topic's box
-  for you to send. **Mark as done**, in the topic's menu, moves it under the open ones. In Chats a topic is in its room's
+  for you to send. **Mark as done**, in **Topic settings**, moves it under the open ones. In Chats a topic is in its room's
   row, and the search finds it by name. Delete the room and its topics stay, each a room of its own.
 - **A pin** keeps a message at the top for everyone in the room, with its words, even after the message itself is gone.
   In the chat the message says **Pinned**, beside its agent's name or over your own words.

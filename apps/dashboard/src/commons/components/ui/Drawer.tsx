@@ -104,8 +104,8 @@ export function Drawer({
 }
 
 /**
- * While a drawer or a sheet is open: Escape closes it (`useEscape`), it takes the focus — its first field when `field`
- * and it has one, else the panel itself — and as it closes it gives the focus back to whatever had it.
+ * While a drawer, a sheet or a dialog is open: Escape closes it (`useEscape`), it takes the focus — its first field when
+ * `field` and it has one, else the panel itself — and as it closes it gives the focus back to whatever had it.
  */
 export function useOpenFocus(open: boolean, panel: RefObject<HTMLElement | null>, onClose: () => void, field: boolean): void {
   useEscape(open, panel, onClose);

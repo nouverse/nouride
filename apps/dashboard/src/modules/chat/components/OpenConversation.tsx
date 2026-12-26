@@ -90,7 +90,8 @@ export function OpenConversation(
         header={(now) =>
           now.room ? (
             <>
-              <RoomHeader room={now.room} data={data} said={roomEntry ?? now.room} onDelete={open.deleteOnScreen} deleting={open.deleting} />
+              {/* Its own for each room: gone from one to another, what was open or typed in the first is put away with it. */}
+              <RoomHeader key={now.room.chatId} room={now.room} data={data} answers={roomEntry ?? now.room} onDelete={open.deleteOnScreen} deleting={open.deleting} />
               {topics.brief(now.room)}
             </>
           ) : (

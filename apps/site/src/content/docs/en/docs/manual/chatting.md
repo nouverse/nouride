@@ -412,8 +412,8 @@ It belongs to the group, not to one bot: with several of our bots in the group, 
 same setting, and the command is answered once. Changing it is an admin's, as for `/daemon-restart`;
 anyone else is told so and nothing changes. In a DM it does nothing: a DM always gets an answer. The
 same choice is on the dashboard's **Groups** page, one list per group, and what either says the other
-shows. A room made in the dashboard has it in its header too (0.8.39): **Who answers with no tag**, for an
-admin, among the room's own agents.
+shows. A room made in the dashboard has it in its **Room settings** too: **Who answers a message with no
+tag**, for an admin, among the room's own agents.
 
 `/mention@NovelistBot`, the way Telegram's command menu writes a command for one bot, is answered by
 that bot: it says who answers here now, and how to give the group to it.

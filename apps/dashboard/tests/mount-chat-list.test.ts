@@ -436,13 +436,11 @@ describe("an agent's tag", () => {
       const reply = host.querySelector('[data-agent="nix"]')!;
       seen.answer = [...reply.querySelectorAll("[data-agent-tag]")].map((tag) => tag.textContent);
       seen.code = reply.querySelector("code")?.querySelector("[data-agent-tag]") ?? null;
-      seen.chips = [...host.querySelectorAll('ul[aria-label="In this room"] [data-agent-tag]')].map((tag) => tag.getAttribute("data-agent-tag"));
     });
     expect(seen.bubble).toEqual(["@nouva=nouva", "@nix=nix"]);
     expect(seen.bubbleStyle).toContain("color-mix");
     expect(seen.answer).toEqual(["@nouva"]);
     expect(seen.code).toBeNull();
-    expect(seen.chips).toEqual(["nouva", "nix"]);
   });
 });
 
