@@ -28,7 +28,7 @@ describe("what a person wrote in a message of files alone", () => {
 
   test("the stand-in is the one the daemon writes", () => {
     const daemon = readFileSync(join(import.meta.dir, "../../engine/src/modules/pipeline/turn-state.ts"), "utf8");
-    expect(daemon).toContain('prompt: text.trim() || "(attachment)",');
+    expect(daemon).toContain('envelope.attachments?.length ? "(attachment)"');
   });
 });
 

@@ -20,6 +20,7 @@ import { isEdit } from "./edit-rules.ts";
 import { arriveEdit, type EditLedger } from "./edits.ts";
 import type { InboxDesk } from "./inbox-desk.ts";
 import type { RoomMemory } from "./room-memory.ts";
+import { quotedOf } from "./quoted.ts";
 import { isSideQuestion } from "./side-question.ts";
 import { steerOnArrival } from "./steer-accept.ts";
 import { keepPersonMessage } from "./archive-said.ts";
@@ -94,6 +95,7 @@ export function arrive(parts: ArrivalParts, gateway: Gateway, arrived: MessageEn
       at: envelope.timestamp,
       ...(envelope.idsPerConnection ? { idsPerConnection: true } : {}),
       ...(envelope.forwarded ? { forwarded: true } : {}),
+      quoted: quotedOf(envelope),
     });
     // Memory's archive keeps it on the same terms, and for good: the room log is swept after `session_days`.
     keepPersonMessage(parts.deps, envelope);

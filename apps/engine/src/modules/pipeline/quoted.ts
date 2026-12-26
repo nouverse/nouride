@@ -5,6 +5,8 @@
  */
 
 import type { FoldedReply, MessageEnvelope } from "@nouride/shared";
+import type { QuotedMessage } from "@nouride/wire";
+import { keptQuotes, quoteBlock } from "@/commons/quoted-messages.ts";
 import { messageAttachmentRefs } from "@/modules/attachments/chat-attachments.store.ts";
 
 /** What one message replied to. */
@@ -15,6 +17,11 @@ const isReply = (one: Replied): boolean => Boolean(one.replyTo || one.quotedText
 /** Everything `envelope` replies to, in the order it was said. Empty for a message that replies to nothing. */
 export function repliesIn(envelope: MessageEnvelope): Replied[] {
   return [envelope, ...(envelope.alsoReplied ?? [])].filter(isReply);
+}
+
+/** What it replies to, as it is kept beside its words: with the message in a room, and with the turn that answers it. */
+export function quotedOf(envelope: MessageEnvelope): QuotedMessage[] {
+  return keptQuotes(repliesIn(envelope).map(({ replyTo, quotedSender, quotedText }) => ({ ...(replyTo ? { id: replyTo } : {}), ...(quotedSender ? { name: quotedSender } : {}), text: quotedText ?? "" })));
 }
 
 /** The files on every message `envelope` replies to, by ref: the first `each` of each. */
@@ -51,18 +58,13 @@ export function withQuotedContext(envelope: MessageEnvelope, text: string): stri
   const after: string[] = [];
   // The last first: each one's words are looked for in what was said up to there.
   for (const reply of [...(envelope.alsoReplied ?? [])].reverse()) {
-    const block = quoteBlock(reply);
+    const block = quoteBlock(reply.quotedText, reply.quotedSender);
     if (!block) continue;
     const at = wordsAt(before, reply.words);
     after.unshift(block, before.slice(at));
     before = before.slice(0, at).trimEnd();
   }
-  return [quoteBlock(envelope), before, ...after].filter((part) => part.trim()).join("\n\n");
-}
-
-function quoteBlock({ quotedText, quotedSender }: Replied): string {
-  const quoted = quotedText?.trim();
-  return quoted ? `> ${quotedSender ? `[${quotedSender}]: ` : ""}${quoted.replace(/\n/g, "\n> ")}` : "";
+  return [quoteBlock(envelope.quotedText, envelope.quotedSender), before, ...after].filter((part) => part.trim()).join("\n\n");
 }
 
 /**

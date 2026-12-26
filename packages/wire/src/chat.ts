@@ -33,6 +33,19 @@ export interface LiveEditOffer {
 /** An automation with an agent's change made, as its page is handed it: the `value` of an offer of kind `automation`. */
 export type { AutomationChange } from "@nouride/shared";
 
+/**
+ * A message another one answers: what a reply replied to, on a chat app or in the dashboard. A copy from when the reply was
+ * sent, since the message itself may be gone by the time it is read.
+ */
+export interface QuotedMessage {
+  /** Its id in the chat, where the one who sent the reply said it. */
+  id?: string;
+  /** Who wrote it, by the name the reply was sent with. */
+  name?: string;
+  /** Its words, the first 500 characters of them. */
+  text: string;
+}
+
 export interface ChatMessageStep {
   name: string;
   text: string;
@@ -96,6 +109,9 @@ export interface TurnStep {
   liveEdit?: string;
   /** A `steer` that is a person's edit: the message it changes (stream 1.3). Absent from a daemon before it. */
   editOf?: string;
+  /** A `steer`: the message it is, by its id, and what that one answers (stream 1.14). Absent from a daemon before it. */
+  messageId?: string;
+  quoted?: QuotedMessage[];
 }
 
 export type TurnStatus =
@@ -193,6 +209,11 @@ export interface ChatTurn {
   attachments?: TurnAttachment[];
   status: TurnStatus;
   prompt: string;
+  /**
+   * What the question answers, where it was sent as a reply: drawn over its words. More than one where several messages
+   * became one question.
+   */
+  quoted?: QuotedMessage[];
   reply: string;
   error?: string;
   model?: string;
@@ -552,6 +573,8 @@ export interface RoomMessage {
   at: number;
   /** Its sender passed it on from another chat: the bubble says "Forwarded" above its words. */
   forwarded?: true;
+  /** The message it answers, where it was sent as a reply: drawn over its words. */
+  quoted?: QuotedMessage[];
 }
 
 export interface Transcript {

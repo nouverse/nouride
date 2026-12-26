@@ -7,8 +7,8 @@ kind carries, what a reader can rely on, and how it may change. The source of tr
 `packages/shared/src/types/events.ts`; `apps/engine/tests/contracts/events-contract.test.ts` holds this page, the
 daemon's writers and the dashboard to it.
 
-**Protocol 1.13** (Nouride 0.8.72; 1.12 from 0.8.68, 1.11 from 0.8.64, 1.10 from 0.8.46, 1.9 from 0.8.34, 1.8 from 0.8.17, 1.7 from 0.8.12, 1.6 from 0.8.8, 1.5 from 0.8.0, 1.4 from 0.7.26, 1.3 from 0.7.14, 1.2 from 0.7.11, 1.1 from 0.7.10, 1.0 from 0.7.6).
-`GET /events` answers `version`, `/health` answers `eventProtocol`, and both routes send `x-event-protocol: 1.13`. A reader compares
+**Protocol 1.14** (Nouride 0.8.73; 1.13 from 0.8.72, 1.12 from 0.8.68, 1.11 from 0.8.64, 1.10 from 0.8.46, 1.9 from 0.8.34, 1.8 from 0.8.17, 1.7 from 0.8.12, 1.6 from 0.8.8, 1.5 from 0.8.0, 1.4 from 0.7.26, 1.3 from 0.7.14, 1.2 from 0.7.11, 1.1 from 0.7.10, 1.0 from 0.7.6).
+`GET /events` answers `version`, `/health` answers `eventProtocol`, and both routes send `x-event-protocol: 1.14`. A reader compares
 the major.
 
 ## Reading it
@@ -75,11 +75,11 @@ as the turn's step log. A key marked `?` may be absent.
 | `tool_done` | A tool call ended: how it went, how long it took | `step` `text` `callId` `name` `error` `outcome?` `page?` `liveEdit?` `via?` `by?` |
 | `note` | The daemon remarking — calls at once, output kept in a file; `capped` marks the step log reaching 500 | `step` `text` `capped?` `via?` `by?` |
 | `waiting` | Parked on a person, an approval | `step` `text` `callId?` `name?` `approvalId?` `via?` `by?` |
-| `steer` | A message sent while the turn worked, once read; `editOf`, the sender's edit of the message it names | `step` `text` `editOf?` |
+| `steer` | A message sent while the turn worked, once read; `editOf`, the sender's edit of the message it names; `messageId` and `quoted` (1.14), which message it is and what it answers | `step` `text` `editOf?` `messageId?` `quoted?` |
 | `steer_reply` | What its sender was told back at once | `step` `text` |
 | `retry` | A model call asked again, said while the wait happens | `step` `text` `reason` `from?` `to?` `failure?` `attempt?` `maxAttempts?` `delayMs?` `status?` `dropped?` `via?` `by?` |
 | `compact` | The conversation made to fit | `step` `text` `phase` `turns?` `tokens?` `pruned?` `dropped?` `via?` `by?` |
-| `turn` | A turn's start, a command's answer, or its end; `editOf` on a start, a turn answering a person's edit; `via` and `by` on a start, a delegate's own turn | `phase` `sessionId?` `prompt?` `messageId?` `senderId?` `editOf?` `status?` `reply?` `replyChars?` `error?` `model?` `toolCalls?` `inputTokens?` `outputTokens?` `via?` `by?` |
+| `turn` | A turn's start, a command's answer, or its end; `editOf` on a start, a turn answering a person's edit; `via` and `by` on a start, a delegate's own turn; `quoted` (1.14) on a start and a command's answer, what the question answers | `phase` `sessionId?` `prompt?` `messageId?` `senderId?` `editOf?` `quoted?` `status?` `reply?` `replyChars?` `error?` `model?` `toolCalls?` `inputTokens?` `outputTokens?` `via?` `by?` |
 | `context` | What one model request of the turn carried (1.4) — not a step | `request` `estimatedTokens` `cleared` `keptAt?` `summary` `notes` `via?` `by?` |
 | `unstep` | Steps taken back off the turn | `steps` |
 | `reply` | The answer's new text since the last row | `from` `text` |
@@ -150,6 +150,10 @@ turn that waits on it, marked `via` and `by`, as its steps are.
   edited, `editOf`. A turn's start carries it when the turn answers an edit — `messageId` the same message when it was
   edited while it waited and is answered as corrected, a turn of its own when it was edited after it was answered. A
   `steer` carries it when the turn read the edit as it worked, and its line starts `✎ `.
+- **A reply says what it answers** (1.14): `quoted`, on the start of the turn that answers it, on a command's answer and
+  on a `steer`, is a list of `{id?, name?, text}`: the words of the message replied to (at most 500 characters), its id
+  in the chat and who wrote it. One, or several where several messages became one question. `prompt` and a `steer`'s
+  `text` are the person's own words, without it.
 - **`unstep` takes back** steps already written. Nothing is deleted; leave those numbers out.
 - **The answer:** `reply.from` is a splice offset — the answer so far is `text.slice(0, from) + data.text`. A `reply`
   row holds at most 2,000 characters and is never cut: a longer chunk comes as several rows, each with its own `from`,

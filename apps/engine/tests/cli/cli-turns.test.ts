@@ -74,6 +74,15 @@ describe("nouride turns show", () => {
     expect(out).toContain("DeepSeek is cheaper; Luna is faster.");
   });
 
+  test("a question sent as a reply is shown with what it answered; one that was not has no such line", async () => {
+    const replied = { ...inspection, turn: { ...inspection.turn, prompt: "the second one", quoted: [{ id: "q1", name: "Ren", text: "DeepSeek,\nor Luna?" }, { text: "And when?" }] } };
+    await turns(client({ "/turns/turn_8f3a": replied }), ["show", "turn_8f3a"]);
+    expect(printed.slice(1, 4)).toEqual(["asked   the second one", "reply   to Ren: DeepSeek, or Luna?", "reply   to a message: And when?"]);
+    printed = [];
+    await turns(client({ "/turns/turn_8f3a": inspection }), ["show", "turn_8f3a"]);
+    expect(printed.some((line) => line.startsWith("reply "))).toBe(false);
+  });
+
   test("a call that was not the turn answering says what it was for; one on a subscription says it is included", async () => {
     const calls = [
       { at: started + 1_000, agentId: "ren", model: "gemini-3.8-flash", provider: "nougate", inputTokens: 90_000, outputTokens: 2_000, usd: 0, latencyMs: 9_000, attempts: 1, purpose: "compaction", basis: "included" },

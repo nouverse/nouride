@@ -886,6 +886,11 @@ already emits everything in a channel; this buffer is what routing was throwing 
   were taken for how the sender talks, and answered in that register. The room's record and memory's
   archive keep the mark (`forwarded` on `chat_messages` and `memory_messages`, `105_forwarded.sql`), so the
   talk filed into memory writes the line the same way.
+- **A reply keeps what it answers beside its words** (0.8.73): `quoted` on `chat_messages` and `turn_records`, a list of
+  `{id, name, text}` with at most 500 characters of each message answered, ten of them where several replies became one
+  question (`commons/quoted-messages.ts`, `119_quoted_messages.sql`). The agent reads the quote whole, over the words,
+  as before. Kept in the words, it named a conversation by the message its person had answered, and a restart said the
+  agent had been working on that.
 - **Telegram needs privacy mode disabled** in @BotFather (`/setprivacy` → Disable), or the bot made a
   group admin. Otherwise the Bot API never delivers an unaddressed group message and the buffer stays
   empty, which reads as the feature being broken rather than unconfigured.
@@ -2810,6 +2815,7 @@ CREATE TABLE inbox (
 -- turn_records.delivered_at: when the platform accepted the reply, NULL until then.
 -- turn_records.retry_promised: 1 when the reply told its person the turn will be tried again, 2 when it is taken up at once, NULL otherwise.
 -- turn_records.resume_asked_at: when its person was asked whether to carry on with a turn a restart cut off, NULL if never.
+-- turn_records.quoted, chat_messages.quoted: what the message answers, a JSON list of {id, name, text}, NULL when it is no reply.
 ```
 
 ---

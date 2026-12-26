@@ -39,7 +39,7 @@
  *   `replyChars` are the authority on what was sent.
  */
 
-export const EVENT_PROTOCOL_VERSION = "1.13";
+export const EVENT_PROTOCOL_VERSION = "1.14";
 
 type FieldType = "string" | "number" | "boolean" | "object" | "array";
 
@@ -51,7 +51,7 @@ export interface EventField {
   /** The values a string may take, when it is one of a few. */
   readonly values?: readonly string[];
   /** What an array holds. */
-  readonly items?: "string" | "number";
+  readonly items?: "string" | "number" | "object";
 }
 
 /**
@@ -76,6 +76,11 @@ const step = { type: "number", identity: true } as const;
 const text = { type: "string" } as const;
 const optionalNumber = { type: "number", optional: true } as const;
 const optionalString = { type: "string", optional: true } as const;
+/**
+ * (1.14) The messages a message answers, where it was sent as a reply: each with its words (`text`, at most 500
+ * characters), and its id and who wrote it (`id`, `name`) where the platform says.
+ */
+const quoted = { type: "array", items: "object", optional: true } as const;
 /**
  * (1.2) A step a helper or a peer took inside one of the turn's calls, written into the turn that started it: `via` is
  * the tool whose call started it — `delegate`, a helper running as this agent, or `ask_agent`, another agent — and `by`
@@ -141,8 +146,9 @@ export const EVENT_CONTRACT = {
     /**
      * A message sent while the turn worked, drawn on it once read. (1.3) `editOf`: it is the sender's edit of the message
      * it names — the one the turn answers, or one sent before — and its line starts `✎ `, for a reader that knows no key.
+     * (1.14) `messageId`: the message it is, by its id in the chat; `quoted`: what it answers.
      */
-    steer: { step, text, editOf: optionalString },
+    steer: { step, text, editOf: optionalString, messageId: optionalString, quoted },
     /** What the sender of a steering message was told back at once. */
     steer_reply: { step, text },
     /**
@@ -190,7 +196,7 @@ export const EVENT_CONTRACT = {
      * was answered (a turn of its own, for the edit). (1.4) `via` and `by` on a start: a delegate's own turn — a helper
      * working in the background (`delegate`), or an agent asked with `ask_agent` once its turn moved there — in the chat
      * it works for and no turn of its conversation. Its steps are rows of it; a reader drawing the conversation leaves
-     * it out.
+     * it out. (1.14) `quoted` on a start and on a command's answer: what the question answers, which `prompt` never holds.
      */
     turn: {
       phase: { type: "string", identity: true, values: ["start", "note", "end"] },
@@ -199,6 +205,7 @@ export const EVENT_CONTRACT = {
       messageId: optionalString,
       senderId: optionalString,
       editOf: optionalString,
+      quoted,
       status: { type: "string", optional: true, identity: true, values: ["done", "failed", "cancelled", "interrupted"] },
       reply: optionalString,
       replyChars: optionalNumber,
@@ -352,7 +359,9 @@ type ValueOf<F> = F extends { values: readonly (infer V)[] }
           ? number[]
           : F extends { items: "string" }
             ? string[]
-            : Record<string, unknown>;
+            : F extends { items: "object" }
+              ? Record<string, unknown>[]
+              : Record<string, unknown>;
 type Always<D> = { [P in keyof D as D[P] extends { optional: true } ? never : P]: ValueOf<D[P]> };
 type Sometimes<D> = { [P in keyof D as D[P] extends { optional: true } ? P : never]?: ValueOf<D[P]> };
 
@@ -397,7 +406,7 @@ export const EVENT_EXAMPLES: { [K in TurnEventKind]: TurnEventData[K] } = {
   tool_done: { step: 3, text: "exec ok · 2.1s", callId: "call_1", name: "exec", error: false, outcome: "ok" },
   note: { step: 4, text: "3 calls at once" },
   waiting: { step: 5, text: "waiting for approval: rm -rf build/", callId: "call_2", name: "exec", approvalId: "apr_1" },
-  steer: { step: 6, text: "use the staging database" },
+  steer: { step: 6, text: "the staging one", messageId: "msg_7", quoted: [{ id: "msg_6", name: "Nova", text: "Which database?" }] },
   steer_reply: { step: 7, text: "Noted, switching to staging." },
   retry: { step: 8, text: "the provider is busy, asking again in 2s", reason: "provider", failure: "overloaded", attempt: 2, maxAttempts: 6, delayMs: 2_000, status: 529 },
   compact: { step: 9, text: "summarised 12 earlier turns", phase: "done", turns: 12, tokens: 1_800 },

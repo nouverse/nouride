@@ -29,7 +29,7 @@ import {
   exhaustedNotice,
 } from "@/modules/router/agent-mentions.ts";
 import { HookRegistry, parseCommand } from "@/modules/hooks/registry.ts";
-import { withQuotedContext } from "./quoted.ts";
+import { quotedOf } from "./quoted.ts";
 import { heldToOpenAgent, strangerAsleep, strangerCommand, tagsNobody, turnedAway } from "./open-door.ts";
 import { requireMentionHere } from "./room-mention.ts";
 import { isSystemEvent } from "./deps.ts";
@@ -547,6 +547,7 @@ export class InboundRouter {
         messageId: envelope.id,
         senderId: envelope.senderId,
         prompt,
+        quoted: quotedOf(envelope),
         reply,
       });
       // The command came in as a person's message; its answer is the agent's, in memory's archive as in the chat.
@@ -769,11 +770,10 @@ export class InboundRouter {
     // Nor for a turn it was to take up, where its person said stop meanwhile.
     if (this.ctx.goingOn.left(envelope.id)) return;
 
-    // The quote joins the text *here* — after routing, after the command parser, and only for the
-    // model. Everything above reads `envelope.text`, so a quote folded into it earlier turned a
-    // replied-to `/approve` into ordinary chat and let a quoted `@othername` reroute the message. See
-    // `MessageEnvelope.quotedText`.
-    await this.turns.runTurn(agent, envelope, key, withQuotedContext(envelope, asked));
+    // The words alone. What they answer joins them later, for the model (`turn-request.ts`): folded in up here, a quote
+    // turned a replied-to `/approve` into ordinary chat, let a quoted `@othername` reroute the message, and stood as the
+    // person's question in its record. See `MessageEnvelope.quotedText`.
+    await this.turns.runTurn(agent, envelope, key, asked);
   }
 }
 

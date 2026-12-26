@@ -14,6 +14,7 @@
 
 import { createLogger, type Gateway, type MessageEnvelope, type TurnStepKind } from "@nouride/shared";
 import { editLine, isEdit } from "./edit-rules.ts";
+import { quotedOf } from "./quoted.ts";
 import { replyToSteer } from "./steer-reply.ts";
 import { busyNotice, cappedTarget, STEER_ACK_EDIT, STEER_ACK_PARKED, steerAck, steerTarget, unaddressed } from "./steering.ts";
 import type { ActiveTurn, TurnContext } from "./turn-context.ts";
@@ -144,13 +145,16 @@ export function acceptSteer(
 
 /**
  * What the person said, as the turn's record draws it: without the address the dashboard's connection and a room put in
- * front — unless that was all there was — and an edit marked as one, with the message it changes (stream 1.3).
+ * front — unless that was all there was — and an edit marked as one, with the message it changes (stream 1.3). With its
+ * own id, which is what a reply to it names, and what it answers itself (1.14).
  */
 function drawSaid(ctx: TurnContext, turn: ActiveTurn, envelope: MessageEnvelope, draw: Draw): void {
   const agent = ctx.deps.registry.get(turn.agentId);
   const said = unaddressed(envelope.text, turn.agentId, agent?.config.displayName ?? "").trim() || envelope.text.trim();
-  if (envelope.edit) draw("steer", editLine(said), { editOf: envelope.edit.of });
-  else draw("steer", said);
+  const quoted = quotedOf(envelope);
+  const which = { messageId: envelope.id, ...(quoted.length > 0 ? { quoted } : {}) };
+  if (envelope.edit) draw("steer", editLine(said), { editOf: envelope.edit.of, ...which });
+  else draw("steer", said, which);
 }
 
 /**

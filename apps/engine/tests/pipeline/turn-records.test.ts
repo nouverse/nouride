@@ -440,6 +440,16 @@ describe("what came before turn records existed", () => {
     expect(messagesToTranscript([{ role: "user", content: "see\n\n[3 file(s) are in the folder]", timestamp: 100 }]).map((m) => m.content)).toEqual(["see\n\n[3 file(s) are in the folder]"]);
   });
 
+  test("the cut lands on a reply, and on several that became one question, whose quotes stand between their words", () => {
+    const cut = (content: string, prompt: string) => messagesToTranscript([{ role: "user", content, timestamp: 6_000 }], { before: 6_050, prompt }).map((m) => m.content);
+    expect(cut("> [Nouva]: Which one?\n\nthe second", "the second")).toEqual([]);
+    expect(cut("> [Nouva]: Which one?\n> The first?\n\nthe second\n\n> [Nouva]: And when?\n\nat nine", "the second\n\nat nine")).toEqual([]);
+    // A question of its own that only ends as another did, further up, is not that one.
+    expect(cut("> [Nouva]: Which one?\n\nthe second", "the first")).toEqual(["> [Nouva]: Which one?\n\nthe second"]);
+    // And what a person marked as a quote themselves is found as they wrote it.
+    expect(cut("> be brief\n\nwhat does this mean?", "> be brief\n\nwhat does this mean?")).toEqual([]);
+  });
+
   test("and does not swallow a message that merely mentions the prompt earlier on", () => {
     // Anchored at the end, so a question quoted in the middle of an older message is not mistaken for
     // the recorded turn's own — the person's words are always last in a composed question.

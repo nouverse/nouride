@@ -10,7 +10,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { openDatabase } from "@nouride/runtime";
-import type { ChatMessage, Tool } from "@nouride/shared";
+import type { ChatMessage, MessageEnvelope, Tool } from "@nouride/shared";
 import { recoverTurns, resumeAfterBoot } from "@/boot/durable.ts";
 import { Notifier } from "@/commons/notify.ts";
 import { migrate } from "@/db/index.ts";
@@ -65,15 +65,15 @@ function probing(during: () => void): Map<string, Tool> {
 }
 
 /** A person's message in the bot's one-to-one chat, answered or cut off before this returns. */
-async function says(bench: Bench, text: string, id = "m1"): Promise<void> {
-  bench.gateway.receive(envelope({ id, gatewayId: BOT, chatId: CHAT, senderId: CHAT, text, timestamp: Date.now() }));
+async function says(bench: Bench, text: string, id = "m1", over: Partial<MessageEnvelope> = {}): Promise<void> {
+  bench.gateway.receive(envelope({ id, gatewayId: BOT, chatId: CHAT, senderId: CHAT, text, timestamp: Date.now(), ...over }));
   await bench.pipeline.idle();
 }
 
 /** A turn the shutdown stopped after its first step, as the daemon stops one: asked to stop, closed, its chat told. */
-async function stoppedMidWork(): Promise<{ bench: Bench; turnId: string }> {
+async function stoppedMidWork(over: Partial<MessageEnvelope> = {}): Promise<{ bench: Bench; turnId: string }> {
   const bench = await install({ turns: [{ toolCalls: [{ id: "c1", name: "probe", args: {} }] }, { text: "never asked for" }], duringTool: (made) => made.pipeline.pause() });
-  await says(bench, "deploy the site");
+  await says(bench, "deploy the site", "m1", over);
   const turnId = bench.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE message_id = 'm1'").get()!.id;
   return { bench, turnId };
 }
@@ -167,6 +167,14 @@ describe("as the daemon stops", () => {
       '⚠️ I was interrupted by a restart while working on "deploy the site". Done: `probe`. Everything I did is kept. ' +
         "If I'm back within 15 minutes I'll carry on by myself; after that I'll ask you first.",
     );
+  });
+
+  test("a reply is named by the words of its own, not by those it answers, as it stops and at the next boot", async () => {
+    const { bench, turnId } = await stoppedMidWork({ replyTo: "q1", quotedText: "The site is ready. Shall I?", quotedSender: "Nouva" });
+    expect(said(bench).at(-1)).toContain('I was interrupted by a restart while working on "deploy the site".');
+    aged(bench, turnId, HOUR);
+    const next = await restart(bench);
+    expect(said(next)).toEqual([`I was cut off 1 hour ago while working on "deploy the site". ${QUESTION}`]);
   });
 
   test("a turn stopped before it did anything says the same of its answer", () => {

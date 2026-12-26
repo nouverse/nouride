@@ -23,6 +23,8 @@
 
 import { createLogger, type Port} from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
+import type { QuotedMessage } from "@nouride/wire";
+import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 
 const log = createLogger("chat-messages");
 
@@ -43,6 +45,8 @@ export interface RoomMessage {
   at: number;
   /** Its sender passed it on from another chat (`MessageEnvelope.forwarded`): the words are not theirs. */
   forwarded?: true;
+  /** The message it answers, where it was sent as a reply. */
+  quoted?: QuotedMessage[];
 }
 
 interface Row {
@@ -56,6 +60,7 @@ interface Row {
   at: number;
   ids_per_connection: number;
   forwarded: number;
+  quoted: string | null;
 }
 
 export class RoomMessageStore {
@@ -81,6 +86,7 @@ export class RoomMessageStore {
     /** The id is this connection's own numbering (the envelope's `idsPerConnection`): see `inRoom`. */
     idsPerConnection?: boolean;
     forwarded?: boolean;
+    quoted?: readonly QuotedMessage[];
   }): void {
     // An empty message with no files is not something somebody said. A bare tag arrives that way and
     // the *turn* records what the harness made of it; a blank bubble would say nothing.
@@ -90,8 +96,8 @@ export class RoomMessageStore {
       this.db
         .prepare(
           `INSERT INTO chat_messages (id, gateway_id, chat_id, sender_id, sender_name, text,
-                                      attachments, at, ids_per_connection, forwarded)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                      attachments, at, ids_per_connection, forwarded, quoted)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(gateway_id, chat_id, id) DO NOTHING`,
         )
         .run(
@@ -105,6 +111,7 @@ export class RoomMessageStore {
           input.at ?? Date.now(),
           input.idsPerConnection ? 1 : 0,
           input.forwarded ? 1 : 0,
+          quotedColumn(input.quoted),
         );
     } catch (err) {
       // A transcript row is not worth failing a turn over: the message is already being routed, and
@@ -276,6 +283,7 @@ function toMessage(row: Row): RoomMessage {
     ...(row.attachments ? { attachments: parseAttachments(row.attachments) } : {}),
     at: row.at,
     ...(row.forwarded ? { forwarded: true as const } : {}),
+    ...parseQuoted(row.quoted),
   };
 }
 

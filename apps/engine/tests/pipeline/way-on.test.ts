@@ -34,13 +34,13 @@ const press = (data: string, overrides: Partial<ButtonPress> = {}): ButtonPress 
 const stopped = envelope({ id: "h1", gatewayId: "telegram:main", chatId: "814", chatType: "group", senderIsBot: true, fromAgent: "nox", text: "nouva: done, what next?" });
 const failed = { id: "turn_1", agentId: "nox", gatewayId: "telegram:second", chatId: "814", prompt: "nox: restart the cache", reply: "The model refused the request. What I did so far is kept.", status: "failed" } as TurnRecord;
 
-function owner(overrides: { mayAsk?: boolean; agents?: string[] } = {}) {
+function owner(overrides: { mayAsk?: boolean; agents?: string[]; turn?: Partial<TurnRecord> } = {}) {
   const back: MessageEnvelope[] = [];
   const ctx = { waysOn: new WaysOn(), returned: new WeakMap<MessageEnvelope, string>(), handed: new WeakMap<MessageEnvelope, HandedOver>(), requeue: (one: MessageEnvelope) => void back.push(one) };
   const live = overrides.agents ?? ["nouva", "nox"];
   const presses = wayOnPresses({
     ctx,
-    turns: { get: (id) => (id === failed.id ? failed : null) },
+    turns: { get: (id) => (id === failed.id ? { ...failed, ...overrides.turn } : null) },
     agent: (id) => (live.includes(id) ? agentOf(id, id === "nouva" ? "Nouva" : id) : undefined),
     mayAsk: () => overrides.mayAsk ?? true,
     ownGateway: (agentId) => (agentId === "nouva" ? "telegram:main" : "telegram:second"),
@@ -125,6 +125,13 @@ describe("Hand to under handed-over work that ended early", () => {
     expect((await presses.press(press(data))).notice).toContain("not waiting any more");
     expect(ctx.waysOn.waits(failed.id)).toBe(false);
     expect(back).toHaveLength(1);
+  });
+
+  test("with the message its question answered over the words: the agent handed it was not there when it was said", async () => {
+    const { ctx, back, presses } = owner({ turn: { prompt: "the second one", quoted: [{ id: "q1", name: "Nox", text: "Which cache,\nthe first or the second?" }] } });
+    ctx.waysOn.offer(failed.id);
+    await presses.press(press(handToButtons(failed.id, [{ id: "nouva", name: "Nouva" }])[0]!.data));
+    expect(back[0]!.text).toBe(handedOnText("nox", "> [Nox]: Which cache,\n> the first or the second?\n\nthe second one"));
   });
 
   test("not under a turn whose line never offered it, from another chat, to an agent gone, or from somebody who may not", async () => {

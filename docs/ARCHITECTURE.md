@@ -1173,6 +1173,10 @@ whoever left the line it answers, and in a room with a member list only a member
 folded into one (`mergeEnvelopes`: a burst with a photo in it, what a turn never read, what waited at a restart) keep
 each reply they held in `MessageEnvelope.alsoReplied`, and its quote stands over its own words (`pipeline/quoted.ts`).
 
+The quote joins the words in the request alone (`turn-request.ts`), never in what is kept: the turn's record, a room's
+line and a steer's row hold the person's words, with what they answer beside them (`commons/quoted-messages.ts`).
+Whoever hands a question on away from its conversation puts the two together again (`askedWith`).
+
 A DM keeps both fallbacks: a private message to Nero's bot is unambiguously Nero's, however many
 other bots exist.
 A platform with one enabled instance keeps them too — that is most installs, and withholding them
