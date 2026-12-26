@@ -141,6 +141,24 @@ address that leads nowhere (`Lost.astro`), which helps the reader on first.
   on, and keeps the best score in the browser and nowhere else.
 - One cat still: while it is ridden the companion and its switch are away (`nouride:play`).
 
+**The manual's demos** (`apps/site/src/demos/`, each in the one frame, `components/demos/Frame.astro`) let a reader try
+what a page explains: which machine and what to run there, an approval to answer, a mission's night, a schedule said in
+plain words, an agent to make.
+
+- One to a page, right under the heading it explains (`places.mjs`), and the page's own text knows nothing of it: a
+  reader without a script, the search and a model reading the page's Markdown get the text whole. The sidebar marks the
+  page with the word on the demo's own tag.
+- **What it shows is the product's.** A demo has the product's words, rules and commands once more, because a page has
+  no daemon to ask, so its test holds each to the code that decides it (`site-demo-*.test.ts`). An answer of a model is
+  written beforehand and never made to look asked for.
+- It says in one line at its foot that it is a simulation and that nothing is sent, or that the command it writes is
+  not run.
+- It opens whole, drawn at build time, on the page's own example where the page has one. What a reader changes is drawn
+  again in place, without a jump under the finger, and said to a screen reader where the change is not where they are.
+- No mascot in it, and none beside it but the corner cat, which hops when a reader gets to the end. The pixel cat in the
+  Agents demo is that agent's own in the Office, drawn by the dashboard's code.
+- Its styles are one sheet (`demos.css`) in the site's own tokens, fetched by a page that has a demo and by no other.
+
 A picture no pose holds (asleep on the scooter, the stamp in its paw, the tumble) is generated with a pose beside it as the
 reference, never drawn by hand in code; the ones in use are in `docs/design/mascot/drawn`.
 
