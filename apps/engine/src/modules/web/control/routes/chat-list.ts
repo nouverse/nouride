@@ -150,6 +150,7 @@ function roomsOf(deps: ControlDeps, local: string, platform: GatewayName): ChatL
     return {
       chatId: room.chatId,
       ...(room.title ? { title: room.title } : {}),
+      ...(room.topic ? { topic: room.topic } : {}),
       members: room.members.map((member) => member.agentId),
       at: Math.max(room.createdAt, line?.at ?? 0, turn?.startedAt ?? 0),
       ...bare(line),

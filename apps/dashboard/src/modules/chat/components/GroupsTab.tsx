@@ -10,6 +10,7 @@ import { ConversationRow, ListHeading } from "@/commons/components/chat/Conversa
 import { FilterChips } from "@/commons/components/ui/FilterChips";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { platformName } from "@/commons/lib/platform";
+import type { ChatListRoom } from "@nouride/wire";
 import type { ChatListData } from "../hooks/use-chat-list";
 import type { SeenMarks } from "@/commons/hooks/use-seen";
 import { DASHBOARD, groupsView, type GroupsRow } from "../lib/chat-list";
@@ -22,11 +23,10 @@ function quietWords(rows: GroupsRow[]): string {
   return rows.length === 1 ? `1 quiet ${kind}` : `${rows.length} quiet ${kind}s`;
 }
 
-export function GroupsTab({ data, query, openRow, seen }: { data: ChatListData; query: string; openRow: string | undefined; seen: SeenMarks }) {
+export function GroupsTab({ data, rooms, query, openRow, seen }: { data: ChatListData; /** The rooms as Chats lists them: a topic in its room's row. */ rooms: readonly ChatListRoom[]; query: string; openRow: string | undefined; seen: SeenMarks }) {
   const [platform, setPlatform] = useState("all");
   const [quietOpen, setQuietOpen] = useState(false);
   const groups = data.list.data?.groups ?? [];
-  const rooms = data.list.data?.rooms ?? [];
   if (groups.length === 0 && rooms.length === 0) {
     return (
       <EmptyState

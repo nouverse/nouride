@@ -34,6 +34,7 @@ import { registerChatRoutes } from "./routes/chat.ts";
 import { registerChatChoiceRoutes } from "./routes/chat-choices.ts";
 import { registerNotesRoutes } from "./routes/notes.ts";
 import { registerMissionRoutes } from "./routes/missions.ts";
+import { registerRoomTopicRoutes } from "./routes/room-topics.ts";
 import { registerRoomRoutes } from "./routes/rooms.ts";
 import { registerAuthRoutes, signInLimits } from "./routes/auth.ts";
 import { registerDeviceRoutes } from "./routes/devices.ts";
@@ -137,6 +138,7 @@ export function mountControlRoutes(app: Hono, deps: ControlDeps): void {
   registerNotesRoutes(control, deps);
   registerMissionRoutes(control, deps);
   registerRoomRoutes(control, deps);
+  registerRoomTopicRoutes(control, deps);
   // A device token's trade spends the password's allowance per address: a guessed token is a guessed password.
   const limits = signInLimits();
   registerAuthRoutes(control, deps, limits);

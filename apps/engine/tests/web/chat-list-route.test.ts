@@ -174,8 +174,12 @@ describe("GET /chat-list", () => {
     tick();
     h.roomMessages.record({ id: "m1", gatewayId: LOCAL, chatId: "room-1", senderId: "u1", senderName: "Gading", text: "ok, note it down", at: Date.now() });
 
+    h.rooms.create({ gatewayId: LOCAL, chatId: "room-3", agentIds: ["nestor"], title: "Licences", topic: { of: "room-1", tag: "Research" } });
+
     const { body } = await h.list();
     const one = body.rooms.find((room) => room.chatId === "room-1")!;
+    // A topic is a row like any room, and says which it was made in: the page puts it there.
+    expect(body.rooms.map((room) => [room.chatId, room.topic]).sort()).toEqual([["room-1", undefined], ["room-2", undefined], ["room-3", { of: "room-1", tag: "Research" }]]);
     expect(one.title).toBe("Harness research");
     expect(one.members).toEqual(expect.arrayContaining(["nouva", "nestor"]));
     expect(one.last).toEqual({ from: "person", name: "Gading", text: "ok, note it down" });

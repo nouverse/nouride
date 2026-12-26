@@ -152,6 +152,12 @@ then is read by the running turn at its next step (`SPEC.md` §10.1, steering). 
 from the turn's record: your message under the steps, then "↪ Got it" and the agent's line under it.
 In a room the message keeps its own bubble where it was said, and the card quotes it above the lines.
 
+**A room that holds many subjects is read by its brief.** A room with several agents becomes one long timeline, and what
+was decided last week is far up it. So over a room's chat stand what somebody pinned, its topics, and the automations
+that report there. A topic is a room of its own on the daemon, which is what gives it a history of its own and keeps its
+agents from reading the whole room to answer about one part of it; the Chats list still shows one row for them all.
+`SPEC.md` ("A room's topics") says what each keeps.
+
 **The floating chat is that same conversation, over every other page.** A person looking at a mission, a job or a
 log line wants to ask about it without leaving it, and a button that went to Chats took the page away. So every page
 but Chats has a round button with an agent's face, and it opens a panel over the page: a card in the corner from a

@@ -6,7 +6,7 @@
  */
 
 import { control, post, request } from "./api.client";
-import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
+import type { ApprovalDecision, ApprovalRequest, ChatChoices, ChatListPayload, ChatSent, ChatTurn, LiveEditOffer, LiveTurn, OpenPage, Room, RoomPin, RunningHere, SessionSummary, SlashCommand, Transcript, TurnAttachment, UploadedFile } from "@nouride/wire";
 
 export const chatApi = {
   /**
@@ -36,7 +36,7 @@ export const chatApi = {
 
   room: (chatId: string) => request<{ room: Room }>(`${control}/rooms/${encodeURIComponent(chatId)}`),
 
-  createRoom: (input: { agentIds: string[]; title?: string }) =>
+  createRoom: (input: { agentIds: string[]; title?: string; /** The room it is a topic of, and the word it is filed under. */ topic?: { of: string; tag?: string } }) =>
     post<{ room: Room }>(`${control}/rooms`, input),
 
   addRoomMember: (chatId: string, agentId: string) =>
@@ -63,6 +63,23 @@ export const chatApi = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ title }),
     }),
+
+  /** Marks a topic as done, or opens it again. */
+  setTopicDone: (chatId: string, done: boolean) =>
+    request<{ room: Room }>(`${control}/rooms/${encodeURIComponent(chatId)}/topic`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ done }),
+    }),
+
+  roomPins: (chatId: string) => request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins`),
+
+  /** Pins a person's message by its id, or an agent's answer by its turn's: the daemon reads the words itself. */
+  pinInRoom: (chatId: string, messageId: string) =>
+    request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins/${encodeURIComponent(messageId)}`, { method: "PUT" }),
+
+  unpinInRoom: (chatId: string, messageId: string) =>
+    request<{ pins: RoomPin[] }>(`${control}/rooms/${encodeURIComponent(chatId)}/pins/${encodeURIComponent(messageId)}`, { method: "DELETE" }),
 
   /**
    * What a room is doing right now — a list, because a message naming two agents runs both.

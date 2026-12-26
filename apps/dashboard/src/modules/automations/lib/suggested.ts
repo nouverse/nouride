@@ -16,7 +16,7 @@ import type { AutomationSummary } from "@nouride/wire";
 import { changesBetween, type Mark } from "@/commons/lib/live-edit";
 import { draftOf, type Draft } from "./draft";
 import { EXITS, type Step } from "./steps";
-import { describeDraft } from "./trigger";
+import { describeDraft } from "@/commons/lib/automation-trigger";
 
 export type { Mark };
 

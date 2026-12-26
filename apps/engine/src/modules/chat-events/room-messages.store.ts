@@ -129,6 +129,12 @@ export class RoomMessageStore {
     }
   }
 
+  /** One message of a room by its id, or null. */
+  find(gatewayId: string, chatId: string, id: string): RoomMessage | null {
+    const row = this.db.prepare<Row>("SELECT * FROM chat_messages WHERE gateway_id = ? AND chat_id = ? AND id = ?").get(gatewayId, chatId, id);
+    return row ? toMessage(row) : null;
+  }
+
   /** One room's messages, oldest first. */
   forChat(gatewayId: string, chatId: string, limit = 400): RoomMessage[] {
     return this.newest(gatewayId, chatId, limit).reverse().map(toMessage);

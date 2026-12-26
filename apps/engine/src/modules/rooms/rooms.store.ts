@@ -36,6 +36,13 @@ export interface RoomMember {
   addedAt: number;
 }
 
+/** What makes a room a topic: the room it was made in, the word it is filed under, and when it was marked as done. */
+export interface RoomTopic {
+  of: string;
+  tag?: string;
+  doneAt?: number;
+}
+
 export interface Room {
   gatewayId: string;
   chatId: string;
@@ -43,6 +50,8 @@ export interface Room {
   title?: string;
   createdBy?: string;
   createdAt: number;
+  /** Absent for a room that is no topic of another. */
+  topic?: RoomTopic;
   members: RoomMember[];
 }
 
@@ -61,6 +70,7 @@ export class RoomStore {
     chatId: string;
     agentIds: string[];
     title?: string;
+    topic?: RoomTopic;
     createdBy?: string;
     at?: number;
   }): Room {
@@ -69,11 +79,11 @@ export class RoomStore {
     this.db.transaction(() => {
       this.db
         .prepare(
-          `INSERT INTO chat_rooms (gateway_id, chat_id, title, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO chat_rooms (gateway_id, chat_id, title, created_by, created_at, topic_of, tag)
+           VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(gateway_id, chat_id) DO NOTHING`,
         )
-        .run(input.gatewayId, input.chatId, input.title ?? null, input.createdBy ?? null, at);
+        .run(input.gatewayId, input.chatId, input.title ?? null, input.createdBy ?? null, at, input.topic?.of ?? null, input.topic?.tag ?? null);
 
       for (const agentId of input.agentIds) {
         this.db
@@ -175,8 +185,8 @@ export class RoomStore {
 
   get(gatewayId: string, chatId: string): Room | null {
     const row = this.db
-      .prepare<{ title: string | null; created_by: string | null; created_at: number }>(
-        "SELECT title, created_by, created_at FROM chat_rooms WHERE gateway_id = ? AND chat_id = ?",
+      .prepare<{ title: string | null; created_by: string | null; created_at: number; topic_of: string | null; tag: string | null; done_at: number | null }>(
+        "SELECT title, created_by, created_at, topic_of, tag, done_at FROM chat_rooms WHERE gateway_id = ? AND chat_id = ?",
       )
       .get(gatewayId, chatId);
     if (!row) return null;
@@ -200,6 +210,7 @@ export class RoomStore {
       ...(row.title ? { title: row.title } : {}),
       ...(row.created_by ? { createdBy: row.created_by } : {}),
       createdAt: row.created_at,
+      ...(row.topic_of ? { topic: { of: row.topic_of, ...(row.tag ? { tag: row.tag } : {}), ...(row.done_at ? { doneAt: row.done_at } : {}) } } : {}),
       members,
     };
   }
@@ -223,14 +234,25 @@ export class RoomStore {
     return Number(result.changes ?? 0) > 0;
   }
 
+  /** A topic's tag and whether it is done, as they are now. The room it was made in is not changed here. */
+  setTopic(gatewayId: string, chatId: string, topic: RoomTopic): void {
+    this.db
+      .prepare("UPDATE chat_rooms SET tag = ?, done_at = ? WHERE gateway_id = ? AND chat_id = ? AND topic_of IS NOT NULL")
+      .run(topic.tag ?? null, topic.doneAt ?? null, gatewayId, chatId);
+  }
+
   /**
-   * The room and its membership, gone.
+   * The room and its membership, gone. Its topics stay, each a room of its own from here: they hold conversations of
+   * theirs, and deleting those is a second thing to ask for.
    *
    * Called when the conversation is deleted. The sessions and their history are the caller's
    * business — this owns the room, not what was said in it.
    */
   delete(gatewayId: string, chatId: string): void {
     this.db.transaction(() => {
+      this.db
+        .prepare("UPDATE chat_rooms SET topic_of = NULL, tag = NULL, done_at = NULL WHERE gateway_id = ? AND topic_of = ?")
+        .run(gatewayId, chatId);
       this.db
         .prepare("DELETE FROM chat_members WHERE gateway_id = ? AND chat_id = ?")
         .run(gatewayId, chatId);

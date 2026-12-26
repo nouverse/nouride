@@ -30,7 +30,8 @@ export function eventWords(event: ChatEvent, names: EventNames): string {
 
   if (event.kind === "joined" && members.length > 0) {
     const them = listed(members.map(names.nameOf));
-    return who ? `${who} started this room with ${them}.` : `This room was started with ${them}.`;
+    const kind = typeof event.details?.topicOf === "string" ? "topic" : "room";
+    return who ? `${who} started this ${kind} with ${them}.` : `This ${kind} was started with ${them}.`;
   }
   if (event.kind === "joined" && agent) return who ? `${who} added ${agent} to this room.` : `${agent} was added to this room.`;
   if (event.kind === "left" && agent) return who ? `${who} took ${agent} out of this room.` : `${agent} was taken out of this room.`;

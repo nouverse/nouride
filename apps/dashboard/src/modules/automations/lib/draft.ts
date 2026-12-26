@@ -13,7 +13,7 @@
  */
 
 import type { AutomationChange, AutomationStart, AutomationSummary, JobInput, JobPatch, JobPayloadInput, WebhookInput } from "@nouride/wire";
-import { draftFromTrigger, triggerBody, type TriggerDraft } from "./trigger";
+import { draftFromTrigger, triggerBody, type TriggerDraft } from "@/commons/lib/automation-trigger";
 import { EXITS, newStepId, stepProblems, type Step, type StepProblem } from "./steps";
 import { drawnName } from "./words";
 
