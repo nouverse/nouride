@@ -69,21 +69,28 @@ export function approvalBrought(argv: readonly string[], ctx: Pick<ToolContext, 
   return changes && ctx.approved ? { NOURIDE_APPROVAL_ID: ctx.approved.id } : {};
 }
 
+/** This CLI's name in a program's text, or its one file's in the container image. */
+const CLI = "nouride(?:\\.bundle(?:\\.js)?)?";
 /**
  * What stands between two of a command's words in a program's text that is no shell's: after a comma a list may start, as
- * in `spawn("nouride", ["config", "set"])`. With `--json` and `--` where the CLI passes over them.
+ * in `spawn("nouride", ["config", "set"])`. With `--json` and `--` where the CLI passes over them. Here and below each
+ * character is read one way only: the text is an agent's, and read twice over it held the daemon for seconds.
  */
-const NEXT = "(?:[\"'`\\s,]|(?<=,\\s*)\\[)+(?:--(?:json)?[\"'`\\s,]+)*";
+const NEXT = "(?:[\"'`\\s]|,(?:\\s*\\[)*)+(?:--(?:json)?[\"'`\\s,]+)*";
+/** The two of `mcp`'s commands that change something by a flag alone, which may stand anywhere on the line, up to the next such call. */
+const BY_A_FLAG = `${CLI}${NEXT}mcp${NEXT}(?:tools|disable)\\b`;
 /**
  * The commands that change a setting, by its key or their own, or hand on a connector, a saved secret or access: their
- * words one after another. Two of `mcp`'s do so by a flag alone.
+ * words one after another.
  */
 const CHANGES = [
   ["config", "(?:set|reset)"], ["memory", "set"], ["setup"], ["gateway", "(?:add|set|rm|delete)"], ["providers?", "(?:add|set|rm|delete)"], ["agent", "(?:enable|disable|external|internal)"],
-  ["mcp", "(?:add|enable|header)"], ["mcp", "(?:tools|disable)\\b[^\\n;]*--(?:only|all|env-secret|token|stdin|own-login|library-credential)"], ["mcp-server", "(?:on|off)"], ["mcp-server", "token", "create"],
+  ["mcp", "(?:add|enable|header)"], ["mcp-server", "(?:on|off)"], ["mcp-server", "token", "create"],
   ["secrets?", "(?:give|take)"], ["access", "(?:approve|allow)"], ["access", "mode", "(?:pair|allowlist)"],
 ];
-const IN_A_PROGRAM = new RegExp(CHANGES.map((words) => `nouride(?:\\.bundle\\.js)?${NEXT}${words.join(NEXT)}(?![\\w.-])`).join("|"));
+const IN_A_PROGRAM = new RegExp(
+  `(?:${[...CHANGES.map((words) => [CLI, ...words].join(NEXT)), `${BY_A_FLAG}(?:(?!${BY_A_FLAG})[^\\n;])*--(?:only|all|env-secret|token|stdin|own-login|library-credential)`].join("|")})(?![\\w.-])`,
+);
 
 /**
  * Why a line or a script an agent proposes for later is not taken: run by a job, such a change would be made each time

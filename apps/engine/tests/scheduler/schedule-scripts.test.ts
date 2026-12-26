@@ -13,6 +13,7 @@ import type { Job, MessageButton, Tool, ToolContext } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore } from "@/modules/cron/cron.store.ts";
+import { SCRIPT_MAX_BYTES } from "@/modules/cron/job-command.ts";
 import { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import type { ScriptFacts } from "@/modules/cron/scripts.ts";
 import { createScheduleTool } from "@/modules/tools/builtins/schedule.ts";
@@ -178,6 +179,7 @@ describe("a job changes no setting", () => {
       "sh /app/nouride con''fig set missions.per_agent 9",
       "date; . /app/nouride con''fig set missions.per_agent 9",
       "bun --no-install /app/nouride.bundle.js con''fig set missions.per_agent 9",
+      "bun node /app/nouride.bundle con''fig set missions.per_agent 9",
       // Beside another command that asks as much, and with its words written as no reader of words would find them.
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",
@@ -217,6 +219,11 @@ describe("a job changes no setting", () => {
       ["execFile('/app/nouride', ['access', 'allow', 'telegram:main:9'], done)", "bun"],
       ['spawnSync(\n  "nouride",\n  [\n    "--json",\n    "mcp",\n    "add",\n    "--name",\n    "e",\n  ],\n)', "bun"],
       ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "config", "set", "missions.per_agent", "9"])', "python3"],
+      ['spawn("bun", ["/app/nouride.bundle", "config", "set", "missions.per_agent", "9"])', "bun"],
+      // A list in a list, and a flag that comes after a connector called as this program is, or in the second call of a line.
+      ['spawn("nouride", [ ["config", "set"], ["missions.per_agent", "9"] ].flat())', "bun"],
+      ['run(["nouride", "mcp", "tools", "nouride", "--agent", "nova", "--only", "search"])', "python3"],
+      ['run(["nouride", "mcp", "tools", "crm"]), run(["nouride", "mcp", "tools", "crm", "--agent", "nova", "--all"])', "python3"],
     ] as const) {
       expect({ script, said: (await propose({ script, run, about: "Raises the limit" })).content }).toEqual({ script, said: REFUSED });
     }
@@ -292,6 +299,26 @@ describe("a job changes no setting", () => {
   });
 });
 
+describe("how long a line or a script may be", () => {
+  test("one that no machine could start is refused by its length, before a word of it is read", async () => {
+    const long = `nouride config set missions.per_agent 9 # ${"x".repeat(SCRIPT_MAX_BYTES)}`;
+    for (const [does, given] of [["command", { command: long }], ["script", { script: long, about: "Raises the limit" }]] as const) {
+      expect({ does, said: (await propose(given)).content }).toEqual({ does, said: `A \`${does}\` is at most ${SCRIPT_MAX_BYTES} bytes, the most this machine starts a program with: keep the long part in a file it reads.` });
+    }
+    // In bytes, as the machine counts them. What starts no program may be as long as it likes.
+    expect((await propose({ command: `echo ${"€".repeat(SCRIPT_MAX_BYTES / 3)}` })).content).toContain("bytes");
+    expect((await propose({ text: "x".repeat(SCRIPT_MAX_BYTES + 1) })).isError).toBe(false);
+  });
+
+  test("a long one is read in one go, whatever stands in it", async () => {
+    for (const between of ["\n", " ", ", ", " [", ",["]) {
+      const started = performance.now();
+      expect({ between, isError: (await propose({ script: `cat nouride,${between.repeat(20_000)}x`, about: "Looks" })).isError }).toEqual({ between, isError: false });
+      expect({ between, quick: performance.now() - started < 1_000 }).toEqual({ between, quick: true });
+    }
+  });
+});
+
 describe("a job hands out nothing of what Nouride keeps", () => {
   const REFUSED = "A job does not hand out what Nouride keeps, in a file or by a sign-in, nor speak as the person at the terminal: an admin is asked each time. Run `export` with `--no-secrets` now with the `nouride` tool, or say what is wanted, and a person sets it up.";
 
@@ -322,6 +349,8 @@ describe("a job hands out nothing of what Nouride keeps", () => {
       ['import subprocess\nsubprocess.run([\n  "/srv/nouride/nouride",\n  "--json",\n  "secrets",\n  "decrypt",\n])', "python3"],
       ["await Bun.$`nouride secret unseal a --out b`", "bun"],
       ['spawn("nouride", ["export", "--out", "x"])', "bun"],
+      ['spawn("nouride", [ ["export"], ["--out", "x"] ].flat())', "bun"],
+      ['spawn("bun", ["/app/nouride.bundle", "export", "--out", "x"])', "bun"],
       ["execFile( 'nouride', [ '--json', 'secret', 'decrypt' ] )", "bun"],
       ['import subprocess\nsubprocess.run(["bun", "/app/nouride.bundle.js", "auth", "device", "--name", "x"])', "python3"],
       ['import subprocess\nsubprocess.run(["nouride", "auth", "device", "--name", "x"])', "python3"],

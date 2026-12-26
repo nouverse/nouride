@@ -32,14 +32,14 @@ export function takesSecretsOut(argv: readonly string[]): string | null {
 }
 
 /** What stands between two words of a command in a program's text: a space where it is one string, or the end of one string and the start of the next, of the same list or of one that starts there. */
-const BETWEEN = "(?:[ \\t]+|[\"'`]\\s*,\\s*\\[?\\s*[\"'`])";
+const BETWEEN = "(?:[ \\t]+|[\"'`]\\s*,\\s*(?:\\[\\s*)*[\"'`])";
 /** And `--json` and `--`, where the CLI passes over them. */
 const NEXT = `${BETWEEN}(?:--(?:json)?${BETWEEN})*`;
 /**
  * One of these commands in a program's text that is no shell's. Never over a line's end alone: `export` is a word of the
  * shell's own, and one that follows `cd /srv/nouride` on the next line sets a variable.
  */
-const IN_A_PROGRAM = new RegExp(`nouride(?:\\.bundle\\.js)?${NEXT}(?:export|chat|acp|secrets?${NEXT}(?:decrypt|unseal)|auth${NEXT}device)(?![\\w.-])`);
+const IN_A_PROGRAM = new RegExp(`nouride(?:\\.bundle(?:\\.js)?)?${NEXT}(?:export|chat|acp|secrets?${NEXT}(?:decrypt|unseal)|auth${NEXT}device)(?![\\w.-])`);
 
 /**
  * Why a line or a script an agent proposes for later is not taken: turned on once, by whoever may answer in that chat,
