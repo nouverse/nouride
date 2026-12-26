@@ -1,0 +1,51 @@
+/**
+ * What a conversation holds, oldest first: what was said before turns were kept, then its turns, its room's messages
+ * and what happened to it in one stream, with the lines between them, and the message just sent.
+ */
+
+import { Fragment } from "react";
+import type { Conversation } from "@/commons/hooks/use-conversation";
+import { ENTER, type Moving } from "@/commons/hooks/use-motion-list";
+import type { Entry } from "@/commons/lib/interleave";
+import { lastSaid, saidInEntry } from "@/commons/lib/said";
+import type { Unread } from "@/commons/lib/unread-line";
+import { Messages } from "./Messages";
+import { StreamEntry, type StreamContext } from "./StreamEntry";
+import { EntryMarks } from "./StreamMarks";
+import { EarlierMessage, UserBubble } from "./Turn";
+
+interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
+  /** In the order they are drawn (`interleave.ts`): a pill that says a message was dropped is between the two around it. */
+  entries: Moving<Entry>[];
+  days: (string | null)[];
+  unread: Unread | null;
+  at: StreamContext;
+  /** Sends a choice pressed under a question, where a message may be written. */
+  onChoose?: ((choice: string) => void) | undefined;
+}
+
+export function Stream({ earlier, pending, entries, days, unread, at, onChoose }: StreamProps) {
+  const last = lastSaid(entries, ({ item }) => saidInEntry(item, at.prompted));
+  return (
+    <Messages last={last}>
+      {earlier.map((message, index) => (
+        <EarlierMessage key={`earlier-${index}`} message={message} isLast={last === undefined && index === earlier.length - 1} />
+      ))}
+      {entries.map(({ key, item, motion }, index) => (
+        <Fragment key={key}>
+          <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
+          <StreamEntry
+            entry={item}
+            motion={motion}
+            at={at}
+            // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work is
+            // drawn after it, and so is a message sent and not yet answered.
+            onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && !pending ? onChoose : undefined}
+          />
+        </Fragment>
+      ))}
+      {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
+      {pending ? <UserBubble text={pending} motion={ENTER} /> : null}
+    </Messages>
+  );
+}

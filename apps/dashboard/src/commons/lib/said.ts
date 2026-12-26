@@ -1,0 +1,81 @@
+/**
+ * The messages of a conversation, each as what can be done with it: copied, pinned, made a topic. Pure.
+ *
+ * Its words are what is drawn of it. Its id is the one the daemon finds it by: a person's message has its own, an
+ * agent's answer has its turn's (`web/control/said-here.ts` in the engine).
+ */
+
+import type { ChatTurn, RoomMessage, TurnStep } from "@nouride/wire";
+import type { Entry } from "./interleave";
+import { splitThinking } from "./steps";
+import { saidAsDrawn, wordsOf } from "./turn-display";
+
+export interface SaidMessage {
+  /** None for one the daemon kept no id of: it is copied, and nothing else. */
+  id?: string;
+  from: "agent" | "person";
+  /** The agent that said it. */
+  agentId?: string;
+  /** The person who said it, by the name the daemon kept. */
+  name?: string;
+  /** Empty for files alone. */
+  text: string;
+  /** What was sent with it, by name. */
+  files: string[];
+}
+
+/** Who said it, as the page calls them. */
+export const whoSaid = ({ agentId, name }: SaidMessage, nameOf: (agentId: string) => string): string => (agentId ? nameOf(agentId) : (name ?? "Someone"));
+
+/** What it is called by: its words, and with none its files' names, as the daemon calls it. */
+export const callOf = ({ text, files }: SaidMessage): string => text || files.join(", ");
+
+const orEmpty = (text: string): string => (text.trim() ? text : "");
+const by = (name: string | undefined): { name?: string } => (name?.trim() ? { name: name.trim() } : {});
+
+/** A person's line of a room or a group, whoever answered it. */
+export const saidInRoom = ({ id, senderName, text, attachments = [] }: RoomMessage): SaidMessage => ({ id, from: "person", ...by(senderName), text: orEmpty(text), files: attachments.map((file) => file.name) });
+
+const filesOf = (turn: ChatTurn, direction: "in" | "out"): string[] => (turn.attachments ?? []).filter((file) => file.direction === direction).map((file) => file.name);
+
+/** What a turn was asked, where a person asked it. */
+export function askedIn(turn: ChatTurn): SaidMessage | null {
+  if (turn.system) return null;
+  return { ...(turn.messageId ? { id: turn.messageId } : {}), from: "person", ...by(turn.senderName), text: orEmpty(wordsOf(turn)), files: filesOf(turn, "in") };
+}
+
+/** What a person said while a turn worked. */
+export const saidAtWork = (step: TurnStep): SaidMessage => ({ ...(step.messageId ? { id: step.messageId } : {}), from: "person", text: orEmpty(saidAsDrawn(step).text), files: [] });
+
+/** What a finished turn answered: its words, the files it sent, or why there is no answer. None for one stopped before any of them. */
+export function answerIn(turn: ChatTurn): SaidMessage | null {
+  const files = filesOf(turn, "out");
+  const words = orEmpty(turn.question?.text ?? splitThinking(turn.reply ?? "").content);
+  const text = words || (turn.status === "failed" && files.length === 0 ? (turn.error ?? "") : "");
+  return text || files.length > 0 ? { id: turn.id, from: "agent", agentId: turn.agentId, text, files } : null;
+}
+
+/**
+ * The messages one turn is on screen, in the order they are drawn. `asks`: its question is drawn with it, and so is what
+ * was said while it worked; in a room both are lines of the room's own.
+ */
+export function saidInTurn(turn: ChatTurn, { asks, over }: { asks: boolean; over: boolean }): SaidMessage[] {
+  const asked = asks ? [askedIn(turn), ...turn.steps.filter((step) => step.kind === "steer").map(saidAtWork)] : [];
+  return [...asked, over ? answerIn(turn) : null].filter((said) => said !== null);
+}
+
+/** The id of the newest message of a conversation: what its entries say, each oldest first, read from the end. */
+export function lastSaid<T>(entries: readonly T[], saidIn: (entry: T) => SaidMessage[]): string | undefined {
+  for (let at = entries.length - 1; at >= 0; at -= 1) {
+    const last = saidIn(entries[at]!).at(-1);
+    if (last) return last.id;
+  }
+  return undefined;
+}
+
+/** What one entry of the Chats page's stream says (`interleave.ts`). */
+export function saidInEntry(entry: Entry, asks: (turn: ChatTurn) => boolean): SaidMessage[] {
+  if (entry.kind === "event") return [];
+  if (entry.kind === "message") return [saidInRoom(entry.message)];
+  return saidInTurn(entry.turn, { asks: asks(entry.turn), over: entry.kind === "turn" });
+}

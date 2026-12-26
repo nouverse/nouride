@@ -1,6 +1,6 @@
 /**
- * A room's topics, pins and message menus, put together for the page of the open conversation: what its messages can
- * do, the brief over its chat, the drawer with every topic, and the form that starts one. In a conversation with one
+ * A room's topics, its pins and what its messages can do, put together for the page of the open conversation: the
+ * brief over its chat, the drawer with every topic, and the form that starts one. In a conversation with one
  * agent there is none of it, and for an account that only looks nothing in it that would be refused.
  */
 
@@ -8,7 +8,8 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Room } from "@nouride/wire";
 import { useSeen } from "@/commons/hooks/use-seen";
 import { boxOf, putBefore } from "@/commons/lib/chat-box";
-import type { RoomActions, SaidMessage } from "@/commons/lib/room-actions";
+import type { RoomActions } from "@/commons/lib/message-acts";
+import { whoSaid, type SaidMessage } from "@/commons/lib/said";
 import { useWho } from "@/commons/lib/session";
 import { RoomBrief } from "../components/RoomBrief";
 import { StartTopicDialog, type TopicStart } from "../components/StartTopic";
@@ -49,14 +50,14 @@ export function useRoomTopics(chatId: string | undefined, data: ChatListData, wr
   const topics = topicsOf(parentId);
 
   const isUnread = (room: TopicRoom) => unread(`room:${room.chatId}`, room.at, room.last?.from === "agent");
-  const openForm = (from?: SaidMessage) => {
+  const openForm = (said?: SaidMessage) => {
     setPanelFor(null);
-    setStart({ parentId, ...(from ? { from } : {}) });
+    setStart({ parentId, ...(said ? { from: { said, who: whoSaid(said, data.nameOf) } } : {}) });
   };
   const onNew = writes ? () => openForm() : undefined;
 
   return {
-    actions: writes ? { startTopic: openForm, togglePin: ({ id }) => toggle(id), isPinned: (id) => pins.some((pin) => pin.id === id) } : null,
+    actions: { isPinned: (id) => pins.some((pin) => pin.id === id), ...(writes ? { may: { startTopic: openForm, togglePin: toggle } } : {}) },
     brief: (room) => (
       <RoomBrief
         room={room}
@@ -78,8 +79,8 @@ export function useRoomTopics(chatId: string | undefined, data: ChatListData, wr
         members={here?.members ?? []}
         tags={tagsFor(topics)}
         onClose={() => setStart(null)}
-        // A person's own words are asked again as they are; an agent's are quoted, to be asked about.
-        onMade={(made, from) => from && putBefore(boxOf(who, { roomChatId: made }), from.from === "agent" ? quoted(from.who, from.text) : from.text)}
+        // A person's own words are asked again as they are; an agent's are quoted, to be asked about. Files alone have none.
+        onMade={(made, from) => from?.said.text && putBefore(boxOf(who, { roomChatId: made }), from.said.from === "agent" ? quoted(from.who, from.said.text) : from.said.text)}
       />
     ),
   };

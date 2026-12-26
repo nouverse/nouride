@@ -10,7 +10,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Conversation } from "@/commons/components/chat/Conversation";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { useChatAsks } from "@/commons/lib/chat-draft";
-import { RoomActionsProvider } from "@/commons/lib/room-actions";
+import { RoomActionsProvider } from "@/commons/lib/message-acts";
 import { canWrite, useMe } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { useOpenChat } from "../hooks/use-open-chat";

@@ -1,0 +1,54 @@
+/**
+ * What each message of a conversation is, for what can be done with it (`commons/lib/said.ts`): its words as they are
+ * drawn, whose they are, and the id the daemon finds it by.
+ */
+
+import { describe, expect, test } from "bun:test";
+import type { ChatTurn } from "@nouride/wire";
+import { answerIn, askedIn, callOf, saidInRoom, saidInTurn, whoSaid } from "@/commons/lib/said";
+import { answered, exchange, line, nameOf, NOW } from "./room-pages.ts";
+
+const file = (name: string, direction: "in" | "out") => ({ name, direction, kind: "document", mimeType: "application/pdf" });
+
+describe("what a turn answered", () => {
+  const of = (more: Partial<ChatTurn>) => {
+    const said = answerIn(answered("t1", "nix", "", more));
+    return said && [said.text, said.files.join()];
+  };
+
+  test("is its question, its words without its thinking, the files it sent, or why there is no answer", () => {
+    expect(of({ reply: "<think>hm</think>\nThursday." })).toEqual(["Thursday.", ""]);
+    expect(of({ reply: "I asked.", question: { text: "Which day?", choices: ["Wednesday", "Thursday"] } })).toEqual(["Which day?", ""]);
+    expect(of({ attachments: [file("asked.pdf", "in"), file("plan.pdf", "out")] })).toEqual(["", "plan.pdf"]);
+    expect(of({ status: "failed", error: "the provider is away" })).toEqual(["the provider is away", ""]);
+    // It sent something before it failed: that is what it answered.
+    expect(of({ status: "failed", error: "the provider is away", attachments: [file("plan.pdf", "out")] })).toEqual(["", "plan.pdf"]);
+  });
+
+  test("is nothing where it was stopped before a word", () => {
+    expect(of({ status: "cancelled" })).toBeNull();
+    expect(of({ status: "interrupted", reply: "  \n" })).toBeNull();
+  });
+});
+
+describe("what a turn was asked", () => {
+  test("is the person's message by its own id, with its files; nothing where the daemon began the turn", () => {
+    expect(askedIn(exchange("t1", "is it green?", "", { attachments: [file("log.txt", "in"), file("plan.pdf", "out")] }))).toEqual({ id: "asked-t1", from: "person", name: "Mira", text: "is it green?", files: ["log.txt"] });
+    expect(askedIn(exchange("t1", "[system] go on", "", { system: true }))).toBeNull();
+  });
+
+  test("what was added while it worked is a message of its own, drawn with it where its question is", () => {
+    const turn = exchange("t1", "is it green?", "It is.", { steps: [{ seq: 1, at: NOW, ms: 0, kind: "steer", text: "the short ones", messageId: "added" }, { seq: 2, at: NOW, ms: 0, kind: "tool", text: "exec df" }] });
+    const ids = (at: { asks: boolean; over: boolean }) => saidInTurn(turn, at).map(({ id }) => id);
+    expect(ids({ asks: true, over: true })).toEqual(["asked-t1", "added", "t1"]);
+    expect(ids({ asks: true, over: false })).toEqual(["asked-t1", "added"]);
+    expect(ids({ asks: false, over: true })).toEqual(["t1"]);
+  });
+});
+
+test("a message is called by its words, or its files' names, and by who said it", () => {
+  const files = saidInRoom(line("m1", " ", { attachments: [{ name: "a.png", kind: "image", mimeType: "image/png" }, { name: "b.png", kind: "image", mimeType: "image/png" }] }));
+  expect([callOf(files), callOf(saidInRoom(line("m2", "Good.")))]).toEqual(["a.png, b.png", "Good."]);
+  const { senderName: _, ...unnamed } = line("m3", "Good.");
+  expect([whoSaid(files, nameOf), whoSaid(saidInRoom(unnamed), nameOf), whoSaid(answerIn(answered("t1", "nix", "Yes."))!, nameOf)]).toEqual(["Mira", "Someone", "Nix"]);
+});

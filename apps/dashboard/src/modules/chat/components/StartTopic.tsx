@@ -15,14 +15,14 @@ import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
-import type { SaidMessage } from "@/commons/lib/room-actions";
+import { callOf, type SaidMessage } from "@/commons/lib/said";
 import { cn } from "@/commons/lib/utils";
 import { preview, suggestName, TAG_MAX, TITLE_MAX } from "../lib/topics";
 
 export interface TopicStart {
   parentId: string;
-  /** The message it is started from. */
-  from?: SaidMessage;
+  /** The message it is started from, and who said it. */
+  from?: { said: SaidMessage; who: string };
 }
 
 interface StartTopicProps {
@@ -31,7 +31,7 @@ interface StartTopicProps {
   tags: string[];
   onClose: () => void;
   /** Made: what its box should hold when it opens. */
-  onMade: (chatId: string, from: SaidMessage | undefined) => void;
+  onMade: (chatId: string, from: TopicStart["from"]) => void;
 }
 
 type FormProps = Omit<StartTopicProps, "start"> & { start: TopicStart };
@@ -82,7 +82,7 @@ function StartTopicForm({ start, members, tags, onClose, onMade, isTyping = fals
   const queryClient = useQueryClient();
   const toast = useToast();
   const { picks } = useAgentPicks();
-  const [name, setName] = useState(() => (start.from ? suggestName(start.from.text) : ""));
+  const [name, setName] = useState(() => (start.from ? suggestName(callOf(start.from.said)) : ""));
   const [tag, setTag] = useState("");
   const [agentIds, setAgentIds] = useState(members);
 
@@ -111,7 +111,7 @@ function StartTopicForm({ start, members, tags, onClose, onMade, isTyping = fals
           <span className="text-sm font-semibold">From message</span>
           <div className="rounded-[14px] bg-base-200/70 p-3">
             <p className="line-clamp-3 border-l-4 border-secondary pl-3 text-sm text-base-content/80 [overflow-wrap:anywhere]">
-              {start.from.who}: {preview(start.from.text)}
+              {start.from.who}: {preview(callOf(start.from.said))}
             </p>
           </div>
         </div>

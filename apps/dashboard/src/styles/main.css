@@ -288,6 +288,13 @@
    too: what it holds decides it, not a width (`use-bar-fit.ts`). */
 @custom-variant bar-icons (&:where([data-fit="icons"] *, [data-fit="packed"] *));
 @custom-variant bar-packed (&:where([data-fit="packed"] *));
+/* A phone's width, and any screen whose pointer does not hover: where what shows as a message is pointed at has to
+   stand there by itself, a finger's height (`MessageRow`). */
+@custom-variant by-finger {
+  @media (width < 48rem), (hover: none) {
+    @slot;
+  }
+}
 /* A card floats: a hairline in the theme's line colour and a soft, wide shadow, small offset, large blur. */
 @utility shadow-soft {
   box-shadow: 0 1px 2px var(--shade), 0 8px 24px var(--shade);

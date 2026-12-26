@@ -1,14 +1,14 @@
 /**
  * One entry of a conversation's stream, drawn as what it is (`interleave.ts`): what somebody typed, something that
- * happened to the room, a turn at work, or a turn that ended, with what can be done with it where a page gives that
- * (`MessageMenu`). The conversation draws the lines between them.
+ * happened to the room, a turn at work, or a turn that ended. The conversation draws the lines between them.
  */
 
 import type { ChatTurn } from "@nouride/wire";
 import type { Entry } from "@/commons/lib/interleave";
 import { eventWords } from "@/commons/lib/event-words";
 import { sentWith } from "@/commons/lib/group-stream";
-import { MessageMenu } from "./MessageMenu";
+import { saidInRoom } from "@/commons/lib/said";
+import { MessageFrame } from "./MessageRow";
 import { RoomLine } from "./PersonMessage";
 import { EventPill } from "./EventPill";
 import { missionCardOf } from "./mission-cards";
@@ -37,15 +37,7 @@ interface StreamEntryProps {
   onChoose?: ((choice: string) => void) | undefined;
 }
 
-export function StreamEntry(props: StreamEntryProps) {
-  return (
-    <MessageMenu entry={props.entry} nameOf={props.at.nameOf}>
-      <Drawn {...props} />
-    </MessageMenu>
-  );
-}
-
-function Drawn({ entry, motion, at, onChoose }: StreamEntryProps) {
+export function StreamEntry({ entry, motion, at, onChoose }: StreamEntryProps) {
   if (entry.kind === "message") {
     /*
       What somebody typed, once, whether or not it was answered. In a room this is
@@ -53,7 +45,12 @@ function Drawn({ entry, motion, at, onChoose }: StreamEntryProps) {
       so a message two agents answered is one bubble and a message nobody answered
       is still a bubble.
     */
-    return at.elsewhere ? <RoomLine message={entry.message} motion={motion} /> : <UserBubble text={entry.message.text} attachments={sentWith(entry.message)} motion={motion} />;
+    if (at.elsewhere) return <RoomLine message={entry.message} motion={motion} />;
+    return (
+      <MessageFrame said={saidInRoom(entry.message)}>
+        <UserBubble text={entry.message.text} attachments={sentWith(entry.message)} motion={motion} />
+      </MessageFrame>
+    );
   }
   if (entry.kind === "event") {
     // What a mission told this chat is its agent's to say, as a card that opens its page; every other event is nobody's message.

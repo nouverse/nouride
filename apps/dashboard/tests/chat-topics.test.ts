@@ -39,6 +39,8 @@ describe("the words", () => {
   test("a name is suggested from the message's own first line, without its tags of agents, cut at a word", () => {
     expect(suggestName("@nouva @nix Look into the port permits\nfor the new berth")).toBe("Look into the port permits");
     expect(suggestName("> an old quote\n\n**Plan** the launch")).toBe("Plan the launch");
+    // An underscore is a mark around a word, and part of a name inside one.
+    expect(suggestName("_Maybe_ look at `build_pro.ts` (__today__), then Q3_plan.pdf_")).toBe("Maybe look at build_pro.ts (today), then Q3_plan.pdf");
     const long = suggestName("word ".repeat(40));
     expect([long.length <= 60, long.endsWith("word")]).toEqual([true, true]);
   });

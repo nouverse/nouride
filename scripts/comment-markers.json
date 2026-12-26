@@ -48,7 +48,6 @@
   "apps/dashboard/src/commons/components/chat/Attachments.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/chat/EmptyState.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/chat/PlanStrip.tsx": { "version": 1 },
-  "apps/dashboard/src/commons/components/chat/Turn.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/jobs/Allowances.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/jobs/ChatPicker.tsx": { "version": 1 },
   "apps/dashboard/src/commons/components/jobs/MissionFields.tsx": { "version": 1 },

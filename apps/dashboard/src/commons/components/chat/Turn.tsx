@@ -18,10 +18,11 @@ import { HtmlBlocks, turnHtmlPreview } from "@/commons/lib/html-preview";
 import type { ChatTurn, LiveTurn, TurnAttachment, TurnStep } from "@nouride/wire";
 import { AttachmentList } from "./Attachments";
 import { saidWhileWorking, splitThinking } from "@/commons/lib/steps";
+import { answerIn, askedIn, saidAtWork } from "@/commons/lib/said";
 import { answersAnEdit, saidAsDrawn, wordsOf } from "@/commons/lib/turn-display";
 import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
-import { CopyButton } from "@/commons/components/ui/CopyButton";
+import { BETWEEN_MESSAGES, MessageFrame, MessageRow, PinnedMark } from "@/commons/components/chat/MessageRow";
 import { PersonMessage } from "@/commons/components/chat/PersonMessage";
 import { AgentReply } from "@/commons/components/chat/AgentReply";
 import { AskAnswers } from "@/commons/components/chat/AskAnswers";
@@ -34,13 +35,13 @@ import { showEdit } from "@/commons/hooks/use-page-follows";
 
 export function UserBubble({
   text,
-  attachments,
+  attachments = [],
   sessionId = "",
   edited,
   motion = "",
 }: {
   text: string;
-  /** What was sent with it. Images are shown; anything else is a row that opens in a new tab. */
+  /** What the person sent with it. */
   attachments?: TurnAttachment[];
   sessionId?: string;
   /** The person edited it after sending, and what is shown — and was answered — is how it reads now (`answersAnEdit`). */
@@ -48,11 +49,10 @@ export function UserBubble({
   /** How it arrives (`useMotionList`), growing from its own corner. */
   motion?: string;
 }) {
-  const inbound = (attachments ?? []).filter((file) => file.direction !== "out");
-
   return (
     <div className={`flex flex-col items-end space-y-1.5 origin-bottom-right ${motion}`}>
-      <AttachmentList sessionId={sessionId} files={inbound} align="end" />
+      <PinnedMark />
+      <AttachmentList sessionId={sessionId} files={attachments} align="end" />
       {text && (
         // Mist, not the brand blue: the blue is for signals and actions, and a message is neither (the Nouverse design rules).
         // Markdown as an agent's answer is, so what a person writes as a list or code reads as one; tags stay tags.
@@ -63,6 +63,7 @@ export function UserBubble({
         </div>
       )}
       {edited && <EditedMark />}
+      <MessageRow end />
     </div>
   );
 }
@@ -83,14 +84,6 @@ function EditedMark() {
     </span>
   );
 }
-
-/**
- * The copy button under a reply: smaller and quieter than the shared one's default. Shown on hover from a tablet's width
- * up, and always on a phone, which has no hover to show it — it was there and could not be seen (0.8.12). So is a
- * conversation's delete in the history drawer. Drawn back by its own padding, so its icon starts where the answer's
- * words do, in the column beside the agent's cat, rather than a step to the right of them.
- */
-const COPY_CLASS = "btn btn-ghost btn-xs h-6 max-sm:h-8 px-2 -ml-2 rounded-lg gap-1 text-[11px] text-base-content/65 hover:text-base-content";
 
 /**
  * What was said while the turn worked: a message the person sent it, read at its next step rather than after
@@ -123,7 +116,9 @@ function SaidWhileWorking({ steps, quote }: { steps: TurnStep[]; quote: boolean 
             <TaggedText text={text} />
           </p>
         ) : (
-          <UserBubble key={step.seq} text={text} edited={edited} />
+          <MessageFrame key={step.seq} said={saidAtWork(step)}>
+            <UserBubble text={text} edited={edited} />
+          </MessageFrame>
         );
       })}
     </div>
@@ -136,21 +131,17 @@ function SaidWhileWorking({ steps, quote }: { steps: TurnStep[]; quote: boolean 
  */
 function Asked({ turn, sessionId, asker }: { turn: ChatTurn; sessionId: string; asker: string | undefined }) {
   if (turn.system) return <SystemNote text={turn.prompt} cause={turn.cause} />;
-  if (asker !== undefined) {
-    const inbound = (turn.attachments ?? []).filter((file) => file.direction !== "out");
-    return (
-      <PersonMessage name={asker} text={wordsOf(turn)} files={sessionId && inbound.length > 0 ? <AttachmentList sessionId={sessionId} files={inbound} /> : null}>
-        {answersAnEdit(turn) ? <EditedMark /> : null}
-      </PersonMessage>
-    );
-  }
+  const inbound = (turn.attachments ?? []).filter((file) => file.direction !== "out");
   return (
-    <UserBubble
-      text={wordsOf(turn)}
-      sessionId={sessionId}
-      edited={answersAnEdit(turn)}
-      {...(turn.attachments?.length ? { attachments: turn.attachments } : {})}
-    />
+    <MessageFrame said={askedIn(turn)}>
+      {asker === undefined ? (
+        <UserBubble text={wordsOf(turn)} attachments={inbound} sessionId={sessionId} edited={answersAnEdit(turn)} />
+      ) : (
+        <PersonMessage name={asker} text={wordsOf(turn)} files={sessionId && inbound.length > 0 ? <AttachmentList sessionId={sessionId} files={inbound} /> : null}>
+          {answersAnEdit(turn) ? <EditedMark /> : null}
+        </PersonMessage>
+      )}
+    </MessageFrame>
   );
 }
 
@@ -199,47 +190,45 @@ export function TurnView({
           : "";
 
   return (
-    <div className="space-y-3">
+    <div className={BETWEEN_MESSAGES}>
       {showPrompt === false ? null : <Asked turn={turn} sessionId={sessionId} asker={asker} />}
       {/* Whose answer this is, by its cat and its name, with its steps and its words in the column beside them. The
           agent is passed in rather than taken from a "current agent": in a room there is no such thing. */}
-      <AgentReply agentId={turn.agentId} motion={motion}>
-        <StepPill
-          turnId={turn.id}
-          status={turn.status}
-          steps={turn.steps}
-          {...(turn.durationMs === undefined ? {} : { durationMs: turn.durationMs })}
-          toolCalls={turn.toolCalls}
-          {...(turn.iterations === undefined ? {} : { iterations: turn.iterations })}
-          {...(turn.inputTokens === undefined ? {} : { inputTokens: turn.inputTokens })}
-          {...(turn.outputTokens === undefined ? {} : { outputTokens: turn.outputTokens })}
-          {...(turn.model ? { model: turn.model } : {})}
-          {...(thinking ? { thinking } : {})}
-          {...(turn.error ? { error: turn.error } : {})}
-        />
-        <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
-        <AskAnswers answers={turn.answers} />
-        {/* A question asked with choices is the answer: what the agent said after it is not sent on a chat app either. */}
-        {turn.question ? (
-          <ChoiceQuestion question={turn.question} onChoose={onChoose} />
-        ) : (
-          <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
-            {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
-            <HtmlBlocks.Provider value={previews}>
-              <Markdown source={content || fallback} />
-            </HtmlBlocks.Provider>
-          </div>
-        )}
-        {/* What the agent sent back with `send`. Under the answer, because that is where the
-            sentence about it is. */}
-        <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
-        <MadePages turn={turn} sessionId={turn.sessionId ?? sessionId} />
-        {(turn.question?.text ?? content) && (
-          <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
-            <CopyButton text={turn.question?.text ?? content} className={COPY_CLASS} />
-          </div>
-        )}
-      </AgentReply>
+      <MessageFrame said={answerIn(turn)}>
+        <AgentReply agentId={turn.agentId} motion={motion}>
+          <StepPill
+            turnId={turn.id}
+            status={turn.status}
+            steps={turn.steps}
+            {...(turn.durationMs === undefined ? {} : { durationMs: turn.durationMs })}
+            toolCalls={turn.toolCalls}
+            {...(turn.iterations === undefined ? {} : { iterations: turn.iterations })}
+            {...(turn.inputTokens === undefined ? {} : { inputTokens: turn.inputTokens })}
+            {...(turn.outputTokens === undefined ? {} : { outputTokens: turn.outputTokens })}
+            {...(turn.model ? { model: turn.model } : {})}
+            {...(thinking ? { thinking } : {})}
+            {...(turn.error ? { error: turn.error } : {})}
+          />
+          <SaidWhileWorking steps={turn.steps} quote={showPrompt === false} />
+          <AskAnswers answers={turn.answers} />
+          {/* A question asked with choices is the answer: what the agent said after it is not sent on a chat app either. */}
+          {turn.question ? (
+            <ChoiceQuestion question={turn.question} onChoose={onChoose} />
+          ) : (
+            <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
+              {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
+              <HtmlBlocks.Provider value={previews}>
+                <Markdown source={content || fallback} />
+              </HtmlBlocks.Provider>
+            </div>
+          )}
+          {/* What the agent sent back with `send`. Under the answer, because that is where the
+              sentence about it is. */}
+          <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
+          <MadePages turn={turn} sessionId={turn.sessionId ?? sessionId} />
+          <MessageRow />
+        </AgentReply>
+      </MessageFrame>
     </div>
   );
 }
@@ -402,7 +391,7 @@ export function LiveTurnView({
   }, [turn.id, running, behind, onRevealing]);
 
   return (
-    <div className="space-y-3">
+    <div className={BETWEEN_MESSAGES}>
       {showPrompt === false ? null : <Asked turn={turn} sessionId={sessionId} asker={asker} />}
       {/*
         Whose work this is, by its cat and its name above the steps, from before its first word: most of a turn's visible
@@ -460,20 +449,26 @@ export function LiveTurnView({
 /** An exchange older than the oldest kept turn: text, and whatever the messages implied. */
 export function EarlierMessage({
   message,
+  isLast,
 }: {
   message: { role: "user" | "assistant"; content: string; steps?: { text: string }[] };
+  /** Nothing was said after it. */
+  isLast: boolean;
 }) {
-  if (message.role === "user") return <UserBubble text={message.content} />;
   // No face and no name: these predate turn records, which is where the agent id lives. Drawing one would mean
   // guessing, and a room's transcript is the one place a wrong name matters most. The column keeps its place.
   return (
-    <AgentReply>
-      <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
-        <Markdown source={message.content} />
-      </div>
-      <div className="sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center gap-2">
-        <CopyButton text={message.content} className={COPY_CLASS} />
-      </div>
-    </AgentReply>
+    <MessageFrame said={{ from: message.role === "user" ? "person" : "agent", text: message.content, files: [] }} isLast={isLast}>
+      {message.role === "user" ? (
+        <UserBubble text={message.content} />
+      ) : (
+        <AgentReply>
+          <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
+            <Markdown source={message.content} />
+          </div>
+          <MessageRow />
+        </AgentReply>
+      )}
+    </MessageFrame>
   );
 }

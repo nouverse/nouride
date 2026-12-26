@@ -42,8 +42,8 @@ const OVER = {
 };
 
 const said = () => card()?.textContent ?? "";
-/** The answers the history draws: each has its Copy under it, and a live turn has none. */
-const finished = () => [...(card()?.querySelectorAll("button") ?? [])].filter((button) => button.textContent?.trim() === "Copy").length;
+/** The answers the history draws: each has its row under it, and a live turn has none. */
+const finished = () => card()?.querySelectorAll("[data-agent] [data-message-row]").length ?? 0;
 
 /** The chat open over a page, a request sent, and the turn at work: its first words said, its call asked and not done. */
 async function atWork(host: HTMLElement): Promise<void> {

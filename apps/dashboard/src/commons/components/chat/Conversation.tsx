@@ -13,7 +13,7 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { Fragment, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
@@ -25,7 +25,7 @@ import { useAttachments } from "@/commons/hooks/use-attachments";
 import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import { useChatBox } from "@/commons/hooks/use-chat-box";
 import { useConversation, type Conversation as ConversationHeld } from "@/commons/hooks/use-conversation";
-import { ENTER, useMotionList } from "@/commons/hooks/use-motion-list";
+import { useMotionList } from "@/commons/hooks/use-motion-list";
 import { useWorkNotes } from "@/commons/hooks/use-notes";
 import { usePageFollows } from "@/commons/hooks/use-page-follows";
 import { useStickyScroll } from "@/commons/hooks/use-sticky-scroll";
@@ -39,16 +39,17 @@ import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { newChatWith, startWith } from "@/commons/lib/start-with";
+import { cn } from "@/commons/lib/utils";
 import { ApprovalStrip } from "./ApprovalStrip";
 import { ChatLoading } from "./ChatLoading";
 import { ConversationComposer, type ConversationComposerHandle } from "./ConversationComposer";
 import { EmptyState } from "./EmptyState";
 import { JobStrip } from "./Jobs";
+import { BETWEEN_MESSAGES } from "./MessageRow";
 import { PlanStrip } from "./PlanStrip";
 import { ToNewest } from "./ToNewest";
-import { EntryMarks } from "./StreamMarks";
-import { EarlierMessage, UserBubble } from "./Turn";
-import { StreamEntry, type StreamContext } from "./StreamEntry";
+import { Stream } from "./Stream";
+import type { StreamContext } from "./StreamEntry";
 import { cardsInForce } from "./mission-cards";
 
 /** What the composer says under a room's box about a message that tags nobody: the router's answer, in words. */
@@ -326,31 +327,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 onPick={looksOnly ? undefined : (prompt) => composerRef.current?.pickPrompt(prompt)}
               />
             ) : (
-              <div ref={streamRef} className="max-w-3xl mx-auto w-full space-y-5 py-6 pb-6">
-                {conversation.earlier.map((message, index) => (
-                  <EarlierMessage key={`earlier-${index}`} message={message} />
-                ))}
-                {/*
-                  Turns and room events in one stream, ordered by when they happened.
-                  Interleaved rather than listed in two blocks: a pill that says "a message was
-                  dropped" means nothing above the whole conversation and everything between the
-                  message before it and the one after.
-                */}
-                {stream.map(({ key, item: entry, motion }, index) => (
-                  <Fragment key={key}>
-                    <EntryMarks day={days[index]} unread={unread?.index === index ? unread.count : undefined} />
-                    <StreamEntry
-                      entry={entry}
-                      motion={motion}
-                      at={streamAt}
-                      // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work
-                      // is drawn after it, and so is a message sent and not yet answered.
-                      onChoose={entry.kind === "turn" && entry.turn.question && index === stream.length - 1 && writable && !conversation.pending ? choose : undefined}
-                    />
-                  </Fragment>
-                ))}
-                {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
-                {conversation.pending && <UserBubble text={conversation.pending} motion={ENTER} />}
+              <div ref={streamRef} className={cn("max-w-3xl mx-auto w-full py-6", BETWEEN_MESSAGES)}>
+                <Stream earlier={conversation.earlier} pending={conversation.pending} entries={stream} days={days} unread={unread} at={streamAt} onChoose={writable ? choose : undefined} />
                 {/* Still running after the turn that started it ended, and what the agent runs from other chats, counted. */}
                 <JobStrip jobs={conversation.jobs} elsewhere={conversation.elsewhere} onStop={conversation.stopWaiting} />
 

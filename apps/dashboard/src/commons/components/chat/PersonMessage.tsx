@@ -10,9 +10,11 @@ import type { RoomMessage } from "@nouride/wire";
 import { PersonAvatar } from "@/commons/components/chat/Avatars";
 import { FACE_GAP } from "@/commons/components/chat/AgentReply";
 import { AttachmentList } from "@/commons/components/chat/Attachments";
+import { MessageFrame, MessageRow } from "@/commons/components/chat/MessageRow";
 import { TagsInMarkdown } from "@/commons/components/chat/AgentTag";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { sentWith } from "@/commons/lib/group-stream";
+import { saidInRoom } from "@/commons/lib/said";
 
 export function PersonMessage({
   name,
@@ -48,6 +50,7 @@ export function PersonMessage({
           </div>
         ) : null}
         {children}
+        <MessageRow />
       </div>
     </div>
   );
@@ -55,7 +58,11 @@ export function PersonMessage({
 
 /** A line of a room as the daemon keeps it (`RoomMessage`): who said it, what, with which files, and whether it was passed on. */
 export function RoomLine({ message, motion }: { message: RoomMessage; motion?: string }) {
-  return <PersonMessage name={message.senderName} text={message.text} files={<AttachmentList files={sentWith(message)} />} forwarded={message.forwarded} {...(motion ? { motion } : {})} />;
+  return (
+    <MessageFrame said={saidInRoom(message)}>
+      <PersonMessage name={message.senderName} text={message.text} files={<AttachmentList files={sentWith(message)} />} forwarded={message.forwarded} {...(motion ? { motion } : {})} />
+    </MessageFrame>
+  );
 }
 
 /** The words are somebody else's, passed on: said once, small, above them, in the shape of the edited mark. */

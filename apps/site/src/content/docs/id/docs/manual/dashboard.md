@@ -1117,9 +1117,12 @@ diketik di room itu berbuat sama, dan setelan yang membuat grup di aplikasi chat
 menghapus room. Kalau satu agent di room bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu
 sendiri, di atas balasan agent yang bertanya (0.8.39).
 
+**Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Copy** dan, di room, **…** yang isinya
+**Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah pesan
+terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
+membuka semuanya. Klik kanan tetap membuka menu browser-mu.
+
 **Pins, Topics, dan Scheduled** ada di atas chat sebuah room, jadi room yang panjang bisa dibaca dari yang penting saja.
-Klik kanan sebuah pesan, tahan pesannya di HP, atau tekan **…** di sebelahnya untuk **Start topic**, **Pin**, dan
-**Copy**.
 
 - **Topic** adalah satu bahasan dengan riwayatnya sendiri: agent di dalamnya membaca topic itu, bukan seluruh room. Beri
   nama, tag kalau perlu, dan pilih agent room yang ikut. Kalau dimulai dari sebuah pesan, pesan itu menunggu di kotak
@@ -1127,7 +1130,7 @@ Klik kanan sebuah pesan, tahan pesannya di HP, atau tekan **…** di sebelahnya 
   topic ada di baris room-nya, dan kolom cari menemukannya dari namanya. Kalau room-nya dihapus, topic-nya tetap ada,
   masing-masing jadi room sendiri.
 - **Pin** menyimpan sebuah pesan di atas untuk semua orang di room itu, lengkap dengan isinya, meski pesannya sendiri
-  sudah tidak ada.
+  sudah tidak ada. Di chat-nya, pesan itu ditandai **Pinned**, di sebelah nama agent-nya atau di atas pesanmu sendiri.
 - **Scheduled** menampilkan automation yang melapor ke room ini, dan **New schedule** membuat yang baru.
 
 **Semua yang dari aplikasi chat hanya bisa dibaca di sini.** Grup, atau chat pribadi dengan agent di Telegram, Discord,

@@ -39,7 +39,8 @@ export function foldTopics(rooms: readonly ChatListRoom[]): { rooms: ChatListRoo
 /** A name for a topic started from a message: its first line of its own words, cut at a word. */
 export function suggestName(text: string): string {
   const line = text.split("\n").map((one) => one.trim()).find((one) => one && !one.startsWith(">")) ?? "";
-  const words = line.replace(/(^|\s)@[\w-]+/g, " ").replace(/[*_`#]+/g, "").replace(/\s+/g, " ").trim();
+  // A `_` is a mark at a word's edge, and part of the name inside one: `Q3_report.pdf`.
+  const words = line.replace(/(^|\s)@[\w-]+/g, " ").replace(/[*`#]+/g, "").replace(/(^|[\s(])_+|_+(?=[\s).,;:!?]|$)/g, "$1").replace(/\s+/g, " ").trim();
   if (words.length <= SUGGESTED_MAX) return words;
   const cut = words.slice(0, SUGGESTED_MAX + 1);
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim().slice(0, SUGGESTED_MAX);

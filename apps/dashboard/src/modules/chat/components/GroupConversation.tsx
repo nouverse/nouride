@@ -12,6 +12,8 @@ import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Pin, PinOff } from "lucide-react";
 import type { ChatListGroup, ChatTurn, LiveTurn } from "@nouride/wire";
 import { GroupAvatar } from "@/commons/components/chat/Avatars";
+import { BETWEEN_MESSAGES } from "@/commons/components/chat/MessageRow";
+import { Messages } from "@/commons/components/chat/Messages";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { ReadOnlyNote } from "@/commons/components/chat/ReadOnlyNote";
 import { RoomLine } from "@/commons/components/chat/PersonMessage";
@@ -24,12 +26,15 @@ import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { usePinnedGroups } from "../hooks/use-pinned";
 import { groupKey } from "../lib/chat-list";
-import { groupStream, readTags } from "@/commons/lib/group-stream";
+import { groupStream, readTags, type GroupEntry } from "@/commons/lib/group-stream";
+import { lastSaid, saidInRoom, saidInTurn } from "@/commons/lib/said";
 import { HEADER_BUTTON } from "./AgentHeader";
 import { groupName } from "./ListRows";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
 import { EntryMarks } from "@/commons/components/chat/StreamMarks";
 import { streamMarks } from "@/commons/lib/stream-marks";
+
+const saidIn = (entry: GroupEntry) => (entry.kind === "message" ? [saidInRoom(entry.message)] : saidInTurn(entry.turn, { asks: entry.showPrompt, over: !entry.live }));
 
 export function GroupConversation({ platform, chatId, data, lastSeen }: { platform: string; chatId: string; data: ChatListData; lastSeen?: number | undefined }) {
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
@@ -127,13 +132,13 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
           transcript came, it was never watched, and a group with more than a screen of history opened at its oldest
           line (live on the box: a Discord channel at 09:20 when its last word was at 10:11).
         */}
-        <div ref={streamRef} data-stream="" className={cn("mx-auto w-full max-w-3xl py-6", !loading && stream.length === 0 ? "my-auto" : "space-y-5")}>
+        <div ref={streamRef} data-stream="" className={cn("mx-auto w-full max-w-3xl py-6", !loading && stream.length === 0 ? "my-auto" : BETWEEN_MESSAGES)}>
           {loading ? (
             <ListLoading count={3} />
           ) : stream.length === 0 ? (
             <EmptyState pose="sleeping" title="Nothing said here yet" description={`What people say in this ${roomWord(group.platform)} on ${app}, and what the agents answer, shows here.`} />
           ) : (
-            <>
+            <Messages last={lastSaid(stream, saidIn)}>
             {/* People on the left under their names: in a group on a chat app, none of it is the reader's own. */}
             {/* And a line where each day begins, in the reader's own time zone (`day-lines.ts`). */}
             {stream.map((entry, index) => (
@@ -149,7 +154,7 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
               </Fragment>
             ))}
             {stream.every((entry) => entry.kind === "message") ? <p className="text-center text-xs text-base-content/65">No agent has said anything here yet.</p> : null}
-            </>
+            </Messages>
           )}
         </div>
       </div>
