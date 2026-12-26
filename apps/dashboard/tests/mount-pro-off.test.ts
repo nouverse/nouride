@@ -57,17 +57,16 @@ describe("the admin who still comes in", () => {
     const shown = async (path: string, words: string) =>
       renderPage(path, async (host) => {
         await eventually(() => text(host).includes(words), 3_000, `${words} on ${path}`);
-        expect(text(host)).not.toMatch(words.includes("Community") ? /v?0\.\d+\.\d+( \(| · )Pro/ : /v?0\.\d+\.\d+( \(| · )Community/);
+        expect(text(host)).not.toMatch(words.includes("Community") ? /v?0\.\d+\.\d+ Pro/ : /v?0\.\d+\.\d+ Community/);
       });
     answer(off("moved"));
-    await shown("/", "v0.7.10 · Community");
-    await shown("/agents", "v0.7.9 (Community)");
-    await shown("/agents", "v0.7.9 · Community");
-    await shown("/system", "0.8.36 (Community)");
+    await shown("/", "v0.7.10 Community");
+    await shown("/agents", "v0.7.9 Community");
+    await shown("/system", "0.8.36 Community");
     answer({ ...off("moved"), "/auth/me": ok(ME) });
-    await shown("/", "v0.7.10 · Pro");
-    await shown("/agents", "v0.7.9 (Pro)");
-    await shown("/system", "0.8.36 (Pro)");
+    await shown("/", "v0.7.10 Pro");
+    await shown("/agents", "v0.7.9 Pro");
+    await shown("/system", "0.8.36 Pro");
   });
 
   test("on Users, reads who can sign in and that the others are kept, and has nothing to add or to change there", async () => {

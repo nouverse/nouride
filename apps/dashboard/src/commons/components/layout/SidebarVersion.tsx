@@ -14,6 +14,7 @@
  * with only one of them a door.
  */
 
+import { EditionBadge } from "@/commons/components/ui/EditionBadge";
 import { badgeState, useEditionHere, useUpdate } from "@/commons/hooks/use-update";
 
 export function SidebarVersion() {
@@ -38,18 +39,15 @@ export function SidebarVersion() {
 
   return (
     <p className="text-base-content/65 flex items-center gap-1.5 text-[11px] font-medium tracking-wide">
-      <span className="tabular-nums">
-        v{version}
-        {/* Which build, in the word a person uses for it — two boxes on this version can differ. */}
-        {edition ? ` (${edition})` : ""}
-      </span>
+      <span className="tabular-nums">v{version}</span>{" "}
+      {/* Which build, in the word a person uses for it — two boxes on this version can differ. */}
+      <EditionBadge edition={edition} />
       {pending && (
-        <span
-          className="inline-flex items-center gap-1 text-info"
-          title={`${status.data?.check?.latest ?? "A newer version"} is available`}
-        >
-          <span className="size-1.5 rounded-full bg-info" />
-          update
+        // The dot alone: with a word beside it and Community's badge, the line pushed the fold button out of the menu.
+        // Your box, at the menu's foot, says which version it is.
+        <span className="shrink-0" title={`${status.data?.check?.latest ?? "A newer version"} is available`}>
+          <span className="block size-1.5 rounded-full bg-info" aria-hidden="true" />
+          <span className="sr-only">update</span>
         </span>
       )}
     </p>

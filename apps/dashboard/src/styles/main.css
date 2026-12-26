@@ -90,6 +90,8 @@
   --font-display: "Fredoka", "Manrope", ui-sans-serif, system-ui, sans-serif;
   /* `bg-failed`, `text-failed`: a failed mission, in each theme's own red (`--fill-failed`). */
   --color-failed: var(--fill-failed);
+  /* `bg-lavender`: the Community badge's ground (`--fill-lavender`). */
+  --color-lavender: var(--fill-lavender);
 
   /* ── Motion: where something changes, and only there ────────────────────────────────────────────
      The owner's reference (playquorum.dev/company), read from its stylesheet: what moves, moves in opacity and
@@ -187,6 +189,8 @@
   /* The pastels as fills, and the ink written on them: at night the same as the colours above. */
   --fill-primary: #f29a7e;
   --fill-secondary: #a99af0;
+  /* The Community badge's ground, as on the License page's picture (`EditionBadge`): the same by day and at night. */
+  --fill-lavender: #c9bff5;
   --fill-success: #86d5bd;
   /* A failed mission's bar and badge: a red no one takes for the primary orange, which the theme's error is close to. */
   --fill-failed: #f2617a;
@@ -240,6 +244,8 @@
 
   --fill-primary: #f08a6c;
   --fill-secondary: #8c7ae6;
+  /* The Community badge's ground, as on the License page's picture (`EditionBadge`): the same by day and at night. */
+  --fill-lavender: #c9bff5;
   --fill-success: #7fcdb4;
   --fill-failed: #c8283f;
   --fill-ink: #221e2e;

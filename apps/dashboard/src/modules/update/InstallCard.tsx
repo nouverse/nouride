@@ -7,6 +7,7 @@ import { ArrowUpCircle, CheckCircle2, Info } from "lucide-react";
 import type { UpdateStatus } from "@nouride/wire";
 import { Card } from "@/commons/components/ui/ui";
 import { Details } from "@/commons/components/ui/Details";
+import { EditionBadge } from "@/commons/components/ui/EditionBadge";
 import { editionLabel } from "@/commons/hooks/use-update";
 
 /** Version, edition, and what the channel has. The facts, before any of the buttons. */
@@ -21,7 +22,7 @@ export function InstallCard({ data }: { data: UpdateStatus }) {
           <p className="text-[11px] uppercase tracking-wider text-base-content/65 mb-1 font-mono">Running</p>
           <p className="text-2xl font-semibold tabular-nums">{current}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <span className="badge badge-sm badge-ghost font-mono">{editionLabel(data.install.edition)}</span>
+            <EditionBadge edition={editionLabel(data.install.edition)} />
           </div>
           {/* Where it runs and how it is kept running: for whoever runs the server (0.8.19). */}
           <Details className="mt-3">

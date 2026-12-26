@@ -16,6 +16,7 @@ import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { CardLoading } from "@/commons/components/ui/Skeleton";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
+import { EditionBadge } from "@/commons/components/ui/EditionBadge";
 import { badgeState, useEditionHere, useUpdate } from "@/commons/hooks/use-update";
 import { ago, formatBytes } from "@/commons/lib/format";
 import { isAdmin, useMe } from "@/commons/lib/session";
@@ -90,9 +91,9 @@ function Version({ version }: { version: string }) {
   const edition = useEditionHere(update.data?.install?.edition ?? health.data?.edition);
   return (
     <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-      <span>
+      <span className="inline-flex items-center gap-1.5">
         {version}
-        {edition ? ` (${edition})` : ""}
+        {edition && <> <EditionBadge edition={edition} /></>}
       </span>
       {state === "available" || state === "downloading" || state === "ready" ? (
         <Link to="/update" className="btn btn-xs border-0 bg-success/15 font-semibold text-success hover:bg-success/25">

@@ -9,6 +9,7 @@
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/commons/lib/api";
+import { EditionBadge } from "@/commons/components/ui/EditionBadge";
 import { badgeState, useEditionHere, useUpdate } from "@/commons/hooks/use-update";
 import { healthWarnings } from "@/commons/lib/health-warnings";
 import { cn } from "@/commons/lib/utils";
@@ -33,10 +34,10 @@ export function BoxCard() {
           <span className="font-medium">{words}</span>
         </span>
         {version && (
-          <span className="block truncate font-mono text-xs text-base-content/65">
-            v{version}
+          <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-base-content/65">
+            <span className="min-w-0 truncate font-mono">v{version}</span>{" "}
             {/* Which build, in the word a person uses for it — two boxes on this version can differ. */}
-            {edition ? ` · ${edition}` : ""}
+            <EditionBadge edition={edition} />
           </span>
         )}
       </span>

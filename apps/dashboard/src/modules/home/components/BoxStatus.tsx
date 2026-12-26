@@ -7,6 +7,7 @@ import { AlertTriangle } from "lucide-react";
 import type { HealthPayload } from "@nouride/wire";
 import { useEditionHere } from "@/commons/hooks/use-update";
 import { healthWarnings, warningParts } from "@/commons/lib/health-warnings";
+import { EditionBadge } from "@/commons/components/ui/EditionBadge";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { RestartButton } from "@/commons/components/box/RestartButton";
 import { CliUpdateBadge } from "./CliUpdateBadge";
@@ -41,12 +42,8 @@ export function BoxLine({ health, agents = [] }: { health: HealthPayload; agents
         <span className={`status size-2 rounded-full ${state.well ? "status-success" : "status-warning"}`} aria-hidden="true" />
         <span className="font-semibold text-base-content">{state.words}</span>
       </span>
-      <span className="whitespace-nowrap px-1 text-xs text-base-content/65">
-        <span className="font-mono">
-          v{health.version}
-          {edition ? ` · ${edition}` : ""}
-        </span>{" "}
-        · Up for {uptime(health.uptime)}
+      <span className="inline-flex items-center gap-1.5 whitespace-nowrap px-1 text-xs text-base-content/65">
+        <span className="font-mono">v{health.version}</span> <EditionBadge edition={edition} /> <span>· Up for {uptime(health.uptime)}</span>
       </span>
       <UpdateBadge />
       <CliUpdateBadge agents={agents} />

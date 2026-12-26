@@ -53,20 +53,20 @@ describe("System", () => {
     const UPDATE = RESPONSES["/update"] as { install: object; check: object } & Record<string, unknown>;
     const version = (host: HTMLElement) => [...host.querySelectorAll("div")].find((row) => row.firstElementChild?.textContent === "Version" && row.children.length === 2)!;
     await renderPage("/system", async (host) => {
-      await drawn(host, "0.8.36 (Community)");
+      await drawn(host, "0.8.36 Community");
       const way = version(host).querySelector<HTMLAnchorElement>("a")!;
       expect([way.textContent, way.getAttribute("href")]).toEqual(["0.7.10 is out", "/dashboard/update"]);
     });
     // Downloaded and waiting: the same way, in its own words.
     answer({ "/update": { status: 200, body: { ...UPDATE, install: { ...UPDATE.install, edition: "pro" }, download: { status: "ready", received: 1, total: 1, tag: "v0.7.10", artifact: "a", error: null } } } });
     await renderPage("/system", async (host) => {
-      await drawn(host, "0.8.36 (Pro)");
+      await drawn(host, "0.8.36 Pro");
       expect(version(host).querySelector("a")!.textContent).toBe("Update ready to install");
     });
     // Nothing newer: the version and its build, and no button.
     answer({ "/update": { status: 200, body: { ...UPDATE, check: { ...UPDATE.check, latest: "0.7.9", newer: false } } } });
     await renderPage("/system", async (host) => {
-      await drawn(host, "0.8.36 (Community)");
+      await drawn(host, "0.8.36 Community");
       expect(version(host).querySelector("a")).toBeNull();
     });
     // The check did not answer: the version alone, as the machine itself gives it.
@@ -78,8 +78,8 @@ describe("System", () => {
     // A build with no update check of its own (a container) still says which it is.
     answer({ "/update": { status: 503, body: { error: "unreachable" } }, "/health": { status: 200, body: { ...(WIRE["/health"] as object), edition: "pro" } } });
     await renderPage("/system", async (host) => {
-      await drawn(host, "0.8.36 (Pro)");
-      expect(version(host).textContent).toBe("Version0.8.36 (Pro)");
+      await drawn(host, "0.8.36 Pro");
+      expect(version(host).textContent).toBe("Version0.8.36 Pro");
     });
   });
 
