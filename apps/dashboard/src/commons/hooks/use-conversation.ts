@@ -16,7 +16,7 @@
  * list.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { filesWords, follow, splitForDisplay, type Followed } from "@/commons/lib/turn-display";
 import { useEventStream } from "@/commons/hooks/use-event-stream";
@@ -269,7 +269,9 @@ export function useConversation(input: {
   /** Turns whose completion has already been folded into the transcript, so it is refetched once. */
   const settled = useRef(new Set<string>());
 
-  useEffect(() => {
+  // Before the conversation is on the page: what is done here a moment later was seen, and took a message sent in that
+  // moment off the page with the last conversation's.
+  useLayoutEffect(() => {
     // A different conversation is a different feed. Everything derived from the last one goes, a message on its way
     // there included: it was drawn in the one opened next until a turn started here, and then said to have none.
     dropPending();

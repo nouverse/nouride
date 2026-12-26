@@ -17,7 +17,8 @@ export interface View {
   unmount: () => void;
 }
 
-export type Mount = (options?: Partial<Parameters<typeof useConversation>[0]>) => Promise<View>;
+/** `first`: done the moment the hook is on the page, before anything it does a moment later. */
+export type Mount = (options?: Partial<Parameters<typeof useConversation>[0]>, first?: (page: Conversation) => void) => Promise<View>;
 
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -35,14 +36,16 @@ export function useConversationHook(): Mount {
     globalThis.fetch = realFetch;
   });
 
-  return async (options = { sessionId: "s1" }) => {
+  return async (options = { sessionId: "s1" }, first) => {
     const React = await import("react");
     const { createRoot } = await import("react-dom/client");
     const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
     const { useConversation } = await import("@/commons/hooks/use-conversation");
     const drawn: Conversation[] = [];
     const Probe = (): null => {
-      drawn.push(useConversation({ agentId: "ren", onSession: () => {}, ...options }));
+      const page = useConversation({ agentId: "ren", onSession: () => {}, ...options });
+      drawn.push(page);
+      React.useLayoutEffect(() => first?.(page), []);
       return null;
     };
     const host = dom.document.createElement("div");

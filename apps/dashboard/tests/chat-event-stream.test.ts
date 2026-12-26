@@ -122,7 +122,8 @@ describe("the conversation's event stream", () => {
     const daemon = serve();
     const view = await mount();
     try {
-      await eventually(() => view.latest()?.liveTurns[0]?.status === "running", 2_000);
+      // The stream is opened a moment after the draw that names its chat, which may be the one with the turn.
+      await eventually(() => view.latest()?.liveTurns[0]?.status === "running" && FakeEventSource.opened.length > 0, 2_000);
       const stream = FakeEventSource.opened[0]!;
       stream.onopen?.();
       // Settle into the open stream's rhythm, then count: at most the net's polls, not one every half second.
@@ -150,7 +151,7 @@ describe("the conversation's event stream", () => {
     const daemon = serve();
     const view = await mount();
     try {
-      await eventually(() => view.latest()?.liveTurns[0]?.status === "running", 2_000);
+      await eventually(() => view.latest()?.liveTurns[0]?.status === "running" && FakeEventSource.opened.length > 0, 2_000);
       const stream = FakeEventSource.opened[0]!;
       stream.onopen?.();
       // The step polls, which also puts the 2 s net timer back to the start…

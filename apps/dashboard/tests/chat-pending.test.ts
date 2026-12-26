@@ -416,6 +416,19 @@ describe("a send the daemon has not answered", () => {
   }, 20_000);
 });
 
+test("one sent the moment its conversation is on the page stays on it", async () => {
+  const held = daemon();
+  const view = await mount({ sessionId: "s1" }, (page) => page.send("hello"));
+  try {
+    await eventually(() => held.sends.length === 1, 2_000, "sent");
+    held.sends[0]!.take("m1");
+    await read(held);
+    expect(view.waits()).toEqual(["hello"]);
+  } finally {
+    view.unmount();
+  }
+});
+
 test("a new chat's first message of files alone is there in the conversation it starts, before any turn is", async () => {
   const held = daemon();
   let named = "";
