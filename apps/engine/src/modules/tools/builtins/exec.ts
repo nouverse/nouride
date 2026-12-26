@@ -606,7 +606,7 @@ export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 
 }
 
 function isOwnCli(word: string, roots: readonly string[]): boolean {
-  if (!/nouride(?:\.bundle\.js)?$/.test(word)) return false;
+  if (!/nouride(?:\.bundle(?:\.js)?)?$/.test(word)) return false;
   // A bare name is a `PATH` lookup, and which install it finds is not knowable from here. The bundle's is a file where the command runs.
   if (word.endsWith("nouride") && !word.includes("/")) return true;
   return !roots.some((root) => {

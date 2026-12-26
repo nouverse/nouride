@@ -218,16 +218,35 @@ const ROWS: readonly Row[] = [
   { verb: "webhook", acts: actions("add", "rotate"), class: "unattended", reason: "lets a request from outside start a turn with nobody asked" },
 ];
 
-/** The CLI where an install has no program of that name, as the container image: one file, which Bun runs. */
-const BUNDLE = "nouride.bundle.js";
+/** The CLI where an install has no program of that name, as the container image: one file, which Bun runs, and finds without its `.js` as well. */
+const BUNDLE = /^nouride\.bundle(?:\.js)?$/;
 
 /** How `argv` calls this CLI: the word that names it, and the words after that one. Null for any other command. */
 export function ownCliIn(argv: readonly string[]): { named: string; args: string[] } | null {
   const program = programName(argv[0] ?? "");
-  const at = program === "nouride" ? 0 : program === "bun" ? argv.findIndex((word) => programName(word) === BUNDLE) : -1;
-  // Bun runs the first file named to it. Before that stand its options, what an option may take, and `run`.
-  const runsAnother = argv.slice(1, Math.max(at, 0)).some((word, i) => word !== "run" && !word.startsWith("-") && !argv[i]!.startsWith("-"));
-  return at < 0 || runsAnother ? null : { named: argv[at]!, args: argv.slice(at + 1) };
+  const at = program === "nouride" ? 0 : program === "bun" || program === "bunx" ? runByBun(argv, program === "bunx") : -1;
+  return at < 0 ? null : { named: argv[at]!, args: argv.slice(at + 1) };
+}
+
+/**
+ * Where the words of a call of Bun name this CLI as what it runs, or -1. The image's file, unless another file stands
+ * before it or it is only built: a word that is neither, as `node` in `bun node <file>`, is taken for one that runs it.
+ * The CLI by its name, only where `run`, `x` or `bunx` starts that very word: `bun test nouride` looks for tests.
+ */
+function runByBun(argv: readonly string[], bunx: boolean): number {
+  let starts = bunx;
+  let another = false;
+  for (let at = 1; at < argv.length; at++) {
+    const word = argv[at]!;
+    const name = programName(word);
+    if (BUNDLE.test(name) || (name === "nouride" && starts && !another)) return at;
+    if (word === "run" || word === "x") starts = true;
+    // An option, and what one may take, say nothing of what runs.
+    else if (word.startsWith("-") || argv[at - 1]!.startsWith("-")) continue;
+    else if (word === "build" || /[./]/.test(word)) return -1;
+    else another = true;
+  }
+  return -1;
 }
 
 /** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */

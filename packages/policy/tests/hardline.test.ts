@@ -541,10 +541,25 @@ describe("this daemon's own CLI", () => {
       ["bun", "--smol", "--cwd", "/app", "run", "nouride.bundle.js", ...allow],
       ["sh", "-c", `cd /app && bun nouride.bundle.js ${allow.join(" ")}`],
       ["nouride", "cron", "add", "--name", "x", "--command", `sh /app/nouride ${allow.join(" ")}`],
+      // Each other way Bun was seen to run that file: as Node would, by itself, and without the end of its name.
+      ...[["node"], ["run", "node"], ["--bun", "run", "node"], ["run", "bun"], ["--"]].map((said) => ["bun", ...said, "/app/nouride.bundle.js", ...allow]),
+      ["bun", "/app/nouride.bundle", ...allow],
+      ["timeout", "5", "bun", "node", "/app/nouride.bundle", ...allow],
+      // And a program by its name.
+      ...[["bun", "run"], ["bun", "x"], ["bun", "--bun", "run"], ["bun", "run", "--bun"], ["bunx"], ["bunx", "--bun"]].map((said) => [...said, "nouride", ...allow]),
     ]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: "admin-setting" });
     expect(classifyHardline(["sh", "/app/nouride", "stop"])?.reason).toBe("stops this daemon (run through sh)");
     // What only reads, another program's file, and one that is looked at and not run.
-    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow], ["bun", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "--smol", "run", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "build", "nouride.bundle.js", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
+    for (const argv of [["sh", "/app/nouride", "status"], ["sh", "deploy.sh", ...allow], ["bash", "-s", "nouride", ...allow], ["cat", "/app/nouride.bundle.js", ...allow], ["bun", "build.ts", ...allow], ["bun", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "--smol", "run", "check.ts", "/app/nouride.bundle.js", ...allow], ["bun", "build", "nouride.bundle.js", ...allow], ["bun", "run", "build", "/app/nouride.bundle.js", ...allow]]) expect({ argv, verdict: cls(argv) }).toEqual({ argv, verdict: null });
+    // And the word given to another program that Bun runs: which tests to look for, a script of a project's own.
+    for (const said of [["test"], ["run", "test"], ["x", "tool"], ["test", "run"], []]) expect({ said, verdict: cls(["bun", ...said, "nouride", ...allow]) }).toEqual({ said, verdict: null });
+    expect(cls(["bunx", "tool", "nouride", ...allow])).toBeNull();
+  });
+
+  test("a call of Bun with thirty thousand words is read in one pass", () => {
+    const started = performance.now();
+    expect(cls(["bun", ...Array.from({ length: 30_000 }, () => "a")])).toBeNull();
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   test("a command put in a job is classified as itself, or as the job", () => {
