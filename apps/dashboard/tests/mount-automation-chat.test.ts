@@ -105,7 +105,7 @@ test("the bar that saves ends short of the chat's button below a laptop's width,
   // Beside the button, at its height: 4.5rem of room at its right is the button's 3.5rem and the 1rem it stands in from the edge.
   expect(classes).toEqual(expect.arrayContaining(["sticky", "bottom-[calc(5.5rem+env(safe-area-inset-bottom))]", "max-lg:mr-[4.5rem]"]));
   // Left of the card: its 25rem and the 1rem it stands in, less the page's own 2rem of padding, and 1rem between them.
-  expect(classes).toEqual(expect.arrayContaining(["lg:bottom-6", "lg:mr-[25rem]"]));
+  expect(classes).toEqual(expect.arrayContaining(["rail:bottom-6", "lg:mr-[25rem]"]));
   // Not centred on the page, where its right end would lie under the card.
   expect(classes).not.toContain("mx-auto");
 });

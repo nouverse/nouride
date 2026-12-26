@@ -146,11 +146,13 @@ pose=…>` or `<EmptyState pose=…>`; which state takes which pose is the table
 
 ## Layout
 
-- Desktop: the sidebar. Phone (below 768px): a tab bar at the bottom (Home, Chats, Work, Agents, More),
+- Laptop and wider (1024px): the sidebar, whole or folded to its icons. Unfolded phone and tablet (600px to
+  1023px, the `rail` breakpoint): the same sidebar as its icons only. Phone (below 600px): a tab bar at the
+  bottom (Home, Chats, Work, Agents, More),
   with Work holding missions, approvals and jobs under one badge. No sidebar drawer on a phone.
 - The floating chat (`commons/components/floating-chat`): a round button with an agent's face on every page
-  but Chats, 3.5rem across, and the panel it opens. Below a laptop's width the button stands above the tab
-  bar, never over it; from a laptop up it is in the window's corner. A page that scrolls leaves it room at
+  but Chats, 3.5rem across, and the panel it opens. On a phone the button stands above the tab
+  bar, never over it; where the menu is beside the page it is in the window's corner. A page that scrolls leaves it room at
   its end (`PAGE_BOTTOM`). A page held to the window runs under it, to the page's own margin (`HELD_BOTTOM`),
   and what scrolls in its card ends with room to bring the last row clear (`HELD_END`): no band is kept
   blank for the button. The panel is

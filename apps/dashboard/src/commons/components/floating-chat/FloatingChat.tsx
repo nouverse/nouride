@@ -39,14 +39,14 @@ const isString = (value: unknown): value is string => typeof value === "string";
  * scrolled down. A page held to the window runs under it, to the page's own margin, and what scrolls in its card ends
  * with room to bring the last row clear (`HELD_END`): room kept free for the button was a blank band under the card.
  */
-const BUTTON_PLACE = "right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] size-14 lg:bottom-4";
+const BUTTON_PLACE = "right-4 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] size-14 rail:bottom-4";
 
 /**
  * The card, from a tablet's width up: over the button, about 400 by 620, and never taller than the window. In the
  * corner until the person moves it along the foot by its grip (`foot-place.ts`); the button stays in the corner.
  */
 const CARD_PLACE =
-  "right-4 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] h-[38.75rem] max-h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] w-[25rem] max-w-[calc(100vw-2rem)] lg:bottom-20 lg:max-h-[calc(100dvh-6rem)]";
+  "right-4 bottom-[calc(9.5rem+env(safe-area-inset-bottom))] h-[38.75rem] max-h-[calc(100dvh-10.5rem-env(safe-area-inset-bottom))] w-[25rem] max-w-[calc(100vw-2rem)] rail:bottom-20 rail:max-h-[calc(100dvh-6rem)]";
 /** The card's width, as CSS, for where its place puts its left edge. */
 const CARD_WIDTH = "min(25rem, 100vw - 2rem)";
 

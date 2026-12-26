@@ -12,11 +12,10 @@ import { useDesktop, useLaptop } from "./use-wide";
 
 /** `rems`: the least width of the page, in rems, that has it. */
 export function useRoomBeside(page: RefObject<HTMLElement | null>, rems: number): boolean {
-  // Only where the menu stands beside the page. Under a laptop's width a page can be as wide (nothing is beside it),
-  // but its shell is a phone's: the header that comes back on a scroll up covered the panel's top and its title.
-  const menuBeside = useLaptop();
+  // From a laptop up. Under that width the menu's icons can stand beside the page, and what is left of it has no room.
+  const laptop = useLaptop();
   // Until the page is measured, and where nothing lays it out: what the window's own width says.
   const byWindow = useDesktop();
   const measured = useOwnWidth(page, (width, rem) => roomBeside(width, rem, rems));
-  return menuBeside && (measured ?? byWindow);
+  return laptop && (measured ?? byWindow);
 }

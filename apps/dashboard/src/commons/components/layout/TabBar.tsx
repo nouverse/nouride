@@ -13,9 +13,7 @@ import { shownCount, useNeedsYou } from "@/commons/hooks/use-needs-you";
 import { cn } from "@/commons/lib/utils";
 
 /** How far the bar reaches up from the screen's foot: what a page or a composer stays above. */
-export const TAB_BAR_SPACE = "max-lg:pb-[calc(4.75rem+env(safe-area-inset-bottom))]";
-/** The same while a conversation is the whole of a phone's screen and the bar steps aside: only a tablet keeps it. */
-export const PHONE_CHAT_SPACE = "md:max-lg:pb-[calc(4.75rem+env(safe-area-inset-bottom))]";
+export const TAB_BAR_SPACE = "max-rail:pb-[calc(4.75rem+env(safe-area-inset-bottom))]";
 
 const TAB = "relative flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-2xl text-xs font-medium transition-colors active:scale-95";
 
@@ -31,10 +29,10 @@ export function TabBar({ pathname, more, onMore, onTab, phoneChat = false }: { p
   const waiting = approvals + missions + steps;
   return (
     <>
-    <div aria-hidden="true" className={cn("bg-app-foot pointer-events-none fixed inset-x-0 bottom-0 z-40 h-[calc(2.75rem+env(safe-area-inset-bottom))] lg:hidden", phoneChat && "max-md:hidden")} />
+    <div aria-hidden="true" className={cn("bg-app-foot pointer-events-none fixed inset-x-0 bottom-0 z-40 h-[calc(2.75rem+env(safe-area-inset-bottom))] rail:hidden", phoneChat && "max-md:hidden")} />
     <nav
       aria-label="Tabs"
-      className={cn("fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft lg:hidden", more ? "z-[60]" : "z-40", phoneChat && "max-md:hidden")}
+      className={cn("fixed inset-x-3 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] grid grid-cols-5 gap-1 rounded-[22px] border border-base-content/[0.08] bg-base-100 p-1.5 shadow-soft rail:hidden", more ? "z-[60]" : "z-40", phoneChat && "max-md:hidden")}
     >
       {DAILY.map((item) => {
         const current = !more && isCurrent(item, pathname);

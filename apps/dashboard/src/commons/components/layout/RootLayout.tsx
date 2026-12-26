@@ -21,10 +21,10 @@ import { isPairedBox } from "@/commons/lib/api.appliance";
 import { HELD_BOTTOM, PAGE_BOTTOM } from "@/commons/components/ui/ScrollCard";
 import { Sheet } from "@/commons/components/ui/Sheet";
 import { Sidebar, SidebarBrand } from "@/commons/components/layout/Sidebar";
-import { useLaptop } from "@/commons/hooks/use-wide";
+import { useLaptop, useRail } from "@/commons/hooks/use-wide";
 import { useHead } from "@/commons/hooks/use-head";
 import { useTopOnChange } from "@/commons/hooks/use-top-on-change";
-import { PHONE_CHAT_SPACE, TAB_BAR_SPACE, TabBar } from "@/commons/components/layout/TabBar";
+import { TAB_BAR_SPACE, TabBar } from "@/commons/components/layout/TabBar";
 import { CompactSidebar } from "@/commons/components/layout/CompactSidebar";
 import { FloatingChat } from "@/commons/components/floating-chat/FloatingChat";
 import { chatOpen, onChats } from "@/commons/lib/chat-place";
@@ -121,10 +121,12 @@ export function RootLayout() {
   /** More, on a phone: the menu's other pages, as a sheet that slides up over the page. */
   const [moreOpen, setMoreOpen] = useState(false);
   const laptop = useLaptop();
+  /** The menu stands beside the page: whole from a laptop's width up, its icons alone below it. A phone has the tab bar. */
+  const rail = useRail();
   /** What scrolls the page, and the header in it, read for whether the header is up as it scrolls (`useHead`). */
   const [scroller, setScroller] = useState<HTMLElement | null>(null);
   const headerRef = useRef<HTMLElement>(null);
-  const headShown = useHead(scroller, headerRef, { active: !laptop, page: pathname });
+  const headShown = useHead(scroller, headerRef, { active: !rail, page: pathname });
   // The page drawn and its tab, where its address names one: what else an address holds (a search, a row opened) is
   // the same place.
   const drawnTab = useRouterState({ select: (s) => String(((s.resolvedLocation ?? s.location).search as { tab?: unknown }).tab ?? "") });
@@ -191,7 +193,7 @@ export function RootLayout() {
   const where = { admin: isAdmin(gate.principal), onBox };
   // On a phone a conversation is the whole screen (`chat-place.ts`).
   const chats = onChats(pathname);
-  const compact = menu.folded || viewFull;
+  const compact = !laptop || menu.folded || viewFull;
   // Expand, pressed on a file full screen, asks for the menu: it leaves full screen too, which is the menu folded.
   const expandMenu = () => {
     if (viewFull) view.choose(false);
@@ -210,7 +212,7 @@ export function RootLayout() {
       ref={headerRef}
       inert={!headShown}
       className={cn(
-        "bg-app-bar sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 px-3 pt-[env(safe-area-inset-top)] transition-[translate] duration-200 ease-out lg:hidden",
+        "bg-app-bar sticky top-0 z-30 flex h-[calc(3.25rem+env(safe-area-inset-top))] shrink-0 items-center gap-2 px-3 pt-[env(safe-area-inset-top)] transition-[translate] duration-200 ease-out rail:hidden",
         !headShown && "-translate-y-full",
         phoneChat && "max-md:hidden",
       )}
@@ -241,11 +243,11 @@ export function RootLayout() {
     <div className="bg-app flex h-dvh flex-col overflow-hidden pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-base-content selection:bg-secondary/20">
       {/* Beside the menu, not in it: folded, the menu that holds Sign out on a phone is not drawn on a laptop. */}
       {signOutDialog}
-      {/* The sidebar, drawn once: fixed beside the page from a laptop's width up, and below it More, a sheet as every
+      {/* The sidebar, drawn once: fixed beside the page from an unfolded phone's width up, and below it More, a sheet as every
           sheet is (`Sheet`): its head Nouride's name and a close, a swipe down on it puts it away. */}
-      {laptop ? (
+      {rail ? (
         <div className="fixed inset-y-0 left-0 z-30 flex border-r border-base-content/[0.06] bg-base-200">
-          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={expandMenu} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
+          {compact ? <CompactSidebar pathname={pathname} where={where} onExpand={laptop ? expandMenu : undefined} theme={theme} toggleTheme={toggleTheme} signOut={signOut} /> : sidebar}
         </div>
       ) : (
         // Room at its foot for the tab bar, which stays over it while it is open (`TabBar`).
@@ -254,7 +256,7 @@ export function RootLayout() {
         </Sheet>
       )}
 
-      <div className={cn("flex h-full min-h-0 flex-1 flex-col overflow-hidden", compact ? "lg:pl-[5.5rem]" : "lg:pl-64")}>
+      <div className={cn("flex h-full min-h-0 flex-1 flex-col overflow-hidden", compact ? "rail:pl-[5.5rem]" : "rail:pl-64")}>
         <ReconnectingBanner offline={gate.offline} />
         <RestartPendingBar />
         <RestartedToast />
@@ -270,7 +272,7 @@ export function RootLayout() {
              header stays above it. */
           <>
             {phoneHeader}
-            <main className={cn("flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade", phoneChat ? PHONE_CHAT_SPACE : TAB_BAR_SPACE)}>
+            <main className={cn("flex min-h-0 flex-1 flex-col overflow-hidden *:animate-fade", !phoneChat && TAB_BAR_SPACE)}>
               <PageTop pathname={pathname} admin={where.admin} className="mx-4 mt-2 sm:mx-6 lg:mx-8 lg:mt-4" />
               <Outlet />
             </main>

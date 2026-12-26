@@ -82,6 +82,8 @@
 }
 
 @theme {
+  /* From here up the menu stands beside the page as a rail (`useRail`): an unfolded phone, a small tablet. */
+  --breakpoint-rail: 37.5rem;
   --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
   --font-mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   /* `font-display`: a page's title and a card's heading. */
