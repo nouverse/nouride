@@ -410,6 +410,11 @@ export interface RunningHere {
    * turn at work. Absent with none, and in a room, whose messages are on its own record as they come.
    */
   waiting?: WaitingMessage[];
+  /**
+   * What became part of a message sent after it, in the last minutes: each by its id, with the id it is on record under.
+   * A burst of pictures, or a picture with no words and the `/btw` that asks about it. Absent with none, and in a room.
+   */
+  foldedInto?: Record<string, string>;
 }
 
 /** A message that no turn has taken yet. One sent into the turn at work is on that turn's record as well, by the same id. */

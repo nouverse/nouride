@@ -52,9 +52,11 @@ export interface OnRecord {
   live?: readonly Recorded[];
   /** What no turn has taken yet, in the daemon's words. */
   waiting?: readonly WaitingMessage[];
+  /** What it folded into a later message (`RunningHere.foldedInto`). */
+  foldedInto?: Readonly<Record<string, string>>;
 }
 
-/** Answered on its own beside whatever else waits, and never read into a turn or folded into another message. */
+/** Answered on its own beside whatever else waits, and never read into a turn. */
 const isCommand = (one: PendingMessage): boolean => one.text.startsWith("/");
 
 const readInto = (turns: readonly Recorded[], id: string): boolean => turns.some((turn) => turn.steps.some((step) => step.messageId === id));
@@ -74,11 +76,11 @@ const asSent = ({ id, text, files = 0, quoted }: WaitingMessage): PendingMessage
  *
  * A burst with a file in it becomes one turn, known by its last message (`mergeEnvelopes` in the engine), and messages
  * that wait are taken in the order they were sent: with the turn of a later one begun, those before it are in that turn
- * or had one of their own.
+ * or had one of their own. A command says nothing of those before it, but for one the daemon says went along with it.
  */
-function stillPending(sent: readonly PendingMessage[], { messages = [], turns = [], live = [], waiting = [] }: OnRecord): { kept: readonly PendingMessage[]; drawn: readonly PendingMessage[] } {
+function stillPending(sent: readonly PendingMessage[], { messages = [], turns = [], live = [], waiting = [], foldedInto = {} }: OnRecord): { kept: readonly PendingMessage[]; drawn: readonly PendingMessage[] } {
   const asked = (id: string) => [...turns, ...live].some((turn) => turn.messageId === id);
-  const recorded = (id: string) => asked(id) || readInto(turns, id) || messages.some((message) => message.id === id);
+  const recorded = (id: string) => asked(id) || asked(foldedInto[id] ?? id) || readInto(turns, id) || messages.some((message) => message.id === id);
   const begun = sent.map((one) => one.id !== undefined && asked(one.id) && !isCommand(one)).lastIndexOf(true);
   const left = sent.filter((one, at) => one.id === undefined || !(recorded(one.id) || (at < begun && !isCommand(one))));
   // One of this page's own whose send is not answered yet has no id to be known by.

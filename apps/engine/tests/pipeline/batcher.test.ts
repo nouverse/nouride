@@ -5,7 +5,7 @@
  * one (`boot/shutdown.ts`), every conversation for one burst of photos. Bun fails the running test on one.
  */
 
-import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, setSystemTime, test } from "bun:test";
 import { addLogSink, type LogEntry, type MessageEnvelope } from "@nouride/shared";
 import { HookRegistry, type HookDeps } from "@/modules/hooks/registry.ts";
 import { Batcher } from "@/modules/pipeline/batcher.ts";
@@ -140,4 +140,25 @@ describe("a command typed right after a picture", () => {
       bench.dispose();
     }
   });
+});
+
+test("what became part of a later message is said once that one is taken, in its own chat, for some minutes", async () => {
+  jest.useRealTimers();
+  const bench = await pipelineBench({ turns: [{ text: "two cats" }] });
+  try {
+    bench.pipeline.setTools(new Map());
+    bench.pipeline.attach();
+    for (const one of [photo("p1", ""), photo("p2", ""), photo("p3", "what are these?")]) bench.gateway.receive({ ...one, timestamp: Date.now() });
+    const folded = (chatId = "chat-1") => bench.pipeline.messagesFolded("telegram:main", chatId);
+    // Still held: each waits, and is part of nothing yet.
+    expect(folded()).toEqual({});
+    await bench.pipeline.idle();
+    expect(folded()).toEqual({ p1: "p3", p2: "p3" });
+    expect(folded("chat-2")).toEqual({});
+    setSystemTime(new Date(Date.now() + 6 * 60_000));
+    expect(folded()).toEqual({});
+  } finally {
+    setSystemTime();
+    bench.dispose();
+  }
 });

@@ -12,9 +12,14 @@ import { mergeEnvelopes } from "./messages.ts";
 
 const log = createLogger("pipeline.inbox");
 
+/** How long it is said what a message became part of: the page that sent it has read that one's record long before. */
+const FOLDED_SAID_MS = 5 * 60_000;
+
 export class InboxDesk {
   /** Chats told recently that a message arrived too late to answer, so a backlog is one notice, not ten. */
   private readonly staleTold = new Map<string, number>();
+  /** What became part of a later message in the last minutes (`foldedIn`). */
+  private folded: { gatewayId: string; chatId: string; id: string; into: string; at: number }[] = [];
 
   constructor(
     private readonly deps: Pick<PipelineDeps, "inbox" | "journal" | "notifier" | "config" | "chatEvents">,
@@ -54,6 +59,11 @@ export class InboxDesk {
    */
   async track(envelope: MessageEnvelope, handle: () => Promise<void>): Promise<void> {
     this.deps.inbox?.placed(inboxIds(envelope));
+    if (envelope.mergedIds?.length) {
+      const { gatewayId, chatId, id: into } = envelope;
+      const at = Date.now();
+      this.folded = [...this.folded.filter((one) => one.at > at - FOLDED_SAID_MS), ...envelope.mergedIds.map((id) => ({ gatewayId, chatId, id, into, at }))];
+    }
     try {
       await handle();
     } finally {
@@ -65,6 +75,16 @@ export class InboxDesk {
       if (this.held(envelope)) this.deps.inbox?.unplaced(ids);
       else if (!settled) this.deps.inbox?.settle(ids, "done");
     }
+  }
+
+  /**
+   * What became part of a later message of this chat in the last minutes, each by its id with that one's. Several folded
+   * into one are on record under the last one's id alone: a picture with no words that went along with the `/btw` after
+   * it was drawn on its page as still waiting, and then said to have no agent.
+   */
+  foldedIn(gatewayId: string, chatId: string): Record<string, string> {
+    const since = Date.now() - FOLDED_SAID_MS;
+    return Object.fromEntries(this.folded.filter((one) => one.gatewayId === gatewayId && one.chatId === chatId && one.at > since).map((one) => [one.id, one.into]));
   }
 
   /** Inbox ids a turn settled in its own end (`settleWithTurn`), so `track` writes nothing more for them. */

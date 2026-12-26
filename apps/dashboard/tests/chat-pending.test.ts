@@ -44,6 +44,8 @@ function daemon() {
     aside: false,
     /** What the daemon says no turn has taken yet. */
     waiting: [] as WaitingMessage[],
+    /** What it says it folded into a later message. */
+    foldedInto: undefined as Record<string, string> | undefined,
     /** A finished turn recorded beside the one at work. */
     newer: undefined as string | undefined,
     recorded: [] as ChatTurn[],
@@ -78,7 +80,7 @@ function daemon() {
     }
     if (pathname.endsWith("/live")) {
       held.lives += 1;
-      return json({ turn: held.live && liveOf(held.live, searchParams), jobs: [], ...(held.aside ? { aside: true } : {}), ...(held.waiting.length > 0 ? { waiting: held.waiting } : {}), ...(held.newer ? { newer: held.newer } : {}) });
+      return json({ turn: held.live && liveOf(held.live, searchParams), jobs: [], ...(held.aside ? { aside: true } : {}), ...(held.waiting.length > 0 ? { waiting: held.waiting } : {}), ...(held.foldedInto ? { foldedInto: held.foldedInto } : {}), ...(held.newer ? { newer: held.newer } : {}) });
     }
     if (pathname.endsWith("/rooms/room_1/turns")) return json({ session: null, room: null, earlier: [], turns: [], events: [], messages: held.messages });
     if (pathname.endsWith("/turns")) {
@@ -212,6 +214,44 @@ describe("messages that stand behind a turn", () => {
       held.live = turn("turn_2", "m2", "look at this");
       held.newer = undefined;
       await waits(view, "/btw how long is left?");
+    });
+  });
+});
+
+describe("a picture sent with no words, and a command that took it along", () => {
+  const QUESTION = "/btw what is this?";
+  const answered = over(turn("turn_b", "m2", QUESTION));
+
+  test("both are there until the answer is, and nobody is said to have missed the picture", async () => {
+    const held = daemon();
+    await on(held, async (view) => {
+      (await send(view, held, "", FILE)).take("m1", { text: "" });
+      (await send(view, held, QUESTION)).take("m2");
+      held.aside = true;
+      held.foldedInto = { m1: "m2" };
+      await read(held);
+      expect(view.waits()).toEqual(["1 file", QUESTION]);
+      held.aside = false;
+      held.recorded = [answered];
+      held.live = answered;
+      // With none of them left, nothing waits for an agent any more.
+      await waits(view);
+      expect(said(view)).toBeNull();
+    });
+  });
+
+  test("what was sent before it and still waits is not taken off with it", async () => {
+    const held = daemon();
+    held.live = turn("turn_1", "m0", "build it");
+    await on(held, async (view) => {
+      (await send(view, held, "look at this", FILE)).take("m9");
+      (await send(view, held, "", FILE)).take("m1", { text: "" });
+      (await send(view, held, QUESTION)).take("m2");
+      await waits(view, "look at this", "1 file", QUESTION);
+      held.foldedInto = { m1: "m2" };
+      held.recorded = [answered];
+      held.newer = "turn_b";
+      await waits(view, "look at this");
     });
   });
 });

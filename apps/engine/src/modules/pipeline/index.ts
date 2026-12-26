@@ -488,6 +488,7 @@ export class Pipeline {
   stopBackgroundFor(...args: Parameters<TurnControl["stopBackgroundFor"]>) { return this.control.stopBackgroundFor(...args); }
   waitedIn(...args: Parameters<TurnControl["waitedIn"]>) { return this.control.waitedIn(...args); }
   messagesWaiting(...args: Parameters<TurnControl["messagesWaiting"]>) { return this.control.messagesWaiting(...args); }
+  messagesFolded(...args: Parameters<InboxDesk["foldedIn"]>) { return this.inbox.foldedIn(...args); }
   /** A side question is being answered in this conversation now (`SideQuestions.answeringIn`). */
   asideIn(sessionId: string): boolean { return this.sideQuestions.answeringIn(sessionId); }
   findWaited(...args: Parameters<TurnControl["findWaited"]>) { return this.control.findWaited(...args); }
