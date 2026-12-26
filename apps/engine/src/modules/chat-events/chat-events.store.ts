@@ -26,7 +26,7 @@
  * This file is the only thing that writes the table, and the guard below is why that matters.
  */
 
-import { createLogger, newId, type Port} from "@nouride/shared";
+import { createLogger, newId, type Port, type SessionKey } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
 import type { ChatEventKind, MissionCard } from "@nouride/wire";
 
@@ -266,12 +266,14 @@ export class ChatEventStore {
    * An event annotates a conversation, so outliving the conversation it annotates would leave a
    * transcript of nothing but system notices. Sharing `[retention] session_days` also means one
    * fewer knob for an operator to discover, which matters more than the precision a separate one
-   * would buy.
+   * would buy. The chat of a conversation in `keep` keeps its own.
    */
-  sweep(retentionDays: number, now: number = Date.now()): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
-    const result = this.db.prepare("DELETE FROM chat_events WHERE at < ?").run(cutoff);
+    const result = this.db
+      .prepare("DELETE FROM chat_events WHERE at < ? AND (gateway_id, chat_id) NOT IN (SELECT json_extract(value, '$.gatewayId'), json_extract(value, '$.chatId') FROM json_each(?))")
+      .run(cutoff, JSON.stringify(keep));
     return Number(result.changes ?? 0);
   }
 

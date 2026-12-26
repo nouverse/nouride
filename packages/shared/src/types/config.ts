@@ -1072,7 +1072,10 @@ export interface AttachmentsSection {
  * drafts — goes on `audit_days`. Memory's change feed is kept ninety days, a window of its own and not a knob.
  */
 export interface RetentionSection {
-  /** Conversations untouched for this many days are dropped, with everything that is part of what was said in them. */
+  /**
+   * Conversations untouched for this many days are dropped, with everything that is part of what was said in them; one
+   * an account pinned is passed over, whole.
+   */
   sessionDays: number;
   /** Audit entries, usage rows, settled approvals and decided drafts older than this are dropped. */
   auditDays: number;

@@ -59,6 +59,7 @@ function runSweepOnce() {
     } as never,
     usage: spy("usage") as never,
     sessions: spy("sessions") as never,
+    conversationPins: { pinned: () => [] },
     turns: spy("turns") as never,
     chatEvents: spy("chatEvents") as never,
     roomMessages: spy("roomMessages") as never,

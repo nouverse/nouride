@@ -1047,8 +1047,12 @@ same two menus; you are asked first, and nothing undoes it.
 
 **Pin** in the menu on a row in History keeps that conversation at the top, under **Pinned**, however old it is (0.8.73).
 **Unpin** puts it back under its day. You can pin up to 10 conversations with each agent. Pins are your own: nobody else
-sees them in their History. A pinned conversation is still deleted once nobody has written in it for as long as
-conversations are kept.
+sees them in their History.
+
+A pinned conversation is also kept. The others are deleted once nobody has written in them for as long as conversations
+are kept, 30 days unless an admin changed it (**Agents**, **Settings**, **Conversation history**); a pinned one stays
+whole, with what the agent did and the files sent in it, for as long as anybody has it pinned. After the last of you
+unpins it, it is deleted by its age like the rest. **Delete conversation** deletes a pinned one too.
 
 **A room** is one conversation with several agents. Pick the agents when you make it, then tag the one you mean
 (`@nox`): a tag is how a message reaches a particular agent. The room's header shows its members as the tags you type,

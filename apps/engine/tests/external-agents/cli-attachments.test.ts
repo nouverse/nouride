@@ -131,9 +131,25 @@ describe("the copies in an agent's folder", () => {
       mkdirSync(join(own, RECEIVED_FOLDER, day), { recursive: true });
       writeFileSync(join(own, RECEIVED_FOLDER, day, "a.pdf"), PDF);
     }
-    expect(await sweepFolders([{ agentId: "nouva", own }], 30, now)).toBe(1);
+    expect(await sweepFolders([{ agentId: "nouva", own }], 30, () => [], now)).toBe(1);
     expect(readdirSync(join(own, RECEIVED_FOLDER)).sort()).toEqual(["2026-12-19", "notes"]);
-    expect(await sweepFolders([{ agentId: "nouva", own }], 0, now)).toBe(0);
+    expect(await sweepFolders([{ agentId: "nouva", own }], 0, () => [], now)).toBe(0);
+  });
+
+  test("but those of a conversation somebody pinned stay, and its day loses the others; a day with none of them goes whole", async () => {
+    const own = tempDir("cli-copies");
+    dirs.push(own);
+    const now = new Date("2026-12-20T10:00:00Z");
+    for (const [day, name] of [["2026-11-01", "pinned.pdf"], ["2026-11-01", "other.pdf"], ["2026-11-02", "other.pdf"]] as const) {
+      mkdirSync(join(own, RECEIVED_FOLDER, day), { recursive: true });
+      writeFileSync(join(own, RECEIVED_FOLDER, day, name), PDF);
+    }
+    const keptOn = (agentId: string, day: string) => (agentId !== "nouva" ? [] : day === "2026-11-01" ? ["pinned.pdf"] : ["never-copied.pdf"]);
+    expect(await sweepFolders([{ agentId: "nouva", own }], 30, keptOn, now)).toBe(1);
+    expect(readdirSync(join(own, RECEIVED_FOLDER), { recursive: true }).map(String).sort()).toEqual(["2026-11-01", "2026-11-01/pinned.pdf"]);
+    // Its pin taken off, the day goes as any other.
+    expect(await sweepFolders([{ agentId: "nouva", own }], 30, () => [], now)).toBe(1);
+    expect(readdirSync(join(own, RECEIVED_FOLDER))).toEqual([]);
   });
 });
 

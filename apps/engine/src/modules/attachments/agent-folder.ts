@@ -67,8 +67,16 @@ export async function placedIn(own: string, agentId: string, outcomes: readonly 
  * The day folders of `attachments/` in each agent's own folder older than `retentionDays`, removed as that agent: the
  * same window as the store's (`AttachmentStore.sweep`), by the folder's name and not its files' times. Only a folder
  * named as a day is touched; anything else the agent keeps there is its own.
+ *
+ * `keptOn` names what stays of a day: the copies of a conversation the store's own sweep passes over, whose agent still
+ * opens them where it was told they are. A day with one of them loses the rest of its files; any other goes whole.
  */
-export async function sweepFolders(folders: readonly { agentId: string; own: string }[], retentionDays: number, now: Date = new Date()): Promise<number> {
+export async function sweepFolders(
+  folders: readonly { agentId: string; own: string }[],
+  retentionDays: number,
+  keptOn: (agentId: string, day: string) => readonly string[],
+  now: Date = new Date(),
+): Promise<number> {
   if (retentionDays <= 0) return 0;
   const cutoff = new Date(now.getTime());
   cutoff.setUTCDate(cutoff.getUTCDate() - retentionDays);
@@ -78,7 +86,10 @@ export async function sweepFolders(folders: readonly { agentId: string; own: str
     const received = join(own, RECEIVED_FOLDER);
     for (const day of listDir(received).filter((entry) => entry.isDirectory && DAY.test(entry.name) && entry.name < cutoffDay)) {
       const path = join(received, day.name);
-      await removeAsAgent(agentId, path);
+      const kept = new Set(keptOn(agentId, day.name));
+      const files = listDir(path);
+      const gone = files.some((file) => kept.has(file.name)) ? files.filter((file) => !kept.has(file.name)).map((file) => join(path, file.name)) : [path];
+      for (const one of gone) await removeAsAgent(agentId, one);
       if (statFile(path) === null) removed += 1;
     }
   }

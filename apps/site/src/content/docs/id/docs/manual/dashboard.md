@@ -1099,8 +1099,13 @@ membatalkannya.
 
 **Pin** di menu sebuah baris di History menyimpan percakapan itu di paling atas, di bawah **Pinned**, setua apa pun
 (0.8.73). **Unpin** mengembalikannya ke harinya. Kamu bisa pin sampai 10 percakapan dengan tiap agent. Pin itu milikmu
-sendiri: gak ada orang lain yang melihatnya di History mereka. Percakapan yang di-pin tetap dihapus kalau sudah gak ada
-yang menulis di situ selama batas waktu percakapan disimpan.
+sendiri: gak ada orang lain yang melihatnya di History mereka.
+
+Percakapan yang di-pin juga disimpan. Yang lain dihapus kalau sudah gak ada yang menulis di situ selama batas waktu
+percakapan disimpan, 30 hari kecuali admin mengubahnya (**Agents**, **Settings**, **Conversation history**); yang di-pin
+tetap utuh, dengan apa yang dikerjakan agent-nya dan file yang dikirim di situ, selama masih ada yang mem-pin-nya.
+Setelah orang terakhir menekan **Unpin**, percakapan itu dihapus menurut umurnya seperti yang lain. **Delete
+conversation** menghapus yang di-pin juga.
 
 **Room** adalah satu percakapan dengan beberapa agent. Pilih agent-nya waktu membuat room, lalu tag yang kamu maksud
 (`@nox`): tag adalah cara sebuah pesan sampai ke agent tertentu. Header room menampilkan anggotanya sebagai tag yang kamu

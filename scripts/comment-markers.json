@@ -680,7 +680,7 @@
   "apps/engine/src/modules/turns/cut-calls.ts": { "version": 1 },
   "apps/engine/src/modules/turns/inspection.store.ts": { "version": 6 },
   "apps/engine/src/modules/turns/recorder.ts": { "version": 4 },
-  "apps/engine/src/modules/turns/turns.store.ts": { "version": 7 },
+  "apps/engine/src/modules/turns/turns.store.ts": { "version": 6 },
   "apps/engine/src/modules/update/index.ts": { "version": 7 },
   "apps/engine/src/modules/update/nouride-update.d.ts": { "version": 2 },
   "apps/engine/src/modules/update/restart.ts": { "version": 1 },

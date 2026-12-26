@@ -192,10 +192,10 @@ describe("clearing and retention", () => {
 
     // `0` has to mean "keep everything" rather than "delete everything", which is the reading that
     // would empty the table on a daemon that never configured retention.
-    expect(store.sweep(0, now)).toBe(0);
+    expect(store.sweep(0, [], now)).toBe(0);
     expect(rows()).toBe(2);
 
-    expect(store.sweep(30, now)).toBe(1);
+    expect(store.sweep(30, [], now)).toBe(1);
     expect(store.forChat("g", "c").map((event) => event.text)).toEqual(["new"]);
   });
 });

@@ -385,6 +385,9 @@ log_days = 3                        # log daemon sendiri seperti yang ditampilka
 scratchpad_days = 3
 ```
 
+Percakapan yang [di-pin seseorang di History sebuah agent](/id/docs/manual/dashboard/#chat) tetap disimpan melewati
+`session_days`, semuanya, sampai gak ada lagi yang mem-pin-nya (0.8.73).
+
 Berapa lama sebuah file disimpan **gak** ada di `[attachments]`. Itu `session_days`, jendela yang sama
 dengan transkrip yang menyebutnya, sebuah file adalah bagian dari apa yang dikatakan. Dulu ia punya
 kunci sendiri, tujuh hari melawan transkrip tiga puluh hari, dan hasilnya adalah percakapan yang

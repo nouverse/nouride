@@ -260,10 +260,12 @@ export class AttachmentStore {
    *
    * Attachments only. `audit_log` and `sessions` also grow without bound, but they are the record of
    * what happened and deleting conversations is a different decision from deleting the files that
-   * came with them — one this knob does not claim to make.
+   * came with them — one this knob does not claim to make. A conversation in `keep` keeps its files,
+   * as it keeps what was said about them.
    */
-  sweep(retentionDays: number): { removed: number; freedBytes: number } {
+  sweep(retentionDays: number, keep: readonly AttachmentScope[]): { removed: number; freedBytes: number } {
     if (retentionDays <= 0) return { removed: 0, freedBytes: 0 };
+    const kept = new Set(keep.map((scope) => this.rootFor(scope)));
 
     const cutoff = new Date((this.options.now?.() ?? new Date()).getTime());
     cutoff.setUTCDate(cutoff.getUTCDate() - retentionDays);
@@ -276,6 +278,7 @@ export class AttachmentStore {
       const agentDir = join(this.options.rootDir, agent.name);
       for (const scope of listDir(agentDir).filter((e) => e.isDirectory)) {
         const scopeDirPath = join(agentDir, scope.name);
+        if (kept.has(scopeDirPath)) continue;
         for (const day of listDir(scopeDirPath).filter((e) => e.isDirectory)) {
           // String comparison works because the format is `YYYY-MM-DD`. Anything that is not a date
           // directory is left alone rather than guessed at — an unexpected name is a reason to stop,
@@ -339,6 +342,11 @@ export class AttachmentStore {
    */
   rootFor(scope: AttachmentScope): string {
     return join(this.options.rootDir, scope.agentId, scopeDir(scope));
+  }
+
+  /** The files one conversation has of one day (`YYYY-MM-DD`), by the name each is stored under. */
+  namesOn(scope: AttachmentScope, day: string): string[] {
+    return listDir(join(this.rootFor(scope), day)).map((entry) => entry.name);
   }
 }
 

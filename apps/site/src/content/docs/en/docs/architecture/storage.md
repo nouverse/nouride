@@ -161,7 +161,7 @@ install's key: for a lost key, or an install moved without it. Without a backup 
 
 ```toml
 [retention]
-session_days     = 30    # conversations, and the attachments belonging to them
+session_days     = 30    # conversations, and the attachments belonging to them; a pinned one stays
 audit_days       = 30    # the audit trail and usage records
 job_log_days     = 3     # background command output
 tool_output_days = 2     # tool results spilled to disk

@@ -9,7 +9,8 @@
  */
 
 import type { SqliteDb } from "@nouride/runtime";
-import { TURN_STEP_KINDS, type EventCut, type TurnEventData, type TurnEventKind, type TurnStepKind } from "@nouride/shared";
+import { TURN_STEP_KINDS, type EventCut, type SessionKey, type TurnEventData, type TurnEventKind, type TurnStepKind } from "@nouride/shared";
+import { delegatesOf } from "@/modules/turns/removal.store.ts";
 import { EDITED, isDelegated, TurnStore, type BeginTurn, type FinishTurn, type InterruptedTurns, type TurnStep } from "@/modules/turns/turns.store.ts";
 import type { EventInput, EventsPort } from "./events.store.ts";
 
@@ -238,7 +239,7 @@ export class EventedTurnStore extends TurnStore {
     return this.events.batch(() => {
       const own = this.db.prepare<{ id: string }>("SELECT id FROM turn_records WHERE session_id = ?").all(sessionId).map((row) => row.id);
       // And its delegates' turns, which the record deletes with it.
-      const ids = [...own, ...this.delegatesOf(sessionId)];
+      const ids = [...own, ...delegatesOf(this.db, sessionId)];
       for (const id of ids) {
         this.live.delete(id);
         this.counters.delete(id);
@@ -250,8 +251,8 @@ export class EventedTurnStore extends TurnStore {
   }
 
   /** The turns' retention is the stream's: one history, read two ways. */
-  override sweep(retentionDays: number, now: number = Date.now()): number {
-    const removed = super.sweep(retentionDays, now);
+  override sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+    const removed = super.sweep(retentionDays, keep, now);
     if (retentionDays > 0) this.events.sweep(now - retentionDays * DAY_MS);
     return removed;
   }

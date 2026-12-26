@@ -17,13 +17,14 @@
  * `EventedTurnStore` (`modules/events/turn-events.store.ts`).
  */
 
-import { childSessionsOf, createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type TurnEventData, type TurnStepKind } from "@nouride/shared";
+import { createLogger, DELEGATED, EDITED, isDelegated, newId, type Port, type SessionKey, type TurnEventData, type TurnStepKind } from "@nouride/shared";
 
 export { EDITED, isDelegated };
 import type { SqliteDb } from "@nouride/runtime";
 import type { AskAnswer, TurnCause, TurnStatus } from "@nouride/wire";
 import { askAnswers } from "./ask-answers.store.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
+import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
 const log = createLogger("turns");
 
@@ -759,34 +760,9 @@ export abstract class TurnStore {
     return new Map(rows.map((row) => [row.session_id, row.prompt]));
   }
 
-  /**
-   * Every turn of one conversation, gone. The stream's rows are forgotten by `EventedTurnStore`, in the same
-   * transaction.
-   *
-   * Counted before the delete rather than taken from `changes`: the driver reports cascaded step rows
-   * in that number, so a conversation with one turn and one step deleted "2 turns" — which is the kind
-   * of figure that ends up in an audit log and is then believed.
-   */
+  /** Every turn of one conversation, gone with its delegates'; how many of its own there were. */
   deleteForSession(sessionId: string): number {
-    const row = this.db
-      .prepare<{ n: number }>("SELECT COUNT(*) AS n FROM turn_records WHERE session_id = ?")
-      .get(sessionId);
-    // Its delegates' turns go with it — a helper's brief and report are this conversation's — and are not counted: the
-    // number is what the person had, said back to them by `/reset`.
-    this.db.prepare("DELETE FROM turn_records WHERE session_id > ? AND session_id < ?").run(...childSessionsOf(sessionId));
-    this.db.prepare("DELETE FROM turn_records WHERE session_id = ?").run(sessionId);
-    return row?.n ?? 0;
-  }
-
-  /**
-   * The turns of a conversation's delegates (0.7.26): in conversations of their own, each a child of this one
-   * (`childSessionId`: `<this>:sub:…`, `<this>:peer:…`).
-   */
-  protected delegatesOf(sessionId: string): string[] {
-    return this.db
-      .prepare<{ id: string }>("SELECT id FROM turn_records WHERE session_id > ? AND session_id < ?")
-      .all(...childSessionsOf(sessionId))
-      .map((row) => row.id);
+    return deleteTurnsOf(this.db, sessionId);
   }
 
   /**
@@ -834,18 +810,9 @@ export abstract class TurnStore {
     };
   }
 
-  /**
-   * Delete turns older than `retentionDays`.
-   *
-   * `started_at`, not `ended_at`: an interrupted row has no end, and keying on a column that can be
-   * null is how a sweep quietly stops sweeping. `0` disables it, the same off position the other
-   * retention knobs use.
-   */
-  sweep(retentionDays: number, now: number = Date.now()): number {
-    if (retentionDays <= 0) return 0;
-    const cutoff = now - retentionDays * 24 * 60 * 60_000;
-    const result = this.db.prepare("DELETE FROM turn_records WHERE started_at < ?").run(cutoff);
-    return Number(result.changes ?? 0);
+  /** The turns older than `retentionDays`, gone; a conversation in `keep` keeps every one of its own. */
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
+    return sweepTurns(this.db, retentionDays, keep, now);
   }
 }
 

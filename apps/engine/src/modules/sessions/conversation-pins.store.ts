@@ -1,9 +1,12 @@
 /**
  * What each account pinned of its conversations with an agent (`conversation_pins`): its History of that agent opens
  * with them. An account's own, never another's. The conversation's delete takes its pins with it (`SessionStore`).
+ *
+ * And a pin is what keeps a conversation past `[retention] session_days`: the sweep passes over one any account pinned
+ * (`pinned`), until the last of them takes it off.
  */
 
-import type { Port } from "@nouride/shared";
+import type { Port, SessionKey } from "@nouride/shared";
 import type { SqliteDb } from "@nouride/runtime";
 
 /** As many as one agent's History keeps for an account: past it, Pinned is a second list to look through. */
@@ -35,6 +38,16 @@ export class ConversationPinStore {
 
   remove(account: string, sessionId: string): void {
     this.db.prepare("DELETE FROM conversation_pins WHERE user_id = ? AND session_id = ?").run(account, sessionId);
+  }
+
+  /** Every conversation some account pinned, whoever it is. */
+  pinned(): SessionKey[] {
+    return this.db
+      .prepare<{ agent_id: string; gateway: string; chat_id: string }>(
+        "SELECT agent_id, gateway, chat_id FROM sessions WHERE id IN (SELECT session_id FROM conversation_pins)",
+      )
+      .all()
+      .map((row) => ({ agentId: row.agent_id, gatewayId: row.gateway, chatId: row.chat_id }));
   }
 }
 

@@ -165,7 +165,7 @@ yang dipindah tanpa kuncinya. Tanpa password backup, gak ada snapshot yang memua
 
 ```toml
 [retention]
-session_days     = 30    # percakapan, dan lampiran yang menjadi bagiannya
+session_days     = 30    # percakapan, dan lampiran yang menjadi bagiannya; yang di-pin tetap ada
 audit_days       = 30    # audit log dan catatan pemakaian
 job_log_days     = 3     # output perintah background
 tool_output_days = 2     # hasil tool yang tumpah ke disk

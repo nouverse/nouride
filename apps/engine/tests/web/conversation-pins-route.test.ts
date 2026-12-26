@@ -1,7 +1,7 @@
 /**
  * An agent's conversations pinned in its History (`PUT` and `DELETE /sessions/:id/pin`, `pinned` of `GET /sessions`),
  * over the real stores and routes: up to ten with an agent, each account's own, found whatever page they are on, and
- * gone with the conversation.
+ * gone with the conversation. That a pinned one is kept past its days is `sessions/pinned-kept.test.ts`.
  */
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -172,16 +172,13 @@ describe("whose a pin is", () => {
 });
 
 describe("a pin goes", () => {
-  test("with its conversation, deleted or past its days, and with the account", async () => {
+  test("with its conversation, and with the account", async () => {
     const h = await house();
-    const [one, two, three] = [h.said("c1", "rina", "satu"), h.said("c2", "rina", "dua"), h.said("c3", "rina", "tiga")];
-    for (const id of [one, two, three]) await h.pin(id);
+    const [one, two] = [h.said("c1", "rina", "satu"), h.said("c2", "rina", "dua")];
+    for (const id of [one, two]) await h.pin(id);
     h.sessions.delete(one);
-    expect(h.rows()).toBe(2);
-    h.db.prepare("UPDATE sessions SET updated_at = 1 WHERE id = ?").run(two);
-    h.sessions.sweep(30);
     expect(h.rows()).toBe(1);
-    expect(await h.pinned()).toEqual(["tiga"]);
+    expect(await h.pinned()).toEqual(["dua"]);
     h.removeUser("rina");
     expect(h.rows()).toBe(0);
   });

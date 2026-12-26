@@ -1377,7 +1377,7 @@ nouride sessions 100
 ```
 
 One line each: agent, gateway instance, chat, and the context's approximate size.
-They are kept for `[retention] session_days`.
+They are kept for `[retention] session_days`; one somebody pinned in History is kept until it is unpinned.
 
 ### `nouride turns`
 

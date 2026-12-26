@@ -380,9 +380,13 @@ export class EventStore implements EventsPort {
     }
   }
 
-  /** What is older than `before` — the turns' retention, swept with them. A box idle for the whole window keeps its count. */
+  /**
+   * What is older than `before` and has no turn left: swept after the turns, on their retention, so the turns begun
+   * before it that are still there are those of a conversation somebody pinned. A box idle for the whole window keeps
+   * its count.
+   */
   sweep(before: number): number {
-    return this.db.prepare("DELETE FROM events WHERE at < ?").run(before).changes;
+    return this.db.prepare("DELETE FROM events WHERE at < ? AND NOT EXISTS (SELECT 1 FROM turn_records t WHERE t.id = events.turn_id)").run(before).changes;
   }
 
   /** Every row of these turns. The newest among them too: its number is not handed out again. */

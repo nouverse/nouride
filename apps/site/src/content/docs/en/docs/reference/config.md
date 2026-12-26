@@ -375,6 +375,9 @@ log_days = 3                        # the daemon's own log as the dashboard show
 scratchpad_days = 3
 ```
 
+A conversation somebody [pinned in an agent's History](/en/docs/manual/dashboard/#chat) is kept past `session_days`,
+all of it, until nobody has it pinned (0.8.73).
+
 How long a file is kept is **not** in `[attachments]`. It is `session_days`, the same window as the
 transcript that mentions it, a file is part of what was said. It used to have its own key, seven
 days against a thirty-day transcript, and the result was a conversation that mentioned a screenshot

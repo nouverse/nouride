@@ -79,7 +79,7 @@ export function SessionRetentionControl() {
             The next clean-up will permanently delete every conversation, record of an agent's work and room event
             older than that
             {saved === 0 ? " (nothing has ever been deleted here)" : ` (currently ${saved} days)`}
-            . There is no undo and no second copy.
+            , but not a conversation somebody pinned in History. There is no undo and no second copy.
           </>
         ),
         confirmLabel: "Delete older history",
@@ -107,7 +107,8 @@ export function SessionRetentionControl() {
             ) : (
               <>
                 Conversations older than <span className="font-semibold">{saved} days</span> are
-                deleted at the daily clean-up. One window covers three records (what was said, what
+                deleted at the daily clean-up; one somebody pinned in an agent's History is kept, whole,
+                until nobody has it pinned. One window covers three records (what was said, what
                 each turn did, and what happened to the room) because keeping any of them past the
                 conversation they belong to leaves steps for a transcript that is gone.
               </>

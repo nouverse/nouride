@@ -456,14 +456,19 @@ export class SessionStore {
    * `0` disables the sweep rather than deleting everything — the same off position `[attachments]
    * retention_days` uses. A knob whose zero means "wipe the database" is a knob that eventually
    * wipes a database.
+   *
+   * `keep` is passed over however old: what somebody pinned (`ConversationPinStore.pinned`). Said by every caller, here
+   * and in each store swept with this one, so that none can sweep a pinned conversation by forgetting there are any.
    */
-  sweep(retentionDays: number, now: number = Date.now()): number {
+  sweep(retentionDays: number, keep: readonly SessionKey[], now: number = Date.now()): number {
     if (retentionDays <= 0) return 0;
     const cutoff = now - retentionDays * 24 * 60 * 60_000;
+    const kept = JSON.stringify(keep.map(sessionIdFor));
     return this.db.transaction(() => {
-      this.db.prepare("DELETE FROM session_messages WHERE session_id IN (SELECT id FROM sessions WHERE updated_at < ?)").run(cutoff);
-      this.db.prepare("DELETE FROM conversation_pins WHERE session_id IN (SELECT id FROM sessions WHERE updated_at < ?)").run(cutoff);
-      return Number(this.db.prepare("DELETE FROM sessions WHERE updated_at < ?").run(cutoff).changes ?? 0);
+      this.db
+        .prepare("DELETE FROM session_messages WHERE session_id IN (SELECT id FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?)))")
+        .run(cutoff, kept);
+      return Number(this.db.prepare("DELETE FROM sessions WHERE updated_at < ? AND id NOT IN (SELECT value FROM json_each(?))").run(cutoff, kept).changes ?? 0);
     });
   }
 

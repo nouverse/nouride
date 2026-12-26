@@ -439,7 +439,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
 
   // ── attachments and retention ─────────────────────────────────────────────
   "attachments.max_size_mb": { description: "Inbound files larger than this are reported rather than stored." },
-  "retention.session_days": { live: true, description: "Days of conversation history kept." },
+  "retention.session_days": { live: true, description: "Days of conversation history kept. A conversation somebody pinned in an agent's History is kept whole, however old." },
   "retention.audit_days": { live: true, description: "Days of audit log kept." },
   "retention.job_log_days": { live: true,
     description: "Days a background job's log file is kept on disk. 0 keeps them forever.",

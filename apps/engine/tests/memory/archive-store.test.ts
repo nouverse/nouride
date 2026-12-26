@@ -79,7 +79,7 @@ test("the turn log's and the room log's sweep leave the archive whole", async ()
   said.said({ ...message("deploy the release"), at: old });
   said.said({ gatewayId: "whatsapp:main", chatId: "1203@g.us", chatType: "group", at: old, source: "msg:whatsapp:main:1203@g.us:g1", text: "family dinner at seven", by: { person: "62811" } });
 
-  expect(turns.sweep(30)).toBe(1);
+  expect(turns.sweep(30, [])).toBe(1);
   expect(rooms.sweep(30)).toBe(1);
   expect(store.uncutSince(0).map((row) => row.text)).toEqual(["deploy the release", "family dinner at seven"]);
 });
