@@ -181,7 +181,8 @@ describe("a job changes no setting", () => {
       "bun --no-install /app/nouride.bundle.js con''fig set missions.per_agent 9",
       "bun node /app/nouride.bundle con''fig set missions.per_agent 9",
       "bun run --cwd ./nouride /app/nouride.bundle.js con''fig set missions.per_agent 9",
-      "bun run --cwd ./nouride /app/nouride.bundle.js \\\n  config \\\n  set missions.per_agent 9",
+      "bun run --title x/nouride /app/nouride.bundle.js \\\n  config \\\n  set missions.per_agent 9",
+      "bunx \\\n  -d \\\n  nouride \\\n  setup",
       // Beside another command that asks as much, and with its words written as no reader of words would find them.
       `nouride agent machine-group add nix docker; ${CHANGE}`,
       "nouride agent machine-group add nix docker; nouride con''fig s\\et missions.per_agent 9",

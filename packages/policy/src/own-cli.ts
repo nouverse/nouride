@@ -221,57 +221,55 @@ const ROWS: readonly Row[] = [
 /** The CLI where an install has no program of that name, as the container image: one file, which Bun runs, and finds without its `.js` as well. */
 const BUNDLE = /^nouride\.bundle(?:\.js)?$/;
 
-/**
- * The options of Bun, and of `bunx`, that take the next word as their value: every one `bun --help` names with a value,
- * held to it by the test, but `--inspect…` and `--config`, which take one only after `=`.
- */
-const BUN_FLAGS_WITH_VALUE: ReadonlySet<string> = new Set([
-  "-d", "-e", "-F", "-l", "-p", "-r", "--aot-program-file", "--conditions", "--console-depth", "--cpu-prof-dir", "--cpu-prof-interval",
-  "--cpu-prof-name", "--cron-period", "--cron-title", "--cwd", "--define", "--disable-warning", "--dns-result-order", "--drop",
-  "--elide-lines", "--env-file", "--eval", "--extension-order", "--feature", "--fetch-preconnect", "--filter", "--heap-prof-dir",
-  "--heap-prof-interval", "--heap-prof-name", "--import", "--install", "--jsx-factory", "--jsx-fragment", "--jsx-import-source",
-  "--jsx-runtime", "--loader", "--main-fields", "--max-http-header-size", "--package", "--port", "--preload", "--print",
-  "--redirect-warnings", "--require", "--shell", "--title", "--tsconfig-override", "--unhandled-rejections", "--user-agent",
-  "--watch-kill-signal",
-]);
-
-/** How `argv` calls this CLI: the word that names it, and the words after that one. Null for any other command. */
-export function ownCliIn(argv: readonly string[]): { named: string; args: string[] } | null {
-  const program = programName(argv[0] ?? "");
-  const at = program === "nouride" ? 0 : program === "bun" || program === "bunx" ? runByBun(argv, program === "bunx") : -1;
-  return at < 0 ? null : { named: argv[at]!, args: argv.slice(at + 1) };
-}
-
-/**
- * Where the words of a call of Bun name this CLI as what it runs, or -1. The image's file, unless another file stands
- * before it or it is only built: a word that is neither, as `node` in `bun node <file>`, is taken for one that runs it.
- * The CLI by its name, only where `run`, `x` or `bunx` starts that very word: `bun test nouride` looks for tests.
- */
-function runByBun(argv: readonly string[], bunx: boolean): number {
-  let starts = bunx;
-  let another = false;
-  let loaded = -1;
-  for (let at = 1; at < argv.length; at++) {
-    const word = argv[at]!;
-    // An option and its value are not what runs, whatever they are called: `--title=x/nouride`, `--cwd ./nouride`. The
-    // image's file as a value may still be loaded before another one (`-r`), so it counts where nothing after it does.
-    if (word.startsWith("-")) {
-      if (BUN_FLAGS_WITH_VALUE.has(word) && BUNDLE.test(programName(argv[++at] ?? ""))) loaded = at;
-      continue;
-    }
-    const name = programName(word);
-    if (BUNDLE.test(name) || (name === "nouride" && starts && !another)) return at;
-    if (word === "run" || word === "x") starts = true;
-    // What an option that is not on the list may take.
-    else if (argv[at - 1]!.startsWith("-")) continue;
-    else if (word === "build" || /[./]/.test(word)) return loaded;
-    else another = true;
-  }
-  return loaded;
-}
+/** What `bun`, `bun run` and `bunx` all take a folder or a package by: the word behind one is no program, whatever its name. */
+const BUN_PLACES: ReadonlySet<string> = new Set(["--cwd", "--filter", "-F"]);
 
 /** The plurals the CLI dispatches to the same command — `COMMAND_ALIASES` in `cli-kit`, held to it by the test. */
 const ALIASES: Readonly<Record<string, string>> = { providers: "provider", secrets: "secret", webhooks: "webhook" };
+
+/** The commands on the list, each as it may be typed. */
+const LISTED: ReadonlySet<string> = new Set([...ROWS.map((row) => row.verb), ...Object.keys(ALIASES)]);
+
+/** How `argv` calls this CLI: the words that may name it, and the words after the one to judge. Null for any other command. */
+export function ownCliIn(argv: readonly string[]): { named: string[]; args: string[] } | null {
+  const program = programName(argv[0] ?? "");
+  const found = program === "nouride" ? [0] : program === "bun" || program === "bunx" ? runByBun(argv, program === "bunx") : [];
+  return found.length === 0 ? null : { named: [...new Set(found.map((at) => argv[at]!))], args: argv.slice(found.at(-1)! + 1) };
+}
+
+/**
+ * Where the words of a call of Bun may name this CLI as what it runs, the last of them the one to judge. The image's
+ * file, unless another file stands before it or it is only built: a word that is neither, as `node` in `bun node <file>`,
+ * is taken for one that runs it. The CLI by its name, only where `run`, `x` or `bunx` starts that very word: `bun test
+ * nouride` looks for tests.
+ *
+ * Which option takes the next word as its value is not the same for `bun`, `bun run` and `bunx`. So the word behind one
+ * may be what runs or may not (`bunx -d nouride`, `bun run --title nouride <file>`): it counts, and the reading goes on
+ * to the first that has a command of the list behind it. One pass: an agent writes the words.
+ */
+function runByBun(argv: readonly string[], bunx: boolean): number[] {
+  const found: number[] = [];
+  let starts = bunx;
+  let another = false;
+  for (let at = 1; at < argv.length; at++) {
+    const word = argv[at]!;
+    const before = argv[at - 1]!;
+    if (word.startsWith("-")) continue;
+    const name = programName(word);
+    if (BUNDLE.test(name) || (name === "nouride" && starts && !another && !BUN_PLACES.has(before))) {
+      found.push(at);
+      let next = at + 1;
+      while (argv[next] === "--" || argv[next] === "--json") next++;
+      if (LISTED.has(argv[next] ?? "")) return found;
+    } else if (word === "run" || word === "x") starts = true;
+    else if (before.startsWith("-")) continue;
+    else if (word === "build" || /[./]/.test(word)) return found;
+    // Bun run by Bun, as `bunx bun run nouride`: the words behind it are a call of its own.
+    else if (!another && (word === "bun" || word === "bunx")) starts = word === "bunx";
+    else another = true;
+  }
+  return found;
+}
 
 /**
  * `given` as the CLI dispatches them — `dispatchedArgv` in `cli/args.ts`, held to it by `own-cli-verbs.test.ts`: a `--`

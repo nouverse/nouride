@@ -356,6 +356,10 @@ describe("reaching this daemon's own CLI", () => {
     [["bun", "run", "--cwd", "./nouride", "/app/nouride.bundle.js", "status"]],
     [["bun", "--title=dist/nouride.bundle", "/app/nouride.bundle.js", "status"]],
     [["bun", "-r", "/app/nouride.bundle.js", "other.ts", "status"]],
+    [["bun", "run", "-r", "./nouride", "/app/nouride.bundle.js", "status"]],
+    [["bun", "-r", "/app/nouride.bundle.js", "dist/nouride.bundle", "status"]],
+    [["bunx", "-d", "nouride", "status"]],
+    [["bun", "run", "--package", "nouride", "status"]],
   ])("%j is refused", (argv) => {
     expect(reachesOwnCli(argv, roots)).toBe(true);
   });

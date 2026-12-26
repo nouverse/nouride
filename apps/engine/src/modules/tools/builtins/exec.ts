@@ -602,7 +602,7 @@ export function reachesOwnCli(argv: string[], roots: readonly string[], depth = 
   }
   // A shell given the CLI as its file runs it as surely: in the container image, and behind `install.sh`'s launcher, it is a script.
   const file = depth < 3 ? shellFile(argv) : null;
-  return file ? reachesOwnCli(file, roots, depth + 1) : isOwnCli(ownCliIn(argv)?.named ?? argv[0] ?? "", roots);
+  return file ? reachesOwnCli(file, roots, depth + 1) : (ownCliIn(argv)?.named ?? [argv[0] ?? ""]).some((word) => isOwnCli(word, roots));
 }
 
 function isOwnCli(word: string, roots: readonly string[]): boolean {
