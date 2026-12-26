@@ -9,6 +9,8 @@ import { remarkConsts } from './src/plugins/remark-consts.mjs';
 import { languagelessDocs } from './src/plugins/languageless-docs.mjs';
 import { lostPages } from './src/plugins/lost-pages.mjs';
 import { llmsOptions } from './src/llms.mjs';
+import { markDemos } from './src/demos/places.mjs';
+import * as demoWords from './src/i18n/demos/frame.mjs';
 import { GITHUB_REPO, SITE_URL, UMAMI_SCRIPT_URL, UMAMI_WEBSITE_ID } from './src/consts.mjs';
 
 /**
@@ -306,7 +308,7 @@ export default defineConfig({
       },
       // Every page in both languages, so a reader who switches locale mid-way lands on the same
       // page rather than back at the index.
-      sidebar,
+      sidebar: markDemos(sidebar, demoWords),
       plugins: [starlightLlmsTxt(llmsOptions(sidebar, describePage))],
       // The site has a page of its own for an address that leads nowhere (`src/pages/404.astro`), in both languages.
       disable404Route: true,

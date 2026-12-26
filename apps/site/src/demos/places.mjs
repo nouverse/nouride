@@ -24,6 +24,22 @@ export const PLACES = {
 /** The place on a page, by the page's id (`en/docs/start/install`). @param {string} id @returns {Place | null} */
 export const placeOf = (id) => PLACES[id.replace(/^(en|id)\//, '')] ?? null;
 
+/** A page's address up to its demo, for a link from outside the manual. @param {string} page @param {Locale} locale */
+export function toDemo(page, locale) {
+  const place = PLACES[page];
+  if (!place) throw new Error(`There is no demo on ${page}.`);
+  return `/${locale}/${page}/${'under' in place ? `#${place.under[locale]}` : ''}`;
+}
+
+/**
+ * The manual's sidebar with each page that has something to try marked, in the word that stands on the demo itself.
+ *
+ * @template {{ slug: string }} Item
+ * @param {readonly { items: readonly Item[] }[]} sidebar @param {Record<Locale, { try: string }>} words
+ */
+export const markDemos = (sidebar, { en, id }) =>
+  sidebar.map((group) => ({ ...group, items: group.items.map((item) => (PLACES[item.slug] ? { ...item, badge: { text: { en: en.try, id: id.try }, class: 'has-demo' } } : item)) }));
+
 /**
  * A page's HTML up to the place, and from it on.
  *

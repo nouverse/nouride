@@ -19,10 +19,13 @@ const read = (file: string) => readFileSync(join(SITE, file), "utf8");
 
 type Locale = "en" | "id";
 type Place = { demo: string; under?: Record<Locale, string>; before?: string };
-const { PLACES, around, placeOf } = (await import(join(SITE, "src/demos/places.mjs"))) as {
+type Group = { label: string; items: { slug: string; badge?: object }[] };
+const { PLACES, around, markDemos, placeOf, toDemo } = (await import(join(SITE, "src/demos/places.mjs"))) as {
   PLACES: Record<string, Place>;
   around: (html: string, place: Place, locale: Locale) => [string, string];
+  markDemos: (sidebar: Group[], words: unknown) => Group[];
   placeOf: (id: string) => Place | null;
+  toDemo: (page: string, locale: Locale) => string;
 };
 
 /** The page a place is on, as written. */
@@ -33,6 +36,10 @@ const pageOf = (locale: Locale, page: string) => {
 /** The id a heading gets, as the site's builder makes one. */
 const idOf = (heading: string) => heading.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 const headingIds = (page: string) => [...page.replace(/^```[\s\S]*?^```/gm, "").matchAll(/^#{2,4} (.+)$/gm)].map((heading) => idOf(heading[1]!));
+
+type Copy = { [key: string]: string | string[] | Copy };
+const words: Record<string, Record<Locale, Copy>> = {};
+for (const file of readdirSync(join(SITE, "src/i18n/demos"))) words[file] = (await import(join(SITE, "src/i18n/demos", file))) as Record<Locale, Copy>;
 
 describe("where a demo stands", () => {
   test("its place is on its page, once, in both languages", () => {
@@ -68,11 +75,24 @@ describe("where a demo stands", () => {
       for (const locale of ["en", "id"] as const) expect(pageOf(locale, page)).not.toMatch(/data-demo|components\/demos/);
     }
   });
-});
 
-type Copy = { [key: string]: string | string[] | Copy };
-const words: Record<string, Record<Locale, Copy>> = {};
-for (const file of readdirSync(join(SITE, "src/i18n/demos"))) words[file] = (await import(join(SITE, "src/i18n/demos", file))) as Record<Locale, Copy>;
+  test("the sidebar marks the pages that have one, in the word on the demo, and no other page", () => {
+    const config = read("astro.config.mjs");
+    expect(config).toContain("sidebar: markDemos(sidebar, demoWords),");
+    for (const page of Object.keys(PLACES)) expect(config).toContain(`slug: '${page}'`);
+    const badge = { text: { en: "Try it", id: "Coba" }, class: "has-demo" };
+    const [none, one] = [{ slug: "docs/start/first-run" }, { slug: "docs/manual/approvals" }];
+    expect(markDemos([{ label: "Start", items: [none, one] }], words["frame.mjs"])).toEqual([{ label: "Start", items: [none, { ...one, badge }] }]);
+  });
+
+  test("the landing page leads to one by the heading it stands under", () => {
+    const landing = read("src/components/Landing.astro");
+    const led = [...landing.matchAll(/toDemo\('([^']+)', lang\)/g)].map((link) => link[1]!);
+    expect(led).toEqual(["docs/manual/missions", "docs/manual/approvals"]);
+    expect([toDemo(led[1]!, "en"), toDemo(led[1]!, "id"), toDemo("docs/start/install", "id")]).toEqual(["/en/docs/manual/approvals/#answering", "/id/docs/manual/approvals/#menjawab", "/id/docs/start/install/"]);
+    expect(() => toDemo("docs/start/first-run", "en")).toThrow("no demo on docs/start/first-run");
+  });
+});
 
 describe("what every demo is", () => {
   const frame = read("src/components/demos/Frame.astro");
