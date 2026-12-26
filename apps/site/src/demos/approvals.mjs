@@ -12,7 +12,7 @@
  * @typedef {'once' | 'always' | 'deny' | 'late'} Answer
  * @typedef {{ task: Task, level: Level, answer: Answer | null, granted: boolean }} State  `granted`: Always was said, to the one command that takes it.
  * @typedef {Answer | 'asks' | 'granted' | 'level' | 'looks'} Why  How it stands, and why.
- * @typedef {{ command: string, asksAt: readonly Level[], grantable: boolean, reason: string }} Asked
+ * @typedef {{ tool: 'exec' | 'nouride', command: string, asksAt: readonly Level[], grantable: boolean, admin?: boolean, reason: string }} Asked  `tool`: what the agent runs it with, its shell or Nouride's own command line. `admin`: only an admin may answer.
  * @typedef {typeof import('../i18n/demos/approvals.mjs').en & { you: string }} Words
  */
 
@@ -24,10 +24,10 @@ export const [AGENT, PERSON, REQUEST] = ['nouva', 'Mira', 'apr_1a2b3c'];
 
 /** @type {Readonly<Record<Task, Asked>>} */
 export const TASKS = {
-  tests: { command: 'npm test', asksAt: ['careful'], grantable: true, reason: 'first time this agent has run this command' },
-  nginx: { command: 'nouride pkg install nginx', asksAt: ['careful', 'balanced'], grantable: false, reason: "changes this machine's installed packages, as root, through nouride-pkg" },
-  push: { command: 'git push --force origin main', asksAt: ['careful'], grantable: false, reason: '`git` force-pushes, which overwrites history for everyone who has it' },
-  disk: { command: 'df -h', asksAt: [], grantable: false, reason: '' },
+  tests: { tool: 'exec', command: 'npm test', asksAt: ['careful'], grantable: true, reason: 'first time this agent has run this command' },
+  nginx: { tool: 'nouride', command: 'nouride pkg install nginx', asksAt: ['careful', 'balanced'], grantable: false, admin: true, reason: "changes this machine's installed packages, as root, through nouride-pkg" },
+  push: { tool: 'exec', command: 'git push --force origin main', asksAt: ['careful'], grantable: false, reason: '`git` force-pushes, which overwrites history for everyone who has it' },
+  disk: { tool: 'exec', command: 'df -h', asksAt: [], grantable: false, reason: '' },
 };
 
 /** It opens on the one question that has all three buttons. @type {State} */
@@ -46,15 +46,16 @@ export function whyOf({ task, level, answer, granted }) {
 export const ran = (why) => why !== 'asks' && why !== 'deny' && why !== 'late';
 
 /** The question as a chat app gets it. @param {Asked} asked */
-export const promptText = ({ command, grantable, reason }) =>
+export const promptText = ({ tool, command, grantable, admin, reason }) =>
   [
-    `⏸ **${AGENT}** is waiting on you before running **exec**.`,
+    `⏸ **${AGENT}** is waiting on you before running **${tool}**.`,
     '',
     '```',
     command,
     '```',
     // The reason is no text of the agent's to mark up: a mark in it is shown as itself.
     `Why I am asking: ${reason.replace(/[`*_]/g, '\\$&')}.`,
+    ...(admin ? ['Only an admin can answer this one.'] : []),
     '',
     grantable
       ? 'Tap a button below (**Always** stops asking for this exact command), or answer with `/approve` · `/approve always` · `/deny`'
@@ -67,12 +68,12 @@ export const promptText = ({ command, grantable, reason }) =>
 export const buttonsFor = ({ grantable }) => [{ press: 'once', label: 'Approve', tone: 'yes' }, ...(grantable ? [{ press: 'always', label: 'Always' }] : []), { press: 'deny', label: 'Deny', tone: 'no' }];
 
 /** The line that takes the question's place, its buttons gone. @param {Asked} asked @param {Answer} answer */
-export function settledText({ command }, answer) {
+export function settledText({ tool, command }, answer) {
   const said = {
-    once: `✅ Approved by ${PERSON}: **${AGENT}** may run **exec**`,
-    always: `✅ Approved for good by ${PERSON}: **${AGENT}** may run **exec**, and is not asked again for it`,
-    deny: `🚫 Denied by ${PERSON}: **${AGENT}** will not run **exec**`,
-    late: `⌛ Nobody answered in time: **${AGENT}** did not run **exec**`,
+    once: `✅ Approved by ${PERSON}: **${AGENT}** may run **${tool}**`,
+    always: `✅ Approved for good by ${PERSON}: **${AGENT}** may run **${tool}**, and is not asked again for it`,
+    deny: `🚫 Denied by ${PERSON}: **${AGENT}** will not run **${tool}**`,
+    late: `⌛ Nobody answered in time: **${AGENT}** did not run **${tool}**`,
   };
   return `${said[answer]}\n\`${command}\``;
 }

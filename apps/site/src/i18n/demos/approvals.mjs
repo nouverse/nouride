@@ -13,8 +13,8 @@ export const en = {
   level: 'How much this agent asks',
   levels: {
     careful: 'A command it has not run before asks once. What is hard to undo asks every time.',
-    balanced: 'Work runs, and a few things ask: what changes the machine, who gets in, what holds a secret. A new agent starts here.',
-    trusted: 'Almost nothing asks. This one is set on the dashboard, never in a chat.',
+    balanced: 'Work runs, and a few things still ask: system packages, the settings of Nouride itself, who gets in, a secret. A new agent starts here.',
+    trusted: 'Almost nothing asks. You set this one on the dashboard or on the machine itself: `/approvals trusted` in a chat does not do it.',
   },
   chat: 'The chat',
   late: 'Let five minutes pass',
@@ -45,8 +45,8 @@ export const id = {
   level: 'Seberapa sering agent ini bertanya',
   levels: {
     careful: 'Perintah yang belum pernah ia jalankan ditanyakan sekali. Yang susah dibatalkan ditanyakan setiap kali.',
-    balanced: 'Kerjanya jalan terus, dan beberapa hal ditanyakan: yang mengubah mesin, siapa yang boleh masuk, yang menyimpan secret. Agent baru mulai dari sini.',
-    trusted: 'Hampir gak ada yang ditanyakan. Yang ini diatur di dashboard, gak pernah dari chat.',
+    balanced: 'Kerjanya jalan terus, dan beberapa hal tetap ditanyakan: system package, setting Nouride sendiri, siapa yang boleh masuk, dan secret. Agent baru mulai dari sini.',
+    trusted: 'Hampir gak ada yang ditanyakan. Yang ini kamu atur di dashboard atau di mesinnya sendiri: `/approvals trusted` di chat gak akan mengubahnya.',
   },
   chat: 'Chat-nya',
   late: 'Biarkan lewat lima menit',

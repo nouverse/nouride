@@ -9,15 +9,17 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decideExec, skipsApproval } from "@nouride/policy";
-import type { ApprovalLevel } from "@nouride/shared";
+import { skipsApproval } from "@nouride/policy";
+import { adminOnly, type ApprovalLevel, type ApprovalRequest, type HardlineClass, type ToolContext } from "@nouride/shared";
 import { approvalPrompt, approvalSettledLine } from "@/commons/notify.ts";
 import { approvalButtons, approvalPressed } from "@/modules/tools/approval-prompts.ts";
+import { createExecTool } from "@/modules/tools/builtins/exec.ts";
+import { createNourideCliTool } from "@/modules/tools/builtins/nouride-cli.ts";
 import { leavePage, type Locale, openPage, ROOT, site, wordsOf } from "./site-demo/page.ts";
 
 type Task = "tests" | "nginx" | "push" | "disk";
 type Answer = "once" | "always" | "deny" | "late";
-type Asked = { command: string; asksAt: ApprovalLevel[]; grantable: boolean; reason: string };
+type Asked = { tool: "exec" | "nouride"; command: string; asksAt: ApprovalLevel[]; grantable: boolean; admin?: boolean; reason: string };
 type State = { task: Task; level: ApprovalLevel; answer: Answer | null; granted: boolean };
 type Words = { tasks: Record<Task, Record<"ask" | "ran" | "not", string>>; levels: Record<ApprovalLevel, string>; why: Record<string, string>; you: string };
 const demo = await site<{
@@ -38,17 +40,30 @@ const { AGENT, PERSON, REQUEST, START, TASKS } = demo;
 const LEVELS: ApprovalLevel[] = ["careful", "balanced", "trusted"];
 const TASK_NAMES = Object.keys(TASKS) as Task[];
 
-/** What the policy says of a command nobody has granted. */
-const decided = (command: string) => decideExec({ policy: { blocked: [] }, request: { argv: command.split(" "), cwd: "", agentId: AGENT }, grantKey: "", grants: new Set(), canAsk: true, ownStateByOs: true });
+/** The two tools an agent runs a command with, as the engine makes them. */
+const exec = createExecTool({ timeoutMs: 1000, maxOutputBytes: 1000, blocked: [], policy: { blocked: [] } });
+const TOOLS = { exec, nouride: createNourideCliTool({ exec, installDir: ROOT, command: "nouride" }) };
+const CTX = { agentId: AGENT, workspaceDir: ROOT, workspaceRoots: [ROOT], signal: new AbortController().signal } as ToolContext;
+/** The call an agent makes for it, and what the tool's own gate says of a command nobody has granted. */
+function called({ tool, command }: Pick<Asked, "tool" | "command">) {
+  const argv = command.split(" ");
+  const params: Record<string, unknown> = tool === "exec" ? { command: argv } : { args: argv.slice(1) };
+  const outcome = TOOLS[tool].gate!(params, CTX) as { action: string; grantable?: boolean; reason?: string; hardlineClass?: HardlineClass };
+  const preview = TOOLS[tool].preview?.(params, CTX);
+  const request = { id: REQUEST, agentId: AGENT, tool, params, ...(preview ? { preview } : {}), ...(outcome.hardlineClass ? { hardlineClass: outcome.hardlineClass } : {}) } as ApprovalRequest;
+  return { outcome, request };
+}
 
 describe("what it shows is the product's", () => {
   test("each command asks at the levels it asks at, and says why in the policy's words", () => {
     for (const task of TASK_NAMES) {
-      const { command, asksAt, grantable, reason } = TASKS[task];
-      const outcome = decided(command);
+      const { tool, command, asksAt, grantable, reason } = TASKS[task];
+      const { outcome } = called(TASKS[task]);
       const asks = outcome.action === "ask" ? LEVELS.filter((level) => !skipsApproval(level, outcome.hardlineClass)) : [];
       expect([task, outcome.action === "refuse", asks]).toEqual([task, false, asksAt]);
       if (outcome.action === "ask") expect({ task, grantable: outcome.grantable, reason: outcome.reason }).toEqual({ task, grantable, reason });
+      // Nouride's own command line is its tool's: `exec` sends an agent there (`viaNourideTool` in `tools/registry.ts`).
+      expect([task, tool]).toEqual([task, command.startsWith("nouride ") ? "nouride" : "exec"]);
     }
     // Between them they show each thing there is to see: all three buttons, two, a level that lets it by, and no question.
     expect(TASK_NAMES.map((task) => [TASKS[task].asksAt.length, TASKS[task].grantable])).toEqual([
@@ -61,9 +76,9 @@ describe("what it shows is the product's", () => {
 
   test("the question, its buttons and the line that takes its place are the engine's, to the letter", () => {
     for (const asked of TASK_NAMES.map((task) => TASKS[task]).filter(({ asksAt }) => asksAt.length)) {
-      const request = { id: REQUEST, agentId: AGENT, tool: "exec", params: { command: asked.command } };
+      const { request } = called(asked);
       const { grantable, reason } = asked;
-      expect(demo.promptText(asked)).toBe(approvalPrompt({ request, grantable, reason }, { buttons: true }));
+      expect(demo.promptText(asked)).toBe(approvalPrompt({ request, grantable, reason, ...(adminOnly(request) ? { adminOnly: true } : {}) }, { buttons: true }));
       const buttons = approvalButtons({ grantable, request });
       const tones = { positive: "yes", negative: "no" } as const;
       expect(demo.buttonsFor(asked)).toEqual(buttons.map(({ label, data, style }) => ({ press: data.split(":")[1]!, label, ...(style ? { tone: tones[style as keyof typeof tones] } : {}) })));
@@ -81,7 +96,18 @@ describe("what it shows is the product's", () => {
     for (const [locale, said] of [["en", "A new agent starts here."], ["id", "Agent baru mulai dari sini."]] as const) {
       const { levels } = await wordsOf<Words>("approvals", locale);
       expect(LEVELS.filter((level) => levels[level].includes(said))).toEqual(["balanced"]);
+      // And at the one that asks almost nothing, where it is not set.
+      expect(LEVELS.filter((level) => levels[level].includes("`/approvals trusted`"))).toEqual(["trusted"]);
     }
+    expect(readFileSync(join(ROOT, "apps/engine/src/modules/hooks/builtins/approvals.ts"), "utf8")).toContain('"`trusted` cannot be set from a chat message."');
+  });
+
+  test("what it says still asks at that level does", () => {
+    // System packages, the settings of Nouride itself, who gets in, a secret.
+    const named: HardlineClass[] = ["system-packages", "config", "setting", "admin-setting", "access", "people", "secret", "credential-out"];
+    expect(named.filter((one) => skipsApproval("balanced", one))).toEqual([]);
+    // Not "whatever changes the machine": a folder deleted for good or a cluster taken down does not ask there.
+    expect((["delete", "teardown"] as HardlineClass[]).map((one) => skipsApproval("balanced", one))).toEqual([true, true]);
   });
 });
 
@@ -175,7 +201,7 @@ describe("the demo on its page", () => {
     expect([at.shown(), at.chat().length]).toEqual([["Approve", "Deny", "late"], 2]);
     at.pick("trusted");
     expect([at.shown(), at.chat().at(-1)]).toEqual([[], at.words.tasks.nginx.ran]);
-    expect(at.find("[data-level-says]").textContent).toBe(at.words.levels.trusted);
+    expect(at.find("[data-level-says]").textContent).toBe(at.words.levels.trusted.replaceAll("`", ""));
     expect(at.find("[data-live]").textContent).toBe("nouride pkg install nginx ran at once: at trusted, this does not ask.");
   });
 
