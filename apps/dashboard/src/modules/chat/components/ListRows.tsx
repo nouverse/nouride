@@ -13,6 +13,7 @@ import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
 import { agentChatLink } from "@/commons/hooks/use-agent-chat";
 import { workingWords } from "@/commons/lib/agents";
 import { platformName } from "@/commons/lib/platform";
+import { roomName } from "@/commons/lib/room-name";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import type { ChatListData } from "../hooks/use-chat-list";
@@ -48,7 +49,7 @@ function AgentRow({ row, data, current, unread }: { row: Extract<ChatRow, { kind
 }
 
 function RoomRow({ room, data, current, unread }: { room: ChatListRoom; data: ChatListData; current: boolean; unread: boolean }) {
-  const name = room.title || room.members.map(data.nameOf).join(", ");
+  const name = roomName(room, data.nameOf);
   return (
     <ConversationRow
       link={{ to: "/chat/room/$chatId", params: { chatId: room.chatId } }}

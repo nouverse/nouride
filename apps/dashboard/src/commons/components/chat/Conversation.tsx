@@ -38,6 +38,7 @@ import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
+import { roomName } from "@/commons/lib/room-name";
 import { canWrite, useMe } from "@/commons/lib/session";
 import { newChatWith, startWith } from "@/commons/lib/start-with";
 import { cn } from "@/commons/lib/utils";
@@ -110,21 +111,23 @@ export interface ConversationProps {
 }
 
 const NO_TURNS: readonly LiveTurn[] = [];
+/** Whom a message in a room is to, until the room has been read. */
+const THE_ROOM = "the room";
 
 /**
  * Which agent a conversation belongs to: the daemon's answer (`sessionAgent`), since a conversation is keyed by (agent,
  * chat) and the transcript on screen *is* one agent's; in a new chat, the one the link named, else the orchestrator.
  */
-function whoseChat(chat: { sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
-  const { sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
+function whoseChat(chat: { inRoom: boolean; sessionId: string | undefined; sessionAgent: string | undefined; loading: boolean; named: string | undefined } & Pick<ChatAgents, "agents" | "orchestrator">) {
+  const { inRoom, sessionId, sessionAgent, loading, named, agents, orchestrator } = chat;
   // Named by its address and still on its way: its caller's word for whose it is stands (the chat over a page knows
   // whose conversation it opens), and with no such word nobody does. The first agent did, so another agent's
-  // conversation was headed by the wrong name and asked for the wrong limits.
-  const unknown = Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents);
+  // conversation was headed by the wrong name and asked for the wrong limits. A room is several agents', and never one's.
+  const unknown = inRoom || (Boolean(sessionId) && !sessionAgent && loading && !startWith(named, undefined, agents));
   const selectedAgent = unknown ? "" : sessionAgent || newChatWith(named, { agents, orchestrator });
   // A conversation whose agent is not among the agents there are: it was deleted, and its chats were kept. Named by
   // its id and not as the first agent of the list, which it never was with.
-  const gone = Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
+  const gone = !unknown && Boolean(sessionAgent) && agents.length > 0 && !agents.some((a) => a.id === sessionAgent);
   const currentAgent = gone || unknown ? undefined : (agents.find((a) => a.id === selectedAgent) ?? agents[0]);
   return { unknown, selectedAgent, gone, currentAgent };
 }
@@ -206,7 +209,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   usePageFollows(page ? conversation.liveTurns : NO_TURNS);
 
   const sessionAgent = conversation.session?.agentId ?? conversation.liveTurns[0]?.agentId;
-  const whose = whoseChat({ sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
+  const inRoom = roomChatId !== undefined;
+  const whose = whoseChat({ inRoom, sessionId, sessionAgent, loading: conversation.loading, named: agent, agents, orchestrator: chat.orchestrator });
   const { selectedAgent, gone, currentAgent } = whose;
 
   /** An account that only looks: no message of theirs is taken, in any conversation, so no box is drawn for one. */
@@ -243,7 +247,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
 
   const send = (message: Outgoing) => {
     const { text, files, answers } = message;
-    conversation.send(text, { files, answers, page: page?.(), outcome: outcomeOf(message, now.room?.title ?? now.agentName) });
+    conversation.send(text, { files, answers, page: page?.(), outcome: outcomeOf(message, room ? roomName(room, chat.nameOf) : inRoom ? THE_ROOM : now.agentName) });
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -312,7 +316,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               the chat, and a target the size of a text box is a target people miss. */}
           {drop.dragging && <DropOverlay />}
           <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-6 flex flex-col">
-            {conversation.loading ? (
+            {conversation.loading || (inRoom && !room) ? (
               <ChatLoading />
             ) : empty ? (
               <EmptyState
@@ -362,7 +366,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               busy={conversation.busy}
               room={room}
               agents={agents}
-              agentName={currentAgent?.displayName}
+              agentName={inRoom ? THE_ROOM : currentAgent?.displayName}
               untagged={(answers ?? room)?.untagged}
               nameOf={chat.nameOf}
               attachments={attachments}

@@ -107,11 +107,11 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenP
         asks={asks}
         firstChoice={() => first}
         header={(now) =>
-          now.room ? (
+          roomChatId ? (
             <>
               {/* Its own for each room: gone from one to another, what was open or typed in the first is put away with it. */}
-              <RoomHeader key={now.room.chatId} room={now.room} data={data} answers={roomEntry ?? now.room} onDelete={open.deleteRoom} deleting={open.deleting} />
-              {topics.brief(now.room)}
+              <RoomHeader key={roomChatId} room={now.room} row={roomEntry} data={data} onDelete={open.deleteRoom} deleting={open.deleting} />
+              {now.room ? topics.brief(now.room) : null}
             </>
           ) : (
             <AgentHeader
@@ -145,7 +145,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenP
               />
             ) : null}
 
-            {now.room ? topics.panel : <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} agentId={now.agentId} agentName={now.agentName} gone={now.gone} current={sessionId} list={data.list.data} />}
+            {roomChatId ? topics.panel : <HistoryPanel open={historyOpen} onClose={() => setHistoryOpen(false)} agentId={now.agentId} agentName={now.agentName} gone={now.gone} current={sessionId} list={data.list.data} />}
           </>
         )}
       />

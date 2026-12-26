@@ -9,33 +9,48 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeft, Hash, Settings2 } from "lucide-react";
-import type { ChatListRoom, OpenRoom, RoomTopic, UntaggedAnswer } from "@nouride/wire";
+import type { ChatListRoom, OpenRoom, RoomTopic } from "@nouride/wire";
 import { StackedAvatars } from "@/commons/components/chat/Avatars";
+import { roomName } from "@/commons/lib/room-name";
 import { cn } from "@/commons/lib/utils";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { HEADER, HEADER_BUTTON } from "./AgentHeader";
 import { RoomSettings } from "./RoomSettings";
 
-export function RoomHeader({ room, data, answers, onDelete, deleting }: { room: OpenRoom; data: ChatListData; /** Who answers there with no tag, by the newest word of it the page has. */ answers: UntaggedAnswer; onDelete: (room: OpenRoom) => void; deleting: boolean }) {
+interface HeaderProps {
+  /** Null until it has been read. */
+  room: OpenRoom | null;
+  /** Its row in the reader's chat list, where it has one: the bar is drawn by it until the room has been read. */
+  row: ChatListRoom | undefined;
+  data: ChatListData;
+  onDelete: (room: OpenRoom) => void;
+  deleting: boolean;
+}
+
+export function RoomHeader({ room, row, data, onDelete, deleting }: HeaderProps) {
+  // Asked for before the room has been read, its settings open once it has.
   const [open, setOpen] = useState(false);
-  const members = room.members.map((member) => member.agentId);
-  const name = room.title ?? members.map(data.nameOf).join(", ");
-  const { topic } = room;
+  const known = room ?? row;
+  const topic = known?.topic;
   const parent = topic ? data.list.data?.rooms.find((one) => one.chatId === topic.of) : undefined;
+  const back = parent ? (
+    <Link to="/chat/room/$chatId" params={{ chatId: parent.chatId }} className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px]" aria-label="Back to the room">
+      <ChevronLeft size={22} aria-hidden="true" />
+    </Link>
+  ) : (
+    <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
+      <ChevronLeft size={22} aria-hidden="true" />
+    </Link>
+  );
+  if (!known) return <header className={HEADER}>{back}</header>;
+  const members = known.members.map((member) => (typeof member === "string" ? member : member.agentId));
+  const name = roomName(known, data.nameOf);
   const settings = topic ? "Topic settings" : "Room settings";
   const here = `${members.length === 1 ? "1 agent" : `${members.length} agents`} and you`;
 
   return (
     <header className={HEADER}>
-      {parent ? (
-        <Link to="/chat/room/$chatId" params={{ chatId: parent.chatId }} className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px]" aria-label="Back to the room">
-          <ChevronLeft size={22} aria-hidden="true" />
-        </Link>
-      ) : (
-        <Link to="/chat" className="btn btn-ghost btn-square size-11 shrink-0 rounded-[14px] md:hidden" aria-label="Back to chats">
-          <ChevronLeft size={22} aria-hidden="true" />
-        </Link>
-      )}
+      {back}
       {/* The faces, the name and the line under it are one press: the button is the name, and reaches over all three. As
           wide as they are; on a phone, up to the settings' button. */}
       <div className="relative flex min-w-0 items-center max-md:flex-1 gap-1.5 rounded-[14px] py-1 pr-2 pl-1 hover:bg-base-content/[0.06] has-focus-visible:outline-2 has-focus-visible:outline-primary sm:gap-2.5">
@@ -53,13 +68,14 @@ export function RoomHeader({ room, data, answers, onDelete, deleting }: { room: 
       <button type="button" className={cn(HEADER_BUTTON, "ml-auto w-11 px-0 sm:w-9")} aria-label={settings} title={settings} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Settings2 size={18} aria-hidden="true" />
       </button>
-      <RoomSettings open={open} room={room} name={name} answers={answers} data={data} onClose={() => setOpen(false)} onDelete={onDelete} deleting={deleting} />
+      {/* Who answers there with no tag, by the newest word of it the page has: the list is read every few seconds. */}
+      {room ? <RoomSettings open={open} room={room} name={name} answers={row ?? room} data={data} onClose={() => setOpen(false)} onDelete={onDelete} deleting={deleting} /> : null}
     </header>
   );
 }
 
 /** What a topic's bar says it is: "Topic in Launch · Research · Done". */
 function topicWords(topic: RoomTopic, parent: ChatListRoom | undefined, nameOf: (agentId: string) => string): string {
-  const from = parent ? `Topic in ${parent.title || parent.members.map(nameOf).join(", ")}` : "Topic";
+  const from = parent ? `Topic in ${roomName(parent, nameOf)}` : "Topic";
   return [from, topic.tag, topic.doneAt ? "Done" : undefined].filter(Boolean).join(" · ");
 }

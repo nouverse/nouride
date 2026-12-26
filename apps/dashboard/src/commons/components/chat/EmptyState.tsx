@@ -14,6 +14,7 @@ import { Mascot } from "@/commons/components/brand/Mascot";
 import { CatPortrait } from "@/commons/cat/CatPortrait";
 import type { Look } from "@/commons/cat/look";
 import { api } from "@/commons/lib/api";
+import { roomName } from "@/commons/lib/room-name";
 import { openers, type CarriedSkill } from "./openers";
 
 export interface EmptyStateProps {
@@ -54,7 +55,7 @@ function RoomGreeting({ room, answers, nameOf, looksOnly }: { room: Room; answer
   const count = room.members.length;
   return (
     <div className="space-y-1">
-      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-base-content">{room.title || room.members.map((member) => nameOf(member.agentId)).join(", ")}</h2>
+      <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-base-content">{roomName(room, nameOf)}</h2>
       <p className="text-sm text-base-content/65 max-w-md mx-auto leading-relaxed">
         {count === 0 ? "No agent is" : count === 1 ? "One agent is" : `${count} agents are`} in this {kind}.{" "}
         {looksOnly ? (

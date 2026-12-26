@@ -10,6 +10,7 @@ import { ConversationRow, ListHeading } from "@/commons/components/chat/Conversa
 import { FilterChips } from "@/commons/components/ui/FilterChips";
 import { EmptyState } from "@/commons/components/ui/ui";
 import { platformName } from "@/commons/lib/platform";
+import { roomName } from "@/commons/lib/room-name";
 import type { ChatListRoom } from "@nouride/wire";
 import type { ChatListData } from "../hooks/use-chat-list";
 import type { SeenMarks } from "@/commons/hooks/use-seen";
@@ -66,7 +67,7 @@ export function GroupsTab({ data, rooms, query, openRow, seen }: { data: ChatLis
               </span>
             }
             name={quietWords(view.quiet)}
-            line={view.quiet.map((entry) => (entry.kind === "group" ? groupName(entry.group) : entry.room.title || entry.room.members.map(data.nameOf).join(", "))).join(", ")}
+            line={view.quiet.map((entry) => (entry.kind === "group" ? groupName(entry.group) : roomName(entry.room, data.nameOf))).join(", ")}
             tone="quiet"
           />
           {quietOpen ? view.quiet.map(row) : null}
