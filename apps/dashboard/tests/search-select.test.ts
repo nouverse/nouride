@@ -5,6 +5,7 @@
  */
 
 import { expect, test } from "bun:test";
+import { mouseDown } from "./message-harness.ts";
 import { type, useMountHarness } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
@@ -161,6 +162,51 @@ test("a short list closes on Escape with nothing picked, and a press on a row pi
     expect(select.picked).toEqual(["orange"]);
   } finally {
     select.done();
+  }
+});
+
+// New room and Start topic closed with their name typed in, by the Escape that put the list of agents away.
+test.each([["with a field", null], ["with none", {}]] as const)("Escape in an open list %s is the list's alone: what it stands in hears the next one", async (_kind, short) => {
+  const heard: string[] = [];
+  const around = (event: KeyboardEvent) => void heard.push(event.key);
+  document.addEventListener("keydown", around);
+  const select = await mounted("apple", short);
+  try {
+    select.button().click();
+    await eventually(() => select.open(), 2_000, "the list");
+    if (short) select.listKey("Escape");
+    else select.key("Escape");
+    await eventually(() => !select.open(), 2_000, "the list closed");
+    expect(heard).toEqual([]);
+    // The keys are back on its button, which takes no Escape.
+    document.activeElement!.dispatchEvent(new (window as unknown as typeof globalThis).KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect([heard, document.activeElement === select.button()]).toEqual([["Escape"], true]);
+  } finally {
+    select.done();
+    document.removeEventListener("keydown", around);
+  }
+});
+
+test("closes on a press anywhere else, also one the page keeps to itself, and stays for one on its button or its list", async () => {
+  const select = await mounted("apple", {});
+  const elsewhere = document.body.appendChild(document.createElement("div"));
+  elsewhere.addEventListener("pointerdown", (event) => event.stopPropagation());
+  try {
+    select.button().click();
+    await eventually(() => select.open(), 2_000, "the list");
+    // Still there for the key after each: one that had closed has no row to light.
+    for (const own of [document.querySelector('[role="listbox"][aria-label="Fruit"]')!, select.button().firstElementChild!]) {
+      const at = select.lit();
+      mouseDown(own);
+      select.listKey("ArrowDown");
+      await eventually(() => select.lit() === at + 1, 2_000, `the row after ${at}`);
+    }
+    mouseDown(elsewhere);
+    await eventually(() => !select.open(), 2_000, "the list closed");
+    expect(select.picked).toEqual([]);
+  } finally {
+    select.done();
+    elsewhere.remove();
   }
 });
 

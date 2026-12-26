@@ -99,10 +99,10 @@ test("in a wide window, a press on a field holding a model lists every model, an
   expect(seen.listed).toEqual(MODELS);
 });
 
-test("a list the chevron opened without the field's focus closes on a press anywhere else", async () => {
+test("a list the chevron opened without the field's focus closes on a press anywhere but on it", async () => {
   // The chevron does not focus the field, so the field has no blur to close it with.
   answer({ "/providers/test/models": { status: 200, body: { ok: true, models: MODELS } } });
-  const seen = { focused: true, open: false, afterPress: "not run" as unknown };
+  const seen = { focused: true, open: false, picked: "", afterPress: "not run" as unknown };
 
   await renderPage("/agents/nouva/brain", async (host) => {
     const document = host.ownerDocument;
@@ -121,9 +121,21 @@ test("a list the chevron opened without the field's focus closes on a press anyw
     host.querySelector("h1, h2, h3, p")!.dispatchEvent(new view.PointerEvent("pointerdown", { bubbles: true }));
     await eventually(() => list() === null, 2_000, "the list closed by a press elsewhere");
     seen.afterPress = list();
+
+    // A press on a row is held for a moment before it is let go: a list that closed on it had no row left to pick.
+    chevron().click();
+    await eventually(() => list() !== null, 2_000, "the whole list again");
+    const field = input()!;
+    const row = list()!.querySelectorAll('[role="option"] button')[1] as HTMLElement;
+    row.dispatchEvent(new view.PointerEvent("pointerdown", { bubbles: true }));
+    for (let turn = 0; turn < 3; turn++) await new Promise((next) => setImmediate(next));
+    row.click();
+    await eventually(() => field.value !== "test-model", 1_000, "the row's model in the field");
+    seen.picked = field.value;
   });
 
   expect(seen.open).toBe(true);
   expect(seen.focused).toBe(false);
   expect(seen.afterPress).toBeNull();
+  expect(seen.picked).toBe("model-two");
 });

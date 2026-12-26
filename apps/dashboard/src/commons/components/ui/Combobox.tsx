@@ -27,9 +27,10 @@
  * chevron does not take the focus, so on a phone the keyboard stays down and the list stays where it opened.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, CornerDownLeft, Loader2 } from "lucide-react";
+import { usePressAway } from "@/commons/hooks/use-press-away";
 import { outOfSight, placeMenu } from "@/commons/lib/menu-place";
 import { cn } from "@/commons/lib/utils";
 
@@ -146,20 +147,8 @@ export function Combobox(props: ComboboxProps) {
     close();
   };
 
-  /**
-   * A list the chevron opened while the field had no focus has no blur to close it, so a press anywhere else does.
-   * The list is on `document.body`, outside the field's wrapper, so a press on the list is not "anywhere else".
-   */
-  useEffect(() => {
-    if (!showing) return;
-    const away = (event: PointerEvent) => {
-      const target = event.target as Node | null;
-      if (target && (wrapperRef.current?.contains(target) || listRef.current?.contains(target))) return;
-      close();
-    };
-    document.addEventListener("pointerdown", away, true);
-    return () => document.removeEventListener("pointerdown", away, true);
-  }, [showing]);
+  // A list the chevron opened while the field had no focus has no blur to close it, so a press anywhere else does.
+  usePressAway(showing, [wrapperRef, listRef], close);
 
   return (
     <div className="relative" ref={wrapperRef}>
