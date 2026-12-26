@@ -10,19 +10,27 @@
  * The frame looks to its right, which in that corner is the window's edge. So it is drawn mirrored, and looks at the
  * page. The letter on its helmet is a piece of its own, turned back, or it would read the wrong way round.
  *
+ * It is the landing page's companion, resting: the switch beside it (`CatSwitch.astro`) is the same one with the same
+ * memory, and sends it off here too. When a reader plays one of the page's demos to its end it hops, pleased for them
+ * (`nouride:cheer`).
+ *
  * It is decoration: hidden from a screen reader and not a stop for the Tab key. It is drawn only where the window is
  * wide and tall enough to have that empty corner, and its pieces are not fetched before then: they wait in a
  * `<template>`. With reduced motion it stands still and a click does nothing.
  */
 
+import CatSwitch from './CatSwitch.astro';
 import { rigMarkup } from './mascot/rigs.mjs';
 ---
 
 <div class="docs-cat" data-docs-cat aria-hidden="true">
   <template><svg viewBox="0 -130 369 610"><Fragment set:html={rigMarkup('idle')} /></svg></template>
 </div>
+<CatSwitch locale={Astro.locals.starlightRoute.lang} docs />
 
 <script>
+  import { CHANGED, catIsOn } from '../companion/choice.mjs';
+
   /** Where the corner is empty: a screen whose table of contents has its own column, and tall enough for both. */
   const ROOM = 'screen and (min-width: 72rem) and (min-height: 40rem)';
 
@@ -30,17 +38,25 @@ import { rigMarkup } from './mascot/rigs.mjs';
   if (cat) {
     const room = matchMedia(ROOM);
     const arrive = () => {
+      document.documentElement.dataset.cat = catIsOn() ? 'on' : 'off';
       const waiting = cat.querySelector('template');
-      if (!room.matches || !waiting) return;
+      if (!room.matches || !waiting || !catIsOn()) return;
       waiting.replaceWith(waiting.content);
       // Out of the page's own layer, which lies under the table of contents' column: there a click never reached it.
       document.body.append(cat);
     };
     room.addEventListener('change', arrive);
+    document.addEventListener(CHANGED, arrive);
     arrive();
 
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       cat.addEventListener('click', () => cat.classList.add('is-hop'));
+      let glad: ReturnType<typeof setTimeout> | undefined;
+      document.addEventListener('nouride:cheer', () => {
+        cat.classList.add('is-hop', 'is-glad');
+        clearTimeout(glad);
+        glad = setTimeout(() => cat.classList.remove('is-glad'), 4000);
+      });
       cat.addEventListener('animationend', (event) => {
         if (event.animationName === 'dc-hop') cat.classList.remove('is-hop');
       });
@@ -77,6 +93,10 @@ import { rigMarkup } from './mascot/rigs.mjs';
       user-select: none;
       -webkit-tap-highlight-color: transparent;
     }
+    /* Sent off, it leaves the corner to its switch, which brings it back. */
+    :global(html[data-cat='off']) .docs-cat {
+      display: none;
+    }
   }
   /* Mirrored, so that it looks at the page and not at the window's edge. */
   .docs-cat :global(svg) {
@@ -112,7 +132,8 @@ import { rigMarkup } from './mascot/rigs.mjs';
     .docs-cat :global(.j-ear-right) { animation: dc-flick-right 5.4s ease-in-out 0.35s infinite; }
 
     /* Pointed at, it is pleased: the tail goes faster. */
-    .docs-cat:hover :global(.j-tail) { animation-duration: 0.42s; }
+    .docs-cat:hover :global(.j-tail),
+    .docs-cat.is-glad :global(.j-tail) { animation-duration: 0.42s; }
 
     /* Clicked, it hops once: the script takes `is-hop` away when the hop ends. */
     .docs-cat.is-hop :global(.j-cat) { animation: dc-hop 0.85s cubic-bezier(0.3, 0, 0.3, 1); }

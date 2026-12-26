@@ -46,7 +46,7 @@ interface Props {
 const { t, more } = Astro.props;
 ---
 
-<section class="tour" id="tour" data-reveal data-tour>
+<section class="tour" id="tour" data-role="tour" data-reveal data-tour>
   <div class="tour-head">
     <h2 style="--i:0">{t.title}</h2>
     <p style="--i:1">{t.lead} <a href={more}>{t.link}</a></p>
@@ -83,7 +83,7 @@ const { t, more } = Astro.props;
       <div class="tour-guide">
         {tabs.map((tab) => (
           <div class={`tour-say tour-say-${tab.id}`}>
-            <img src={tab.pose.src} alt="" width="512" height="512" loading="lazy" />
+            <img data-place="works" data-cat="0.08 0.05 0.84 0.9" src={tab.pose.src} alt="" width="512" height="512" loading="lazy" />
             <p><strong>{t.tabs[tab.id].label}</strong>{t.tabs[tab.id].text}</p>
           </div>
         ))}

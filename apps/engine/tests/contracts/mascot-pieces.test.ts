@@ -116,9 +116,10 @@ describe("the pages that move the pieces", () => {
     expect(room).toBe("screen and (min-width: 72rem) and (min-height: 40rem)");
     const css = /<style>([\s\S]*)<\/style>/.exec(cat)?.[1] ?? "";
     expect(css).toContain(`.docs-cat {\n    display: none;\n  }\n  /* A screen: on paper it would be printed over every page's corner. */\n  @media ${room} {\n    .docs-cat {\n      display: block;`);
-    // Its pieces wait in a template, so a narrow window fetches none; the script takes them out where there is room.
+    // Its pieces wait in a template, so a narrow window fetches none, nor does a reader who turned the cat off; the
+    // script takes them out where there is room.
     expect(cat).toContain("<template><svg viewBox=");
-    expect(cat).toContain("if (!room.matches || !waiting) return;");
+    expect(cat).toContain("if (!room.matches || !waiting || !catIsOn()) return;");
     // The click and the pointer are listened for only without a reduced-motion preference.
     const script = /<script>([\s\S]*)<\/script>/.exec(cat)?.[1] ?? "";
     const guard = script.indexOf("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");

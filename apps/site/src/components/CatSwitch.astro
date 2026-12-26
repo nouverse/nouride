@@ -1,0 +1,154 @@
+---
+/**
+ * The one control over the cat: whether it comes along.
+ *
+ * The same switch stands on the landing page and by the docs' corner cat, and both read one choice, kept in the
+ * reader's browser (`companion/choice.mjs`): it is one cat. A reader who asked for less motion has a cat that stands
+ * still, and with no script there is none that moves, so in both cases there is nothing to turn off and no switch.
+ */
+
+import head from '@brand/mascot/standing/12-head.webp';
+import { catCopy } from '../i18n/cat.mjs';
+
+interface Props {
+  locale?: string;
+  /** On a page of the docs it stands beside the corner cat, and only where that one is drawn. */
+  docs?: boolean;
+}
+
+const { locale, docs = false } = Astro.props;
+const t = catCopy(locale);
+---
+
+<button type="button" role="switch" aria-checked="true" aria-label={t.name} class:list={['cat-switch', { 'in-docs': docs }]} data-cat-switch hidden>
+  <img src={head.src} alt="" width="512" height="512" />
+  <span class="cat-says" aria-hidden="true"><span class="says-on">{t.on}</span><span class="says-off">{t.off}</span></span>
+</button>
+
+<script>
+  import { CHANGED, catIsOn, setCat } from '../companion/choice.mjs';
+
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cat-switch]')) {
+      const show = () => button.setAttribute('aria-checked', String(catIsOn()));
+      button.addEventListener('click', () => setCat(!catIsOn()));
+      document.addEventListener(CHANGED, show);
+      show();
+      button.hidden = false;
+      // Out of the docs page's own layer, which lies under the table of contents' column: there a click never reached it.
+      if (button.classList.contains('in-docs')) document.body.append(button);
+    }
+  }
+</script>
+
+<style>
+  .cat-switch {
+    position: fixed;
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    z-index: 7;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1px solid var(--nr-line);
+    border-radius: 50%;
+    background: var(--nr-card);
+    box-shadow: var(--nr-shadow);
+    cursor: pointer;
+    transition: transform 140ms ease-out;
+  }
+  .cat-switch[hidden],
+  .cat-switch.in-docs {
+    display: none;
+  }
+  @media screen and (min-width: 72rem) and (min-height: 40rem) {
+    .cat-switch.in-docs:not([hidden]) {
+      display: grid;
+      right: 8rem;
+      width: 2.25rem;
+      height: 2.25rem;
+    }
+    .cat-switch.in-docs img {
+      width: 1.55rem;
+      height: 1.55rem;
+    }
+    /* The cat is away: its switch takes the corner. */
+    :global(html[data-cat='off']) .cat-switch.in-docs {
+      right: 1.5rem;
+    }
+  }
+  .cat-switch img {
+    display: block;
+    width: 1.9rem;
+    height: 1.9rem;
+    transition: opacity 180ms ease, filter 180ms ease;
+  }
+  .cat-switch[aria-checked='false'] img {
+    opacity: 0.5;
+    filter: grayscale(1);
+  }
+  .cat-switch:active {
+    transform: scale(0.94);
+  }
+  .cat-switch:focus-visible {
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: 2px;
+  }
+  /* What it is, said beside it when it is pointed at or reached by key. */
+  .cat-says {
+    position: absolute;
+    right: calc(100% + 0.5rem);
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.75rem;
+    background: var(--nr-card);
+    border: 1px solid var(--nr-line);
+    box-shadow: var(--nr-shadow);
+    color: var(--nr-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 140ms ease, visibility 0s 140ms;
+  }
+  .cat-switch:focus-visible .cat-says {
+    opacity: 1;
+    visibility: visible;
+    transition-delay: 0s;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .cat-switch:hover .cat-says {
+      opacity: 1;
+      visibility: visible;
+      transition-delay: 0s;
+    }
+  }
+  .cat-switch[aria-checked='true'] .says-off,
+  .cat-switch[aria-checked='false'] .says-on {
+    display: none;
+  }
+  /* A phone: a smaller mark over the page's corner, as large to a finger. */
+  @media (max-width: 47.99rem) {
+    .cat-switch {
+      width: 2.25rem;
+      height: 2.25rem;
+    }
+    .cat-switch::after {
+      content: '';
+      position: absolute;
+      inset: -0.3rem;
+    }
+    .cat-switch img {
+      width: 1.55rem;
+      height: 1.55rem;
+    }
+  }
+  @media print {
+    .cat-switch {
+      display: none;
+    }
+  }
+</style>

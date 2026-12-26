@@ -21,9 +21,11 @@
  * and each opens its chapter.
  *
  * It moves, and the cat is what moves: it rides into the hero on its scooter and rides off when clicked, turns the
- * dashboard's pages in the tour (`landing/Tour.astro`), rides along the window's foot as the page scrolls
- * (`landing/Rider.astro`) and waits at the footer wagging its tail. All of it is CSS and a few lines of script, inside
- * `prefers-reduced-motion: no-preference`; without either the page is the same page, standing still.
+ * dashboard's pages in the tour (`landing/Tour.astro`), and waits at the footer wagging its tail. From any of those it
+ * comes along with the reader (`landing/Companion.astro`): `data-place` marks the pictures it leaves and goes home to,
+ * `data-cat` which part of one is the cat, `data-role` the chapter that says what it carries. All of it is CSS and a
+ * few lines of script, inside `prefers-reduced-motion: no-preference`; without either the page is the same page,
+ * standing still.
  *
  * ## Styling
  *
@@ -39,7 +41,8 @@ import Site from '../layouts/Site.astro';
 import { agentCopy, INDEX_PATH } from '../i18n/agents.mjs';
 import Tour from './landing/Tour.astro';
 import HeroRiding from './landing/HeroRiding.astro';
-import Rider from './landing/Rider.astro';
+import Companion from './landing/Companion.astro';
+import CatSwitch from './CatSwitch.astro';
 import { Icon } from '@astrojs/starlight/components';
 import {
   INSTALL_COMMAND,
@@ -112,7 +115,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
 <div class="page">
 
   <!-- Hero: the greeting, then the chapters as a stack of folders; the front one is open and holds the command. -->
-  <section class="hero">
+  <section class="hero" data-role="hero">
     <header class="nav">
       <a class="brand" href={`/${locale}/`}>
         <img src={head.src} alt="" width="40" height="40" />
@@ -132,7 +135,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
         ))}
       </h1>
       <p class="tagline" data-rise style="--i:2">{t.hero.tagline}</p>
-      <div class="hero-ride" data-hero-ride>
+      <div class="hero-ride" data-hero-ride data-place="dozes">
         <span class="hero-dust" aria-hidden="true"><i></i><i></i><i></i></span>
         <img class="hero-cat" src={heroCat.src} alt={t.hero.mascotAlt} width={heroCat.width} height={heroCat.height} />
         <HeroRiding />
@@ -226,25 +229,25 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   <Tour t={t.tour} more={href('docs/manual/dashboard')} />
 
   <!-- Chats: lavender, what is yours. The places to talk, set as a staircase; the cat rides by with a parcel. -->
-  <section class="chapter ch-chats chats" id="chats" data-reveal>
+  <section class="chapter ch-chats chats" id="chats" data-role="chats" data-reveal>
     <h2 class="mid" style="--i:0">{t.chats.title}</h2>
     <ul class="stairs">
       {t.chats.places.map((place: string, i: number) => (
         <li style={`--i:${i + 1}`}>{place}</li>
       ))}
     </ul>
-    <img class="chats-cat" data-drift src={delivery.src} alt={t.chats.mascotAlt} width="512" height="512" loading="lazy" />
+    <img class="chats-cat" data-drift data-place data-cat="0.15 0.1 0.7 0.84" src={delivery.src} alt={t.chats.mascotAlt} width="512" height="512" loading="lazy" />
     <p class="chats-note" style="--i:6">
       {t.chats.note} <a class="text-link" href={href('docs/start/connect-chat')}>{t.chats.link}</a>
     </p>
   </section>
 
   <!-- Missions: mint, work that moves. One mission's card, four times, further along in each field. -->
-  <section class="missions" id="missions" aria-labelledby="missions-title">
+  <section class="missions" id="missions" data-role="missions" aria-labelledby="missions-title">
     {[0, 1, 2, 3].map((step) => (
       <div class={`m-field m-${step}`} data-reveal>
         {step === 0 && <h2 class="mid m-title" id="missions-title" style="--i:0">{t.missions.title}</h2>}
-        {step === 1 && <img class="m-cat" src={laptop.src} alt={t.missions.mascotAlt} width="512" height="512" loading="lazy" style="--i:0" />}
+        {step === 1 && <img class="m-cat" data-place data-cat="0.07 0.05 0.79 0.9" src={laptop.src} alt={t.missions.mascotAlt} width="512" height="512" loading="lazy" style="--i:0" />}
         {step === 3 && <a class="text-link m-link" href={href('docs/manual/missions')} style="--i:0">{t.missions.link}</a>}
         <article class="mcard" data-ui style="--i:1">
           <p class="mcard-top">
@@ -281,7 +284,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- Approvals: pink, what needs you. Close-ups of the real prompt on a board, and the cat pointing at it. -->
-  <section class="chapter ch-approvals approvals" id="approvals" aria-labelledby="approvals-title">
+  <section class="chapter ch-approvals approvals" id="approvals" data-role="approvals" aria-labelledby="approvals-title">
     <div class="board" data-reveal>
       <div class="tile t-head" style="--i:0">
         <h2 class="display" id="approvals-title">{t.approvals.title}</h2>
@@ -324,7 +327,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- The Office: the night chapter. The real page on the left, what it means on the right. -->
-  <section class="chapter ch-office on-dark office" id="office" data-reveal>
+  <section class="chapter ch-office on-dark office" id="office" data-role="office" data-reveal>
     <figure class="plate" style="--i:1">
       <img src={t.office.shot.src} alt={t.office.shot.alt} width="2560" height="1600" loading="lazy" />
     </figure>
@@ -344,7 +347,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- What they keep: the page's own cream, each thing a card with the cat doing it. -->
-  <section class="chapter learn" data-reveal>
+  <section class="chapter learn" data-role="learn" data-reveal>
     <h2 class="display lines-static">
       {t.learn.lines.map((line: string, i: number) => <span class={`l l-${i}`} style={`--i:${i}`}>{line}</span>)}
     </h2>
@@ -366,9 +369,9 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- The footprint: one measured number, with its date, and the cat asleep beside it: at home on very little. -->
-  <section class="chapter ch-box box" id="box" data-reveal>
+  <section class="chapter ch-box box" id="box" data-role="box" data-reveal>
     <h2 class="display" style="--i:0">{t.footprint.claim}</h2>
-    <img class="box-cat" src={sleeping.src} alt="" width="512" height="512" loading="lazy" style="--i:2" />
+    <img class="box-cat" data-place data-cat="0.05 0.18 0.9 0.65" src={sleeping.src} alt="" width="512" height="512" loading="lazy" style="--i:2" />
     <div class="figure-wrap">
       <p class="figure" style="--i:1">{t.footprint.figure}<span class="unit">{t.footprint.unit}</span></p>
       <p class="figure-cap" style="--i:2">{t.footprint.caption}</p>
@@ -377,7 +380,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- Editions: three fields, the free one wider; Cloud is Nouride run for you, Pro a licence asked for by email. -->
-  <section class="editions" aria-label={t.editions.title}>
+  <section class="editions" data-role="editions" aria-label={t.editions.title}>
     <div class="ed ed-community" data-reveal>
       <div>
         <h2 class="display" style="--i:0">{t.editions.community.name}</h2>
@@ -412,7 +415,7 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
   </section>
 
   <!-- The close: the whole peach band is the one action. -->
-  <a class="close" href={href('docs/start/install')}>
+  <a class="close" data-role="close" href={href('docs/start/install')}>
     <span class="close-sentence">{t.close.sentence}</span>
     <svg class="close-arrow" viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
       <path d="M14 34 34 14M18 14h16v16" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
@@ -424,8 +427,8 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
        text for a model leaves out. -->
   <p class="for-agents"><a href={INDEX_PATH}>{agents.view}</a>{agents.site}</p>
 
-  <footer class="site-footer">
-    <span class="f-cat" aria-hidden="true" style={`--strip:url(${idle.src});--frames:${IDLE_FRAMES};--cell:${idle.width / IDLE_FRAMES / idle.height}`}></span>
+  <footer class="site-footer" data-role="close">
+    <span class="f-cat" data-place aria-hidden="true" style={`--strip:url(${idle.src});--frames:${IDLE_FRAMES};--cell:${idle.width / IDLE_FRAMES / idle.height}`}></span>
     <p class="f-what">{t.footer.what} <a href="https://nouverse.com" target="_blank" rel="noopener noreferrer">Nouverse Technologies</a></p>
     <p class="f-links">
       <a href={href('docs/start/what-is-nouride')}>{t.footer.links.docs}</a>
@@ -436,7 +439,8 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
     <p class="f-year">&copy; {year} Nouverse Technologies</p>
   </footer>
 
-  <Rider />
+  <Companion />
+  <CatSwitch locale={locale} />
 </div>
 </Site>
 
@@ -573,6 +577,8 @@ const agents = agentCopy[locale === 'id' ? 'id' : 'en'];
     --tile-b: color-mix(in oklab, var(--nr-fill-pink) 40%, var(--nr-page));
     --tile-c: var(--nr-sunk);
 
+    /* The ground the cat rides on: where it is, is said in the page's own coordinates. */
+    position: relative;
     min-width: 0;
     background: var(--nr-page);
     color: var(--ink);

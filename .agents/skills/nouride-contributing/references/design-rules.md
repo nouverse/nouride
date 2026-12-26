@@ -107,10 +107,28 @@ What it stands for (the owner's reading, 2026-11-10), so a new pose or a line of
   protective. Together: relaxed but tough. Keep both in a pose; neither a mascot that is only cute nor one that is
   only armoured.
 
-On the landing page it also moves: it rides into the hero, rides along the window's foot as the page scrolls and wags
-its tail at the footer. Those are the page's own (`apps/site/src/components/landing/`), cut from the sheets in
+On the landing page it also moves: it rides into the hero, comes along with the reader and wags its tail at the
+footer. Those are the page's own (`apps/site/src/components/landing/`), cut from the sheets in
 `docs/design/mascot/grids` by `apps/site/scripts/cut-mascot-motion.ts`. In the hero it waves only once it has stopped:
 while it rides in, and when a click sends it off and back, it is the riding cat (`landing/HeroRiding.astro`).
+
+**The companion** (`landing/Companion.astro`, its rules in `apps/site/src/companion/`) is the page's one cat out for a
+ride. With a mouse it rides after the pointer; with a finger it rides along the window's foot as the page scrolls.
+
+- **One cat.** A chapter's large picture is its place (`data-place`): empty while it is out, and it goes back into the
+  one in view when the pointer rests. A new chapter picture is a place too, with `data-cat` saying which part of the
+  picture is the cat. The small cats on cards are illustrations and stay.
+- **Never in the way.** It stops only where nothing is written, drawn or pressed, a hand's width from the pointer, and
+  takes no click. Where no ground is free it leaves the window.
+- **What it carries is the chapter's** (`companion/roles.mjs`): the parcel by the chat apps, the stamp by the
+  approvals, the headlight in the night chapter, the flag by the missions. A rest is a coffee, a book, a wave; a long
+  one is sleep, and being woken a start.
+- **One switch** (`CatSwitch.astro`), on the landing page and by the docs' corner cat: one choice, kept in the browser.
+- Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
+  shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
+
+A picture no pose holds (asleep on the scooter, the stamp in its paw) is generated with a pose beside it as the
+reference, never drawn by hand in code; the ones in use are in `docs/design/mascot/drawn`.
 
 Three poses are also cut into parts, for motion that moves the tail, an ear or the head where a pose can only be
 moved whole: the cat standing as it does at the landing page's footer, the cat riding at speed, and the waving cat.
@@ -133,14 +151,14 @@ new move is a few rows and a list of frames, never a part turned or scaled, whic
 At most one mascot per view, beside the content it explains and never on top of it; Home is the one
 exception its mockup draws, a small one beside the card it explains. Work's overview is another, as its mockup
 draws it: the greeting's cat, the rider on each road, and a small cat on each card of what is helping out. The
-landing page is the other: a chapter has
-its own cat, and the rider at the window's foot is beside them. No mascot in a table, a form or a
-dialog's body. A view that reads as plain information gets none. The docs are the exception to that (the owner's
-call, 2026-11-12): one small cat at the foot of the window's right edge, under the table of contents, for company on
+landing page is the other: a chapter has its own cat, and the companion is that cat, out of its picture and never
+beside it. No mascot in a table, a form or a dialog's body. A view that reads as plain information gets none. The docs
+are the exception to that (the owner's call, 2026-11-12): one small cat at the foot of the window's right edge, under the table of contents, for company on
 a long read (`apps/site/src/components/DocsCat.astro`). It is the footer's cat, standing and facing the reader,
 drawn mirrored so that it looks at the page and not at the window's edge; the letter on its helmet is a piece of its
 own, turned back so that it still reads. It explains nothing and covers nothing: it is drawn only where the window is wide enough for that corner to be empty,
-it wags its tail faster when pointed at and hops when clicked. In the dashboard a pose is `<Mascot
+it wags its tail faster when pointed at and hops when clicked. It is the landing page's companion at rest, and the same
+switch sends it off. In the dashboard a pose is `<Mascot
 pose=…>` or `<EmptyState pose=…>`; which state takes which pose is the table in v0.8.24's RFC
 ("The new look, as built").
 

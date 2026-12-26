@@ -1,0 +1,226 @@
+---
+/**
+ * The cat comes along: the mascot as the reader's companion on the landing page.
+ *
+ * With a mouse it rides its scooter after the pointer, stops beside it where nothing is written, and falls asleep when
+ * nobody moves (`companion/drive.mjs`). With a finger it rides along the window's foot as the page scrolls
+ * (`companion/road.mjs`). What it carries is the chapter's (`companion/roles.mjs`).
+ *
+ * It is one cat. The chapters' large pictures of it are its places: they are empty while it is out, and it goes back
+ * into the one in view when the pointer rests. So the page is never read with two of them on it.
+ *
+ * It is decoration: hidden from a screen reader, never under a click, off with `CatSwitch.astro`, absent with reduced
+ * motion and with no script. Nothing of it is fetched before the reader moves the pointer or the page.
+ */
+
+import ride from '@brand/mascot/companion/ride.webp';
+import rideLeft from '@brand/mascot/companion/ride-left.webp';
+import delivery from '@brand/mascot/companion/delivery.webp';
+import deliveryLeft from '@brand/mascot/companion/delivery-left.webp';
+import flag from '@brand/mascot/companion/flag.webp';
+import flagLeft from '@brand/mascot/companion/flag-left.webp';
+import stamp from '@brand/mascot/companion/stamp.webp';
+import stampLeft from '@brand/mascot/companion/stamp-left.webp';
+import night from '@brand/mascot/companion/night.webp';
+import nightLeft from '@brand/mascot/companion/night-left.webp';
+import hello from '@brand/mascot/companion/hello.webp';
+import lookout from '@brand/mascot/companion/lookout.webp';
+import book from '@brand/mascot/companion/book.webp';
+import coffee from '@brand/mascot/companion/coffee.webp';
+import peace from '@brand/mascot/companion/peace.webp';
+import asleep from '@brand/mascot/companion/asleep.webp';
+import asleepLarge from '@brand/mascot/companion/asleep-large.webp';
+import startled from '@brand/mascot/companion/startled.webp';
+
+/** Every picture's address by its name in `companion/roles.mjs`, for the script: it loads each when it is needed. */
+const files = Object.fromEntries(
+  Object.entries({
+    ride, 'ride-left': rideLeft, delivery, 'delivery-left': deliveryLeft, flag, 'flag-left': flagLeft,
+    stamp, 'stamp-left': stampLeft, night, 'night-left': nightLeft, hello, lookout, book, coffee, peace, asleep, 'asleep-large': asleepLarge,
+    startled,
+  }).map(([name, picture]) => [name, picture.src]),
+);
+---
+
+<div class="mates" aria-hidden="true" data-mate data-files={JSON.stringify(files)}>
+  {Array.from({ length: 6 }, () => <i class="mate-puff"></i>)}
+  <span class="mate-road"><span class="mate-done"></span></span>
+  <span class="mate">
+    <span class="mate-ground"></span>
+    <span class="mate-lean"><span class="mate-hop"><span class="mate-cat"></span></span></span>
+  </span>
+</div>
+
+<script>
+  import { CHANGED, catIsOn } from '../../companion/choice.mjs';
+
+  const root = document.querySelector<HTMLElement>('[data-mate]');
+  if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const mouse = matchMedia('(hover: hover) and (pointer: fine)');
+    let moved = false;
+    let playing = false;
+    let mate: { start(): void; stop(): void } | null = null;
+    let kind: 'mouse' | 'finger' | null = null;
+
+    /** Out once the reader has moved anything. Not when they said so, nor while the game is played: the cat is in it. */
+    const settle = async () => {
+      const wanted = !moved || playing || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger';
+      if (wanted === kind) return;
+      kind = wanted;
+      mate?.stop();
+      mate = null;
+      if (!wanted) return;
+      const made = wanted === 'mouse' ? (await import('../../companion/drive.mjs')).drive(root) : (await import('../../companion/road.mjs')).road(root);
+      // The answer may have changed while it was fetched.
+      if (kind !== wanted) return;
+      mate = made;
+      mate.start();
+    };
+
+    /** Nothing of it is fetched before the reader's first move. */
+    const first = () => {
+      window.removeEventListener('pointermove', first);
+      window.removeEventListener('scroll', first);
+      moved = true;
+      void settle();
+    };
+    window.addEventListener('pointermove', first, { passive: true });
+    window.addEventListener('scroll', first, { passive: true });
+    mouse.addEventListener('change', () => void settle());
+    document.addEventListener(CHANGED, () => void settle());
+    document.addEventListener('nouride:play', (event) => {
+      playing = (event as CustomEvent<{ on: boolean }>).detail.on;
+      void settle();
+    });
+  }
+</script>
+
+<style>
+  .mates {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    overflow: clip;
+    pointer-events: none;
+    user-select: none;
+  }
+  .mate {
+    --w: 9rem;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: var(--w);
+    aspect-ratio: 6 / 5;
+    /* The middle of the cat in its picture, which is a little under the picture's own: it grows and turns about it. */
+    transform-origin: 50% 54%;
+    visibility: hidden;
+    will-change: transform;
+  }
+  .mates.is-out .mate {
+    visibility: visible;
+  }
+  .mate-lean,
+  .mate-hop,
+  .mate-cat {
+    position: absolute;
+    inset: 0;
+    transform-origin: 50% 90%;
+  }
+  .mate-lean {
+    transition: transform 120ms linear;
+  }
+  .mate-cat {
+    background-repeat: no-repeat;
+  }
+  /* What it stands on, in the page's own ink: a shade by day, a faint light by night. */
+  .mate-ground {
+    position: absolute;
+    left: 22%;
+    right: 22%;
+    bottom: 0.5%;
+    height: 6%;
+    border-radius: 50%;
+    background: var(--nr-ink);
+    opacity: 0.12;
+  }
+  .mate-puff {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 50%;
+    background: color-mix(in oklab, var(--nr-ink) 26%, transparent);
+    opacity: 0;
+  }
+
+  /* With a finger: along the window's foot, over a hairline that is as long as what was read. */
+  .mate-road {
+    display: none;
+  }
+  .mates.is-road {
+    position: fixed;
+    inset: auto 0 0 0;
+    height: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+  .mates.is-road .mate-road {
+    display: block;
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 3px;
+    background: color-mix(in oklab, var(--nr-ink) 10%, transparent);
+  }
+  .mate-done {
+    display: block;
+    height: 100%;
+    background: var(--nr-fill-lavender);
+    transform: scaleX(var(--p, 0));
+    transform-origin: left;
+  }
+  .mates.is-road .mate {
+    --w: 4.8rem;
+    top: auto;
+    bottom: 2px;
+    visibility: visible;
+  }
+  .mates.is-road .mate-ground {
+    display: none;
+  }
+  /* Away while a chapter's own picture is in view, and under the edge where the words leave it no room. */
+  .mates.is-road .mate-lean {
+    transform: translateY(115%);
+    transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .mates.is-road.is-out:not(.is-down) .mate-lean {
+    transform: none;
+  }
+  .mates.is-road.is-out.is-riding .mate-lean {
+    transform: rotate(-4deg);
+  }
+
+  /* A chapter's picture while the cat is out of it. Over the entrance's own opacity, which is an animation; and in one
+     step both ways, or for the length of a fade there would be two cats, or none. */
+  :global(.is-away) {
+    opacity: 0 !important;
+    pointer-events: none;
+  }
+  :global(.is-swapped) {
+    transition: none !important;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .mates.is-asleep .mate-cat {
+      animation: mate-breathe 3.8s ease-in-out infinite;
+    }
+  }
+  @keyframes mate-breathe {
+    0%, 100% { transform: scale(1, 1); }
+    50% { transform: scale(1.015, 0.985); }
+  }
+
+  @media print, (prefers-reduced-motion: reduce) {
+    .mates {
+      display: none;
+    }
+  }
+</style>

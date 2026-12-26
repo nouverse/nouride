@@ -1,7 +1,8 @@
 /**
- * The landing page moves: the cat rides into the hero, turns the dashboard's pages in the tour, rides along the
- * window's foot and wags its tail at the footer. What holds that together is spread over three components, two
- * dictionaries and two cut strips of frames, and nothing in a build says when they stop agreeing:
+ * The landing page moves: the cat rides into the hero, turns the dashboard's pages in the tour, comes along with the
+ * reader (its own rules are `site-companion.test.ts`) and wags its tail at the footer. What holds that together is
+ * spread over components, two dictionaries and cut strips of frames, and nothing in a build says when they stop
+ * agreeing:
  *
  * - an animation written outside the reduced-motion block still plays for a reader who asked for none;
  * - a tab added to the tour with no words in one language renders `undefined`, and one with no `:checked` rule never
@@ -10,7 +11,7 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "../../../..");
@@ -19,7 +20,7 @@ const SITE = join(ROOT, "apps/site");
 const COMPONENTS = [
   "src/components/Landing.astro",
   "src/components/landing/Tour.astro",
-  "src/components/landing/Rider.astro",
+  "src/components/landing/Companion.astro",
   "src/components/landing/HeroRiding.astro",
   "src/components/DocsCat.astro",
 ] as const;
@@ -76,8 +77,8 @@ describe("the landing page's motion", () => {
   });
 
   test("what a script moves, it leaves still for a reader who asked for that", () => {
-    // The rider and the hero's cat are moved by script, which no stylesheet's media query stops.
-    expect(read("src/components/landing/Rider.astro")).toContain("!matchMedia('(prefers-reduced-motion: reduce)').matches");
+    // The companion and the hero's cat are moved by script, which no stylesheet's media query stops.
+    expect(read("src/components/landing/Companion.astro")).toContain("if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(read("src/components/Landing.astro")).toContain("if (ride && !matchMedia('(prefers-reduced-motion: reduce)').matches)");
     expect(read("src/components/DocsCat.astro")).toContain("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
     expect(read("src/components/landing/Tour.astro")).toContain("matchMedia('(prefers-reduced-motion: reduce)').matches ||");
@@ -125,14 +126,13 @@ describe("the landing page's tour", () => {
 });
 
 describe("the mascot's strips of frames", () => {
-  const MOTION = join(ROOT, "packages/shared/assets/mascot/motion");
+  const MASCOT = join(ROOT, "packages/shared/assets/mascot");
   const frames = (file: string, name: string) => Number(new RegExp(`const ${name} = (\\d+);`).exec(read(file))?.[1]);
 
   test("a strip is as many whole cells as the page steps through", () => {
-    const idle = webpSize(join(MOTION, "idle.webp"));
-    const ride = webpSize(join(MOTION, "ride.webp"));
+    const idle = webpSize(join(MASCOT, "motion/idle.webp"));
+    const ride = webpSize(join(MASCOT, "motion/ride.webp"));
     expect(frames("src/components/Landing.astro", "IDLE_FRAMES")).toBe(4);
-    expect(frames("src/components/landing/Rider.astro", "FRAMES")).toBe(6);
     expect(idle.width % 4).toBe(0);
     expect(ride.width % 6).toBe(0);
     // A cell is taller than wide for the cat standing, and close to square on its scooter: a strip cut the other way
@@ -140,6 +140,20 @@ describe("the mascot's strips of frames", () => {
     expect(idle.width / 4).toBeLessThan(idle.height);
     expect(ride.width / 6 / ride.height).toBeGreaterThan(0.8);
     expect(ride.width / 6 / ride.height).toBeLessThan(1.1);
+  });
+
+  test("the companion's pictures are one size, its riding strip six of them: one takes another's place without a jump", () => {
+    const count = frames("src/companion/roles.mjs", "RIDE_FRAMES");
+    expect(count).toBe(6);
+    const folder = join(MASCOT, "companion");
+    const cell = webpSize(join(folder, "hello.webp"));
+    for (const file of readdirSync(folder)) {
+      const { width, height } = webpSize(join(folder, file));
+      const [across, larger] = [file.startsWith("ride") ? count : 1, file.includes("-large") ? height / cell.height : 1];
+      expect({ file, size: [Math.round(width / across / larger), Math.round(height / larger)] }).toEqual({ file, size: [cell.width, cell.height] });
+    }
+    // And the page draws them in a box of that shape.
+    expect(read("src/components/landing/Companion.astro")).toContain(`aspect-ratio: ${cell.width / 48} / ${cell.height / 48};`);
   });
 
   test("the script that cuts them is told the same counts, and reads sheets that are there", () => {
