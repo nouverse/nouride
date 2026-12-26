@@ -17,7 +17,7 @@ const read = (file: string) => readFileSync(join(SITE, file), "utf8");
 
 type Machine = "linux" | "pi" | "mac" | "docker" | "alpine";
 type Options = { network: boolean; packages: boolean; port: number };
-type Own = Record<"check" | "library" | "compose" | "start" | "tunnel", string>;
+type Own = Record<"check" | "library" | "compose" | "start" | "tunnel" | "byHand", string>;
 type Step = { say: string; code?: string; file?: string };
 type Words = { machines: Record<Machine, string>; steps: Record<string, string>; copy: string; address: string };
 const { MACHINES, PLAIN, installCommand, openInstall, ownCommands, portOf, stepsFor, stepsMarkup } = await site<{
@@ -25,7 +25,7 @@ const { MACHINES, PLAIN, installCommand, openInstall, ownCommands, portOf, steps
   PLAIN: Options;
   installCommand: (machine: Machine, options: Options) => string;
   openInstall: (root: unknown) => void;
-  ownCommands: (body: string) => Own;
+  ownCommands: (body: string, installer: string) => Own;
   portOf: (typed: string) => number;
   stepsFor: (machine: Machine, options: Options, own: Own) => Step[];
   stepsMarkup: (steps: Step[], words: Words) => string;
@@ -34,14 +34,14 @@ const consts = await site<{ TOKENS: Record<string, string>; INSTALL_COMMAND: str
 const PAGES = { en: read("src/content/docs/en/docs/start/install.mdx"), id: read("src/content/docs/id/docs/start/install.mdx") };
 /** The page as a reader sees it, its values put in. */
 const shown = (page: string) => page.replace(/@@([A-Z_]+)@@/g, (_, name: string) => consts.TOKENS[name]!);
-const own = ownCommands(PAGES.en);
+const INSTALLER = readFileSync(join(ROOT, "scripts/install.sh"), "utf8");
+const own = ownCommands(PAGES.en, INSTALLER);
 const WORDS = { en: await wordsOf<Words>("install", "en"), id: await wordsOf<Words>("install", "id") };
 const [LINUXES, EVERY] = [["linux", "pi", "alpine"] as const, Object.keys(MACHINES) as Machine[]];
 
 describe("the installer's commands", () => {
   test("every one it can make is taken by the installer as it was meant", () => {
-    const script = readFileSync(join(ROOT, "scripts/install.sh"), "utf8");
-    const loop = /^while \[ \$# -gt 0 \]; do\n[\s\S]*?^done$/m.exec(script)![0];
+    const loop = /^while \[ \$# -gt 0 \]; do\n[\s\S]*?^done$/m.exec(INSTALLER)![0];
     const asked: Array<{ command: string; machine: Machine; options: Options }> = [];
     for (const machine of [...LINUXES, "mac"] as const) {
       for (const network of [false, true]) {
@@ -58,7 +58,7 @@ describe("the installer's commands", () => {
     });
     const out = spawnSync("sh", ["-c", `usage() { echo usage; }\n${read.join("\n")}`], { encoding: "utf8" });
     expect(out.stderr).toBe("");
-    const meant = asked.map(({ machine, options }) => [options.network ? "0.0.0.0" : "", options.port, options.packages && machine !== "mac" ? "1" : ""].join("|"));
+    const meant = asked.map(({ machine, options }) => [options.network ? "0.0.0.0" : "", options.port, options.packages && (machine === "linux" || machine === "pi") ? "1" : ""].join("|"));
     expect(out.stdout.trim().split("\n")).toEqual(meant);
   });
 
@@ -74,22 +74,24 @@ describe("the installer's commands", () => {
   });
 
   test("what does not apply to a machine is not offered there", () => {
-    expect(EVERY.filter((machine) => MACHINES[machine].switches.includes("packages"))).toEqual(["linux", "pi", "alpine"]);
-    for (const machine of ["mac", "docker"] as const) {
+    expect(EVERY.filter((machine) => MACHINES[machine].switches.includes("packages"))).toEqual(["linux", "pi"]);
+    // Alpine has no systemd, and there the installer passes the flag by.
+    expect(INSTALLER).toContain('warn "--allow-packages needs systemd on Linux; skipped"');
+    for (const machine of ["mac", "docker", "alpine"] as const) {
       for (const { code = "" } of stepsFor(machine, { ...PLAIN, packages: true }, own)) expect(code).not.toContain("--allow-packages");
     }
     for (const page of Object.values(PAGES)) expect(page).toMatch(/`--allow-packages` \(/);
   });
 });
 
-describe("what comes out of the page itself", () => {
+describe("what comes out of the page itself, and out of the installer", () => {
   test("both languages say the same to run, and the picker says it as they do", () => {
     const runs = { check: "uname -m", library: "apk add libstdc++", start: "docker compose up -d" };
     expect(own).toMatchObject({ ...runs, tunnel: "ssh -L 18254:127.0.0.1:18254 you@your-server" });
     // Whose machine it is, is said in the page's language.
-    expect(ownCommands(PAGES.id)).toMatchObject({ ...runs, tunnel: "ssh -L 18254:127.0.0.1:18254 kamu@server-kamu" });
+    expect(ownCommands(PAGES.id, INSTALLER)).toMatchObject({ ...runs, tunnel: "ssh -L 18254:127.0.0.1:18254 kamu@server-kamu" });
     for (const locale of ["en", "id"] as const) {
-      const { compose } = ownCommands(PAGES[locale]);
+      const { compose } = ownCommands(PAGES[locale], INSTALLER);
       expect(compose.split("\n")[0]).toBe("services:");
       for (const line of compose.split("\n")) expect(shown(PAGES[locale])).toContain(`    ${line}\n`);
       expect(compose).toContain(`image: ${consts.TOKENS.DOCKER_IMAGE}\n`);
@@ -97,9 +99,19 @@ describe("what comes out of the page itself", () => {
     }
   });
 
-  test("a page that no longer says one of them stops the build", () => {
+  test("a system without systemd is told what the installer tells it: how to start Nouride as its own user", () => {
+    // As its end prints it on such a system, run here with nothing but that end.
+    const end = /^elif \[ "\$OS" = "Darwin" \][\s\S]*?^else\n([\s\S]*?)^fi$/m.exec(INSTALLER.slice(INSTALLER.indexOf('step "systemd unit"')))![1]!;
+    const [user, dir] = ["SERVICE_USER", "INSTALL_DIR"].map((name) => new RegExp(`^${name}=.*$`, "m").exec(INSTALLER)![0]);
+    const out = spawnSync("sh", ["-c", `step() { :; }\nsay() { echo "$1"; }\n${user}\n${dir}\n${end}`], { encoding: "utf8" });
+    expect(out.stdout.split("\n").map((line) => line.trim())).toContain(own.byHand);
+    expect(own.byHand).toBe("su -s /bin/sh nouride -c 'cd /srv/nouride && ./nouride start'");
+  });
+
+  test("a page or an installer that no longer says one of them stops the build", () => {
     const lost: Record<string, string> = { "uname -m": "64-bit", "apk add": "Alpine", "docker compose up": "container", "`ssh -L": "tunnel", '"127.0.0.1:@@PORT@@:': "compose file" };
-    for (const [line, said] of Object.entries(lost)) expect(() => ownCommands(PAGES.en.replaceAll(line, "…"))).toThrow(said);
+    for (const [line, said] of Object.entries(lost)) expect(() => ownCommands(PAGES.en.replaceAll(line, "…"), INSTALLER)).toThrow(said);
+    expect(() => ownCommands(PAGES.en, INSTALLER.replaceAll("nouride start", "nouride run"))).toThrow("by hand");
   });
 
   test("the compose file publishes the port that was asked for, to the machine alone or to the network", () => {
@@ -114,11 +126,18 @@ describe("the steps", () => {
   test("each machine has its own, in the order they are done", () => {
     expect(says("linux")).toEqual(["run", "open", "tunnel"]);
     expect(says("pi")).toEqual(["check", "run", "open", "tunnel"]);
-    expect(says("alpine")).toEqual(["library", "run", "open", "tunnel"]);
+    expect(says("alpine")).toEqual(["library", "runRoot", "byHand", "open", "tunnel"]);
     expect(says("mac")).toEqual(["runMac", "open"]);
     expect(says("docker")).toEqual(["file", "start", "open", "tunnel"]);
     // Open to the network there is no tunnel to make, and something to mind.
     for (const machine of EVERY) expect(says(machine, { network: true }).slice(-2)).toEqual(["openNetwork", "mind"]);
+  });
+
+  test("on Alpine one is root: nothing needs `sudo`, and `curl` is there before it is used", () => {
+    const [library, run, start] = stepsFor("alpine", { ...PLAIN, port: 8080, network: true }, own).map(({ code = "" }) => code);
+    expect(library).toBe(`${own.library} curl`);
+    expect(run).toBe(`${consts.MAC_INSTALL_COMMAND} -s -- --host 0.0.0.0 --port 8080`);
+    expect([library, run, start].join(" ")).not.toContain("sudo");
   });
 
   test("the address to open is the one it was installed at", () => {
@@ -182,6 +201,16 @@ describe("the picker on its page", () => {
     at.set(at.radio("pi"), { checked: true });
     expect([at.open(), at.code()[0], at.code()[1]]).toEqual(["Linux", "uname -m", `${consts.INSTALL_COMMAND} -s -- --host 0.0.0.0`]);
     expect(at.find("[data-live]").textContent).toBe("Raspberry Pi: 4 steps.");
+  });
+
+  test("a port nobody can use does not stay in the field while the commands have another", async () => {
+    const at = await page();
+    const port = at.find("[data-port]");
+    for (const [typed, used] of [["70000", "18254"], ["8080", "8080"], ["", "18254"]] as const) {
+      at.set(port, { value: typed }, "input");
+      at.set(port, {});
+      expect([typed, port.value, at.code()[1]]).toEqual([typed, used, `http://127.0.0.1:${used}/dashboard/`]);
+    }
   });
 
   test("a tab picked by hand, or kept from another visit, is the machine it shows", async () => {

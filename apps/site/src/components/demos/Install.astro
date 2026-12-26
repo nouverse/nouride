@@ -1,5 +1,6 @@
 ---
 /** The Install page's picker, above its tabs: which machine, and what to run there (`demos/install.mjs`). */
+import installer from '../../../../../scripts/install.sh?raw';
 import { DEFAULT_PORT } from '../../consts.mjs';
 import { PLAIN, ownCommands, stepsFor, stepsMarkup } from '../../demos/install.mjs';
 import { rich } from '../../demos/markup.mjs';
@@ -14,7 +15,7 @@ interface Props {
 
 const { locale } = Astro.props;
 const t = copy[locale];
-const own = ownCommands(Astro.locals.starlightRoute.entry.body ?? '');
+const own = ownCommands(Astro.locals.starlightRoute.entry.body ?? '', installer);
 const switches = Object.keys(t.switches) as (keyof typeof t.switches)[];
 ---
 
