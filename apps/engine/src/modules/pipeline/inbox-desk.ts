@@ -5,6 +5,7 @@
 
 import { createLogger, type MessageEnvelope } from "@nouride/shared";
 import { localTime, safeTimeZone } from "@/commons/clock.ts";
+import type { Batcher } from "./batcher.ts";
 import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { INBOX_FRESH_MS, inboxId, inboxIds, sentAt, type InboxRow } from "./inbox.store.ts";
 import { mergeEnvelopes } from "./messages.ts";
@@ -18,7 +19,7 @@ export class InboxDesk {
   constructor(
     private readonly deps: Pick<PipelineDeps, "inbox" | "journal" | "notifier" | "config" | "chatEvents">,
     /** Where a message put back after a restart goes — the batcher, so a burst of media is one turn again. */
-    private readonly batcher: { accept(envelope: MessageEnvelope): void; flush(): void },
+    private readonly batcher: Pick<Batcher, "accept" | "flush" | "joins">,
     /** Whether a message is waiting in a running turn's steers (`TurnContext.holds`). */
     private readonly held: (envelope: MessageEnvelope) => boolean = () => false,
   ) {}
@@ -113,9 +114,10 @@ export class InboxDesk {
     /**
      * What one person left waiting in one chat, as one message — in the order it was received. The batcher folds only
      * media, so text went back one message at a time and each was a turn: after a restart, 0.8.14 answered one question
-     * five times, the five sent while the chat waited (2026-11-02).
+     * five times, the five sent while the chat waited (2026-11-02). But not a command among it, which is run by itself
+     * (`Batcher.joins`): "are you there?" and the `/status` after it reached the agent as two lines of words.
      */
-    const waiting = new Map<string, MessageEnvelope>();
+    const waiting = new Map<string, MessageEnvelope[]>();
     for (const row of rows) {
       // Taken by a turn that died with the process: that turn was closed with its work kept, and its
       // person told (`recoverTurns`). Not answered again.
@@ -128,12 +130,15 @@ export class InboxDesk {
         counts.stale += 1;
       } else {
         const key = `${row.gatewayId} ${row.chatId} ${row.envelope.senderId}`;
-        const before = waiting.get(key);
-        waiting.set(key, before ? mergeEnvelopes(before, row.envelope) : row.envelope);
+        const theirs = waiting.get(key) ?? [];
+        const before = theirs.at(-1);
+        if (before && this.batcher.joins(before, row.envelope)) theirs[theirs.length - 1] = mergeEnvelopes(before, row.envelope);
+        else theirs.push(row.envelope);
+        waiting.set(key, theirs);
         counts.redelivered += 1;
       }
     }
-    for (const envelope of waiting.values()) this.batcher.accept(envelope);
+    for (const envelope of [...waiting.values()].flat()) this.batcher.accept(envelope);
     // Queued now rather than after the batch window, ahead of what the restart itself set off: a person's
     // message from before it is answered before a background job it killed wakes its agent.
     if (counts.redelivered > 0) this.batcher.flush();

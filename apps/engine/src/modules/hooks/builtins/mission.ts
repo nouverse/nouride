@@ -150,6 +150,12 @@ function list(missions: MissionCommands, ctx: HookContext): string {
 /** The three that say something to a mission, which take the files of their message with them. */
 const SAYING = ["tell", "answer", "continue"] as const;
 
+/** `Hook.readsFiles`: a goal is its agent's to read with what was sent beside it, and those three hand files on. */
+function readsFiles([first]: readonly string[]): boolean {
+  const verb = VERBS.find((one) => one === first?.toLowerCase());
+  return first !== undefined && (verb === undefined || SAYING.some((one) => one === verb));
+}
+
 /**
  * Words to a mission, with the files of the command's own message and of the one it replies to: a note, an answer, what
  * is wanted as it goes on. Said back where they went and what went with them; continue and answer otherwise go on quietly.
@@ -178,6 +184,7 @@ async function say(missions: MissionCommands, ctx: HookContext, mission: Mission
 const missionHook: Hook = {
   command: "/mission",
   description: "Long work it carries on alone: ask for one, or see what has not ended",
+  readsFiles,
   handler: async (ctx) => {
     const missions = ctx.deps.missions;
     if (!missions) return { handled: true, reply: "Missions are not run in this process." };

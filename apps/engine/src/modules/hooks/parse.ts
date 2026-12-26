@@ -17,6 +17,14 @@ export function parseCommand(text: string): { command: string; args: string[] } 
 }
 
 /**
+ * The command of a message that may open with whom it is for: `@bot /btw …`, `nova: /btw …`, as a room has it. For what
+ * must tell a command from words before routing says which agent that is; what is run is parsed from the routed text.
+ */
+export function commandAddressed(text: string): ReturnType<typeof parseCommand> {
+  return parseCommand(text.replace(/^\s*(?:(?:<@!?\d+>|@\S+)[\s,:]*|[\p{L}\p{N}_-]+:\s*)+/u, ""));
+}
+
+/**
  * Whether a token is a platform mention rather than a command argument.
  *
  * Discord: `<@123>`, `<@!123>` (with or without nickname flag).

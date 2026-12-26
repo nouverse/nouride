@@ -193,7 +193,7 @@ export class Pipeline {
     this.turnContext.takeAnswers = (at) => this.wakes.takeAnswers(at);
     this.turnContext.askUpdate = (update) => this.wakes.wakeForAskUpdate(update);
     this.turnContext.leftSignIn = (chat) => this.wakes.wakeForSignIn(chat);
-    this.batcher = new Batcher((envelope) => void this.queue.push(envelope));
+    this.batcher = new Batcher((envelope) => void this.queue.push(envelope), this.hooks);
     this.turnContext.requeue = (envelope, after) => void this.queue.push(envelope, after);
     this.turnContext.queued = (match) => this.queue.find(match);
     // What an asleep agent was sent waits for it to wake, then goes back in, in order (0.8.0).
