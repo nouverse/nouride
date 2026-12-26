@@ -29,6 +29,10 @@
   font: inherit;
   color: inherit;
 }
+/* As high as what is written in it, and no less than it is drawn: on a small phone an example is a line longer. */
+.demo textarea {
+  field-sizing: content;
+}
 .demo button {
   cursor: pointer;
 }
@@ -823,6 +827,10 @@
   font-weight: 500;
   line-height: 1.4;
   resize: none;
+}
+/* Its two rows: sized by what is written, a field no longer goes by `rows`. */
+.demo-who textarea {
+  min-height: calc(2 * 1.4em + 1rem + 2px);
 }
 .demo-who ::placeholder {
   color: var(--nr-soft);
