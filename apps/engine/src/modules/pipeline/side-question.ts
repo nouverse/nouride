@@ -32,6 +32,7 @@ import { resolveToolset, type AgentToolset } from "@/modules/tools/registry.ts";
 import { conversationSoFar, workInFlight } from "./aside-context.ts";
 import { alertOnFallback } from "./fallback-alert.ts";
 import { composeContent } from "./messages.ts";
+import { withQuotedContext } from "./quoted.ts";
 import { senderFields } from "./sender-fields.ts";
 import { SideFiles, type SideFilesRead } from "./side-files.ts";
 import type { TurnContext } from "./turn-context.ts";
@@ -190,7 +191,8 @@ export class SideQuestions {
         // in the CLI, and an agent's own history holds every tool result, most of a long session, for an aside.
         history: [],
         // Parts where a picture is shown beside the question, a string otherwise, as a turn's message is.
-        userMessage: { role: "user", content: composeContent(sideQuestionMessage(question.trim(), soFar, steps, files), files.pictures), timestamp: Date.now() },
+        // Sent as a reply, it comes with the message it answers, as any question does: "what does this mean?" says nothing alone.
+        userMessage: { role: "user", content: composeContent(sideQuestionMessage(withQuotedContext(envelope, question.trim()), soFar, steps, files), files.pictures), timestamp: Date.now() },
         workspaceDir: workspace.shared,
         privateDir: workspace.own,
         readOnlyRoots: this.ctx.readOnlyRoots(agent, sessionId),

@@ -80,7 +80,8 @@ itself, in your language, from the conversation so far and the work it has in pr
 briefly, within a minute. From there it does nothing: no tools, nothing run or changed. Ask it to do something and it
 says, in its own words, that this is better asked in the chat itself, where it can. The answer starts with `btw:` and
 is kept out of the conversation: the work goes on as it was, and the next message is answered as if it was never asked.
-The dashboard shows it beside the turn. One at a time per chat.
+The dashboard shows it beside the turn. One at a time per chat. Send it as a reply to a message and the question is
+about that message (0.8.73): `/btw what does this mean?`
 
 Send a picture or a file with `/btw ...` as its caption and the question is about that file too. The agent has no
 tools there, so Nouride reads the file for it first, inside the same minute. A picture is shown to the agent beside

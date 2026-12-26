@@ -84,7 +84,8 @@ sendiri dengan berpikir singkat, dalam satu menit. Dari sana ia tidak melakukan 
 dijalankan atau diubah. Minta ia mengerjakan sesuatu, dan ia bilang dengan kata-katanya sendiri bahwa itu lebih baik
 disampaikan di chat utama, tempat ia bisa mengerjakannya. Jawabannya diawali `btw:` dan tidak masuk ke percakapan:
 pekerjaan berjalan seperti semula, dan pesan berikutnya dijawab seolah pertanyaan itu tidak pernah ada. Dashboard
-menampilkannya di samping giliran. Satu per chat dalam satu waktu.
+menampilkannya di samping giliran. Satu per chat dalam satu waktu. Kirim sebagai balasan (reply) ke sebuah pesan, dan
+pertanyaannya tentang pesan itu (0.8.73): `/btw ini maksudnya apa?`
 
 Kirim gambar atau file dengan `/btw ...` sebagai caption-nya, dan pertanyaannya juga tentang file itu. Di sana agent
 gak punya tool, jadi Nouride yang membacakan file-nya dulu, dalam satu menit yang sama. Gambar ditunjukkan ke agent di
