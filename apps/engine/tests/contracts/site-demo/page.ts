@@ -59,7 +59,7 @@ export interface Page {
   buttons: (found: string) => string[];
   cheers: () => number;
   /** A field changed by hand: what it is now, and the browser saying so. */
-  set: (el: El, how: Partial<El>, what?: "change" | "input") => void;
+  set: (el: El, how: Partial<El>, what?: "change" | "input" | "focusout") => void;
 }
 
 /** `body` is what the demo's component draws, as far as its script touches it; `beside`, what else of the page it does. */

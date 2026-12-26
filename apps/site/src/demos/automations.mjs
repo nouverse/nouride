@@ -170,10 +170,10 @@ export function calendarMarkup(days, words) {
   return names + drawn.join('');
 }
 
-/** A number somebody typed, or the one it opened on. @param {string} typed @param {number} most @param {number} or */
+/** The number somebody typed, or the nearest whole one there is a schedule for; with none typed, the one it opened on. @param {string} typed @param {number} most @param {number} or */
 export function numberOf(typed, most, or) {
-  const number = Number(typed);
-  return Number.isInteger(number) && number > 0 && number <= most ? number : or;
+  const number = Math.round(Number(typed));
+  return typed.trim() && !Number.isNaN(number) ? Math.min(most, Math.max(1, number)) : or;
 }
 
 /**
@@ -224,8 +224,7 @@ export function openAutomations(root, { now = Date.now, zone = Intl.DateTimeForm
     };
   };
 
-  const draw = () => {
-    const plan = read();
+  const draw = (plan = read()) => {
     const at = now();
     const { example, asks, says } = words.does[plan.does];
     for (const one of root.querySelectorAll('[data-field]')) /** @type {HTMLElement} */ (one).hidden = !NEEDS[plan.when].some((name) => name === one.getAttribute('data-field'));
@@ -245,7 +244,17 @@ export function openAutomations(root, { now = Date.now, zone = Intl.DateTimeForm
     return next[0] ? `${when}. ${words.next}: ${next[0]}.` : plain(words.past);
   };
 
-  root.addEventListener('change', () => demo.say(draw()));
-  root.addEventListener('input', draw);
+  root.addEventListener('change', () => {
+    const plan = read();
+    demo.say(draw(plan));
+    // What stands in a field is what the command has, also after a number there is no schedule for was typed.
+    [day.value, count.value] = [String(plan.day), String(plan.count)];
+  });
+  // And these two once they are left: while one is filled in, a part of it is empty.
+  root.addEventListener('focusout', () => {
+    time.value ||= whole.time;
+    date.value ||= whole.date;
+  });
+  root.addEventListener('input', () => draw());
   draw();
 }

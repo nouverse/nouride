@@ -306,23 +306,46 @@ describe("on its page", () => {
     expect(text.value).toBe("<b>Halo</b>");
   });
 
-  test("a field half filled in keeps what it had, and a number out of range is the one it opened on", async () => {
+  test("a field half filled in keeps what it had, and a number out of range is the nearest one in it", async () => {
     const page = await open();
     page.set(page.find(field("time")), { value: "06:15" }, "input");
     page.set(page.find(field("time")), { value: "" }, "input");
     expect(command(page)).toContain('"15 6 * * *"');
     pick(page, "when", "monthly");
+    page.set(page.find(field("day")), { value: "12" }, "input");
+    expect(command(page)).toContain('"15 6 12 * *"');
     page.set(page.find(field("day")), { value: "32" }, "input");
-    expect(command(page)).toContain('"15 6 1 * *"');
-    page.set(page.find(field("day")), { value: "31" }, "input");
     expect(command(page)).toContain('"15 6 31 * *"');
     pick(page, "when", "interval");
     page.set(page.find(field("unit")), { value: "h" });
     page.set(page.find(field("count")), { value: "168" }, "input");
     expect(command(page)).toContain("--every 168h");
     page.set(page.find(field("count")), { value: "169" }, "input");
-    expect(command(page)).toContain("--every 15h");
-    expect([numberOf("0", 9, 5), numberOf("1.5", 9, 5), numberOf("", 9, 5), numberOf("9", 9, 5)]).toEqual([5, 5, 5, 9]);
+    expect(command(page)).toContain("--every 168h");
+    expect(["0", "-4", "1.4", "", " ", "9", "10", "1e9"].map((typed) => numberOf(typed, 9, 5))).toEqual([1, 1, 1, 5, 5, 9, 9, 9]);
+  });
+
+  test("once a field is left it has what the command has, and not while it is typed in", async () => {
+    const page = await open();
+    const [time, day, count, unit] = ["time", "day", "count", "unit"].map((name) => page.find(field(name)));
+    pick(page, "when", "monthly");
+    page.set(day!, { value: "0" }, "input");
+    expect(day!.value).toBe("0");
+    page.set(day!, {});
+    expect([day!.value, command(page).includes('"0 9 1 * *"')]).toEqual(["1", true]);
+    pick(page, "when", "interval");
+    page.set(count!, { value: "999" });
+    expect(count!.value).toBe("999");
+    // There are not so many hours: the field follows the unit.
+    page.set(unit!, { value: "h" });
+    expect([count!.value, command(page).includes("--every 168h")]).toEqual(["168", true]);
+    pick(page, "when", "daily");
+    page.set(time!, { value: "18:30" }, "input");
+    page.set(time!, { value: "" }, "input");
+    page.set(time!, {});
+    expect(time!.value).toBe("");
+    page.set(time!, {}, "focusout");
+    expect([time!.value, command(page).includes('"30 18 * * *"')]).toEqual(["18:30", true]);
   });
 
   test("once starts at tomorrow, and a time that has passed gets no command to copy", async () => {

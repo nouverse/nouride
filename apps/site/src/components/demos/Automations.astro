@@ -46,7 +46,8 @@ const off = (field: Field) => !NEEDS[START.when].includes(field);
       </div>
       <label class="demo-field" data-field="date" hidden={off('date')}>
         <span>{t.fields.date}</span>
-        <input type="date" name="demo-date" />
+        {/* A year has four digits: with no last day set, a browser takes six. */}
+        <input type="date" name="demo-date" max="9999-12-31" />
       </label>
       <label class="demo-field" data-field="time" hidden={off('time')}>
         <span>{t.fields.time}</span>
