@@ -26,7 +26,7 @@ const log = createLogger("pipeline");
 export function chatQueue(parts: {
   deps: Pick<PipelineDeps, "config" | "rooms" | "registry" | "gateways" | "jobWakes" | "chatEvents" | "turns" | "copiesWaitMs" | "memory" | "shaper">;
   hooks: HookRegistry;
-  turnContext: Pick<TurnContext, "returned">;
+  turnContext: Pick<TurnContext, "returned" | "holds" | "asleep">;
   inbound: Pick<InboundRouter, "handle">;
   admission: Pick<Admission, "noticeDropped" | "strangerOf">;
   voice: Pick<Voice, "reply">;
@@ -119,14 +119,17 @@ export function chatQueue(parts: {
       // Its agent's word on a mission that has gone on since: nothing to say, and no turn for it.
       if (deps.shaper?.stillDue(envelope) === false) return;
       // Taken from the queue: a finished job's result is now in front of its agent (`069_baseline.sql`).
-      for (const woken of jobsOfCompletionWake(envelope)) deps.jobWakes?.markWoken(woken, Date.now());
+      const jobs = jobsOfCompletionWake(envelope);
+      for (const job of jobs) deps.jobWakes?.markWoken(job, Date.now());
       // A command about the group (`/mention`) before routing: untagged in a shared room, routing would answer nobody.
-      return parts.inbox().track(envelope, async () => {
+      await parts.inbox().track(envelope, async () => {
         // A command for another of our bots, by the tag in front of it: that bot's own copy answers it.
         if (commandForAnotherBot({ hooks, tags: botTags }, envelope)) return;
         // Not a stranger's on an open agent's connection: a command of theirs is held to their three (`open-door.ts`).
         if (admission.strangerOf(envelope) || !(await answerGroupCommand(groupCommand, envelope))) await inbound.handle(envelope);
       });
+      // Kept for when its agent is free, or awake: in front of nobody yet, so a restart before then still owes it.
+      if (jobs.length > 0 && (turnContext.holds(envelope) || turnContext.asleep.holds(envelope))) for (const job of jobs) deps.jobWakes?.stillOwed(job);
     },
     onDropped: (envelope, reason) => {
       // A shutdown keeps what was waiting: it stays in the inbox and is answered after the restart.

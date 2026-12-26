@@ -8,7 +8,7 @@
  */
 
 import { createLogger, type ChatMessage, type MessageEnvelope } from "@nouride/shared";
-import type { PipelineDeps } from "./deps.ts";
+import { isSystemEvent, type PipelineDeps } from "./deps.ts";
 import { isTell, STEER_CAP, steerMessage } from "./steering.ts";
 import { inboxIds } from "./inbox.store.ts";
 import { mergeEnvelopes, type HandleTools } from "./messages.ts";
@@ -82,7 +82,10 @@ export interface ActiveTurn {
   told?: Set<string>;
   /** Messages past `STEER_CAP` drawn on it with the notice that they wait (`steer-accept.ts`): taken back when it ends. */
   waiting?: MessageEnvelope[];
-  /** Work other agents handed its agent while it was at work here, one for each of them: its next turns (`holdHandover`). */
+  /**
+   * What its agent was sent while it was at work here, its next turns in the order it came: work other agents handed
+   * it, one for each of them (`holdHandover`), and the daemon's own events (`keep`).
+   */
   handovers?: MessageEnvelope[];
   /** What it read as it worked, by message id: an edit of one is a correction to its work, as one of its question is. */
   read?: Map<string, string>;
@@ -99,6 +102,12 @@ export interface ActiveTurn {
 export interface HandedOver {
   from: string;
   hops: number;
+}
+
+/** The schedule whose message this is, when it is one that runs in the chat (`JobTurns.dispatchCronTurn`). */
+function scheduleOf(envelope: MessageEnvelope): string | undefined {
+  const raw = envelope.raw as { via?: unknown; job?: unknown } | null | undefined;
+  return isSystemEvent(envelope) && raw?.via === "cron dispatch" && typeof raw.job === "string" ? raw.job : undefined;
 }
 
 export class ActiveTurns {
@@ -345,7 +354,7 @@ export class ActiveTurns {
     return handed ? { kind: "agent", from: handed.from, hops: handed.hops } : { kind: "human" };
   }
 
-  /** Work other agents handed over while `turn` ran: each is a turn of its own now, in the order it came. */
+  /** What was kept while `turn` ran: each is a turn of its own now, in the order it came. */
   private handBack(turn: ActiveTurn): void {
     for (const handover of turn.handovers?.splice(0) ?? []) {
       this.returned.set(handover, turn.agentId);
@@ -374,6 +383,21 @@ export class ActiveTurns {
     if (before) waiting[at] = kept;
     else waiting.push(kept);
     return before !== undefined;
+  }
+
+  /**
+   * Keep what the daemon sent an agent at work here until `turn` ends: a job that ended, an approval answered late, work
+   * to go on with. Each is news of its own and gets its own turn. Of one schedule only the first waits: due again
+   * before that one ran, it is the same work twice over.
+   */
+  keep(turn: ActiveTurn, envelope: MessageEnvelope): void {
+    const waiting = (turn.handovers ??= []);
+    const schedule = scheduleOf(envelope);
+    if (schedule !== undefined && waiting.some((one) => scheduleOf(one) === schedule)) {
+      log.info("a schedule's message is due again while the last still waits: passed over", { agent_id: turn.agentId, chat_id: turn.chatId, job: schedule });
+      return;
+    }
+    waiting.push(envelope);
   }
 
   /**

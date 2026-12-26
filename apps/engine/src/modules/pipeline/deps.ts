@@ -133,7 +133,7 @@ export interface PipelineDeps {
    */
   cronJobs?: Pick<CronPort, "get">;
   /** Where a finished job's wake-up is recorded as taken, so a restart can find one that never was. */
-  jobWakes?: Pick<JobWakePort, "markWoken">;
+  jobWakes?: Pick<JobWakePort, "markWoken" | "stillOwed">;
   providers: ProviderRegistry;
   sessions: SessionsPort;
   /**

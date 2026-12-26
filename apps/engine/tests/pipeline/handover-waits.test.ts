@@ -39,10 +39,14 @@ describe("what a busy agent does with a hand-over", () => {
     expect(whileBusy(turn(), tagged("m2", "nox: restart the cache"), { ...handed, handedOver: false })).toBe("tell");
   });
 
-  test("nothing waits that did not address the agent, or that the daemon wrote", () => {
+  test("nothing waits that did not address the agent", () => {
     expect(whileBusy(turn(), tagged("m2", "restart the cache"), { ...handed, addressed: false })).toBe("quiet");
-    expect(whileBusy(turn(), tagged("m2", "[System event] done", { senderId: "nouride:system" }), handed)).toBe("quiet");
     expect(whileBusy(undefined, tagged("m2", "nox: restart the cache"), handed)).toBe("quiet");
+  });
+
+  test("the daemon's own waits as a hand-over does, whomever it addressed: nobody else would hear of it", () => {
+    const own = tagged("m2", "[System event] done", { senderId: "nouride:system", senderIsBot: false });
+    for (const addressed of [true, false]) expect(whileBusy(turn(), own, { addressed, fromPerson: true, steer: true })).toBe("wait");
   });
 });
 

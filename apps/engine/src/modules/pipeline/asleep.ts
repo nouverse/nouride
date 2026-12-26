@@ -30,6 +30,11 @@ export class Asleep {
     this.held.set(agentId, kept);
   }
 
+  /** Whether this is among what is kept: taken by nobody yet. */
+  holds(envelope: MessageEnvelope): boolean {
+    return [...this.held.values()].some((kept) => kept.includes(envelope));
+  }
+
   /** What a person's chat is told, the first time this hour — or null. */
   notice(agent: { id: string; displayName: string }, envelope: Pick<MessageEnvelope, "gatewayId" | "chatId">): string | null {
     const key = `${agent.id}\u0000${envelope.gatewayId}\u0000${envelope.chatId}`;

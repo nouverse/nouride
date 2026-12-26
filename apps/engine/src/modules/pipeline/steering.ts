@@ -116,10 +116,11 @@ export function cappedTarget(turns: Iterable<ActiveTurn>, envelope: MessageEnvel
  *   busy agent does not become a noisy one.
  * - `wait`: kept for when the turn ends. One of our agents handing work over: a person's message that waits behind a
  *   long turn is answered against a conversation that has moved on, and is refused; an agent's hand-over is work
- *   somebody asked for, and refusing it left that work with nobody, the agent that handed it over never woken.
+ *   somebody asked for, and refusing it left that work with nobody, the agent that handed it over never woken. And what
+ *   the daemon itself sends — a job that ended, an approval answered late, work to go on with, a schedule's message: a
+ *   one-to-one chat's queue holds it back until the turn ends, a room's does not, and nobody else would ever hear of it.
  * - `quiet`: refused without a word, as before. A message that did not address the agent — a room with one bot
- *   hands it everything said there, most of it people talking to each other — one whose sender was already
- *   told, and the daemon's own events.
+ *   hands it everything said there, most of it people talking to each other — and one whose sender was already told.
  */
 export function whileBusy(
   turn: ActiveTurn | undefined,
@@ -140,7 +141,8 @@ export function whileBusy(
     handedOver?: boolean;
   },
 ): "steer" | "tell" | "wait" | "quiet" {
-  if (!turn || isSystemEvent(envelope)) return "quiet";
+  if (!turn) return "quiet";
+  if (isSystemEvent(envelope)) return "wait";
   const started = turn.trigger;
   const starter = Boolean(envelope.senderId) && started !== undefined && !isSystemEvent(started) && started.senderId === envelope.senderId;
   // The person who started the turn reaches it as they would were it free: in a room whose front desk it is, their

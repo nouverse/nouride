@@ -954,10 +954,9 @@ describe("what a busy agent does with a message for it", () => {
     expect(whileBusy(turn(), from(), { ...ways, addressed: false })).toBe("quiet");
   });
 
-  test("says nothing to a message that did not address it, to somebody already told, or to its own events", () => {
+  test("says nothing to a message that did not address it, or to somebody already told", () => {
     expect(whileBusy(turn(), from({ senderId: "user-2" }), { ...ways, addressed: false })).toBe("quiet");
     expect(whileBusy(turn({ told: new Set(["user-2"]) }), from({ senderId: "user-2" }), ways)).toBe("quiet");
-    expect(whileBusy(turn(), from({ senderId: "nouride:system" }), ways)).toBe("quiet");
     expect(whileBusy(undefined, from(), ways)).toBe("quiet");
   });
 

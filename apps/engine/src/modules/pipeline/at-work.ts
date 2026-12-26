@@ -42,6 +42,8 @@ export async function atWork(
     await acceptSteer(ctx, turn, envelope, { ack, parked, send: sayAs(ctx, envelope, id), rewrites: ctx.deps.gateways.get(envelope.gatewayId)?.editsMessages === true });
     return;
   }
+  // The daemon's own, kept without a word: nobody in the chat sent it, so nobody waits to hear what became of it.
+  if (outcome === "wait" && !o.handed) return void ctx.keep(turn, envelope);
   if (outcome === "wait" && o.handed) {
     // Said when it first waits: one put back behind a turn that started first, or one that joins another, was said.
     const waitedBefore = ctx.handed.has(envelope);
