@@ -7,6 +7,7 @@
  * - there is one cat: out, every chapter's picture of it is empty, and home, no other is drawn;
  * - it follows, parks, goes home, falls asleep and wakes in that order, and a page nobody moves over stays as drawn;
  * - the switch is kept, and a reader who asked for less motion has no companion at all;
+ * - turned off and on while it is fetched, one comes out and not two;
  * - at rest in the manual's corner it stands on no word there either.
  *
  * And its pictures are files named in a table, fractions typed beside a drawing and a media query written twice: none
@@ -330,8 +331,63 @@ describe("the companion's pictures", () => {
     expect(script).toContain("await import('../../companion/drive.mjs')");
     expect(script).toContain("await import('../../companion/road.mjs')");
     expect(script).not.toMatch(/^\s*import .*(?:drive|road)\.mjs/m);
-    expect(script).toContain("const wanted = !moved || playing || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger';");
-    expect(script).toContain("if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {");
+    expect(script).toContain("const settle = () => void send(!moved || playing || calm.matches || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger');");
+    // Both are settings of the device, which may change in the middle of a visit.
+    expect(script).toContain("for (const asked of [mouse, calm]) asked.addEventListener('change', settle);");
+    // And a chapter's picture is empty only where the cat that left it is drawn: not on paper, nor with less motion.
+    expect(component.match(/\.is-away\b/g)).toHaveLength(1);
+    expect(component).toMatch(/@media screen and \(prefers-reduced-motion: no-preference\) \{\s*:global\(\.is-away\) \{/);
+  });
+});
+
+describe("one companion at a time", () => {
+  type Mate = { start: () => void; stop: () => void };
+  type Send = (wanted: string | null) => Promise<void>;
+  /** Mates that arrive when the test says so, and who of them is out. */
+  async function gate() {
+    const { oneAtATime } = (await import(join(SITE, "src/companion/turns.mjs"))) as { oneAtATime: (fetch: (kind: string) => Promise<Mate>) => Send };
+    const out: string[] = [];
+    const asked: string[] = [];
+    const doors: Array<() => void> = [];
+    const send = oneAtATime((kind) => {
+      const name = `${kind} ${asked.push(kind)}`;
+      return new Promise((come) => doors.push(() => come({ start: () => void out.push(name), stop: () => void out.splice(out.indexOf(name), 1) })));
+    });
+    return { send, out, asked, doors };
+  }
+
+  test("off and on again while it is fetched, one comes out, and it goes when it is told to", async () => {
+    for (const order of [[0, 1], [1, 0]]) {
+      const { send, out, doors } = await gate();
+      const sent = [send("mouse"), send(null), send("mouse")];
+      for (const i of order) doors[i]!();
+      await Promise.all(sent);
+      expect([order, out]).toEqual([order, ["mouse 2"]]);
+      await send(null);
+      expect(out).toEqual([]);
+    }
+  });
+
+  test("told off before it is there, it does not come", async () => {
+    const { send, out, doors } = await gate();
+    const sent = [send("mouse"), send(null)];
+    doors[0]!();
+    await Promise.all(sent);
+    expect(out).toEqual([]);
+  });
+
+  test("a finger for the mouse: the one goes in before the other is asked for, and is asked for once", async () => {
+    const { send, out, asked, doors } = await gate();
+    const first = send("mouse");
+    doors[0]!();
+    await first;
+    await send("mouse");
+    expect([asked, out]).toEqual([["mouse"], ["mouse 1"]]);
+    const second = send("finger");
+    expect(out).toEqual([]);
+    doors[1]!();
+    await second;
+    expect([asked, out]).toEqual([["mouse", "finger"], ["finger 2"]]);
   });
 });
 
@@ -467,7 +523,8 @@ describe("the switch over the cat", () => {
     expect(control).toMatch(/ hidden>\n/);
     // It is on every page, so its words in the search would make each of them an answer to "cat".
     expect(control).toContain(" data-cat-switch data-pagefind-ignore ");
-    expect(control).toContain("if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {");
+    expect(control).toContain("button.hidden = calm.matches;");
+    expect(control).toContain("calm.addEventListener('change', show);");
     expect(read("src/components/Landing.astro")).toContain("<CatSwitch locale={locale} />");
     expect(docs).toContain("<CatSwitch locale={Astro.locals.starlightRoute.lang} docs />");
     const room = /const ROOM = '([^']+)';/.exec(docs)![1]!;

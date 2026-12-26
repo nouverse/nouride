@@ -53,44 +53,35 @@ const files = Object.fromEntries(
 
 <script>
   import { CHANGED, catIsOn } from '../../companion/choice.mjs';
+  import { oneAtATime } from '../../companion/turns.mjs';
 
   const root = document.querySelector<HTMLElement>('[data-mate]');
-  if (root && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (root) {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)');
     const mouse = matchMedia('(hover: hover) and (pointer: fine)');
     let moved = false;
     let playing = false;
-    let mate: { start(): void; stop(): void } | null = null;
-    let kind: 'mouse' | 'finger' | null = null;
+    const send = oneAtATime(async (kind: 'mouse' | 'finger') =>
+      kind === 'mouse' ? (await import('../../companion/drive.mjs')).drive(root) : (await import('../../companion/road.mjs')).road(root),
+    );
 
-    /** Out once the reader has moved anything. Not when they said so, nor while the game is played: the cat is in it. */
-    const settle = async () => {
-      const wanted = !moved || playing || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger';
-      if (wanted === kind) return;
-      kind = wanted;
-      mate?.stop();
-      mate = null;
-      if (!wanted) return;
-      const made = wanted === 'mouse' ? (await import('../../companion/drive.mjs')).drive(root) : (await import('../../companion/road.mjs')).road(root);
-      // The answer may have changed while it was fetched.
-      if (kind !== wanted) return;
-      mate = made;
-      mate.start();
-    };
+    /** Out once the reader has moved anything. Not when they said so or want less motion, nor while the game is played: the cat is in it. */
+    const settle = () => void send(!moved || playing || calm.matches || !catIsOn() ? null : mouse.matches ? 'mouse' : 'finger');
 
     /** Nothing of it is fetched before the reader's first move. */
     const first = () => {
       window.removeEventListener('pointermove', first);
       window.removeEventListener('scroll', first);
       moved = true;
-      void settle();
+      settle();
     };
     window.addEventListener('pointermove', first, { passive: true });
     window.addEventListener('scroll', first, { passive: true });
-    mouse.addEventListener('change', () => void settle());
-    document.addEventListener(CHANGED, () => void settle());
+    for (const asked of [mouse, calm]) asked.addEventListener('change', settle);
+    document.addEventListener(CHANGED, settle);
     document.addEventListener('nouride:play', (event) => {
       playing = (event as CustomEvent<{ on: boolean }>).detail.on;
-      void settle();
+      settle();
     });
   }
 </script>
@@ -198,11 +189,14 @@ const files = Object.fromEntries(
     transform: rotate(-4deg);
   }
 
-  /* A chapter's picture while the cat is out of it. Over the entrance's own opacity, which is an animation; and in one
-     step both ways, or for the length of a fade there would be two cats, or none. */
-  :global(.is-away) {
-    opacity: 0 !important;
-    pointer-events: none;
+  /* A chapter's picture while the cat is out of it, where one that is out is drawn: on paper every cat is at home. Over
+     the entrance's own opacity, which is an animation; and in one step both ways, or for the length of a fade there
+     would be two cats, or none. */
+  @media screen and (prefers-reduced-motion: no-preference) {
+    :global(.is-away) {
+      opacity: 0 !important;
+      pointer-events: none;
+    }
   }
   :global(.is-swapped) {
     transition: none !important;

@@ -31,23 +31,25 @@ const t = catCopy(locale);
 <script>
   import { CHANGED, catIsOn, heroIsBy, setCat } from '../companion/choice.mjs';
 
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cat-switch]')) {
-      const show = () => button.setAttribute('aria-checked', String(catIsOn()));
-      button.addEventListener('click', () => setCat(!catIsOn()));
-      document.addEventListener(CHANGED, show);
-      document.addEventListener('nouride:play', (event) => button.classList.toggle('is-out', (event as CustomEvent<{ on: boolean }>).detail.on));
-      const early = () => button.classList.toggle('is-early', !heroIsBy());
-      show();
-      // Out of the docs page's own layer, which lies under the table of contents' column: there a click never reached it.
-      if (button.classList.contains('in-docs')) document.body.append(button);
-      else {
-        early();
-        window.addEventListener('scroll', early, { passive: true });
-        window.addEventListener('resize', early);
-      }
-      button.hidden = false;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-cat-switch]')) {
+    const show = () => {
+      button.setAttribute('aria-checked', String(catIsOn()));
+      button.hidden = calm.matches;
+    };
+    const early = () => button.classList.toggle('is-early', !heroIsBy());
+    button.addEventListener('click', () => setCat(!catIsOn()));
+    document.addEventListener(CHANGED, show);
+    calm.addEventListener('change', show);
+    document.addEventListener('nouride:play', (event) => button.classList.toggle('is-out', (event as CustomEvent<{ on: boolean }>).detail.on));
+    // Out of the docs page's own layer, which lies under the table of contents' column: there a click never reached it.
+    if (button.classList.contains('in-docs')) document.body.append(button);
+    else {
+      early();
+      window.addEventListener('scroll', early, { passive: true });
+      window.addEventListener('resize', early);
     }
+    show();
   }
 </script>
 
