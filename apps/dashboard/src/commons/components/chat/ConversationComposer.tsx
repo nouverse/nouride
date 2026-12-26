@@ -5,7 +5,7 @@
  * transcript above it; the conversation hands in what the box sends with and is told only what was sent.
  */
 
-import { useImperativeHandle, useLayoutEffect, useRef, useState, type RefObject, type SetStateAction } from "react";
+import { useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject, type SetStateAction } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LiveTurn, Room, SlashCommand } from "@nouride/wire";
 import type { Attachments } from "@/commons/hooks/use-attachments";
@@ -13,15 +13,28 @@ import type { ChatAgents } from "@/commons/hooks/use-chat-agents";
 import type { Conversation as ConversationState } from "@/commons/hooks/use-conversation";
 import { useDraft } from "@/commons/hooks/use-draft";
 import { api } from "@/commons/lib/api";
-import { takeMessage, useWords, type Outgoing } from "@/commons/lib/chat-box";
+import { takeMessage, useAnswers, useWords, type Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { fitTextarea } from "@/commons/lib/fit-textarea";
+import { answeredAs, type SaidMessage } from "@/commons/lib/said";
 import { Composer } from "./Composer";
 import { applyMention, matchMentions, mentionToken, orderMentions } from "./MentionMenu";
+import { Answering } from "./Quoted";
 import { applyCommand, matchCommands, slashToken } from "./SlashMenu";
 
 export interface ConversationComposerHandle {
   pickPrompt: (prompt: string) => void;
+  /** Puts a message over the box: what is written there answers it. */
+  reply: (said: SaidMessage) => void;
+}
+
+/** Under a room's box: who answers a message that tags nobody. The daemon's own answer, never a guess. */
+function untaggedWords(answers: string | undefined, nameOf: (agentId: string) => string): ReactNode {
+  return (
+    <>
+      Type @ to tag an agent. No tag: {answers ? <b className="font-semibold">{nameOf(answers)} answers</b> : "nobody answers here"}.
+    </>
+  );
 }
 
 /**
@@ -38,7 +51,8 @@ export function ConversationComposer({
   room,
   agents,
   agentName,
-  untaggedHint,
+  untagged,
+  nameOf,
   attachments,
   conversation,
   asks,
@@ -55,7 +69,9 @@ export function ConversationComposer({
   room: Room | null;
   agents: ChatAgents["agents"];
   agentName: string | undefined;
-  untaggedHint?: string | undefined;
+  /** In a room, who answers a message that tags nobody and answers no agent's, as the chat list says it. */
+  untagged: string | undefined;
+  nameOf: (agentId: string) => string;
   attachments: Attachments;
   conversation: Pick<ConversationState, "error" | "liveTurns" | "session" | "stop">;
   /** Elements picked on a page: they go with the next message, as a list after what is typed, and are gone once it is sent. */
@@ -64,6 +80,7 @@ export function ConversationComposer({
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [input, setInput] = useWords(box);
+  const [answers, setAnswers] = useAnswers(box);
   // As tall as the words in it, however they came there: typed, kept from before, put back.
   useLayoutEffect(() => {
     if (textareaRef.current) fitTextarea(textareaRef.current);
@@ -76,13 +93,17 @@ export function ConversationComposer({
         setInput(prompt);
         textareaRef.current?.focus();
       },
+      reply(said: SaidMessage) {
+        setAnswers(answeredAs(said));
+        textareaRef.current?.focus({ preventScroll: true });
+      },
     }),
-    [setInput],
+    [setInput, setAnswers],
   );
 
-  // A message written for the person to send (`AskAgentButton`): in the box once, in place of what it held, files
-  // attached included, and never sent from here.
-  useDraft({ draft: known ? draft?.text : undefined, onTaken: () => draft?.onTaken(), setInput, onPut: attachments.clear, textareaRef });
+  // A message written for the person to send (`AskAgentButton`): in the box once, in place of all it held, and never
+  // sent from here.
+  useDraft({ draft: known ? draft?.text : undefined, onTaken: () => draft?.onTaken(), setInput, onPut: () => (attachments.clear(), setAnswers(null)), textareaRef });
 
   const { slash, mention } = useCompletionMenus({
     input,
@@ -101,6 +122,13 @@ export function ConversationComposer({
     if (canSend) onSend(takeMessage(box, asks));
   };
 
+  // A reply to an agent's message goes to that agent, as on a chat app, while the agent is in the room.
+  const answered = room?.members.some((member) => member.agentId === answers?.agentId) ? answers?.agentId : undefined;
+  const drop = () => {
+    setAnswers(null);
+    textareaRef.current?.focus();
+  };
+
   return (
     <Composer
       input={input}
@@ -112,7 +140,8 @@ export function ConversationComposer({
       textareaRef={textareaRef}
       room={room}
       agentName={agentName}
-      {...(room ? { untaggedHint } : {})}
+      hint={room ? untaggedWords(answered ?? untagged, nameOf) : null}
+      over={answers ? <Answering message={answers} onDrop={drop} /> : null}
       attachments={attachments}
       conversation={conversation}
       asks={asks}

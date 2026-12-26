@@ -961,8 +961,8 @@ terakhirnya.
 
 ### Tulisanmu menunggu kamu
 
-Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72). Buka halaman lain atau
-chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
+Pesan yang belum kamu kirim tetap di kotak chat-nya, beserta file yang kamu lampirkan (0.8.72) dan pesan yang
+dijawabnya. Buka halaman lain atau chat lain, tutup tab-nya, kembali lagi nanti: masih ada. Tiap chat menyimpan punyanya sendiri, termasuk chat baru
 dengan tiap agent dan sebuah room, dan chat kecil di atas halaman menampilkan kotak yang sama dengan Chats untuk
 percakapan yang sama. Isinya hilang setelah kamu kirim atau kosongkan, dan ikut terhapus kalau percakapannya kamu
 hapus.
@@ -1117,10 +1117,16 @@ diketik di room itu berbuat sama, dan setelan yang membuat grup di aplikasi chat
 menghapus room. Kalau satu agent di room bertanya ke agent lain yang juga ada di situ, jawabannya jadi pesan agent itu
 sendiri, di atas balasan agent yang bertanya (0.8.39).
 
-**Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Copy** dan, di room, **…** yang isinya
-**Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah pesan
-terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
+**Yang bisa kamu lakukan dengan sebuah pesan** ada di bawah pesannya (0.8.73): **Reply**, **Copy** dan, di room, **…**
+yang isinya **Start topic** dan **Pin**. Di komputer tombolnya muncul waktu pesannya kamu tunjuk, dan selalu ada di bawah
+pesan terbaru. Di HP tombolnya selalu ada di bawah pesan agent, dan menahan jari di pesan mana pun, pesanmu sendiri juga,
 membuka semuanya. Klik kanan tetap membuka menu browser-mu.
+
+**Reply** menjawab satu pesan di antara yang banyak (0.8.73). Pesan itu muncul di atas kotak ketik, dengan nama yang
+menulisnya, dan yang kamu kirim berikutnya menjawab pesan itu: agent membaca keduanya bersama. **✕** membatalkannya. Di
+room, agent yang pesannya kamu jawab adalah yang menjawabmu, tanpa tag. Setelah terkirim, pesan yang dijawab ada di
+sebaris di atas kata-katamu: tekan baris itu untuk menuju ke sana. Chat di aplikasi chat dijawab di aplikasinya, jadi
+pesannya gak punya **Reply** di sini.
 
 **Pins, Topics, dan Scheduled** ada di atas chat sebuah room, jadi room yang panjang bisa dibaca dari yang penting saja.
 

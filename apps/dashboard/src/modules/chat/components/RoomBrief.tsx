@@ -16,7 +16,8 @@ import { whenNextRuns } from "@/commons/lib/automation-day";
 import { cn } from "@/commons/lib/utils";
 import { shortWhen } from "@/commons/lib/when";
 import { startWords } from "@/commons/lib/automation-trigger";
-import { preview, type TopicRoom } from "../lib/topics";
+import { preview } from "@/commons/lib/said";
+import type { TopicRoom } from "../lib/topics";
 import { TopicRow } from "./TopicRow";
 
 const TABS = ["pins", "topics", "scheduled"] as const;

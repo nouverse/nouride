@@ -14,7 +14,7 @@
  */
 
 import { enterSends } from "@/commons/lib/enter-sends";
-import type { RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { Send, Square, SquareSlash } from "lucide-react";
 import type { Room, SlashCommand } from "@nouride/wire";
 import type { Conversation } from "@/commons/hooks/use-conversation";
@@ -58,7 +58,9 @@ export interface ComposerProps {
   room: Room | null;
   agentName: string | undefined;
   /** In a room, who answers a message that tags nobody, in words (`untaggedWords`). */
-  untaggedHint?: string | undefined;
+  hint?: ReactNode;
+  /** In the box over what is typed: the message it answers. */
+  over?: ReactNode;
   slash: MenuState<SlashCommand> & { open: boolean; toggle: () => void };
   mention: MenuState<MentionCandidate> & { index: number };
   attachments: {
@@ -90,7 +92,8 @@ export function Composer(props: ComposerProps) {
     textareaRef,
     room,
     agentName,
-    untaggedHint,
+    hint,
+    over,
     attachments,
     conversation,
     asks,
@@ -126,7 +129,7 @@ export function Composer(props: ComposerProps) {
 
         {asks && asks.rows.length > 0 ? <AskRows asks={asks} who={room ? undefined : agentName} onPast={() => textareaRef.current?.focus()} /> : null}
 
-        <div className="relative flex items-end gap-1 bg-base-200/60 border border-base-content/[0.12] focus-within:border-primary/50 focus-within:bg-base-100 focus-within:ring-4 focus-within:ring-primary/10 rounded-3xl p-2 sm:p-2.5 shadow-sm transition-all">
+        <div className="relative bg-base-200/60 border border-base-content/[0.12] focus-within:border-primary/50 focus-within:bg-base-100 focus-within:ring-4 focus-within:ring-primary/10 rounded-3xl shadow-sm transition-all">
           <MentionMenu
             candidates={mentionMatches}
             active={mentionIndex}
@@ -139,168 +142,172 @@ export function Composer(props: ComposerProps) {
             onPick={pickCommand}
             onHover={setSlashActive}
           />
-          <AttachButton onFiles={attachments.add} disabled={!writable} />
-          <button
-            type="button"
-            title="Commands that start with /: answered by Nouride itself, with no AI call"
-            aria-label="Slash commands"
-            aria-expanded={slashOpen}
-            disabled={!writable}
-            // Focus stays in the textarea, so the blur below does not close the menu a moment
-            // before this click opens it.
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={toggleSlash}
-            // An icon the size and colour of the paperclip beside it: a "/" set in bold mono leaned and sat
-            // lower than every other control in the row.
-            className={`btn btn-ghost btn-sm btn-circle shrink-0 disabled:opacity-30 mb-1 ${
-              slashOpen
-                ? "bg-primary/10 text-primary"
-                : "text-base-content/65 hover:text-base-content"
-            }`}
-          >
-            <SquareSlash size={16} />
-          </button>
-          <textarea
-            ref={textareaRef}
-            // What a new build's reload waits on (`shell-worker.ts`): a message half written here, focused or not.
-            data-composer
-            // One line is 40px, its text centred on the 20px the 32px buttons beside it centre on (`mb-1`): at 42px
-            // with a 1.625 line height the text sat 5px above the icons.
-            className="w-full bg-transparent border-0 resize-none max-h-40 min-h-10 px-3 py-[9px] text-sm leading-[22px] text-base-content placeholder:text-base-content/65 max-sm:placeholder:truncate focus:outline-none disabled:opacity-50"
-            /*
-              One line of it on a phone, cut with an ellipsis: at the 16px a phone's field is, it wrapped to a second line
-              the one-row box cut in half.
+          {over}
+          <div className="flex items-end gap-1 p-2 sm:p-2.5">
+            <AttachButton onFiles={attachments.add} disabled={!writable} />
+            <SlashButton isOpen={slashOpen} disabled={!writable} onClick={toggleSlash} />
+            <textarea
+              ref={textareaRef}
+              // What a new build's reload waits on (`shell-worker.ts`): a message half written here, focused or not.
+              data-composer
+              // One line is 40px, its text centred on the 20px the 32px buttons beside it centre on (`mb-1`): at 42px
+              // with a 1.625 line height the text sat 5px above the icons.
+              className="w-full bg-transparent border-0 resize-none max-h-40 min-h-10 px-3 py-[9px] text-sm leading-[22px] text-base-content placeholder:text-base-content/65 max-sm:placeholder:truncate focus:outline-none disabled:opacity-50"
+              /*
+                One line of it on a phone, cut with an ellipsis: at the 16px a phone's field is, it wrapped to a second line
+                the one-row box cut in half.
 
-              A room has no current agent to name. "Message Nero…" in a room is a lie the page
-              told because it derived a name from whichever agent answered last — so it changed
-              under the reader between messages, and suggested that typing here reached that one.
-            */
-            placeholder={
-              !writable
-                ? "Read-only: this conversation belongs to another chat app"
-                : room
-                  ? "Message the room"
-                  : `Message ${currentAgent?.displayName || "agent"}…`
-            }
-            rows={1}
-            disabled={!writable}
-            value={input}
-            onChange={(e) => {
-              setInput(e.target.value);
-              // A new keystroke is a new question, so Escape's dismissal does not outlive the
-              // token it was about — but leaving `/status ` still keeps the menu shut, because
-              // there is no token left to match.
-              props.slash.onTyped();
-              // Back to the top: the list has just been refiltered by the keystroke, so a
-              // highlight held over from the old list would point at a different name.
-              props.mention.onTyped();
-            }}
-            onKeyDown={(e) => {
-              /**
-               * The mention menu first, because the two cannot both be open: a slash command is
-               * the first word and a mention is at the caret. Ordered anyway rather than left to
-               * chance — `/model @nero` is a real thing to type, and there the mention is what
-               * is being completed.
-               *
-               * Both menus share `completionKey`, which used to be these eighty-five lines
-               * twice. The one difference between them is `startAt`, and it is the interesting
-               * one: the slash menu starts unhighlighted so Enter still *sends* `/status`.
-               */
-              const mention = completionKey({
-                event: e,
-                count: mentionMatches.length,
-                active: mentionActive,
-                startAt: 0,
-              });
-              if (mention) {
-                e.preventDefault();
-                if (mention.kind === "move") setMentionActive(mention.to);
-                else if (mention.kind === "dismiss") {
-                  setMentionDismissed(true);
-                  setMentionActive(0);
-                } else pickMention(mentionMatches[mention.index]!.agentId);
-                return;
+                A room has no current agent to name. "Message Nero…" in a room is a lie the page
+                told because it derived a name from whichever agent answered last — so it changed
+                under the reader between messages, and suggested that typing here reached that one.
+              */
+              placeholder={
+                !writable
+                  ? "Read-only: this conversation belongs to another chat app"
+                  : room
+                    ? "Message the room"
+                    : `Message ${currentAgent?.displayName || "agent"}…`
               }
+              rows={1}
+              disabled={!writable}
+              value={input}
+              onChange={(e) => {
+                setInput(e.target.value);
+                // A new keystroke is a new question, so Escape's dismissal does not outlive the
+                // token it was about — but leaving `/status ` still keeps the menu shut, because
+                // there is no token left to match.
+                props.slash.onTyped();
+                // Back to the top: the list has just been refiltered by the keystroke, so a
+                // highlight held over from the old list would point at a different name.
+                props.mention.onTyped();
+              }}
+              onKeyDown={(e) => {
+                /**
+                 * The mention menu first, because the two cannot both be open: a slash command is
+                 * the first word and a mention is at the caret. Ordered anyway rather than left to
+                 * chance — `/model @nero` is a real thing to type, and there the mention is what
+                 * is being completed.
+                 *
+                 * Both menus share `completionKey`, which used to be these eighty-five lines
+                 * twice. The one difference between them is `startAt`, and it is the interesting
+                 * one: the slash menu starts unhighlighted so Enter still *sends* `/status`.
+                 */
+                const mention = completionKey({
+                  event: e,
+                  count: mentionMatches.length,
+                  active: mentionActive,
+                  startAt: 0,
+                });
+                if (mention) {
+                  e.preventDefault();
+                  if (mention.kind === "move") setMentionActive(mention.to);
+                  else if (mention.kind === "dismiss") {
+                    setMentionDismissed(true);
+                    setMentionActive(0);
+                  } else pickMention(mentionMatches[mention.index]!.agentId);
+                  return;
+                }
 
-              const slash = completionKey({
-                event: e,
-                count: slashMatches.length,
-                active: slashActive,
-                startAt: -1,
-              });
-              if (slash) {
-                e.preventDefault();
-                if (slash.kind === "move") setSlashActive(slash.to);
-                else if (slash.kind === "dismiss") closeSlash();
-                else pickCommand(slashMatches[slash.index] as SlashCommand);
-                return;
-              }
+                const slash = completionKey({
+                  event: e,
+                  count: slashMatches.length,
+                  active: slashActive,
+                  startAt: -1,
+                });
+                if (slash) {
+                  e.preventDefault();
+                  if (slash.kind === "move") setSlashActive(slash.to);
+                  else if (slash.kind === "dismiss") closeSlash();
+                  else pickCommand(slashMatches[slash.index] as SlashCommand);
+                  return;
+                }
 
-              // On a phone Enter is a new line, the only key there that can make one: the button sends.
-              if (enterSends(e)) {
-                e.preventDefault();
-                submit();
-              } else continueListOnNewLine(e);
-            }}
-            onPaste={(e) => {
-              // A screenshot on the clipboard is the most common attachment there is, and the
-              // browser offers it here as a file. A long text paste becomes one too (`pastedAsFile`).
-              const long = pastedAsFile(e.clipboardData.getData("text/plain"), attachments.files.length + 1);
-              const pasted = [...e.clipboardData.files, ...(long ? [long] : [])];
-              if (pasted.length > 0) {
-                e.preventDefault();
-                attachments.add(pasted);
-              }
-            }}
-            // Clicking away closes it. The menu's own rows hold the focus themselves, so this
-            // fires for everything except choosing one — which is exactly the set that means
-            // "not now".
-            onBlur={() => {
-              closeSlash();
-              setMentionDismissed(true);
-              setMentionActive(0);
-            }}
-          />
+                // On a phone Enter is a new line, the only key there that can make one: the button sends.
+                if (enterSends(e)) {
+                  e.preventDefault();
+                  submit();
+                } else continueListOnNewLine(e);
+              }}
+              onPaste={(e) => {
+                // A screenshot on the clipboard is the most common attachment there is, and the
+                // browser offers it here as a file. A long text paste becomes one too (`pastedAsFile`).
+                const long = pastedAsFile(e.clipboardData.getData("text/plain"), attachments.files.length + 1);
+                const pasted = [...e.clipboardData.files, ...(long ? [long] : [])];
+                if (pasted.length > 0) {
+                  e.preventDefault();
+                  attachments.add(pasted);
+                }
+              }}
+              // Clicking away closes it. The menu's own rows hold the focus themselves, so this
+              // fires for everything except choosing one — which is exactly the set that means
+              // "not now".
+              onBlur={() => {
+                closeSlash();
+                setMentionDismissed(true);
+                setMentionActive(0);
+              }}
+            />
 
-          {/*
-            Send stays while an agent works, with a stop *beside* it.
+            {/*
+              Send stays while an agent works, with a stop *beside* it.
 
-            In a room the other members are free, and the composer refusing input was the thing that
-            made a room feel broken — a question for Nero could not be typed because Nouva was reading
-            a web page. In a one-to-one chat there is now something to say too: a message sent while
-            the agent works is read by its turn at the next step (steering), so swapping send for stop
-            there would hide the one way to change course without stopping.
-          */}
-          {busy ? (
+              In a room the other members are free, and the composer refusing input was the thing that
+              made a room feel broken — a question for Nero could not be typed because Nouva was reading
+              a web page. In a one-to-one chat there is now something to say too: a message sent while
+              the agent works is read by its turn at the next step (steering), so swapping send for stop
+              there would hide the one way to change course without stopping.
+            */}
+            {busy ? (
+              <button
+                type="button"
+                onClick={() => conversation.stop()}
+                className={
+                  room
+                    ? "btn btn-ghost btn-sm btn-circle shrink-0 text-error active:scale-90 transition-all mb-1"
+                    : "btn btn-error btn-sm btn-circle shrink-0 shadow-md active:scale-90 transition-all mb-1"
+                }
+                title={room ? "Stop what is running in this room" : "Stop generation"}
+                aria-label="Stop what is running"
+              >
+                <Square size={room ? 13 : 14} className="fill-current" />
+              </button>
+            ) : null}
             <button
               type="button"
-              onClick={() => conversation.stop()}
-              className={
-                room
-                  ? "btn btn-ghost btn-sm btn-circle shrink-0 text-error active:scale-90 transition-all mb-1"
-                  : "btn btn-error btn-sm btn-circle shrink-0 shadow-md active:scale-90 transition-all mb-1"
-              }
-              title={room ? "Stop what is running in this room" : "Stop generation"}
-              aria-label="Stop what is running"
+              onClick={submit}
+              title={attachments.uploading ? "waiting for the upload to finish" : busy && !room ? "Send: read before its next step" : "Send"}
+              disabled={!canSend}
+              className="btn btn-primary btn-sm btn-circle shrink-0 shadow-md shadow-primary/25 active:scale-90 transition-all disabled:opacity-30 mb-1"
+              aria-label="Send message"
             >
-              <Square size={room ? 13 : 14} className="fill-current" />
+              <Send size={14} />
             </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={submit}
-            title={attachments.uploading ? "waiting for the upload to finish" : busy && !room ? "Send: read before its next step" : "Send"}
-            disabled={!canSend}
-            className="btn btn-primary btn-sm btn-circle shrink-0 shadow-md shadow-primary/25 active:scale-90 transition-all disabled:opacity-30 mb-1"
-            aria-label="Send message"
-          >
-            <Send size={14} />
-          </button>
+          </div>
         </div>
 
-        <UnderTheBox hint={room ? untaggedHint : undefined} writable={writable} />
+        <UnderTheBox hint={hint} writable={writable} />
       </div>
     </div>
+  );
+}
+
+function SlashButton({ isOpen, disabled, onClick }: { isOpen: boolean; disabled: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      title="Commands that start with /: answered by Nouride itself, with no AI call"
+      aria-label="Slash commands"
+      aria-expanded={isOpen}
+      disabled={disabled}
+      // Focus stays in the box, whose blur closes the menu a moment before this click opens it.
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      // An icon the size and colour of the paperclip beside it: a "/" set in bold mono leaned and sat
+      // lower than every other control in the row.
+      className={`btn btn-ghost btn-sm btn-circle shrink-0 disabled:opacity-30 mb-1 ${isOpen ? "bg-primary/10 text-primary" : "text-base-content/65 hover:text-base-content"}`}
+    >
+      <SquareSlash size={16} />
+    </button>
   );
 }
 
@@ -309,7 +316,7 @@ export function Composer(props: ComposerProps) {
  * router's own answer, never a guess); from a tablet up, the keys, out of the placeholder, where they ran on past the box
  * and read as part of the message. Empty, it was 16px and a gap of nothing under the box on a phone.
  */
-function UnderTheBox({ hint, writable }: { hint: string | undefined; writable: boolean }) {
+function UnderTheBox({ hint, writable }: { hint: ReactNode; writable: boolean }) {
   if (!hint && !writable) return null;
   return (
     <div className={`${hint ? "flex" : "hidden sm:flex"} min-h-4 items-center justify-between gap-3 px-2 text-[11px] text-base-content/65`}>

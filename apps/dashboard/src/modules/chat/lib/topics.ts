@@ -46,17 +46,6 @@ export function suggestName(text: string): string {
   return cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).trim().slice(0, SUGGESTED_MAX);
 }
 
-/** A message on one line, without the marks of its Markdown. */
-export const preview = (text: string): string =>
-  text
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|?)+\s*$/gm, " ")
-    .replace(/^\s*(?:#{1,6}|>)\s+/gm, "")
-    .replace(/[*`]+/g, "")
-    .replaceAll("|", " ")
-    .replace(/\s+/g, " ")
-    .trim();
-
 export const quoted = (who: string, text: string): string => `${`**${who}:** ${text.trim()}`.split("\n").map((line) => `> ${line}`.trimEnd()).join("\n")}\n\n`;
 
 /** The tags a new topic is offered: the usual ones, and those its room uses. */

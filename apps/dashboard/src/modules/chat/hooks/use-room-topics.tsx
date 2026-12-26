@@ -8,6 +8,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import type { Room } from "@nouride/wire";
 import { useSeen } from "@/commons/hooks/use-seen";
 import { boxOf, putBefore } from "@/commons/lib/chat-box";
+import { goToMessage } from "@/commons/lib/go-to-message";
 import type { RoomActions } from "@/commons/lib/message-acts";
 import { whoSaid, type SaidMessage } from "@/commons/lib/said";
 import { useWho } from "@/commons/lib/session";
@@ -26,13 +27,6 @@ interface RoomTopics {
 }
 
 const NOTHING: RoomTopics = { actions: null, brief: () => null, panel: null, dialog: null };
-
-/** Shows a message of the open conversation, or says it is not on the page: older than what is drawn, or gone. */
-function goTo(id: string): boolean {
-  const message = [...document.querySelectorAll<HTMLElement>("[data-message]")].find((one) => one.dataset.message === id);
-  message?.scrollIntoView({ block: "center", behavior: "smooth" });
-  return message !== undefined;
-}
 
 export function useRoomTopics(chatId: string | undefined, data: ChatListData, writes: boolean): RoomTopics {
   const who = useWho();
@@ -67,7 +61,7 @@ export function useRoomTopics(chatId: string | undefined, data: ChatListData, wr
         isUnread={isUnread}
         isFolded={panelFor === chatId}
         onUnpin={writes ? toggle : undefined}
-        onGoTo={goTo}
+        onGoTo={goToMessage}
         onNewTopic={onNew}
         onAllTopics={() => setPanelFor(chatId)}
       />

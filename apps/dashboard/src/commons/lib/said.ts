@@ -5,7 +5,7 @@
  * agent's answer has its turn's (`web/control/said-here.ts` in the engine).
  */
 
-import type { ChatTurn, RoomMessage, TurnStep } from "@nouride/wire";
+import type { ChatTurn, QuotedMessage, RoomMessage, TurnStep } from "@nouride/wire";
 import type { Entry } from "./interleave";
 import { splitThinking } from "./steps";
 import { saidAsDrawn, wordsOf } from "./turn-display";
@@ -29,6 +29,30 @@ export const whoSaid = ({ agentId, name }: SaidMessage, nameOf: (agentId: string
 
 /** What it is called by: its words, and with none its files' names, as the daemon calls it. */
 export const callOf = ({ text, files }: SaidMessage): string => text || files.join(", ");
+
+/** A message on one line, without the marks of its Markdown. */
+export const preview = (text: string): string =>
+  text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*\|?(?:\s*:?-{3,}:?\s*\|?)+\s*$/gm, " ")
+    .replace(/^\s*(?:#{1,6}|>)\s+/gm, "")
+    .replace(/[*`]+/g, "")
+    .replaceAll("|", " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** A message that another one answers, with the id the daemon finds it by. */
+export type Answered = QuotedMessage & { id: string };
+
+/** One line of it is drawn. The agent reads it whole: the daemon finds it by its id. */
+const ANSWERED_MAX = 300;
+
+/** A message as the one that answers it holds it. None for one the daemon kept no id of. */
+export function answeredAs(said: SaidMessage): Answered | null {
+  const { id, agentId, name } = said;
+  if (!id) return null;
+  return { id, ...(agentId ? { agentId } : name ? { name } : {}), text: callOf(said).slice(0, ANSWERED_MAX) };
+}
 
 const orEmpty = (text: string): string => (text.trim() ? text : "");
 const by = (name: string | undefined): { name?: string } => (name?.trim() ? { name: name.trim() } : {});

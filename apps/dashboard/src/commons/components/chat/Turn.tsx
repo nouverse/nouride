@@ -15,7 +15,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Pencil, PencilLine, Square } from "lucide-react";
 import { Markdown } from "@/commons/components/ui/Markdown";
 import { HtmlBlocks, turnHtmlPreview } from "@/commons/lib/html-preview";
-import type { ChatTurn, LiveTurn, TurnAttachment, TurnStep } from "@nouride/wire";
+import type { ChatTurn, LiveTurn, QuotedMessage, TurnAttachment, TurnStep } from "@nouride/wire";
 import { AttachmentList } from "./Attachments";
 import { saidWhileWorking, splitThinking } from "@/commons/lib/steps";
 import { answerIn, askedIn, saidAtWork } from "@/commons/lib/said";
@@ -24,6 +24,7 @@ import { StepPill } from "@/commons/components/turns/Steps";
 import { LiveStepLine } from "@/commons/components/turns/StepLine";
 import { BETWEEN_MESSAGES, MessageFrame, MessageRow, PinnedMark } from "@/commons/components/chat/MessageRow";
 import { PersonMessage } from "@/commons/components/chat/PersonMessage";
+import { Quoted } from "@/commons/components/chat/Quoted";
 import { AgentReply } from "@/commons/components/chat/AgentReply";
 import { AskAnswers } from "@/commons/components/chat/AskAnswers";
 import { SystemNote } from "@/commons/components/chat/SystemNote";
@@ -35,12 +36,15 @@ import { showEdit } from "@/commons/hooks/use-page-follows";
 
 export function UserBubble({
   text,
+  quoted,
   attachments = [],
   sessionId = "",
   edited,
   motion = "",
 }: {
   text: string;
+  /** What it answers. */
+  quoted?: QuotedMessage[] | undefined;
   /** What the person sent with it. */
   attachments?: TurnAttachment[];
   sessionId?: string;
@@ -53,15 +57,18 @@ export function UserBubble({
     <div className={`flex flex-col items-end space-y-1.5 origin-bottom-right ${motion}`}>
       <PinnedMark />
       <AttachmentList sessionId={sessionId} files={attachments} align="end" />
-      {text && (
+      {text || quoted?.length ? (
         // Mist, not the brand blue: the blue is for signals and actions, and a message is neither (the Nouverse design rules).
         // Markdown as an agent's answer is, so what a person writes as a list or code reads as one; tags stay tags.
         <div className="min-w-0 max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-xs bg-secondary/20 text-base-content px-4 py-3 text-sm shadow-xs font-normal leading-relaxed [overflow-wrap:anywhere]">
-          <TagsInMarkdown>
-            <Markdown source={text} />
-          </TagsInMarkdown>
+          <Quoted quoted={quoted} here />
+          {text ? (
+            <TagsInMarkdown>
+              <Markdown source={text} />
+            </TagsInMarkdown>
+          ) : null}
         </div>
-      )}
+      ) : null}
       {edited && <EditedMark />}
       <MessageRow end />
     </div>
@@ -117,7 +124,7 @@ function SaidWhileWorking({ steps, quote }: { steps: TurnStep[]; quote: boolean 
           </p>
         ) : (
           <MessageFrame key={step.seq} said={saidAtWork(step)}>
-            <UserBubble text={text} edited={edited} />
+            <UserBubble text={text} quoted={step.quoted} edited={edited} />
           </MessageFrame>
         );
       })}
@@ -135,9 +142,9 @@ function Asked({ turn, sessionId, asker }: { turn: ChatTurn; sessionId: string; 
   return (
     <MessageFrame said={askedIn(turn)}>
       {asker === undefined ? (
-        <UserBubble text={wordsOf(turn)} attachments={inbound} sessionId={sessionId} edited={answersAnEdit(turn)} />
+        <UserBubble text={wordsOf(turn)} quoted={turn.quoted} attachments={inbound} sessionId={sessionId} edited={answersAnEdit(turn)} />
       ) : (
-        <PersonMessage name={asker} text={wordsOf(turn)} files={sessionId && inbound.length > 0 ? <AttachmentList sessionId={sessionId} files={inbound} /> : null}>
+        <PersonMessage name={asker} text={wordsOf(turn)} quoted={turn.quoted} files={sessionId && inbound.length > 0 ? <AttachmentList sessionId={sessionId} files={inbound} /> : null}>
           {answersAnEdit(turn) ? <EditedMark /> : null}
         </PersonMessage>
       )}

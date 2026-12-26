@@ -196,6 +196,8 @@ export const chatApi = {
     senderName?: string;
     senderId?: string;
     attachments?: { path: string; mimeType: string; filename: string }[];
+    /** The message it answers, by its id alone: the daemon reads its words itself, and refuses an id not of this conversation. */
+    replyTo?: string;
     /** The page it is written from, which the agent is then told: the floating chat's, and nothing else sends one. */
     page?: OpenPage;
     /** What the pane beside the conversation has open as it is written, which the agent is then told (`pane/open.ts`). */

@@ -173,7 +173,7 @@ describe("a message of files alone", () => {
     const view = await mount();
     try {
       await eventually(() => Boolean(view.latest()?.turns.some((turn) => turn.id === "turn_1")), 2_000, "the conversation as it was");
-      view.latest()!.send("", FILES);
+      view.latest()!.send("", { files: FILES });
       await eventually(() => view.latest()?.pending === "2 files", 1_000, "the placeholder");
       // The turn before is not its turn, however long it stays the newest.
       const calls = daemon.liveCalls;

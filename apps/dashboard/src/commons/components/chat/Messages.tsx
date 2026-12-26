@@ -5,26 +5,27 @@
  */
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Copy } from "lucide-react";
+import { Copy, Reply } from "lucide-react";
 import { Sheet } from "@/commons/components/ui/Sheet";
 import { SheetRow } from "@/commons/components/ui/SheetRow";
 import { useToast } from "@/commons/components/ui/toast";
 import { useTouch, useWide } from "@/commons/hooks/use-wide";
 import { copyText } from "@/commons/lib/clipboard";
-import { MessageActsProvider, useRoomActions, type MessageActs } from "@/commons/lib/message-acts";
+import { MessageActsProvider, useMessageActs, useRoomActions, type MessageActs } from "@/commons/lib/message-acts";
 import type { SaidMessage } from "@/commons/lib/said";
-import { roomActsOf } from "./MessageRow";
+import { replyTo, roomActsOf } from "./MessageRow";
 
 interface Shown {
   said: SaidMessage;
   what: "all" | "more";
 }
 
-export function Messages({ last, children }: { last: string | undefined; children: ReactNode }) {
+/** `onReply`: puts a message over the box, to be answered. Left out where nothing can be written. */
+export function Messages({ last, onReply, children }: { last: string | undefined; onReply?: MessageActs["reply"]; children: ReactNode }) {
   const wide = useWide();
   const hasSheet = useTouch() || !wide;
   const [shown, setShown] = useState<Shown | null>(null);
-  const acts = useMemo<MessageActs>(() => ({ last, wide, ...(hasSheet ? { show: (said, what) => setShown({ said, what }) } : {}) }), [last, wide, hasSheet]);
+  const acts = useMemo<MessageActs>(() => ({ last, wide, reply: onReply, ...(hasSheet ? { show: (said, what) => setShown({ said, what }) } : {}) }), [last, wide, onReply, hasSheet]);
   return (
     <MessageActsProvider value={acts}>
       {children}
@@ -34,6 +35,7 @@ export function Messages({ last, children }: { last: string | undefined; childre
 }
 
 function MessageSheet({ shown, onClose }: { shown: Shown | null; onClose: () => void }) {
+  const { reply } = useMessageActs();
   const room = useRoomActions();
   const toast = useToast();
   // Still drawn as it goes, with what it held.
@@ -45,7 +47,14 @@ function MessageSheet({ shown, onClose }: { shown: Shown | null; onClose: () => 
     if (await copyText(text)) toast.success("Copied");
     else toast.error("Could not copy the message", new Error("This browser did not allow it."));
   };
-  const rows = at ? [...(at.what === "all" && at.said.text ? [{ title: "Copy", icon: <Copy size={16} aria-hidden="true" />, press: () => void copy(at.said.text) }] : []), ...roomActsOf(at.said, room)] : [];
+  const answer = at && replyTo(at.said, reply);
+  const rows = !at
+    ? []
+    : [
+        ...(at.what === "all" && answer ? [{ title: "Reply", icon: <Reply size={16} aria-hidden="true" />, press: answer }] : []),
+        ...(at.what === "all" && at.said.text ? [{ title: "Copy", icon: <Copy size={16} aria-hidden="true" />, press: () => void copy(at.said.text) }] : []),
+        ...roomActsOf(at.said, room),
+      ];
   return (
     <Sheet open={shown !== null} onClose={onClose} label="This message" lazy>
       <div className="flex flex-col px-3 pt-1 pb-4">

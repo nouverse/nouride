@@ -26,6 +26,7 @@ import { notesKey } from "@/commons/hooks/use-notes";
 import { paneOpenIn, type PaneReport } from "@/commons/components/pane/open";
 import { api, ApiError } from "@/commons/lib/api";
 import type { ReadyAttachment } from "@/commons/lib/chat-box";
+import type { Answered } from "@/commons/lib/said";
 import type { ChatEvent, ChatSession, ChatTurn, LiveTurn, OpenPage, RoomMessage, RunningHere, RunningJob } from "@nouride/wire";
 
 /**
@@ -158,8 +159,9 @@ export interface Conversation {
   jobsRead: boolean;
   /** How many more things its agents have running from other conversations: a number, never what they are. */
   elsewhere: number;
-  /** A message sent whose turn has not appeared yet. */
+  /** A message sent whose turn has not appeared yet, and the message it answers. */
   pending: string | null;
+  pendingAnswers: Answered | null;
   /**
    * This conversation opened on a message the page sent a moment before, from a new chat: what it then holds is what
    * arrives in it, not what it was opened on.
@@ -172,8 +174,7 @@ export interface Conversation {
   streaming: boolean;
   /** A send that was refused, or a turn that never started. */
   error: Error | null;
-  /** `page`: the dashboard page it is written from, which the agent is then told (the floating chat's alone). */
-  send: (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => void;
+  send: (text: string, more?: SentWith) => void;
   /** Everything in the chat, or one agent when a card names it. */
   stop: (agent?: string) => void;
   /** One row of the waiting strip: an ask or a helper the turn waits on, or a job. A mission is stopped on its page. */
@@ -185,6 +186,16 @@ export interface Conversation {
  * still the one on screen; the person may have gone to another, or left the page, before the daemon answered.
  */
 export type Outcome = (came: { here: boolean; sessionId?: string | undefined; error?: Error }) => void;
+
+/** What goes with a message besides its words. */
+interface SentWith {
+  files?: ReadyAttachment[];
+  /** The message it answers. */
+  answers?: Answered | null;
+  /** The dashboard page it is written from, which the agent is then told (the floating chat's alone). */
+  page?: OpenPage | undefined;
+  outcome?: Outcome;
+}
 
 /** Whether a chat is the one on screen here: no more once another is, or the page it was on is left. */
 function useOnScreen(chat: string | undefined): (chat: string | undefined) => boolean {
@@ -230,7 +241,7 @@ export function useConversation(input: {
   /** Which turns were running at the last poll, so one leaving the list can settle the transcript. */
   const seenRunning = useRef(new Set<string>());
   const [running, setRunning] = useState(NOTHING_RUNNING);
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<{ text: string; answers: Answered | null } | null>(null);
   const [startedHere, setStartedHere] = useState(false);
   const [startError, setStartError] = useState<Error | null>(null);
   const pendingSince = useRef(0);
@@ -275,7 +286,7 @@ export function useConversation(input: {
   }, [roomChatId, pending, transcript.data]);
 
   /** Read inside the loop, which closes over the first render's state. */
-  const pendingRef = useRef<string | null>(null);
+  const pendingRef = useRef<typeof pending>(null);
   pendingRef.current = pending;
   /** Set by the polling effect, called by `send`. Replaced by a no-op while nothing is polling. */
   const wake = useRef<() => void>(() => {});
@@ -427,7 +438,7 @@ export function useConversation(input: {
     if (carried && fresh) {
       // Its words alone: a first message of files alone carries none, and has no placeholder to clear.
       sentId.current = carried.messageId;
-      setPending(carried.text);
+      setPending(carried.text ? { text: carried.text, answers: null } : null);
       pendingSince.current = carried.at;
     }
 
@@ -575,13 +586,7 @@ export function useConversation(input: {
   }, [sessionId, roomChatId, chat, queryClient, readForReveal, resetReveal, readRoom, resetRoom]);
 
   const sendMutation = useMutation({
-    mutationFn: (input: {
-      text: string;
-      attachments?: ReadyAttachment[];
-      page?: OpenPage;
-      outcome?: Outcome;
-      from: { chat: string | undefined; sessionId: string | undefined };
-    }) =>
+    mutationFn: (input: SentWith & { text: string; from: { chat: string | undefined; sessionId: string | undefined } }) =>
       /**
        * No sender in the payload, deliberately.
        *
@@ -606,7 +611,8 @@ export function useConversation(input: {
               // A conversation that has begun keeps its own choice, made on its page: only a first message carries one.
               ...(sessionId ? {} : firstChoice.current?.()),
             }),
-        ...(input.attachments?.length ? { attachments: input.attachments } : {}),
+        ...(input.files?.length ? { attachments: input.files } : {}),
+        ...(input.answers ? { replyTo: input.answers.id } : {}),
         ...(input.page ? { page: input.page } : {}),
         ...openBeside(roomChatId ? undefined : sessionId),
       }),
@@ -621,7 +627,7 @@ export function useConversation(input: {
       // From here the placeholder is the message as the daemon kept it, a credential in it a handle, and its turn is
       // known by its id. Files alone keep their count, having no words; a placeholder already gone stays gone.
       if (here) sentId.current = result.messageId;
-      if (here && result.text) setPending((shown) => (shown === null ? null : result.text));
+      if (here && result.text) setPending((shown) => shown && { ...shown, text: result.text });
       // A room stays where it is: it is already addressed by its chat id, and there is no session to
       // navigate to — a member's session appears only once that member has taken a turn.
       if (roomChatId) {
@@ -653,10 +659,11 @@ export function useConversation(input: {
   });
 
   const send = useCallback(
-    (text: string, attachments?: ReadyAttachment[], page?: OpenPage, outcome?: Outcome) => {
+    (text: string, more: SentWith = {}) => {
       const trimmed = text.trim();
+      const files = more.files?.length ?? 0;
       // A message may be nothing but files — the same rule the daemon applies.
-      if (!trimmed && !attachments?.length) return;
+      if (!trimmed && files === 0) return;
       setStartError(null);
       /**
        * Sent while this one-to-one chat's turn runs: the daemon reads it into that turn at its next step
@@ -664,13 +671,13 @@ export function useConversation(input: {
        * set here would end as "no turn started". It is drawn from the running turn's record instead, with
        * what the agent said back. Words only, the daemon's rule: files and commands still start their own.
        */
-      const steering = !roomChatId && live?.status === "running" && Boolean(trimmed) && !attachments?.length && !trimmed.startsWith("/");
+      const steering = !roomChatId && live?.status === "running" && Boolean(trimmed) && files === 0 && !trimmed.startsWith("/");
       if (!steering) {
         sentId.current = null;
-        setPending(trimmed || filesWords(attachments!.length));
+        setPending({ text: trimmed || filesWords(files), answers: more.answers ?? null });
         pendingSince.current = Date.now();
       }
-      sendMutation.mutate({ text: trimmed, from: { chat, sessionId }, ...(attachments?.length ? { attachments } : {}), ...(page ? { page } : {}), ...(outcome ? { outcome } : {}) });
+      sendMutation.mutate({ ...more, text: trimmed, from: { chat, sessionId } });
       wake.current();
     },
     [sendMutation, roomChatId, sessionId, chat, live?.status],
@@ -718,7 +725,8 @@ export function useConversation(input: {
     jobs: running.jobs,
     jobsRead: running !== NOTHING_RUNNING,
     elsewhere: running.elsewhere ?? 0,
-    pending,
+    pending: pending?.text ?? null,
+    pendingAnswers: pending?.answers ?? null,
     startedHere,
     /**
      * Something is running here.

@@ -7,6 +7,7 @@ import { Fragment } from "react";
 import type { Conversation } from "@/commons/hooks/use-conversation";
 import { ENTER, type Moving } from "@/commons/hooks/use-motion-list";
 import type { Entry } from "@/commons/lib/interleave";
+import type { MessageActs } from "@/commons/lib/message-acts";
 import { lastSaid, saidInEntry } from "@/commons/lib/said";
 import type { Unread } from "@/commons/lib/unread-line";
 import { Messages } from "./Messages";
@@ -14,7 +15,7 @@ import { StreamEntry, type StreamContext } from "./StreamEntry";
 import { EntryMarks } from "./StreamMarks";
 import { EarlierMessage, UserBubble } from "./Turn";
 
-interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
+interface StreamProps extends Pick<Conversation, "earlier" | "pending" | "pendingAnswers"> {
   /** In the order they are drawn (`interleave.ts`): a pill that says a message was dropped is between the two around it. */
   entries: Moving<Entry>[];
   days: (string | null)[];
@@ -22,12 +23,14 @@ interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
   at: StreamContext;
   /** Sends a choice pressed under a question, where a message may be written. */
   onChoose?: ((choice: string) => void) | undefined;
+  /** Puts a message over the box to be answered, where one may be written. */
+  onReply: MessageActs["reply"];
 }
 
-export function Stream({ earlier, pending, entries, days, unread, at, onChoose }: StreamProps) {
+export function Stream({ earlier, pending, pendingAnswers, entries, days, unread, at, onChoose, onReply }: StreamProps) {
   const last = lastSaid(entries, ({ item }) => saidInEntry(item, at.prompted));
   return (
-    <Messages last={last}>
+    <Messages last={last} onReply={onReply}>
       {earlier.map((message, index) => (
         <EarlierMessage key={`earlier-${index}`} message={message} isLast={last === undefined && index === earlier.length - 1} />
       ))}
@@ -45,7 +48,7 @@ export function Stream({ earlier, pending, entries, days, unread, at, onChoose }
         </Fragment>
       ))}
       {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
-      {pending ? <UserBubble text={pending} motion={ENTER} /> : null}
+      {pending ? <UserBubble text={pending} quoted={pendingAnswers ? [pendingAnswers] : undefined} motion={ENTER} /> : null}
     </Messages>
   );
 }

@@ -6,44 +6,23 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 import type { RoomPin } from "@nouride/wire";
+import { body, called, framed, hold, isUp, MORE, mouseDown, offered, phone, pressIn, rowOf, sheet, shows, tap } from "./message-harness.ts";
 import { answer, dom, press, recordPosts, renderPage, useMountHarness } from "./mount-harness.ts";
-import { answered, as, atWork, chatPages, exchange, line, NOW, recordWrites, roomPages } from "./room-pages.ts";
+import { answered, as, atWork, chatPages, exchange, groupPages, line, NOW, recordWrites, roomPages } from "./room-pages.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
-const phone = () => dom.happyDOM.setViewport({ width: 390, height: 844 });
 afterEach(() => dom.happyDOM.setViewport({ width: 1024, height: 768 }));
 
-const MORE = "More for this message";
 const ASKED = line("m1", "Which day for the launch?");
 const ANSWER = answered("t1", "nix", "**Thursday**, if the build is green.");
 const PLAN = { kind: "document", name: "Q3_plan.pdf", mimeType: "application/pdf" };
 const pinOf = (id: string, agentId?: string): RoomPin => ({ id, ...(agentId ? { agentId } : { name: "Mira" }), text: "x", at: NOW });
 
-const body = () => dom.document.body as unknown as HTMLElement;
-const framed = (host: HTMLElement, id: string) => host.querySelector<HTMLElement>(`[data-message="${id}"]`);
-/** What a button is called, by its words or its label. */
-const called = (button: Element) => button.textContent?.trim() || button.getAttribute("aria-label") || "";
-/** A message's own row, not that of a message drawn inside it. */
-const rowOf = (host: HTMLElement, id: string) => [...(framed(host, id)?.querySelectorAll<HTMLElement>("[data-message-row]") ?? [])].find((row) => row.closest("[data-message]") === framed(host, id));
 const row = (host: HTMLElement, id: string) => [...(rowOf(host, id)?.querySelectorAll("button") ?? [])].map(called);
 const more = (host: HTMLElement, id: string) => rowOf(host, id)!.querySelector<HTMLElement>(`button[aria-label="${MORE}"]`)!;
 const menu = () => [...body().querySelectorAll<HTMLElement>("li button")].map(called);
 const marked = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-last]")].map((one) => one.dataset.message);
-const shows = (host: HTMLElement, ...ids: string[]) => eventually(() => ids.every((id) => framed(host, id) !== null), 4_000, `the messages ${ids.join(", ")}`);
-
-const sheet = () => body().querySelector<HTMLElement>('[data-sheet][data-open][aria-label="This message"]');
-const offered = () => [...(sheet()?.querySelectorAll("button") ?? [])].map(called).filter((name) => name !== "Close This message");
-const touch = (at: Element, type: string, pointerType = "touch") => at.dispatchEvent(new dom.PointerEvent(type, { bubbles: true, cancelable: true, pointerType, pointerId: 1, isPrimary: true, clientX: 50, clientY: 50 }) as never);
-const tap = (at: HTMLElement) => (touch(at, "pointerdown"), touch(at, "pointerup"), at.click());
-const pressIn = (name: string) => tap([...sheet()!.querySelectorAll<HTMLElement>("button")].find((button) => called(button) === name)!);
-const isUp = () => eventually(() => offered().length > 0, 3_000, "the message's sheet");
-/** A finger held on a message until its sheet is up, and lifted. */
-async function hold(at: Element): Promise<void> {
-  touch(at, "pointerdown");
-  await isUp();
-  touch(at, "pointerup");
-}
 
 /** What the old way of copying took, on a page that is not served over https (`clipboard.ts`). */
 function recordCopies() {
@@ -54,12 +33,12 @@ function recordCopies() {
 }
 
 describe("the row under a message", () => {
-  test("in a room has Copy, and … with Start topic and Pin, under an agent's message and a person's own", async () => {
+  test("in a room has Reply, Copy, and … with Start topic and Pin, under an agent's message and a person's own", async () => {
     answer(roomPages({ messages: [ASKED], turns: [ANSWER] }));
     await renderPage("/chat/room/room_1", async (host) => {
       await shows(host, "m1", "t1");
       for (const id of ["m1", "t1"]) {
-        expect({ id, row: row(host, id) }).toEqual({ id, row: ["Copy", MORE] });
+        expect({ id, row: row(host, id) }).toEqual({ id, row: ["Reply", "Copy", MORE] });
         more(host, id).click();
         await eventually(() => menu().length > 0, 2_000, "the menu");
         expect({ id, menu: menu() }).toEqual({ id, menu: ["Start topic", "Pin"] });
@@ -67,12 +46,20 @@ describe("the row under a message", () => {
         await eventually(() => menu().length === 0, 2_000, "the menu put away");
       }
       // The row is all a person's own message has to press: the button at its far corner is gone.
-      expect([...framed(host, "m1")!.querySelectorAll("button")].map(called)).toEqual(["Copy", MORE]);
+      expect([...framed(host, "m1")!.querySelectorAll("button")].map(called)).toEqual(["Reply", "Copy", MORE]);
     });
   });
 
-  test("in a chat with one agent has Copy alone: topics and pins are a room's", async () => {
+  test("in a chat with one agent has no …: topics and pins are a room's", async () => {
     answer(chatPages({ turns: [exchange("t1", "is it green?", "It is.")] }));
+    await renderPage("/chat/ses_1", async (host) => {
+      await shows(host, "asked-t1", "t1");
+      expect([row(host, "asked-t1"), row(host, "t1")]).toEqual([["Reply", "Copy"], ["Reply", "Copy"]]);
+    });
+  });
+
+  test("a message whose agent was deleted is copied and not answered: nothing is written in its chat", async () => {
+    answer(chatPages({ turns: [exchange("t1", "is it green?", "It is.", { agentId: "nero" })], agentId: "nero" }));
     await renderPage("/chat/ses_1", async (host) => {
       await shows(host, "asked-t1", "t1");
       expect([row(host, "asked-t1"), row(host, "t1")]).toEqual([["Copy"], ["Copy"]]);
@@ -85,7 +72,7 @@ describe("the row under a message", () => {
     try {
       await renderPage("/chat/room/room_1", async (host) => {
         await shows(host, "m1", "t1");
-        for (const id of ["m1", "t1"]) rowOf(host, id)!.querySelector("button")!.click();
+        for (const id of ["m1", "t1"]) press(rowOf(host, id)!, "Copy");
         await eventually(() => copies.copied.length === 2, 2_000, "both copied");
       });
       expect(copies.copied).toEqual(["Which day for the launch?", "**Thursday**, if the build is green."]);
@@ -94,11 +81,21 @@ describe("the row under a message", () => {
     }
   });
 
-  test("files sent alone have nothing to copy, and can still be pinned", async () => {
+  test("files sent alone have nothing to copy, and can still be answered and, in a room, pinned", async () => {
     answer(roomPages({ messages: [line("m1", "", { attachments: [PLAN] })] }));
     await renderPage("/chat/room/room_1", async (host) => {
       await shows(host, "m1");
-      expect(row(host, "m1")).toEqual([MORE]);
+      expect(row(host, "m1")).toEqual(["Reply", MORE]);
+    });
+    phone();
+    answer(chatPages({ turns: [exchange("t1", "the plan?", "", { attachments: [{ ...PLAN, direction: "out" }] })] }));
+    await renderPage("/chat/ses_1", async (host) => {
+      await shows(host, "t1");
+      expect(row(host, "t1")).toEqual(["Reply"]);
+      await hold(rowOf(host, "t1")!.parentElement!);
+      expect(offered()).toEqual(["Reply"]);
+      pressIn("Reply");
+      await eventually(() => host.querySelector("[data-answering]")?.textContent?.includes("Q3_plan.pdf") === true, 2_000, "the file over the box");
     });
   });
 
@@ -153,20 +150,14 @@ describe("the row under a message", () => {
   });
 
   test("a group on a chat app has it under each line and each answer, the newest marked", async () => {
-    const group = { platform: "telegram", chatId: "-100", name: "Office", agents: ["nix"], sessions: [{ agentId: "nix", sessionId: "ses_g", gatewayId: "telegram:nix" }], at: NOW, working: false, people: 1 };
-    const { "/rooms/room_1/turns": room } = roomPages({ messages: [ASKED], turns: [ANSWER] });
-    answer({
-      ...roomPages({}),
-      "/chat-list": { status: 200, body: { agents: [], rooms: [], gone: [], groups: [group] } },
-      "/sessions/ses_g/turns": room!,
-    });
+    answer(groupPages({ messages: [ASKED], turns: [ANSWER] }));
     await renderPage("/chat/group/telegram/-100", async (host) => {
       await shows(host, "m1", "t1");
       expect([row(host, "m1"), row(host, "t1"), marked(host)]).toEqual([["Copy"], ["Copy"], ["t1"]]);
     });
   });
 
-  test("what was said before turns were kept can be copied, and the last of it is the newest where nothing came after", async () => {
+  test("what was said before turns were kept can be copied and no more, and the last of it is the newest where nothing came after", async () => {
     const newest: string[][] = [];
     for (const turns of [[exchange("t1", "is it green?", "It is.")], []]) {
       const pages = chatPages({ turns });
@@ -175,7 +166,8 @@ describe("the row under a message", () => {
       await renderPage("/chat/ses_1", async (host) => {
         await eventually(() => host.textContent!.includes("Hi."), 4_000, "the old messages");
         const rows = [...host.querySelectorAll("[data-message-row]")];
-        expect(rows.map((one) => [...one.querySelectorAll("button")].map(called))).toEqual(Array(2 + turns.length * 2).fill(["Copy"]));
+        const withIds = turns.flatMap(() => [["Reply", "Copy"], ["Reply", "Copy"]]);
+        expect(rows.map((one) => [...one.querySelectorAll("button")].map(called))).toEqual([["Copy"], ["Copy"], ...withIds]);
         newest.push([...host.querySelectorAll("[data-last] p")].map((words) => words.textContent ?? ""));
       });
     }
@@ -188,7 +180,7 @@ describe("the row under a message", () => {
       await shows(host, "m1", "t1");
       for (const id of ["m1", "t1"]) {
         const words = framed(host, id)!.querySelector("p")!;
-        touch(words, "pointerdown", "mouse");
+        mouseDown(words);
         expect({ id, left: words.dispatchEvent(new dom.MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }) as never) }).toEqual({ id, left: true });
       }
       expect(menu()).toEqual([]);
@@ -228,7 +220,7 @@ describe("the newest message, whose row always shows", () => {
       await shows(host, "asked-t2", "added");
       expect(marked(host)).toEqual(["added"]);
       // A message of its own, with a row of its own.
-      expect(row(host, "added")).toEqual(["Copy"]);
+      expect(row(host, "added")).toEqual(["Reply", "Copy"]);
     });
   });
 });
@@ -281,7 +273,7 @@ describe("a finger held on a message", () => {
       await renderPage("/chat/room/room_1", async (host) => {
         await shows(host, "m1", "t1");
         await hold(framed(host, "m1")!.querySelector("p")!);
-        expect(offered()).toEqual(["Copy", "Start topic", "Pin"]);
+        expect(offered()).toEqual(["Reply", "Copy", "Start topic", "Pin"]);
         pressIn("Copy");
         await eventually(() => sheet() === null && body().textContent!.includes("Copied"), 2_000, "it copied, and the sheet put away");
         expect(copies.copied).toEqual(["Which day for the launch?"]);
@@ -321,7 +313,7 @@ describe("a finger held on a message", () => {
       await renderPage("/chat/room/room_1", async (host) => {
         await shows(host, "m1", "t1");
         await hold(framed(host, "m1")!.querySelector("p")!);
-        expect(offered()).toEqual(["Copy", "Start topic", "Pin"]);
+        expect(offered()).toEqual(["Reply", "Copy", "Start topic", "Pin"]);
         pressIn("Close This message");
         await eventually(() => sheet() === null, 2_000, "the sheet put away");
         tap(more(host, "t1"));
@@ -333,13 +325,13 @@ describe("a finger held on a message", () => {
     }
   });
 
-  test("in a chat with one agent, and for an account that only looks, there is Copy", async () => {
+  test("in a chat with one agent there is Reply and Copy, and for an account that only looks Copy alone", async () => {
     phone();
     answer(chatPages({ turns: [exchange("t1", "is it green?", "It is.")] }));
     await renderPage("/chat/ses_1", async (host) => {
       await shows(host, "t1");
       await hold(framed(host, "t1")!.querySelector("p")!);
-      expect(offered()).toEqual(["Copy"]);
+      expect(offered()).toEqual(["Reply", "Copy"]);
     });
     answer(roomPages({ messages: [ASKED], me: as("viewer") }));
     await renderPage("/chat/room/room_1", async (host) => {

@@ -5,7 +5,7 @@
 
 import { describe, expect, test } from "bun:test";
 import type { ChatTurn } from "@nouride/wire";
-import { answerIn, askedIn, callOf, saidInRoom, saidInTurn, whoSaid } from "@/commons/lib/said";
+import { answeredAs, answerIn, askedIn, callOf, preview, saidInRoom, saidInTurn, whoSaid } from "@/commons/lib/said";
 import { answered, exchange, line, nameOf, NOW } from "./room-pages.ts";
 
 const file = (name: string, direction: "in" | "out") => ({ name, direction, kind: "document", mimeType: "application/pdf" });
@@ -51,4 +51,16 @@ test("a message is called by its words, or its files' names, and by who said it"
   expect([callOf(files), callOf(saidInRoom(line("m2", "Good.")))]).toEqual(["a.png, b.png", "Good."]);
   const { senderName: _, ...unnamed } = line("m3", "Good.");
   expect([whoSaid(files, nameOf), whoSaid(saidInRoom(unnamed), nameOf), whoSaid(answerIn(answered("t1", "nix", "Yes."))!, nameOf)]).toEqual(["Mira", "Someone", "Nix"]);
+});
+
+test("on one line, its words are read without the marks of their Markdown", () => {
+  expect(preview("## Result\n\n1. **Permit** [form](https://example.com)\n\n| A | B |\n| --- | --- |\n| 3 | `x_y` |\n\n> done - yes")).toBe("Result 1. Permit form A B 3 x_y done - yes");
+});
+
+test("as what another message answers, it is held by its id, who said it and the start of its words; one with no id cannot be", () => {
+  const long = answeredAs(answerIn(answered("t1", "nix", "x".repeat(4_000)))!)!;
+  expect({ ...long, text: long.text.length }).toEqual({ id: "t1", agentId: "nix", text: 300 });
+  expect(answeredAs(saidInRoom(line("m1", "", { attachments: [{ name: "a.png", kind: "image", mimeType: "image/png" }] })))).toEqual({ id: "m1", name: "Mira", text: "a.png" });
+  const { messageId: _, ...old } = exchange("t1", "is it green?", "");
+  expect(answeredAs(askedIn(old)!)).toBeNull();
 });

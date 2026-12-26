@@ -207,13 +207,13 @@ describe("deleting the chat or room on screen", () => {
   test("what was waiting in its box goes with it, from the menu, from History and with a room; another chat's stays", async () => {
     const file = { id: "f1", name: "shot.png", mimeType: "image/png", bytes: 4, stored: { path: "/srv/uploads/up_1-shot.png", name: "shot.png", mimeType: "image/png", bytes: 4 } };
     const picked = { ref: "1", channel: "c", page: "artifacts/a/index.html", id: null, tag: "h1", words: "Menu", label: "", within: "", withinId: null, note: "bigger" };
-    const keys = (chat: string) => [`nouride-chat-files:tester:${chat}`, `nouride-chat-words:tester:${chat}`, ...(chat.startsWith("ses_") ? [`nouride-page-asks:${chat}`] : [])];
-    const waiting = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-(chat-(words|files)|page-asks):/.test(key)).sort();
+    const keys = (chat: string) => [`nouride-chat-answers:tester:${chat}`, `nouride-chat-files:tester:${chat}`, `nouride-chat-words:tester:${chat}`, ...(chat.startsWith("ses_") ? [`nouride-page-asks:${chat}`] : [])];
+    const waiting = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-(chat-(words|files|answers)|page-asks):/.test(key)).sort();
     const at = Date.now() - 60_000;
     const sessions = [["ses_1", "on screen"], ["ses_old", "an older one"]].map(([id, title]) => ({ id, agentId: "nouva", chatId: `web-${id}`, gatewayId: "web:dashboard", updatedAt: at, title }));
     answer({ "/rooms/room_1": { status: 200, body: { room } }, "/sessions?agent=nouva": { status: 200, body: { sessions, total: 2 } } });
     const chats = ["ses_1", "ses_old", "room:room_1", "new:nouva"];
-    for (const chat of chats) for (const key of keys(chat)) dom.localStorage.setItem(key, JSON.stringify(key.includes("words") ? "half a thought" : key.includes("files") ? [file] : [picked]));
+    for (const chat of chats) for (const key of keys(chat)) dom.localStorage.setItem(key, JSON.stringify(key.includes("words") ? "half a thought" : key.includes("answers") ? { id: "t1", text: "It is." } : key.includes("files") ? [file] : [picked]));
     const left = (...gone: string[]) => chats.filter((chat) => !gone.includes(chat)).flatMap(keys).sort();
     expect(waiting()).toEqual(left());
     const recorded = recordDeletes({ ok: true, turns: 1, events: 0, messages: 1, stopped: 0 });

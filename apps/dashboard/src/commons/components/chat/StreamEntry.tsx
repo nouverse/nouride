@@ -48,7 +48,7 @@ export function StreamEntry({ entry, motion, at, onChoose }: StreamEntryProps) {
     if (at.elsewhere) return <RoomLine message={entry.message} motion={motion} />;
     return (
       <MessageFrame said={saidInRoom(entry.message)}>
-        <UserBubble text={entry.message.text} attachments={sentWith(entry.message)} motion={motion} />
+        <UserBubble text={entry.message.text} quoted={entry.message.quoted} attachments={sentWith(entry.message)} motion={motion} />
       </MessageFrame>
     );
   }

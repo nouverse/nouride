@@ -15,9 +15,9 @@ import { useAgentPicks } from "@/commons/hooks/use-agent-picks";
 import { useShownMutation } from "@/commons/hooks/use-shown-mutation";
 import { useWide } from "@/commons/hooks/use-wide";
 import { api } from "@/commons/lib/api";
-import { callOf, type SaidMessage } from "@/commons/lib/said";
+import { callOf, preview, type SaidMessage } from "@/commons/lib/said";
 import { cn } from "@/commons/lib/utils";
-import { preview, suggestName, TAG_MAX, TITLE_MAX } from "../lib/topics";
+import { suggestName, TAG_MAX, TITLE_MAX } from "../lib/topics";
 
 export interface TopicStart {
   parentId: string;

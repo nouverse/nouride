@@ -57,15 +57,22 @@ export function roomPages({ messages = [], turns = [], live = [], pins = [], mem
   };
 }
 
-/** The chat with Nouva at `/chat/ses_1`. `on`: the chat app it is on, where it is only read here. */
-export function chatPages({ turns = [], live = [], me = as("admin"), on }: Said & { on?: string }): Pages {
-  const session = { id: "ses_1", agentId: "nouva", chatId: "web-1", gatewayId: on ?? DASHBOARD, updatedAt: NOW, writable: on === undefined };
+/** The chat at `/chat/ses_1`, with Nouva unless another is named. `on`: the chat app it is on, where it is only read here. */
+export function chatPages({ turns = [], live = [], me = as("admin"), on, agentId = "nouva" }: Said & { on?: string; agentId?: string }): Pages {
+  const session = { id: "ses_1", agentId, chatId: "web-1", gatewayId: on ?? DASHBOARD, updatedAt: NOW, writable: on === undefined };
   return {
     ...shell(me, ["nouva", "nix"]),
     "/chat-list": ok({ agents: [{ agentId: "nouva", sessionId: "ses_1", at: NOW, working: false, helpers: 0 }], rooms: [], groups: [], gone: [] }),
     "/sessions/ses_1/turns": ok({ session, room: null, earlier: [], events: [], messages: [], turns }),
     "/sessions/ses_1/live": ok({ turn: live[0] ?? null, jobs: [] }),
   };
+}
+
+/** The group "Office" on Telegram at `/chat/group/telegram/-100`, with Nix in it: read here, and answered there. */
+export function groupPages({ messages = [], turns = [] }: Pick<Said, "turns"> & { messages?: RoomMessage[] }): Pages {
+  const group = { platform: "telegram", chatId: "-100", name: "Office", agents: ["nix"], sessions: [{ agentId: "nix", sessionId: "ses_g", gatewayId: "telegram:nix" }], at: NOW, working: false, people: 1 };
+  const pages = roomPages({ messages, turns });
+  return { ...pages, "/chat-list": ok({ agents: [], rooms: [], gone: [], groups: [group] }), "/sessions/ses_g/turns": pages["/rooms/room_1/turns"]! };
 }
 
 /** Every write but a POST, which `recordPosts` has, each answered with what the test says. */

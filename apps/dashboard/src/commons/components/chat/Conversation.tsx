@@ -13,7 +13,7 @@
  * are handed in, and the same conversation is drawn in both places.
  */
 
-import { useRef, type ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LiveTurn, OpenPage, Room } from "@nouride/wire";
 import type { Look } from "@/commons/cat/look";
@@ -51,12 +51,6 @@ import { ToNewest } from "./ToNewest";
 import { Stream } from "./Stream";
 import type { StreamContext } from "./StreamEntry";
 import { cardsInForce } from "./mission-cards";
-
-/** What the composer says under a room's box about a message that tags nobody: the router's answer, in words. */
-function untaggedWords(untagged: string | undefined, nameOf: (agentId: string) => string): string {
-  return untagged ? `Type @ to tag an agent. No tag: ${nameOf(untagged)} answers.` : "Type @ to tag an agent. No tag: nobody answers here.";
-}
-
 
 /** What a conversation knows of itself now, for the bar over it and the panels beside it, which its caller draws. */
 export interface ConversationNow {
@@ -149,6 +143,32 @@ function nowOf(whose: ReturnType<typeof whoseChat>, conversation: Pick<Conversat
   };
 }
 
+/**
+ * Approvals for *this* conversation.
+ *
+ * Was `chatId === chat || agentId === agent`, so a prompt from any other conversation with the same
+ * agent appeared here too — and answering it from the wrong window is a decision made without the
+ * context it belonged to.
+ */
+function useApprovalsHere({ busy, streaming, session, liveTurns }: Pick<ConversationHeld, "busy" | "streaming" | "session" | "liveTurns">): ComponentProps<typeof ApprovalStrip> {
+  const query = useQuery({
+    queryKey: ["approvals"],
+    queryFn: api.approvals,
+    // With the stream open it says when one is about to be asked (a `waiting` step refetches this), and the timer is
+    // a net. Without it, a running turn is watched every second, as before.
+    refetchInterval: busy ? (streaming ? 10_000 : 1_000) : 15_000,
+    retry: false,
+  });
+  const chatId = session?.chatId ?? liveTurns[0]?.chatId;
+  // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
+  const answer = useAnswerApproval();
+  return {
+    requests: (query.data?.pending ?? []).filter((request) => chatId && request.chatId === chatId),
+    answering: answer.isPending,
+    onAnswer: (request, decision) => answer.mutate({ request, decision }),
+  };
+}
+
 export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSession, header, aside, draft, asks, untagged, page, narrow = false, firstChoice, lastSeen, readAs }: ConversationProps) {
   const queryClient = useQueryClient();
   const me = useMe();
@@ -202,29 +222,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
    * this plus the file's position on its turn, so it has to be the id the daemon will look up.
    */
   const transcriptId = conversation.session?.id ?? sessionId ?? "";
-  const busy = conversation.busy;
-
-  /**
-   * Approvals for *this* conversation.
-   *
-   * Was `chatId === chat || agentId === agent`, so a prompt from any other conversation with the same
-   * agent appeared here too — and answering it from the wrong window is a decision made without the
-   * context it belonged to.
-   */
-  const approvalsQuery = useQuery({
-    queryKey: ["approvals"],
-    queryFn: api.approvals,
-    // With the stream open it says when one is about to be asked (a `waiting` step refetches this), and the timer is
-    // a net. Without it, a running turn is watched every second, as before.
-    refetchInterval: busy ? (conversation.streaming ? 10_000 : 1_000) : 15_000,
-    retry: false,
-  });
-  const chatId = conversation.session?.chatId ?? conversation.liveTurns[0]?.chatId;
-  const pendingApprovals = (approvalsQuery.data?.pending ?? []).filter(
-    (request) => chatId && request.chatId === chatId,
-  );
-  // What an answer did — or that it changed nothing — is said by the hook, in a toast that outlives the card.
-  const answerApproval = useAnswerApproval();
+  const approvals = useApprovalsHere(conversation);
 
   const composerRef = useRef<ConversationComposerHandle>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -246,7 +244,8 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
   };
 
   const send = (message: Outgoing) => {
-    conversation.send(message.text, message.files, page?.(), outcomeOf(message, now.room?.title ?? now.agentName));
+    const { text, files, answers } = message;
+    conversation.send(text, { files, answers, page: page?.(), outcome: outcomeOf(message, now.room?.title ?? now.agentName) });
     // What they send is theirs to see, wherever in the conversation they were reading.
     scroll.toEnd();
     /**
@@ -328,16 +327,21 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               />
             ) : (
               <div ref={streamRef} className={cn("max-w-3xl mx-auto w-full py-6", BETWEEN_MESSAGES)}>
-                <Stream earlier={conversation.earlier} pending={conversation.pending} entries={stream} days={days} unread={unread} at={streamAt} onChoose={writable ? choose : undefined} />
+                <Stream
+                  earlier={conversation.earlier}
+                  pending={conversation.pending}
+                  pendingAnswers={conversation.pendingAnswers}
+                  entries={stream}
+                  days={days}
+                  unread={unread}
+                  at={streamAt}
+                  onChoose={writable ? choose : undefined}
+                  onReply={writable && !gone ? (said) => composerRef.current?.reply(said) : undefined}
+                />
                 {/* Still running after the turn that started it ended, and what the agent runs from other chats, counted. */}
                 <JobStrip jobs={conversation.jobs} elsewhere={conversation.elsewhere} onStop={conversation.stopWaiting} />
 
-                <ApprovalStrip
-                  requests={pendingApprovals}
-                  answering={answerApproval.isPending}
-                  onAnswer={(request, decision) => answerApproval.mutate({ request, decision })}
-                />
-
+                <ApprovalStrip {...approvals} />
               </div>
             )}
           </div>
@@ -356,11 +360,12 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
               draft={draft}
               asks={asks}
               writable={writable}
-              busy={busy}
+              busy={conversation.busy}
               room={room}
               agents={agents}
               agentName={currentAgent?.displayName}
-              {...(room ? { untaggedHint: untaggedWords(untagged, chat.nameOf) } : {})}
+              untagged={untagged}
+              nameOf={chat.nameOf}
               attachments={attachments}
               conversation={conversation}
               onSend={send}

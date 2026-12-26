@@ -915,8 +915,8 @@ message.
 
 ### What you write waits for you
 
-A message you have not sent stays in its chat's box, with the files you attached (0.8.72). Open another page or another
-chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
+A message you have not sent stays in its chat's box, with the files you attached (0.8.72) and the message it answers.
+Open another page or another chat, close the tab, come back later: it is there. Every chat keeps its own, a new chat with each agent and a room
 included, and the small chat over a page shows the same box as Chats does for the same conversation. It goes once you
 send it or empty the box, and with the conversation when you delete that.
 
@@ -1064,10 +1064,15 @@ agent** brings another one in; the room's menu renames it, takes an agent out, o
 room asks another that is in it, the answer is that agent's own message, above the reply of the one that asked
 (0.8.39).
 
-**What you can do with a message** is under it (0.8.73): **Copy** and, in a room, **…** with **Start topic** and
-**Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone they
-stand under an agent's message, and holding a finger on any message, your own too, brings up all of them. A right click
-is your browser's own menu.
+**What you can do with a message** is under it (0.8.73): **Reply**, **Copy** and, in a room, **…** with **Start topic**
+and **Pin**. On a computer the buttons show when you point at the message, and always under the newest one. On a phone
+they stand under an agent's message, and holding a finger on any message, your own too, brings up all of them. A right
+click is your browser's own menu.
+
+**Reply** answers one message among many (0.8.73). The message goes over the box, with who said it, and what you send
+next answers it: the agent reads the two together. **✕** takes it off again. In a room, the agent whose message you
+answer is the one that answers you, with no tag. What you sent then has that message in a line over its words: press the
+line to go to it. A chat on a chat app is answered in that app, so its messages have no **Reply** here.
 
 **Pins, Topics and Scheduled** stand over a room's chat, so a long room can be read by what matters in it.
 

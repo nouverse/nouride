@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { boxIn, card, floatButton } from "./floating-chat-harness.ts";
+import { heldPosts } from "./message-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -40,7 +41,7 @@ const refusal = () => one("textarea[data-composer]")?.closest("div.mx-auto")?.qu
 const send = () => one<HTMLButtonElement>('button[aria-label="Send message"]');
 const row = (name: string) => one(`[aria-label="Remove ${name}"]`)?.parentElement ?? null;
 /** Every key this browser keeps of a chat's box. */
-const kept = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-chat-(words|files):/.test(key)).sort();
+const kept = () => Object.keys({ ...dom.localStorage }).filter((key) => /^nouride-chat-(words|files|answers):/.test(key)).sort();
 /** The box holds these words: waited for, as a chat moved to is drawn a moment after its address. */
 const holds = (text: string) => eventually(() => words() === text, 2_000, `"${text}" in the box, which holds "${words()}"`);
 
@@ -78,20 +79,12 @@ async function open(app: MountedApp, to: string) {
   await eventually(() => app.location().endsWith(`/chat${path}`) && app.search().agent === agent && there(), 4_000, `the chat at ${to}`);
 }
 
-/** POSTs to `path` held until the test answers them, as on a slow line: each with what it carried. */
-function slow(path: string) {
-  const waiting: { sent: unknown; answer: (answer: { status: number; body: unknown }) => void }[] = [];
-  const spy = globalThis.fetch;
-  globalThis.fetch = ((input: unknown, init?: RequestInit) => {
-    const url = new URL(String(typeof input === "string" ? input : (input as Request).url), "http://localhost");
-    if (init?.method !== "POST" || url.pathname !== `/api/control${path}`) return (spy as typeof fetch)(input as RequestInfo, init);
-    const sent = typeof init.body === "string" ? JSON.parse(init.body) : null;
-    return new Promise<Response>((resolve) => waiting.push({ sent, answer: ({ status: code, body }) => resolve(new Response(JSON.stringify(body), { status: code, headers: { "content-type": "application/json" } })) }));
-  }) as typeof fetch;
-  restores.push(() => void (globalThis.fetch = spy));
-  return waiting;
-}
 const restores: (() => void)[] = [];
+const slow = (path: string) => {
+  const { waiting, restore } = heldPosts(path);
+  restores.push(restore);
+  return waiting;
+};
 afterEach(() => {
   for (const restore of restores.splice(0).reverse()) restore();
 });
