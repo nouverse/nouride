@@ -103,7 +103,7 @@ export function AgentHeader({
           </Link>
         )
       ) : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-1">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 pl-1 bar-packed:pl-0">
         <div className="flex min-w-0 items-center gap-2">
           {/* Cut short only where the bar has put away all it can: whole on a pointer's rest. */}
           <h2 className="min-w-0 truncate font-display text-lg font-medium tracking-tight text-base-content" title={name} data-fit-whole="">

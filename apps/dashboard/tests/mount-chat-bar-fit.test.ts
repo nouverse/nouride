@@ -49,9 +49,21 @@ describe("a conversation's bar", () => {
   });
 
   test("the same room, and a longer state: the words go first, then History and a new chat", async () => {
-    // "Waiting for you" is 120 px here, "Idle" 32.
+    // "Waiting for you" is 121.5 px here, "Idle" 32.4.
     expect(await form({ words: 100, icons: 200, packed: 300 }, WAITING)).toBe("icons");
     expect(await form({ words: 60, icons: 100, packed: 300 }, WAITING)).toBe("packed");
+  });
+
+  test("a third of a pixel short is short: a browser draws an ellipsis for it", async () => {
+    expect(await form({ words: 121.2, icons: 121.5, packed: 300 }, WAITING)).toBe("icons");
+  });
+
+  test("the words beside the pill take only what it leaves, so it gives none of its own for them", async () => {
+    let beside: string[] = [];
+    await form({ words: 300, icons: 300, packed: 300 }, WAITING, async (host) => {
+      beside = (pill(host)!.nextElementSibling as HTMLElement).className.split(" ");
+    });
+    expect(beside).toEqual(expect.arrayContaining(["min-w-0", "grow", "basis-0", "truncate"]));
   });
 
   test("measures again as what is in it changes", async () => {

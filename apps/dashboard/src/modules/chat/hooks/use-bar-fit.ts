@@ -16,8 +16,18 @@ export type BarFit = "words" | "icons" | "packed";
 
 const FITS: readonly BarFit[] = ["words", "icons", "packed"];
 
-/** A pixel over is the browser's rounding of a width between two, and cuts nothing. */
-const isWhole = (words: HTMLElement): boolean => words.scrollWidth <= words.clientWidth + 1;
+/** What a browser's own sums of fractions may differ by, and draws no "…" for. */
+const ROUNDING = 0.02;
+
+/**
+ * By the words' own width and not by `scrollWidth`, which is whole pixels: a box a third of a pixel short of its words
+ * reads as wide enough there, and is drawn with "…".
+ */
+function isWhole(words: HTMLElement): boolean {
+  const range = document.createRange();
+  range.selectNodeContents(words);
+  return range.getBoundingClientRect().width <= words.getBoundingClientRect().width + ROUNDING;
+}
 
 function fitOf(bar: HTMLElement): BarFit {
   const words = [...bar.querySelectorAll<HTMLElement>("[data-fit-whole]")];

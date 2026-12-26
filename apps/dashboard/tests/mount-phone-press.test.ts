@@ -266,7 +266,7 @@ describe("what a page draws only once it has something to show", () => {
     expect(doing.said).toBe(doing.whole);
     // The words beside the pill give way before it does.
     expect(pill).toEqual(expect.arrayContaining(["shrink", "whitespace-nowrap"]));
-    expect(beside).toContain("shrink-[999]");
+    expect(beside).toEqual(expect.arrayContaining(["min-w-0", "basis-0"]));
   });
 });
 
