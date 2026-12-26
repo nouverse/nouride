@@ -282,7 +282,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     // existed there was nothing to count here, which is part of why an untagged message vanished.
     conversation.messages.length === 0 &&
     conversation.liveTurns.length === 0 &&
-    !conversation.pending &&
+    conversation.pending.length === 0 &&
     conversation.jobs.length === 0;
 
   /** A private chat on a chat app: read here, answered on its app, and its composer is a note saying so. */
@@ -330,7 +330,6 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
                 <Stream
                   earlier={conversation.earlier}
                   pending={conversation.pending}
-                  pendingAnswers={conversation.pendingAnswers}
                   entries={stream}
                   days={days}
                   unread={unread}

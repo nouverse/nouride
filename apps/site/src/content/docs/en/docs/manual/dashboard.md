@@ -1102,6 +1102,8 @@ under the conversation, what the conversation has running shows while it runs (a
 a helper, a mission, each with its own page and its Stop), and typing `/` lists the slash commands. `/stop` and
 `/approve` act at once rather than waiting behind the turn they are meant to stop or answer. In a one-to-one chat,
 **Send** stays next to **Stop** while the agent works: what you send then is read by the running turn at its next step.
+A message with a file waits for a turn of its own, as does one sent while the answer is already being written, and it
+stays in the conversation as you sent it until then.
 
 Above the box you type in, the agent's plan for the conversation shows while it works: how many steps
 are done and the one in hand, with the whole list a press away. The agent keeps the plan; the line only

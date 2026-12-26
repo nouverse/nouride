@@ -1,0 +1,114 @@
+/**
+ * The messages sent from here that their conversation does not show yet. Each is drawn as it was sent from the moment
+ * it is, until the daemon has it on record: as a turn's question, among what was said to an agent while it worked, or
+ * in a room as one of its messages.
+ *
+ * Every one of them, whatever the agent is doing. There was one place, for the last one sent and only while the agent
+ * was free: a picture that waited behind a turn went off the page with the next message, or took that one's words, and
+ * a second message sent before the page had seen the first one's turn was drawn twice, then said to have no agent.
+ */
+
+import { useCallback, useRef, useState } from "react";
+import type { ChatTurn, RoomMessage } from "@nouride/wire";
+import type { Answered } from "@/commons/lib/said";
+
+/**
+ * How long a message the daemon took waits with nothing at work here before the page says something.
+ *
+ * A dispatch that produces no turn is possible — a message the router dropped, an agent paused in the
+ * moment between the check and the queue — and the failure mode without this is a spinner that never
+ * resolves, which is the exact thing the daemon's own timeout rule exists to avoid.
+ */
+const START_GRACE_MS = 30_000;
+
+export interface PendingMessage {
+  /** Its own from the moment it is sent, by which its send's answer finds it, whatever was sent since. */
+  key: number;
+  /** As typed; as the daemon kept it once it has, a credential in it a handle. Files alone say how many they are. */
+  text: string;
+  /** The message it answers. */
+  answers: Answered | null;
+  /**
+   * What its send was answered with: its turn, or in a room its record, is known by it. Matched by the words it was
+   * not, once a credential in them was kept as a handle: the typed words stayed on screen, and the page then said no
+   * agent had started on a message an agent was answering.
+   */
+  id?: string;
+}
+
+/** Where a message may be on record: a room's own messages, or a conversation's turns, the one at work among them. */
+export interface OnRecord {
+  messages?: readonly Pick<RoomMessage, "id">[];
+  turns?: readonly Pick<ChatTurn, "messageId" | "steps">[];
+}
+
+/** Answered on its own beside whatever else waits, and never read into a turn or folded into another message. */
+const isCommand = (one: PendingMessage): boolean => one.text.startsWith("/");
+
+/**
+ * What of `sent` is still to be drawn as sent. A burst with a file in it becomes one turn, known by its last message
+ * (`mergeEnvelopes` in the engine), and messages that wait are taken in the order they were sent: with the turn of a
+ * later one begun, those before it are in that turn or had one of their own.
+ */
+function stillPending(sent: readonly PendingMessage[], { messages = [], turns = [] }: OnRecord): readonly PendingMessage[] {
+  const asked = (one: PendingMessage) => one.id !== undefined && turns.some((turn) => turn.messageId === one.id);
+  const said = (one: PendingMessage) => one.id !== undefined && (messages.some((message) => message.id === one.id) || turns.some((turn) => turn.steps.some((step) => step.messageId === one.id)));
+  const begun = sent.map((one) => asked(one) && !isCommand(one)).lastIndexOf(true);
+  const left = sent.filter((one, at) => one.id === undefined || !(asked(one) || said(one) || (at < begun && !isCommand(one))));
+  return left.length === sent.length ? sent : left;
+}
+
+const NONE: readonly PendingMessage[] = [];
+
+export interface PendingMessages {
+  /** In the order they were sent. */
+  pending: readonly PendingMessage[];
+  /** The same, for a poll, which closes over the render it was started in. */
+  now: { readonly current: readonly PendingMessage[] };
+  add: (message: Omit<PendingMessage, "key">) => PendingMessage;
+  /** The daemon has it, under this id and in these words; none where it was files alone. */
+  taken: (message: PendingMessage, id: string, text: string | undefined) => void;
+  /** One that was refused; all of them where the conversation is another. */
+  drop: (message?: PendingMessage) => void;
+  /**
+   * Asked at every poll: whether what the daemon took has waited its grace out, and is let go of here. The wait is for
+   * nothing being at work: a message stands behind a turn for as long as it takes, and a side question is answered by
+   * no turn the page can see.
+   */
+  waitedOut: (atWork: boolean) => boolean;
+}
+
+export function usePendingMessages(record: OnRecord): PendingMessages {
+  const [sent, setSent] = useState(NONE);
+  const pending = stillPending(sent, record);
+  // On record once, it is gone for good: between two reads the turn that showed it may be in neither.
+  if (pending !== sent) setSent(pending);
+  const now = useRef(pending);
+  now.current = pending;
+  const lastKey = useRef(0);
+  /** Since when nothing has been at work on what the daemon took: from the poll that first found so. */
+  const quietSince = useRef<number | null>(null);
+
+  const add = useCallback((message: Omit<PendingMessage, "key">): PendingMessage => {
+    lastKey.current += 1;
+    const added = { ...message, key: lastKey.current };
+    quietSince.current = null;
+    setSent((was) => [...was, added]);
+    // Told to a poll answered before the next draw too: with nothing to wait for, the one after it is seconds away.
+    now.current = [...now.current, added];
+    return added;
+  }, []);
+  const taken = useCallback((message: PendingMessage, id: string, text: string | undefined) => {
+    setSent((was) => was.map((one) => (one.key === message.key ? { ...one, id, text: text || one.text } : one)));
+  }, []);
+  const drop = useCallback((message?: PendingMessage) => setSent((was) => (message ? was.filter((one) => one.key !== message.key) : NONE)), []);
+  const waitedOut = useCallback((atWork: boolean): boolean => {
+    if (atWork || now.current.every((one) => one.id === undefined)) quietSince.current = null;
+    else quietSince.current ??= Date.now();
+    if (quietSince.current === null || Date.now() - quietSince.current <= START_GRACE_MS) return false;
+    quietSince.current = null;
+    setSent((was) => was.filter((one) => one.id === undefined));
+    return true;
+  }, []);
+  return { pending, now, add, taken, drop, waitedOut };
+}

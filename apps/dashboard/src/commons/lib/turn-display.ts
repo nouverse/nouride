@@ -20,11 +20,27 @@ import type { AskAnswer, ChatTurn, LiveTurn, TurnCause, TurnStep } from "@nourid
 export interface Display {
   /** Drawn as finished exchanges, oldest first. */
   history: ChatTurn[];
-  /** Drawn with the live step feed, or null. */
-  live: LiveTurn | null;
+  /** Drawn with the live step feed: the newest turn where it is, and before it the one it took over from. */
+  live: LiveTurn[];
 }
 
-export function splitForDisplay(recorded: ChatTurn[], live: LiveTurn | null, revealing: string | null = null): Display {
+/** What a conversation with one agent is followed by: its newest turn, and the one followed before that one took over. */
+export interface Followed {
+  now: LiveTurn | null;
+  before?: HeldTurn;
+}
+
+/**
+ * What is followed after one more read. A turn followed already is extended, never replaced: a read carries the steps
+ * since the last. With another turn there, the one followed until now is kept beside it.
+ */
+export function follow(was: Followed, turn: LiveTurn | null, at: number): Followed {
+  if (!turn || !was.now) return { now: turn };
+  if (was.now.id === turn.id) return { ...was, now: { ...turn, steps: [...was.now.steps, ...turn.steps] } };
+  return { now: turn, before: { turn: was.now, leftAt: at } };
+}
+
+export function splitForDisplay(recorded: ChatTurn[], { now: live, before }: Followed, revealing: string | null = null, readAt = 0): Display {
   /**
    * Live if it is still working, or if the history has not caught up with it yet, or if its answer is still being
    * shown (`revealing`, the turn `LiveTurnView` says it has not finished writing out).
@@ -39,16 +55,23 @@ export function splitForDisplay(recorded: ChatTurn[], live: LiveTurn | null, rev
       ? live
       : null;
 
+  /**
+   * And the turn before it, until the history has it: a message that waited begins its own turn the moment one ends,
+   * and the exchange just answered was off the page until the history was read again, then moved in anew. As it was
+   * last seen, and no longer than a read made since: one that does not have it is not waited for again.
+   */
+  const left = before && readAt <= before.leftAt && !recorded.some((turn) => turn.id === before.turn.id) ? [before.turn] : [];
+
   return {
     // Everything the daemon has finished, except the one thing being drawn live. `running` is filtered
     // too, defensively: the daemon already withholds those, and a running turn drawn as a finished one
     // is the frozen `… 0 steps` bubble this whole rewrite started with.
     history: recorded.filter((turn) => turn.status !== "running" && turn.id !== shown?.id),
-    live: shown,
+    live: [...left, ...(shown ? [shown] : [])],
   };
 }
 
-/** A room's turn that left the list of turns at work: as it was last seen there, and when it was found gone. */
+/** A turn that is no longer the one followed, or left a room's list of turns at work: as it was last seen, and when it was found gone. */
 export interface HeldTurn {
   turn: LiveTurn;
   leftAt: number;

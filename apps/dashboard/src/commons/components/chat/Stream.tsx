@@ -15,7 +15,7 @@ import { StreamEntry, type StreamContext } from "./StreamEntry";
 import { EntryMarks } from "./StreamMarks";
 import { EarlierMessage, UserBubble } from "./Turn";
 
-interface StreamProps extends Pick<Conversation, "earlier" | "pending" | "pendingAnswers"> {
+interface StreamProps extends Pick<Conversation, "earlier" | "pending"> {
   /** In the order they are drawn (`interleave.ts`): a pill that says a message was dropped is between the two around it. */
   entries: Moving<Entry>[];
   days: (string | null)[];
@@ -27,7 +27,7 @@ interface StreamProps extends Pick<Conversation, "earlier" | "pending" | "pendin
   onReply: MessageActs["reply"];
 }
 
-export function Stream({ earlier, pending, pendingAnswers, entries, days, unread, at, onChoose, onReply }: StreamProps) {
+export function Stream({ earlier, pending, entries, days, unread, at, onChoose, onReply }: StreamProps) {
   const last = lastSaid(entries, ({ item }) => saidInEntry(item, at.prompted));
   return (
     <Messages last={last} onReply={onReply}>
@@ -43,12 +43,14 @@ export function Stream({ earlier, pending, pendingAnswers, entries, days, unread
             at={at}
             // Its question's choices, pressable while it is the newest thing in the conversation: a turn at work is
             // drawn after it, and so is a message sent and not yet answered.
-            onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && !pending ? onChoose : undefined}
+            onChoose={item.kind === "turn" && item.turn.question && index === entries.length - 1 && pending.length === 0 ? onChoose : undefined}
           />
         </Fragment>
       ))}
-      {/* Sent, and the daemon has not reported a turn for it yet: it enters as it is sent. */}
-      {pending ? <UserBubble text={pending} quoted={pendingAnswers ? [pendingAnswers] : undefined} motion={ENTER} /> : null}
+      {/* Sent, and not on the daemon's record yet: each enters as it is sent. */}
+      {pending.map((message) => (
+        <UserBubble key={`sent-${message.key}`} text={message.text} quoted={message.answers ? [message.answers] : undefined} motion={ENTER} />
+      ))}
     </Messages>
   );
 }

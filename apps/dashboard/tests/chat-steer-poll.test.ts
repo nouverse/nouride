@@ -7,30 +7,13 @@
  * read, starts the next one between two polls.
  */
 
-import { afterEach, beforeAll, describe, expect, test } from "bun:test";
-import { Window } from "happy-dom";
+import { describe, expect, test } from "bun:test";
 import type { ChatTurn, LiveTurn, TurnStep } from "@nouride/wire";
-import type { Conversation } from "@/commons/hooks/use-conversation";
 import { saidWhileWorking } from "@/commons/lib/steps";
+import { json, useConversationHook } from "./conversation-hook.ts";
 import { eventually, sleep } from "./wait.ts";
-import { useBorrowedGlobals } from "./borrowed-globals.ts";
 
-let dom: Window;
-let realFetch: typeof fetch;
-
-const DOM_GLOBALS = ["window", "document", "navigator", "localStorage", "HTMLElement", "Element", "Node"] as const;
-
-const borrow = useBorrowedGlobals();
-
-beforeAll(() => {
-  dom = new Window({ url: "http://localhost/dashboard/" });
-  borrow(dom, DOM_GLOBALS);
-  realFetch = globalThis.fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
+const mount = useConversationHook();
 
 const ACK = "↪ Got it, I'll read that before my next step.";
 
@@ -52,7 +35,6 @@ interface FakeDaemon {
 
 /** The three routes the hook calls, with the per-turn cursor the live route keeps. */
 function serve(daemon: FakeDaemon): void {
-  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = new URL(String(input), "http://localhost");
     if (url.pathname.endsWith("/chat/send")) {
@@ -77,32 +59,6 @@ function serve(daemon: FakeDaemon): void {
   }) as typeof fetch;
 }
 
-async function mount(): Promise<{ latest: () => Conversation | null; unmount: () => void }> {
-  const React = await import("react");
-  const { createRoot } = await import("react-dom/client");
-  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
-  const { useConversation } = await import("@/commons/hooks/use-conversation");
-
-  let latest: Conversation | null = null;
-  const Probe = (): null => {
-    latest = useConversation({ sessionId: "s1", agentId: "ren", onSession: () => {} });
-    return null;
-  };
-  const host = dom.document.createElement("div");
-  dom.document.body.appendChild(host);
-  const root = createRoot(host as unknown as HTMLElement);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  root.render(React.createElement(QueryClientProvider, { client }, React.createElement(Probe)));
-  return {
-    latest: () => latest,
-    unmount: () => {
-      root.unmount();
-      host.remove();
-      client.clear();
-    },
-  };
-}
-
 describe("a message sent while the agent works", () => {
   test("is on screen one round trip after the send returns — not a poll interval later", async () => {
     const steps: TurnStep[] = [{ seq: 1, at: 1_100, kind: "tool", text: "web_search deepseek flash v4", ms: 100 }];
@@ -111,7 +67,7 @@ describe("a message sent while the agent works", () => {
       recorded: () => [],
       onSend: () =>
         steps.push(
-          { seq: 2, at: 1_500, kind: "steer", text: "cari juga haiku 5.5 deh", ms: 400 },
+          { seq: 2, at: 1_500, kind: "steer", text: "cari juga haiku 5.5 deh", ms: 400, messageId: "m2" },
           { seq: 3, at: 1_501, kind: "steer_reply", text: ACK, ms: 1 },
         ),
       liveMs: 80,
@@ -132,8 +88,8 @@ describe("a message sent while the agent works", () => {
       // answers: that wake has to be kept, not dropped as a second loop.
       await eventually(() => saidWhileWorking(view.latest()?.liveTurns[0]?.steps ?? []).length === 2, 350, "the steer shown before the next scheduled poll");
       expect(saidWhileWorking(view.latest()!.liveTurns[0]!.steps).map((step) => step.text)).toEqual(["cari juga haiku 5.5 deh", ACK]);
-      // Read into the running turn, so no placeholder waiting for a turn of its own.
-      expect(view.latest()!.pending).toBeNull();
+      // Drawn from the turn that read it, and no more as it was sent: it waits for no turn of its own.
+      expect(view.waits()).toEqual([]);
     } finally {
       view.unmount();
     }
@@ -174,15 +130,15 @@ describe("a message of files alone", () => {
     try {
       await eventually(() => Boolean(view.latest()?.turns.some((turn) => turn.id === "turn_1")), 2_000, "the conversation as it was");
       view.latest()!.send("", { files: FILES });
-      await eventually(() => view.latest()?.pending === "2 files", 1_000, "the placeholder");
+      await eventually(() => view.waits()[0] === "2 files", 1_000, "the placeholder");
       // The turn before is not its turn, however long it stays the newest.
       const calls = daemon.liveCalls;
       await eventually(() => daemon.liveCalls > calls + 1, 2_000, "two more polls");
-      expect(view.latest()!.pending).toBe("2 files");
+      expect(view.waits()).toEqual(["2 files"]);
       // Its turn: files, and the daemon's stand-in where words would be, known by the id the send answered with. Matched
       // by a placeholder's words it never was, and half a minute on the page said no agent had started on the message.
       newest = { ...turnOf("turn_2", "(attachment)", []), messageId: "m2", attachments: FILES.map((file) => ({ name: file.filename, mimeType: file.mimeType, kind: "image", direction: "in" as const })) };
-      await eventually(() => view.latest()?.pending === null, 2_000, "the placeholder gone");
+      await eventually(() => view.waits().length === 0, 2_000, "the placeholder gone");
       expect(view.latest()!.error).toBeNull();
     } finally {
       view.unmount();

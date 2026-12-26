@@ -691,6 +691,7 @@ describe("the chat over a page", () => {
       await eventually(() => field()?.value === "a warmer red", 2_000, "the field alone");
       one<HTMLButtonElement>('[data-page-chat-field] button[aria-label="Send"]')!.click();
       await eventually(() => sends.length === 1 && field()!.value === "", 2_000, "sent");
+      expect(one("[data-page-chat-line]")?.textContent).toBe("Sending to Nouva…");
       sends[0]!.answer({ status: 409, body: { error: "nouva is asleep" } });
       await eventually(() => field()!.value === "a warmer red", 2_000, "back in the field");
       seen.line = [one("[data-page-chat-line]")?.getAttribute("data-page-chat-line"), one("[data-page-chat-line]")?.textContent, notice()];

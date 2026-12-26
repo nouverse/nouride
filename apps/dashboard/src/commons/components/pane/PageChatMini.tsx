@@ -62,7 +62,7 @@ export function PageChatMini({ from, agentId, who, asks, page, grip, onOpen, onC
         Answer
       </button>
     </div>
-  ) : conversation.pending || working ? (
+  ) : conversation.pending.length > 0 || working ? (
     <p className={LINE} data-page-chat-line="working" role="status">
       <span className="min-w-0 flex-1 [overflow-wrap:anywhere] line-clamp-3">
         {working ? `${who} is at work · ${newestStep(turn.steps)} · ${formatElapsed(Math.max(0, now - turn.startedAt))}` : `Sending to ${who}…`}

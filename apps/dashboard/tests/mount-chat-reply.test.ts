@@ -35,6 +35,8 @@ const over = () => (one("[data-answering]") ? read(one("[data-answering]")!) : n
 const isOver = (words: string | null) => eventually(() => over() === words, 2_000, `${words} over the box, which has ${over()}`);
 /** The lines over a message's words. */
 const lines = (host: HTMLElement, id: string) => [...(framed(host, id)?.querySelectorAll("[data-quoted]") ?? [])].map(read);
+/** The words that have such a line over them, each time they are drawn. */
+const quotedOver = (host: HTMLElement) => [...host.querySelectorAll("[data-quoted]")].map((line) => line.nextElementSibling?.textContent);
 const reply = (host: HTMLElement, id: string) => press(rowOf(host, id)!, "Reply");
 const drop = () => one('[aria-label="Do not reply to it"]')!.click();
 const inBox = () => dom.document.activeElement === (box() as unknown);
@@ -123,16 +125,16 @@ describe("a message sent as a reply", () => {
       const quote = host.querySelector("[data-quoted]")!;
       expect([read(quote), quote.nextElementSibling?.textContent]).toEqual(["Nix | Thursday, if the build is green.", "Good."]);
       sends[0]!.answer(TAKEN("", "room_1"));
-      // The next one answers nothing.
+      // The next one answers nothing: the line stays over the words it was sent with.
       await send("And the notes?");
       await eventually(() => sends.length === 2, 2_000, "the next one sent");
       expect(sends[1]!.sent).toEqual({ text: "And the notes?", chatId: "room_1" });
       await eventually(() => host.textContent!.includes("And the notes?"), 2_000, "the next one drawn");
-      expect(host.querySelectorAll("[data-quoted]")).toHaveLength(0);
+      expect(quotedOver(host)).toEqual(["Good."]);
     });
   });
 
-  test("added to the turn at work, it is drawn from that turn, and a command still waiting is not said to answer anything", async () => {
+  test("added to the turn at work, it is there as it was sent and then drawn from that turn; a command that waits is not said to answer anything", async () => {
     const working = exchange("t2", "and the notes?", "", { startedAt: NOW });
     answer(chatPages({ ...CHAT, live: [atWork(working)] }));
     const sends = held("/chat/send");
@@ -147,11 +149,12 @@ describe("a message sent as a reply", () => {
       expect(sends.map((each) => (each.sent as { replyTo?: string }).replyTo)).toEqual([undefined, "t1"]);
       sends[0]!.answer(ok({ sessionId: "ses_1", chatId: "web-1", messageId: "msg_8", agentId: "nouva", text: "/status, as kept" }));
       await eventually(() => host.textContent!.includes("/status, as kept"), 2_000, "the command as the daemon kept it");
-      expect(host.querySelectorAll("[data-quoted]")).toHaveLength(0);
+      expect(quotedOver(host)).toEqual(["the short ones"]);
+      sends[1]!.answer(ok({ sessionId: "ses_1", chatId: "web-1", messageId: "added", agentId: "nouva", text: "the short ones" }));
       const steer: TurnStep = { seq: 1, at: NOW, ms: 0, kind: "steer", text: "the short ones", messageId: "added", quoted: [{ id: "t1", agentId: "nouva", text: "It is." }] };
       answer(chatPages({ ...CHAT, live: [atWork({ ...working, steps: [steer] })] }));
       await shows(host, "added");
-      expect(lines(host, "added")).toEqual(["Nouva | It is."]);
+      expect([lines(host, "added"), quotedOver(host)]).toEqual([["Nouva | It is."], ["the short ones"]]);
     });
   });
 
