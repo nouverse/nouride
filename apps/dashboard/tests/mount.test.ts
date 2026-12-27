@@ -330,7 +330,7 @@ describe("an agent's connectors and connected apps", () => {
 });
 
 describe("the MCP library (0.7.19)", () => {
-  test("Configure → MCP lists each server once, with a chip per agent saying whether it is on", async () => {
+  test("Connectors lists each server once, with a chip per agent saying whether it is on", async () => {
     const html = await renderPage("/mcp");
     expect(html).toContain("notion");
     expect(html).toContain("github");
@@ -341,7 +341,7 @@ describe("the MCP library (0.7.19)", () => {
     expect(html).not.toContain("mcp-lib-github");
   });
 
-  test("an agent's page has every library server, switched as the agent has it, and sends changes to Configure → MCP", async () => {
+  test("an agent's page has every library server, switched as the agent has it, and sends changes to Connectors", async () => {
     const html = await renderPage("/agents/nouva/mcp");
     expect(html).toContain("1 of 2 on");
     expect(html).toContain("Manage connectors");

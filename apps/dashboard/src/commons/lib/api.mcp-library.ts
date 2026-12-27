@@ -1,5 +1,5 @@
 /**
- * The install's MCP servers (0.7.19): the library — Configure → MCP — and each agent's switches and credentials for
+ * The install's MCP servers (0.7.19): the library — the Connectors page — and each agent's switches and credentials for
  * it, on the agent's MCP tab. A login is the library's, used by every agent with none of its own, or one
  * agent's. Never a secret or its name comes back — only whether one is set.
  */

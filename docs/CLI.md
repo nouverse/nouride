@@ -1272,8 +1272,8 @@ and they wait their turn: a tidy is refused while the nightly pass, a reindex or
 ### `nouride mcp`
 
 The install's MCP servers — the other direction from `nouride mcp-server`. Since 0.7.19 a server is added once, to
-the library (`agents/mcp.toml`), and switched on for the agents that use it, as skills are; Configure → Connectors in the
-dashboard is the same list.
+the library (`agents/mcp.toml`), and switched on for the agents that use it, as skills are; the dashboard's
+Connectors page is the same list.
 
 ```bash
 nouride mcp                                                     # the library: each server, the agents it is on for, their tools

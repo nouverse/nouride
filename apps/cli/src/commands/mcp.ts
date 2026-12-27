@@ -192,7 +192,7 @@ async function list(client: Client): Promise<void> {
     process.exitCode = 1;
   }
   if (library.servers.length === 0) {
-    say(`${DIM}no MCP servers yet: nouride mcp add, or Explore in the dashboard (Configure → MCP)${RESET}`);
+    say(`${DIM}no MCP servers yet: nouride mcp add, or Explore on the dashboard's Connectors page${RESET}`);
     return;
   }
   const { servers: live } = await client.get<McpResponse>("/mcp");

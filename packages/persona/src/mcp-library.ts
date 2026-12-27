@@ -188,7 +188,7 @@ export function renderAgentMcp(choices: Record<string, AgentMcpChoice>): string 
     "# secrets, and login = \"own\" logs it in for this agent alone. tools = [\"…\"] gives it only those of the",
     "# server's tools; left out, it has all of them.",
     "#",
-    "# Written by the dashboard (Configure → MCP, and the agent's External tools) and `nouride mcp`.",
+    "# Written by the dashboard (Connectors, and the agent's own Connectors tab) and `nouride mcp`.",
   ];
   for (const [name, choice] of Object.entries(choices).sort(([a], [b]) => a.localeCompare(b))) {
     lines.push("", `[servers.${key(name)}]`, `on = ${choice.on}`);

@@ -43,7 +43,7 @@ describe("where the browser comes back to", () => {
     expect(loginLinkFor({ publicUrl: "https://box.example.com", port: 1 }, "nouva", "notion")).toBe(
       "https://box.example.com/dashboard/agents/nouva/mcp (or `nouride mcp login --server notion --agent nouva`)",
     );
-    // The library's login is made on Configure → MCP, for every agent that uses it.
+    // The library's login is made on Connectors, for every agent that uses it.
     expect(loginLinkFor({ publicUrl: "https://box.example.com", port: 1 }, "shared", "notion")).toBe(
       "https://box.example.com/dashboard/mcp (or `nouride mcp login --server notion`)",
     );

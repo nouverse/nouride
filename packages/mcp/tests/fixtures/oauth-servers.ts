@@ -345,7 +345,7 @@ if (import.meta.main) {
       "",
       "Add it to the library, with no token, on for the agents that should share it:",
       `  nouride mcp add --name fake --url ${servers.mcpUrl} --agent <id> --agent <other>`,
-      "It shows as needing a login. Log it in on Configure → MCP (Connect), once for all of them, or:",
+      "It shows as needing a login. Log it in on the Connectors page (Connect), once for all of them, or:",
       "  nouride mcp login --server fake          (--agent <id> for an agent switched to a login of its own)",
       `  curl -s -o /dev/null -w '%{redirect_url}\\n' '<the address it prints>'   # the address to paste back`,
       "",

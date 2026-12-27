@@ -1,5 +1,5 @@
 /**
- * The install's MCP servers (0.7.19): the library — Configure → MCP, `nouride mcp` — and each agent's switches and
+ * The install's MCP servers (0.7.19): the library — the Connectors page, `nouride mcp` — and each agent's switches and
  * credentials for it — the agent's MCP tab. Registered before `agents.ts`, whose `/agents/:id/:action` would
  * otherwise take `POST /agents/:id/mcp`.
  *

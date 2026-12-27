@@ -39,12 +39,12 @@ Agents            the Office, every agent as a row under it, and New Agent — a
       Access          whether it takes new senders, what it asks before acting, its senders' count;
                       open to everyone, its conversations and today's people counted, and the way to its list
       Skills          every skill in the pool, and which of them this agent carries
-      MCP             which of the install's MCP servers it uses
+      Connectors      which of the install's MCP servers it uses
       Settings        what one turn may spend, its tools
       Look            its cat in the Office, part by part, as it will be
 
 Skills            the Workshop: the pool, who has each skill, drafts, skills on public hubs
-MCP               the install's MCP servers: Installed · Explore, a switch per agent on each
+Connectors        the install's MCP servers: Installed · Explore, a switch per agent on each
 Memory            agent notes · people · timeline · shared · proposals · settings — and the graph
 People            who is who across platforms ([[people]])
 Groups            the rooms the agents talk in: each group, channel, thread and dashboard room
@@ -66,7 +66,8 @@ License           Nouride Pro: what it adds, taking its license, moving it (0.8.
 Documentation     a link out to the docs site
 ```
 
-The sidebar heads the blocks above Interact, Monitor, Configure (Agents to Secrets), Connect, Account and Learn. The
+The sidebar has the pages of every day first (Home, Chats, Work, Agents), then Skills, Connectors, Memory and System, then
+Settings, which lists the rest; Work, Agents, Memory and System hold several pages as tabs. The
 Office has no page of its own since 0.8.38: it is the top of **Agents**, and its old address lands there.
 Models, LLM Gateway, Secrets, Connected apps, Web Search, Users, My Box and License are an admin's, and absent
 from the sidebar for anyone else (§3). `/update` — which version this is, and taking a newer one — hangs off the
