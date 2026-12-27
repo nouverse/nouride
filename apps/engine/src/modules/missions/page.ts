@@ -14,7 +14,7 @@ export { hoursLimit, turnsSaid };
 import { ownFolderHome, worktreeBranch } from "./worktree.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import { noteWords, withIt } from "./note-files.ts";
-import type { Mission, Told } from "./types.ts";
+import { AN_AGENTS_WORD, type Mission, type Told } from "./types.ts";
 
 /** A parked approval as the page names it. */
 export interface Parked {
@@ -147,13 +147,20 @@ function checklistLine(plan: KeptPlan | undefined): string {
  * on every page, since each turn starts from the page and a word read once mid-turn is otherwise gone by the next.
  */
 function toldLines(told: readonly Told[], now: number): string[] {
+  return [...noteLines(told.filter((one) => !one.byAgent), now, false), ...noteLines(told.filter((one) => one.byAgent), now, true)];
+}
+
+/** The notes of a person's, or the answers agents gave of their own, each under what its words are worth. */
+function noteLines(told: readonly Told[], now: number, agents: boolean): string[] {
   if (told.length === 0) return [];
   const unread = told.filter((one) => one.read === undefined).length;
   const shown = told.slice(-Math.max(TOLD_SHOWN, unread));
   const ago = (at: number) => `${Math.max(0, Math.round((now - at) / 60_000))}m ago`;
   const follow = unread > 0 ? `${unread} of them NEW. Follow what they say` : "each read in the turn named. Keep following it";
   return [
-    `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
+    agents
+      ? `Answered by an agent while you worked: ${told.length}, ${unread > 0 ? `${unread} of them NEW` : "each read in the turn named"}. ${AN_AGENTS_WORD}`
+      : `Told by a person while you worked: ${told.length}, ${follow}: their word wins over the details of the goal above. The checks still decide when it is done: if following it would fail them, or it asks for different work altogether, say so with \`mission\` action "ask".`,
     ...shown.flatMap((one) => [
       `- ${one.read === undefined ? `NEW, ${ago(one.at)}` : `read in turn ${one.read}`}, from ${one.by}: "${one.text}"`,
       ...withIt(one.files).map((line) => `  ${line}`),

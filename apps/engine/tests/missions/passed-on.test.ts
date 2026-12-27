@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { MessageEnvelope, ToolContext } from "@nouride/shared";
 import { wordsIntoTurn } from "@/boot/mission-words.ts";
 import { questionId } from "@/modules/missions/types.ts";
+import { steerMessage } from "@/modules/pipeline/steering.ts";
 import { createMissionTools } from "@/modules/tools/builtins/mission.ts";
 import { missionsHarness } from "./harness.ts";
 
@@ -94,6 +95,34 @@ describe("the agent's own answer", () => {
       expect(h.queued.at(-1)!.text).toContain("agent nova answered your question: June");
       expect(audited).toEqual([]);
     }
+  });
+
+  test("a mission at work is told whose word it is, in its turn and on every page after: the person's alone wins over the goal", async () => {
+    const steered: MessageEnvelope[] = [];
+    const late = { steerInto: (_agent: string, _mission: string, _gateway: string, envelope: MessageEnvelope) => (steered.push(envelope), "taken" as const), steerReach: () => "next_step" as const, picturesInHand: async () => [] };
+    const { h, call } = await chat(undefined, { ports: wordsIntoTurn(() => late) });
+    const mission = await h.start("write the report");
+    const asks = async (whose: string) => {
+      h.missions.ask(mission.id, { question: `May or June, ${whose}?`, meanwhile: true });
+      const asked = h.store.get(mission.id)!.answers.at(-1)!;
+      expect((await call({ action: "answer", id: mission.id, text: "June", question_id: questionId(asked), whose })).isError).toBe(false);
+      return String(steerMessage(steered.splice(0)).content);
+    };
+    const own = await asks("own");
+    expect(own).toStartWith("[agent nova answered this mission while you were working. Read it before your next step. It is that agent's own word, not the person's: the goal stands over it, and what needs the person's yes still does.]\nAnswer to your question");
+    expect(own).not.toContain("wins over");
+    expect(await asks("person")).toStartWith("[Gading told this mission while you were working. Read it before your next step and follow it: it is the word of the person the mission works for, and it wins over");
+    // On its page each stands under what it is worth, counted apart.
+    const page = h.turn(h.store.get(mission.id)!)!.text.split("\n");
+    const told = page.findIndex((line) => line.startsWith("Told by a person while you worked: 1, 1 of them NEW."));
+    const answered = page.findIndex((line) => line.startsWith("Answered by an agent while you worked: 1, 1 of them NEW. It is that agent's own word, not the person's"));
+    expect(page[told + 1]).toStartWith("- NEW, 0m ago, from Gading:");
+    expect(page[answered + 1]).toStartWith("- NEW, 0m ago, from agent nova:");
+    // With an agent's answer alone, no line says a person told it anything.
+    const { h: other, call: say, asks: open } = await chat();
+    const alone = await open();
+    await say({ action: "answer", id: alone.mission.id, text: "June", question_id: questionId(alone.asked), whose: "own" });
+    expect(other.turn(other.store.get(alone.mission.id)!)!.text).not.toContain("Told by a person");
   });
 
   test("a mission's own turn says no more than which question: there is nobody there to answer for", async () => {

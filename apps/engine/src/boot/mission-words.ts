@@ -36,7 +36,7 @@ export function wordsIntoTurn(late: () => Pick<MissionsLate, "steerInto" | "stee
         text: noteWords(told.text, told.files),
         // An agent's words may be what a page it had just read told it: the turn at work is marked as a new one would be.
         ...(mission.untrusted ? { outsideContent: [OUTSIDE_EARLIER] } : {}),
-        raw: { via: "tell", mission: mission.id, tell: told.id, ...(pictures?.length ? { pictures } : {}) },
+        raw: { via: "tell", mission: mission.id, tell: told.id, ...(told.byAgent ? { byAgent: true } : {}), ...(pictures?.length ? { pictures } : {}) },
       };
       const outcome = pipeline.steerInto(mission.agentId, mission.id, MISSION_GATEWAY_ID, envelope);
       return outcome === "taken" ? { taken: true, when: pipeline.steerReach(mission.agentId) } : { taken: false, why: outcome };

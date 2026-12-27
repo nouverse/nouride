@@ -45,7 +45,12 @@ export interface SaidBy {
   name: string;
   from?: string;
   via?: string;
+  /** An agent's own words, and no person's: its answer to a mission it started. */
+  byAgent?: true;
 }
+
+/** What an agent's own answer to a mission is worth, said in its turn at work (`pipeline/steering.ts`) and on its page. */
+export const AN_AGENTS_WORD = "It is that agent's own word, not the person's: the goal stands over it, and what needs the person's yes still does.";
 
 /**
  * Why somebody may not act on a mission: their account may only read, or the mission is another person's. Decided in one
@@ -59,9 +64,9 @@ export function inChat(name: string, who: { gatewayId: string; senderId: string 
   return { name, ...(from ? { from } : {}) };
 }
 
-/** What a note or an answer keeps of who said it: `by`, `from` and `via`, each where it is known. */
-export function saidBy(who: SaidBy): Pick<Told, "by" | "from" | "via"> {
-  return { by: who.name, ...(who.from ? { from: who.from } : {}), ...(who.via ? { via: who.via } : {}) };
+/** What a note or an answer keeps of who said it: `by`, `from` and `via`, each where it is known, and that it was an agent. */
+export function saidBy(who: SaidBy): Pick<Told, "by" | "from" | "via" | "byAgent"> {
+  return { by: who.name, ...(who.from ? { from: who.from } : {}), ...(who.via ? { via: who.via } : {}), ...(who.byAgent ? { byAgent: true } : {}) };
 }
 
 /** One of its checks and the one its agent proposes in its place; `agreed` once its person has said (`check-change.ts`). */
@@ -127,6 +132,8 @@ export interface Told {
    * is the person's note either way, so neither the page nor what the mission reads names the agent.
    */
   via?: string;
+  /** An agent's own words (`SaidBy`): the mission is told so, and never that they are its person's. */
+  byAgent?: true;
   /** The turn, by its number, they were handed to the model in; absent while unread. */
   read?: number;
   /**

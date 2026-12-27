@@ -121,7 +121,7 @@ function filesOf(text: string): MissionFile[] {
 const KINDS: readonly NoteFile["kind"][] = ["picture", "file", "folder"];
 
 /** What went with a note or an answer, and who said it: what the two keep alike, each field only where it is there. */
-function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "read" | "files"> {
+function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "byAgent" | "read" | "files"> {
   const files = (Array.isArray(one.files) ? one.files : []).flatMap((entry: Partial<NoteFile> | null) => {
     const kind = KINDS.find((known) => known === entry?.kind);
     return entry && kind && typeof entry.name === "string" && typeof entry.path === "string" ? [{ name: entry.name, path: entry.path, kind, ...(typeof entry.size === "number" ? { size: entry.size } : {}), ...(entry.closed === true ? { closed: true as const } : {}) }] : [];
@@ -129,6 +129,7 @@ function saidAlike(one: Partial<Told & Answered>): Pick<Told, "from" | "via" | "
   return {
     ...(typeof one.from === "string" ? { from: one.from } : {}),
     ...(typeof one.via === "string" ? { via: one.via } : {}),
+    ...(one.byAgent === true ? { byAgent: true as const } : {}),
     ...(typeof one.read === "number" ? { read: one.read } : {}),
     ...(files.length > 0 ? { files } : {}),
   };

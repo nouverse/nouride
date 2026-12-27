@@ -104,7 +104,7 @@ export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: 
     );
   }
   if (whose === "person" && !startedByAPerson(ctx)) return refused(`A person's answer is passed on ${THEIR_TURN}`);
-  const who: SaidBy | ToolResult = whose === "person" ? speaking(deps, mission, ctx, "answer") : { name: `agent ${ctx.agentId}` };
+  const who: SaidBy | ToolResult = whose === "person" ? speaking(deps, mission, ctx, "answer") : { name: `agent ${ctx.agentId}`, byAgent: true };
   if (isRefusal(who)) return who;
   const words = text(args.text);
   const given = await deps.given(args.attachments, ctx);
