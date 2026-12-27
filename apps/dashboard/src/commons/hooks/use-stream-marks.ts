@@ -12,7 +12,9 @@ import { newBelow, nextReadMark, openingOf, type Opening, type ReadMark } from "
 import { useSeen } from "@/commons/hooks/use-seen";
 
 /**
- * `loaded`: the conversation's entries are in, so what is there now is what was there when it was opened.
+ * `loaded`: the conversation has been read since it was opened, so what is there now is what was there then. What the page
+ * kept of it from the last time is not that: taken for it, everything an agent had said while the reader was in another
+ * chat came in as if they had been there, and no line said that it was new.
  *
  * `readAs`: the row of the Chats list this conversation is. Read here to its end, it is read: the row is marked, as the
  * list marks one it has open. Without it an answer read in a page's chat, or in the floating one, stood under "1 new

@@ -5,8 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { ChatListPayload, ChatTurn, LiveTurn, RoomMessage } from "@nouride/wire";
-import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
+import type { ChatListGroup, ChatListPayload, ChatListRoom, ChatTurn, LiveTurn, RoomMessage } from "@nouride/wire";
+import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE, type MountedApp } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -24,12 +24,19 @@ const turn = (id: string, endedAgo: number, reply: string): ChatTurn => ({
   startedAt: NOW - endedAgo - 5_000,
   endedAt: NOW - endedAgo,
 });
+/** This browser's reader is Nouva's and Nox's, a chat with each: `ses_1` and `ses_2`. */
+const STATUS = WIRE["/status"] as { agents: Record<string, unknown>[] } & Record<string, unknown>;
 const LIST: ChatListPayload = {
   gone: [],
   agents: [{ agentId: "nouva", sessionId: "ses_1", at: NOW - 60_000, last: { from: "agent", name: "nouva", text: "the newest" }, working: false, helpers: 0 }],
   rooms: [],
   groups: [],
 };
+
+/** A room of the dashboard's, and a group on Telegram, each with Nouva in it. */
+const ROOM = { gatewayId: "web:dashboard", chatId: "room_1", title: "Launch", createdAt: NOW - 7_200_000, members: [{ agentId: "nouva", addedAt: NOW - 7_200_000 }] };
+const ROOM_ROW: ChatListRoom = { chatId: "room_1", title: "Launch", members: ["nouva"], at: NOW, last: { from: "agent", name: "nouva", text: "the newest" }, working: false, untagged: "nouva" };
+const GROUP: ChatListGroup = { platform: "telegram", chatId: "-100", name: "Nouverse Office", agents: ["nouva"], sessions: [{ agentId: "nouva", sessionId: "ses_g1", gatewayId: "telegram:nouva" }], at: NOW, working: false, people: 1 };
 
 const unreadLines = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-unread-line]")];
 /** What this browser had read of the row before the page is opened, and what it has read of it now. */
@@ -243,11 +250,95 @@ describe("a line where the unread messages begin", () => {
   });
 });
 
+// Each went from an open chat to another and back, or to another page: within minutes, while the page still kept it.
+describe("a conversation opened again as this page had kept it", () => {
+  const READ = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 60_000, "read too")];
+  const CAME: ChatTurn = { ...turn("t3", 0, "came while away"), startedAt: NOW + 1_000, endedAt: NOW + 4_000 };
+  const line = (agentId: string, sessionId: string, at: number) => ({ ...LIST.agents[0]!, agentId, sessionId, at });
+  const row = { ...ROOM_ROW, at: NOW - 60_000 };
+  /** What is in all three: the chat with Nouva, the room, and the group, as the daemon has them now. */
+  const world = (turns: ChatTurn[]) => {
+    const at = turns.at(-1)!.endedAt!;
+    const there = (more: object) => ({ status: 200, body: { ...transcript, events: [], messages: [], turns, ...more } });
+    return {
+      "/status": { status: 200, body: { ...STATUS, agents: [...STATUS.agents, { ...STATUS.agents[0]!, id: "nox" }] } },
+      "/chat-list": { status: 200, body: { ...LIST, agents: [line("nouva", "ses_1", at), line("nox", "ses_2", NOW - 200_000)], rooms: [{ ...row, at }], groups: [{ ...GROUP, at }] } },
+      "/sessions/ses_1/turns": there({}),
+      "/sessions/ses_1/live": { status: 200, body: { turn: { ...turns.at(-1)!, cursor: 0, steps: [] }, jobs: [] } },
+      "/sessions/ses_2/turns": there({ turns: [turn("n1", 200_000, "said by Nox")] }),
+      "/sessions/ses_2/live": { status: 200, body: { turn: null, jobs: [] } },
+      "/sessions/ses_2/notes": { status: 404, body: { error: "no notes" } },
+      "/rooms/room_1": { status: 200, body: { room: ROOM } },
+      "/rooms/room_1/turns": there({ session: null, room: ROOM }),
+      "/rooms/room_1/live": { status: 200, body: { turns: [], jobs: [] } },
+      "/sessions/ses_g1/turns": there({}),
+    };
+  };
+  const link = (host: HTMLElement, to: string) => [...host.querySelectorAll<HTMLAnchorElement>("a")].find((one) => one.getAttribute("href")?.endsWith(to))!;
+  /** Opened, read to its end, and left by a link of the page: what is said there until `back` is said while away. */
+  async function away(host: HTMLElement, app: MountedApp, to: string): Promise<void> {
+    await eventually(() => host.textContent?.includes("read too") === true && link(host, to) !== undefined, 3_000, "the conversation");
+    link(host, to).click();
+    await eventually(() => app.location().endsWith(to) && host.textContent?.includes("read too") === false, 3_000, "somewhere else");
+  }
+
+  for (const { what, at, row, to } of [
+    { what: "a chat, back from another", at: "/chat/ses_1", row: "agent:nouva", to: "/chat/ses_2" },
+    { what: "a chat, back from another page", at: "/chat/ses_1", row: "agent:nouva", to: "/work" },
+    { what: "a room, back from a chat", at: "/chat/room/room_1", row: "room:room_1", to: "/chat/ses_2" },
+    { what: "a group, back from another page", at: "/chat/group/telegram/-100", row: "group:telegram:-100", to: "/work" },
+  ]) {
+    test(`${what}: what came meanwhile is there, under the line`, async () => {
+      readTo(NOW - 60_000, row);
+      answer(world(READ));
+      const seen = { before: -1, after: [] as (string | null)[], over: "" };
+      await renderPage(at, async (host, app) => {
+        await eventually(() => host.textContent?.includes("read too") === true, 3_000, "the conversation");
+        seen.before = unreadLines(host).length;
+        await away(host, app, to);
+        answer(world([...READ, CAME]));
+        app.back();
+        await eventually(() => host.textContent?.includes("came while away") === true && read(row) > NOW, 3_000, "what came, and its row marked read");
+        seen.after = unreadLines(host).map((one) => one.textContent);
+        seen.over = (host.textContent ?? "").split("1 new message")[1]?.includes("came while away") ? "what came" : "something else";
+      });
+      expect(seen).toEqual({ before: 0, after: ["1 new message"], over: "what came" });
+    });
+  }
+
+  test("a message sent there before it has been read again is under no line", async () => {
+    readTo(NOW - 60_000);
+    answer(world(READ));
+    const posted = recordPosts({ "/chat/send": { status: 200, body: { sessionId: "ses_1", chatId: "web-1", messageId: "msg_1", agentId: "nouva" } } });
+    let lines = -1;
+    try {
+      await renderPage("/chat/ses_1", async (host, app) => {
+        await away(host, app, "/chat/ses_2");
+        const sent = { ...CAME, messageId: "msg_1", prompt: "sent at once", reply: "", status: "running", endedAt: undefined, cursor: 0, steps: [] };
+        // The read of it does not come back for as long as the test runs.
+        answer({ ...world(READ), "/sessions/ses_1/turns": { status: 200, body: {}, hold: true } });
+        app.back();
+        await eventually(() => host.textContent?.includes("read too") === true, 3_000, "the conversation as it was kept");
+        type(host.querySelector("textarea")!, "sent at once");
+        const send = () => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
+        await eventually(() => send()?.disabled === false, 2_000, "send enabled");
+        answer({ ...world(READ), "/sessions/ses_1/turns": { status: 200, body: {}, hold: true }, "/sessions/ses_1/live": { status: 200, body: { turn: sent, jobs: [] } } });
+        send()!.click();
+        await eventually(() => read() === CAME.startedAt, 3_000, "its turn at work, and the row marked");
+        lines = unreadLines(host).length;
+      });
+    } finally {
+      posted.restore();
+    }
+    expect(lines).toBe(0);
+  });
+});
+
 describe("in a group on a chat app, read here", () => {
   const ROW = "group:telegram:-100";
   const groups = (at: number): ChatListPayload => ({
     ...LIST,
-    groups: [{ platform: "telegram", chatId: "-100", name: "Nouverse Office", agents: ["nouva"], sessions: [{ agentId: "nouva", sessionId: "ses_g1", gatewayId: "telegram:nouva" }], at, working: false, people: 1 }],
+    groups: [{ ...GROUP, at }],
   });
   const inGroup = <T extends ChatTurn>(one: T): T => ({ ...one, sessionId: "ses_g1", chatId: "-100" });
   const group = (turns: ChatTurn[], at: number, messages: RoomMessage[] = []) => ({ "/chat-list": { status: 200, body: groups(at) }, "/sessions/ses_g1/turns": { status: 200, body: { ...transcript, turns: turns.map(inGroup), events: [], messages } } });

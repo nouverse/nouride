@@ -76,6 +76,7 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
     queries: group.sessions.map((session) => ({
       queryKey: ["transcript", session.sessionId],
       queryFn: () => api.transcript(session.sessionId),
+      refetchOnMount: "always" as const,
       refetchInterval: group.working ? 3_000 : 15_000,
     })),
   });
@@ -95,10 +96,12 @@ function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; da
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
   const loading = transcripts.some((query) => query.isPending);
+  // Read since it was opened: until then it is as this page last had it (`use-stream-marks.ts`).
+  const loaded = transcripts.every((query) => query.isFetchedAfterMount && query.isSuccess);
 
   const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
   const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
-  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded: !loading, readAs });
+  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded, readAs });
 
   const agentsHere = group.agents.map(data.nameOf).join(", ");
   const people = group.people === 1 ? "1 person" : `${group.people} people`;
