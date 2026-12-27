@@ -16,6 +16,7 @@ import { RoomActionsProvider } from "@/commons/lib/message-acts";
 import { canWrite, useMe } from "@/commons/lib/session";
 import type { ChatListData } from "../hooks/use-chat-list";
 import { useOpenChat } from "../hooks/use-open-chat";
+import { useRoomMoved } from "../hooks/use-room-moved";
 import { useRoomTopics } from "../hooks/use-room-topics";
 import { AgentHeader } from "./AgentHeader";
 import type { FirstChoice } from "@/commons/components/chat/ChatChoice";
@@ -82,6 +83,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
   };
 
   const roomEntry = roomChatId ? data.list.data?.rooms.find((one) => one.chatId === roomChatId) : undefined;
+  useRoomMoved(roomChatId, roomEntry?.at);
 
   /**
    * The model and effort picked for a conversation not begun, which go with its first message (`ChatChoice`). Another
