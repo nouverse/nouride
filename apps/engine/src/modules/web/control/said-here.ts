@@ -15,6 +15,12 @@ import type { ControlDeps } from "./types.ts";
 /** Sent with no words, it is called by its files' names: what says which picture is meant. */
 const wordsOf = (text: string, files: readonly { name: string }[] = []): string => text.trim() || files.map((file) => file.name).join(", ");
 
+/** The files that came with a turn's question, or went with its answer. */
+export const filesOn = (turn: Pick<TurnRecord, "attachments">, direction: "in" | "out") => (turn.attachments ?? []).filter((file) => file.direction === direction);
+
+/** A turn's question as its person wrote it: for files sent alone, the prompt is the daemon's. */
+export const askedIn = (turn: Pick<TurnRecord, "prompt" | "attachments">): string => (turn.prompt === FILES_ALONE && filesOn(turn, "in").length > 0 ? "" : turn.prompt);
+
 const orNothing = (said: RoomPin): RoomPin | null => (said.text ? said : null);
 
 /** In a room, which its agents share: a person's message is the room's own line, whoever answered it. */
@@ -32,8 +38,7 @@ export function saidInChat(deps: ControlDeps, sessionId: string, id: string): Ro
   for (const turn of deps.turns?.forSession(sessionId) ?? []) {
     if (turn.messageId === id && turn.senderId !== SYSTEM_SENDER) {
       const name = turn.senderId ? writtenBy(deps, turn.gatewayId, turn.senderId) : undefined;
-      const files = turn.attachments?.filter((file) => file.direction === "in");
-      return orNothing({ id, ...(name ? { name } : {}), text: wordsOf(turn.prompt === FILES_ALONE && files?.length ? "" : turn.prompt, files), at: turn.startedAt });
+      return orNothing({ id, ...(name ? { name } : {}), text: wordsOf(askedIn(turn), filesOn(turn, "in")), at: turn.startedAt });
     }
     // The step does not say who sent it, so neither does this.
     const read = turn.steps.find((step) => step.messageId === id);
@@ -45,6 +50,6 @@ export function saidInChat(deps: ControlDeps, sessionId: string, id: string): Ro
 /** The question it asked, or its reply without the reasoning a provider put in it; else the files it sent, or why there is no answer. */
 function answerOf(turn: TurnRecord): RoomPin | null {
   const reply = turn.question?.text ?? turn.reply.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, "");
-  const text = wordsOf(reply, turn.attachments?.filter((file) => file.direction === "out")) || turn.error || "";
+  const text = wordsOf(reply, filesOn(turn, "out")) || turn.error || "";
   return orNothing({ id: turn.id, agentId: turn.agentId, text, at: turn.endedAt ?? turn.startedAt });
 }

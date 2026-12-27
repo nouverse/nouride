@@ -26,7 +26,7 @@ import { parseQuoted, quotedColumn } from "@/commons/quoted-messages.ts";
 import { askAnswers } from "./ask-answers.store.ts";
 import { parseAttachments, parseCause, parseQuestion } from "./columns.ts";
 import { asksBetween, earlierAsks, type ChatAsk, type EarlierAsk } from "./earlier-asks.store.ts";
-import { lastAnswer, type Conversed, type LastAnswer } from "./last-answer.store.ts";
+import { lastAnswer, type Conversed } from "./last-answer.store.ts";
 import { deleteTurnsOf, sweepTurns } from "./removal.store.ts";
 
 const log = createLogger("turns");
@@ -423,8 +423,7 @@ export abstract class TurnStore {
   }
 
   get(id: string): TurnRecord | null {
-    const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE id = ?").get(id);
-    return row ? toRecord(row) : null;
+    return recordOf(this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE id = ?").get(id));
   }
 
   /**
@@ -700,13 +699,12 @@ export abstract class TurnStore {
 
   /** The turn at work in a conversation, else its newest: a finished record can start after the one running (a side question's answer, `note`). */
   latestForSession(sessionId: string): TurnRecord | null {
-    const row = this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE session_id = ? ORDER BY (status = 'running') DESC, started_at DESC, seq DESC LIMIT 1").get(sessionId);
-    return row ? toRecord(row) : null;
+    return recordOf(this.db.prepare<TurnRow>("SELECT * FROM turn_records WHERE session_id = ? ORDER BY (status = 'running') DESC, started_at DESC, seq DESC LIMIT 1").get(sessionId));
   }
 
-  /** The answer that came last in a chat, or in one conversation (`last-answer.store.ts`). */
-  lastAnswer(where: Conversed): LastAnswer | null {
-    return lastAnswer(this.db, where);
+  /** The turn whose answer came last in a chat, or in one conversation (`last-answer.store.ts`). */
+  lastAnswer(where: Conversed): TurnRecord | null {
+    return recordOf(lastAnswer(this.db, where));
   }
 
   /** The newest finished turn recorded after this one began, or null: a command's answer, written beside a turn at work. */
@@ -872,6 +870,8 @@ export interface TurnRow {
   retry_at?: number | null;
   question?: string | null;
 }
+
+const recordOf = (row: TurnRow | null): TurnRecord | null => (row ? toRecord(row) : null);
 
 export function toRecord(row: TurnRow): TurnRecord {
   return {

@@ -7,14 +7,14 @@
  * so a row costs a few small indexed reads, not a transcript.
  */
 
-import { oneLine, type GatewayName, type Session } from "@nouride/shared";
+import { clipTrimmed, oneLine, type GatewayName, type Session } from "@nouride/shared";
 import type { ChatListAgent, ChatListGone, ChatListGroup, ChatListLine, ChatListPayload, ChatListRoom } from "@nouride/wire";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { personFor, SESSIONS_READ, speakersOf, SPOKEN } from "@/modules/pipeline/known-rooms.ts";
 import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
-import type { LastAnswer } from "@/modules/turns/last-answer.store.ts";
 import type { TurnRecord } from "@/modules/turns/turns.store.ts";
+import { askedIn, filesOn } from "../said-here.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { untaggedAnswer } from "../untagged.ts";
 import { isMine, readerAs, readerOf, Spoke, whoseAsked, type Reader } from "../whose.ts";
@@ -27,37 +27,38 @@ const OWN_READ = 30;
 
 /**
  * A message as a list's preview: one line of plain words, its thinking, code blocks and markdown marks gone. Only the
- * marks around words: an identifier keeps its underscores.
+ * marks around words: an identifier keeps its underscores. One that is code and nothing else is its code.
  */
 function preview(text: string): string {
+  const said = text.replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ");
   const plain = oneLine(
-    text
-      .replace(/<think>[\s\S]*?(?:<\/think>|$)/gi, " ")
+    said
       .replace(/```[\s\S]*?(?:```|$)/g, " ")
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/^\s{0,3}(?:#{1,6}|>)\s?/gm, "")
       .replace(/\*\*|__|~~|`/g, ""),
   );
-  return plain.length > LINE ? `${plain.slice(0, LINE - 1).trimEnd()}…` : plain;
+  return clipTrimmed(plain || oneLine(said.replace(/```(?:[^\s`]*\n)?/g, " ")), LINE);
 }
+
+/** What a message is called by, as the conversation calls it: its words, and with none its files' names. */
+const called = (text: string, files: readonly { name: string }[] = []): string => preview(text) || clipTrimmed(files.map((file) => file.name).join(", "), LINE);
 
 type Line = ChatListLine & { at: number };
 
 /** What a turn left as the last word: its answer, else the question it is still on. A wake-up's text is nobody's words. */
 function turnLine(turn: TurnRecord | null): Line | undefined {
-  if (!turn) return undefined;
-  const at = turn.endedAt ?? turn.startedAt;
-  const reply = preview(turn.reply);
-  if (reply) return { from: "agent", name: turn.agentId, text: reply, at };
-  if (turn.cause) return undefined;
-  const asked = preview(turn.prompt);
+  const answered = answerLine(turn);
+  if (answered || !turn || turn.cause) return answered;
+  const asked = called(askedIn(turn), filesOn(turn, "in"));
   return asked ? { from: "person", text: asked, at: turn.startedAt } : undefined;
 }
 
-/** The answer said last there, as a line. */
-function answerLine(answer: LastAnswer | null | undefined): Line | undefined {
-  const text = answer ? preview(answer.reply) : "";
-  return answer && text ? { from: "agent", name: answer.agentId, text, at: answer.at } : undefined;
+/** What a turn answered, as a line: the question it asked, its words, the files it sent, or why there is no answer. */
+function answerLine(turn: TurnRecord | null | undefined): Line | undefined {
+  if (!turn) return undefined;
+  const text = called(turn.question?.text ?? turn.reply, filesOn(turn, "out")) || (turn.status === "failed" ? preview(turn.error ?? "") : "");
+  return text ? { from: "agent", name: turn.agentId, text, at: turn.endedAt ?? turn.startedAt } : undefined;
 }
 
 /** The newer of two lines, either missing. */
@@ -80,7 +81,7 @@ const bare = (line: Line | undefined): { last?: ChatListLine } =>
  */
 function saidLast(deps: ControlDeps, connections: readonly string[], chatId: string): Line | undefined {
   const message = deps.roomMessages?.inRoom(connections, chatId, 1).at(-1);
-  const text = message ? preview(message.text) : "";
+  const text = message ? called(message.text, message.attachments) : "";
   const name = message ? (personFor(deps.ctx.config.people, message.gatewayId, message.senderId)?.name ?? message.senderName) : undefined;
   return message && text ? { from: "person", ...(name ? { name } : {}), text, at: message.at } : undefined;
 }

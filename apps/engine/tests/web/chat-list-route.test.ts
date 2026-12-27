@@ -97,6 +97,8 @@ async function mount(options: { untagged?: (chatId: string) => string | null; ow
   return { list, talk, sessions, turns, rooms, roomMessages, asked };
 }
 
+type Mounted = Awaited<ReturnType<typeof mount>>;
+
 describe("GET /chat-list", () => {
   test("an agent's row is its newest conversation in the dashboard: not a room's, not one on a chat app, and its last answer in plain words", async () => {
     const h = await mount();
@@ -248,6 +250,70 @@ describe("GET /chat-list", () => {
     tick();
     h.turns.begin({ sessionId, ...where, prompt: "and the largest?" });
     expect(await row()).toMatchObject({ last: { from: "person", text: "and the largest?" }, at: now, working: true });
+  });
+
+  /**
+   * A turn's line was its reply. One that ended on a question with choices, on files, on code or on a refusal has none, so
+   * the row kept the person's own words and no mark of anything new, while the conversation had an answer to read.
+   */
+  describe("a turn is called on its row what the conversation draws of it", () => {
+    const file = (name: string, direction: "in" | "out") => ({ name, mimeType: "application/octet-stream", kind: "file", direction });
+    const CASES: [string, (turns: Mounted["turns"], id: string) => void, string][] = [
+      ["a question with choices", (turns, id) => (turns.askedQuestion(id, { text: "Which **colour**?", choices: ["Red", "Blue"] }), turns.finish(id, { status: "done", reply: "" })), "Which colour?"],
+      ["files alone", (turns, id) => (turns.setAttachments(id, [file("ask.txt", "in"), file("__init__.py", "out"), file("chart.png", "out")]), turns.finish(id, { status: "done", reply: "" })), "__init__.py, chart.png"],
+      ["more files than a line holds", (turns, id) => (turns.setAttachments(id, Array.from({ length: 40 }, (_, n) => file(`page-${n}.png`, "out"))), turns.finish(id, { status: "done", reply: "" })), `${Array.from({ length: 40 }, (_, n) => `page-${n}.png`).join(", ").slice(0, 159).trimEnd()}…`],
+      ["why there is no answer", (turns, id) => turns.finish(id, { status: "failed", reply: "", error: "The model refused the message." }), "The model refused the message."],
+      ["code and nothing else", (turns, id) => turns.finish(id, { status: "done", reply: "```bash\nfor f in *; do\n  echo $f\ndone\n```" }), "for f in *; do echo $f done"],
+      ["code on one line", (turns, id) => turns.finish(id, { status: "done", reply: "```ls -la```" }), "ls -la"],
+    ];
+    for (const [what, end, text] of CASES) {
+      test(what, async () => {
+        const h = await mount();
+        h.rooms.create({ gatewayId: LOCAL, chatId: "room-1", agentIds: ["nouva", "nestor"] });
+        for (const chatId of ["web-1", "room-1"]) {
+          h.talk("nouva", LOCAL, chatId, "hello", "An earlier answer.");
+          tick();
+          const where = { agentId: "nouva", gatewayId: LOCAL, chatId };
+          const id = h.turns.begin({ sessionId: sessionIdFor(where), ...where, prompt: "and now?" });
+          tick();
+          end(h.turns, id);
+        }
+        const { body } = await h.list();
+        const last = { from: "agent", name: "nouva", text } as const;
+        expect(body.agents.find((agent) => agent.agentId === "nouva")!.last).toEqual(last);
+        // Dated by its end, which marks the row unread.
+        expect(body.rooms[0]).toMatchObject({ last, at: now });
+        // Whatever began after it and is still at work, with nothing said yet.
+        tick();
+        const wake = { agentId: "nestor", gatewayId: LOCAL, chatId: "room-1" };
+        h.turns.begin({ sessionId: sessionIdFor(wake), ...wake, prompt: "look again", cause: { via: "job" } });
+        expect((await h.list()).body.rooms[0]!.last).toEqual(last);
+      });
+    }
+
+    test("not one stopped before a word of it, whose reason the conversation does not draw as an answer", async () => {
+      const h = await mount();
+      h.talk("nouva", LOCAL, "web-1", "hello", "An earlier answer.");
+      tick();
+      const where = { agentId: "nouva", gatewayId: LOCAL, chatId: "web-1" };
+      h.turns.finish(h.turns.begin({ sessionId: sessionIdFor(where), ...where, prompt: "and now?" }), { status: "cancelled", reply: "", error: "stopped by a person" });
+      expect((await h.list()).body.agents.find((agent) => agent.agentId === "nouva")!.last).toEqual({ from: "person", text: "and now?" });
+    });
+  });
+
+  test("a person's picture sent with no words is called by its name, in a chat and in a room, and moves the room's row", async () => {
+    const h = await mount();
+    const where = { agentId: "nouva", gatewayId: LOCAL, chatId: "web-1" };
+    // As the daemon writes one: a prompt of its own words, and the file.
+    h.turns.begin({ sessionId: sessionIdFor(where), ...where, prompt: "(attachment)", attachments: [{ name: "cat.png", mimeType: "image/png", kind: "image", direction: "in" }] });
+    h.sessions.save(where, [{ role: "user", content: "(attachment)" }], 10);
+    h.rooms.create({ gatewayId: LOCAL, chatId: "room-1", agentIds: ["nouva", "nestor"] });
+    h.talk("nouva", LOCAL, "room-1", "hello", "An earlier answer.");
+    tick();
+    h.roomMessages.record({ id: "m1", gatewayId: LOCAL, chatId: "room-1", senderId: "u1", senderName: "Gading", text: "", attachments: [{ name: "cat.png", mimeType: "image/png", kind: "image" }], at: Date.now() });
+    const { body } = await h.list();
+    expect(body.agents.find((agent) => agent.agentId === "nouva")!.last).toEqual({ from: "person", text: "cat.png" });
+    expect(body.rooms[0]).toMatchObject({ last: { from: "person", name: "Gading", text: "cat.png" }, at: now });
   });
 
   test("a room's own choice of who answers is said with it, as `/mention` there or its header wrote it", async () => {
