@@ -118,8 +118,12 @@ describe("what waits behind a turn", () => {
     config.queue.queueTimeoutMs = 1;
     if (slots) config.queue.maxConcurrentTurns = slots;
   };
-  const waiting = (made: Bench, text: string) =>
-    eventually(() => made.inbox.open(Date.now() + 1).some((row) => row.envelope.text === text), 4_000, "the message waiting");
+  const waiting = async (made: Bench, text: string) => {
+    await eventually(() => made.inbox.open(Date.now() + 1).some((row) => row.envelope.text === text), 4_000, "the message waiting");
+    // By the clock the queue reads: on a quick machine the turn before it was over within that millisecond.
+    const since = Date.now();
+    await eventually(() => Date.now() - since > 1, 4_000, "longer than it may wait");
+  };
 
   test("is answered however long the turn before it worked: a coding CLI's", async () => {
     const { made, turns, ask } = await cliChat({ configure: impatient() });
