@@ -8,8 +8,7 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
-import { readFileSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
@@ -408,13 +407,6 @@ describe("a game on its page", () => {
     at.seen(1);
     expect(at.heard.at(-1)).toBe(true);
     expect(read("src/components/landing/Companion.astro")).toContain("'nouride:play'");
-  });
-
-  test("a link to the game has its own preview, by the picture's own hash", async () => {
-    const config = (await import(join(SITE, "astro.config.mjs"))).default as { vite: { define: Record<string, string> } };
-    const hash = createHash("sha256").update(readFileSync(join(SITE, "public/og-play.png"))).digest("hex").slice(0, 12);
-    expect(JSON.parse(config.vite.define["import.meta.env.OG_PLAY_IMAGE"]!)).toBe(`https://nouride.com/og-play.png?v=${hash}`);
-    expect(read("src/components/games/GamePage.astro")).toContain("preview={import.meta.env.OG_PLAY_IMAGE}");
   });
 
   /** What the component itself runs, until somebody plays. */

@@ -1,19 +1,23 @@
 // @ts-check
 /** Special Delivery as the stage plays it (`shared/game.mjs`): a run, what is seen of it and what is heard. */
 
+import { createView } from '../shared/view.mjs';
+import { NIGHTFALL, TALL, WIDE } from './road.mjs';
 import { FASTEST, SLOWEST, STEP, darkness, metres, newRun, press, release, scoreOf, step } from './rules.mjs';
 import { createScene } from './scene.mjs';
 import { createSounds } from './sounds.mjs';
 
-/** On a dark page the ride begins at night, this far into the day, and it gets light on the way. */
-const NIGHTFALL = 7000;
-
 /** @param {import('../shared/game.mjs').Given} given @returns {import('../shared/game.mjs').Game} */
 export function createGame({ canvas, pictures, calm, speaker }) {
-  const scene = createScene(canvas, /** @type {import('./scene.mjs').Pictures} */ (pictures), calm);
+  const view = createView(canvas, { wide: WIDE, tall: TALL });
+  const scene = createScene(view, /** @type {import('./scene.mjs').Pictures} */ (pictures), calm);
   const sounds = createSounds(speaker);
   let run = newRun(1);
   let night = 0;
+  const fit = () => {
+    view.fit();
+    scene.fit();
+  };
 
   return {
     long: STEP,
@@ -32,8 +36,12 @@ export function createGame({ canvas, pictures, calm, speaker }) {
       scene.draw(run, owed, seconds, now / 1000, night);
     },
     draw: (now) => scene.draw(run, 0, 0, now / 1000, night),
-    fit: scene.fit,
-    blur: scene.blur,
+    fit,
+    blur() {
+      const softer = view.blur();
+      if (softer) fit();
+      return softer;
+    },
 
     act(name, on) {
       if (name === 'down') run.down = on;

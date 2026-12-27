@@ -1,7 +1,8 @@
 ---
-/** The page around the games: the way home, the other language, and what stands in the middle. */
+/** The page around the games: the way home, back to all of them, the other language, and what stands in the middle. */
 
 import head from '@brand/mascot/standing/12-head.webp';
+import { playPath } from '../../games/catalog.mjs';
 import { gamesCopy } from '../../i18n/games.mjs';
 import Site from '../../layouts/Site.astro';
 
@@ -28,7 +29,10 @@ const after = at.slice(`/${locale}/`.length);
       <img src={head.src} alt="" width="40" height="40" />
       <span>Nouride</span>
     </a>
-    <a class="lang" href={`/${other}/${after}`} hreflang={other} lang={other} aria-label={t.other}>{other.toUpperCase()}</a>
+    <nav aria-label={t.list.title}>
+      {at !== playPath(locale) && <a class="way" href={playPath(locale)}>{t.all}</a>}
+      <a class="way" href={`/${other}/${after}`} hreflang={other} lang={other} aria-label={t.other}>{other.toUpperCase()}</a>
+    </nav>
   </header>
   <main><slot /></main>
 </div>
@@ -66,13 +70,17 @@ const after = at.slice(`/${locale}/`.length);
     width: 2.5rem;
     height: 2.5rem;
   }
-  .lang {
+  nav {
+    display: flex;
+    gap: 0.25rem;
+  }
+  .way {
     padding: 0.6rem;
     color: var(--nr-ink);
     font-weight: 600;
     text-decoration: none;
   }
-  .lang:hover {
+  .way:hover {
     text-decoration: underline;
     text-underline-offset: 0.25em;
   }

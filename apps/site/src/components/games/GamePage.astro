@@ -23,7 +23,7 @@ const fronts = import.meta.glob<{ front: Front }>('../../games/*/front.mjs', { e
 const { meta } = fronts[`../../games/${id}/front.mjs`]!.front.words[locale];
 ---
 
-<PlayPage locale={locale} meta={meta} at={playPath(locale)} preview={import.meta.env.OG_PLAY_IMAGE}>
+<PlayPage locale={locale} meta={meta} at={playPath(locale, id)} preview={import.meta.env.OG_GAMES[id]}>
   <div class="title">
     <h1>{game.name[locale]}</h1>
     <p>{game.line[locale]}</p>

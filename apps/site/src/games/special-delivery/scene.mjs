@@ -5,15 +5,15 @@
  * Units are the rules' own: the road is the line at nought, up is negative as a canvas has it.
  *
  * @typedef {import('./rules.mjs').Run} Run
+ * @typedef {import('../shared/view.mjs').View} View
  * @typedef {Record<'ride' | 'air' | 'tumble' | 'things', HTMLImageElement>} Pictures
  * @typedef {{ x: number, y: number, vx: number, vy: number, left: number, life: number, text?: string }} Bit  A puff of dust or a number floating up.
  */
 
 import { createBackdrop } from '../shared/backdrop.mjs';
 import { HILLS, TOWN, canvasBrush } from '../shared/town.mjs';
-import { createView } from '../shared/view.mjs';
 import { KINDS } from './level.mjs';
-import { CAT, DEEP, FRAME, LIGHT, MARKS, POLES, TALL, WIDE } from './road.mjs';
+import { CAT, DEEP, FRAME, LIGHT, MARKS, POLES } from './road.mjs';
 import { JUMP, darkness } from './rules.mjs';
 
 /** The frames of the riding strip, side by side. */
@@ -24,12 +24,11 @@ const CELL = { w: 248, h: 216 };
 const KIND_ORDER = Object.keys(KINDS);
 
 /**
- * @param {HTMLCanvasElement} canvas
+ * @param {View} on
  * @param {Pictures} pictures
  * @param {boolean} calm  No shaking: the reader asked for less motion.
  */
-export function createScene(canvas, pictures, calm) {
-  const { pen, view, fit, blur } = createView(canvas, { wide: WIDE, tall: TALL }, (k) => town.fit(k));
+export function createScene({ pen, view }, pictures, calm) {
   const brush = canvasBrush(pen);
   const town = createBackdrop(pen, [HILLS, TOWN, POLES]);
   /** @type {Bit[]} */
@@ -40,16 +39,18 @@ export function createScene(canvas, pictures, calm) {
 
   /** @param {number} dark @param {number} distance */
   const drawBack = (dark, distance) => {
-    const stage = { left: 0, top: DEEP - view.h, w: view.w, h: view.h - DEEP + 1 };
-    town.sky(dark, stage, { ...LIGHT, x: view.w - LIGHT.x });
+    const { left } = view;
+    const right = left + view.w;
+    const stage = { left, top: DEEP - view.h, w: view.w, h: view.h - DEEP + 1 };
+    town.sky(dark, stage, { ...LIGHT, x: right - LIGHT.x });
     town.pass(dark, distance, stage);
     town.both(dark, (paint) => {
       pen.fillStyle = paint.ground;
-      pen.fillRect(0, 0, view.w, DEEP + 2);
+      pen.fillRect(left, 0, view.w, DEEP + 2);
       pen.fillStyle = paint.edge;
-      pen.fillRect(0, 0, view.w, 3);
+      pen.fillRect(left, 0, view.w, 3);
       pen.fillStyle = paint.mark;
-      for (let x = MARKS.first - (distance % MARKS.apart); x < view.w; x += MARKS.apart) brush.box(x, 28, 56, 6, 3);
+      for (let x = left - ((((distance + left - MARKS.first) % MARKS.apart) + MARKS.apart) % MARKS.apart); x < right; x += MARKS.apart) brush.box(x, 28, 56, 6, 3);
     });
   };
 
@@ -59,7 +60,7 @@ export function createScene(canvas, pictures, calm) {
       const kind = KINDS[thing.kind];
       if ((kind.does === 'takes') !== before || (thing.gone && kind.does === 'gives')) continue;
       const x = CAT + thing.x - distance;
-      if (x > view.w || x + kind.w < 0) continue;
+      if (x > view.left + view.w || x + kind.w < view.left) continue;
       const cell = KIND_ORDER.indexOf(thing.kind);
       // Messages bob; a bug rocks from leg to leg. What is in the way otherwise stands still.
       const lift = kind.does === 'gives' ? Math.sin(now * 4.2 + thing.x * 0.05) * 4 : thing.kind === 'bug' ? Math.abs(Math.sin(now * 13)) * 3 : 0;
@@ -125,8 +126,8 @@ export function createScene(canvas, pictures, calm) {
   };
 
   return {
-    fit,
-    blur,
+    /** The canvas has another size, or shows it more sharply. */
+    fit: () => town.fit(view.k),
 
     /** What just happened, as it is seen. @param {readonly import('./rules.mjs').Happening[]} happened */
     show(happened) {
@@ -162,7 +163,7 @@ export function createScene(canvas, pictures, calm) {
         bit.y += bit.vy * seconds;
       }
       const jolt = shake * shake * 7;
-      pen.setTransform(view.k, 0, 0, view.k, Math.sin(now * 71) * jolt * view.k, canvas.height - DEEP * view.k + Math.cos(now * 83) * jolt * view.k);
+      pen.setTransform(view.k, 0, 0, view.k, (Math.sin(now * 71) * jolt - view.left) * view.k, (view.h - DEEP + Math.cos(now * 83) * jolt) * view.k);
       drawBack(dark, distance);
       drawThings(run, distance, now, true);
       drawCat(run, distance, high, dark, now);

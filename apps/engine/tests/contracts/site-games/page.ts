@@ -72,11 +72,11 @@ export async function openPage(globals: Borrowed, id: string) {
   // The dashboard's tests have the one there is.
   const found = createRequire(join(ROOT, "apps/dashboard/package.json")).resolve("happy-dom");
   const dom = (await import(found)) as { Window: new (options: object) => Dom };
-  const window = new dom.Window({ url: "https://nouride.com/en/play/" });
+  const window = new dom.Window({ url: `https://nouride.com/en/play/${id}/` });
   const { document } = window;
   const { best, files, words, counts } = await told(id);
   const part = (name: string) => root.querySelector(`[data-${name}]`)!;
-  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/" data-best="${best}">${PARTS.map((name) =>
+  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/${id}/" data-best="${best}">${PARTS.map((name) =>
     name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : BUTTONS.includes(name) ? `<button data-${name}></button>` : `<p data-${name}></p>`,
   ).join("")}${counts.map((name) => `<b data-count="${name}"></b>`).join("")}</div>`;
   const root = document.querySelector("[data-game]")!;

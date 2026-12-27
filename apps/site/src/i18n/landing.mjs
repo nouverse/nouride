@@ -124,7 +124,7 @@ export const en = {
   play: {
     title: 'They work. You play.',
     lead: 'A mission takes its time. Until it is done, help the cat bring the messages home.',
-    link: 'Open it on its own page',
+    link: 'All games',
   },
   footprint: {
     claim: 'Happy on a tiny box',
@@ -280,7 +280,7 @@ export const id = {
   play: {
     title: 'Mereka kerja. Kamu main.',
     lead: 'Misi butuh waktu. Sambil nunggu, bantu kucingnya antar pesan sampai tujuan.',
-    link: 'Buka di halamannya sendiri',
+    link: 'Semua game',
   },
   footprint: {
     claim: 'Betah di mesin mungil',

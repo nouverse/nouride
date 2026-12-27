@@ -43,9 +43,13 @@ function asks(file: string, text: string): string[] {
   return [...new Set(named)].map((name) => (name.startsWith(".") ? posix.normalize(posix.join(posix.dirname(file), name)) : name));
 }
 
-/** The names a module uses that it does not say itself what they are: `document`, but not `sheet.document`. */
+const read = new Map<string, Set<string>>();
+/** The names a module uses that it does not say itself what they are: `document`, but not `sheet.document`. A text is read once. */
 function globalsOf(text: string): Set<string> {
+  const known = read.get(text);
+  if (known) return known;
   const names = new Set<string>();
+  read.set(text, names);
   const visit = (node: ts.Node): void => {
     const own = ts.isIdentifier(node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) && !(ts.isPropertyAssignment(node.parent) && node.parent.name === node);
     if (own) names.add(node.text);
@@ -141,7 +145,7 @@ const BORDERS: Border[] = [
   },
   {
     says: "a game touches nothing of the page: it draws on what it is given and says what happened",
-    crossed: (files) => some(files, (file) => isGame(file), (_, text) => PAGE.filter((name) => globalsOf(text).has(name))),
+    crossed: (files) => some(files, isGame, (_, text) => PAGE.filter((name) => globalsOf(text).has(name))),
     plant: {
       "src/games/special-delivery/game.mjs": "document.querySelector('[data-total]').textContent = '10';",
       "src/games/special-delivery/scene.mjs": "window.addEventListener('resize', () => {});",
@@ -151,7 +155,7 @@ const BORDERS: Border[] = [
   {
     says: "only the game itself plays its rules: its scene, sounds and words read a run and never move it on",
     crossed: (files) =>
-      some(files, (file) => isGame(file) && /\/(scene|sounds|poster|words|picture)\.mjs$/.test(file), (_, text) =>
+      some(files, (file) => isGame(file) && /\/(scene|sounds|poster|words)\.mjs$/.test(file), (_, text) =>
         [...text.matchAll(/import \{([^}]*)\} from '\.\/rules\.mjs'/g)].flatMap((found) => found[1]!.match(/\w+/g) ?? []).filter((name) => /^(newRun|step|press|release|act|steer|drop)/.test(name)),
       ),
     plant: { "src/games/special-delivery/scene.mjs": "import { step } from './rules.mjs';" },
@@ -181,7 +185,7 @@ const BORDERS: Border[] = [
   {
     says: "the games' own pages ask for the page of a game and the list of them",
     crossed: (files) => some(files, (file) => /^src\/pages\/\w+\/play\b/.test(file), (file, text) => asks(file, text).filter((path) => reaches(path) === "inside")),
-    plant: { "src/pages/en/play.astro": "import { front } from '../../games/special-delivery/front.mjs';" },
+    plant: { "src/pages/en/play/[game].astro": "import { front } from '../../../games/special-delivery/front.mjs';" },
   },
 ];
 
@@ -205,7 +209,7 @@ describe("where the site's games may reach", () => {
     const folders = readdirSync(join(SITE, "src/games"), { withFileTypes: true }).filter((entry) => entry.isDirectory()).map(({ name }) => name);
     expect(folders.filter((name) => name !== "shared").sort()).toEqual(GAMES.map(({ id }) => id).sort());
     for (const { id } of GAMES) {
-      for (const part of ["rules", "level", "scene", "sounds", "poster", "words", "front", "game"]) expect([id, part, existsSync(join(SITE, `src/games/${id}/${part}.mjs`))]).toEqual([id, part, true]);
+      for (const part of ["rules", "level", "scene", "sounds", "poster", "words", "picture", "front", "game"]) expect([id, part, existsSync(join(SITE, `src/games/${id}/${part}.mjs`))]).toEqual([id, part, true]);
     }
     for (const key of ["id", "best"] as const) expect(new Set(GAMES.map((game) => game[key])).size).toBe(GAMES.length);
     // The one flat folder there was is gone, and does not come back beside this.

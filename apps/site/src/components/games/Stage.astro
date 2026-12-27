@@ -11,7 +11,7 @@
  */
 
 import './parts.css';
-import { gameById, playPath } from '../../games/catalog.mjs';
+import { gameAfter, gameById, playPath } from '../../games/catalog.mjs';
 import type { Front } from '../../games/shared/game.mjs';
 import { posterStyle } from '../../games/shared/poster.mjs';
 import { gamesCopy } from '../../i18n/games.mjs';
@@ -29,6 +29,7 @@ const { game: id, locale } = Astro.props;
 const lang = locale === 'id' ? 'id' : 'en';
 const game = gameById(id);
 const name = game.name[lang];
+const next = gameAfter(id);
 const fronts = import.meta.glob<{ front: Front }>('../../games/*/front.mjs', { eager: true });
 const front = fronts[`../../games/${id}/front.mjs`]!.front;
 const own = front.words[lang];
@@ -51,7 +52,7 @@ const { picture, at, over } = front.waits;
   style={`--view-w:${wide};--view-h:${tall};--view-most:${longest};--start:${over}`}
   data-game={id}
   data-state="idle"
-  data-page={playPath(lang)}
+  data-page={playPath(lang, id)}
   data-best={game.best}
   data-words={JSON.stringify(words)}
   data-files={JSON.stringify(files)}
@@ -69,7 +70,7 @@ const { picture, at, over } = front.waits;
     <p class="said">{t.paused}</p>
     <button type="button" class="go" data-resume>{own.resume}</button>
   </div>
-  <EndCard t={t} />
+  <EndCard t={t} next={next && { name: next.name[lang], href: playPath(lang, next.id) }} />
   <p class="only-read" aria-live="polite" data-live></p>
 </div>
 

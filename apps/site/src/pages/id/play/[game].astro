@@ -1,0 +1,9 @@
+---
+/** `/id/play/<game>`: a game on a page of its own, with a link that can be sent to somebody. One for every game in the catalog. */
+import GamePage from '../../../components/games/GamePage.astro';
+import { GAMES } from '../../../games/catalog.mjs';
+
+export const getStaticPaths = () => GAMES.map(({ id }) => ({ params: { game: id } }));
+---
+
+<GamePage locale="id" game={Astro.params.game} />

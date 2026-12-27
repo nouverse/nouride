@@ -5,9 +5,11 @@ import type { GamesCopy } from '../../i18n/games.mjs';
 
 interface Props {
   t: GamesCopy;
+  /** Another game, for whoever has had enough of this one. */
+  next?: { name: string; href: string };
 }
 
-const { t } = Astro.props;
+const { t, next } = Astro.props;
 ---
 
 <div class="sheet at-end">
@@ -21,6 +23,7 @@ const { t } = Astro.props;
       <button type="button" class="go quiet" data-dare>{t.dare}</button>
     </div>
     <p class="link" data-link hidden></p>
+    {next && <p class="next"><a href={next.href}>{t.next.replace('{game}', next.name)}</a></p>}
   </div>
 </div>
 
@@ -81,6 +84,20 @@ const { t } = Astro.props;
     overflow-wrap: anywhere;
     user-select: all;
     font-size: 0.9375rem;
+  }
+
+  .next a {
+    display: inline-block;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    color: var(--nr-body);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    text-underline-offset: 0.22em;
+  }
+  .next a:focus-visible {
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: 1px;
   }
 
   /* A small stage: the card at the top, so that what happened under it is still to be seen. */

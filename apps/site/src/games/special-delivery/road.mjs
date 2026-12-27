@@ -17,6 +17,9 @@ export const LIGHT = { x: 128, y: -232, r: 27 };
 /** The dashes along the road: one every so many units, the first of them here. */
 export const MARKS = { first: 60, apart: 130 };
 
+/** On a dark page the ride begins at night, this far into the day, and it gets light on the way. */
+export const NIGHTFALL = 7000;
+
 /** Where the cat rides, from the left edge; and a frame of its riding strip, with the wheels on the road's line. */
 export const CAT = 96;
 export const FRAME = { w: 141, h: 117.6, foot: 113.7 };
