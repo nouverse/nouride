@@ -26,8 +26,9 @@ import type { SqliteDb } from "@nouride/runtime";
 import type { Answerer, ApprovalAsk, ApprovalGate, ApprovalOutcome, JobGrantPayload, Settlement } from "@/modules/tools/approval.ts";
 import { ApprovalFloor, chatKey, type HeldPrompt } from "@/modules/tools/approval-floor.ts";
 import { rowExtras, toRequest, type ApprovalRow } from "@/modules/tools/approval-rows.ts";
-import { askedExtras, callKey, KEEP_AT_LEAST_MS, UnclaimedAnswers, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
+import { askedExtras, callKey, KEEP_AT_LEAST_MS, type KeptExtras, type KeptFile } from "@/modules/tools/approvals-kept.ts";
 import type { GrantStore } from "@/modules/tools/grants.store.ts";
+import { type LateAnswer, UnclaimedAnswers } from "@/modules/tools/unclaimed-answers.store.ts";
 import type { ToolGrantStore } from "@/modules/tools/tool-grants.store.ts";
 import type { AuditLog } from "@/commons/audit.store.ts";
 
@@ -181,7 +182,7 @@ export class SqliteApprovalGate implements ApprovalGate {
   private closed = false;
 
   constructor(private readonly options: ApprovalStoreOptions) {
-    this.unclaimed = new UnclaimedAnswers(options.timeoutMs, () => this.now());
+    this.unclaimed = new UnclaimedAnswers(options.db, options.timeoutMs, () => this.now());
   }
 
   /**
@@ -272,6 +273,11 @@ export class SqliteApprovalGate implements ApprovalGate {
       const asked = this.turnIds.get(request.id);
       return this.carried.has(request.id) && !this.waiters.has(request.id) && (asked ? asked === turn.id : request.gateway === turn.gatewayId && request.chatId === turn.chatId);
     });
+  }
+
+  /** The answers that came in the last process with nobody waiting, and that no call has taken (`UnclaimedAnswers.left`). */
+  leftUnclaimed(): LateAnswer[] {
+    return this.unclaimed.left();
   }
 
   canAsk(): boolean {
@@ -630,7 +636,7 @@ export class SqliteApprovalGate implements ApprovalGate {
        */
       log.info("approval answered with nobody waiting, so waking the agent", { approval: id, decision });
       const answered = this.row(id);
-      if (answered && call) this.unclaimed.keep(call, toRequest(answered), outcome);
+      if (answered && call) this.unclaimed.keep(call, id, outcome, name ?? by);
       if (answered && this.options.onLateAnswer) {
         try {
           this.options.onLateAnswer(toRequest(answered), decision, name ?? by);

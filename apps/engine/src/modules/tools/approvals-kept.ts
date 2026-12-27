@@ -14,12 +14,12 @@
  *   resumed turn making the call it was cut off in — waits on the open one rather than asking twice (`callKey`).
  * - **An answer nobody was waiting for is the answer to that call, once.** It still wakes the agent; and when the agent
  *   makes the call, it runs (or is refused) on that answer, instead of the person being asked again what they have just
- *   answered (`UnclaimedAnswers`).
+ *   answered (`unclaimed-answers.store.ts`).
  */
 
-import { createLogger, type ApprovalRequest, type ExecGrantPayload, type ToolGrantPayload } from "@nouride/shared";
+import { createLogger, type ExecGrantPayload, type ToolGrantPayload } from "@nouride/shared";
 import { join, readTextFileSync, removePath } from "@nouride/runtime";
-import type { ApprovalAsk, ApprovalOutcome, JobGrantPayload } from "./approval.ts";
+import type { ApprovalAsk, JobGrantPayload } from "./approval.ts";
 
 const log = createLogger("tools.approval");
 
@@ -39,6 +39,8 @@ export interface KeptExtras {
   toolGrant?: ToolGrantPayload;
   /** What *always for this job* writes on a job (0.8.0). */
   jobGrant?: JobGrantPayload;
+  /** Answered with nobody waiting, and by whom: until a call takes the answer (`unclaimed-answers.store.ts`). */
+  unclaimed?: string;
 }
 
 /** A request's extras, from its ask: a grant only where `always` is offered, as the gate keeps them in memory. */
@@ -98,36 +100,4 @@ function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered);
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, ordered((value as Record<string, unknown>)[key])]));
-}
-
-/**
- * Answers that arrived with nobody waiting, each taken by the next identical call — once, and only within the window an
- * approval is good for. An "allow-always" that wrote a grant is never taken: the grant runs that call from then on.
- */
-export class UnclaimedAnswers {
-  private readonly answers = new Map<string, { id: string; outcome: ApprovalOutcome; at: number; agentId: string; chat: string }>();
-
-  constructor(private readonly windowMs: number, private readonly now: () => number) {}
-
-  keep(call: string, request: Pick<ApprovalRequest, "id" | "agentId" | "gateway" | "chatId">, outcome: ApprovalOutcome): void {
-    for (const [key, answer] of this.answers) if (this.now() - answer.at >= this.windowMs) this.answers.delete(key);
-    this.answers.set(call, { id: request.id, outcome, at: this.now(), agentId: request.agentId, chat: `${request.gateway} ${request.chatId}` });
-  }
-
-  /** The answer to this call, taken: null when there is none, or it is older than the window. */
-  take(call: string): { id: string; outcome: ApprovalOutcome } | null {
-    const answer = this.answers.get(call);
-    if (!answer) return null;
-    this.answers.delete(call);
-    return this.now() - answer.at < this.windowMs ? answer : null;
-  }
-
-  /** What `/reset` and a deleted conversation take with them — `SqliteApprovalGate.expireAll`. */
-  drop(agentId?: string, chat?: { gatewayId: string; chatId: string }): void {
-    for (const [key, answer] of this.answers) {
-      if (agentId && answer.agentId !== agentId) continue;
-      if (chat && answer.chat !== `${chat.gatewayId} ${chat.chatId}`) continue;
-      this.answers.delete(key);
-    }
-  }
 }

@@ -6,10 +6,13 @@
  * with nothing to add stays quiet, and the queue keeps it behind whatever the conversation is doing.
  */
 
-import { newId, type ApprovalDecision, type ApprovalRequest, type MessageEnvelope } from "@nouride/shared";
+import type { ApprovalDecision, ApprovalRequest, MessageEnvelope } from "@nouride/shared";
 import { SYSTEM_SENDER } from "./deps.ts";
 import { describeApprovalParams } from "./messages.ts";
 import { SAY_NOTHING } from "@/commons/silence.ts";
+
+/** The message that tells its agent of a late answer, by a name of its own: whether its turn ever began is read by it. */
+export const lateAnswerId = (approvalId: string): string => `approval:${approvalId}`;
 
 export function approvalResumeEnvelope(
   request: ApprovalRequest,
@@ -21,7 +24,7 @@ export function approvalResumeEnvelope(
   const answer = decision === "deny" ? "refused" : "approved";
   const what = describeApprovalParams(request);
   return {
-    id: newId("msg"),
+    id: lateAnswerId(request.id),
     timestamp: Date.now(),
     gateway: platform,
     gatewayId: request.gateway,

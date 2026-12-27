@@ -68,8 +68,8 @@ export const BUDGET: Record<string, Budget> = {
     why: "the exec tool's gate and run: each check a command passes before it starts, in order and rechecked in `execute`; a coding CLI's call waits what its minute has left after a person's answer, or is a job",
   },
   "apps/engine/src/modules/tools/approvals.store.ts": {
-    lines: 538,
-    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, and what a chat said no to, so a folder is asked for once",
+    lines: 542,
+    why: "the approval gate: one table and the requests in flight, asked and for which agent, queued per chat, answered once, kept across a restart, a late answer too, and what a chat said no to",
   },
   "apps/engine/src/modules/turns/turns.store.ts": {
     lines: 493,
