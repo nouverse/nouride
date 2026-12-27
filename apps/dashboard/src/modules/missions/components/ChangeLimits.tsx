@@ -60,7 +60,11 @@ function Form({ mission, onClose }: { mission: Limited; onClose: () => void }) {
       <OwnLimits
         values={values}
         turns={mission.shown.turns}
-        onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))}
+        onChange={(key, value) => {
+          setValues((now) => ({ ...now, [key]: value }));
+          // A refusal is of what was sent: over a number typed since, it reads as that one's.
+          if (save.isError) save.reset();
+        }}
         note={`Used so far: ${spentSaid(mission)}. Where this mission stops to ask you whether to go on, counted from its start. ${mission.waitKind === "limit" ? "It goes on by itself once it is under all of them." : "What it is doing now is not cut off."}`}
       />
       <ErrorNote error={save.error} />

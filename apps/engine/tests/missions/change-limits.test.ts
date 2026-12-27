@@ -139,7 +139,7 @@ describe("one waiting at a limit", () => {
     const h = await missionsHarness({ settings });
     const mission = await h.start();
     h.turn(mission, { tokens });
-    expect(h.store.get(mission.id)!.waitKind).toBe("limit");
+    expect(h.store.get(mission.id)).toMatchObject({ waitKind: "limit", reason: "its turn limit (1 turn)" });
     return { h, mission, ...page(h) };
   }
 

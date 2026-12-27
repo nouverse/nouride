@@ -254,7 +254,7 @@ export function raisedLimits(mission: Mission, which: readonly MissionLimit[], s
  */
 export function limitReached(mission: Mission, now: number, inForce: LimitsInForce = ALL_LIMITS, unsettled: Unsettled = SETTLED): string | null {
   const reached = limitsReached(mission, now, inForce, unsettled)[0];
-  if (reached === "turns") return `its turn limit (${mission.limits.turns} turns)`;
+  if (reached === "turns") return `its turn limit (${mission.limits.turns} ${plural(mission.limits.turns, "turn")})`;
   if (reached === "tokens") {
     const so = unsettled.running > 0 ? `; about ${millions(mission.tokensUsed + unsettled.helpers + unsettled.running)} so far, by what its CLI said while it worked` : "";
     return `its token limit (${millions(mission.limits.tokens)} tokens${so})`;

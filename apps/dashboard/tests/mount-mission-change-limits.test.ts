@@ -69,6 +69,8 @@ test("refused: the reason is read in the panel, which stays with what was typed"
     record.restore();
     seen.text = panel()!.textContent ?? "";
     seen.value = inputs()[1]!.value;
+    type(inputs()[1]!, "13");
+    await eventually(() => panel()?.textContent?.includes(plain) === false, 2_000, "gone once retyped");
   });
   expect(seen.text).toContain(plain);
   expect(seen.value).toBe("12");
