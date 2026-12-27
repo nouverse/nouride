@@ -24,7 +24,7 @@ import { cn } from "@/commons/lib/utils";
 import { useAgentOrder } from "@/commons/components/agents/AgentName";
 import { Elsewhere, elsewhereWords, ShowEveryone } from "@/commons/components/people/Elsewhere";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { useWhose, type Whose } from "@/commons/hooks/use-whose";
 import { useWide } from "@/commons/hooks/use-wide";
@@ -179,7 +179,7 @@ export default function MissionsPage({ agent, tab }: { agent?: string; tab?: str
         label="Which missions"
         tools={
           <>
-            <SearchInput value={filter} onChange={setFilter} placeholder="Search missions" className="w-full max-sm:h-11 sm:w-64" />
+            <SearchInput value={filter} onChange={setFilter} placeholder="Search missions" className={ROW_SEARCH} />
             <MissionFilters picker={canPick ? { whose, setWhose } : null} agent={agent} agents={agents.map((entry) => entry.id)} />
           </>
         }

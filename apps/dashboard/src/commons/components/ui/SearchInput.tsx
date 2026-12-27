@@ -1,5 +1,6 @@
 /**
- * A filter box: a search icon, the text, and a way to clear it. For narrowing a list already on the
+ * A filter box: a search icon, the text, and a way to clear it. As tall as the tabs and the pickers it stands beside, with
+ * their corners, on every page: a page gives it a width and nothing else. For narrowing a list already on the
  * page — not for asking the daemon anything, which is why it filters as you type and has no submit.
  */
 
@@ -21,7 +22,7 @@ export function SearchInput({
   className?: string;
 }) {
   return (
-    <label className={cn("input input-sm flex items-center gap-2 rounded-xl", className)}>
+    <label className={cn("input flex h-10 items-center gap-2 rounded-[14px] text-sm by-finger:h-11.5", className)}>
       <Search size={14} className="shrink-0 opacity-50" />
       <input
         type="search"

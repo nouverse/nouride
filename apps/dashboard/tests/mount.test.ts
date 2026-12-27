@@ -1670,10 +1670,10 @@ describe("missions", () => {
       await eventually(() => host.textContent?.includes("Nothing at work.") === true, 2_000, "no match");
       seen.none = host.textContent ?? "";
     });
-    // The page scrolls as a page, and the search stays in the row at the top of the window, the filters at its end.
+    // The page scrolls as a page, and the search stays in the row at the top of the window, the filters after it.
     expect(seen.all).not.toContain("lg:h-full lg:p-8");
     expect(seen.all).not.toMatch(/lg:overflow-y-auto/);
-    expect(seen.all).toMatch(/data-sticky-bar[^>]*>.*<div class="ml-auto flex min-w-0 flex-wrap items-center gap-2">.*type="search"/s);
+    expect(seen.all).toMatch(/data-sticky-bar[^>]*>.*<div class="flex min-w-0 flex-wrap items-center gap-2 max-sm:w-full">.*type="search"/s);
     expect(seen.searched).toContain("Tidy the old logs");
     expect(seen.none).toContain("Nothing finished in the last 7 days.");
   });

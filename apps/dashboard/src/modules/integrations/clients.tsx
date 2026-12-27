@@ -12,6 +12,7 @@
 import { useState } from "react";
 import { CopyButton } from "@/commons/components/ui/CopyButton";
 import { Details } from "@/commons/components/ui/Details";
+import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
 
 const TOKEN_PLACEHOLDER = "<token>";
 
@@ -68,20 +69,7 @@ export function McpClients({ url, token, name }: { url: string; token: string | 
 
   return (
     <div className="space-y-3">
-      <div role="tablist" className="tabs tabs-box tabs-sm w-fit flex-wrap">
-        {CLIENTS.map((option) => (
-          <button
-            key={option.id}
-            type="button"
-            role="tab"
-            aria-selected={option.id === client.id}
-            className={`tab ${option.id === client.id ? "tab-active" : ""}`}
-            onClick={() => setChosen(option.id)}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs label="Which client" tabs={CLIENTS.map(({ id, label }) => ({ value: id, label }))} value={client.id} onChange={setChosen} />
       {/* Copied whole and pasted: the set-up itself, a command or a settings block, is under Details (0.8.19). */}
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-base-content/65 text-xs">{client.how}</p>

@@ -26,7 +26,7 @@ import { Details } from "@/commons/components/ui/Details";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
-import { StickyTools } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyTools } from "@/commons/components/ui/StickyBar";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { ExternalNote } from "./components/ExternalNote";
@@ -215,7 +215,7 @@ export default function AgentSkillsPage({ agentId }: { agentId: string }) {
             value={shown}
             onChange={setShown}
           />
-          <SearchInput value={query} onChange={setQuery} placeholder="Filter skills" className="w-48" />
+          <SearchInput value={query} onChange={setQuery} placeholder="Filter skills" className={ROW_SEARCH} />
         </StickyTools>
       ) : null}
       <ListCard

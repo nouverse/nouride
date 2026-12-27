@@ -25,8 +25,6 @@ declare module "@tanstack/react-router" {
     ownsViewport?: boolean;
     /** Padded like any page, but held to the window's height: its list scrolls in its own card, the tabs stay put. */
     fillsViewport?: boolean;
-    /** The page has two columns beside each other where the window is wide enough: given more of its width than one that is read down. */
-    roomy?: boolean;
     /** The page is the whole window, with no menu, tab bar or floating chat: an artifact full screen, which draws its own way back. */
     fullScreen?: boolean;
   }

@@ -507,6 +507,13 @@
     cursor: pointer;
   }
 
+  /* Where the keyboard is, in the dashboard's own lavender rather than the browser's blue. In the base layer, so a field
+     or a button that draws a mark of its own keeps it. */
+  :focus-visible {
+    outline: 2px solid color-mix(in oklab, var(--color-secondary) 70%, transparent);
+    outline-offset: 1px;
+  }
+
   /* Headings in Fredoka at its one weight: a page's `font-bold` on one is drawn as 500 rather than emboldened. */
   h1,
   h2,

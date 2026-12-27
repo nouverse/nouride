@@ -122,7 +122,7 @@ describe("a pill", () => {
       whole = classes(host.querySelector('button[aria-label="Show the whole list"]'));
     });
     expect(starts).toHaveLength(4);
-    expect(starts.filter((start) => start.includes("max-sm:min-h-8")).length).toBe(4);
+    expect(starts.filter((start) => start.includes("by-finger:h-9")).length).toBe(4);
     expect(whole).toEqual(expect.arrayContaining(["size-7", "max-sm:size-8"]));
   });
 });

@@ -8,7 +8,6 @@ import { parseJobsSearch } from "@/modules/jobs/lib/job";
  */
 export const Route = createFileRoute("/jobs")({
   validateSearch: parseJobsSearch,
-  staticData: { roomy: true },
   component: JobsRoute,
 });
 

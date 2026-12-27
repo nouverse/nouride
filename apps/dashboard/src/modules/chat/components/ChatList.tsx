@@ -116,7 +116,7 @@ export function ChatList({ data, open: opened, className, onOpened }: { data: Ch
           <StartMenu data={data} />
         </div>
         <div className="flex items-center gap-2">
-          <SearchInput value={query} onChange={setQuery} placeholder={tab === "chats" ? "Search chats" : "Search groups"} className="input-md h-11 w-full min-w-0 flex-1 sm:h-10" />
+          <SearchInput value={query} onChange={setQuery} placeholder={tab === "chats" ? "Search chats" : "Search groups"} className="w-full min-w-0 flex-1" />
           {canPick ? <PeopleFilter value={whose} onChange={setWhose} /> : null}
         </div>
         <SegmentedTabs

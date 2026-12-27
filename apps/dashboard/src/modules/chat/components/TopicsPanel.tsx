@@ -40,7 +40,7 @@ function TopicsBody({ onClose, onNew, topics, nameOf, isUnread }: Omit<TopicsPan
   return (
     <>
       <div className="flex shrink-0 flex-col gap-2.5 px-4 pb-2">
-        <SearchInput value={query} onChange={setQuery} placeholder="Search topics" className="input-md h-11 w-full sm:h-10" />
+        <SearchInput value={query} onChange={setQuery} placeholder="Search topics" className="w-full" />
         {tags.length > 0 ? <FilterChips label="Which tag" chips={chips} value={tag} onChange={setTag} /> : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">

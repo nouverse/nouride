@@ -111,8 +111,6 @@ export function RootLayout() {
    * document, as every other does.
    */
   const fillsViewport = useMatches({ select: (matches) => matches.some((match) => match.staticData.fillsViewport === true) });
-  /** A page of two columns beside each other (`roomy`), given more of a wide window than one that is read down. */
-  const roomy = useMatches({ select: (matches) => matches.some((match) => match.staticData.roomy === true) });
   /** A page that is the whole window (`fullScreen`): signed in, with nothing of the shell around it. */
   const fullScreen = useMatches({ select: (matches) => matches.some((match) => match.staticData.fullScreen === true) });
   const gate = useGate(pathname, search);
@@ -292,7 +290,7 @@ export function RootLayout() {
         ) : (
           <div ref={setScroller} className={SCROLLS}>
             {phoneHeader}
-            <main className={`mx-auto w-full ${roomy ? "max-w-[83rem]" : "max-w-6xl"} space-y-6 px-4 pt-2 sm:px-6 sm:pt-4 lg:p-8 ${PAGE_BOTTOM} *:animate-fade`}>
+            <main className={`mx-auto w-full max-w-6xl space-y-6 px-4 pt-2 sm:px-6 sm:pt-4 lg:p-8 ${PAGE_BOTTOM} *:animate-fade`}>
               <PageTop pathname={pathname} admin={where.admin} />
               <Outlet />
             </main>

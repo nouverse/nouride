@@ -13,7 +13,7 @@ import type { Look } from "@/commons/cat/look";
 import { AGENT_STATES, statesOf, STATE_WORDS, type AgentState } from "@/commons/components/agents/agent-status-badge";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
 import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { EmptyState, ErrorNote } from "@/commons/components/ui/ui";
 import { listedWith, moved, pinSections } from "@/commons/lib/agent-order";
 import { foundByWords } from "@/commons/lib/agent-words";
@@ -105,7 +105,7 @@ export function AgentsListed({
   return (
     <>
       {/* The filter and the search stay at the top of the window while the list scrolls under them. */}
-      <StickyBar label="Which agents" tools={agents.length > 5 ? <SearchInput value={query} onChange={setQuery} placeholder="Find an agent" className="w-48" /> : undefined}>
+      <StickyBar label="Which agents" tools={agents.length > 5 ? <SearchInput value={query} onChange={setQuery} placeholder="Find an agent" className={ROW_SEARCH} /> : undefined}>
         <SegmentedTabs
           tabs={AGENT_FILTERS.map((entry) => ({
             value: entry.id,

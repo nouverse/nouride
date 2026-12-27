@@ -167,7 +167,7 @@ export function SearchSelect<V extends string>({
   maxHeight?: number;
   /** Which edge of the button the list lines up with. */
   align?: "start" | "end";
-  /** As tall as a small field from a tablet's width up, for a filter beside a list's search box; a finger's height on a phone. */
+  /** As tall as a small field from a tablet's width up, in a form of small fields; a finger's height on a phone. Beside a list's search it is left out. */
   small?: boolean;
   disabled?: boolean;
   className?: string;
@@ -230,7 +230,11 @@ export function SearchSelect<V extends string>({
         aria-expanded={open}
         aria-label={`${label}: ${chosen?.label ?? placeholder}`}
         disabled={disabled}
-        className={cn("btn btn-ghost h-11 min-h-11 shrink-0 justify-between gap-1 rounded-xl border border-base-content/10 px-3 text-sm font-normal sm:h-10 sm:min-h-10", small && "sm:h-8 sm:min-h-8 sm:text-xs", className)}
+        className={cn(
+          "btn btn-ghost shrink-0 justify-between gap-1 border border-base-content/10 px-3 text-sm font-normal",
+          small ? "h-11 min-h-11 rounded-xl sm:h-8 sm:min-h-8 sm:text-xs" : "h-10 min-h-10 rounded-[14px] by-finger:h-11.5 by-finger:min-h-11.5",
+          className,
+        )}
         onClick={() => {
           setTyped("");
           setActive(Math.max(0, options.findIndex((option) => option.value === value)));

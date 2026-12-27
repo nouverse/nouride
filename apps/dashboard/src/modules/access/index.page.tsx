@@ -25,8 +25,8 @@ import { api } from "@/commons/lib/api";
 import { Card, PageHeader } from "@/commons/components/ui/ui";
 import { useState } from "react";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { Count, SegmentedTabs } from "@/commons/components/ui/SegmentedTabs";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { ApprovedTab } from "./approved.tab";
 import { BlockedTab } from "./blocked.tab";
 import { DeniedTab } from "./denied.tab";
@@ -40,7 +40,7 @@ import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 import { useOpenConnections } from "@/commons/hooks/use-open-connections";
 import { approvedCounted } from "./approved-count";
 
-const count = (n: number, tone = "badge-ghost") => (n > 0 ? <span className={`badge badge-xs ${tone} font-semibold`}>{n}</span> : null);
+const count = (n: number, highlight = false) => (n > 0 ? <Count n={n} highlight={highlight} /> : null);
 
 export default function AccessPage({ search, onSearch }: { search: AccessSearch; onSearch: (next: AccessSearch) => void }) {
   /**
@@ -125,14 +125,14 @@ export default function AccessPage({ search, onSearch }: { search: AccessSearch;
             label="Which senders"
             tools={
               <>
-                <SearchInput value={query} onChange={setQuery} placeholder="Filter senders" className="w-48" />
+                <SearchInput value={query} onChange={setQuery} placeholder="Filter senders" className={ROW_SEARCH} />
                 <AgentFilter agents={agents} value={search.agent} onChange={(agent) => onSearch({ ...search, agent })} />
               </>
             }
           >
             <SegmentedTabs
               tabs={[
-                { value: "pending", label: "Pending", after: count(pending.length, "badge-warning") },
+                { value: "pending", label: "Pending", after: count(pending.length, true) },
                 { value: "approved", label: "Approved", after: count(approvedTotal) },
                 { value: "denied", label: "Denied", after: count(denied.length) },
                 { value: "blocked", label: "Blocked", after: count(blocked.length) },

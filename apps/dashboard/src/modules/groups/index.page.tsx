@@ -22,7 +22,7 @@ import type { GroupRecord } from "@nouride/wire";
 import { Card, EmptyState, ErrorNote, PageHeader } from "@/commons/components/ui/ui";
 import { ListCard } from "@/commons/components/ui/ListCard";
 import { SearchInput } from "@/commons/components/ui/SearchInput";
-import { StickyBar } from "@/commons/components/ui/StickyBar";
+import { ROW_SEARCH, StickyBar } from "@/commons/components/ui/StickyBar";
 import { useSaved } from "@/commons/hooks/use-saved";
 import { useTextFilter } from "@/commons/lib/use-text-filter";
 import { ListLoading } from "@/commons/components/ui/Spinner";
@@ -74,7 +74,7 @@ export default function GroupsPage() {
       ) : (
         <>
         {/* The search stays at the top of the window while the list scrolls under it. */}
-        <StickyBar label="Which rooms" tools={<SearchInput value={filter} onChange={setFilter} placeholder="Search groups" className="w-56" />} />
+        <StickyBar label="Which rooms" tools={<SearchInput value={filter} onChange={setFilter} placeholder="Search groups" className={ROW_SEARCH} />} />
         <ListCard title="Known Rooms" description="One row per room. A Discord thread is a room of its own.">
           {visible.length === 0 ? (
             <p className="py-6 text-center text-sm text-base-content/65">Nothing matches “{filter}”.</p>

@@ -222,6 +222,11 @@ pose=…>` or `<EmptyState pose=…>`; which state takes which pose is the table
   chat's button stands in for Quick Chat: a floating button never covers a field.
 - The menu by how often a page is opened: Home, Chats, Work, Agents; then Skills, Memory; everything set up
   once behind Settings, a page of grouped cards with a search. A section's other pages are tabs over it.
+- One tab bar, `SegmentedTabs`, with one look: a section's tabs, a page's own, a list's filter, a form's switch. Bars
+  differ in width alone (`fill`), and links take its two classes (`SEGMENTED_BAR`, `segmentClass`). Beside it the search
+  (`SearchInput` with `ROW_SEARCH`) and the pickers (`SearchSelect` and what is made of it) are 40px tall with 14px
+  corners, 46px to a finger, and follow it from the left: a page passes no height, radius or colour of its own.
+  `one-tab-bar.test.ts` holds pages to it.
 - An approval is answered where it is asked: in the chat as well as on its page.
 - A choice is never hidden or refused for a capability it lacks (a coding CLI with no mode Nouride can set to ask
   before a command, for any agent, the orchestrator too): it is offered, with a hint beside it saying what it lacks,
