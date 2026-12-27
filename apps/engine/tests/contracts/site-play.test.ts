@@ -598,7 +598,7 @@ describe("the game on its page", () => {
     const root = document.querySelector("[data-game]")!;
     root.dataset.words = JSON.stringify(en);
     const pen: object = new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
-    window.HTMLCanvasElement.prototype.getContext = () => pen;
+    globals.stub(window.HTMLCanvasElement.prototype, { getContext: () => pen });
     let now = 0;
     let frames: Array<[number, (now: number) => void]> = [];
     let made = 0;

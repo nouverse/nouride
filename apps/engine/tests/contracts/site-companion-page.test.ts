@@ -89,7 +89,7 @@ async function visit(screen: typeof PHONE, html: string, scrolled = 0, how: { ki
     return { left: x, right: x + w, width: w, top: y - scrolled, bottom: y - scrolled + h, height: h };
   };
   const give = (to: object, what: Record<string, () => unknown>) => Object.defineProperties(to, Object.fromEntries(Object.entries(what).map(([name, get]) => [name, { get, configurable: true }])));
-  Object.assign(window.Element.prototype, {
+  globals.stub(window.Element.prototype, {
     getBoundingClientRect(this: El) {
       return measured(this);
     },
