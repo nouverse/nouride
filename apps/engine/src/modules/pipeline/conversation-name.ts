@@ -12,9 +12,10 @@
  *   sent in those seconds, and never past `NAMING_MS` or the turn's own stop (a shutdown, `/stop`), whatever the
  *   provider does with the signal: a coding CLI's prompt is let go while it ends. Metered as `title` under the turn.
  *   Groups and rooms keep the names their platform or a person gave them.
+ * - Not one an app holds: it opens one for each thing it asks, and the first thing asked says what it is about.
  */
 
-import { createLogger, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isAppChat, isOpenAgent, tierModel, tiersOf, type GlobalConfig, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { groupTurns } from "@/modules/llm/context.ts";
 import { meter, metered } from "@/modules/llm/metered.ts";
 import { forSideCalls, providersOf } from "@/modules/llm/providers.ts";
@@ -53,7 +54,7 @@ export function asName(text: string, max = NAME_CHARS): string {
 
 /** Whether this answer is one to name its conversation after: the first of a person's private conversation. */
 export function namesAfter(agent: LoadedAgent, envelope: MessageEnvelope, result: Pick<TurnResult, "messages">, mission: boolean): boolean {
-  if (mission || envelope.chatType !== "dm" || isSystemEvent(envelope) || envelope.senderIsBot || isOpenAgent(agent)) return false;
+  if (mission || isAppChat(envelope) || envelope.chatType !== "dm" || isSystemEvent(envelope) || envelope.senderIsBot || isOpenAgent(agent)) return false;
   return groupTurns(result.messages).length === 1;
 }
 

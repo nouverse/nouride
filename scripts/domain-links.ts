@@ -54,4 +54,9 @@ export const LINKS_ADDED: Readonly<Record<string, string>> = {
   "web → live-edit": "a message's page says what it holds open, and the page fetches the change an agent wrote to it",
   "license → update": "a license taken on Community goes on to the Pro build it brings, which goes in as an update does",
   "web → license": "the control routes of the License page are the license service's",
+  "mcp-server → events": "a connected app follows an agent's work, and waits for it, by the rows of the one event stream",
+  "mcp-server → gateways": "a connected app writes on a connection of its own, which says whose a conversation there is",
+  "mcp-server → people": "a connected app asks for one person, who is whoever People says holds the accounts",
+  "mcp-server → sessions": "a connected app reaches the conversations it began, which their rows say its person opened",
+  "mcp-server → turns": "how a connected app's conversation stands is how its newest turn does",
 };

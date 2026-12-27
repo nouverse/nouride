@@ -42,6 +42,13 @@ describe("the per-sender limit", () => {
     setSystemTime(new Date("2026-10-17T10:00:30Z"));
     expect(admission.withinRateLimit(from("555"))).toBe(true);
   });
+
+  test("is not for an app, which is held to the same number before its message is taken, and told so there", () => {
+    const admission = new Admission({ config: { people: [], security: { rateLimit: { messagesPerMinute: 1 } } } } as unknown as PipelineDeps);
+    const app = { ...message("m"), senderId: "telegram:555", gatewayId: "web:app" } as MessageEnvelope;
+    expect([1, 2, 3].map(() => admission.withinRateLimit(app))).toEqual([true, true, true]);
+    expect([1, 2].map(() => admission.withinRateLimit({ ...app, gatewayId: "telegram:nova" }))).toEqual([true, false]);
+  });
 });
 
 describe("telling a sender to slow down", () => {
@@ -79,5 +86,24 @@ describe("the daemon's own events", () => {
     const agent = { config: { senderAllowlist: ["boss"] } } as unknown as LoadedAgent;
     expect(admission.senderAuthorized(agent, system)).toBe(true);
     expect(admission.senderAuthorized(agent, { ...message("p"), senderId: "stranger" } as MessageEnvelope)).toBe(false);
+  });
+});
+
+/** A pack's allowlist says who may use the agent. An app is connected with one of its person's accounts, which may be another. */
+describe("a pack's allowlist, and an app its person connected", () => {
+  const people = [{ key: "mira", name: "Mira", ids: ["web:usr_mira", "telegram:814"] }, { key: "rio", name: "Rio", ids: ["discord:814"] }];
+  const admission = new Admission({ config: { people } } as unknown as PipelineDeps);
+  const takes = (allowlist: string[], senderId: string) => admission.senderAuthorized({ config: { senderAllowlist: allowlist } } as unknown as LoadedAgent, { ...message("m"), gatewayId: "web:app", senderId } as MessageEnvelope);
+
+  test("lets the person in by any account of theirs, however it is written; nobody else", () => {
+    for (const entry of ["telegram:814", "telegram:nova:814", "814", "web:usr_mira", "usr_mira"]) expect(takes([entry], "web:usr_mira")).toBe(true);
+    for (const entry of ["telegram:999", "discord:814", "web:app", "mira"]) expect(takes([entry], "web:usr_mira")).toBe(false);
+    expect(takes(["telegram:814"], "discord:814")).toBe(false);
+    expect(takes([], "discord:814")).toBe(true);
+  });
+
+  test("one whose person is no longer under People is held to the account alone", () => {
+    expect(takes(["telegram:777"], "telegram:777")).toBe(true);
+    expect(takes(["telegram:814"], "telegram:777")).toBe(false);
   });
 });

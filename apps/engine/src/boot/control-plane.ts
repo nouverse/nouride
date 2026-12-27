@@ -18,6 +18,7 @@ import { packSecrets } from "@/boot/pack-secrets.ts";
 import { retireGateway } from "@/boot/retire-gateway.ts";
 import { requestRestart } from "@/boot/restart.ts";
 import { proHere } from "@/boot/license.ts";
+import { type AppDoor, mcpSurface } from "@/boot/mcp-surface.ts";
 import { scriptFacts } from "@/boot/proposals.ts";
 import { tryCommand } from "@/modules/cron/try-step.ts";
 import { TURN_GIVEN_TOOLS } from "@/modules/tools/registry.ts";
@@ -87,8 +88,7 @@ import { HookTests } from "@/modules/web/hook-reach.ts";
 import type { ProposalCards } from "@/modules/cron/proposal-cards.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { mountAgentMcp } from "@/modules/web/mcp/agent.ts";
-import { createSurface } from "@/modules/mcp-server/surface.ts";
-import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
+import type { McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 import { VERSION } from "@/commons/version.ts";
 import type { WebServer } from "@/modules/web/server.ts";
 import { LLM_GATEWAY_PREFIX, mountLlmGateway } from "@/modules/web/llm-gateway.ts";
@@ -154,6 +154,10 @@ export async function startControlPlane(deps: {
   logStore: LogsPort;
   mcp: McpManager;
   reach: ApprovalReach;
+  /** One store for the tokens: `/mcp` reads it, the MCP server routes make and revoke them. */
+  mcpTokens: McpTokenPort;
+  /** The way in for the apps those tokens are held by (`mcp-surface.ts`). */
+  apps: AppDoor;
   projectSkills: ProjectSkills;
   /** An agent's skill roots, for its Skills page and `nouride agent skill-root add|rm` (0.8.24). */
   skillRoots: SkillRoots;
@@ -264,10 +268,9 @@ export async function startControlPlane(deps: {
     supervisorInfo,
     reflection,
     builtinTools,
+    mcpTokens,
   } = deps;
   const source = configSource;
-  // One store for the tokens: `/mcp` reads it, the MCP server routes make and revoke them.
-  const mcpTokens = new McpTokenStore(deps.db);
   // The webhook tests in flight: sent from the Webhooks page through the public address, counted by the hook route.
   const hookTests = new HookTests();
 
@@ -453,13 +456,10 @@ export async function startControlPlane(deps: {
     mountMcp: (app) => {
       mountMcp(app, {
         config,
+        audit,
         tokens: mcpTokens,
         version: VERSION,
-        surface: createSurface({
-          memory: deps.memory,
-          tools: builtinTools,
-          agents: registry,
-        }),
+        surface: mcpSurface({ ...deps, memory: deps.memory }),
       });
       // An external agent's CLI, during its turn: the agent's own tools, not a client's (`web/mcp/agent.ts`).
       if (deps.externalAgents) mountAgentMcp(app, { lent: deps.externalAgents.lent, version: VERSION });

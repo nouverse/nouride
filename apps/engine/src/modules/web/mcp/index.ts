@@ -1,5 +1,5 @@
 /**
- * `POST /mcp` — Nouride as an MCP server, for other tools (`docs/SPEC.md` §12.3).
+ * `POST /mcp` — Nouride as an MCP server, for other tools (`docs/SPEC.md` §7.7).
  *
  * The protocol only: JSON-RPC over HTTP, answered as JSON (MCP's Streamable HTTP without a stream:
  * nothing here pushes), in MCP 2025-06-18, 2025-03-26 or 2024-11-05 — whichever of them the client asks for, and the
@@ -7,12 +7,15 @@
  * dashboard's session, only a token of its own — `Authorization: Bearer nmcp_…`, made with
  * `nouride mcp-server token create`, belonging to a person and naming its agents and scopes.
  *
- * Off (404, as if absent) until `[mcp_server] enabled`. What a token reaches is `modules/mcp-server`'s.
+ * Off (404, as if absent) until `[mcp_server] enabled`. What a token reaches is `modules/mcp-server`'s. Every call of a
+ * tool is in the audit log under the connection that made it, refused ones too: by its name, never what was in it.
  */
 
 import type { Context, Hono } from "hono";
-import { createLogger, type GlobalConfig } from "@nouride/shared";
+import { APP_GATEWAY_ID, createLogger, type GlobalConfig } from "@nouride/shared";
 import { MCP_PROTOCOL_VERSIONS, negotiateVersion } from "@nouride/mcp";
+import type { AuditPort } from "@/commons/audit.store.ts";
+import { labelOf, nameGiven } from "@/modules/mcp-server/app-name.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
 
@@ -20,8 +23,9 @@ const log = createLogger("web.mcp");
 
 export interface McpDeps {
   config: Pick<GlobalConfig, "mcpServer">;
-  tokens: Pick<McpTokenPort, "use">;
+  tokens: Pick<McpTokenPort, "use" | "named">;
   surface: McpSurface;
+  audit: Pick<AuditPort, "record">;
   version: string;
   now?: () => number;
 }
@@ -38,13 +42,16 @@ export type Reply = { jsonrpc: "2.0"; id: string | number | null; result?: unkno
 export const ok = (id: Message["id"], result: unknown): Reply => ({ jsonrpc: "2.0", id: id ?? null, result });
 export const fail = (id: Message["id"], code: number, message: string): Reply => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function answer(deps: McpDeps, token: McpToken, message: Message): Promise<Reply | null> {
+async function answer(deps: McpDeps, token: McpToken, message: Message, signal: AbortSignal): Promise<Reply | null> {
   const { id, method } = message;
   const params = message.params ?? {};
   // A notification wants no answer — `notifications/initialized` is the one every client sends.
   if (id === undefined || id === null) return null;
   switch (method) {
-    case "initialize":
+    case "initialize": {
+      // One connected as "another app" is listed by what it says it is, the first time it says so (`named`).
+      const name = nameGiven(params.clientInfo);
+      if (name) deps.tokens.named(token.id, name, labelOf(name));
       return ok(id, {
         // The client's version when it is one spoken here, else the newest (`negotiateVersion`). Until 0.7.13 any
         // string a client sent came back as though agreed — `2099-01-01` included — and a client sending none got 2024-11-05.
@@ -54,15 +61,30 @@ async function answer(deps: McpDeps, token: McpToken, message: Message): Promise
         serverInfo: { name: "nouride", version: deps.version },
         instructions: deps.surface.instructions(token),
       });
+    }
     case "ping":
       return ok(id, {});
     case "tools/list":
-      return ok(id, { tools: deps.surface.offered(token).tools.map((tool) => ({ name: tool.name, description: tool.description, inputSchema: tool.parameters })) });
+      return ok(id, {
+        tools: deps.surface.offered(token).tools.map((tool) => ({
+          name: tool.name,
+          description: tool.description,
+          inputSchema: tool.parameters,
+          ...(tool.readOnly ? { annotations: { readOnlyHint: true } } : {}),
+        })),
+      });
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
-      const result = await deps.surface.call(token, name, args);
-      return ok(id, { content: [{ type: "text", text: result.text }], isError: result.isError });
+      const result = await deps.surface.call(token, name, args, { signal });
+      const chatId = result.structured?.conversation;
+      deps.audit.record({
+        action: "mcp_call",
+        actor: `mcp:${token.label}`,
+        ...(typeof chatId === "string" ? { gatewayId: APP_GATEWAY_ID, chatId } : {}),
+        details: { connection: token.id, person: token.person, tool: name.slice(0, 64), ...(result.isError ? { refused: true } : {}) },
+      });
+      return ok(id, { content: [{ type: "text", text: result.text }], ...(result.structured ? { structuredContent: result.structured } : {}), isError: result.isError });
     }
     case "prompts/list":
       return ok(id, { prompts: deps.surface.offered(token).prompts });
@@ -90,7 +112,9 @@ export function mountMcp(app: Hono, deps: McpDeps): void {
     const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
     const token = bearer ? deps.tokens.use(bearer, (deps.now ?? Date.now)()) : null;
     if (!token) return c.json({ error: "a Nouride MCP token is required. Create one with nouride mcp-server token create" }, 401, { "www-authenticate": 'Bearer realm="nouride"' });
-    return await serveRpc(c, (message) => answer(deps, token, message), (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }));
+    // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`).
+    (c.env as { keepOpen?: (seconds: number) => void } | undefined)?.keepOpen?.(0);
+    return await serveRpc(c, (message) => answer(deps, token, message, c.req.raw.signal), (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }));
   });
 }
 

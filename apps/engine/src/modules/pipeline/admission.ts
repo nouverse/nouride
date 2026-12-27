@@ -10,13 +10,13 @@
  * `claim` are after routing — see the notes on each.
  */
 
-import { createLogger, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isAppChat, isOpenAgent, LOCAL_GATEWAY_ID, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import type { AccessMode } from "@nouride/shared";
 import type { DropReason } from "@nouride/queue";
 import { rateLimiter, type RateLimiter } from "@nouride/rate-limit";
 import { pairMessage } from "@/modules/access/access.store.ts";
 import { pairAlert, pairButtons } from "@/modules/access/pair-asks.ts";
-import { senderIsAdmin } from "@/modules/people/match.ts";
+import { canonicalPersonId, idsOf, senderIsAdmin } from "@/modules/people/match.ts";
 import type { AgentMentionPolicy } from "@/modules/router/agent-mentions.ts";
 import { mentionedAgents } from "@/modules/router/index.ts";
 import {
@@ -270,9 +270,12 @@ export class Admission {
    * behind a login or the control token, and a chat sender People names as the same person as an admin's account. A
    * run of fifty turns sent through the control API had forty refused at ten a minute; a stranger in a chat, and a
    * person whose account is not an admin's, are still held to it.
+   *
+   * Nor for an app, which is held to the same number before its message is taken (`mcp-server/conversations.ts`), and
+   * told so there: refused here, it would wait for an answer that no turn was ever going to write.
    */
   private operatorWrites(envelope: MessageEnvelope): boolean {
-    if (envelope.gatewayId === LOCAL_GATEWAY_ID) return true;
+    if (envelope.gatewayId === LOCAL_GATEWAY_ID || isAppChat(envelope)) return true;
     return senderIsAdmin(this.deps.config.people, envelope, (id) => this.deps.users?.byId(id)?.role);
   }
 
@@ -408,6 +411,9 @@ export class Admission {
    * own list takes (`matchesStatic` in `access.store.ts`): a bare id, or one qualified by the gateway
    * it arrives on. Only the bare one matched here, so `telegram:nouva:123` — the spelling to use once
    * a daemon runs bots on several platforms — refused the very person it named.
+   *
+   * Whoever an app writes for is on the list by any account of theirs, however it is written there: the list says who
+   * may use the agent, and the account their connection was made with is not one they ever wrote to it from.
    */
   senderAuthorized(agent: LoadedAgent, envelope: MessageEnvelope): boolean {
     const allowlist = agent.config.senderAllowlist;
@@ -415,6 +421,10 @@ export class Admission {
     // The daemon's own events, for work a person started — a mission's turn, a job's end, an answered approval — are
     // `nouride:system`, on no allowlist: refused here, a mission stayed `running` for good and a job's report was lost.
     if (isSystemEvent(envelope)) return true;
+    if (isAppChat(envelope)) {
+      const accounts = this.deps.config.people.map(idsOf).find((ids) => ids.includes(envelope.senderId)) ?? [envelope.senderId];
+      return allowlist.some((entry) => accounts.some((account) => canonicalPersonId(entry) === account || entry === account.slice(account.indexOf(":") + 1)));
+    }
     const qualified = `${envelope.gatewayId}:${envelope.senderId}`;
     return allowlist.some((entry) => entry === envelope.senderId || entry === qualified);
   }

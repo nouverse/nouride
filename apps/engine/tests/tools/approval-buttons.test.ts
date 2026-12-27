@@ -480,4 +480,13 @@ describe("the parts, on their own", () => {
     expect(approvalPrompt(notice, { buttons: true })).toContain("Tap a button below (**Always** stops asking for this exact command)");
     expect(approvalPrompt(notice)).not.toContain("Tap a button");
   });
+
+  test("names the app the agent works for: its question is read in a chat where nothing was asked of the agent", () => {
+    const request = { id: "apr_1", agentId: "nouva", tool: "exec", params: { command: "ls" } };
+    expect(approvalPrompt({ request, grantable: true, reason: "", app: "My _app_" })).toContain("**nouva** is waiting on you before running **exec**, for My \\_app\\_, a connected app.");
+    // One whose reason says all of it, with no tool to name.
+    const copy = { ...request, tool: "agent_copy", hardlineClass: "agent-copy" as const, params: {} };
+    expect(approvalPrompt({ request: copy, grantable: false, reason: "nouva wants a copy of nix's sign-in to x.com.", app: "Zed" }).split("\n")).toContain("Asked for Zed, a connected app.");
+    expect(approvalPrompt({ request, grantable: true, reason: "" })).not.toContain("a connected app");
+  });
 });

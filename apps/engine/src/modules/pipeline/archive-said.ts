@@ -5,8 +5,8 @@
  */
 
 import type { ChatType, MessageEnvelope } from "@nouride/shared";
-import { parseCommand } from "@/modules/hooks/registry.ts";
 import { messageSource } from "@/modules/memory/index.ts";
+import { commandIn } from "./command-in.ts";
 import type { PipelineDeps } from "./deps.ts";
 
 type Where = { gatewayId: string; chatId: string; chatType: ChatType };
@@ -19,7 +19,7 @@ const ENDING = new Set(["/new", "/reset"]);
  * sent, a credential already taken out of it.
  */
 export function keepPersonMessage(deps: Pick<PipelineDeps, "memory">, envelope: MessageEnvelope, agentId?: string): void {
-  if (ENDING.has(parseCommand(envelope.text)?.command ?? "")) return;
+  if (ENDING.has(commandIn(envelope)?.command ?? "")) return;
   deps.memory?.archive.said({
     gatewayId: envelope.gatewayId,
     chatId: envelope.chatId,

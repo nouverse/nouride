@@ -27,7 +27,7 @@
  */
 
 import { estimateMessagesTokens } from "@nouride/llm";
-import { contained, createLogger, SENT_MESSAGE, sessionId, type Attachment, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
+import { contained, createLogger, isAppChat, SENT_MESSAGE, sessionId, type Attachment, type ChatMessage, type ChatType, type GatewayName, type ToolContext } from "@nouride/shared";
 import { capStoredTurns } from "@/modules/llm/context.ts";
 import { cronJobOfChat } from "@/modules/cron/session.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -63,7 +63,7 @@ export function sendTargets(deps: RoomSources, agentId: string, chatTypes?: Pick
   };
 
   for (const session of deps.sessions.list({ agentId, limit: SESSIONS_READ })) {
-    if (session.sessionType !== "main" || cronJobOfChat(session.chatId) !== null || isMissionChat(session) || !usable(session.gatewayId)) continue;
+    if (session.sessionType !== "main" || cronJobOfChat(session.chatId) !== null || isMissionChat(session) || isAppChat(session) || !usable(session.gatewayId)) continue;
     add(session.gatewayId, session.chatId, session.updatedAt);
   }
   // A person's one-to-one on a connection this agent owns — reachable before it ever talked there.

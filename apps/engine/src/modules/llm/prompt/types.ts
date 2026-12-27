@@ -234,6 +234,11 @@ export interface PromptContext {
    */
   person?: { name: string; notes?: string };
   /**
+   * The app that wrote this for them, by its name: one they connected (`mcp-server/conversations.ts`). The words are the
+   * app's own, so what they ask for has the person's reach and not the person's yes.
+   */
+  app?: string;
+  /**
    * What is remembered and may be shown in this chat — the speaker's profile, `shared/MEMORY.md`, the
    * newest timeline lines (`modules/memory`, already filtered by who is asking where).
    *

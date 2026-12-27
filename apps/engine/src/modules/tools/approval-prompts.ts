@@ -65,6 +65,8 @@ export interface ApprovalPromptsDeps {
   askedIn?: (request: ApprovalRequest) => { gatewayId: string; chatId: string; voice?: string } | null;
   /** The mission whose turn asked, named on its prompt (0.8.7). Null for any other request. */
   missionOf?: (request: ApprovalRequest) => { id: string; title: string } | null;
+  /** The app whose conversation it was asked in, named on its prompt. Null for any other request. */
+  appOf?: (request: ApprovalRequest) => string | null;
   /**
    * *Approve similar from this mission* (0.8.7, `missions/similar.ts`): the kind of command a request is — null where
    * the button is not offered — and the yes that allows that kind for its mission.
@@ -139,7 +141,8 @@ export class ApprovalPrompts {
     const mission = this.deps.missionOf?.(notice.request) ?? null;
     // Only where *Always* could be offered: a command that always asks — a hardline one — is not covered by a kind either.
     const similar = mission && notice.grantable ? (this.deps.similar?.kindOf(notice.request) ?? null) : null;
-    const shown = { ...notice, ...(mission ? { mission } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
+    const app = this.deps.appOf?.(notice.request) ?? null;
+    const shown = { ...notice, ...(mission ? { mission } : {}), ...(app ? { app } : {}), ...(similar ? { similar } : {}), ...(adminOnly(notice.request) ? { adminOnly: true } : {}) };
     const buttons = approvalButtons(shown);
     const asksItself = this.deps.gateways.get(notice.gatewayId)?.promptsApprovals === true;
     const target = { gatewayId: where.voice, chatId: where.chatId };

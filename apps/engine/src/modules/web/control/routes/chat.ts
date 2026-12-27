@@ -38,7 +38,7 @@ import { MAX_FILES_PER_REQUEST, refuseUpload } from "../uploads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { CHAT_OFF, NOT_RUNNING } from "../plain.ts";
 import { withFiles } from "../said-files.ts";
-import { askedBy, groupLog } from "../senders.ts";
+import { appIn, askedBy, groupLog } from "../senders.ts";
 import { withGonePages } from "../gone-pages.ts";
 
 /**
@@ -517,6 +517,7 @@ function transcript(
              */
             writable: !deps.local || session.gatewayId === deps.local.id,
             ...(isNamed(deps, session) ? { title: shownName(stores, session) } : {}),
+            ...appIn(deps, session),
           }
         : null,
       earlier,

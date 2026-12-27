@@ -1,6 +1,6 @@
 /**
  * What leaves the daemon is masked of every credential it knows (0.7.17): each request a model is sent, each text it
- * embeds, and each line a chat is sent.
+ * embeds, each line a chat is sent, and what a connected app reads.
  *
  * By exact value, as `SecretMasker` (`@nouride/secrets`) reads them: the secret store's, and the credentials people
  * sent in chat, held under handles. The other guards keep a value out of a conversation — taken out of a message as
@@ -16,7 +16,7 @@
 import { maskSecrets } from "@nouride/secrets";
 import type { ChatParams, EmbedParams, Gateway, LLMProvider, MessageContent } from "@nouride/shared";
 
-type Values = Record<string, string>;
+export type Values = Record<string, string>;
 
 /** The values worth masking in a conversation: eight characters or more, and not a plain word. */
 export function egressValues(known: Values): Values {
@@ -30,12 +30,15 @@ function maskContent(content: MessageContent, values: Values): MessageContent {
   return content.map((part) => (part.type === "text" ? { ...part, text: mask(part.text, values) } : part));
 }
 
-/** Every string in a call's arguments, however deep. */
-function maskArguments(value: unknown, values: Values): unknown {
-  if (typeof value === "string") return mask(value, values);
-  if (Array.isArray(value)) return value.map((item) => maskArguments(item, values));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, maskArguments(item, values)]));
-  return value;
+/** Every string in it, however deep: a call's arguments, or what a tool answers an app. */
+export function maskAll<T>(value: T, values: Values): T {
+  const masked = (one: unknown): unknown => {
+    if (typeof one === "string") return mask(one, values);
+    if (Array.isArray(one)) return one.map(masked);
+    if (one && typeof one === "object") return Object.fromEntries(Object.entries(one).map(([key, item]) => [key, masked(item)]));
+    return one;
+  };
+  return Object.keys(values).length === 0 ? value : (masked(value) as T);
 }
 
 /** A model's request with every value masked: its system prompt, its messages, and the arguments of the calls in them. */
@@ -48,7 +51,7 @@ export function maskRequest(params: ChatParams, values: Values): ChatParams {
     messages: params.messages.map((message) => ({
       ...message,
       content: maskContent(message.content, values),
-      ...(message.toolCalls ? { toolCalls: message.toolCalls.map((call) => ({ ...call, arguments: maskArguments(call.arguments, values) as Record<string, unknown> })) } : {}),
+      ...(message.toolCalls ? { toolCalls: message.toolCalls.map((call) => ({ ...call, arguments: maskAll(call.arguments, values) as Record<string, unknown> })) } : {}),
     })),
   };
 }

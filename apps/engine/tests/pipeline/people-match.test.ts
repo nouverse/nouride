@@ -20,6 +20,7 @@ import {
   idFormsFor,
   idsOf,
   personIdMatches,
+  personOf,
   refusePersonId,
   senderIsAdmin,
   senderIsOwner,
@@ -198,5 +199,41 @@ describe("senderIsAdmin", () => {
     expect(senderIsAdmin([{ key: "gading", ids: ["telegram:814", "web:usr_ops"], name: "Gading" }], sender, roleOf)).toBe(false);
     expect(senderIsAdmin([{ key: "gading", ids: ["telegram:814"], name: "Gading" }], sender, roleOf)).toBe(false);
     expect(senderIsAdmin([{ key: "rani", ids: ["telegram:999", "web:usr_admin"], name: "Rani" }], sender, roleOf)).toBe(false);
+  });
+});
+
+/** On the apps' connection a sender is written whole, as People writes them (`APP_GATEWAY_ID`). */
+describe("whoever a connected app writes for", () => {
+  const mira: Person = { key: "mira", ids: ["web:usr_mira", "telegram:814"], name: "Mira" };
+  const APP = "web:app";
+
+  test("is the person that account is, on whichever platform it is; an id with no platform names nobody", () => {
+    expect(findPerson([mira], sender(APP, "web:usr_mira"))?.name).toBe("Mira");
+    expect(findPerson([mira], sender(APP, "telegram:814"))?.name).toBe("Mira");
+    for (const id of ["814", "usr_mira", "discord:814"]) expect(findPerson([mira], sender(APP, id))).toBeUndefined();
+    // One form of it: `web:app:telegram:814` is an id nobody has, and nobody is asked to write it down.
+    expect(idFormsFor(sender(APP, "telegram:814"))).toEqual(["telegram:814"]);
+  });
+
+  test("is no admin there, though the same person is one where they write themselves", () => {
+    const roleOf = (account: string) => (account === "usr_mira" ? "admin" : undefined);
+    expect(senderIsAdmin([mira], sender("web:dashboard", "usr_mira"), roleOf)).toBe(true);
+    expect(senderIsAdmin([mira], sender("telegram:main", "814"), roleOf)).toBe(true);
+    for (const id of ["web:usr_mira", "telegram:814", "usr_mira"]) expect(senderIsAdmin([mira], sender(APP, id), roleOf)).toBe(false);
+  });
+});
+
+describe("whose an identity is", () => {
+  const people: Person[] = [
+    { key: "mira", ids: ["web:usr_mira", "telegram:main:814"], name: "Mira" },
+    { key: "rio", ids: ["discord:814"], name: "Rio" },
+  ];
+
+  test("the person's with that account, however either is written; nobody's for one People does not know", () => {
+    expect(personOf(people, "web:usr_mira")?.key).toBe("mira");
+    expect(personOf(people, "telegram:814")?.key).toBe("mira");
+    expect(personOf(people, "telegram:nova:814")?.key).toBe("mira");
+    expect(personOf(people, "discord:814")?.key).toBe("rio");
+    for (const id of ["814", "whatsapp:814", "web:usr_gone", ""]) expect(personOf(people, id)).toBeUndefined();
   });
 });

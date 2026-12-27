@@ -9,13 +9,14 @@
 
 import type { McpTokenView } from "@nouride/wire";
 import { atLeast } from "@/modules/users/auth.ts";
+import { cleanAppName, labelOf } from "@/modules/mcp-server/app-name.ts";
 import { DEFAULT_SCOPES, parseScopes } from "@/modules/mcp-server/scopes.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { jsonBody } from "../payloads.ts";
 import { INCOMPLETE, NOT_RUNNING, NOT_SAVED, NO_SETTINGS } from "../plain.ts";
 
-/** What a client is called in its notes' source — `mcp:zed`. A path segment, so a slug. */
-const LABEL = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** What a client is called in its notes' source — `mcp:zed` — and a card of the dashboard's: a path segment, so a slug. */
+const SLUG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -73,8 +74,14 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
     if (agents.length === 0 || agents.some((id) => !deps.registry.get(id))) {
       return c.json({ error: "agents must name at least one agent, each one that exists" }, 400);
     }
-    const label = typeof body?.label === "string" ? body.label : "";
-    if (!LABEL.test(label)) return c.json({ error: "label is the client's name as a slug: zed, codex, claude_code", plain: "The app's name takes small letters, digits and underscores, like zed or codex." }, 400);
+    // Named by the card it is connected from, or by the label of a key made on the command line. With neither it takes the
+    // name its app gives at its first call.
+    const given = typeof body?.label === "string" ? body.label : null;
+    const name = (typeof body?.name === "string" ? cleanAppName(body.name) : "") || given;
+    const app = typeof body?.app === "string" ? body.app : null;
+    if (app !== null && !SLUG.test(app)) return c.json({ error: "app is the card it is connected from, as a slug", plain: INCOMPLETE }, 400);
+    const label = given ?? labelOf(name ?? "");
+    if (!SLUG.test(label)) return c.json({ error: "label is the client's name as a slug: zed, codex, claude_code", plain: "The app's name takes small letters, digits and underscores, like zed or codex." }, 400);
     const scopes = body?.scopes === undefined ? [...DEFAULT_SCOPES] : parseScopes(Array.isArray(body.scopes) ? body.scopes.map(String) : []);
     if ("error" in scopes) return c.json({ error: scopes.error, plain: INCOMPLETE }, 400);
     const ttl = ttlDays(body?.ttl_days);
@@ -82,7 +89,7 @@ export function registerMcpServerRoutes(control: ControlApp, deps: ControlDeps):
 
     const now = Date.now();
     const expiresAt = ttl === 0 ? null : now + ttl * DAY_MS;
-    const made = deps.mcpTokens!.create({ person, agents, scopes, label, now, expiresAt });
+    const made = deps.mcpTokens!.create({ person, agents, scopes, label, app, name, now, expiresAt });
     deps.audit?.record({ action: "mcp_token_created", actor: principal.actor, details: { id: made.token.id, person, agents, scopes, label, expires_at: expiresAt } });
     return c.json({ ...made, enabled: deps.ctx.config.mcpServer.enabled } satisfies { token: McpTokenView; value: string; enabled: boolean }, 201);
   });

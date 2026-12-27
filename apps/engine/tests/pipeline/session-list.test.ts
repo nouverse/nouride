@@ -75,6 +75,14 @@ describe("the list", () => {
     expect(sessions.list({ limit: 50 })).toHaveLength(50);
   });
 
+  test("is one app's own where its chats' beginning is asked for, a wildcard in it a character like any other", () => {
+    for (const [n, chatId] of ["mcp-aa-1", "mcp-aa-2", "mcp-ab-1", "web-mcp-aa-3", "mcp-a"].entries()) conversation(chatId, 1_000 + n);
+    expect(sessions.list({ chatPrefix: "mcp-aa-" }).map((s) => s.chatId)).toEqual(["mcp-aa-2", "mcp-aa-1"]);
+    expect(sessions.count({ chatPrefix: "mcp-aa-" })).toBe(2);
+    expect(sessions.list({ chatPrefix: "mcp-a_-" })).toEqual([]);
+    expect(sessions.list({ chatPrefix: "%" })).toEqual([]);
+  });
+
   test("pages back through the whole history without repeating a row", () => {
     for (let i = 0; i < 120; i += 1) conversation(`web-${i}`, 1_000 + i);
 

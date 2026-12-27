@@ -143,8 +143,9 @@ export interface MessageEnvelope {
   forwarded?: boolean;
   /**
    * What of this message's own text came from outside the conversation, named — a webhook's payload in a scheduled
-   * job's prompt. Set by the engine where it builds a message; a platform's fact of the same kind is `forwarded`. A
-   * turn answering either counts as having read outside content from its first step.
+   * job's prompt, the words of an app a person connected. Set by the engine where it builds a message; a platform's
+   * fact of the same kind is `forwarded`. A turn answering either counts as having read outside content from its first
+   * step, and one that is sent either while it works, from the step it reads it at.
    */
   outsideContent?: string[];
   /** Agent ids the message mentions, resolved by the gateway. */
@@ -275,6 +276,11 @@ export interface MessageEnvelope {
    * `pipeline/active-artifact.ts`, `pipeline/open-mission.ts`). The engine's to set, from the control API.
    */
   open?: OpenInPane;
+  /**
+   * The app this came through, for a message on the apps' connection (`APP_GATEWAY_ID`): the name its person gave it
+   * when they connected it, which the agent is told. The engine's to set, from the token the app called with.
+   */
+  app?: { name: string };
   /** Original platform payload, for gateway-specific features. Never sent to the LLM. */
   raw: unknown;
 }

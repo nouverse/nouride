@@ -19,7 +19,7 @@ import { AgentAvatar } from "@/commons/components/agents/AgentAvatar";
 import { ChatStatus } from "@/commons/components/chat/ChatStatus";
 import type { ConversationNow } from "@/commons/components/chat/Conversation";
 import { PlatformTag } from "@/commons/components/chat/PlatformBadge";
-import { platformName } from "@/commons/lib/platform";
+import { type HeldOn, heldOnName } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 import { useWide } from "@/commons/hooks/use-wide";
 import { useBarFit } from "../hooks/use-bar-fit";
@@ -66,8 +66,8 @@ export function AgentHeader({
   sessionId: string | undefined;
   /** What the conversation is called, where that is the reader's to change (`ConversationMore`). */
   title?: string;
-  /** A private chat on a chat app: read here, answered there. */
-  readOnly?: { platform: string };
+  /** A private chat on a chat app, or a connected app's: read here, answered there. */
+  readOnly?: HeldOn;
   /** The agent was deleted: its chats are read, and no new one is begun. */
   gone?: boolean;
   /** Whether a new chat with it is offered: not where it was deleted, nor to an account that only looks. */
@@ -126,13 +126,13 @@ export function AgentHeader({
             </span>
           ) : readOnly ? (
             <span className={TAGS} data-header-tags="">
-              <PlatformTag platform={readOnly.platform}>{`${platformName(readOnly.platform)} chat`}</PlatformTag>
+              <PlatformTag platform={readOnly.platform}>{`${heldOnName(readOnly)} chat`}</PlatformTag>
               <PlatformTag>Read-only</PlatformTag>
             </span>
           ) : null}
         </div>
         <p className="flex min-w-0 items-center gap-1 text-xs font-semibold text-base-content/65">
-          {gone ? <span className={TAGS_SAID}>Read-only · </span> : readOnly ? <span className={cn(TAGS_SAID, "truncate")} data-header-said="">Read-only · {platformName(readOnly.platform)}</span> : null}
+          {gone ? <span className={TAGS_SAID}>Read-only · </span> : readOnly ? <span className={cn(TAGS_SAID, "truncate")} data-header-said="">Read-only · {heldOnName(readOnly)}</span> : null}
           <ChatStatus status={status} className={readOnly && !gone ? "bar-icons:hidden" : undefined} />
         </p>
       </div>

@@ -603,6 +603,26 @@ describe("a message is written down before anything acts on it", () => {
     expect(events).toEqual([expect.objectContaining({ kind: "dropped", text: told[0] })]);
   });
 
+  test("whether one chat has something waiting or at work, and when its newest came: no other chat's, and nothing once it is settled", async () => {
+    const dataDir = tempDir("open-in");
+    cleanup.push(() => removePath(dataDir));
+    const db = await openAndMigrate(join(dataDir, "test.db"));
+    cleanup.push(() => db.close());
+    const inbox = new InboxStore(db);
+    const [at, chat] = ["telegram:main", "chat-1"] as const;
+    expect([inbox.openIn(at, chat), inbox.newestIn(at, chat)]).toEqual([false, null]);
+    inbox.receive(envelope({ id: "m1" }), 1_000);
+    inbox.receive(envelope({ id: "m2" }), 2_000);
+    inbox.receive(envelope({ id: "m3", chatId: "chat-2" }), 9_000);
+    expect([inbox.openIn(at, chat), inbox.newestIn(at, chat)]).toEqual([true, 2_000]);
+    // Taken by a turn, it is still open; its turn over, it is not, and when it came is known until the row is swept.
+    inbox.placed(["telegram:main:chat-1:m1", "telegram:main:chat-1:m2"]);
+    expect(inbox.openIn(at, chat)).toBe(true);
+    inbox.settle(["telegram:main:chat-1:m1", "telegram:main:chat-1:m2"], "done");
+    expect([inbox.openIn(at, chat), inbox.newestIn(at, chat)]).toEqual([false, 2_000]);
+    expect([inbox.openIn(at, "chat-2"), inbox.openIn("discord:main", "chat-2")]).toEqual([true, false]);
+  });
+
   test("a chat told about a late message is remembered for the quarter hour it holds the next notice back, and no longer", () => {
     // Every chat ever told stayed in the map until a restart (`memory-growth-since-0-6`).
     const told: string[] = [];

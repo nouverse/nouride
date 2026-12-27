@@ -4,11 +4,29 @@
  */
 
 const NAMES: Record<string, string> = { telegram: "Telegram", discord: "Discord", whatsapp: "WhatsApp", web: "Web" };
+/** Nouride's own connection for the apps a person connected: written through by them, and no chat of the dashboard's. */
+const APPS = "web:app";
 
 export function platformName(id: string): string {
+  if (id === APPS) return "Connected app";
   const platform = id.split(":")[0] ?? id;
   return NAMES[platform] ?? platform;
 }
+
+/** Where a conversation is held: the connection, and the connected app that began it, by name. */
+export interface HeldOn {
+  platform: string;
+  app?: string | undefined;
+}
+
+/** That place in a word: "Telegram", or the app's own name. */
+export const heldOnName = ({ platform, app }: HeldOn): string => app ?? platformName(platform);
+
+/** Whether that is the dashboard itself, where a row says nothing of the place. */
+export const onDashboard = (id: string): boolean => id.startsWith("web:") && id !== APPS;
+
+/** A connection as a place in a sentence: at work in "the dashboard", in "a connected app", in "Telegram". */
+export const placeSaid = (id: string): string => (onDashboard(id) ? "the dashboard" : id === APPS ? "a connected app" : platformName(id));
 
 /** A connection as a person reads it: `telegram:nora` → Telegram (nora). */
 export function connectionSaid(id: string): string {

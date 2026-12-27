@@ -26,6 +26,8 @@ export interface SessionListOptions {
   gateway?: string;
   /** Only the conversations in one chat: every agent's that has one there. */
   chatId?: string;
+  /** Only the conversations in chats whose id starts so: one connected app's own (`mcp-server/conversations.ts`). */
+  chatPrefix?: string;
   /** Only these connections' conversations: an open agent's with the public, on the connections it owns. None given is none. */
   gateways?: readonly string[];
   /**
@@ -77,6 +79,10 @@ export function listFilter(options: SessionListOptions): { where: string; params
   if (options.chatId) {
     clauses.push("s.chat_id = ?");
     params.push(options.chatId);
+  }
+  if (options.chatPrefix) {
+    clauses.push("substr(s.chat_id, 1, ?) = ?");
+    params.push(options.chatPrefix.length, options.chatPrefix);
   }
   if (options.gateways) {
     if (options.gateways.length === 0) clauses.push("0");

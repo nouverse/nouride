@@ -1,3 +1,5 @@
+import { isAppChat } from "./local-gateway.ts";
+
 /**
  * Id generation.
  *
@@ -70,13 +72,23 @@ export function rootSessionOf(id: string): string {
 }
 
 /**
- * A person, as the owner of something is kept: `<platform>:<their id there>`, the form People writes an id in and a
- * conversation's opener is kept in (`web:<account id>`, `telegram:814…`). `gatewayId` carries the platform. Nothing
- * for a sender that is no person: the command line, the daemon's own, an agent.
+ * A sender as People writes them: `<platform>:<their id there>`, the platform being what comes first in the id of the
+ * connection they wrote on. On the apps' connection the sender is written so already (`APP_GATEWAY_ID`). Nothing where
+ * the connection's id names no platform.
+ */
+export function platformIdentity(gatewayId: string, senderId: string): string | undefined {
+  if (isAppChat({ gatewayId })) return senderId;
+  const platform = gatewayId.split(":")[0];
+  return platform ? `${platform}:${senderId}` : undefined;
+}
+
+/**
+ * A person, as the owner of something is kept: the form People writes an id in and a conversation's opener is kept in
+ * (`web:<account id>`, `telegram:814…`). Nothing for a sender that is no person: the command line, the daemon's own, an
+ * agent.
  */
 export function ownerIdentity(gatewayId: string, senderId: string | null | undefined): string | undefined {
   const who = senderId?.trim();
   if (!who || who === "cli" || who.startsWith("agent:") || who.startsWith("nouride:")) return undefined;
-  const platform = gatewayId.split(":")[0];
-  return platform ? `${platform}:${who}` : undefined;
+  return platformIdentity(gatewayId, who);
 }

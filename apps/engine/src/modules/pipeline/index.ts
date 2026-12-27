@@ -392,6 +392,12 @@ export class Pipeline {
     return this.isAdmin(press) || this.admission.senderAuthorized(to, { gatewayId: press.gatewayId, senderId: press.senderId } as MessageEnvelope);
   }
 
+  /** Whether an agent's own list of who may write to it has this person: asked of an app's before it sends for them. */
+  takesFrom(agentId: string, who: { gatewayId: string; senderId: string }): boolean {
+    const agent = this.deps.registry.get(agentId);
+    return agent !== undefined && this.admission.senderAuthorized(agent, who as MessageEnvelope);
+  }
+
   /**
    * Whether this sender is an admin by People (`senderIsAdmin`): in a room, who besides the person who asked may answer an
    * approval — by `/approve` (the hooks) or by a press on its prompt (`tools/approval-prompts.ts`).
@@ -498,6 +504,7 @@ export class Pipeline {
   endConversation(...args: Parameters<TurnControl["endConversation"]>) { return this.control.endConversation(...args); }
   runningTurns() { return this.control.runningTurns(); }
   agentStatus(...args: Parameters<TurnControl["agentStatus"]>) { return this.control.agentStatus(...args); }
+  runningHere(...args: Parameters<TurnControl["runningHere"]>) { return this.control.runningHere(...args); }
   /** An agent's prompt against its model's window, as its last turn measured it: absent before its first turn. */
   windowFit(agentId: string) { return this.turnContext.windowFits.of(agentId); }
 

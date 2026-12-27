@@ -15,6 +15,8 @@ interface TokenView {
   agents: string[];
   scopes: string[];
   label: string;
+  /** What it is listed as; null until its app has called. Absent from a daemon before it was kept. */
+  name?: string | null;
   lastUsedAt: number | null;
   /** Absent from a daemon before 0.7.9; null never expires. */
   expiresAt?: number | null;
@@ -23,7 +25,7 @@ interface TokenView {
 const USAGE =
   `${DIM}nouride mcp-server                  on or off, and its tokens\n` +
   `nouride mcp-server on | off\n` +
-  `nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]\n` +
+  `nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes agents,memory,memory:write,personas] [--ttl <days>]\n` +
   `nouride mcp-server token list\n` +
   `nouride mcp-server token revoke <id>${RESET}`;
 
@@ -36,7 +38,7 @@ function expiry(token: TokenView): string {
 
 function printToken(token: TokenView): void {
   const used = token.lastUsedAt ? `used ${new Date(token.lastUsedAt).toLocaleString()}` : "never used";
-  say(`${BOLD}${token.id}${RESET}  ${token.label}  ${token.person} → ${token.agents.join(", ")}  ${DIM}${token.scopes.join(" ")} · ${used}${expiry(token)}${RESET}`);
+  say(`${BOLD}${token.id}${RESET}  ${token.name ?? token.label}  ${token.person} → ${token.agents.join(", ")}  ${DIM}${token.scopes.join(" ")} · ${used}${expiry(token)}${RESET}`);
 }
 
 export async function mcpServerCommand(client: Client, args: string[]): Promise<void> {

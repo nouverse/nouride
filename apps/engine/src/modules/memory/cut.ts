@@ -14,7 +14,7 @@
  * into an empty chat) is not an episode at all.
  */
 
-import type { Person } from "@nouride/shared";
+import { isAppChat, type Person } from "@nouride/shared";
 import { memoryChatKey } from "./access.ts";
 import { localTime } from "@/commons/clock.ts";
 import type { Episode } from "./episode.ts";
@@ -37,13 +37,15 @@ export interface Entry {
 /**
  * Archive rows as a transcript's entries: a person by who they are now (`[[people]]`), an agent by its id. A line its
  * sender forwarded is under `<name> (forwarded)`: the words are somebody else's, passed on, and read as the sender's
- * own they were once taken for how the sender talks.
+ * own they were once taken for how the sender talks. A line an app wrote for them is under `<name> (through an app)`,
+ * for the same reason.
  */
 export function entriesOf(rows: readonly MessageRow[], people: readonly Person[]): Entry[] {
   return rows.map((row) => {
     const who = row.agent ? row.sender : identityOf(people, { gatewayId: row.gateway, senderId: row.sender });
     const name = row.agent ? row.sender : nameOf(people, who, row.name);
-    return { at: row.at, who, name: row.forwarded ? `${name} (forwarded)` : name, agent: row.agent, text: row.text, row: row.id };
+    const through = row.forwarded ? " (forwarded)" : !row.agent && isAppChat({ gatewayId: row.gateway }) ? " (through an app)" : "";
+    return { at: row.at, who, name: `${name}${through}`, agent: row.agent, text: row.text, row: row.id };
   });
 }
 

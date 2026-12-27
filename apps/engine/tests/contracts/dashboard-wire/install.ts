@@ -479,7 +479,7 @@ export async function wireAnswers(): Promise<Record<string, unknown>> {
     gading.ids = [...(gading.ids ?? []), `web:${tester.id}`];
     const cookie = `${SESSION_COOKIE}=${users.startSession(tester.id).token}`;
     const mcpTokens = new McpTokenStore(db);
-    const token = mcpTokens.create({ person: "gading", agents: ["nouva"], scopes: ["memory", "personas"], label: "zed", now: INSTANT, expiresAt: null }).token;
+    const token = mcpTokens.create({ person: "gading", agents: ["nouva"], scopes: ["agents", "memory"], label: "zed", app: "zed", name: "Zed", now: INSTANT, expiresAt: null }).token;
 
     const notes = await workNotes(dataDir);
     const work = await missions(bench, notes, tester.id);

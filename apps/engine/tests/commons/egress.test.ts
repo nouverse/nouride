@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SecretStore } from "@nouride/secrets";
 import type { ChatParams, LLMProvider, OutboundMessage } from "@nouride/shared";
-import { egressValues, maskOutbound, maskRequest, withEgressMask } from "@/commons/egress.ts";
+import { egressValues, maskAll, maskOutbound, maskRequest, withEgressMask } from "@/commons/egress.ts";
 import { ProviderRegistry } from "@/modules/llm/providers.ts";
 import { FakeGateway, noSleep, scriptedOpenAI } from "../helpers.ts";
 
@@ -93,6 +93,14 @@ describe("a line a chat is sent", () => {
     expect(gateway.sent.map((message) => message.text)).toEqual(["here: [REDACTED:nougate]"]);
     expect(edits).toEqual(["edited: [REDACTED:nougate]"]);
     expect(gateway).toBeInstanceOf(FakeGateway);
+  });
+});
+
+describe("what a tool answers a connected app", () => {
+  test("is masked however deep a value sits in it, and is otherwise the same", () => {
+    const answer = { reply: `it is ${KEY}`, steps: [{ seq: 3, text: KEY, data: { args: [null, true, { env: KEY }] } }], partial: undefined };
+    expect(maskAll(answer, egressValues(known))).toEqual({ reply: "it is [REDACTED:nougate]", steps: [{ seq: 3, text: "[REDACTED:nougate]", data: { args: [null, true, { env: "[REDACTED:nougate]" }] } }], partial: undefined });
+    expect(answer.reply).toContain(KEY);
   });
 });
 

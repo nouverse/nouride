@@ -93,4 +93,9 @@ describe("an agent on a coding CLI", () => {
     expect(who).toContain("This message is from Nouva, another agent of this install");
     expect(who).not.toContain("You do not know who is speaking");
   });
+
+  test("is told of an app what every agent is", () => {
+    const req = { toolset: { definitions: [], get: () => undefined }, gateway: "web", gatewayId: "web:app", chatId: "mcp-1", chatType: "dm", senderId: "web:usr_mira", senderName: "Mira", peopleConfigured: true, person: { name: "Mira" }, app: "Zed" } as unknown as TurnRequest;
+    expect(situationOf(req).who).toContain("You are talking to Zed, an app that Mira connected and that asks for Mira.");
+  });
 });

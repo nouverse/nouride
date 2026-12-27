@@ -6,7 +6,8 @@
 
 import { KeyedQueue } from "@nouride/queue";
 import { createLogger, LOCAL_GATEWAY_ID, sessionIdFor, type MessageEnvelope } from "@nouride/shared";
-import { parseCommand, type HookRegistry } from "@/modules/hooks/registry.ts";
+import type { HookRegistry } from "@/modules/hooks/registry.ts";
+import { commandIn } from "./command-in.ts";
 import type { PipelineDeps } from "./deps.ts";
 import type { Admission } from "./admission.ts";
 import type { Voice } from "./voice.ts";
@@ -89,7 +90,7 @@ export function chatQueue(parts: {
     // agent and getting it wrong would run two turns at once in one chat — which loses messages.
     // What one does to the conversation, the turn at work in it is told (`ActiveTurn.base`), so it is safe beside one.
     urgent: (envelope) => {
-      const command = parseCommand(envelope.text.trim());
+      const command = commandIn(envelope);
       if (command === null || !hooks.has(command.command)) return false;
       // Not a stranger's command the model answers (`/start`, the opening of a chat): that is a turn, and waits its turn
       // within the strangers' share. Fifty new visitors' `/start`s ran at once, past the share and the ceiling both.

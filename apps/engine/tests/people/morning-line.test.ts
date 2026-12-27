@@ -173,9 +173,13 @@ describe("whose news it is", () => {
     missions.save({ ...draft, status: "waiting", waitKind: "accept", startedAt: null });
     mission("Mira's done work", "555", "done");
     mission("Someone else's work", "777", "done");
-    const approvals: ApprovalRequest[] = [
-      { id: "apr_1", agentId: "nox", gateway: "telegram", chatId: "555", tool: "exec", status: "pending" } as ApprovalRequest,
-      { id: "apr_2", agentId: "nox", gateway: "telegram", chatId: "777", tool: "write", status: "pending" } as ApprovalRequest,
+    const asked = (one: Partial<Omit<ApprovalRequest, "gateway">> & { gateway?: string }) => ({ agentId: "nox", gateway: "telegram", status: "pending", ...one }) as ApprovalRequest;
+    const approvals = [
+      asked({ id: "apr_1", chatId: "555", tool: "exec" }),
+      asked({ id: "apr_2", chatId: "777", tool: "write" }),
+      // Asked in the conversations of two apps: one she connected, one somebody else did.
+      asked({ id: "apr_3", agentId: "nouva", gateway: "web:app", chatId: "app-1", tool: "fetch", requestedBy: "web:usr_mira" }),
+      asked({ id: "apr_4", agentId: "nouva", gateway: "web:app", chatId: "app-2", tool: "send", requestedBy: "web:usr_rio" }),
     ];
     return morningFacts({
       cron,
@@ -185,10 +189,10 @@ describe("whose news it is", () => {
     });
   }
 
-  test("a person hears about their own chats, the jobs they turned on and their missions — nothing of the box's spend", async () => {
+  test("a person hears about their own chats and apps, the jobs they turned on and their missions — nothing of the box's spend", async () => {
     const facts = (await sources())(MIRA, 0, false);
     expect(facts.failed.map((one) => one.job).sort()).toEqual(["Mira's report", "Turned on by Mira"]);
-    expect(facts.approvals).toEqual([{ agent: "nox", what: "exec" }]);
+    expect(facts.approvals).toEqual([{ agent: "nox", what: "exec" }, { agent: "nouva", what: "fetch" }]);
     expect(facts.needsYou).toEqual([{ goal: "Mira's question", what: "Which disk?" }, { goal: "Mira's deploy", what: "Deploy now?" }]);
     expect(facts.ended.map((one) => one.goal)).toEqual(["Mira's done work"]);
     expect(facts.spent).toBeUndefined();
@@ -197,7 +201,7 @@ describe("whose news it is", () => {
   test("an admin hears all of it, and what was spent", async () => {
     const facts = (await sources())(MIRA, 0, true);
     expect(facts.failed).toHaveLength(3);
-    expect(facts.approvals).toHaveLength(2);
+    expect(facts.approvals).toHaveLength(4);
     expect(facts.needsYou.map((one) => one.goal).sort()).toEqual(["Mira's deploy", "Mira's question", "Someone else's deploy"]);
     expect(facts.ended).toHaveLength(2);
     expect(facts.spent).toEqual({ usd: 2.5, tokens: 150, top: [{ agent: "nouva", model: "big-1", usd: 2.5, tokens: 150 }] });

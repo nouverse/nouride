@@ -23,7 +23,7 @@ import { useAgentFace } from "@/commons/hooks/use-agent-face";
 import { useNow } from "@/commons/hooks/use-now";
 import { api } from "@/commons/lib/api";
 import { ago, howLong, plural } from "@/commons/lib/format";
-import { platformName } from "@/commons/lib/platform";
+import { placeSaid } from "@/commons/lib/platform";
 import { cn } from "@/commons/lib/utils";
 
 /** How often an open card reads the agent's state again, and its clock moves. */
@@ -45,7 +45,7 @@ export function cardWords(agent: Pick<AgentSummary, "state" | "activity">, now: 
   if (!activity || state === "unavailable" || state === "waiting") return detail ? sentence(detail) : title;
   if (state === "working") {
     const chats = activity.working.filter((at) => at.gatewayId !== MISSION_CHATS);
-    const where = chats.length === 1 ? `in ${chats[0]!.gatewayId.startsWith("web:") ? "the dashboard" : platformName(chats[0]!.gatewayId)}` : chats.length > 1 ? `in ${chats.length} chats` : "";
+    const where = chats.length === 1 ? `in ${placeSaid(chats[0]!.gatewayId)}` : chats.length > 1 ? `in ${chats.length} chats` : "";
     const parts = [where, activity.jobs > 0 ? plural(activity.jobs, "background job") : "", (activity.missions ?? 0) > 0 ? `on ${plural(activity.missions ?? 0, "mission")}` : ""].filter(Boolean);
     const since = activity.workingSince;
     const words = sentence([...parts, ...(since ? [howLong(Math.max(0, now - since))] : [])].join(", "));

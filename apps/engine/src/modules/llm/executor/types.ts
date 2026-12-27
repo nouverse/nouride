@@ -205,6 +205,8 @@ export interface TurnRequest {
   senderVerified?: boolean;
   /** The sender, matched against `[[people]]` by id. Carried separately from the display name. */
   person?: { name: string; notes?: string };
+  /** The app that wrote for them (`PromptContext.app`). */
+  app?: string;
   /**
    * What is remembered and may be shown in this chat (`modules/memory`), for the RECALL section.
    *

@@ -414,6 +414,7 @@ dimensions = 512
 
 [mcp_server]                        # Nouride as an MCP server at /mcp
 enabled = false
+max_wait_seconds = 90               # the longest one call waits for an agent's answer; the work goes on after it
 
 [rollover]
 mode = "none"                       # none | daily | idle

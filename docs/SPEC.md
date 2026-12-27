@@ -1225,7 +1225,7 @@ MCP resources and prompts are not exposed; only tools are.
 - MCP tool calls respect the agent's approval gate configuration
 - MCP server output treated as untrusted (same as tool output)
 
-Nouride is also an MCP **server**, for other tools such as Claude Code or an editor: `[mcp_server] enabled` serves this install's memory and personas at `/mcp` to tokens made with `nouride mcp-server token create` (§12.3). It answers `initialize` in the version the client asks for when it speaks it — 2025-06-18, 2025-03-26 or 2024-11-05 — and in 2025-06-18 otherwise (until 0.7.13 it echoed whatever was asked); a request whose `MCP-Protocol-Version` names a version it does not speak is refused with 400.
+Nouride is also an MCP **server**, for the apps a person connects to it (§7.7). It answers `initialize` in the version the client asks for when it speaks it — 2025-06-18, 2025-03-26 or 2024-11-05 — and in 2025-06-18 otherwise (until 0.7.13 it echoed whatever was asked); a request whose `MCP-Protocol-Version` names a version it does not speak is refused with 400.
 
 ### 7.5 Reading a Web Page (`web_fetch` output)
 
@@ -1359,6 +1359,31 @@ A file is part of what was said, so it lives as long as the saying; the knob is 
 A read still verifies the path and re-fetches rather than trusting it, because a platform copy can vanish for reasons retention has nothing to do with.
 
 ---
+
+### 7.7 Connected Apps (Nouride as an MCP server)
+
+With `[mcp_server] enabled`, `POST /mcp` serves this install to other apps: Claude Code, an editor, any MCP client. Off, the address answers 404.
+A connection is a key (`Authorization: Bearer nmcp_…`), made with `nouride mcp-server token create` and shown once; only its hash is kept. It belongs to one person, names the agents it reaches and its **scopes**, and by default ends after 90 days. All of it is asked of the connection as it stands at each call: a key revoked, expired, or left without an agent or a scope is refused from the next call on.
+
+| Scope | What it lets the app do |
+|---|---|
+| `agents` | Ask the connection's agents, follow the work, write again, stop it: `agents_list`, `agent_ask`, `conversation_send`, `conversation_read`, `conversation_stop`, `conversations_list` |
+| `memory` | Search, read and count what the person would see talking to those agents (§12.3) |
+| `memory:write` | Save a condensed conversation as a transcript filed that night |
+| `personas` | Read who each agent is: its persona files, as prompts and resources |
+
+A key made without naming scopes has `agents` alone.
+
+**Asking an agent.** A message goes into the pipeline on a connection of its own, `web:app`, as any person's does: queued, steered, gated, journaled and metered like every turn. What is different is held there, not in the tools:
+
+- **The conversation is the app's.** Its chat id carries the connection (`mcp-<connection>-<random>`) and its opener is the person. The app reaches the conversations it began, while they are its person's and with an agent it still has; every other id, somebody else's or made up, is refused in the same words. The person reads them on the dashboard, in the agent's History, each under the app's name; nothing is written in them there.
+- **It is with one agent**, the one asked. No name in the words brings in another, and where that agent is gone or switched off no other answers for it.
+- **The words are the app's.** They are never a command (`/approve` is text), never an admin's, never the person's own word where one is wanted (§17.4), and count as outside content: what an agent would keep from them for later waits for the person's yes. The agent is told which app speaks and for whom. Memory files the talk as the person's, each line of the app's marked as written through one.
+- **What needs a yes is asked of the person**, in their own chat (the one their morning line goes to) and on the Approvals page, by the app's name. The app is told that a question waits and what it is, and has no way to answer it.
+
+A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program. A question ends a connection's wait once. Messages are counted per connection against `messages_per_minute`.
+
+Everything an app is sent is masked of every credential the daemon knows. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it.
 
 ## 8. Cron System
 
@@ -2032,8 +2057,8 @@ The old model's vectors are not deleted ahead of the new ones: they are kept bes
 Until the new model has as many vectors as the old one, a search is ranked by the old one — its query embedded by the old model, through the provider its key names — so a change of model is not nights of search blind by meaning; conversations filed since the change have only the new model's vectors, and are found by their words until it takes over. An old provider that cannot be used any more is left alone for a quarter of an hour at a time, and the new model ranks with what it has.
 A failed call means the search runs on the model in use, or on keywords alone — meaning makes search better, it is never a reason for it to fail.
 
-**From other tools.** With `[mcp_server] enabled`, Claude Code, an editor or another MCP client reaches memory at `/mcp` with a token from `nouride mcp-server token create`, bound to one person and the agents named on it; the audience is that person's DM.
-A client may also save a condensed conversation, which becomes a raw episode filed that night like any other.
+**From other apps.** An app connected with the `memory` scope (§7.7) searches and reads as its person, with the agents named on its key; the audience is that person's DM.
+With `memory:write` it may also save a condensed conversation, which becomes a raw episode filed that night like any other.
 
 `archive` episodes, which an import before 0.8.0 made from day summaries, are read like any other. The import of a 0.5 or 0.6 capture folder (`memory backfill`) is gone in 0.8.0; 0.7.28 still has it.
 
@@ -2768,7 +2793,7 @@ SQLite is the database, not a stand-in for a portable one (TD-015): stores may u
 | Rooms | `chat_messages`, `chat_rooms`, `chat_members`, `chat_events` (a room's timeline), `chat_attachments` (§7.6) |
 | Tools and approvals | `approvals`, `exec_grants` and `tool_grants` (standing permissions), `auto_approve` (a person's approval level), `jobs` (background commands) |
 | Scheduling | `cron_jobs`, `cron_runs` |
-| Access and accounts | `sender_access` (pairing), `users`, `user_sessions`, `agent_pins` (the agents each account pinned, in its order), `mcp_tokens` (other tools reaching memory, §12.3) |
+| Access and accounts | `sender_access` (pairing), `users`, `user_sessions`, `agent_pins` (the agents each account pinned, in its order), `mcp_tokens` (the apps a person connected: each key's hash, person, agents, scopes, and the name it is listed under, §7.7) |
 | Sign-ins at sites | `sign_ins` (which agent is signed in where, and which of them a yes joined, §7.2) |
 | Memory index — a cache of the vault, rebuilt from it | `memory_episodes`, `memory_episode_agents`, `memory_episode_people`, `memory_episode_tags`, `memory_episode_related`, `memory_facts`, `memory_files`, `memory_groups`, `memory_tag_aliases`, `memory_fts` (FTS5) and `memory_fts_items` |
 | Memory state — not cache | `memory_attempts`, `memory_changes`, `memory_pass_runs`, `memory_vectors` |

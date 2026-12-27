@@ -162,6 +162,20 @@ describe("a tag meant for one of six", () => {
   });
 });
 
+describe("an app's conversation", () => {
+  const app = (text: string, asked?: string) => envelope({ gateway: "web", gatewayId: "web:app", chatId: "mcp-1", chatType: "dm", text, mentions: asked ? [asked] : [] });
+  const route = (message: MessageEnvelope) => routeMessage(message, registry, { answerUnaddressed: true, orchestrator: "nouva", frontDesk: "nouva" });
+
+  test("is with the agent it asked, whatever other name is in its words", () => {
+    for (const text of ["halo", "nero: masih hidup?", "@nero tolong cek", "Nox, please"]) expect(route(app(text, "nix"))).toMatchObject({ agent: { config: { id: "nix" } }, reason: "mention" });
+  });
+
+  test("is with nobody once that agent is switched off or gone: the orchestrator does not answer in its place", () => {
+    registry.get("nix")!.config.enabled = false;
+    for (const asked of ["nix", "gone", undefined]) expect(route(app("halo", asked))).toEqual({ agent: null, reason: "no_match" });
+  });
+});
+
 describe("a front desk (`[daemon] orchestrator_mode`)", () => {
   /** As the pipeline calls it with the mode on: the desk is passed only where nothing else may answer. */
   const deskOn = (gatewayName: string, env: MessageEnvelope, mentionsSelf: boolean) =>

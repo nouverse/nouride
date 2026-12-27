@@ -38,6 +38,7 @@ import { UsageStore } from "@/modules/llm/usage.store.ts";
 import { NotesStore } from "@/modules/notes/store.ts";
 import { chatKind } from "@/modules/pipeline/known-rooms.ts";
 import { DraftStore } from "@/modules/reflection/index.ts";
+import { McpTokenStore } from "@/modules/mcp-server/tokens.store.ts";
 import { RoomStore } from "@/modules/rooms/rooms.store.ts";
 import { SessionStore } from "@/modules/sessions/sessions.store.ts";
 import { AutoApprove } from "@/modules/tools/auto-approve.store.ts";
@@ -278,6 +279,6 @@ export async function openStores(input: {
     dbPath, vaultFormat, db, state, agentUsers, secrets, heldSecrets, ownSecrets, knownSecrets, providers, sessions,
     events, turns, durable, chatEvents, rooms, roomMessages, attachmentIndex, recoveredTurns, orphanedTurns, usage,
     integrity, audit, credentialsDir, keptFolders: kept, childEnv, cron, watch, logs, logStore, attachments, access, openDoor, jobWakes, jobs, uploads, spill,
-    notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db),
+    notes, accounts, drafts, autoApprove, grants, toolGrants, signIns: new SignInStore(db), mcpTokens: new McpTokenStore(db),
   };
 }

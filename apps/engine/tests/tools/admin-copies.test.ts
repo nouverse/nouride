@@ -11,6 +11,7 @@ import type { ChatType, Gateway, Person } from "@nouride/shared";
 import { approvalPrompt, Notifier } from "@/commons/notify.ts";
 import { openAndMigrate } from "@/db/index.ts";
 import { adminChatsOf } from "@/boot/admin-chats.ts";
+import { askedForApps } from "@/boot/person-chat.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
 import type { ApprovalAsk, ApprovalOutcome } from "@/modules/tools/approval.ts";
@@ -195,5 +196,28 @@ describe("each admin's own chat", () => {
     (gateways.get("whatsapp:home") as { status: string }).status = "disconnected";
     gateways.set("telegram:main", { id: "telegram:main", platform: "telegram", status: "connected" } as unknown as Gateway);
     expect(chats()).toEqual([{ gatewayId: "telegram:main", chatId: "814" }]);
+  });
+});
+
+/** Nobody reads an app's conversation, and no yes is an app's to give: what its agent asks goes to the person's own chat. */
+describe("where a question asked in an app's conversation goes", () => {
+  const telegram = { id: "telegram:main", platform: "telegram", status: "connected" } as unknown as Gateway;
+  const mira: Person = { key: "mira", name: "Mira", ids: ["web:usr_mira", "telegram:814"] };
+  const rio: Person = { key: "rio", name: "Rio", ids: ["web:usr_rio"] };
+  const openers: Record<string, string> = { "mcp-1": "web:usr_mira", "mcp-2": "telegram:814", "mcp-3": "web:usr_rio", "mcp-4": "web:usr_gone" };
+  const where = (chatId: string, gateway = "web:app", up: Gateway[] = [telegram]) =>
+    askedForApps({ gateways: new Map(up.map((one) => [one.id, one])), turns: { lastFrom: () => [] }, people: () => [mira, rio], openerOfChat: (_, chat) => openers[chat] })({ gateway, chatId });
+
+  test("to the chat of whoever connected the app, whichever account they did it with", () => {
+    for (const chatId of ["mcp-1", "mcp-2"]) expect(where(chatId)).toEqual({ gatewayId: "telegram:main", chatId: "814" });
+  });
+
+  test("nowhere for a person with no chat that is up, one no longer under People, or a conversation nobody opened: it waits on the Approvals page", () => {
+    for (const chatId of ["mcp-3", "mcp-4", "mcp-5"]) expect(where(chatId)).toBeNull();
+    expect(where("mcp-1", "web:app", [])).toBeNull();
+  });
+
+  test("any other conversation's is asked where it was", () => {
+    for (const gateway of ["telegram:main", "web:dashboard", "web:mission"]) expect(where("mcp-1", gateway)).toBeNull();
   });
 });

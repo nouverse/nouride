@@ -1918,10 +1918,12 @@
           "nouva"
         ],
         "scopes": [
-          "memory",
-          "personas"
+          "agents",
+          "memory"
         ],
         "label": "zed",
+        "app": "zed",
+        "name": "Zed",
         "createdAt": 1760000000000,
         "lastUsedAt": null,
         "expiresAt": null

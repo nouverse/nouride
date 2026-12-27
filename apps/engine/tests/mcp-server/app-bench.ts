@@ -1,0 +1,200 @@
+/**
+ * A connected app's side of a daemon: `/mcp` over real HTTP, on a pipeline wired as boot wires it (`pipelineBench`), with
+ * the real approval gate, whose questions go to the person's own chat as `boot/turn-machine.ts` sends them there.
+ *
+ * Mira holds an account on the dashboard and a Telegram chat; Rio, a Telegram chat alone.
+ */
+
+import { Hono } from "hono";
+import { type HttpServer, serveHttp } from "@nouride/runtime";
+import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
+import { mcpSurface } from "@/boot/mcp-surface.ts";
+import { askedForApps } from "@/boot/person-chat.ts";
+import { AuditLog } from "@/commons/audit.store.ts";
+import { Notifier } from "@/commons/notify.ts";
+import { ChatEventStore } from "@/modules/chat-events/chat-events.store.ts";
+import { AppGateway, connectionOf } from "@/modules/gateways/app.ts";
+import { routePresses } from "@/modules/gateways/presses.ts";
+import { McpTokenStore, type NewToken } from "@/modules/mcp-server/tokens.store.ts";
+import type { Memory } from "@/modules/memory/index.ts";
+import { ApprovalPrompts } from "@/modules/tools/approval-prompts.ts";
+import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
+import { ApprovalReach } from "@/modules/tools/reachability.ts";
+import { mountMcp } from "@/modules/web/mcp/index.ts";
+import { FakeGateway } from "../helpers.ts";
+import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
+
+export const MIRA = "web:usr_mira";
+/** Mira's chat with the household's bot, where what is asked of her goes. */
+export const MIRA_CHAT = "814";
+
+/** A call that needs a person's yes, every time; it answers what it was given. */
+const probe: Tool = {
+  requiresApproval: true,
+  definition: { name: "probe", description: "Touches the box.", parameters: { type: "object", properties: { target: { type: "string" } } } },
+  gate: () => ({ action: "ask", grantable: false, reason: "it touches the box" }),
+  execute: async (args) => ({ content: `probed ${String(args.target)}`, isError: false }),
+};
+/** One that needs none. */
+const look: Tool = {
+  requiresApproval: false,
+  definition: { name: "look", description: "Looks.", parameters: { type: "object", properties: { at: { type: "string" } } } },
+  execute: async (args) => ({ content: `saw ${String(args.at)}`, isError: args.at === "nothing" }),
+};
+
+/** A tool's data as a client reads it: each tool sends its own part of this. */
+export interface Sent {
+  conversation: string;
+  agent: string;
+  state: string;
+  reply?: string;
+  partial?: string;
+  error?: string;
+  background?: number;
+  stopped?: boolean;
+  cursor: number;
+  more?: true;
+  question?: { text: string; choices: string[] };
+  approvals: { id: string; agent: string; tool: string; what?: string; why?: string }[];
+  /** Lines, or with `events` the stream's rows. */
+  steps: { kind: string; text: string; failed?: true; seq: number; data: Record<string, unknown> }[];
+  conversations: { conversation: string; agent: string; state: string; about?: string }[];
+  agents: { agent: string; about: string; state: string; unavailable?: string }[];
+}
+
+export interface Answer {
+  text: string;
+  isError: boolean;
+  data: Sent;
+}
+
+export interface AppBench {
+  bench: Bench;
+  url: string;
+  tokens: McpTokenStore;
+  gate: SqliteApprovalGate;
+  audit: AuditLog;
+  chatEvents: ChatEventStore;
+  /** The household's bot: what an app's agent asks goes out here, to its person. */
+  chat: FakeGateway;
+  apps: AppGateway;
+  /** Whether somebody reads what is asked here (`ApprovalReach`). */
+  reach: ApprovalReach;
+  /** A connection of Mira's to nova, that may ask agents, unless said otherwise. */
+  connect: (given?: Partial<NewToken>) => { id: string; value: string };
+  rpc: (value: string, method: string, params?: unknown, init?: RequestInit) => Promise<{ status: number; result?: Record<string, unknown>; error?: { message: string } }>;
+  call: (value: string, tool: string, args?: Record<string, unknown>, init?: RequestInit) => Promise<Answer>;
+  close: () => Promise<void>;
+}
+
+export async function appBench(options: BenchOptions & { knownSecrets?: Record<string, string>; settings?: { enabled: boolean; maxWaitSeconds: number } } = {}): Promise<AppBench> {
+  const apps = new AppGateway();
+  const chat = Object.assign(new FakeGateway("telegram:main"), { buttons: true });
+  let gate!: SqliteApprovalGate;
+  let audit!: AuditLog;
+  let chatEvents!: ChatEventStore;
+  let tokens!: McpTokenStore;
+  const bench = await pipelineBench({
+    agents: ["nova", "kelana"],
+    agentToml: '[llm]\nprovider = "test"\n\n[tools]\nenabled = ["probe", "look"]\n',
+    maxAttempts: 1,
+    gateways: [chat, apps],
+    ...options,
+    configure: async (config, db) => {
+      config.people = [
+        { key: "mira", name: "Mira", ids: [MIRA, `telegram:${MIRA_CHAT}`] },
+        { key: "rio", name: "Rio", ids: ["telegram:555"] },
+      ];
+      config.mcpServer = options.settings ?? { enabled: true, maxWaitSeconds: 90 };
+      config.security.approvals = "careful";
+      // One scripted answer a request: the quick word a steered message is answered with would take the turn's.
+      config.queue.steerReply = false;
+      await options.configure?.(config, db);
+    },
+    deps: async (made) => {
+      const { db, gateways, turns, sessions, config } = made;
+      audit = new AuditLog(db);
+      chatEvents = new ChatEventStore(db);
+      tokens = new McpTokenStore(db);
+      const askedIn = askedForApps({ gateways, turns, people: () => config.people, openerOfChat: (gatewayId, chatId) => sessions.openerOfChat(gatewayId, chatId) });
+      const prompts = new ApprovalPrompts({
+        gateways,
+        notifier: new Notifier({ gateways }),
+        approvals: () => gate,
+        voice: (_agentId, gatewayId) => gatewayId,
+        isAdmin: () => false,
+        askedIn,
+        appOf: (request) => tokens.nameOf(connectionOf(request.chatId) ?? ""),
+      });
+      gate = new SqliteApprovalGate({ db, audit, timeoutMs: 60_000, askedIn, onRequest: (notice) => void prompts.post(notice), onSettled: (request, settlement) => prompts.settled(request, settlement) });
+      routePresses(gateways.values(), [prompts]);
+      const given = typeof options.deps === "function" ? await options.deps(made) : options.deps;
+      return { approvals: gate, audit, chatEvents, ...given };
+    },
+  });
+  bench.pipeline.setTools(new Map([["probe", probe], ["look", look]]));
+  bench.pipeline.attach();
+
+  const reach = new ApprovalReach();
+  const surface = mcpSurface({
+    config: bench.config,
+    registry: bench.registry,
+    memory: {} as Memory,
+    builtinTools: new Map(),
+    apps: { gateway: apps, inbox: bench.inbox, knownSecrets: () => options.knownSecrets ?? {} },
+    pipeline: bench.pipeline,
+    sessions: bench.sessions,
+    turns: bench.turns,
+    events: bench.events,
+    chatEvents,
+    approvals: gate,
+    reach,
+  });
+  const app = new Hono();
+  mountMcp(app, { config: bench.config, tokens, surface, audit, version: "test" });
+  const server: HttpServer = serveHttp({ port: 0, hostname: "127.0.0.1", fetch: (request) => app.fetch(request) });
+  const url = `http://127.0.0.1:${server.port}/mcp`;
+
+  const rpc: AppBench["rpc"] = async (value, method, params = {}, init = {}) => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${value}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      ...init,
+    });
+    return { status: response.status, ...((await response.json()) as object) };
+  };
+  return {
+    bench,
+    url,
+    tokens,
+    gate,
+    audit,
+    chatEvents,
+    chat,
+    apps,
+    reach,
+    connect: (given = {}) => {
+      const { token, value } = tokens.create({ person: "mira", agents: ["nova"], scopes: ["agents"], label: "zed", name: "Zed", now: Date.now(), expiresAt: null, ...given });
+      return { id: token.id, value };
+    },
+    rpc,
+    call: async (value, tool, args = {}, init) => {
+      const { result, error } = await rpc(value, "tools/call", { name: tool, arguments: args }, init);
+      if (!result) throw new Error(`${tool}: ${error?.message ?? "no result"}`);
+      const text = (result.content as { text: string }[])[0]!.text;
+      return { text, isError: result.isError === true, data: result.structuredContent as Sent };
+    },
+    close: async () => {
+      gate.shutDown();
+      await server.stop(true);
+      // A turn whose model never answers is let go of too.
+      for (const { agentId, chatId } of bench.sessions.list({ gateway: APP_GATEWAY_ID, limit: 50 })) bench.pipeline.cancelTurnFor(agentId, chatId);
+      await bench.pipeline.idle();
+      bench.dispose();
+    },
+  };
+}
+
+/** The turns an app's conversation had, oldest first. */
+export const turnsOf = (b: AppBench, conversation: string) => b.bench.turns.forChat(APP_GATEWAY_ID, conversation);

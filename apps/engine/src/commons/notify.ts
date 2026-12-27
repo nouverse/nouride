@@ -304,6 +304,11 @@ export interface ApprovalNoticeLike {
    * person may be talking to the agent about something else. Its short id and goal.
    */
   mission?: { id: string; title: string };
+  /**
+   * The app that set the agent to work, by its name: its question lands in the person's own chat, where nothing was
+   * asked of the agent.
+   */
+  app?: string;
   /** The kind of command *Approve similar* would allow for that mission — offered only with one (`missions/similar.ts`). */
   similar?: string;
   /**
@@ -341,6 +346,7 @@ function saysItself(request: Pick<ApprovalRequest, "tool" | "hardlineClass" | "p
 function itselfLines(notice: ApprovalNoticeLike): string[] {
   const lines = [`⏸ ${escapeMarkdown(notice.reason)}`];
   if (notice.mission) lines.push(`Asked from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)}).`);
+  if (notice.app) lines.push(`Asked for ${escapeMarkdown(notice.app)}, a connected app.`);
   if (notice.elsewhere) lines.push("It was asked in another chat, where only an admin can answer it; you are one.");
   else if (notice.kept) lines.push("It was asked before the daemon restarted, and is still open.");
   return lines;
@@ -349,7 +355,7 @@ function itselfLines(notice: ApprovalNoticeLike): string[] {
 /** Any other: which tool of whose waits, what it would run or change, and why it is asked. */
 function toolLines(notice: ApprovalNoticeLike): string[] {
   const { request } = notice;
-  const from = notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : "";
+  const from = notice.mission ? `, from mission ${notice.mission.id} (${escapeMarkdown(notice.mission.title)})` : notice.app ? `, for ${escapeMarkdown(notice.app)}, a connected app` : "";
   const lines = [
     notice.elsewhere
       ? `⏸ **${request.agentId}** is waiting on an admin before running **${request.tool}**${from}. It was asked in another chat, where only an admin can answer it; you are one.`

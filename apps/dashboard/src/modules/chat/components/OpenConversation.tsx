@@ -125,7 +125,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs 
               status={now.status}
               sessionId={sessionId}
               {...(writes && now.title !== undefined ? { title: now.title } : {})}
-              {...(now.elsewhere ? { readOnly: { platform: now.elsewhere } } : {})}
+              {...(now.elsewhere ? { readOnly: now.elsewhere } : {})}
               gone={now.gone}
               starts={writes && !now.gone}
               history={{ open: historyOpen, toggle: () => { closeNotes(); setHistoryOpen((was) => !was); } }}

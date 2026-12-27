@@ -1,0 +1,71 @@
+/**
+ * What one permission of a connection brings: the tools it offers and what a call to one does. `surface.ts` puts the
+ * groups together for a token; what each may reach is the group's own to ask, on every call.
+ */
+
+import type { LoadedAgent, ToolDefinition } from "@nouride/shared";
+import type { Scope } from "./scopes.ts";
+import type { McpToken } from "./tokens.store.ts";
+
+/** What a call answers: its words, and the same as data for a client that reads it (`structuredContent`). */
+export type CallResult = { text: string; isError: boolean; structured?: Record<string, unknown> };
+
+/** How a call is made, beside what it asks. */
+export interface CallHow {
+  /** The client let go of its request: a wait ends there, and what it waited for goes on. */
+  signal: AbortSignal;
+}
+
+/** A tool as a client is offered it. `readOnly`: a call changes nothing, so a client need not ask its person first. */
+export interface OfferedTool extends ToolDefinition {
+  readOnly?: true;
+}
+
+export interface ToolGroup {
+  /** The tools this token is offered; none where it lacks the permission. */
+  tools(token: McpToken, agents: string[]): OfferedTool[];
+  /** What a call to `name` answers, or null where the name is none of this group's. Refuses a token without the permission. */
+  call(token: McpToken, name: string, args: Record<string, unknown>, how: CallHow): Promise<CallResult | null>;
+  /** What the token reaches here, as the client's model is told it when it connects. */
+  reach(token: McpToken): string[];
+}
+
+/** The agents as the groups read them: one by its id, where it is loaded. */
+export interface AgentSource {
+  get(id: string): LoadedAgent | undefined;
+}
+
+export const can = (token: McpToken, scope: Scope): boolean => token.scopes.includes(scope);
+export const refused = (text: string): CallResult => ({ text, isError: true });
+/** The token's agents that are still here: one removed since is offered no more. */
+export const agentsOf = (token: McpToken, from: AgentSource): string[] => token.agents.filter((id) => from.get(id));
+
+/** `definition` with `agent`: which agent a call is made as, whose memory, persona or notes it reads or keeps. */
+export function withAgent(definition: OfferedTool, agents: string[]): OfferedTool {
+  const parameters = definition.parameters as { type: string; properties?: Record<string, unknown>; required?: string[] };
+  return {
+    ...definition,
+    parameters: {
+      ...parameters,
+      properties: {
+        ...(parameters.properties ?? {}),
+        agent: {
+          type: "string",
+          enum: agents,
+          description:
+            `Which agent this call is made as (whose memory, persona or notes). Default ${agents[0]}.` +
+            (parameters.properties?.agents ? " To filter results by who took part, use `agents`." : ""),
+        },
+      },
+    },
+  };
+}
+
+/** The agent a call names, or the token's first where it names none; undefined for one the token does not reach. */
+export function agentAsked(token: McpToken, args: Record<string, unknown>, from: AgentSource): LoadedAgent | undefined {
+  const agents = agentsOf(token, from);
+  const id = typeof args.agent === "string" ? args.agent : agents[0];
+  return id && agents.includes(id) ? from.get(id) : undefined;
+}
+
+export const readsOnly = (token: McpToken, from: AgentSource): CallResult => refused(`This token reads ${agentsOf(token, from).join(", ") || "no agent"}.`);

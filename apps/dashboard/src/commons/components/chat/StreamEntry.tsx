@@ -17,8 +17,8 @@ import { LiveTurnView, TurnView, UserBubble } from "./Turn";
 
 /** What every entry of one conversation is drawn with. */
 export interface StreamContext {
-  /** A private chat on a chat app, read here: a message is its person's, by name. */
-  elsewhere: string | undefined;
+  /** A private chat on a chat app, or a connected app's, read here: a message is its writer's, by name. */
+  elsewhere: boolean;
   transcriptId: string;
   viewer: string | undefined;
   nameOf: (agentId: string) => string;

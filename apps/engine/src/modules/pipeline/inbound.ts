@@ -37,7 +37,7 @@ import type { Admission } from "./admission.ts";
 import type { SessionLifecycle } from "./session-lifecycle.ts";
 import { addressees, repliedAgents } from "./addressees.ts";
 import { atWork } from "./at-work.ts";
-import { isEdit } from "./edit-rules.ts";
+import { commandIn } from "./command-in.ts";
 import { isResumption } from "./restart-resume.ts";
 import { TurnContext } from "./turn-context.ts";
 import type { TurnRunner } from "./turn.ts";
@@ -649,8 +649,7 @@ export class InboundRouter {
     // DM, and sends it to the model instead, which cannot act on it.
     const text = addressees === 1 ? stripAddressPrefix(envelope.text, agent) : envelope.text;
 
-    // An edit is words, never a command (`edits.ts`): arrival stops one that reads as a command, and so does this.
-    const command = isEdit(envelope) ? null : parseCommand(text);
+    const command = commandIn(envelope, text);
     const stranger = this.admission.strangerOf(envelope) !== undefined;
     // What the turn is asked: the message, or the words a command that falls through hands the agent instead.
     let asked = text;

@@ -1,20 +1,20 @@
 /**
- * What an MCP token may do (`docs/SPEC.md` §12.3). A token names its person and its agents;
- * scopes say what of those agents it reaches, so a client that only needs a persona does not also
- * read everything that was said.
+ * What a connection to Nouride's MCP server may do (`docs/SPEC.md` §7.7). It names its person and its agents; scopes
+ * say what of those it reaches, so an app that only needs a persona does not also read everything that was said.
  *
- * - `memory`: search, read and count conversations and facts, as the token's person would see them.
+ * - `agents`: give the agents work and read what they answer, in conversations of its own (`agent-tools.ts`).
+ * - `memory`: search, read and count conversations and facts, as the connection's person would see them.
  * - `memory:write`: save a conversation, condensed, as a transcript filed tonight like one of theirs.
- * - `personas`: who each agent is — its persona files, as prompts and resources.
+ * - `personas`: who each agent is: its persona files, as prompts and resources.
  *
  * Kept as a space-separated list, as OAuth writes scopes, so a future one is a word, not a column.
  */
 
-export const SCOPES = ["memory", "memory:write", "personas"] as const;
+export const SCOPES = ["agents", "memory", "memory:write", "personas"] as const;
 export type Scope = (typeof SCOPES)[number];
 
-/** What a token made without saying gets: read memory and personas, never write. */
-export const DEFAULT_SCOPES: readonly Scope[] = ["memory", "personas"];
+/** What a connection made without saying gets: asking its agents, and nothing else. */
+export const DEFAULT_SCOPES: readonly Scope[] = ["agents"];
 
 const isScope = (value: string): value is Scope => (SCOPES as readonly string[]).includes(value);
 

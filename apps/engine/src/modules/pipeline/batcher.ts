@@ -10,7 +10,7 @@
  * a message of its own, and what the burst held goes before it.
  */
 
-import { contained, createLogger, type MessageEnvelope } from "@nouride/shared";
+import { contained, createLogger, isAppChat, type MessageEnvelope } from "@nouride/shared";
 import { commandAddressed, type HookRegistry } from "@/modules/hooks/registry.ts";
 import { BATCH_WINDOW_MS } from "./deps.ts";
 import { isEdit } from "./edit-rules.ts";
@@ -72,7 +72,7 @@ export class Batcher {
   }
 
   private commandOf(envelope: MessageEnvelope): ReturnType<typeof commandAddressed> {
-    const written = commandAddressed(envelope.text);
+    const written = isAppChat(envelope) ? null : commandAddressed(envelope.text);
     return written && this.commands.has(written.command) ? written : null;
   }
 

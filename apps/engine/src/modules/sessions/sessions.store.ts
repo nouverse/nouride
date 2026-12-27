@@ -13,7 +13,9 @@
  */
 
 import {
+  APP_GATEWAY_ID,
   createLogger,
+  platformIdentity,
   sessionIdFor,
   type ChatMessage,
   type Session,
@@ -47,7 +49,7 @@ interface SessionRow {
  * `telegram:814…`), from its turn records: a turn with no cause, from a sender that is neither the daemon's own nor
  * another agent's. `083_conversation_opener.sql` filled the rows from before with the same words.
  */
-const PERSON = "substr(t.gateway_id, 1, instr(t.gateway_id, ':') - 1) || ':' || t.sender_id";
+const PERSON = `CASE WHEN t.gateway_id = '${APP_GATEWAY_ID}' THEN t.sender_id ELSE substr(t.gateway_id, 1, instr(t.gateway_id, ':') - 1) || ':' || t.sender_id END`;
 const A_PERSON = `t.cause IS NULL AND t.sender_id IS NOT NULL AND t.sender_id <> ''
     AND t.sender_id <> 'nouride:system' AND t.sender_id NOT LIKE 'agent:%' AND instr(t.gateway_id, ':') > 1`;
 const FIRST_PERSON = `(SELECT ${PERSON} FROM turn_records t WHERE t.session_id = ? AND ${A_PERSON} ORDER BY t.started_at, t.rowid LIMIT 1)`;
@@ -60,7 +62,7 @@ export function personWhoOpened(turn: { gatewayId: string; senderId?: string | u
   const at = turn.gatewayId.indexOf(":");
   const sender = turn.senderId ?? "";
   if (turn.cause || at < 1 || !sender || sender === "nouride:system" || sender.startsWith("agent:")) return undefined;
-  return `${turn.gatewayId.slice(0, at)}:${sender}`;
+  return platformIdentity(turn.gatewayId, sender);
 }
 
 export interface LoadedSession extends Session {

@@ -145,6 +145,16 @@ export class InboxStore {
       });
   }
 
+  /** Whether a message of this chat is still on its way to a turn, or in one that has not ended. */
+  openIn(gatewayId: string, chatId: string): boolean {
+    return this.db.prepare<{ one: number }>("SELECT 1 AS one FROM inbox WHERE status IN ('queued', 'placed') AND gateway_id = ? AND chat_id = ? LIMIT 1").get(gatewayId, chatId) !== null;
+  }
+
+  /** When the newest message of a chat came, or null once it is swept: whether what was last sent had its turn. */
+  newestIn(gatewayId: string, chatId: string): number | null {
+    return this.db.prepare<{ at: number | null }>("SELECT MAX(received_at) AS at FROM inbox WHERE gateway_id = ? AND chat_id = ?").get(gatewayId, chatId)?.at ?? null;
+  }
+
   /** Every message received before `receivedBefore` and not yet settled, oldest first — read once, at boot. */
   open(receivedBefore: number = Date.now()): InboxRow[] {
     const rows = this.db

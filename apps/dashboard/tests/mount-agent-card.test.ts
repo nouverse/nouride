@@ -222,6 +222,8 @@ describe("the words beside the card's pill", () => {
   test("at work: where, and for how long since its oldest turn began", () => {
     expect(of({ activity: "working", working: [chatAt("telegram:nouva")], workingSince: NOW - 2 * MIN })).toBe("In Telegram, 2 min");
     expect(of({ activity: "working", working: [chatAt("web:dashboard")], workingSince: NOW - 20_000 })).toBe("In the dashboard, less than a minute");
+    // An app a person connected talks to it in a conversation of the app's, which is no page of the dashboard's.
+    expect(of({ activity: "working", working: [chatAt("web:app", "mcp-1")], workingSince: NOW - MIN })).toBe("In a connected app, 1 min");
     expect(of({ activity: "working", working: [chatAt("telegram:nouva"), chatAt("discord:nouva")], workingSince: NOW - 3 * 60 * MIN })).toBe("In 2 chats, 3 h");
     // A mission's turn is the mission, not a chat; a job with no turn has no start to count from.
     expect(of({ activity: "working", working: [chatAt("web:mission", "msn_1")], missions: 1, workingSince: NOW - 5 * MIN })).toBe("On 1 mission, 5 min");

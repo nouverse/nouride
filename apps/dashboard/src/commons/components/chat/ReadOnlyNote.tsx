@@ -6,7 +6,7 @@
 
 import type { ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { platformName } from "@/commons/lib/platform";
+import { type HeldOn, platformName } from "@/commons/lib/platform";
 
 function Note({ of, children }: { /** What the box is not there for, for a test to tell the notes apart. */ of: "app" | "deleted" | "account"; children: ReactNode }) {
   return (
@@ -31,10 +31,10 @@ export function ReadOnlyNote({ platform, kind }: { platform: string; kind: strin
 }
 
 /**
- * What stands where the box would be in a conversation nothing is written in: its agent deleted, its home a chat app,
- * or neither, and the account is one that only looks.
+ * What stands where the box would be in a conversation nothing is written in: its agent deleted, its home a chat app or
+ * a connected app, or neither, and the account is one that only looks.
  */
-export function NothingWritten({ gone, platform }: { gone: string | undefined; platform: string | undefined }) {
+export function NothingWritten({ gone, elsewhere }: { gone: string | undefined; elsewhere: HeldOn | undefined }) {
   // A chat with an agent that was deleted: kept, and nothing more is written in it while no agent has the id.
   if (gone) {
     return (
@@ -43,6 +43,7 @@ export function NothingWritten({ gone, platform }: { gone: string | undefined; p
       </Note>
     );
   }
-  if (platform) return <ReadOnlyNote platform={platform} kind="chat" />;
+  if (elsewhere?.app) return <Note of="app">Read-only here. {elsewhere.app}, a connected app, started this chat: go on with it there.</Note>;
+  if (elsewhere) return <ReadOnlyNote platform={elsewhere.platform} kind="chat" />;
   return <Note of="account">Read-only. Your account can look at chats and not write in them. An admin can change that.</Note>;
 }

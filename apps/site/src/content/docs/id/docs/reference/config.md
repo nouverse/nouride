@@ -424,6 +424,7 @@ dimensions = 512
 
 [mcp_server]                        # Nouride sebagai server MCP di /mcp
 enabled = false
+max_wait_seconds = 90               # paling lama satu panggilan menunggu jawaban agent; pekerjaannya jalan terus sesudahnya
 
 [rollover]
 mode = "none"                       # none | daily | idle

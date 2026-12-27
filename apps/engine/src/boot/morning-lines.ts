@@ -5,7 +5,7 @@
  * wrote from, else the next of theirs whose connection is up.
  */
 
-import type { Gateway, GlobalConfig, Person } from "@nouride/shared";
+import { type ApprovalRequest, type Gateway, type GlobalConfig, isAppChat, type Person } from "@nouride/shared";
 import type { Notifier } from "@/commons/notify.ts";
 import { morningLinesState } from "@/commons/daemon-state.ts";
 import type { StateRows } from "@/commons/daemon-state.store.ts";
@@ -14,7 +14,7 @@ import type { UsagePort } from "@/modules/llm/usage.store.ts";
 import type { MissionsPort } from "@/modules/missions/missions.store.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { isDraft } from "@/modules/missions/drafts.ts";
-import { personIdMatches } from "@/modules/people/match.ts";
+import { idsOf, personIdMatches } from "@/modules/people/match.ts";
 import { startMorningLines, type MorningFacts } from "@/modules/people/morning-line.ts";
 import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { ApprovalGate } from "@/modules/tools/approval.ts";
@@ -53,7 +53,12 @@ export interface MorningSources {
 export function morningFacts(params: MorningSources): (person: Person, from: number, admin: boolean) => MorningFacts {
   const theirs = (person: Person) => {
     const accounts = accountsOf(person).filter((one) => one.platform !== "web").map((one) => one.account);
-    return { chat: (chatId: string) => accounts.includes(chatId), sender: (senderId: string) => accounts.includes(senderId) };
+    return {
+      chat: (chatId: string) => accounts.includes(chatId),
+      sender: (senderId: string) => accounts.includes(senderId),
+      // Asked of them in an app's conversation, which is nobody's chat (`APP_GATEWAY_ID`).
+      app: ({ gateway, requestedBy }: ApprovalRequest) => isAppChat({ gatewayId: gateway }) && requestedBy !== undefined && idsOf(person).includes(requestedBy),
+    };
   };
 
   return (person: Person, from: number, admin: boolean): MorningFacts => {
@@ -72,7 +77,7 @@ export function morningFacts(params: MorningSources): (person: Person, from: num
     const approvals = params
       .approvals()
       .pending()
-      .filter((request) => admin || mine.chat(request.chatId) || (String(request.gateway) === MISSION_GATEWAY_ID && mine.sender(missionOf(request.chatId)?.startedBy ?? "")))
+      .filter((request) => admin || mine.chat(request.chatId) || mine.app(request) || (String(request.gateway) === MISSION_GATEWAY_ID && mine.sender(missionOf(request.chatId)?.startedBy ?? "")))
       .map((request) => ({ agent: request.agentId, what: request.tool }));
     const missionIsMine = (mission: { startedBy: string; chatId: string }) => admin || mine.sender(mission.startedBy) || mine.chat(mission.chatId);
     // A step of a job that waits for a person's yes is theirs as its failed run would be: by its chat, or who turned it on.

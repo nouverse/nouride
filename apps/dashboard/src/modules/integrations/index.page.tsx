@@ -33,11 +33,12 @@ import { PAGE_ASKS } from "@/commons/components/agents/page-asks";
 
 /** Each scope as a person reads it. The engine's `modules/mcp-server/scopes.ts` is the rule. */
 const SCOPES: { value: McpScope; label: string; hint: string }[] = [
+  { value: "agents", label: "Ask your agents", hint: "Give them work and read their answers. What needs your yes still asks you." },
   { value: "memory", label: "Read memory", hint: "Search and read past conversations and what is known about people." },
   { value: "personas", label: "Read who the agents are", hint: "Who each agent is: its identity and soul." },
   { value: "memory:write", label: "Save conversations", hint: "Save the points of a conversation as a transcript. It is filed in the nightly pass." },
 ];
-const SCOPE_BADGE: Record<McpScope, string> = { memory: "memory", personas: "personas", "memory:write": "saves" };
+const SCOPE_BADGE: Record<McpScope, string> = { agents: "agents", memory: "memory", personas: "personas", "memory:write": "saves" };
 
 function Tokens() {
   const queryClient = useQueryClient();
@@ -52,7 +53,7 @@ function Tokens() {
   const [person, setPerson] = useState("");
   const [chosen, setChosen] = useState<string[]>([]);
   const [label, setLabel] = useState("");
-  const [scopes, setScopes] = useState<McpScope[]>(["memory", "personas"]);
+  const [scopes, setScopes] = useState<McpScope[]>(["agents"]);
   const [made, setMade] = useState<{ value: string; label: string } | null>(null);
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["mcp-server"] });

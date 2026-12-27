@@ -23,7 +23,7 @@ import { checklist } from "@/modules/missions/standing.ts";
 import { isFinal, type MayNot, type Mission } from "@/modules/missions/types.ts";
 import type { KeptPlan } from "@/modules/notes/store.ts";
 import type { LinkFor } from "@/modules/web/links.ts";
-import { passAnswer, passNote, questionShown, speaking, startedByAPerson, theirOwnWord, WHOSE } from "./mission-passed.ts";
+import { passAnswer, passNote, questionShown, speaking, startedByAPerson, THEIR_TURN, theirOwnWord, WHOSE } from "./mission-passed.ts";
 
 export interface OwnMissionsDeps {
   missions: Pick<Missions, "ownedBy" | "stillOpen" | "find" | "stop" | "pause" | "continueMission" | "answer" | "acceptOutside" | "tell" | "bringing" | "now" | "limitsLine" | "accept"> & { words: Pick<Missions["words"], "saidIn"> };
@@ -225,7 +225,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
         // A draft started on the person's "go": their words, passed on in the turn their own message started, under
         // `tell`'s guards, and never the agent's own decision, which is what a draft waits out.
         if (!startedByAPerson(ctx)) {
-          return refused("A draft starts on a person's word, passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
+          return refused(`A draft starts on a person's word, passed on ${THEIR_TURN}`);
         }
         const mission = ownMission(id, ctx);
         if (!("id" in mission)) return mission;
@@ -243,7 +243,7 @@ export function ownMissions(deps: OwnMissionsDeps): (action: OwnAction, args: Re
       }
       case "tell": {
         if (!startedByAPerson(ctx)) {
-          return refused("Only a person's note is told to a mission, sent in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
+          return refused(`Only a person's note is told to a mission, sent ${THEIR_TURN}`);
         }
         const mission = ownMission(id, ctx);
         return "id" in mission ? await passNote(deps, mission, args, ctx) : mission;

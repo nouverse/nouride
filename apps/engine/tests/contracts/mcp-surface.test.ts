@@ -19,6 +19,7 @@ import { join } from "node:path";
 import type { LoadedAgent } from "@nouride/shared";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import type { Memory } from "@/modules/memory/index.ts";
+import type { AppConversations } from "@/modules/mcp-server/conversations.ts";
 import { SCOPES, type Scope } from "@/modules/mcp-server/scopes.ts";
 import { createSurface } from "@/modules/mcp-server/surface.ts";
 import type { McpToken } from "@/modules/mcp-server/tokens.store.ts";
@@ -34,10 +35,10 @@ function surfaceAsServed() {
     earlierTurns: { between: () => [], timezone: "UTC" },
   });
   const agents = new Map(["nouva", "nix"].map((id) => [id, { config: { id }, dir: `/tmp/${id}`, persona: {} } as unknown as LoadedAgent]));
-  return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) } });
+  return createSurface({ memory, tools, agents: { get: (id) => agents.get(id) }, conversations: {} as AppConversations, mask: (value) => value });
 }
 
-const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", createdAt: 1, lastUsedAt: null, expiresAt: null });
+const token = (scopes: Scope[]): McpToken => ({ id: "tok", person: "gading", agents: ["nouva", "nix"], scopes, label: "zed", app: null, name: "Zed", createdAt: 1, lastUsedAt: null, expiresAt: null });
 
 /** What each set of scopes is offered: every scope alone, then all of them. */
 function served(): Record<string, unknown> {

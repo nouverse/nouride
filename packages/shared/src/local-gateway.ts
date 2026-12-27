@@ -6,3 +6,20 @@
  * (`people/match.ts`).
  */
 export const LOCAL_GATEWAY_ID = "web:dashboard";
+
+/**
+ * The connection of the apps a person connected (Claude Code, ChatGPT, an editor), which reach their agents over MCP.
+ *
+ * Of its own rather than the dashboard's: there a sender is held to no limit and may turn the asking off, both theirs
+ * at a page they signed in to. Here the words are an app's, sent for its person: never a slash command, never an
+ * admin's, and what needs a yes is asked of the person where they read.
+ *
+ * A sender here is written whole, as People writes them (`telegram:814…`, `web:<account id>`): an app's person need not
+ * hold an account on the dashboard, and an id alone does not say which platform it is from.
+ */
+export const APP_GATEWAY_ID = "web:app";
+
+/** Whether this conversation is one an app holds with an agent. The one test every caller makes. */
+export function isAppChat(at: { gatewayId: string }): boolean {
+  return at.gatewayId === APP_GATEWAY_ID;
+}

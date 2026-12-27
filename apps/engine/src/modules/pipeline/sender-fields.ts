@@ -15,6 +15,8 @@ export interface SenderFields {
   senderVerified?: true;
   person?: { name: string; notes?: string };
   peopleConfigured?: true;
+  /** The app that wrote this, connected by the person above: the words are its own (`MessageEnvelope.app`). */
+  app?: string;
 }
 
 /**
@@ -38,5 +40,6 @@ export function senderFields(ctx: Pick<TurnContext, "personFor" | "deps">, envel
     ...(known ? { person: known } : {}),
     // Told even when nobody matched, because that is when it changes what the model should do.
     ...(ctx.deps.config.people.length > 0 ? { peopleConfigured: true as const } : {}),
+    ...(envelope.app ? { app: envelope.app.name } : {}),
   };
 }

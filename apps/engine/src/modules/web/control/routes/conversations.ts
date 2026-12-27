@@ -8,12 +8,13 @@ import { TurnContext } from "@/modules/pipeline/turn-context.ts";
 import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import type { LocalTurnRequest } from "@/modules/gateways/local.ts";
 import { SYSTEM_SENDER } from "@/modules/pipeline/deps.ts";
-import { personFor } from "@/modules/pipeline/known-rooms.ts";
+import { personOf } from "@/modules/people/match.ts";
 import { personWhoOpened } from "@/modules/sessions/sessions.store.ts";
 import { clampNumber, jsonBody, parseAttachments } from "../payloads.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { kindOf, mayOpen, readerOf, whoseAsked } from "../whose.ts";
 import { openAgentsOn } from "../agent-open.ts";
+import { appIn } from "../senders.ts";
 
 /**
  * Why nobody answered a local message, as far as the daemon can tell. An agent addressed by name and paused is the
@@ -179,12 +180,12 @@ export function registerConversationRoutes(control: ControlApp, deps: ControlDep
     // Newest of all, so only on the first page; a later page is read from rows alone.
     const firsts = before > 0 ? [] : firstTurnsAtWork(deps, running, { ...(agent ? { agent } : {}), ...(query ? { query } : {}), ...narrowed });
     const people = deps.ctx.config.people;
-    /** What each is, and the person a private one is with: the rows an admin's Everyone sets apart. */
+    /** What each is, the person a private one is with (the rows an admin's Everyone sets apart), and the app it came through. */
     const described = (session: Session) => {
       const kind = kindOf(deps, session.gatewayId, session.chatId);
       const listed = kind === "mission" ? "private" : kind;
-      const opener = listed === "private" && session.openedBy ? personFor(people, session.gatewayId, session.openedBy.slice(session.openedBy.indexOf(":") + 1)) : undefined;
-      return { kind: listed, ...(opener ? { person: opener } : {}) };
+      const opener = listed === "private" && session.openedBy ? personOf(people, session.openedBy) : undefined;
+      return { kind: listed, ...(opener ? { person: { key: opener.key, name: opener.name } } : {}), ...appIn(deps, session) };
     };
 
     const atFirst = (session: Session) => ({ ...session, ...described(session), running: true, title: (titles.get(session.id) ?? "").slice(0, 120) });

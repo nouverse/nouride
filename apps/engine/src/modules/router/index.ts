@@ -7,7 +7,7 @@
  * eventually have two agents answer the same question, and users read that as a bug.
  */
 
-import { createLogger, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
+import { createLogger, isAppChat, type LoadedAgent, type MessageEnvelope } from "@nouride/shared";
 import { escapeRegex } from "@/commons/text.ts";
 import type { AgentRegistry } from "@nouride/persona";
 
@@ -103,6 +103,13 @@ export function routeMessage(
   // Whether it answers is decided after hooks, by the pipeline.
   const active = registry.enabled();
   if (active.length === 0) return { agent: null, reason: "no_agents" };
+
+  // An app's conversation is with the one agent it asked, among those its person let it ask, and no other's: not by a
+  // name in its words, and not by a fallback once that agent is gone or switched off.
+  if (isAppChat(envelope)) {
+    const asked = active.find((agent) => agent.config.id === envelope.mentions?.[0]);
+    return asked ? { agent: asked, reason: "mention" } : { agent: null, reason: "no_match" };
+  }
 
   // The platform's own answer first, because it is the only unambiguous one: it resolved a tag to
   // *this* connection's bot, and the agent that owns the connection is who was addressed.

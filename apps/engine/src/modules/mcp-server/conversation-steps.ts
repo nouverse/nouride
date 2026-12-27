@@ -1,0 +1,44 @@
+/**
+ * What an agent did in a conversation, as an app reads it from the event stream's rows (`docs/EVENTS.md`): a short line
+ * a step for a model, or the rows themselves for a program that draws the work as the dashboard does.
+ */
+
+import { clip } from "@nouride/shared";
+import type { EventRow } from "@/modules/events/events.store.ts";
+
+const STEPS = ["tool", "tool_done", "note", "waiting", "steer", "steer_reply", "retry", "compact"];
+/** The rows the lines are read from: `turn` holds an earlier turn's answer, `unstep` says which steps were taken back. */
+export const LINE_ROWS: readonly string[] = [...STEPS, "turn", "unstep"];
+/** What a program is given: the work, and the answer as it is written. Not what it cost, nor what the audit log keeps. */
+export const PROGRAM_ROWS: readonly string[] = [...STEPS, "reasoning", "turn", "reply", "unstep"];
+
+const LINE_MAX = 300;
+
+/** One step of the work, or (`answer`) what a turn before the newest one said. */
+export interface StepLine {
+  at: string;
+  kind: string;
+  text: string;
+  failed?: true;
+}
+
+/** A row as the event contract has it, without where it was: every row of a conversation is that conversation's. */
+export type ProgramRow = Pick<EventRow, "seq" | "at" | "turnId" | "kind" | "data">;
+
+/**
+ * Lines for a model. Left out: a helper's own steps inside a call, which the call's line stands for, and a step taken
+ * back. An answer that a later turn followed is a line too, for `reply` is only ever the newest turn's.
+ */
+export function linesOf(rows: readonly EventRow[], newestTurn: string | undefined): StepLine[] {
+  const takenBack = new Set(rows.flatMap((row) => (row.kind === "unstep" && Array.isArray(row.data.steps) ? row.data.steps.map((step) => `${row.turnId} ${step}`) : [])));
+  return rows.flatMap((row): StepLine[] => {
+    const at = new Date(row.at).toISOString();
+    const text = String((row.kind === "turn" ? row.data.reply : row.data.text) ?? "").trim();
+    if (!text || row.kind === "unstep") return [];
+    if (row.kind === "turn") return row.data.phase === "start" || row.turnId === newestTurn ? [] : [{ at, kind: "answer", text }];
+    if (row.data.via !== undefined || takenBack.has(`${row.turnId} ${row.data.step}`)) return [];
+    return [{ at, kind: row.kind, text: clip(text, LINE_MAX), ...(row.data.error === true ? { failed: true as const } : {}) }];
+  });
+}
+
+export const rowsOf = (rows: readonly EventRow[]): ProgramRow[] => rows.map(({ seq, at, turnId, kind, data }) => ({ seq, at, turnId, kind, data }));

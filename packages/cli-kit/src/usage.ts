@@ -372,7 +372,7 @@ ${BOLD}Talking to a running daemon${RESET}
   nouride mcp logout --server <name> [--agent <id>]   Delete a login; the servers using it wait for one again
   nouride mcp-server               Nouride as an MCP server for other tools (Claude Code, VS Code): on/off, tokens
   nouride mcp-server on|off
-  nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes memory,memory:write,personas] [--ttl <days>]
+  nouride mcp-server token create --person <key> --agents <id,id> --label <client> [--scopes agents,memory,memory:write,personas] [--ttl <days>]
   nouride mcp-server token list|revoke <id>
   nouride auth device --name "<label>"   A sign-in for a Home app on this machine that does not expire:
                                    printed once, traded for a session, revoked on the Users page. Refused to an agent

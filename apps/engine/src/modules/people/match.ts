@@ -23,7 +23,7 @@
  * another platform's household member.
  */
 
-import type { GatewayName, MessageEnvelope, Person } from "@nouride/shared";
+import { type GatewayName, isAppChat, type MessageEnvelope, type Person, platformIdentity } from "@nouride/shared";
 
 /** The platforms an id may be qualified by. A first segment that is not one of these is a gateway id. */
 const PLATFORMS: readonly GatewayName[] = ["discord", "telegram", "whatsapp", "web"];
@@ -61,13 +61,13 @@ export function idsOf(person: Pick<Person, "ids">): string[] {
  * The two forms of this sender's id, most specific first.
  *
  * `gatewayId` already carries the platform (`discord:nero`), so the platform-qualified form is derived
- * from it rather than passed separately — one fewer thing a caller can get wrong.
+ * from it rather than passed separately — one fewer thing a caller can get wrong. One form for whoever an app writes
+ * for: that sender is written as People writes them, on a platform that is not the app's connection.
  */
 export function idFormsFor(input: { gatewayId: string; senderId: string }): string[] {
-  const platform = input.gatewayId.split(":")[0] ?? input.gatewayId;
   const qualified = `${input.gatewayId}:${input.senderId}`;
-  const onPlatform = `${platform}:${input.senderId}`;
-  return qualified === onPlatform ? [qualified] : [qualified, onPlatform];
+  const onPlatform = platformIdentity(input.gatewayId, input.senderId) ?? qualified;
+  return qualified === onPlatform || isAppChat(input) ? [onPlatform] : [qualified, onPlatform];
 }
 
 /**
@@ -126,13 +126,16 @@ export function speakerName(
  * A chat sender proves only a platform id. `[[people]]` is where an admin says which ids are one person,
  * and an account linked there (`web:<account id>`, `/people/link`) carries a role — so a sender is an admin
  * when the person their id belongs to also holds an account that is one. Asked by `/daemon-restart`.
+ *
+ * Never on the apps' connection, whoever the app was connected for: the words there are the app's, and an admin says
+ * yes to what only an admin may where they read themselves.
  */
 export function senderIsAdmin(
   people: readonly Person[],
   envelope: Pick<MessageEnvelope, "gatewayId" | "senderId">,
   roleOf: (accountId: string) => string | undefined,
 ): boolean {
-  return accountRoles(people, envelope, roleOf).includes("admin");
+  return !isAppChat(envelope) && accountRoles(people, envelope, roleOf).includes("admin");
 }
 
 /** The people with an admin's dashboard account, by key: whose a knowledge collection with no settings is (0.8.20). */
@@ -161,6 +164,12 @@ function accountsIn(ids: readonly string[]): string[] {
   return ids.filter((id) => id.startsWith("web:")).map((id) => id.slice("web:".length));
 }
 
+/** Whose an identity is, by People: `web:<account id>`, `telegram:814…`, as a conversation keeps who opened it. */
+export function personOf(people: readonly Person[], identity: string): Person | undefined {
+  const who = canonicalPersonId(identity);
+  return people.find((candidate) => idsOf(candidate).includes(who));
+}
+
 /**
  * The dashboard accounts of whoever `identity` is (`web:<account id>`, `telegram:814…`, as a conversation keeps who
  * opened it): that account itself, or from a chat app those linked to the person whose id it is. None for a person
@@ -168,10 +177,9 @@ function accountsIn(ids: readonly string[]): string[] {
  */
 export function accountsOf(people: readonly Person[], identity: string | undefined): string[] {
   if (!identity) return [];
-  const who = canonicalPersonId(identity);
-  const own = accountsIn([who]);
+  const own = accountsIn([canonicalPersonId(identity)]);
   if (own.length > 0) return own;
-  const person = people.find((candidate) => idsOf(candidate).includes(who));
+  const person = personOf(people, identity);
   return person ? accountsIn(idsOf(person)) : [];
 }
 

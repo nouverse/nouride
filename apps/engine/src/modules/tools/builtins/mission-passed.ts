@@ -11,7 +11,7 @@
  * answered, nobody asked who was speaking, and words meant for one question answered the next.
  */
 
-import { clip, type ToolContext, type ToolResult } from "@nouride/shared";
+import { clip, isAppChat, type ToolContext, type ToolResult } from "@nouride/shared";
 import type { CameWith } from "@/modules/missions/note-keeping.ts";
 import { openQuestion } from "@/modules/missions/asking.ts";
 import { isMissionChat } from "@/modules/missions/gateway.ts";
@@ -37,11 +37,14 @@ export function theirOwnWord(mission: Pick<Mission, "id">): string {
 /**
  * Whether this turn is one a person's message started, whose words an agent may pass on: not a mission's own turn, whose
  * context carries its starter's id, so it could say anything as them; not an agent asking another; and not a schedule's,
- * a job's or any turn nobody watches.
+ * a job's or any turn nobody watches; and not an app's, whose words are written for its person and not by them.
  */
 export function startedByAPerson(ctx: ToolContext): boolean {
-  return !isMissionChat(ctx) && !ctx.askedBy && !ctx.unattended && ctx.senderId !== SYSTEM_SENDER;
+  return !isMissionChat(ctx) && !isAppChat(ctx) && !ctx.askedBy && !ctx.unattended && ctx.senderId !== SYSTEM_SENDER;
 }
+
+/** Which turn that is, in a refusal in any other. */
+export const THEIR_TURN = "in the turn their own message started, not from a mission's turn, another agent's or a connected app's ask, or a scheduled run.";
 
 /** What an agent does for the person it is talking to, as a refusal names it, and the command they have for it themselves. */
 const FOR_THEM = {
@@ -97,7 +100,7 @@ export async function passAnswer(deps: OwnMissionsDeps, mission: Mission, args: 
         (isMissionChat(ctx) ? "." : ', and `whose`: "person" where the person you are talking to gave this answer in this turn, "own" where it is yours.'),
     );
   }
-  if (whose === "person" && !startedByAPerson(ctx)) return refused("A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run.");
+  if (whose === "person" && !startedByAPerson(ctx)) return refused(`A person's answer is passed on ${THEIR_TURN}`);
   const who: SaidBy | ToolResult = whose === "person" ? speaking(deps, mission, ctx, "answer") : { name: `agent ${ctx.agentId}` };
   if (isRefusal(who)) return who;
   const words = text(args.text);

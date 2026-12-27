@@ -103,6 +103,11 @@ describe("a command typed right after a picture", () => {
     for (const command of ["@nova /new", "nova: /new", "/new@nova_bot", "<@42> /new", "@Lead @Nox, /status"]) expect(reached(photo("p1", ""), typed("c1", command))).toEqual([["p1", "", 1], ["c1", command, 0]]);
   });
 
+  test("what an app sends is never one: `/new` right after its picture is about the picture", () => {
+    const app = (message: MessageEnvelope): MessageEnvelope => ({ ...message, gatewayId: "web:app" });
+    expect(reached(app(photo("p1", "look")), app(typed("m1", "/new")))).toEqual([["m1", "look\n\n/new", 1]]);
+  });
+
   test("words that only begin like one are the picture's", () => {
     for (const words of ["/tmp is full", "@nova is /new the one?", "https://nouride.com/new"]) expect(reached(photo("p1", "look"), typed("m1", words))).toEqual([["m1", `look\n\n${words}`, 1]]);
   });

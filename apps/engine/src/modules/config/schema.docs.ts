@@ -509,7 +509,8 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   "memory.semantic.dimensions": { live: true, description: "Vector size asked of models that can shorten theirs. Others keep their own size." },
 
   // ── mcp_server ────────────────────────────────────────────────────────────
-  "mcp_server.enabled": { live: true, description: "Serve this install's memory and personas to other tools over MCP at `/mcp`, to tokens made with `nouride mcp-server token create`." },
+  "mcp_server.enabled": { live: true, description: "Serve this install's agents, memory and personas to other tools over MCP at `/mcp`, to tokens made with `nouride mcp-server token create`." },
+  "mcp_server.max_wait_seconds": { description: "Longest time, in seconds, one call from a connected app waits for an agent's answer. The work goes on after it, and the app reads the answer with another call. 0 never waits." },
 
   // ── cron ──────────────────────────────────────────────────────────────────
   "cron.enabled": { description: "Run scheduled jobs. Agents manage them through `nouride cron`." },

@@ -12,7 +12,7 @@
 
 import { pageMadeSince, stepAtArtifact } from "@/modules/pipeline/active-artifact.ts";
 import { privateWorkspace, type AgentRegistry, type ProjectSkills } from "@nouride/persona";
-import { createLogger, type Gateway, type GlobalConfig, isOpenAgent } from "@nouride/shared";
+import { createLogger, type Gateway, type GlobalConfig, isAppChat, isOpenAgent } from "@nouride/shared";
 import { VERSION } from "@/commons/version.ts";
 import { onBox, type DaemonContext } from "@/commons/context.ts";
 import { alertCooldownsState, groupsToldPeopleState, spendAlertsState } from "@/commons/daemon-state.ts";
@@ -24,6 +24,7 @@ import type { Machine } from "@/commons/machine.ts";
 import { buildScheduler } from "./scheduler.ts";
 import { heldBack } from "@/modules/transfer/held.ts";
 import type { ExternalAgents } from "@/modules/external-agents/index.ts";
+import { AppGateway, connectionOf } from "@/modules/gateways/app.ts";
 import { LOCAL_GATEWAY_ID } from "@/modules/gateways/local.ts";
 import { routePresses } from "@/modules/gateways/presses.ts";
 import { continuePresses } from "@/modules/pipeline/resume-ask.ts";
@@ -67,6 +68,7 @@ import { holdsDashboardLink, linksFor } from "@/modules/web/links.ts";
 import type { BootProgress } from "@/modules/web/server.ts";
 import type { SupervisorInfo } from "@/service/supervisor.ts";
 import { adminChatsOf } from "./admin-chats.ts";
+import { askedForApps } from "./person-chat.ts";
 import { fileChecksFor } from "./file-checks.ts";
 import { questionOn } from "./heard-on.ts";
 import { wireJobs } from "./jobs.ts";
@@ -82,7 +84,7 @@ import { buildTools } from "./tools.ts";
 const log = createLogger("daemon");
 
 /** What the parts read of the stores. */
-type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets">;
+type PartsStores = Pick<Stores, "db" | "state" | "cron" | "notes" | "jobs" | "chatEvents" | "turns" | "usage" | "audit" | "accounts" | "drafts" | "grants" | "toolGrants" | "providers" | "sessions" | "secrets" | "childEnv" | "heldSecrets" | "ownSecrets" | "mcpTokens">;
 
 /** The parts the turn machine is built from, and the timers sweep. */
 export type TurnParts = ReturnType<typeof buildTurnParts>;
@@ -143,6 +145,9 @@ export function buildTurnParts(
       }),
   });
   gateways.set(missions.gateway.id, missions.gateway);
+  // Where the apps a person connected talk to an agent (`mcp-server/conversations.ts`).
+  const apps = new AppGateway();
+  gateways.set(apps.id, apps);
 
   // After the gateways exist, because both of the daemon's outward paths need them: `canAsk` reads
   // their live status, and an approval notice has to be delivered through one. The previous order
@@ -201,6 +206,10 @@ export function buildTurnParts(
     cards: draftCards,
   });
 
+  const chats = { gateways, turns, openOn: (gatewayId: string) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")) };
+  const forApps = askedForApps({ ...chats, people: () => config.people, openerOfChat: (gatewayId, chatId) => stores.sessions.openerOfChat(gatewayId, chatId) });
+  // Where a question asked in a conversation nobody reads goes: a mission's to the chat it reports to, an app's to its person's own.
+  const askedIn = (request: { gateway: string; chatId: string }) => missions.askedIn(request) ?? forApps(request);
   // The prompt in the chat — with Approve and Deny where the connection carries buttons — its presses, and its rewrite
   // once settled. Reads the gate and the pipeline, built below, only when a question or a press comes.
   const prompts = new ApprovalPrompts({
@@ -209,17 +218,13 @@ export function buildTurnParts(
     approvals: () => approvals,
     voice: (...asked) => questionOn(input.pipeline(), ...asked),
     isAdmin: (who) => input.pipeline().isAdmin(who),
-    askedIn: missions.askedIn,
+    askedIn,
+    // The app an agent works for, said with the question: its person reads it in a chat where they asked for nothing.
+    appOf: (request) => (isAppChat({ gatewayId: request.gateway }) ? stores.mcpTokens.nameOf(connectionOf(request.chatId) ?? "") : null),
     missionOf: missions.missionOf,
     similar: missions.similar,
     // A question only an admin answers, in each admin's own chat too (0.8.10).
-    adminChats: adminChatsOf({
-      config: () => config,
-      gateways,
-      turns,
-      isAdmin: (who) => input.pipeline().isAdmin(who),
-      openOn: (gatewayId) => isOpenAgent(registry.get(config.gateways.find((gateway) => gateway.id === gatewayId)?.agent ?? "")),
-    }),
+    adminChats: adminChatsOf({ ...chats, config: () => config, isAdmin: (who) => input.pipeline().isAdmin(who) }),
   });
   // A proposed job's card, with Turn on and Discard, and the `schedule` tool that posts it (0.8.0).
   // What a page holds open for an agent to change in place, and its changes held for the page: automations are the first kind.
@@ -249,10 +254,10 @@ export function buildTurnParts(
         ),
       ),
     // Into the conversation the turn belongs to, under the asking agent's own name — `approval-prompts.ts` says why. One
-    // question at a time in the chat it is put to, a mission's as well (`askedIn`); the one shown says how many wait.
+    // question at a time in the chat it is put to, a mission's and an app's as well (`askedIn`); the one shown says how many wait.
     onRequest: (notice) => void prompts.post(notice),
     onBehind: (id, behind) => prompts.behind(id, behind),
-    askedIn: missions.askedIn,
+    askedIn,
     onSettled: (request, settlement) => prompts.settled(request, settlement),
     /**
      * A `yes` that arrived after the turn stopped waiting.
@@ -270,7 +275,7 @@ export function buildTurnParts(
       input.pipeline().resumeAfterApproval(request, decision, by);
     },
   });
-  return { linkFor, missions, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
+  return { linkFor, missions, apps, notifier, spendAlerts, reflection, draftCards, prompts, proposals, reach, approvals, liveEdits };
 }
 
 /** What a room keeps of its own: who answers what tags nobody there, whether its agent is told who comes and goes, its name. */

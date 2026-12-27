@@ -173,6 +173,7 @@ const CONFIG_BOUNDS: Record<string, { min?: number; max?: number; fraction?: tru
   "security.tool_timeout_ms": { min: 1 },
   "security.approval_timeout_ms": { min: 1 },
   "security.job_max_ms": { max: 2_147_483_647 },
+  "mcp_server.max_wait_seconds": { max: 3_600 },
   "queue.queue_timeout_ms": { min: 1 },
   "queue.steer_reply_timeout_ms": { min: 1 },
   "daemon.shutdown_timeout_ms": { min: 1 },

@@ -1,10 +1,10 @@
 /**
- * One agent's History, from its chat's header: only that agent's conversations — the dashboard's, and its private chats
- * on Telegram, Discord or WhatsApp, each saying where it is from — newest first, under the day they belong to, and
- * searchable by their names and by what was first asked in them. A drawer from the left of the conversation (`Drawer`), the work notes'
- * twin on the other side, at every width.
+ * One agent's History, from its chat's header: only that agent's conversations — the dashboard's, its private chats on
+ * Telegram, Discord or WhatsApp, and those a connected app began, each saying where it is from — newest first, under the
+ * day they belong to, and searchable by their names and by what was first asked in them. A drawer from the left of the
+ * conversation (`Drawer`), the work notes' twin on the other side, at every width.
  *
- * A private chat on a chat app opens read-only here: it is answered on its app.
+ * A private chat on a chat app opens read-only here, and so does a connected app's: each is answered there.
  *
  * Each row has a menu at its end (`HistoryRowMenu`), but for an account that only looks. Pin puts the row first, under Pinned, and
  * no longer under its day: the reader's own pins, whatever page of the list each is on. Rename puts a field in the row's place
@@ -33,7 +33,7 @@ import { useDebounced } from "@/commons/hooks/use-debounced";
 import { useWhose } from "@/commons/hooks/use-whose";
 import { api } from "@/commons/lib/api";
 import { forgetBox } from "@/commons/lib/chat-box";
-import { platformName } from "@/commons/lib/platform";
+import { onDashboard, platformName } from "@/commons/lib/platform";
 import { canWrite, useMe, useWho } from "@/commons/lib/session";
 import { shortWhen } from "@/commons/lib/when";
 import { AUTOMATIC_NAME, useRename } from "../hooks/use-rename";
@@ -44,11 +44,11 @@ import { HistoryRowMenu } from "./HistoryRowMenu";
 import { NameForm } from "./NameForm";
 
 const PAGE = 50;
-const LOCAL = "web:";
 
 /** Where a conversation is from, on its row's second line. */
 function from(session: SessionSummary): string {
-  return session.gatewayId.startsWith(LOCAL) ? "On the dashboard" : `A private chat on ${platformName(session.gatewayId)}`;
+  if (session.app) return "Started by a connected app";
+  return onDashboard(session.gatewayId) ? "On the dashboard" : `A private chat on ${platformName(session.gatewayId)}`;
 }
 
 export function HistoryPanel({
@@ -147,7 +147,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
             <section key={group.key} aria-label={group.label}>
               <ListHeading className="sticky top-0 z-10 bg-base-100 pt-2">{group.label}</ListHeading>
               {group.sessions.map((session) => {
-                const local = session.gatewayId.startsWith(LOCAL);
+                const local = onDashboard(session.gatewayId);
                 const name = session.title?.trim() || "A conversation";
                 if (session.id === renaming) {
                   return (
@@ -162,7 +162,7 @@ function HistoryBody({ agentId, agentName, gone, current, list, onClose }: { age
                     // The one open now goes nowhere when picked: the list is put away, as a move to another puts it away.
                     link={{ to: "/chat/$sessionId", params: { sessionId: session.id }, ...(session.id === current ? { onClick: onClose } : {}) }}
                     name={name}
-                    tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row" />}
+                    tag={local ? undefined : <PlatformTag platform={session.gatewayId} size="row">{session.app}</PlatformTag>}
                     time={shortWhen(session.updatedAt)}
                     line={
                       session.running ? (

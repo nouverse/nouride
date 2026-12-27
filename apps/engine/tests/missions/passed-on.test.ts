@@ -17,6 +17,7 @@ const NOBODYS: [string, Partial<ToolContext>][] = [
   ["another agent's ask", { askedBy: "nox" }],
   ["a run nobody watches", { unattended: { goal: "nightly", level: "careful" } as ToolContext["unattended"] }],
   ["the daemon's own event", { senderId: "nouride:system" }],
+  ["what an app they connected sends", { gatewayId: "web:app" }],
 ];
 
 async function chat(mayNot: () => "reads-only" | "not-theirs" | null = () => null) {
@@ -55,7 +56,7 @@ describe("the person's answer, passed on", () => {
     const { mission, asked } = await asks();
     for (const [which, extra] of NOBODYS) {
       const refused = await call({ action: "answer", id: mission.id, text: "June", question_id: questionId(asked), whose: "person" }, extra);
-      expect([which, refused.isError, refused.content]).toEqual([which, true, "Nothing was answered. A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's ask or a scheduled run."]);
+      expect([which, refused.isError, refused.content]).toEqual([which, true, "Nothing was answered. A person's answer is passed on in the turn their own message started, not from a mission's turn, another agent's or a connected app's ask, or a scheduled run."]);
     }
     expect(h.store.get(mission.id)!.answers.at(-1)!.answer).toBeUndefined();
     expect(h.store.get(mission.id)!.waitKind).toBe("input");

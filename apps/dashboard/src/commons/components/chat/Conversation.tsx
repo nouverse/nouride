@@ -38,6 +38,7 @@ import { askedInLog, oldestLine } from "@/commons/lib/group-stream";
 import type { Outgoing } from "@/commons/lib/chat-box";
 import type { ChatAsks } from "@/commons/lib/chat-draft";
 import { interleave } from "@/commons/lib/interleave";
+import type { HeldOn } from "@/commons/lib/platform";
 import { roomName } from "@/commons/lib/room-name";
 import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
 import { canWrite, useMe } from "@/commons/lib/session";
@@ -69,8 +70,8 @@ export interface ConversationNow {
   status: { state?: AgentState; title?: string; words?: string; more?: string; needs?: { of: AgentSummary; what: Needs } };
   /** The room, when it is one: nobody may have spoken in it yet. */
   room: OpenRoom | null;
-  /** The chat app a private chat lives on: read here, answered there. */
-  elsewhere: string | undefined;
+  /** The chat app a private chat lives on, or the connected app that began it: read here, answered there. */
+  elsewhere: HeldOn | undefined;
   /** Its agent was deleted: the chat is kept to read, and nothing is written in it while no agent has the id. */
   gone: boolean;
   /** What it is called in the lists, where that is a person's to change (`ChatSession.title`). */
@@ -306,14 +307,14 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
     conversation.pending.length === 0 &&
     conversation.jobs.length === 0;
 
-  /** A private chat on a chat app: read here, answered on its app, and its composer is a note saying so. */
-  const elsewhere = !answeredHere && conversation.session ? conversation.session.gatewayId : undefined;
+  /** A private chat on a chat app, or a connected app's: read here, answered there, and its composer is a note saying so. */
+  const elsewhere = !answeredHere && conversation.session ? { platform: conversation.session.gatewayId, app: conversation.session.app } : undefined;
   // In a room, and in a group on a chat app whose lines are kept, what was asked is a message of its own in the stream.
   const oldest = oldestLine(conversation.messages);
   const now = nowOf(whose, conversation, { look: chat.looks.get(selectedAgent), room, elsewhere });
 
   const streamAt: StreamContext = {
-    elsewhere,
+    elsewhere: elsewhere !== undefined,
     transcriptId,
     viewer: user?.username,
     nameOf: chat.nameOf,
@@ -373,7 +374,7 @@ export function Conversation({ sessionId, roomChatId, agent, agents: chat, onSes
           {!room && <PlanStrip plan={workNotes.data?.plan} />}
 
           {gone || elsewhere || looksOnly ? (
-            <NothingWritten gone={gone ? selectedAgent : undefined} platform={elsewhere} />
+            <NothingWritten gone={gone ? selectedAgent : undefined} elsewhere={elsewhere} />
           ) : (
             <ConversationComposer
               handleRef={composerRef}
