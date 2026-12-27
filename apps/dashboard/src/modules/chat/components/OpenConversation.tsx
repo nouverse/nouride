@@ -30,7 +30,8 @@ interface OpenProps {
   agent?: string;
   draft?: string;
   data: ChatListData;
-  lastSeen?: number | undefined;
+  lastSeen?: number;
+  readAs?: string;
 }
 
 export function OpenConversation(props: OpenProps) {
@@ -43,7 +44,7 @@ export function OpenConversation(props: OpenProps) {
   );
 }
 
-function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenProps) {
+function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen, readAs }: OpenProps) {
   const navigate = useNavigate();
   const asks = useChatAsks(sessionId);
   const me = useMe();
@@ -100,6 +101,7 @@ function OpenHere({ sessionId, roomChatId, agent, draft, data, lastSeen }: OpenP
         agents={data}
         answers={roomEntry}
         lastSeen={lastSeen}
+        readAs={readAs}
         onSession={goToStarted}
         // Dropped from the address once it is in the box, so a reload does not put it back; the agent it named stays.
         {...(draft ? { draft: { text: draft, onTaken: () => void navigate({ to: "/chat", search: agent ? { agent } : {}, replace: true }) } } : {})}

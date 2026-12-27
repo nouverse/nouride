@@ -5,8 +5,8 @@
  */
 
 import { describe, expect, test } from "bun:test";
-import type { ChatListPayload, ChatTurn } from "@nouride/wire";
-import { answer, dom, renderPage, useMountHarness, WIRE } from "./mount-harness.ts";
+import type { ChatListPayload, ChatTurn, LiveTurn, RoomMessage } from "@nouride/wire";
+import { answer, dom, recordPosts, renderPage, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { eventually } from "./wait.ts";
 
 useMountHarness();
@@ -32,6 +32,15 @@ const LIST: ChatListPayload = {
 };
 
 const unreadLines = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>("[data-unread-line]")];
+/** What this browser had read of the row before the page is opened, and what it has read of it now. */
+const readTo = (at: number, row = "agent:nouva") => dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { [row]: at }, groups: 0 }));
+const read = (row = "agent:nouva"): number => JSON.parse(dom.localStorage.getItem("nouride-chat-seen") ?? "{}").rows?.[row] ?? 0;
+/** The conversation as the daemon answers for it: what is over, and what is at work there. */
+const conversation = (turns: ChatTurn[], live: LiveTurn | null = null, list = LIST) => ({
+  "/chat-list": { status: 200, body: list },
+  "/sessions/ses_1/turns": { status: 200, body: { ...transcript, turns, events: [], messages: [] } },
+  "/sessions/ses_1/live": { status: 200, body: { turn: live, jobs: [] } },
+});
 
 describe("a line where the unread messages begin", () => {
   test("over the first answer after the last seen, with the count of what came, and still there once it is marked read", async () => {
@@ -103,6 +112,101 @@ describe("a line where the unread messages begin", () => {
     expect(seen).toEqual({ before: 0, after: 0, there: true });
   });
 
+  // Stopped before a word of it, by the person who then opened the conversation again: over their own message it said
+  // "1 new message". The list dates such a row by what the person said, so that is as far as it had been read.
+  for (const { what, reply, lines } of [
+    { what: "a turn stopped before it said a word is no new message", reply: "", lines: 0 },
+    { what: "one stopped with something said is", reply: "Once upon a time, there", lines: 1 },
+  ]) {
+    test(what, async () => {
+      const began = NOW - 120_000;
+      readTo(began);
+      answer(conversation([turn("t1", 3_600_000, "read an hour ago"), { ...turn("t2", 90_000, reply), status: "cancelled", startedAt: began }]));
+      let seen = -1;
+      await renderPage("/chat/ses_1", async (host) => {
+        await eventually(() => host.textContent?.includes("question t2") === true && read() > began, 3_000, "the conversation, and its row marked read");
+        seen = unreadLines(host).length;
+      });
+      expect(seen).toBe(lines);
+    });
+  }
+
+  // Live in the sandbox: a message sent, the page opened again while the agent worked on it, and its answer came under
+  // "1 new message", which stood over the person's own words.
+  test("the answer to a turn that was at work when the conversation was opened again, on what the reader had sent, draws none", async () => {
+    const began = NOW - 10_000;
+    const before = [turn("t1", 3_600_000, "read an hour ago")];
+    const atWork = { ...turn("t2", 0, ""), status: "running", startedAt: began, endedAt: undefined, cursor: 0, steps: [] } as unknown as LiveTurn;
+    readTo(began);
+    answer(conversation(before, atWork));
+    const seen = { working: -1, answered: -1 };
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await eventually(() => host.textContent?.includes("question t2") === true, 3_000, "the turn at work");
+      seen.working = unreadLines(host).length;
+      answer(conversation([...before, { ...turn("t2", 0, "answered just now"), startedAt: began, endedAt: NOW + 4_000 }]));
+      await app.queryClient.invalidateQueries();
+      await eventually(() => host.textContent?.includes("answered just now") === true, 6_000, "its answer");
+      seen.answered = unreadLines(host).length;
+    });
+    expect(seen).toEqual({ working: 0, answered: 0 });
+  });
+
+  // The list is asked every few seconds. Opened again within them, the page drew the line over the message just sent.
+  test("what is read in the open conversation marks its row at once, before the list has heard of it", async () => {
+    const began = NOW - 1_000;
+    readTo(NOW - 90_000);
+    const before = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 90_000, "read too")];
+    const atWork = { ...turn("t3", 0, ""), status: "running", startedAt: began, endedAt: undefined, cursor: 0, steps: [] } as unknown as LiveTurn;
+    // As the list was before the message was sent, and is until it is asked again.
+    const list = { ...LIST, agents: LIST.agents.map((one) => ({ ...one, at: NOW - 90_000 })) };
+    answer(conversation(before, atWork, list));
+    const seen = { sent: 0, answered: 0 };
+    await renderPage("/chat/ses_1", async (host, app) => {
+      await eventually(() => host.textContent?.includes("question t3") === true, 2_000, "the turn at work");
+      await eventually(() => read() > NOW - 90_000, 500, "its row marked").catch(() => undefined);
+      seen.sent = read();
+      answer(conversation([...before, { ...turn("t3", 0, "answered just now"), startedAt: began, endedAt: NOW + 4_000 }], null, list));
+      await app.queryClient.invalidateQueries({ queryKey: ["transcript", "ses_1"] });
+      await eventually(() => host.textContent?.includes("answered just now") === true, 2_000, "its answer");
+      await eventually(() => read() > began, 500, "its row marked").catch(() => undefined);
+      seen.answered = read();
+    });
+    expect(seen).toEqual({ sent: began, answered: NOW + 4_000 });
+  });
+
+  // A row is the agent's newest conversation: a new chat with it takes the row over, and the page is told of it again.
+  test("a new chat begun from the agent's last one is told which row it is too: what is read in it marks the row", async () => {
+    const began = NOW - 500;
+    readTo(NOW - 90_000);
+    const at = NOW - 90_000;
+    answer(conversation([turn("t1", 3_600_000, "read an hour ago")], null, { ...LIST, agents: LIST.agents.map((one) => ({ ...one, at })) }));
+    const posted = recordPosts({ "/chat/send": { status: 200, body: { sessionId: "ses_2", chatId: "web-2", messageId: "msg_1", agentId: "nouva" } } });
+    let marked = 0;
+    try {
+      await renderPage("/chat/ses_1", async (host, app) => {
+        await eventually(() => host.textContent?.includes("read an hour ago") === true, 2_000, "the last conversation");
+        host.querySelector<HTMLElement>('a[aria-label^="New chat with"]')!.click();
+        await eventually(() => app.location().endsWith("/chat"), 2_000, "a chat not begun");
+        answer({
+          "/chat-list": { status: 200, body: { ...LIST, agents: LIST.agents.map((one) => ({ ...one, sessionId: "ses_2", at })) } },
+          "/sessions/ses_2/turns": { status: 200, body: { ...transcript, turns: [], events: [], messages: [] } },
+          "/sessions/ses_2/notes": { status: 404, body: { error: "no notes" } },
+          "/sessions/ses_2/live": { status: 200, body: { turn: { ...turn("t9", 0, ""), sessionId: "ses_2", status: "running", startedAt: began, endedAt: undefined, cursor: 0, steps: [] }, jobs: [] } },
+        });
+        type(host.querySelector("textarea")!, "question t9");
+        const send = () => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]');
+        await eventually(() => send()?.disabled === false, 2_000, "send enabled");
+        send()!.click();
+        await eventually(() => app.location().endsWith("/chat/ses_2"), 2_000, "the new conversation");
+        await eventually(() => read() > at, 1_500, "its row marked").catch(() => undefined);
+        marked = read();
+      });
+    } finally {
+      posted.restore();
+    }
+    expect(marked).toBe(began);
+  });
+
   test("scrolled up from the end of a conversation read there, the way back to the newest counts nothing", async () => {
     dom.localStorage.setItem("nouride-chat-seen", JSON.stringify({ since: NOW - 30 * 86_400_000, rows: { "agent:nouva": LAST_SEEN }, groups: 0 }));
     const turns = [turn("t1", 3_600_000, "read an hour ago"), turn("t2", 20 * 60_000, "new, twenty minutes ago"), turn("t3", 60_000, "the newest")];
@@ -136,5 +240,71 @@ describe("a line where the unread messages begin", () => {
     }
     // The line still says what came since the last visit; the button has nothing below to count.
     expect(seen.label).toBe("Go to the newest message");
+  });
+});
+
+describe("in a group on a chat app, read here", () => {
+  const ROW = "group:telegram:-100";
+  const groups = (at: number): ChatListPayload => ({
+    ...LIST,
+    groups: [{ platform: "telegram", chatId: "-100", name: "Nouverse Office", agents: ["nouva"], sessions: [{ agentId: "nouva", sessionId: "ses_g1", gatewayId: "telegram:nouva" }], at, working: false, people: 1 }],
+  });
+  const inGroup = <T extends ChatTurn>(one: T): T => ({ ...one, sessionId: "ses_g1", chatId: "-100" });
+  const group = (turns: ChatTurn[], at: number, messages: RoomMessage[] = []) => ({ "/chat-list": { status: 200, body: groups(at) }, "/sessions/ses_g1/turns": { status: 200, body: { ...transcript, turns: turns.map(inGroup), events: [], messages } } });
+  const BEFORE = turn("t1", 3_600_000, "read an hour ago");
+
+  for (const { what, reply, lines } of [
+    { what: "what an agent answered since is under the line", reply: "Deployed to the box.", lines: 1 },
+    { what: "a turn stopped before it said a word is not", reply: "", lines: 0 },
+  ]) {
+    test(what, async () => {
+      readTo(NOW - 120_000, ROW);
+      answer(group([BEFORE, { ...turn("t2", 90_000, reply), status: reply ? "done" : "cancelled" }], NOW - 60_000));
+      let seen = -1;
+      await renderPage("/chat/group/telegram/-100", async (host) => {
+        await eventually(() => host.textContent?.includes("question t2") === true && read(ROW) > NOW - 120_000, 3_000, "the group, and its row marked read");
+        seen = unreadLines(host).length;
+      });
+      expect(seen).toBe(lines);
+    });
+  }
+
+  test("what a person said there since is not, and a turn at work since is", async () => {
+    const said = (id: string, text: string, ago: number): RoomMessage => ({ id, gatewayId: "telegram:nouva", chatId: "-100", senderId: "902", senderName: "Rani", text, at: NOW - ago });
+    const messages = [said("m1", "question t1", 3_606_000), said("m2", "thanks everyone", 90_000)];
+    const seen = { person: -1, atWork: -1 };
+    readTo(NOW - 120_000, ROW);
+    answer(group([BEFORE], NOW - 90_000, messages));
+    await renderPage("/chat/group/telegram/-100", async (host) => {
+      await eventually(() => host.textContent?.includes("thanks everyone") === true && read(ROW) > NOW - 120_000, 3_000, "the group, and its row marked read");
+      seen.person = unreadLines(host).length;
+    });
+    readTo(NOW - 120_000, ROW);
+    const list = groups(NOW - 60_000);
+    answer({
+      ...group([BEFORE], NOW - 60_000),
+      "/chat-list": { status: 200, body: { ...list, groups: list.groups.map((one) => ({ ...one, working: true })) } },
+      "/sessions/ses_g1/live": { status: 200, body: { turn: { ...inGroup(turn("t2", 0, "")), status: "running", startedAt: NOW - 60_000, endedAt: undefined, cursor: 0, steps: [] }, jobs: [] } },
+    });
+    await renderPage("/chat/group/telegram/-100", async (host) => {
+      await eventually(() => host.textContent?.includes("question t2") === true && read(ROW) > NOW - 120_000, 3_000, "the turn at work, and the row marked read");
+      seen.atWork = unreadLines(host).length;
+    });
+    expect(seen).toEqual({ person: 0, atWork: 1 });
+  });
+
+  test("an answer that comes while it is open is read as it comes: no line over it, and the row marked at once", async () => {
+    readTo(NOW - 60_000, ROW);
+    answer(group([BEFORE], NOW - 60_000));
+    const seen = { lines: -1, read: 0 };
+    await renderPage("/chat/group/telegram/-100", async (host, app) => {
+      await eventually(() => host.textContent?.includes("read an hour ago") === true, 3_000, "the group");
+      answer(group([BEFORE, { ...turn("t2", 0, "Deployed just now."), startedAt: NOW + 1_000, endedAt: NOW + 4_000 }], NOW - 60_000));
+      await app.queryClient.invalidateQueries();
+      await eventually(() => host.textContent?.includes("Deployed just now.") === true, 3_000, "the new answer");
+      await eventually(() => read(ROW) > NOW, 500, "its row marked").catch(() => undefined);
+      Object.assign(seen, { lines: unreadLines(host).length, read: read(ROW) });
+    });
+    expect(seen).toEqual({ lines: 0, read: NOW + 4_000 });
   });
 });

@@ -33,11 +33,18 @@ import { groupName } from "./ListRows";
 import { NoConversation } from "./NoConversation";
 import { LiveTurnView, TurnView } from "@/commons/components/chat/Turn";
 import { EntryMarks } from "@/commons/components/chat/StreamMarks";
-import { streamMarks } from "@/commons/lib/stream-marks";
+import { useStreamMarks } from "@/commons/hooks/use-stream-marks";
+import { lineMarked, turnMarked } from "@/commons/lib/stream-marks";
 
 const saidIn = (entry: GroupEntry) => (entry.kind === "message" ? [saidInRoom(entry.message)] : saidInTurn(entry.turn, { asks: entry.showPrompt, over: !entry.live }));
 
-export function GroupConversation({ platform, chatId, data, lastSeen }: { platform: string; chatId: string; data: ChatListData; lastSeen?: number | undefined }) {
+/** What this browser had read of the group as it was opened, and the row that is marked by what is read here (`use-stream-marks.ts`). */
+interface Read {
+  lastSeen?: number;
+  readAs?: string;
+}
+
+export function GroupConversation({ platform, chatId, data, ...read }: { platform: string; chatId: string; data: ChatListData } & Read) {
   const group = data.list.data?.groups.find((one) => one.platform === platform && one.chatId === chatId);
   if (!group) {
     return (
@@ -52,10 +59,10 @@ export function GroupConversation({ platform, chatId, data, lastSeen }: { platfo
       </NoConversation>
     );
   }
-  return <GroupView group={group} data={data} lastSeen={lastSeen} />;
+  return <GroupView group={group} data={data} {...read} />;
 }
 
-function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: ChatListData; lastSeen: number | undefined }) {
+function GroupView({ group, data, lastSeen, readAs }: { group: ChatListGroup; data: ChatListData } & Read) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<HTMLDivElement>(null);
   const [pinned, togglePin] = usePinnedGroups();
@@ -87,10 +94,11 @@ function GroupView({ group, data, lastSeen }: { group: ChatListGroup; data: Chat
   const said = transcripts.flatMap((query) => query.data?.messages ?? []).map((message) => ({ ...message, text: untag(message.text) }));
   const running = lives.flatMap((query) => (group.working && query.data?.turn?.status === "running" ? [{ ...query.data.turn, reply: untag(query.data.turn.reply ?? "") } as LiveTurn] : []));
   const stream = groupStream(turns, running, said);
-  const { days, unread } = streamMarks(stream.map((entry) => ({ at: entry.at, fromAgent: entry.kind === "turn", saidAt: entry.kind === "turn" ? (entry.turn.endedAt ?? entry.at) : entry.at })), lastSeen);
   const loading = transcripts.some((query) => query.isPending);
 
-  useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
+  const scroll = useStickyScroll({ container: scrollRef, content: streamRef, resetKey: key });
+  const entries = stream.map((entry) => (entry.kind === "turn" ? turnMarked(entry.turn, entry.at, entry.live) : lineMarked(entry.at)));
+  const { days, unread } = useStreamMarks(entries, lastSeen, { away: scroll.left, scope: key, loaded: !loading, readAs });
 
   const agentsHere = group.agents.map(data.nameOf).join(", ");
   const people = group.people === 1 ? "1 person" : `${group.people} people`;

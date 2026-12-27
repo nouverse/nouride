@@ -12,7 +12,8 @@
  *
  * And the unread part is what came while the reader was away: what was there when the conversation was opened. What
  * comes while it is open is read as it comes. Without that, every message sent in a conversation opened again drew
- * "1 new message" over the person's own words the moment the agent began to answer.
+ * "1 new message" over the person's own words the moment the agent began to answer. A turn that was at work as it was
+ * opened is held to that by when it began: a message sent, the page opened again, and its answer came under the line.
  */
 
 /** One entry, as far as reading goes: whether an agent said it, when what it said came, and when it began. */
@@ -27,13 +28,16 @@ export interface ReadEntry {
 export interface Opening {
   scope: string;
   newest: number;
+  /** When the last thing said there had come. What an entry says after this came while the conversation was open. */
+  said: number;
 }
 
 /** The opening once more: kept while the same conversation is open, taken from its entries once they are loaded. */
 export function openingOf(was: Opening | null, now: { scope: string; loaded: boolean; entries: readonly ReadEntry[] }): Opening | null {
   if (was?.scope === now.scope) return was;
   if (!now.loaded) return null;
-  return { scope: now.scope, newest: now.entries.reduce((latest, entry) => Math.max(latest, entry.began ?? entry.at), 0) };
+  const latest = (at: (entry: ReadEntry) => number) => now.entries.reduce((last, entry) => Math.max(last, at(entry)), 0);
+  return { scope: now.scope, newest: latest((entry) => entry.began ?? entry.at), said: latest((entry) => entry.at) };
 }
 
 /** The unread part: where it begins (null when no line is drawn) and how many entries of agents it holds. */
@@ -42,9 +46,13 @@ export interface Unread {
   count: number;
 }
 
-export function unreadFrom(entries: readonly ReadEntry[], lastSeen: number | undefined, opening?: Pick<Opening, "newest">): Unread | null {
+export function unreadFrom(entries: readonly ReadEntry[], lastSeen: number | undefined, opening?: Omit<Opening, "scope">): Unread | null {
   if (lastSeen === undefined) return null;
-  const unread = (entry: ReadEntry) => entry.fromAgent && entry.at > lastSeen && (!opening || (entry.began ?? entry.at) <= opening.newest);
+  const unread = (entry: ReadEntry) => {
+    const began = entry.began ?? entry.at;
+    if (!entry.fromAgent || (opening && began > opening.newest)) return false;
+    return (opening && entry.at > opening.said ? began : entry.at) > lastSeen;
+  };
   const index = entries.findIndex(unread);
   if (index < 0) return null;
   const count = entries.slice(index).filter(unread).length;

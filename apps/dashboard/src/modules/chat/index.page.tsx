@@ -63,11 +63,11 @@ export default function ChatPage({
   const data = useChatList();
   // The same rule the shell reads from the address (`chatOpen`): a conversation, a room, a group, or a new chat named.
   const open = Boolean(sessionId || roomChatId || group || agent || draft);
-  // What this browser had last seen of the conversation open now, as the list said it on opening: kept with which
-  // conversation it is, so the one opened next is not drawn with the last one's.
+  // What this browser had last seen of the conversation open now, and its row, as the list said it on opening: kept with
+  // which conversation it is, so the one opened next is not drawn with the last one's.
   const openId = sessionId ?? roomChatId ?? (group ? groupKey(group) : "");
-  const [seenAt, setSeenAt] = useState<{ openId: string; at: number } | null>(null);
-  const lastSeen = seenAt?.openId === openId ? seenAt.at : undefined;
+  const [seenAt, setSeenAt] = useState<{ openId: string; at: number; row: string } | null>(null);
+  const seenHere = seenAt?.openId === openId ? { lastSeen: seenAt.at, readAs: seenAt.row } : {};
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const laptop = useLaptop();
@@ -120,7 +120,7 @@ export default function ChatPage({
     <div className="flex h-full min-h-0 w-full overflow-hidden" data-side-row="">
       <ChatList
         data={data}
-        onOpened={(at) => setSeenAt({ openId, at })}
+        onOpened={(at, row) => setSeenAt({ openId, at, row })}
         open={{ ...(sessionId ? { sessionId } : {}), ...(roomChatId ? { roomChatId } : {}), ...(group ? { group: groupKey(group) } : {}) }}
         className={cn(
           "flex h-full min-h-0 w-full shrink-0 flex-col border-base-content/[0.08] bg-base-100/50 md:w-[19rem] md:border-r lg:w-[21rem]",
@@ -138,7 +138,7 @@ export default function ChatPage({
         {...(beside ? { "data-side-chat": "", style: sideWidthStyle(sized.width, "28rem") } : {})}
       >
         {group ? (
-          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} lastSeen={lastSeen} />
+          <GroupConversation key={groupKey(group)} platform={group.platform} chatId={group.chatId} data={data} {...seenHere} />
         ) : (
           <OpenConversation
             {...(sessionId ? { sessionId } : {})}
@@ -146,7 +146,7 @@ export default function ChatPage({
             {...(agent ? { agent } : {})}
             {...(draft ? { draft } : {})}
             data={data}
-            lastSeen={lastSeen}
+            {...seenHere}
           />
         )}
       </div>
