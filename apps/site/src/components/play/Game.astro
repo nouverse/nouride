@@ -366,6 +366,12 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
       background: var(--nr-sunk);
     }
   }
+  /* Where the system sets the colours its fill is gone, and a line is what makes it a button. */
+  @media (forced-colors: active) {
+    .go {
+      border: 1px solid ButtonBorder;
+    }
+  }
   .go:focus-visible,
   .knob:focus-visible {
     outline: 3px solid var(--nr-lavender);

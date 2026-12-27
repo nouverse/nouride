@@ -934,6 +934,29 @@
     grid-column: 1 / -1;
   }
 }
+/* Where the system sets the colours every fill of ours is gone, and with it what only a fill said. */
+@media (forced-colors: active) {
+  /* `none`: or the browser lays the page's own colour behind the words, and nobody can read them. */
+  .demo-chip input:checked + span {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .demo-code mark {
+    background: Mark;
+    color: MarkText;
+  }
+  .demo-sky {
+    border: 1px solid CanvasText;
+  }
+  .demo-sky i {
+    background: GrayText;
+  }
+  .demo-sky i[data-bright] {
+    background: CanvasText;
+  }
+}
 @media print {
   .demo {
     display: none;

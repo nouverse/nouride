@@ -156,4 +156,16 @@ describe("what every demo is", () => {
     const still = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, "");
     expect(still).not.toMatch(/animation(?!: none)|transition:/);
   });
+
+  test("where the system sets the colours, what is chosen is still told apart, and read", () => {
+    const forced = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(read("src/styles/demos.css"))![1]!;
+    const rule = (selector: string) => forced.split(`  ${selector} {`)[1]?.split("}")[0]!.trim().split(/;\s*/) ?? [];
+    // Without the first of these the browser lays the page's own colour between the fill and the words.
+    expect(rule(".demo-chip input:checked + span")).toEqual(["forced-color-adjust: none", "border-color: Highlight", "background: Highlight", "color: HighlightText", ""]);
+    expect(rule(".demo-code mark")).toEqual(["background: Mark", "color: MarkText", ""]);
+    expect(rule(".demo-sky")).toEqual(["border: 1px solid CanvasText", ""]);
+    // Any colour that is not the system's is taken away like the rest.
+    const colours = [...forced.matchAll(/(?:color|background|border): (?:1px solid )?([^;]+);/g)].map((line) => line[1]!);
+    expect(colours.filter((colour) => !/^(?:Highlight|Mark|Canvas)(?:Text)?$|^GrayText$/.test(colour))).toEqual([]);
+  });
 });

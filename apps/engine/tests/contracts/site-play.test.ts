@@ -425,6 +425,10 @@ describe("the game's pictures", () => {
     }
   });
 
+  test("its buttons have a line where the system sets the colours and their fill is gone", () => {
+    expect(read("src/components/play/Game.astro")).toMatch(/@media \(forced-colors: active\) \{\s*\.go \{\s*border: 1px solid ButtonBorder;/);
+  });
+
   test("on a narrow stage the start keeps over the ears of the cat that waits there", () => {
     const game = read("src/components/play/Game.astro");
     const frame = /const FRAME = \{ w: ([\d.]+), h: ([\d.]+), foot: ([\d.]+) \};/.exec(read("src/play/scene.mjs"))!.slice(1).map(Number);
