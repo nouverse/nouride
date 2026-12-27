@@ -6,6 +6,9 @@
  * daemon's memory to its secret store without passing through the model. The same write the dashboard's Secrets page
  * and `/secret set` make, audited by name and length, never the value.
  *
+ * A call that would be refused whoever says yes to it (a handle not held here, a name that is taken) is refused before
+ * anybody is asked.
+ *
  * Kept, it is handed to every command of the agent that kept it — `[security.exec_secrets] <name> = ["*"]` in its pack,
  * unless the pack already names it — so it works at once; `nouride secret give` and the Secrets page narrow it to some
  * commands, or give it to another agent's.
@@ -23,11 +26,27 @@
 import { given } from "@/modules/tools/arguments.ts";
 import { auditableArgs, NOT_RECORDED } from "@/modules/tools/audited.ts";
 import { assertSecretName, envNamesFor, type TransientSecrets } from "@nouride/secrets";
-import type { GateDecision } from "@nouride/shared";
-import type { Tool } from "@nouride/shared";
+import type { GateDecision, Tool, ToolContext } from "@nouride/shared";
 import { secretScope, type SecretKeeping } from "@/modules/tools/held-secrets.ts";
 
 export function createSecretSaveTool(options: { held: TransientSecrets; keeping: Pick<SecretKeeping, "has" | "keep" | "bind" | "changeFields"> }): Tool {
+  /** Why nothing would come of this call, whatever anybody answers; null where something would. */
+  const refusal = (args: Record<string, unknown>, ctx: ToolContext): string | null => {
+    const { name, from } = asked(args);
+    try {
+      assertSecretName(name, "`name`");
+    } catch (err) {
+      return err instanceof Error ? err.message : String(err);
+    }
+    const fields = fieldsOf(args.fields);
+    if (fields === "bad") return "`fields` is an object of names and texts, e.g. {\"domain\": \"github.com\"}.";
+    if (!from) return fields ? null : "Give `from` to keep a credential, or `fields` to change what is said about one.";
+    // Named only where it is a handle: a value sent in its place is not said again, here or in the record of the refusal.
+    if (!options.held.get(from, secretScope(ctx))) return `${HANDLE.test(from) ? from : "What `from` says"} is not held in this conversation: it lasts an hour, in the chat it was sent in. Ask for it again.`;
+    if (options.keeping.has(name) && args.replace !== true) return `\`${name}\` is already set. Pick another name, or say \`replace: true\`, which asks the person first.`;
+    return null;
+  };
+
   return {
     requiresApproval: true,
     definition: {
@@ -61,8 +80,11 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
     auditArgs: (args) => auditableArgs(Object.fromEntries(Object.entries(args).map(([field, value]) => [field, recorded(field, value) ? value : NOT_RECORDED]))),
 
     gate(args, ctx): GateDecision {
-      const name = String(args.name ?? "");
-      if (!given(args.from)) {
+      const no = refusal(args, ctx);
+      // The gate puts the full stop.
+      if (no) return { action: "refuse", reason: no.replace(/\.$/, "") };
+      const { name, from } = asked(args);
+      if (!from) {
         // Only what is said about it: nothing revealed, so nothing asks, unless this turn read outside content first,
         // for every later prompt reads the fields.
         if (ctx.untrustedRead?.length) {
@@ -70,44 +92,34 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
         }
         return { action: "run", via: "ceiling" };
       }
+      const keeps = `it keeps ${from} sent in this chat as the secret \`${name}\``;
       if (args.replace === true) {
         return {
           action: "ask",
           grantable: false,
           hardline: true,
           hardlineClass: "secret",
-          reason: `it replaces the stored secret \`${name}\` with ${String(args.from ?? "a credential")} sent in this chat`,
+          reason: options.keeping.has(name) ? `it replaces the stored secret \`${name}\` with ${from} sent in this chat` : keeps,
         };
       }
-      return { action: "ask", grantable: true, reason: `it keeps ${String(args.from ?? "a credential")} sent in this chat as the secret \`${name}\`` };
+      return { action: "ask", grantable: true, reason: keeps };
     },
 
     async execute(args, ctx) {
-      const name = typeof args.name === "string" ? args.name.trim() : "";
-      const from = typeof args.from === "string" ? args.from.trim() : "";
-      try {
-        assertSecretName(name, "`name`");
-      } catch (err) {
-        return { content: err instanceof Error ? err.message : String(err), isError: true };
-      }
-      const fields = fieldsOf(args.fields);
-      if (fields === "bad") return { content: "`fields` is an object of names and texts, e.g. {\"domain\": \"github.com\"}.", isError: true };
+      // Asked again: the hour may have ended, or the name been taken, while a person was deciding.
+      const no = refusal(args, ctx);
+      if (no) return { content: no, isError: true };
+      const { name, from } = asked(args);
+      const said = fieldsOf(args.fields);
+      const fields = said === "bad" ? null : said;
       if (!from) {
-        if (!fields) return { content: "Give `from` to keep a credential, or `fields` to change what is said about one.", isError: true };
-        const changed = await options.keeping.changeFields({ name, change: { set: fields }, actor: `agent:${ctx.agentId}` });
+        const changed = await options.keeping.changeFields({ name, change: { set: fields ?? {} }, actor: `agent:${ctx.agentId}` });
         if (!changed.ok) return { content: `Not changed: ${changed.error}`, isError: true };
-        const said = Object.entries(changed.fields ?? {}).map(([field, text]) => `${field}: ${text}`).join(", ");
-        return { content: `\`${name}\` now says ${said || "nothing about itself"}. Its value is as it was.`, isError: false };
-      }
-      const held = options.held.get(from, secretScope(ctx));
-      if (!held) {
-        return { content: `${from || "That handle"} is not held in this conversation: it lasts an hour, in the chat it was sent in. Ask for it again.`, isError: true };
+        const now = Object.entries(changed.fields ?? {}).map(([field, text]) => `${field}: ${text}`).join(", ");
+        return { content: `\`${name}\` now says ${now || "nothing about itself"}. Its value is as it was.`, isError: false };
       }
       const exists = options.keeping.has(name);
-      if (exists && args.replace !== true) {
-        return { content: `\`${name}\` is already set. Pick another name, or say \`replace: true\`, which asks the person first.`, isError: true };
-      }
-      const saved = await options.keeping.keep({ name, value: held.value, actor: `agent:${ctx.agentId}`, ...(fields ? { fields: { set: fields } } : {}) });
+      const saved = await options.keeping.keep({ name, value: options.held.get(from, secretScope(ctx))!.value, actor: `agent:${ctx.agentId}`, ...(fields ? { fields: { set: fields } } : {}) });
       if (!saved.ok) return { content: `Not kept: ${saved.error}`, isError: true };
       const kept = `${exists ? "Replaced" : "Kept"} ${from} as \`${name}\`.`;
       const bound = await options.keeping.bind(ctx.agentId, name);
@@ -128,6 +140,12 @@ export function createSecretSaveTool(options: { held: TransientSecrets; keeping:
 
 const HANDLE = /^\$TMP_SECRET_[0-9A-Z]+$/;
 const recorded = (field: string, value: unknown): boolean => (field === "from" ? !given(value) || HANDLE.test(String(value).trim()) : field === "name" || field === "replace" || field === "fields");
+
+/** The name and the handle a call gives, each empty where it gives none. */
+function asked(args: Record<string, unknown>): { name: string; from: string } {
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  return { name: text(args.name), from: text(args.from) };
+}
 
 /** `fields` as names and texts, null when not given, "bad" when it is not that shape. */
 function fieldsOf(raw: unknown): Record<string, string> | null | "bad" {
