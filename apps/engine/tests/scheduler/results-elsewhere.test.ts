@@ -63,7 +63,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const propose = (args: Record<string, unknown>) => tool.execute({ name: "Berita pagi", when: "cron 0 7 * * *", prompt: "Write a digest of today's news in Indonesia.", ...args }, DASHBOARD);
+const propose = (args: Record<string, unknown>, ctx = DASHBOARD) => tool.execute({ name: "Berita pagi", when: "cron 0 7 * * *", prompt: "Write a digest of today's news in Indonesia.", ...args }, ctx);
 const jobs = () => store.list({ includeDisabled: true });
 
 describe("a job's results", () => {
@@ -140,6 +140,25 @@ describe("a job's results", () => {
     await propose({ replaces: first.id, to: "Keluarga Besar" });
     const moved = jobs().find((job) => job.proposal?.replaces === first.id)!;
     expect(moved.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+  });
+
+  test("a proposal still waiting keeps the chat its card is in, wherever a change to it is asked for", async () => {
+    await propose({});
+    const card = jobs()[0]!;
+    const inGroup = { ...DASHBOARD, gatewayId: "whatsapp:nouva", chatId: "1203@g.us", gateway: "whatsapp", senderId: "628999" } as ToolContext;
+    const answer = await propose({ replaces: card.id, when: "cron 0 6 * * *" }, inGroup);
+    expect(jobs()).toHaveLength(1);
+    expect(jobs()[0]).toMatchObject({ id: card.id, target: { gatewayId: "web:dashboard", chatId: "web-1" }, trigger: { expr: "0 6 * * *" } });
+    // The card says "here" in the chat it stands in, so that is where the runs report.
+    expect(cardsSaid.at(-1)).toContain("Results: here");
+    expect(jobs()[0]!.delivery.chatId).toBeUndefined();
+    expect(answer.content).toContain("It stays off until a person turns it on from its card, in the chat it was proposed in and not this one.");
+    // `to` is read from there too: that chat is "here", and the one the change came from is another.
+    await propose({ replaces: card.id, to: "web:dashboard:web-1" }, inGroup);
+    expect(jobs()[0]!.delivery.chatId).toBeUndefined();
+    await propose({ replaces: card.id, to: "whatsapp:nouva:1203@g.us" }, inGroup);
+    expect(jobs()[0]!.delivery).toMatchObject({ gatewayId: "whatsapp:nouva", chatId: "1203@g.us" });
+    expect(cardsSaid.at(-1)).toContain("not here");
   });
 
   test("the tool says it, in the words a model reads: where results go, and that a run needs no send for them", () => {

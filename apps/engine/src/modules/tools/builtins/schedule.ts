@@ -13,7 +13,7 @@
  * is made and no card posted: there is nothing to turn on.
  */
 
-import type { AppPlace, PlaceForApp } from "@/modules/tools/app-place.ts";
+import type { PlaceForApp } from "@/modules/tools/app-place.ts";
 import { given } from "@/modules/tools/arguments.ts";
 import type { AutomationChange, Job, JobPayload, JobTrigger, Tool, ToolContext, ToolResult } from "@nouride/shared";
 import { CronValidationError } from "@/modules/cron/validate.ts";
@@ -24,11 +24,11 @@ import type { CronPort, JobInput } from "@/modules/cron/cron.store.ts";
 import { SCRIPT_MAX_BYTES } from "@/modules/cron/job-command.ts";
 import { proposalFor, proposalRefusal } from "@/modules/cron/proposals.ts";
 import { assertScriptsRun, type ScriptFacts } from "@/modules/cron/scripts.ts";
-import { MISSION_GATEWAY_ID } from "@/modules/missions/gateway.ts";
 import { briefFilesOf } from "@/modules/missions/start.ts";
 import { pagePath, type LinkFor } from "@/modules/web/links.ts";
 import { workTextIsEnglish, writeWorkInEnglish } from "@/modules/memory/index.ts";
 import { copiesOutLater } from "./copies-out.ts";
+import { NO_CHAT, notAChat, resultsGoTo, standsIn, toldWhere } from "./schedule-place.ts";
 import { describeAddress, resolveSendTarget, type SendTargets } from "./send-message.ts";
 import { changesSettingLater } from "./setting-asked.ts";
 
@@ -264,28 +264,6 @@ function triggerOf(when: string, tz: string | undefined, now: number, timezone: 
 }
 
 /**
- * Where each run's result goes when that is not the chat it was proposed in, or null for here; a string is why `to`
- * names no chat. Resolved as `send` resolves its `to`, against the chats of the agent that will run the job: it
- * is that agent's connection the result goes out on.
- *
- * Without it a job could only report to the chat it was made in. Asked from the dashboard for a digest on a person's
- * WhatsApp every morning, an agent wrote "send it with a message to that chat" into the job's prompt instead: each run then
- * looked the chat up again, sent the digest as a message of its own, and reported a second time where it was made.
- * The field's own words name a run's files for the same reason: a run's file goes where its result does (`fileGoesTo`),
- * and an agent not told so wrote "send it to that chat, `path` set to that file" into a job for a picture.
- *
- * A change that says no `to` keeps where the job it replaces sends: a change of its hour does not move its results.
- */
-function resultsGoTo(args: Record<string, unknown>, ctx: ToolContext, targets: SendTargets, replaced: Job | null): { gatewayId: string; chatId: string } | null | string {
-  const to = typeof args.to === "string" ? args.to.trim() : "";
-  if (!to) return replaced?.delivery.gatewayId && replaced.delivery.chatId ? { gatewayId: replaced.delivery.gatewayId, chatId: replaced.delivery.chatId } : null;
-  // No chat is "here" to the resolver, so this one resolves as any other: naming it is the same as leaving `to` out.
-  const found = resolveSendTarget(to, targets, { gatewayId: ctx.gatewayId, chatId: "", gateway: ctx.gateway });
-  if (!found.ok) return `\`to\` names no chat its results could go to. ${found.reason}`;
-  return found.chat.gatewayId === ctx.gatewayId && found.chat.chatId === ctx.chatId ? null : { gatewayId: found.chat.gatewayId, chatId: found.chat.chatId };
-}
-
-/**
  * How long the job lasts (`JobDelivery.lasts`), in milliseconds: nothing for one with no end, a string for why what
  * was written is refused. A change that says none keeps what the job it replaces has.
  *
@@ -300,24 +278,6 @@ function lastsOf(args: Record<string, unknown>, trigger: JobTrigger, replaced: J
     return '`once` on a schedule needs `for`: how long it watches before it gives up and says so ("6h", "30d"). With no end it would check for good.';
   }
   return lasts;
-}
-
-/** Why this chat cannot take a proposal: its card would go where nobody reads — a mission's conversation, a job's own. */
-function notAChat(ctx: ToolContext): string | null {
-  if (ctx.gatewayId === MISSION_GATEWAY_ID || ctx.chatId.startsWith("cron:")) return "Propose scheduled work from a chat with a person in it: nobody reads this conversation.";
-  return null;
-}
-
-/** An app's person with no chat has nowhere for the card, nor for what a run says: a proposal nobody would be told of. */
-const NO_CHAT = "The person this app acts for has no chat connected, so there is nowhere to put its card or to send what a run says. They can make it themselves, on the Automations page of their dashboard.";
-
-/**
- * What the agent is told of a proposal made for an app: where its card and its runs' results went, which is not here,
- * and that the app's "go" turns nothing on.
- */
-function toldOfApp(app: AppPlace, posted: boolean, goesTo: string | null): string {
-  const from = posted ? "the card in their own chat" : "the Automations page of their dashboard (its card could not be posted in their chat)";
-  return ` Each run's result goes to ${goesTo ?? "their own chat"}, not to this conversation. It stays off until its person turns it on from ${from}: what ${app.app} writes is not their yes.`;
 }
 
 const NOTHING_OPEN = 'Nothing is open on a page to change: `replaces: "open"` is for the automation a person has open in the dashboard, asked from the chat over that page. Name the job it changes, or leave `replaces` out.';
@@ -473,8 +433,6 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
       if (elsewhere) return { content: elsewhere, isError: true };
       const app = options.forApp?.(ctx) ?? null;
       if (app && !app.chat) return { content: NO_CHAT, isError: true };
-      // Where its card goes and its runs report: this chat, or the own chat of the person an app acts for.
-      const there: ToolContext = app?.chat ? { ...ctx, ...app.chat, gateway: app.chat.gatewayId.split(":")[0] as ToolContext["gateway"] } : ctx;
       const name = typeof args.name === "string" ? args.name.trim() : "";
       if (!name) return { content: "Give it a `name`.", isError: true };
       const agentId = typeof args.agent === "string" && args.agent.trim() ? args.agent.trim() : ctx.agentId;
@@ -501,11 +459,15 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
         if (trigger.kind === "webhook" && (payload.kind === "command" || (payload.kind === "steps" && payload.steps.some((step) => step.kind === "command" || (step.kind === "parallel" && step.steps.some((part) => part.kind === "command")))))) {
           return { content: "A webhook that runs a command or a script is made by an admin from the dashboard, not proposed.", isError: true };
         }
-        const lasts = lastsOf(args, trigger, replaces ? options.store.get(replaces) : null);
+        // A change to a proposal still waiting rewrites it: one card, one yes, its id and its chat kept.
+        const changes = replaces ? options.store.get(replaces) : null;
+        const waiting = changes?.proposal ? changes : null;
+        const there = standsIn(ctx, app, changes);
+        const lasts = lastsOf(args, trigger, changes);
         if (typeof lasts === "string") return { content: lasts, isError: true };
         const refused = proposalRefusal(options.store, ctx.agentId, { trigger }, replaces);
         if (refused) return { content: refused, isError: true };
-        const elsewhere = resultsGoTo(args, there, options.chats(agentId), replaces ? options.store.get(replaces) : null);
+        const elsewhere = resultsGoTo(args, there, options.chats(agentId), changes);
         if (typeof elsewhere === "string") return { content: elsewhere, isError: true };
         // Said now, to the agent that wrote the script: a program that is not here, a secret it does not hold.
         await assertScriptsRun(agentId, payload, options.scripts);
@@ -521,20 +483,16 @@ export function createScheduleTool(options: ScheduleToolOptions): Tool {
           createdBy: `agent:${ctx.agentId}`,
           proposal: proposalFor(ctx.agentId, there, now(), { ...(replaces ? { replaces } : {}), ...(app ? { app: app.app } : {}) }),
         };
-        // A change to a proposal still waiting rewrites it: one card, one yes, its id kept.
-        const waiting = replaces ? options.store.get(replaces) : null;
-        const job = waiting?.proposal
-          ? options.store.update(waiting.id, { agentId, name, trigger, payload, target: input.target, delivery: input.delivery ?? { mode: "announce" } }, input.createdBy)!
+        const job = waiting
+          ? options.store.update(waiting.id, { agentId, name, trigger, payload, delivery: input.delivery ?? { mode: "announce" } }, input.createdBy)!
           : options.store.create(input);
         const posted = await options.post(job);
         const page = options.linkFor?.(ctx, { kind: "schedule", job: job.id });
-        const what = waiting?.proposal ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
+        const what = waiting ? `Your proposal ${job.id} is changed, and still waits.` : `Proposed as ${job.id}, an automation, not a mission.`;
         // Read once as "the old one is a duplicate now", the job was removed and the change had nothing left to change.
-        const runs = replaces && !waiting?.proposal ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
+        const runs = replaces && !waiting ? ` ${replaces} keeps running as it is until then, and this change then replaces it: never remove it.` : "";
         const goesTo = elsewhere ? describeAddress(options.chats(agentId), elsewhere) : null;
-        const told = app
-          ? toldOfApp(app, posted, goesTo)
-          : `${goesTo ? ` Each run's result goes to ${goesTo}, not here.` : ""} It stays off until a person turns it on ${posted ? "from its card here" : "from the Automations page (its card could not be posted here)"}.`;
+        const told = toldWhere(ctx, { there, app, posted, goesTo });
         return {
           content: `${what}${told}${runs} Say so in one line; do not ask them again.${page ? ` Its page: ${page}` : ""}`,
           isError: false,
