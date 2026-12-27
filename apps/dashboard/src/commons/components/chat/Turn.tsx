@@ -191,18 +191,19 @@ export function TurnView({
 }) {
   const { thinking, content } = splitThinking(turn.reply);
   const previews = useMemo(() => turnHtmlPreview(turn.id, turn.reply ?? ""), [turn.id, turn.reply]);
-  // A turn can end with nothing to say — stopped, interrupted, refused — and the record knows which.
+  // A turn can end with nothing to say — interrupted, refused — and the record knows which.
   // Silence with no explanation is the impression this daemon spent a session learning not to give.
+  // One that was stopped has it from its pill, and was told it twice when this said it too.
   const fallback =
     turn.status === "running"
       ? "_working…_"
-      : turn.status === "cancelled"
-      ? "_stopped_"
       : turn.status === "interrupted"
         ? "_Nouride restarted while this answer was being written_"
         : turn.status === "failed"
           ? `_${turn.error ?? "the turn failed"}_`
           : "";
+
+  const words = content || fallback;
 
   return (
     <div className={BETWEEN_MESSAGES}>
@@ -229,14 +230,14 @@ export function TurnView({
           {/* A question asked with choices is the answer: what the agent said after it is not sent on a chat app either. */}
           {turn.question ? (
             <ChoiceQuestion question={turn.question} onChoose={onChoose} />
-          ) : (
+          ) : words ? (
             <div className="w-full min-w-0 text-sm leading-relaxed text-base-content/90 [overflow-wrap:anywhere]">
               {/* A reply that is stored: an `html` block of it can be read back by the daemon, and previewed. */}
               <HtmlBlocks.Provider value={previews}>
-                <Markdown source={content || fallback} />
+                <Markdown source={words} />
               </HtmlBlocks.Provider>
             </div>
-          )}
+          ) : null}
           {/* What the agent sent back with `send`. Under the answer, because that is where the
               sentence about it is. */}
           <SentFiles turn={turn} sessionId={turn.sessionId ?? sessionId} />
