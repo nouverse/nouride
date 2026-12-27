@@ -18,7 +18,7 @@ import { sheet } from '../shared/view.mjs';
 import { BOSS, LASH } from './boss.mjs';
 import { FOES, warning } from './foes.mjs';
 import { FIELD, GROUND } from './level.mjs';
-import { BLAST, SAFE } from './rules.mjs';
+import { BLAST, SAFE, THROWN } from './rules.mjs';
 import { CLOUDS, DASHES, FAR, LIGHT } from './sky.mjs';
 
 /** The sheet of things: how many across, a cell in pixels; and of each piece its cell, and how many units that cell is wide. */
@@ -275,16 +275,18 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
     }
   };
 
-  /** @param {Run} run @param {number} ahead @param {number} now */
+  /** What goes beyond the field thins out on the way to where it ends. @param {Run} run @param {number} ahead @param {number} now */
   const drawShots = (run, ahead, now) => {
     for (const shot of run.shots) {
       const x = shot.x + shot.vx * ahead;
       const y = shot.y + shot.vy * ahead;
+      pen.globalAlpha = Math.max(0, Math.min(1, (THROWN - x) / (THROWN - FIELD.w)));
       const turn = Math.atan2(shot.vy, shot.vx);
       if (shot.kind === 'parcel') put('parcel', x, y, { turn: shot.age * 7 });
       else if (shot.kind === 'pigeon') put(Math.sin(now * 24 + shot.age) > 0 ? 'pigeon' : 'glide', x, y, { turn, flip: Math.abs(turn) > Math.PI / 2 });
       else put(shot.kind, x, y, { turn });
     }
+    pen.globalAlpha = 1;
   };
 
   /** @param {Run} run @param {number} ahead */

@@ -75,6 +75,8 @@ export const SAFE = 2;
 export const BLAST = { r: 235, long: 0.5, hurts: 12 };
 /** What running into somebody does to them. */
 const BUMP = 5;
+/** What the cat throws goes so far: a little beyond the field, where it is hazy. */
+export const THROWN = FIELD.w + 60;
 
 /** Whoever comes is there so many seconds before the time: under way, where only a wide stage shows it. */
 const AHEAD = 3.2;
@@ -102,6 +104,10 @@ export function newRun() {
   };
 }
 
+/** Whether somebody is on the field: only there can they be hit, and be looked for. @param {{ x: number, y: number }} it */
+const onField = ({ x, y }) => x > 0 && x < FIELD.w && y > 0 && y < FIELD.h;
+/** Whether some stage still shows it: a narrow one may be very high, and nobody is taken away in plain sight. They come from the right. @param {{ x: number, y: number }} it */
+const inSight = ({ x, y }) => x > -420 && y > -800 && y < 720;
 /** @param {number} value @param {number} least @param {number} most */
 const between = (value, least, most) => Math.max(least, Math.min(most, value));
 /** The cat is wanted there: no farther than it goes. @param {Run} run @param {number} x @param {number} y */
@@ -229,7 +235,7 @@ const touches = (round, r, box, { w, h }) => Math.hypot(Math.max(0, Math.abs(rou
 /** What the cat threw, on its way and at whom it finds. @param {Run} run */
 function moveShots(run) {
   const { boss } = run;
-  const there = run.foes.filter((foe) => foe.hp > 0 && foe.x < FIELD.w && foe.x > 0);
+  const there = run.foes.filter((foe) => foe.hp > 0 && onField(foe));
   const wanted = boss && !boss.calm ? [...there, boss] : there;
   run.shots = run.shots.filter((shot) => {
     fly(shot, wanted, STEP);
@@ -247,7 +253,7 @@ function moveShots(run) {
       tell(run, 'met', shot, 0, shot.kind);
       return false;
     }
-    return shot.x < FIELD.w + 60 && shot.x > -40 && shot.y > -40 && shot.y < FIELD.h + 40;
+    return shot.x < THROWN && inSight(shot);
   });
 }
 
@@ -270,12 +276,12 @@ function moveFoes(run) {
     foe.hurt += STEP;
     const { way, throws } = FOES[foe.kind];
     [foe.x, foe.y] = way(foe, foe.age);
-    if (throws && run.mode === 'flying' && foe.hp > 0 && foe.thrown < throws.many && foe.age >= throws.first + foe.thrown * throws.every && foe.y > 0 && foe.y < FIELD.h) {
+    if (throws && run.mode === 'flying' && foe.hp > 0 && foe.thrown < throws.many && foe.age >= throws.first + foe.thrown * throws.every && onField(foe)) {
       run.darts.push(throws.dart(foe, run.cat));
       tell(run, 'dart', foe, 1, foe.kind);
       foe.thrown++;
     }
-    return foe.hp > 0 && foe.x > -420 && foe.y > -120 && foe.y < FIELD.h + 160;
+    return foe.hp > 0 && inSight(foe);
   });
   run.darts = run.darts.filter((dart) => {
     dart.age += STEP;
@@ -287,7 +293,7 @@ function moveFoes(run) {
       tell(run, 'met', dart, 0, dart.kind);
       return false;
     }
-    return dart.x > -420 && dart.x < FIELD.w + 200 && dart.y > -160 && dart.y < FIELD.h + 120;
+    return inSight(dart);
   });
 }
 
@@ -297,7 +303,7 @@ function moveCrates(run) {
     crate.age += STEP;
     crate.x = FIELD.w + 50 - 78 * crate.age;
     crate.y = crate.from + 20 * crate.age + 14 * Math.sin(crate.age * 1.7);
-    if (run.mode !== 'flying' || !near(crate, run.cat, REACH.x, REACH.y)) return crate.x > -420;
+    if (run.mode !== 'flying' || !near(crate, run.cat, REACH.x, REACH.y)) return inSight(crate);
     run.points += WORTH.crate;
     if (crate.holds === 'heart') run.hearts = Math.min(HEARTS, run.hearts + 1);
     else if (crate.holds === 'bomb') run.bombs = Math.min(BOMBS.most, run.bombs + 1);

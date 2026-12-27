@@ -85,6 +85,7 @@ const rules = (await import(join(GAME, "rules.mjs"))) as Rules;
 const { FOES, WARNS, warning, dart } = (await import(join(GAME, "foes.mjs"))) as { FOES: Record<string, Nature>; WARNS: number; warning: (foe: Foe) => number; dart: (kind: string, x: number, y: number, vx: number, vy: number) => Dart };
 const { WEAPONS } = (await import(join(GAME, "weapons.mjs"))) as { WEAPONS: Record<Weapon, { every: number; hurts: number; fast: number; turns: number[] }> };
 const { BOSS, LANES, LASH, lashes } = (await import(join(GAME, "boss.mjs"))) as { BOSS: { hp: number; x: number; w: number; h: number }; LANES: number[]; LASH: { from: number; to: number; wide: number }; lashes: (boss: Boss) => boolean };
+const { placeField } = (await import(join(GAME, "sky.mjs"))) as { placeField: (view: { left: number; top: number; w: number; h: number; scale: number }) => void };
 const { FIELD, LEVEL, ROWS, STEPS, STORM } = (await import(join(GAME, "level.mjs"))) as { FIELD: { w: number; h: number }; LEVEL: Arrival[]; ROWS: number[]; STEPS: Array<{ name: string; from: number; comes: Arrival[] }>; STORM: number };
 const { STEP, START, BOUNDS, BODY, HEARTS, newRun, aimAt, bomb, step } = rules;
 
@@ -438,6 +439,78 @@ describe("the level", () => {
     Object.assign(run, { ...inOpenSky(), next: 0 });
     strike(true);
     expect([run.fixed, told(run, "line").map(({ count }) => count), run.points]).toEqual([line.length, [rules.WORTH.line], line.length * FOES.bug!.points + rules.WORTH.line]);
+  });
+});
+
+describe("around the field", () => {
+  /** What a stage of the page shows, by its size there: wide, narrow, and high as well where a phone is held upright or the letters are large. */
+  const seenOn = [[280, 320], [280, 480], [320, 480], [320, 720], [360, 464], [390, 480], [412, 480], [844, 300], [1218, 528]].map(([width = 0, height = 0]) => {
+    const scale = Math.min(width / FIELD.w, height / (FIELD.h + 50));
+    const view = { left: 0, top: 0, w: width / scale, h: height / scale, scale };
+    placeField(view);
+    return view;
+  });
+  /** On none of them any more, as large as the largest is drawn. To the right only the cat's throws go, and they are thin air by then. */
+  const gone = ({ x, y }: Spot) => x > FIELD.w + 55 || seenOn.every((view) => x < view.left - 52 || y < view.top - 52 || y > view.top + view.h + 52);
+  /** Flies on with a cat that nothing hits, and says where each of those who are gone by then was last. */
+  function lastSeen(run: Run, seconds: number): Array<Spot & { kind?: string }> {
+    const last = new Map<Spot, Spot & { kind?: string }>();
+    const all = () => [...run.foes, ...run.darts, ...run.shots, ...run.crates];
+    play(run, seconds, () => {
+      run.safe = 9;
+      for (const one of all()) last.set(one, { kind: "kind" in one ? one.kind : "crate", x: one.x, y: one.y });
+    });
+    for (const one of all()) last.delete(one);
+    return [...last.values()];
+  }
+
+  test("whoever leaves is seen off to the end: nobody and nothing is taken away while a stage still shows it", () => {
+    // Everybody in the level, and all that is thrown at a cat in either corner.
+    for (const y of [BOUNDS.top, BOUNDS.bottom]) {
+      const run = inOpenSky(undefined, { x: BOUNDS.left, y });
+      run.next = 0;
+      const last = lastSeen(run, STORM + 18);
+      expect([...new Set(last.map(({ kind }) => kind))].sort()).toEqual(["bug", "crate", "drone", "plug", "popup", "server", "spark"]);
+      expect([y, last.filter((one) => !gone(one)).slice(0, 5)]).toEqual([y, []]);
+      // And what the cat throws, with nobody there to meet it.
+      for (const weapon of ["parcel", "letter", "pigeon", "stamp"] as const) {
+        const alone = inOpenSky(weapon, { x: BOUNDS.left, y });
+        play(alone, 1);
+        alone.load = Infinity;
+        const thrown = lastSeen(alone, 5);
+        expect([weapon, y, thrown.length > 1, alone.shots, thrown.filter((one) => !gone(one))]).toEqual([weapon, y, true, [], []]);
+      }
+    }
+  });
+
+  test("what the cat throws thins out from the edge of the field on, and is not to be seen any more where it ends", async () => {
+    const { createScene } = (await import(join(GAME, "scene.mjs"))) as { createScene: (on: object, pictures: object, calm: boolean) => { fit: () => void; draw: (run: Run, ahead: number, seconds: number, now: number, dark: number) => void } };
+    const things = {};
+    const drawn: number[] = [];
+    let seen = 1;
+    const knows: Record<string, unknown> = { createLinearGradient: () => ({ addColorStop() {} }), drawImage: (picture: unknown) => picture === things && drawn.push(Math.round(seen * 100) / 100) };
+    const pen: object = new Proxy(knows, { get: (own, key: string) => own[key] ?? (() => {}), set: (_, key, value: number) => (key === "globalAlpha" && (seen = value), true) });
+    globals.borrow({ document: { createElement: () => ({ getContext: () => pen }) } });
+    const scene = createScene({ pen, view: { left: -219, top: -51, w: 1038, h: 450, k: 1, scale: 1 } }, { things, cat: {}, mainframe: {} }, true);
+    scene.fit();
+    const run = inOpenSky();
+    run.shots = [300, FIELD.w, FIELD.w + 30, FIELD.w + 60].map((x) => ({ kind: "parcel", x, y: 200, vx: 640, vy: 0, age: 0, met: [] }));
+    scene.draw(run, 0, 0, 0, 0);
+    expect([drawn, seen]).toEqual([[1, 1, 0.5, 0], 1]);
+    step(run);
+    expect(run.shots.map(({ x }) => x < FIELD.w + 60)).toEqual([true, true, true]);
+  });
+
+  test("they are only seen there: on the field one is hit and found, and nobody is who has left it", () => {
+    for (const [y, counts] of [[30, true], [-30, false], [FIELD.h - 30, true], [FIELD.h + 30, false]] as const) {
+      const run = inOpenSky();
+      const foe = put(run, "drone", 300, y);
+      const stay = () => Object.assign(foe, { x: 300, y });
+      stay();
+      run.shots = [{ kind: "parcel", x: 290, y, vx: 1, vy: 0, age: 0, met: [] }, { kind: "pigeon", x: 200, y: 200, vx: 400, vy: 0, age: 0, met: [] }];
+      play(run, 0.1, stay);
+      expect([y, foe.hp < FOES.drone!.hp, run.shots.find(({ kind }) => kind === "pigeon")!.vy !== 0]).toEqual([y, counts, counts]);
+    }
   });
 });
 

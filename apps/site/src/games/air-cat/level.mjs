@@ -4,7 +4,8 @@
  * learnt, and it comes in steps: each brings one thing that was not there before, alone at first.
  *
  * Units are the game's own. The field is all that counts, and every stage shows the whole of it: a larger one shows more
- * sky around it, and nobody can hit or be hit out there. `y` goes down from the top of the field.
+ * sky around it, where whoever leaves is seen off and nothing that is thrown hits anybody. `y` goes down from the top of
+ * the field.
  *
  * @typedef {'bug' | 'drone' | 'popup' | 'server'} Kind
  * @typedef {'letter' | 'pigeon' | 'stamp' | 'bomb' | 'heart'} Goods  What a crate can hold.
