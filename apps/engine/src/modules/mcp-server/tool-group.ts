@@ -7,13 +7,21 @@ import type { LoadedAgent, ToolDefinition } from "@nouride/shared";
 import type { Scope } from "./scopes.ts";
 import type { McpToken } from "./tokens.store.ts";
 
+/** A file handed over after an answer's words, as MCP has one in a tool's result. */
+export type CallPart =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string }
+  | { type: "resource"; resource: { uri: string; mimeType: string; blob: string } };
+
 /** What a call answers: its words, and the same as data for a client that reads it (`structuredContent`). */
-export type CallResult = { text: string; isError: boolean; structured?: Record<string, unknown> };
+export type CallResult = { text: string; isError: boolean; structured?: Record<string, unknown>; part?: CallPart };
 
 /** How a call is made, beside what it asks. */
 export interface CallHow {
   /** The client let go of its request: a wait ends there, and what it waited for goes on. */
   signal: AbortSignal;
+  /** The address the client reached this server by: a link to something here is one it can open. */
+  address: string;
 }
 
 /** A tool as a client is offered it. `readOnly`: a call changes nothing, so a client need not ask its person first. */

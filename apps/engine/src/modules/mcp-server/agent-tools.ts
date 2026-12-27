@@ -7,6 +7,7 @@
  */
 
 import type { AppConversations } from "./conversations.ts";
+import { FILES_GIVEN } from "./given-files.ts";
 import { type AgentSource, can, namingAgents, type OfferedTool, refused, type ToolGroup } from "./tool-group.ts";
 
 /** How long a message waits for its answer where the call does not say: within what any client gives one call. */
@@ -32,13 +33,14 @@ const TOOLS: OfferedTool[] = [
     name: "agent_ask",
     description:
       "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: " +
-      "put all it needs in `message`. Returns the conversation's id, its `state`, and the `reply` once there is one. Still `working`: conversation_read with `wait` follows it. " +
+      "put all it needs in `message` and `files`. Returns the conversation's id, its `state`, and once there is one the `reply`, with the `files` it sent. Still `working`: conversation_read with `wait` follows it. " +
       NOT_ITS_OWN,
     parameters: {
       type: "object",
       properties: {
         agent: { type: "string", description: "Which agent." },
         message: { type: "string", description: "What you want of it, whole." },
+        files: FILES_GIVEN,
         wait: wait(ASK_WAIT_SECONDS),
       },
       required: ["agent", "message"],
@@ -46,13 +48,14 @@ const TOOLS: OfferedTool[] = [
   },
   {
     name: "conversation_send",
-    description: "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step.",
-    parameters: { type: "object", properties: { conversation, message: { type: "string", description: "What to say." }, wait: wait(ASK_WAIT_SECONDS) }, required: ["conversation", "message"] },
+    description: "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step, or with `files` once it is done.",
+    parameters: { type: "object", properties: { conversation, message: { type: "string", description: "What to say." }, files: FILES_GIVEN, wait: wait(ASK_WAIT_SECONDS) }, required: ["conversation", "message"] },
   },
   {
     name: "conversation_read",
     description:
-      "How a conversation stands: its `state`, the `reply`, what waits for the owner's approval, and the `steps` the agent took. " +
+      "How a conversation stands: its `state`, the `reply`, the `files` the agent sent, what waits for the owner's approval, and the `steps` it took. " +
+      "A file's `link` opens it for an hour, with no key: for your owner, or to fetch it. `file` shows it to you. " +
       "`background` counts work it left running, whose result comes as a later answer: read again with `since` and `wait` to get it.",
     parameters: {
       type: "object",
@@ -61,6 +64,7 @@ const TOOLS: OfferedTool[] = [
         since: { type: "number", description: "The `cursor` of what you read last: only the steps after it. Left out, the newest answer's." },
         wait: { type: "number", description: "Seconds to wait where the agent is still at work. Default 0." },
         until: { type: "string", enum: ["answer", "news"], description: "What ends the wait: `answer`, the agent is done or needs its owner (the default); `news`, any new step." },
+        file: { type: "string", description: "One of its `files`, by its id: what is in it, instead of how the conversation stands." },
         events: { type: "boolean", description: "For a program that draws the work: the steps as Nouride's event stream has them." },
       },
       required: ["conversation"],
@@ -93,10 +97,10 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
       return TOOLS.map((tool) => (tool.name === "agent_ask" ? ask(tool) : tool));
     },
 
-    async call(token, name, args, { signal }) {
+    async call(token, name, args, how) {
       if (!NAMES.has(name)) return null;
       if (!can(token, "agents")) return refused("This app may not ask agents.");
-      const asked = { waitSeconds: count(args.wait, ASK_WAIT_SECONDS), signal };
+      const asked = { ...how, waitSeconds: count(args.wait, ASK_WAIT_SECONDS), files: args.files };
       switch (name) {
         case "agents_list":
           return conversations.agents(token);
@@ -105,15 +109,16 @@ export function agentTools(conversations: AppConversations, from: AgentSource): 
         case "conversation_send":
           return await conversations.send(token, args.conversation, args.message, asked);
         case "conversation_read":
+          if (typeof args.file === "string" && args.file) return await conversations.open(token, args.conversation, args.file, how.address);
           return await conversations.read(token, args.conversation, {
+            ...how,
             ...(typeof args.since === "number" && Number.isInteger(args.since) && args.since >= 0 ? { since: args.since } : {}),
             waitSeconds: count(args.wait, 0),
             until: args.until === "news" ? "news" : "answer",
             events: args.events === true,
-            signal,
           });
         case "conversation_stop":
-          return await conversations.stop(token, args.conversation, signal);
+          return await conversations.stop(token, args.conversation, how.signal);
         default:
           return conversations.list(token, Math.min(Math.max(1, Math.floor(count(args.limit, LISTED))), 50));
       }

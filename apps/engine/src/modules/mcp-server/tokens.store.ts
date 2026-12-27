@@ -174,6 +174,12 @@ export class McpTokenStore {
     return row ? toToken(row) : null;
   }
 
+  /** A connection by its id, for something it was given before: null once it was taken back or its time is over. */
+  working(id: string, now: number): McpToken | null {
+    const token = this.live(id);
+    return token && (token.expiresAt === null || token.expiresAt > now) ? token : null;
+  }
+
   list(): McpToken[] {
     return this.db.prepare<Row>(`SELECT ${COLUMNS} FROM mcp_tokens WHERE revoked_at IS NULL ORDER BY created_at`).all().map(toToken);
   }

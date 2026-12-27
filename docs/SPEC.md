@@ -1394,6 +1394,10 @@ A key made without naming scopes has `agents` alone.
 
 A call waits for the answer as long as it asked to, at most `[mcp_server] max_wait_seconds` (90; `0` never waits), and the work goes on without it. `conversation_read` gives how the conversation stands (`working`, `waiting_for_approval`, `done`, `failed`, `stopped`, `interrupted`), the answer, and the steps since a `cursor`: as short lines for a model, or with `events` as the event stream's own rows (docs/contracts) for a program. A question ends a connection's wait once. Messages are counted per connection against `messages_per_minute`.
 
+**Files both ways.** `agent_ask` and `conversation_send` take `files`, ten at most: each its words (`text`), its bytes in base64 (`data`), or the address it lies at (`url`), which the daemon fetches behind the same SSRF guard as `web_fetch`. One file is held to `[attachments] max_size_mb`, as from any chat. Where one of them cannot be had nothing is sent, and the app is told which and why; nothing is fetched for a message that would be refused anyway. They are the conversation's files from there on, read once the agent is done with what it is at, and a sound among them is a recording, never the person's own voice.
+
+What the agent sends comes back in `files`, on the answer and on `conversation_read`: each file's id, name, type and size, what was said of it, and a `link`. The link is this same address, `GET /mcp?file=…`, and takes no key: whoever has it opens that one file, for an hour, always as a download. It is signed with a key made at each start and is held to its connection at every use, so it ends as well with a restart, with the connection, and with what lets the connection read that conversation. `conversation_read` with `file` hands one over in the answer itself: a picture to see, words up to 100,000 characters, any other file up to 3 MB. A page of an artifact also has its dashboard `page`, for a person with an account. A copy that is kept no more is named still, as `gone`.
+
 **What of its person's it sees.** Their missions, their automations and what waits for their yes, as their own pages list them (`web/control/whose.ts`), and of those only the ones of the connection's agents. It is asked as the one person, an admin too: an app an admin connected reaches what is the admin's, never everybody's. Anything else is answered as if it were not there.
 
 - **A mission an app drafts is its person's.** It waits in their Backlog, is told in their own chat with the app named, and runs nothing until it is started: by them, or by an app with `missions:start`, which may start any draft of theirs with its agents. What the app wrote in it counts as outside content for the whole mission, its checks are held to what every draft's are, and one app drafts at most 20 a day for one person. Of a mission in the queue it is told that it waits its turn and no more, since what it waits behind may be somebody else's.
@@ -1410,7 +1414,7 @@ A call waits for the answer as long as it asked to, at most `[mcp_server] max_wa
 
 Of one connection's calls four run or wait at a time, and sixty a minute are taken.
 
-Everything an app is sent is masked of every credential the daemon knows. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. One an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
+Every word an app is sent is masked of every credential the daemon knows; a file behind its link goes as `send` took it, which refuses one that holds a credential. Each call of a tool is an audit row, `mcp_call`, under the connection that made it: the tool and whether it was refused, never what was in it. A file opened by its link is one too, `mcp_file`, with no word of which. One an app makes by itself is also the agent's own row, `tool_exec`, with the app named in it.
 
 ## 8. Cron System
 

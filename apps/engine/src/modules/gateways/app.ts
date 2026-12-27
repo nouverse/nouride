@@ -10,8 +10,8 @@
  * And one chat that holds no conversation: where an app's own calls are made (`directChat`).
  */
 
-import { randomBytes, sha256Text } from "@nouride/runtime";
-import { APP_GATEWAY_ID, type AskedForApp, isAppChat, newId, type Gateway, type GatewayEvent, type GatewayName, type GatewayStatus, type MessageEnvelope, type OutboundMessage } from "@nouride/shared";
+import { randomBytes, readFileBytes, sha256Text } from "@nouride/runtime";
+import { APP_GATEWAY_ID, type AskedForApp, type Attachment, isAppChat, newId, type Gateway, type GatewayEvent, type GatewayName, type GatewayStatus, type MessageEnvelope, type OutboundMessage } from "@nouride/shared";
 
 /** What the id of every conversation one connection started begins with (`mcp_tokens.id`): it says whose it is. */
 export const appChats = (connection: string): string => `mcp-${connection}-`;
@@ -46,6 +46,8 @@ export interface AppMessage {
   /** The app, by the name its person gave it. */
   app: string;
   text: string;
+  /** What it sent along, each kept here already: `url` is where (`boot/app-files.ts`). */
+  files?: readonly Attachment[];
 }
 
 export class AppGateway implements Gateway {
@@ -70,6 +72,11 @@ export class AppGateway implements Gateway {
     this.handlers.push(handler);
   }
 
+  /** A file of an app's message, from where the daemon itself put it: no path an app names is ever read. */
+  async fetchAttachment({ url }: Attachment): Promise<Uint8Array | null> {
+    return url ? await readFileBytes(url).catch(() => null) : null;
+  }
+
   /** What an agent says here is in its turn's record, where its app reads it. */
   async send(_message: OutboundMessage): Promise<string[]> {
     return [];
@@ -92,6 +99,7 @@ export class AppGateway implements Gateway {
       // What an app writes may be what a page or a file it read told it to write, as a webhook's payload may.
       outsideContent: [`a message from ${message.app}`],
       text: message.text,
+      ...(message.files?.length ? { attachments: [...message.files] } : {}),
       raw: null,
     };
     for (const handler of this.handlers) handler(envelope);

@@ -24,6 +24,7 @@ import type { TurnsPort } from "@/modules/turns/turns.store.ts";
 import type { UsersPort } from "@/modules/users/users.store.ts";
 import { actorInChat, adminsHere } from "@/modules/web/control/whose.ts";
 import { appCalls, type AppCallsDeps } from "./app-calls.ts";
+import { appFiles, type AppFilesDeps } from "./app-files.ts";
 import { appWork, type AppWorkDeps } from "./app-work.ts";
 
 /** Where an app's messages go in, and what the inbox says became of them: the turn machine's (`boot/turn-machine.ts`). */
@@ -45,6 +46,9 @@ export interface McpSurfaceDeps extends Omit<AppWorkDeps, "placeFor" | "notTaken
   apps: AppDoor;
   pipeline: Pick<Pipeline, "agentStatus" | "takesFrom" | "cancelTurn" | "stopBackgroundFor" | "runningHere" | "chatTypeOf"> & AppCallsDeps["pipeline"];
   settings: AppCallsDeps["settings"];
+  uploads: AppFilesDeps["uploads"];
+  /** How a file an app names by its address is fetched: a test gives its own. */
+  fetching?: AppFilesDeps["fetching"];
   turns: TurnsPort;
   events: EventsPort;
   chatEvents: ChatEventsPort;
@@ -108,6 +112,7 @@ export function mcpSurface(deps: McpSurfaceDeps): McpSurface {
       events: deps.events,
       approvals: () => deps.approvals.pending(),
       door,
+      files: appFiles(deps),
       maxWaitSeconds: () => config.mcpServer.maxWaitSeconds,
     }),
   });

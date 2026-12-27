@@ -5,6 +5,7 @@
  * Mira holds an operator's account on the dashboard and a Telegram chat; Rio, a Telegram chat alone.
  */
 
+import { join } from "node:path";
 import { Hono } from "hono";
 import { type HttpServer, serveHttp } from "@nouride/runtime";
 import { APP_GATEWAY_ID, type Tool } from "@nouride/shared";
@@ -27,6 +28,7 @@ import { SqliteApprovalGate } from "@/modules/tools/approvals.store.ts";
 import { GrantStore } from "@/modules/tools/grants.store.ts";
 import { ApprovalReach } from "@/modules/tools/reachability.ts";
 import type { UserRecord, UsersPort } from "@/modules/users/users.store.ts";
+import { UploadStore } from "@/modules/web/control/uploads.ts";
 import { mountMcp } from "@/modules/web/mcp/index.ts";
 import { FakeGateway } from "../helpers.ts";
 import { type Bench, type BenchOptions, pipelineBench } from "../pipeline-bench.ts";
@@ -74,12 +76,25 @@ export interface Sent {
   output: string;
   approval: { id: string; agent: string; tool: string; what?: string; why?: string };
   secrets: Record<string, unknown>[];
+  /** What the agent sent; and one of them, asked for by its id. */
+  files?: { file: string; name: string; type: string; said?: string; bytes?: number; link?: string; page?: string; gone?: true }[];
+  file: string;
+  name: string;
+  type: string;
+  bytes: number;
+  link: string;
+  note?: string;
 }
+
+/** What a tool's answer holds beside its words. */
+export type Part = { type: string; text?: string; data?: string; mimeType?: string; resource?: { uri: string; mimeType: string; blob: string } };
 
 export interface Answer {
   text: string;
   isError: boolean;
   data: Sent;
+  /** What came after the words. */
+  parts: Part[];
 }
 
 /** An account of the dashboard: `out` is one it does not let in any more. */
@@ -119,7 +134,7 @@ export interface AppBench {
 
 /** What a bench is made of beside the pipeline's own: the missions, the automations and the notes a test brings. */
 type AppBenchOptions = BenchOptions &
-  Pick<McpSurfaceDeps, "missions" | "cron" | "notes"> & {
+  Pick<McpSurfaceDeps, "missions" | "cron" | "notes" | "fetching"> & {
     knownSecrets?: Record<string, string>;
     settings?: { enabled: boolean; maxWaitSeconds: number };
     /** What is saved, as the Secrets page lists it. */
@@ -193,6 +208,8 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
   };
   const surface = mcpSurface({
     config: bench.config,
+    uploads: new UploadStore(join(bench.dataDir, "uploads"), { onlyCopies: () => new Set() }),
+    ...(options.fetching ? { fetching: options.fetching } : {}),
     registry: bench.registry,
     memory: {} as Memory,
     builtinTools: new Map(),
@@ -248,8 +265,8 @@ export async function appBench(options: AppBenchOptions = {}): Promise<AppBench>
     call: async (value, tool, args = {}, init) => {
       const { result, error } = await rpc(value, "tools/call", { name: tool, arguments: args }, init);
       if (!result) throw new Error(`${tool}: ${error?.message ?? "no result"}`);
-      const text = (result.content as { text: string }[])[0]!.text;
-      return { text, isError: result.isError === true, data: result.structuredContent as Sent };
+      const [said, ...parts] = result.content as Part[];
+      return { text: said!.text!, isError: result.isError === true, data: result.structuredContent as Sent, parts };
     },
     close: async () => {
       gate.shutDown();

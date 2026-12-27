@@ -42,7 +42,9 @@ export class Batcher {
     if (held && (isEdit(envelope) || !this.joins(held, envelope))) this.release(batchKey);
 
     const existing = this.buffers.get(batchKey);
-    if (isEdit(envelope) || (!existing && !hasFiles(envelope))) {
+    // An app hands a message over whole, its files with it: none of a burst is still on its way, and its next call is
+    // another message.
+    if (isEdit(envelope) || isAppChat(envelope) || (!existing && !hasFiles(envelope))) {
       this.push(envelope);
       return;
     }

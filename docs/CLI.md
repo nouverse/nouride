@@ -1357,8 +1357,8 @@ expires, asked for by name. A token made before 0.7.10 has no end and keeps work
 on the dashboard: Connected apps, the app, Change access. The list says when each expires, or that it has.
 
 A token belongs to a person (their `[[people]] key`): it asks the agents it names for them, and memory is what they
-would see talking to those agents. Its scopes say what of those agents it reaches: `agents` (give them work and read
-the answers; what needs a yes is asked of the person), `missions` (see the person's missions, and draft one, which
+would see talking to those agents. Its scopes say what of those agents it reaches: `agents` (give them work and files,
+and read what they answer and send; what needs a yes is asked of the person), `missions` (see the person's missions, and draft one, which
 they start), `missions:start` (start a draft in their place), `schedules` (see their automations), `approvals` (see
 what waits for their yes, and answer it in their place), `memory` (search, read, count), `memory:write` (save a
 conversation, condensed, as a transcript filed tonight), `personas` (who each agent is), `exec` (run commands on this

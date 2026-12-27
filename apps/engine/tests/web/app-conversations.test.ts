@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { Hono } from "hono";
-import { removePath } from "@nouride/runtime";
+import { removePath, writeTextFile } from "@nouride/runtime";
 import { APP_GATEWAY_ID, sessionIdFor } from "@nouride/shared";
 import type { ApprovalRequest, ChatListPayload, SessionSummary, Transcript } from "@nouride/wire";
 import { openAndMigrate } from "@/db/index.ts";
@@ -78,7 +78,7 @@ async function house() {
   };
   const listed = async (search = "") => (await ask<{ sessions: SessionSummary[] }>(`/sessions${search}`)).body.sessions;
   const transcript = (session: string) => ask<Transcript>(`/sessions/${encodeURIComponent(session)}/turns`);
-  return { db, sessions, ask, asked, listed, transcript, id, requests };
+  return { dir, app, db, sessions, turns, ask, asked, listed, transcript, id, requests };
 }
 
 describe("in the list of conversations", () => {
@@ -147,6 +147,28 @@ describe("opened", () => {
     expect(body.turns.map((turn) => turn.senderName)).toEqual(["Zed"]);
     const sent = await h.ask("/chat/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: session, text: "hello" }) });
     expect(sent.status).toBe(409);
+  });
+
+  test("its files open there, the app's and the agent's, for whoever connected it and nobody else", async () => {
+    const h = await house();
+    const session = h.asked("web:u2", "what is left to do?");
+    const { id } = (await h.transcript(session)).body.turns[0]!;
+    for (const [name, direction] of [["list.txt", "in"], ["report.txt", "out"]] as const) {
+      await writeTextFile(join(h.dir, name), `the ${name}`);
+      h.turns.addAttachment(id, { name, mimeType: "text/plain", kind: "file", direction, path: join(h.dir, name) });
+    }
+    const files = (await h.transcript(session)).body.turns[0]!.attachments!;
+    expect(files.map(({ name, direction }) => [name, direction])).toEqual([["list.txt", "in"], ["report.txt", "out"]]);
+    const opened = () =>
+      Promise.all(
+        files.map(async ({ url }) => {
+          const answer = await h.app.request(`/sessions/${encodeURIComponent(session)}/${url}`);
+          return answer.ok ? await answer.text() : answer.status;
+        }),
+      );
+    expect(await opened()).toEqual(["the list.txt", "the report.txt"]);
+    as = "sari";
+    expect(await opened()).toEqual([404, 404]);
   });
 
   test("the turn at work says so too", async () => {

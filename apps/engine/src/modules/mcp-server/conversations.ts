@@ -16,11 +16,14 @@ import type { EventsPort } from "@/modules/events/events.store.ts";
 import { appChats, type AppMessage, connectionOf, newAppChat } from "@/modules/gateways/app.ts";
 import type { SessionsPort } from "@/modules/sessions/sessions.store.ts";
 import type { TurnRecord, TurnsPort } from "@/modules/turns/turns.store.ts";
+import { type AnswerFile, fileId, filesOf, type FilesOut, handedOver, type KeptFile, keptFile, namedFile } from "./answer-files.ts";
 import { appNameOf } from "./app-name.ts";
 import { type AppPerson, appPerson, NO_PERSON } from "./app-person.ts";
 import { type AppApproval, approvalAsked } from "./approval-asked.ts";
 import { LINE_ROWS, linesOf, PROGRAM_ROWS, type ProgramRow, rowsOf, type StepLine } from "./conversation-steps.ts";
-import { agentNamed, agentsOf, type AgentSource, answered, type CallResult, refused } from "./tool-group.ts";
+import { FileLinks } from "./file-links.ts";
+import { type FilesIn, filesGiven } from "./given-files.ts";
+import { agentNamed, agentsOf, type AgentSource, answered, type CallHow, type CallResult, can, refused } from "./tool-group.ts";
 import type { McpToken } from "./tokens.store.ts";
 import type { WorkDoor } from "./work-door.ts";
 
@@ -57,6 +60,8 @@ export interface ConversationSources {
   turns: Pick<TurnsPort, "get" | "latestForSession" | "titles">;
   events: Pick<EventsPort, "list" | "latest" | "subscribe">;
   approvals: () => readonly ApprovalRequest[];
+  /** The files that go with a message, and those an answer brings (`boot/app-files.ts`). */
+  files: FilesIn & FilesOut;
   /** The longest one call waits for an answer (`[mcp_server] max_wait_seconds`). */
   maxWaitSeconds: () => number;
 }
@@ -76,7 +81,7 @@ export interface Standing {
   background?: number;
 }
 
-export interface ReadHow {
+export interface ReadHow extends CallHow {
   /** The `cursor` of the read before: only what came after it. */
   since?: number;
   waitSeconds: number;
@@ -84,12 +89,18 @@ export interface ReadHow {
   until: "answer" | "news";
   /** The event stream's own rows instead of lines. */
   events: boolean;
-  signal: AbortSignal;
+}
+
+export interface SendHow extends CallHow {
+  waitSeconds: number;
+  /** The message's files, as the app gave them (`given-files.ts`). */
+  files: unknown;
 }
 
 type At = { agentId: string; chatId: string };
 
 const NOT_HERE = "There is no such conversation. conversations_list has the ones this app started.";
+const NO_FILE = "There is no such file in this conversation. Its answers name the ones the agent sent, in `files`.";
 const NOT_TAKEN = "The message did not reach the agent. Send it again.";
 const LONGEST_MESSAGE = 100_000;
 /** How many calls of one connection wait at a time; one more is answered at once. */
@@ -109,6 +120,7 @@ export class AppConversations {
   private readonly waits = new Map<string, number>();
   /** The questions each connection was told of, while they are asked: each ends a wait once. */
   private readonly told = new Map<string, Set<string>>();
+  private readonly links = new FileLinks();
 
   constructor(private readonly from: ConversationSources) {}
 
@@ -123,7 +135,7 @@ export class AppConversations {
   }
 
   /** A new conversation with one agent, begun with this message. */
-  async ask(token: McpToken, agent: unknown, message: unknown, how: { waitSeconds: number; signal: AbortSignal }): Promise<CallResult> {
+  async ask(token: McpToken, agent: unknown, message: unknown, how: SendHow): Promise<CallResult> {
     const agents = agentsOf(token, this.from.agents);
     const agentId = agentNamed(agents, agent, this.from.agents);
     if (!agentId) return refused(`This app may ask ${agents.join(", ") || "no agent"}.`);
@@ -131,7 +143,7 @@ export class AppConversations {
   }
 
   /** One more message in a conversation of the app's: read by the turn at work, or a turn of its own. */
-  async send(token: McpToken, conversation: unknown, message: unknown, how: { waitSeconds: number; signal: AbortSignal }): Promise<CallResult> {
+  async send(token: McpToken, conversation: unknown, message: unknown, how: SendHow): Promise<CallResult> {
     const at = this.find(token, conversation);
     return at ? await this.write(token, at, message, how) : refused(NOT_HERE);
   }
@@ -152,7 +164,30 @@ export class AppConversations {
       // At rest with work of its own still going on in the background: only an answer not read yet is worth a return.
       return atRest(now) && (!now.background || since === undefined || news());
     });
-    return answered({ ...this.tell(token, at), ...this.page(at, since, how.events) });
+    const { turns, ...page } = this.page(at, since, how.events);
+    return answered({ ...this.tell(token, at, how.address, since === undefined ? [] : turns), ...page });
+  }
+
+  /** One file the agent sent, handed over itself: for a model to see, where its link would only be opened elsewhere. */
+  async open(token: McpToken, conversation: unknown, file: unknown, address: string): Promise<CallResult> {
+    const at = this.find(token, conversation);
+    if (!at) return refused(NOT_HERE);
+    const named = namedFile(file);
+    const kept = named && this.sentIn(at, named.turn, named.at);
+    if (!kept) return refused(NO_FILE);
+    const link = this.linkTo(token, address, named.turn, named.at);
+    const { part, cut } = await handedOver(kept, link);
+    const note = !cut ? {} : { note: part ? "This is its beginning. All of it is behind its link." : "It is too large to be handed over here. Its link opens it." };
+    return { ...answered({ conversation: at.chatId, file: fileId(named.turn, named.at), name: kept.name, type: kept.type, bytes: kept.size, link, ...note }), ...(part ? { part } : {}) };
+  }
+
+  /** The file a link opens, for as long as the connection it was given to could read it itself. */
+  linked(ticket: string, connection: (id: string) => McpToken | null): (KeptFile & { token: McpToken; conversation: string }) | null {
+    const named = this.links.read(ticket);
+    const token = named && connection(named.connection);
+    const at = token && can(token, "agents") ? this.find(token, this.from.turns.get(named.turn)?.chatId) : null;
+    const kept = at && this.sentIn(at, named!.turn, named!.at);
+    return kept ? { ...kept, token: token!, conversation: at.chatId } : null;
   }
 
   async stop(token: McpToken, conversation: unknown, signal: AbortSignal): Promise<CallResult> {
@@ -193,37 +228,50 @@ export class AppConversations {
     return row && agentsOf(token, this.from.agents).includes(row.agentId) ? { agentId: row.agentId, chatId } : null;
   }
 
-  private async write(token: McpToken, at: At, message: unknown, how: { waitSeconds: number; signal: AbortSignal }): Promise<CallResult> {
+  private async write(token: McpToken, at: At, message: unknown, how: SendHow): Promise<CallResult> {
     const text = typeof message === "string" ? message.trim() : "";
     if (!text) return refused("`message` is what to say to the agent.");
     if (text.length > LONGEST_MESSAGE) return refused(`That message is too long: at most ${LONGEST_MESSAGE} characters.`);
+    const given = filesGiven(how.files, this.from.files.maxBytes());
+    if ("refused" in given) return refused(given.refused);
     const person = this.personOf(token);
     if (!person) return refused(NO_PERSON);
-    // Said before it is sent, for nobody would answer it.
+    // Said before it is sent, for nobody would answer it; and counted before anything is fetched for it.
     const no = this.from.door.refusal(token.id, person, at.agentId, { answers: true });
     if (no) return refused(no);
+    const brought = await this.from.files.take(given.files, how.signal);
+    if ("refused" in brought) return refused(brought.refused);
 
     // Its opener before its first message: what is asked in it goes to that person's own chat from the first call on.
     this.from.sessions.keepOpened({ ...at, gatewayId: APP_GATEWAY_ID }, person.id);
     const cursor = this.from.events.latest();
-    if (!this.from.work.dispatch({ ...at, person: { id: person.id, name: person.name }, app: appNameOf(token), text })) return refused(NOT_TAKEN);
+    if (!this.from.work.dispatch({ ...at, person: { id: person.id, name: person.name }, app: appNameOf(token), text, files: brought.files })) return refused(NOT_TAKEN);
     await this.wait(token, at, how, () => atRest(this.standing(at)));
     // The cursor from before the message, so a read after this one has every step of the answer to it.
-    return answered({ ...this.tell(token, at), cursor });
+    return answered({ ...this.tell(token, at, how.address), cursor });
   }
 
-  /** What stands in a conversation now, from its newest turn, its inbox and the questions asked in it. */
   private standing(at: At): Standing {
+    return this.look(at).now;
+  }
+
+  /**
+   * What stands in a conversation now, from its newest turn, its inbox and the questions asked in it; and the turn that
+   * speaks of: none while a message waits for its own, for the one before answered another.
+   */
+  private look(at: At): { now: Standing; turn?: TurnRecord } {
     const base = { conversation: at.chatId, agent: at.agentId };
     const turn = this.from.turns.latestForSession(sessionOf(at));
     if (turn?.status === "running" || this.from.work.open(at.chatId)) {
       const approvals = this.asked(at).map(approvalAsked);
-      return {
+      const running = turn?.status === "running" ? turn : undefined;
+      const now: Standing = {
         ...base,
         state: approvals.length > 0 ? "waiting_for_approval" : "working",
-        ...(turn?.status === "running" && turn.reply ? { partial: turn.reply } : {}),
+        ...(running?.reply ? { partial: running.reply } : {}),
         ...(approvals.length > 0 ? { approvals } : {}),
       };
+      return { now, ...(running ? { turn: running } : {}) };
     }
     const background = this.from.work.background(at.agentId, at.chatId);
     const beside = background > 0 ? { background } : {};
@@ -231,9 +279,9 @@ export class AppConversations {
     // not given as if it were that message's.
     const newest = this.from.work.newestAt(at.chatId);
     if (!turn || (newest !== null && (turn.endedAt ?? turn.startedAt) < newest)) {
-      return { ...base, state: "failed", error: (newest !== null ? this.from.work.dropped(at.chatId, newest) : null) ?? NOT_TAKEN, ...beside };
+      return { now: { ...base, state: "failed", error: (newest !== null ? this.from.work.dropped(at.chatId, newest) : null) ?? NOT_TAKEN, ...beside } };
     }
-    return { ...base, ...endOf(turn), ...beside };
+    return { now: { ...base, ...endOf(turn), ...beside }, turn };
   }
 
   /** The questions waiting for the person that were asked in this conversation. */
@@ -241,19 +289,37 @@ export class AppConversations {
     return this.from.approvals().filter((request) => isAppChat({ gatewayId: request.gateway }) && request.chatId === at.chatId);
   }
 
-  /** What stands now, for this connection to be told: a question in it ends no wait of its again. */
-  private tell(token: McpToken, at: At): Standing {
-    const now = this.standing(at);
+  /**
+   * What stands now, for this connection to be told, with the files of the answer and of the turns before it that it is
+   * told of too: a question in it ends no wait of its again.
+   */
+  private tell(token: McpToken, at: At, address: string, before: readonly string[] = []): Standing & { files?: AnswerFile[] } {
+    const { now, turn } = this.look(at);
     if (now.approvals) {
       const pending = new Set(this.from.approvals().map((request) => request.id));
-      const before = [...(this.told.get(token.id) ?? [])].filter((id) => pending.has(id));
-      this.told.set(token.id, new Set([...before, ...now.approvals.map((one) => one.id)]));
+      const known = [...(this.told.get(token.id) ?? [])].filter((id) => pending.has(id));
+      this.told.set(token.id, new Set([...known, ...now.approvals.map((one) => one.id)]));
     }
-    return now;
+    const person = this.personOf(token);
+    const files = [...new Set([...before, ...(turn ? [turn.id] : [])])].flatMap((id) => {
+      const sent = this.from.turns.get(id);
+      return sent ? filesOf(sent, { link: (place) => this.linkTo(token, address, id, place), page: (file) => (person ? this.from.files.page(person, file) : null) }) : [];
+    });
+    return files.length > 0 ? { ...now, files } : now;
   }
 
-  /** The steps after `since`, a page at a time; with none, the newest turn's. */
-  private page(at: At, since: number | undefined, events: boolean): { steps: StepLine[] | ProgramRow[]; cursor: number; more?: true } {
+  /** A file a turn of that conversation sent, or null: another conversation's is not there for this one. */
+  private sentIn(at: At, turn: string, place: number): KeptFile | null {
+    const sent = this.from.turns.get(turn);
+    return sent?.sessionId === sessionOf(at) ? keptFile(sent, place) : null;
+  }
+
+  private linkTo(token: McpToken, address: string, turn: string, at: number): string {
+    return `${address}?file=${this.links.ticket({ connection: token.id, turn, at })}`;
+  }
+
+  /** The steps after `since`, a page at a time; with none, the newest turn's. `turns`: whose they are. */
+  private page(at: At, since: number | undefined, events: boolean): { steps: StepLine[] | ProgramRow[]; turns: string[]; cursor: number; more?: true } {
     const kinds = events ? PROGRAM_ROWS : LINE_ROWS;
     const limit = events ? ROWS_A_READ : LINES_A_READ;
     const newest = this.from.turns.latestForSession(sessionOf(at));
@@ -274,7 +340,8 @@ export class AppConversations {
       if (!own.has(turnId)) own.set(turnId, !isDelegated(this.from.turns.get(turnId)?.cause));
       return own.get(turnId);
     });
-    return { steps: events ? rowsOf(mine) : linesOf(mine, newest?.id), cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
+    const turns = [...own].flatMap(([id, its]) => (its ? [id] : []));
+    return { steps: events ? rowsOf(mine) : linesOf(mine, newest?.id), turns, cursor: cut ? rows.at(-1)!.seq : latest, ...(cut ? { more: true as const } : {}) };
   }
 
   /** Wait until `enough`, a question this connection was not told of, or the time asked for: at most the config's. */

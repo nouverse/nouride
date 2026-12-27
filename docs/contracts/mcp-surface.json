@@ -13,7 +13,7 @@
       },
       {
         "name": "agent_ask",
-        "description": "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: put all it needs in `message`. Returns the conversation's id, its `state`, and the `reply` once there is one. Still `working`: conversation_read with `wait` follows it. `waiting_for_approval`: Nouride has asked its owner, who answers there; you cannot, so tell them and read again later.",
+        "description": "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: put all it needs in `message` and `files`. Returns the conversation's id, its `state`, and once there is one the `reply`, with the `files` it sent. Still `working`: conversation_read with `wait` follows it. `waiting_for_approval`: Nouride has asked its owner, who answers there; you cannot, so tell them and read again later.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -29,6 +29,35 @@
               "type": "string",
               "description": "What you want of it, whole."
             },
+            "files": {
+              "type": "array",
+              "description": "Files to go with it, at most 10. Each has a `name` and one of `text`, `data` or `url`.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "What it is called, with its ending: notes.md, chart.png."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "What is in it, where that is text."
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "What is in it, in base64, where it is not text."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Or the http(s) address of the file itself, which Nouride fetches."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Its media type, where the name does not say it."
+                  }
+                }
+              }
+            },
             "wait": {
               "type": "number",
               "description": "Seconds to wait for the answer before returning what there is; the work goes on either way. Default 30."
@@ -42,7 +71,7 @@
       },
       {
         "name": "conversation_send",
-        "description": "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step.",
+        "description": "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step, or with `files` once it is done.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -53,6 +82,35 @@
             "message": {
               "type": "string",
               "description": "What to say."
+            },
+            "files": {
+              "type": "array",
+              "description": "Files to go with it, at most 10. Each has a `name` and one of `text`, `data` or `url`.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "What it is called, with its ending: notes.md, chart.png."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "What is in it, where that is text."
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "What is in it, in base64, where it is not text."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Or the http(s) address of the file itself, which Nouride fetches."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Its media type, where the name does not say it."
+                  }
+                }
+              }
             },
             "wait": {
               "type": "number",
@@ -67,7 +125,7 @@
       },
       {
         "name": "conversation_read",
-        "description": "How a conversation stands: its `state`, the `reply`, what waits for the owner's approval, and the `steps` the agent took. `background` counts work it left running, whose result comes as a later answer: read again with `since` and `wait` to get it.",
+        "description": "How a conversation stands: its `state`, the `reply`, the `files` the agent sent, what waits for the owner's approval, and the `steps` it took. A file's `link` opens it for an hour, with no key: for your owner, or to fetch it. `file` shows it to you. `background` counts work it left running, whose result comes as a later answer: read again with `since` and `wait` to get it.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -90,6 +148,10 @@
                 "news"
               ],
               "description": "What ends the wait: `answer`, the agent is done or needs its owner (the default); `news`, any new step."
+            },
+            "file": {
+              "type": "string",
+              "description": "One of its `files`, by its id: what is in it, instead of how the conversation stands."
             },
             "events": {
               "type": "boolean",
@@ -761,7 +823,7 @@
       },
       {
         "name": "agent_ask",
-        "description": "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: put all it needs in `message`. Returns the conversation's id, its `state`, and the `reply` once there is one. Still `working`: conversation_read with `wait` follows it. `waiting_for_approval`: Nouride has asked its owner, who answers there, or tells you to: approval_answer.",
+        "description": "Ask one of Nouride's agents something, or give it work, in a new conversation. It has its own tools, files and memory, and has seen nothing of this chat: put all it needs in `message` and `files`. Returns the conversation's id, its `state`, and once there is one the `reply`, with the `files` it sent. Still `working`: conversation_read with `wait` follows it. `waiting_for_approval`: Nouride has asked its owner, who answers there, or tells you to: approval_answer.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -777,6 +839,35 @@
               "type": "string",
               "description": "What you want of it, whole."
             },
+            "files": {
+              "type": "array",
+              "description": "Files to go with it, at most 10. Each has a `name` and one of `text`, `data` or `url`.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "What it is called, with its ending: notes.md, chart.png."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "What is in it, where that is text."
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "What is in it, in base64, where it is not text."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Or the http(s) address of the file itself, which Nouride fetches."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Its media type, where the name does not say it."
+                  }
+                }
+              }
+            },
             "wait": {
               "type": "number",
               "description": "Seconds to wait for the answer before returning what there is; the work goes on either way. Default 30."
@@ -790,7 +881,7 @@
       },
       {
         "name": "conversation_send",
-        "description": "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step.",
+        "description": "Write again in a conversation you started: a follow-up once it has answered, or more to know while it works, which it reads at its next step, or with `files` once it is done.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -801,6 +892,35 @@
             "message": {
               "type": "string",
               "description": "What to say."
+            },
+            "files": {
+              "type": "array",
+              "description": "Files to go with it, at most 10. Each has a `name` and one of `text`, `data` or `url`.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "What it is called, with its ending: notes.md, chart.png."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "What is in it, where that is text."
+                  },
+                  "data": {
+                    "type": "string",
+                    "description": "What is in it, in base64, where it is not text."
+                  },
+                  "url": {
+                    "type": "string",
+                    "description": "Or the http(s) address of the file itself, which Nouride fetches."
+                  },
+                  "type": {
+                    "type": "string",
+                    "description": "Its media type, where the name does not say it."
+                  }
+                }
+              }
             },
             "wait": {
               "type": "number",
@@ -815,7 +935,7 @@
       },
       {
         "name": "conversation_read",
-        "description": "How a conversation stands: its `state`, the `reply`, what waits for the owner's approval, and the `steps` the agent took. `background` counts work it left running, whose result comes as a later answer: read again with `since` and `wait` to get it.",
+        "description": "How a conversation stands: its `state`, the `reply`, the `files` the agent sent, what waits for the owner's approval, and the `steps` it took. A file's `link` opens it for an hour, with no key: for your owner, or to fetch it. `file` shows it to you. `background` counts work it left running, whose result comes as a later answer: read again with `since` and `wait` to get it.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -838,6 +958,10 @@
                 "news"
               ],
               "description": "What ends the wait: `answer`, the agent is done or needs its owner (the default); `news`, any new step."
+            },
+            "file": {
+              "type": "string",
+              "description": "One of its `files`, by its id: what is in it, instead of how the conversation stands."
             },
             "events": {
               "type": "boolean",

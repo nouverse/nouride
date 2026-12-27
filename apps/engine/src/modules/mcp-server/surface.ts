@@ -81,10 +81,16 @@ export function createSurface(deps: SurfaceDeps) {
       if (asked && !asked.readOnly && !deps.acts(token)) return refused(READS_ONLY);
       for (const group of groups) {
         const answer = await group.call(token, name, args, how);
-        if (answer) return deps.mask(answer);
+        if (!answer) continue;
+        const { part, ...said } = answer;
+        // The bytes of a picture or a program go as they are, as they do into a chat: only words can be masked.
+        return { ...deps.mask(said), ...(part ? { part: part.type === "text" ? deps.mask(part) : part } : {}) };
       }
       return refused(`No tool ${name}.`);
     },
+
+    /** The file one of its links opens (`file-links.ts`), with the connection it was given to: `connection` finds that one while it works. */
+    linked: (ticket: string, connection: (id: string) => McpToken | null) => deps.conversations.linked(ticket, connection),
 
     prompt: (token: McpToken, name: string): string | null => deps.mask(personas.prompt(token, name)),
     resource: (token: McpToken, uri: string): string | null => deps.mask(personas.resource(token, uri)),

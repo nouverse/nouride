@@ -9,6 +9,9 @@
  *
  * Off (404, as if absent) until `[mcp_server] enabled`. What a token reaches is `modules/mcp-server`'s. Every call of a
  * tool is in the audit log under the connection that made it, refused ones too: by its name, never what was in it.
+ *
+ * `GET /mcp?file=…` is one file an agent sent an app, by the link its answer gave (`mcp-server/file-links.ts`): at this
+ * address and no other, so whoever puts a proxy in front lets one path through. It takes no token: the link is one.
  */
 
 import type { Context, Hono } from "hono";
@@ -17,13 +20,16 @@ import { MCP_PROTOCOL_VERSIONS, negotiateVersion } from "@nouride/mcp";
 import type { AuditPort } from "@/commons/audit.store.ts";
 import { labelOf, nameGiven } from "@/modules/mcp-server/app-name.ts";
 import type { McpSurface } from "@/modules/mcp-server/surface.ts";
+import type { CallHow } from "@/modules/mcp-server/tool-group.ts";
 import type { McpToken, McpTokenPort } from "@/modules/mcp-server/tokens.store.ts";
+import { askedAt } from "../asked-at.ts";
+import { asciiName, fileResponse } from "../control/file-response.ts";
 
 const log = createLogger("web.mcp");
 
 export interface McpDeps {
-  config: Pick<GlobalConfig, "mcpServer">;
-  tokens: Pick<McpTokenPort, "use" | "named">;
+  config: Pick<GlobalConfig, "mcpServer" | "dashboard">;
+  tokens: Pick<McpTokenPort, "use" | "named" | "working">;
   surface: McpSurface;
   audit: Pick<AuditPort, "record">;
   version: string;
@@ -42,7 +48,7 @@ export type Reply = { jsonrpc: "2.0"; id: string | number | null; result?: unkno
 export const ok = (id: Message["id"], result: unknown): Reply => ({ jsonrpc: "2.0", id: id ?? null, result });
 export const fail = (id: Message["id"], code: number, message: string): Reply => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
 
-async function answer(deps: McpDeps, token: McpToken, message: Message, signal: AbortSignal): Promise<Reply | null> {
+async function answer(deps: McpDeps, token: McpToken, message: Message, how: CallHow): Promise<Reply | null> {
   const { id, method } = message;
   const params = message.params ?? {};
   // A notification wants no answer — `notifications/initialized` is the one every client sends.
@@ -76,7 +82,7 @@ async function answer(deps: McpDeps, token: McpToken, message: Message, signal: 
     case "tools/call": {
       const name = typeof params.name === "string" ? params.name : "";
       const args = params.arguments && typeof params.arguments === "object" ? (params.arguments as Record<string, unknown>) : {};
-      const result = await deps.surface.call(token, name, args, { signal });
+      const result = await deps.surface.call(token, name, args, how);
       const chatId = result.structured?.conversation;
       deps.audit.record({
         action: "mcp_call",
@@ -84,7 +90,7 @@ async function answer(deps: McpDeps, token: McpToken, message: Message, signal: 
         ...(typeof chatId === "string" ? { gatewayId: APP_GATEWAY_ID, chatId } : {}),
         details: { connection: token.id, person: token.person, tool: name.slice(0, 64), ...(result.isError ? { refused: true } : {}) },
       });
-      return ok(id, { content: [{ type: "text", text: result.text }], ...(result.structured ? { structuredContent: result.structured } : {}), isError: result.isError });
+      return ok(id, { content: [{ type: "text", text: result.text }, ...(result.part ? [result.part] : [])], ...(result.structured ? { structuredContent: result.structured } : {}), isError: result.isError });
     }
     case "prompts/list":
       return ok(id, { prompts: deps.surface.offered(token).prompts });
@@ -104,17 +110,30 @@ async function answer(deps: McpDeps, token: McpToken, message: Message, signal: 
   }
 }
 
+/** The file a link opens, to be saved: never drawn here, where it would be a page of the dashboard's own address. */
+function linkedFile(c: Context, deps: McpDeps, ticket: string, now: number): Response {
+  const file = deps.surface.linked(ticket, (id) => deps.tokens.working(id, now));
+  // Read by a person as often as by a program: whoever comes back to an answer an hour later presses it.
+  if (!file) return c.text("This link does not open anything any more. Ask the app for the file again.", 404, { "cache-control": "no-store" });
+  deps.audit.record({ action: "mcp_file", actor: `mcp:${file.token.label}`, gatewayId: APP_GATEWAY_ID, chatId: file.conversation, details: { connection: file.token.id, person: file.token.person } });
+  return fileResponse(file.path, file.size, c.req.header("range"), { "content-type": file.type, "content-disposition": `attachment; filename="${asciiName(file.name)}"`, "cache-control": "no-store" });
+}
+
 export function mountMcp(app: Hono, deps: McpDeps): void {
   app.all("/mcp", async (c) => {
     if (!deps.config.mcpServer.enabled) return c.json({ error: "not_found", path: "/mcp" }, 404);
+    const now = (deps.now ?? Date.now)();
+    const ticket = c.req.method === "GET" || c.req.method === "HEAD" ? c.req.query("file") : undefined;
+    if (ticket !== undefined) return linkedFile(c, deps, ticket, now);
     if (c.req.method !== "POST") return c.body(null, 405, { allow: "POST" });
 
     const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header("authorization") ?? "")?.[1] ?? "";
-    const token = bearer ? deps.tokens.use(bearer, (deps.now ?? Date.now)()) : null;
+    const token = bearer ? deps.tokens.use(bearer, now) : null;
     if (!token) return c.json({ error: "a Nouride MCP token is required. Create one with nouride mcp-server token create" }, 401, { "www-authenticate": 'Bearer realm="nouride"' });
     // A call may wait for an agent's answer longer than an idle connection is kept (`[mcp_server] max_wait_seconds`).
     (c.env as { keepOpen?: (seconds: number) => void } | undefined)?.keepOpen?.(0);
-    return await serveRpc(c, (message) => answer(deps, token, message, c.req.raw.signal), (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }));
+    const how = { signal: c.req.raw.signal, address: askedAt(c.req.raw, deps.config.dashboard.publicUrl) };
+    return await serveRpc(c, (message) => answer(deps, token, message, how), (message, err) => log.warn("mcp call failed", { method: message.method, token_id: token.id, error: String(err) }));
   });
 }
 

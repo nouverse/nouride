@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import { serveHttp, type HttpServer } from "@nouride/runtime";
 import { McpClient, streamableHttpTransport } from "@nouride/mcp";
-import type { LoadedAgent, Tool } from "@nouride/shared";
+import type { GlobalConfig, LoadedAgent, Tool } from "@nouride/shared";
 import type { AppApprovals } from "@/modules/mcp-server/approval-tools.ts";
 import type { AppConversations } from "@/modules/mcp-server/conversations.ts";
 import type { AppCalls } from "@/modules/mcp-server/direct-tools.ts";
@@ -26,7 +26,7 @@ import { GADING_DM, SAM_DM, at, household, scripted, type Household } from "../m
 
 let h: Household;
 let tokens: McpTokenStore;
-const serverConfig = { mcpServer: { enabled: true, maxWaitSeconds: 90 } };
+const serverConfig = { mcpServer: { enabled: true, maxWaitSeconds: 90 }, dashboard: { publicUrl: "" } as GlobalConfig["dashboard"] };
 let server: HttpServer;
 let url: string;
 let audit: AuditLog;
