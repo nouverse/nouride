@@ -6,6 +6,7 @@
  */
 
 import { isAbsolute, realPath, relative } from "@nouride/runtime";
+import { LOCAL_GATEWAY_ID } from "@nouride/shared";
 
 /** A page a link may open: a closed set, so no caller builds a free path. Every id goes through `encodeURIComponent`. */
 export type DashboardPage =
@@ -98,8 +99,12 @@ export function workspaceFilePage(where: { root: string; workspace: string }, fi
   return inside[0] === "shared" && inside.length > 1 ? { kind: "workspace-file", agentId: null, path } : null;
 }
 
-/** The link that opens a file of the workspace, for the reader in a chat: its page where it has one, by the rule for who gets one. */
+/**
+ * The link that opens a file of the workspace, for the reader in a chat: its page where it has one, by the rule for who
+ * gets one. None in a conversation of the dashboard, which opens the file itself where it was sent.
+ */
 export function workspaceFileLink(linkFor: LinkFor, where: { root: string; workspace: string }, to: LinkReader, file: string): string | null {
+  if (to.gatewayId === LOCAL_GATEWAY_ID) return null;
   const page = workspaceFilePage(where, file);
   return page ? linkFor(to, page) : null;
 }

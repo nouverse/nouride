@@ -2,6 +2,7 @@
  * Two or more pictures and videos of one message are an album: a grid of four tiles at most, the last saying how many
  * more there are, each opening the gallery where it is. A video plays in the gallery, where its controls take a drag
  * and the arrow keys themselves. A file the browser cannot draw leaves the album, and what is neither stays below it.
+ * What an agent wrote under a file is under that file, and under the album for one of its pictures.
  *
  * Ten pictures were ten rows on a phone, one screen each.
  */
@@ -81,6 +82,15 @@ describe("a message's pictures and videos", () => {
     expect(album(host)!.querySelectorAll("[data-album-video]").length).toBe(1);
     expect(host.textContent).toContain("notes.pdf");
     expect(album(host)!.textContent).not.toContain("notes.pdf");
+  });
+
+  test("what the agent wrote under one is under it: under the album for its pictures, in the file's own column for a file", async () => {
+    const host = await mount([{ ...picture("a.png"), caption: "The *first* of two" }, picture("b.png"), { ...paper, caption: "What was said" }]);
+    const said = [...host.querySelectorAll<HTMLElement>("[data-file-caption]")];
+    expect(said.map((words) => words.textContent)).toEqual(["The first of two", "What was said"]);
+    expect(said[0]!.querySelector("em")!.textContent).toBe("first");
+    expect(said[0]!.previousElementSibling).toBe(album(host));
+    expect([said[1]!.parentElement!.textContent, said[1]!.closest("[data-file-rows]") !== null]).toEqual(["notes.pdfapplication/pdfWhat was said", true]);
   });
 
   test("the last tile opens the gallery on the fourth of seven, and the ones not drawn are gone through there", async () => {

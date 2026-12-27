@@ -1,13 +1,15 @@
 /**
  * Several files sent into a conversation as one set (`send` with `paths`): one message to the gateway that says
  * its files belong together, so a platform with albums shows them as one. A single file is the message it always was.
- * What a reader of the turn finds is the same set: every copy is on the turn when the send returns, in the order sent.
+ * What a reader of the turn finds is the same set: every copy is on the turn when the send returns, in the order sent,
+ * with the words the agent wrote under it.
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import type { ToolContext } from "@nouride/shared";
 import { AttachmentStore } from "@/modules/attachments/store.ts";
+import { toTurnPayload } from "@/modules/turns/transcript.ts";
 import { FakeGateway } from "../helpers.ts";
 import { pipelineBench, type Bench } from "../pipeline-bench.ts";
 
@@ -48,15 +50,32 @@ describe("files sent into a conversation", () => {
     expect(telegram.sent[0]!.attachments![0]!.caption).toBe("Tiga langkah");
   });
 
-  test("their copies are on the turn when the send returns, in the order they were sent", async () => {
+  /** A turn at work in a chat of the dashboard, whose agent sends. */
+  async function atWork(store: typeof AttachmentStore) {
     const dashboard = new FakeGateway("web:dashboard");
-    bench = await pipelineBench({ turns: [], gateway: dashboard, deps: ({ dataDir }) => ({ attachments: new FirstTakesLongest({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 }) }) });
+    const made = (bench = await pipelineBench({ turns: [], gateway: dashboard, deps: ({ dataDir }) => ({ attachments: new store({ rootDir: join(dataDir, "attachments"), maxBytes: 1_000_000 }) }) }));
     const at = { agentId: "nouva", gatewayId: dashboard.id, chatId: "web-1" };
-    const turn = bench.turns.begin({ ...at, sessionId: bench.sessions.load(at).id, prompt: "the three slides" });
+    const turn = made.turns.begin({ ...at, sessionId: made.sessions.load(at).id, prompt: "the three slides" });
+    return { made, turn, ctx: { ...at, senderId: "usr_1" } as ToolContext };
+  }
 
-    await bench.pipeline.sendAttachment({ ...at, senderId: "usr_1" } as ToolContext, [slide("s1.png"), slide("s2.png"), slide("s3.png")]);
+  test("the words under each are on the turn, for whoever reads it where no chat app shows them", async () => {
+    const { made, turn, ctx } = await atWork(AttachmentStore);
+    await made.pipeline.sendAttachment(ctx, [slide("s1.png", "Tiga *langkah*"), slide("s2.png")]);
+    await made.pipeline.sendAttachment(ctx, slide("alone.png", "The whole of it"));
+    const { attachments } = toTurnPayload({ ...made.turns.get(turn)!, steps: [] });
+    expect(attachments!.map((file) => [file.name, file.caption])).toEqual([
+      ["s1.png", "Tiga *langkah*"],
+      ["s2.png", undefined],
+      ["alone.png", "The whole of it"],
+    ]);
+  });
+
+  test("their copies are on the turn when the send returns, in the order they were sent", async () => {
+    const { made, turn, ctx } = await atWork(FirstTakesLongest);
+    await made.pipeline.sendAttachment(ctx, [slide("s1.png"), slide("s2.png"), slide("s3.png")]);
     // Read at once, as whoever waits for the turn's end does: a copy still being written would be missing here.
-    const kept = bench.turns.get(turn)?.attachments ?? [];
+    const kept = made.turns.get(turn)?.attachments ?? [];
     expect(kept.map((file) => [file.name, file.direction, file.path !== undefined])).toEqual([
       ["s1.png", "out", true],
       ["s2.png", "out", true],

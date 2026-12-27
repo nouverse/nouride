@@ -45,6 +45,8 @@ export interface AttachmentPayload {
   kind: string;
   bytes?: number;
   direction: "in" | "out";
+  /** What the agent wrote under it. */
+  caption?: string;
   /** Where to fetch it, or absent when the bytes were never saved. */
   url?: string;
   /** The page of the agent's artifact it was sent from, where it is one: a dashboard path, as a step's `page`. */
@@ -158,6 +160,7 @@ function toAttachmentPayload(
     kind: file.kind,
     ...(file.bytes === undefined ? {} : { bytes: file.bytes }),
     direction: file.direction,
+    ...(file.caption ? { caption: file.caption } : {}),
     ...(file.path ? { url: `turns/${encodeURIComponent(turnId)}/files/${index}` } : {}),
     ...(file.page ? { page: file.page } : {}),
   };

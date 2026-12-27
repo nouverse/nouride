@@ -447,6 +447,7 @@ export class TurnContext extends ActiveTurns {
         kind: file.type,
         ...(file.size === undefined ? {} : { bytes: file.size }),
         direction: "out",
+        ...(file.caption ? { caption: file.caption } : {}),
         ...(copy ? { path: copy.path } : {}),
         ...this.pageSentFrom(ctx.agentId, file),
       });

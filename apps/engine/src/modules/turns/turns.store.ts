@@ -78,6 +78,8 @@ export interface TurnAttachment {
   bytes?: number;
   /** Who sent it: the person, or the agent with `send`. */
   direction: "in" | "out";
+  /** What the agent wrote under it as it sent it. A chat app shows the words with the file; every other reader has them from here. */
+  caption?: string;
   /**
    * Absolute path on disk. **Never sent to a client.**
    *

@@ -316,6 +316,8 @@ export interface TurnAttachment {
   kind: string;
   bytes?: number;
   direction: "in" | "out";
+  /** What the agent wrote under a file it sent, in Markdown. Absent where it wrote nothing. */
+  caption?: string;
   url?: string;
   /**
    * For a file an agent sent from one of its artifact's pages: that page, as a step's `page` names one
