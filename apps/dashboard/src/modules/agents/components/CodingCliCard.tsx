@@ -56,8 +56,8 @@ export function CodingCliCard({ row, data, cliName, agentName, admin, signedOut 
             <CliJobLog job={job} />
           </Details>
         ) : null}
-        {/* Not signed in is said on the profile it is about, below; anything else here. */}
-        <CliTrouble data={data} cliName={cliName} agentName={agentName} signedOut={signedOut} />
+        {/* Not signed in is said on the profile it is about, below, and not there yet just over it; anything else here. */}
+        <CliTrouble data={data} cliName={cliName} agentName={agentName} said={signedOut || (row !== undefined && !row.installed)} />
       </div>
     </Card>
   );
@@ -67,11 +67,11 @@ export function CodingCliCard({ row, data, cliName, agentName, admin, signedOut 
  * What stands in its way, under its CLI: that it cannot answer, in the page's words with its CLI's under Details; or
  * that it answers, and its CLI refused its last message all the same, in the CLI's words, which carry what to change.
  */
-function CliTrouble({ data, cliName, agentName, signedOut }: { data: AgentCli; cliName: string; agentName: string; signedOut: boolean }) {
+function CliTrouble({ data, cliName, agentName, said }: { data: AgentCli; cliName: string; agentName: string; /** Why it cannot answer is on the page already. */ said: boolean }) {
   return (
     <>
       {/* In the page's words: why is its CLI's own, an install command or a process's error, under Details. */}
-      {data.unavailable && !signedOut ? (
+      {data.unavailable && !said ? (
         <div className="alert alert-warning bg-warning/10 border border-warning/30 text-warning rounded-xl p-3 text-xs">
           <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
           {data.plain ? (

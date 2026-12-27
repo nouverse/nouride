@@ -107,13 +107,15 @@ function CliBrain({ agent }: { agent: AgentSummary }) {
     await queryClient.invalidateQueries({ queryKey: ["agent-cli-profiles", agentId] });
   };
   const signedOut = profiles.data?.profiles.some((profile) => profile.inUse && profile.signedIn === false) === true;
+  // What is left to do before it answers, said at the top; one that answers is told nothing of a sign-in it has.
+  const left = row && !row.installed ? `install ${cliName} and sign in to it` : signedOut ? "sign in its account" : null;
 
   return (
     <div className="space-y-6" data-brain="cli">
       <p className="text-base-content/65 max-w-2xl text-sm leading-relaxed">
         {cliName} answers {agentName}, running on this server as {agentName}. It reads {agentName}'s files from the
-        Files tab and uses Nouride's tools (chat, memory, missions). To get it working, sign in its account below; then
-        talk to {agentName} like any agent.
+        Files tab and uses Nouride's tools (chat, memory, missions). {left ? `To get it working, ${left} below; then talk` : "Talk"} to{" "}
+        {agentName} like any agent.
       </p>
 
       <AnsweredByCard agent={agent} admin={admin} />

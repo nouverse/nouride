@@ -308,6 +308,20 @@ describe("an external agent with no model of Nouride's, on an install on a subsc
 });
 
 describe("an external agent's Brain tab", () => {
+  test("says at its top what is left to do before it answers, and nothing of a sign-in where that is done", async () => {
+    const said: string[] = [];
+    for (const profiles of [NOT_SIGNED_IN, SIGNED_IN]) {
+      serve("admin", { ...CLI, login: null, unavailable: null }, profiles);
+      const { host, unmount } = await mount();
+      try {
+        said.push(host.querySelector('[data-brain="cli"] > p')!.textContent!.replace(/\s+/g, " ").split("(chat, memory, missions). ")[1]!.trim());
+      } finally {
+        unmount();
+      }
+    }
+    expect(said).toEqual(["To get it working, sign in its account below; then talk to Coder like any agent.", "Talk to Coder like any agent."]);
+  });
+
   test("says the agent cannot answer until the profile it uses is signed in, and walks the sign-in through", async () => {
     const { posted } = serve("admin");
     const { host, unmount } = await mount();

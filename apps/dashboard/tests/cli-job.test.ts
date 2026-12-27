@@ -279,7 +279,7 @@ describe("the Brain tab of an agent on a CLI that is not set up", () => {
       const path = new URL(String(input), "http://localhost").pathname;
       if (init?.method === "POST") return (posted.push(path), json({ job: job({}) }));
       if (path === "/api/control/auth/me") return json({ id: "u1", username: "mira", role });
-      if (path === "/api/control/agents/coder/cli") return json({ cli: "grok", profile: "default", permissions: "risky", model: null, models: [], effort: null, efforts: [], effortChoices: [], effortDefault: null, unavailable: "Grok Build is not installed on this machine", plain: null, wayBack: null, login: null });
+      if (path === "/api/control/agents/coder/cli") return json({ cli: "grok", profile: "default", permissions: "risky", model: null, models: [], effort: null, efforts: [], effortChoices: [], effortDefault: null, unavailable: "Grok Build is not installed on this machine", plain: "It cannot answer right now. Whoever runs the server can see why under Details.", wayBack: null, login: null });
       if (path === "/api/control/agents/coder/cli/profiles") return json({ profiles: [], separate: true, models: [] });
       if (path === "/api/control/status") return json({ orchestrator: "nouva", agents: [{ id: "coder", displayName: "Coder", external: { cli: "grok", profile: "default", name: "Grok Build" } }, { id: "nouva", displayName: "Nouva" }], gateways: [] });
       if (path === "/api/control/external-clis") return json({ room: { enough: true, bytes: 0, needs: 0 }, clis: [{ id: "grok", name: "Grok Build", command: "grok", installed: false, install: "nouride agents install grok", login: true, installs: true }] });
@@ -307,6 +307,10 @@ describe("the Brain tab of an agent on a CLI that is not set up", () => {
   test("an admin installs it from there", async () => {
     const { host, posted } = await brainTab("admin");
     await eventually(() => button(host, "Install") !== undefined, 3_000, "Install");
+    // Its top says so first: it told of a sign-in alone, with nothing there yet to sign in to.
+    expect(plain(host)).toContain("To get it working, install Grok Build and sign in to it below; then talk to Coder like any agent.");
+    // Why it cannot answer is said with the way out beside it: not once more, with only whoever runs the server to ask.
+    expect(plain(host)).not.toContain("It cannot answer right now.");
     expect(buttons(host).some((words) => words.startsWith("Ask Nouva"))).toBe(false);
     button(host, "Install")!.click();
     await eventually(() => posted.length === 1, 3_000, "the install started");
