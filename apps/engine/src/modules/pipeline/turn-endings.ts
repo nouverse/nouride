@@ -19,7 +19,7 @@ import { keepAgentWords } from "./archive-said.ts";
 import { cutShort } from "./cut-short.ts";
 import { INBOX_FRESH_MS } from "./inbox.store.ts";
 import type { ResumableTurn } from "./provider-resume.ts";
-import { isResumption, workOf } from "./restart-resume.ts";
+import { askedWords, isResumption, workOf } from "./restart-resume.ts";
 import { continueButton, continueEndedButton } from "./resume-ask.ts";
 import { RESTARTING, SILENT, type TurnContext } from "./turn-context.ts";
 import { close, type TurnState } from "./turn-state.ts";
@@ -123,7 +123,7 @@ export async function endEarly(
         ? cut.line
         : cause.kind === "restart"
           ? // The daemon is going down and cannot know for how long: what it says holds either way (`restart-resume.ts`).
-            interruptionReport(closed, workOf({ messageId: envelope.id, prompt: turn.text }, (id) => ctx.deps.turns?.get(id)).prompt, again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS }, room)
+            interruptionReport(closed, askedWords(workOf({ messageId: envelope.id, senderId: envelope.senderId, prompt: turn.text, cause: turn.cause }, (id) => ctx.deps.turns?.get(id)), room), again ? { kind: "once" } : { kind: "if-soon", withinMs: INBOX_FRESH_MS }, room)
           : retrying
             ? [withoutRetryAdvice(how.message), retrySentence(closed, how.retryAt !== undefined, room)].filter(Boolean).join(" ")
             : [how.message, keptSentence(closed, room)].filter(Boolean).join(" ");

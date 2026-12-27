@@ -23,7 +23,7 @@ import { capStoredTurns } from "@/modules/llm/context.ts";
 import type { ChatEventsPort } from "@/modules/chat-events/chat-events.store.ts";
 import { INBOX_FRESH_MS, InboxStore, type InboxPort } from "@/modules/pipeline/inbox.store.ts";
 import { asksAfterCrash, askToCarryOn, postWithContinue, turnsToAsk } from "@/modules/pipeline/resume-ask.ts";
-import { isResumption, turnsToResume, workOf } from "@/modules/pipeline/restart-resume.ts";
+import { askedWords, isResumption, turnsToResume, workOf } from "@/modules/pipeline/restart-resume.ts";
 import { carryingOnOwed, providerResumesOwed } from "@/modules/pipeline/provider-resume.ts";
 import type { Pipeline } from "@/modules/pipeline/index.ts";
 import type { EventsPort } from "@/modules/events/events.store.ts";
@@ -98,7 +98,8 @@ export function recoverTurns(input: {
     const closed = closeTurn([...turn.entries, ...(said ? [{ message: { role: "assistant" as const, content: said } }] : [])], { kind: "restart" }, { complete: turn.complete, said: byCli, worked: byCli });
     const question = turn.entries.find((entry): entry is { message: ChatMessage } => "message" in entry)?.message;
     // What its person asked, where it was itself taking their turn up: its own words are the daemon's.
-    const prompt = record ? workOf(record, (id) => input.turns.get(id)).prompt : question ? messageText(question.content) : "";
+    const work = record ? workOf(record, (id) => input.turns.get(id)) : { prompt: question ? messageText(question.content) : "" };
+    const room = input.isRoom(head.gatewayId, head.chatId);
     // Its last step counts beside its journal: a coding CLI's turn journals its question alone, and read by that it was
     // cut off when it began, however long it worked.
     const cutAt = Math.max(record?.startedAt ?? 0, input.turns.lastWroteAt(turn.turnId) ?? 0, ...turn.entries.flatMap((entry) => ("message" in entry ? [entry.message.timestamp ?? 0] : [])));
@@ -117,7 +118,7 @@ export function recoverTurns(input: {
         : left || worstCut(closed.cutCalls)?.kind === "asks"
           ? { kind: "kept" }
           : { kind: "now" };
-    const report = closed.answer === undefined ? interruptionReport(closed, prompt, onward, input.isRoom(head.gatewayId, head.chatId)) : null;
+    const report = closed.answer === undefined ? interruptionReport(closed, askedWords(work, room), onward, room) : null;
 
     input.atomically(() => {
       const history = input.sessions.load(key).messages;
