@@ -343,6 +343,9 @@ describe("a draft's own limits", () => {
     expect(OWN_LIMITS).toContain("The person sees them before they start it.");
     const fields = (createMissionTools({} as never).chat.definition.parameters as { properties: Record<string, { description: string }> }).properties;
     expect(fields.limit_tokens!.description).toContain("written whole: 250000000 is 250 million");
+    // The bounds a draft is held to: an agent told less would never name more.
+    expect(fields.limit_hours!.description).toContain("0.25 to 168.");
+    expect(fields.limit_turns!.description).toContain("1 to 100000.");
     for (const field of ["limit_hours", "limit_turns", "limit_tokens"]) expect(fields[field]!.description).toContain("Left out: the setting.");
   });
 });

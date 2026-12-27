@@ -5,7 +5,7 @@
  * holds the tool, and is counted (`tests/contracts/tool-schema-budget.test.ts`).
  */
 
-import { LLM_EFFORTS, MISSION_TITLE_MAX } from "@nouride/shared";
+import { LLM_EFFORTS, MISSION_LIMIT_BOUNDS, MISSION_TITLE_MAX } from "@nouride/shared";
 import { LIMIT_FIELDS } from "@/modules/missions/start.ts";
 
 /**
@@ -54,8 +54,8 @@ export const BRIEF_IS = "brief (what the work is, why, what to read, what done m
 export const CHAT_FIELDS = {
   brief: { type: "string", description: `start, edit: the mission's ${BRIEF_IS}. Change it with \`edit\`, never your file tools.` },
   summary: { type: "string", description: "start, edit: the brief told to the person, two to four sentences in their language: what they get, what it takes. The notice says it; give it again with a new goal or brief." },
-  [LIMIT_FIELDS.hours]: { type: "number", description: "A draft's own limit in hours of work, 0.25 to 168. Left out: the setting." },
-  [LIMIT_FIELDS.turns]: { type: "number", description: "Its own limit in turns, 1 to 1000. Left out: the setting." },
+  [LIMIT_FIELDS.hours]: { type: "number", description: `A draft's own limit in hours of work, ${MISSION_LIMIT_BOUNDS.hours.min} to ${MISSION_LIMIT_BOUNDS.hours.max}. Left out: the setting.` },
+  [LIMIT_FIELDS.turns]: { type: "number", description: `Its limit in turns, ${MISSION_LIMIT_BOUNDS.turns.min} to ${MISSION_LIMIT_BOUNDS.turns.max}. Left out: the setting.` },
   [LIMIT_FIELDS.tokens]: { type: "number", description: "Its own limit in tokens, written whole: 250000000 is 250 million. Left out: the setting." },
   attachments: { type: "array", items: { type: "string" }, description: "start, edit, tell, answer: files that go with it, each by its ref in this chat (`attachment_read`) or by a path you can read; with tell and answer a folder too. A file is copied into the mission's folder, a folder is only named." },
   after: { type: "string", description: "Id of a mission a draft starts after, queued until that one is done. \"\" in edit: none." },
