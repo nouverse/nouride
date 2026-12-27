@@ -64,6 +64,7 @@ interface Rules {
   SPEED: number;
   BOMBS: { first: number; most: number };
   BLAST: { r: number; long: number; hurts: number };
+  WHEELS: number;
   WORTH: Record<"crate" | "line" | "boss" | "heart" | "bomb" | "second", number>;
   newRun: () => Run;
   aimAt: (run: Run, x: number, y: number) => void;
@@ -86,7 +87,7 @@ const { FOES, WARNS, warning, dart } = (await import(join(GAME, "foes.mjs"))) as
 const { WEAPONS } = (await import(join(GAME, "weapons.mjs"))) as { WEAPONS: Record<Weapon, { every: number; hurts: number; fast: number; turns: number[] }> };
 const { BOSS, LANES, LASH, lashes } = (await import(join(GAME, "boss.mjs"))) as { BOSS: { hp: number; x: number; w: number; h: number }; LANES: number[]; LASH: { from: number; to: number; wide: number }; lashes: (boss: Boss) => boolean };
 const { placeField } = (await import(join(GAME, "sky.mjs"))) as { placeField: (view: { left: number; top: number; w: number; h: number; scale: number }) => void };
-const { FIELD, LEVEL, ROWS, STEPS, STORM } = (await import(join(GAME, "level.mjs"))) as { FIELD: { w: number; h: number }; LEVEL: Arrival[]; ROWS: number[]; STEPS: Array<{ name: string; from: number; comes: Arrival[] }>; STORM: number };
+const { FIELD, GROUND, LEVEL, ROWS, STEPS, STORM } = (await import(join(GAME, "level.mjs"))) as { FIELD: { w: number; h: number }; GROUND: number; LEVEL: Arrival[]; ROWS: number[]; STEPS: Array<{ name: string; from: number; comes: Arrival[] }>; STORM: number };
 const { STEP, START, BOUNDS, BODY, HEARTS, newRun, aimAt, bomb, step } = rules;
 
 /** A run under way in an empty sky, with nothing to throw: whoever is there is put there by the test. */
@@ -788,24 +789,26 @@ describe("who gets how far", () => {
 describe("in the hand", () => {
   /** The game on a canvas so large, and where the cat is drawn on it. */
   async function onCanvas(width: number, height: number) {
-    const at = { x: 0, y: 0 };
+    const at = { x: 0, y: 0, left: 0, top: 0 };
     const pictures = Object.fromEntries(["cat", "things", "mainframe"].map((name) => [name, { name }]));
     /** Where the pen's nought is, as it was moved there, and what it goes back to. */
     let to = { x: 0, y: 0 };
+    /** And where the stage's corner is by then. */
+    let corner = { left: 0, top: 0 };
     const kept: Spot[] = [];
     const knows: Record<string, unknown> = {
       createLinearGradient: () => ({ addColorStop() {} }),
-      setTransform: () => (to = { x: 0, y: 0 }),
+      setTransform: (k: number, _across: number, _along: number, _k: number, x: number, y: number) => ([to, corner] = [{ x: 0, y: 0 }, { left: -x / k, top: -y / k }]),
       save: () => kept.push(to),
       restore: () => (to = kept.pop() ?? to),
       translate: (x: number, y: number) => (to = { x: to.x + x, y: to.y + y }),
-      drawImage: (picture: unknown) => picture === pictures.cat && Object.assign(at, to),
+      drawImage: (picture: unknown) => picture === pictures.cat && Object.assign(at, to, corner),
     };
     const pen: object = new Proxy(knows, { get: (own, key: string) => own[key] ?? (() => {}), set: () => true });
     const canvas = { clientWidth: width, clientHeight: height, getContext: () => pen };
     globals.borrow({ window: { devicePixelRatio: 1 }, document: { createElement: () => ({ getContext: () => pen }) } });
     const { createGame } = (await import(join(GAME, "game.mjs"))) as {
-      createGame: (given: object) => { begin: (dark: boolean) => void; fit: () => void; step: () => void; draw: (now: number) => void; act: (name: string, on: boolean) => void; letGo: () => void; tally: () => Record<string, number>; point: (what: string, spot: object) => void };
+      createGame: (given: object) => { begin: (dark: boolean) => void; fit: () => void; step: () => void; draw: (now: number) => void; act: (name: string, on: boolean) => void; letGo: () => void; state: () => string; tally: () => Record<string, number>; point: (what: string, spot: object) => void };
     };
     const game = createGame({ canvas, pictures, calm: false, speaker: { play() {}, beats() {} } });
     game.begin(false);
@@ -819,6 +822,12 @@ describe("in the hand", () => {
         for (let t = 0; t < 0.5; t += STEP) game.step();
         game.draw(0);
         return { x: Math.round(at.x), y: Math.round(at.y) };
+      },
+      /** Where it is on the stage when all is over and nothing moves any more, in units from its corner. */
+      ends() {
+        while (game.state() !== "still") game.step();
+        game.draw(0);
+        return { x: at.x - at.left, y: at.y - at.top, wheels: at.y + rules.WHEELS };
       },
     };
   }
@@ -873,6 +882,20 @@ describe("in the hand", () => {
     game.point("down", finger(1, 10, 10));
     game.point("move", finger(1, 90, 90));
     expect(cat().x).toBe(Math.round(from.x + 26 / scale));
+  });
+
+  test("whoever is out of it comes down to the ground whole and in sight, on a stage of any shape", async () => {
+    /** As far as it is drawn, about its middle, with its parachute. */
+    const drawn = { side: 52, up: 95, down: 36 };
+    for (const [width, height] of [[1240, 512], [994, 379], [671, 256], [732, 576], [390, 480], [280, 320]] as const) {
+      for (const [across, along] of [[0.5, 0.16], [0.5, 0.86], [0.1, 0.5]] as const) {
+        const { game, scale, ends } = await onCanvas(width, height);
+        game.point("move", { id: 1, x: width * across, y: height * along, mouse: true });
+        const { x, y, wheels } = ends();
+        // With a little of the street under its wheels.
+        expect([width, along, Math.abs(wheels - GROUND) < 1, x >= drawn.side, x + drawn.side <= width / scale, y >= drawn.up, y + drawn.down + 12 <= height / scale]).toEqual([width, along, true, true, true, true, true]);
+      }
+    }
   });
 
   test("a mouse is where the cat goes, on a stage of any shape, and only while it is over it", async () => {
@@ -937,7 +960,7 @@ describe("the game's pictures", () => {
     const cat = drawnIn("cat.webp", pose.w, pose.h);
     expect(cat.size).toEqual([Object.keys(poses).length * pose.w, pose.h]);
     expect(Object.values(poses).map(({ at }) => at)).toEqual(cat.cells.map((_, i) => i));
-    const down = Number(/const DOWN = (\d+);/.exec(scene)![1]);
+    const down = rules.WHEELS;
     for (const [name, { at }] of Object.entries(poses)) {
       const { left, right, top, bottom } = cat.cells[at]!;
       const [up, under, back, front] = [(pose.wheels.y - top) * pose.units - down, down + (bottom - pose.wheels.y) * pose.units, (pose.wheels.x - left) * pose.units, (right - pose.wheels.x) * pose.units];

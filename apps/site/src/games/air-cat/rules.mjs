@@ -84,8 +84,10 @@ const AHEAD = 3.2;
 export const SPEED = 260;
 /** From the middle of the cat down to its wheels. */
 export const WHEELS = 36;
-/** Where it ends up when all is over: beside what is said then. */
+/** Where it ends up when it has won: beside what is said then. */
 const REST = { x: 64, y: 300 };
+/** How it comes down on the parachute every scooter has: slowly, and back a little with the wind. */
+const FALLS = { x: -60, y: 74 };
 
 /** What is worth something beside putting somebody right (`FOES`). */
 export const WORTH = { crate: 20, line: 50, boss: 1000, heart: 200, bomb: 100, second: 10 };
@@ -196,9 +198,9 @@ export function bomb(run) {
 function moveCat(run) {
   const { cat, aim, held } = run;
   if (run.mode === 'lost') {
-    // Down, slowly, on the parachute every scooter has.
-    cat.vx = cat.x > REST.x ? -46 : 0;
-    cat.vy = cat.y < GROUND - WHEELS ? 74 : 0;
+    const down = cat.y >= GROUND - WHEELS;
+    cat.vx = down ? 0 : FALLS.x;
+    cat.vy = down ? 0 : FALLS.y;
   } else {
     if (run.mode === 'won') {
       aim.x += (REST.x - aim.x) * 1.4 * STEP;

@@ -18,7 +18,7 @@ import { sheet } from '../shared/view.mjs';
 import { BOSS, LASH } from './boss.mjs';
 import { FOES, warning } from './foes.mjs';
 import { FIELD, GROUND } from './level.mjs';
-import { BLAST, SAFE, THROWN } from './rules.mjs';
+import { BLAST, SAFE, THROWN, WHEELS } from './rules.mjs';
 import { CLOUDS, DASHES, FAR, LIGHT } from './sky.mjs';
 
 /** The sheet of things: how many across, a cell in pixels; and of each piece its cell, and how many units that cell is wide. */
@@ -60,8 +60,9 @@ const POSES = {
   won: { at: 4, leans: 0, end: [-40, 11] },
   throwing: { at: 5, leans: 0, end: [-39, 12] },
 };
-/** From the middle of the cat down to the middle between its wheels. */
-const DOWN = 36;
+/** So much of the street is to be seen under a cat that came down there, and so much room it has at its back. */
+const STREET = 26;
+const BACK = 56;
 
 /** The mainframe: a picture in pixels, how large that is here, and its middle in it. */
 const FRAME = { w: 416, h: 560, units: 0.44, middle: { x: 196, y: 236 } };
@@ -106,6 +107,8 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
   let bits = [];
   let shake = 0;
   let lean = 0;
+  /** Where the top of the stage is by now. */
+  let top = view.top;
   /** Seconds since it was hit, and since it threw a bomb. */
   const since = { hit: 9, bomb: 9, puff: 0 };
   const { dot } = brush;
@@ -136,10 +139,10 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
     pen.save();
     pen.translate(0, GROUND);
     pen.scale(FAR, FAR);
-    const stage = { left: view.left / FAR, top: (view.top - GROUND) / FAR, w: view.w / FAR, h: (GROUND - view.top) / FAR + 1 };
+    const stage = { left: view.left / FAR, top: (top - GROUND) / FAR, w: view.w / FAR, h: (GROUND - top) / FAR + 1 };
     town.sky(dark, stage, view.light ? { ...LIGHT, x: view.light.x / FAR, y: (view.light.y - GROUND) / FAR } : { ...LIGHT, x: FIELD.w / FAR - LIGHT.x });
     town.pass(dark, distance, stage);
-    const under = (view.top + view.h - GROUND) / FAR;
+    const under = (top + view.h - GROUND) / FAR;
     if (under > 0) {
       town.both(dark, (paint) => {
         pen.fillStyle = paint.ground;
@@ -159,7 +162,7 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
   const drawHaze = (dark) => {
     const from = FIELD.w + 8;
     const wide = view.left + view.w - from;
-    if (wide > 20) pen.drawImage(haze.at(dark, (GROUND - view.top) / FAR), from, view.top, wide + 1, GROUND - view.top);
+    if (wide > 20) pen.drawImage(haze.at(dark, (GROUND - top) / FAR), from, top, wide + 1, GROUND - top);
   };
 
   /** @param {Run} run @param {number} ahead @param {number} now */
@@ -301,7 +304,8 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
 
   /** @param {Run} run @param {number} ahead @param {number} now */
   const drawCat = (run, ahead, now) => {
-    const x = run.cat.x + run.cat.vx * ahead;
+    // Out of it, it goes with the wind, and not off the stage.
+    const x = Math.max(run.mode === 'lost' ? view.left + BACK : -Infinity, run.cat.x + run.cat.vx * ahead);
     const y = run.cat.y + run.cat.vy * ahead;
     const name = run.mode === 'lost' || since.hit < 0.5 ? 'hit' : run.mode === 'won' ? 'won' : since.bomb < 0.4 ? 'throwing' : lean < -0.32 ? 'climbing' : lean > 0.32 ? 'diving' : 'level';
     const { at, leans, end } = POSES[name];
@@ -342,7 +346,7 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
       pen.restore();
     }
     const { w, h, units, wheels } = POSE;
-    pen.drawImage(pictures.cat, at * w, 0, w, h, -wheels.x * units, DOWN - wheels.y * units, w * units, h * units);
+    pen.drawImage(pictures.cat, at * w, 0, w, h, -wheels.x * units, WHEELS - wheels.y * units, w * units, h * units);
     pen.restore();
     pen.globalAlpha = 1;
   };
@@ -440,8 +444,10 @@ export function createScene({ pen, view }, pictures, calm, far = 1) {
         bit.x += bit.vx * seconds;
         bit.y += bit.vy * seconds;
       }
+      // A wide stage shows no ground: it goes along with a cat that comes down there, no faster than that.
+      top = run.mode === 'lost' ? Math.max(view.top, run.cat.y + run.cat.vy * ahead + WHEELS + STREET * Math.min(1, run.over) - view.h) : view.top;
       const jolt = shake * shake * 6;
-      pen.setTransform(view.k, 0, 0, view.k, (Math.sin(now * 71) * jolt - view.left) * view.k, (Math.cos(now * 83) * jolt - view.top) * view.k);
+      pen.setTransform(view.k, 0, 0, view.k, (Math.sin(now * 71) * jolt - view.left) * view.k, (Math.cos(now * 83) * jolt - top) * view.k);
       const flown = run.distance + run.speed * ahead;
       drawBack(dark, flown);
       drawLash(run, now);
