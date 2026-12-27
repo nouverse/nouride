@@ -84,7 +84,7 @@ interface Nature {
 const rules = (await import(join(GAME, "rules.mjs"))) as Rules;
 const { FOES, WARNS, warning, dart } = (await import(join(GAME, "foes.mjs"))) as { FOES: Record<string, Nature>; WARNS: number; warning: (foe: Foe) => number; dart: (kind: string, x: number, y: number, vx: number, vy: number) => Dart };
 const { WEAPONS } = (await import(join(GAME, "weapons.mjs"))) as { WEAPONS: Record<Weapon, { every: number; hurts: number; fast: number; turns: number[] }> };
-const { BOSS, LASH, lashes } = (await import(join(GAME, "boss.mjs"))) as { BOSS: { hp: number; x: number; w: number; h: number }; LASH: { from: number; to: number; wide: number }; lashes: (boss: Boss) => boolean };
+const { BOSS, LANES, LASH, lashes } = (await import(join(GAME, "boss.mjs"))) as { BOSS: { hp: number; x: number; w: number; h: number }; LANES: number[]; LASH: { from: number; to: number; wide: number }; lashes: (boss: Boss) => boolean };
 const { FIELD, LEVEL, ROWS, STEPS, STORM } = (await import(join(GAME, "level.mjs"))) as { FIELD: { w: number; h: number }; LEVEL: Arrival[]; ROWS: number[]; STEPS: Array<{ name: string; from: number; comes: Arrival[] }>; STORM: number };
 const { STEP, START, BOUNDS, BODY, HEARTS, newRun, aimAt, bomb, step } = rules;
 
@@ -490,29 +490,50 @@ describe("the old mainframe", () => {
     expect(lash(HALF)).toBeLessThan(lash(HALF + 1) * 0.85);
   });
 
-  test("a cable is shown in its lane before it comes, and leaves room beside it: one lane at first, two later", () => {
+  /** Where it has just marked its lanes, for a cat at that height. */
+  function marks(hp: number, y: number): Run {
+    const run = awake({ hp, act: "swarm", since: 9, turn: 0, lanes: [] });
+    Object.assign(run.cat, { x: 100, y });
+    aimAt(run, 100, y);
+    while (!run.boss!.lanes.length) step(run);
+    return Object.assign(run, { hearts: HEARTS, safe: 0, foes: [], darts: [] });
+  }
+
+  test("a cable is shown in its lane before it comes, and there is time to get away from it: one lane at first, two later", () => {
     for (const [hp, lanes] of [[BOSS.hp, 1], [HALF, 2]] as const) {
       for (const y of [BOUNDS.top, 130, 180, 260, BOUNDS.bottom]) {
-        const run = awake({ hp, act: "swarm", since: 9, turn: 0, lanes: [] });
-        Object.assign(run.cat, { x: 100, y });
-        aimAt(run, 100, y);
-        while (!run.boss!.lanes.length) step(run);
-        const marked = [...run.boss!.lanes];
-        expect([hp, y, marked.length]).toEqual([hp, y, lanes]);
-        // The lane it is in, and the time to leave it.
-        expect(Math.min(...marked.map((lane) => Math.abs(lane - run.cat.y)))).toBeLessThan(45);
-        Object.assign(run, { hearts: HEARTS, safe: 0, darts: [] });
-        let [shown, before] = [0, 0];
+        const run = marks(hp, y);
+        expect([hp, y, run.boss!.lanes.length]).toEqual([hp, y, lanes]);
+        expect(Math.min(...run.boss!.lanes.map((lane) => Math.abs(lane - run.cat.y)))).toBeLessThan(45);
+        let before = 0;
         while (!lashes(run.boss!)) {
           before = run.hearts;
           step(run);
-          shown += STEP;
         }
         // Not before it is there, and then at once.
-        expect([hp, y, before, run.hearts, run.happened.at(-1)?.of, shown > 0.7]).toEqual([hp, y, HEARTS, HEARTS - 1, "lash", true]);
-        const free = Array.from({ length: 60 }, (_, i) => BOUNDS.top + (i * (BOUNDS.bottom - BOUNDS.top)) / 59).filter((at) => marked.every((lane) => Math.abs(lane - at) > LASH.wide + BODY));
-        expect(Math.min(...free.map((at) => Math.abs(at - y)))).toBeLessThan(90);
+        expect([hp, y, before, run.hearts, run.happened.at(-1)?.of]).toEqual([hp, y, HEARTS, HEARTS - 1, "lash"]);
+        // Whoever sees it a moment later and holds a key, the slowest way there is, is out of its way in time: from the edge of the field too.
+        const left = (["up", "down"] as const).map((key) => {
+          const away = marks(hp, y);
+          play(away, 0.35);
+          away.held[key] = true;
+          while (away.boss!.act === "lash") step(away);
+          return away.hearts;
+        });
+        expect([hp, y, Math.max(...left)]).toEqual([hp, y, HEARTS]);
       }
+    }
+  });
+
+  test("there is no height to hold still at: a cable reaches between two lanes too, and nobody sees it through from one place", () => {
+    const heights = Array.from({ length: BOUNDS.bottom - BOUNDS.top + 1 }, (_, i) => BOUNDS.top + i);
+    expect(heights.filter((y) => Math.min(...LANES.map((lane) => Math.abs(lane - y))) >= LASH.wide + BODY)).toEqual([]);
+    // Right under it, where no spark and no bug comes by.
+    for (const weapon of ["parcel", "letter", "pigeon", "stamp"] as const) {
+      const run = inOpenSky(weapon, { x: BOUNDS.right, y: (LANES[2]! + LANES[3]!) / 2 });
+      run.time = STORM;
+      while (run.mode === "flying" && run.time < STORM + 120) step(run);
+      expect([weapon, run.mode, run.hit]).toEqual([weapon, "lost", "lash"]);
     }
   });
 
@@ -619,7 +640,7 @@ function looksAhead(every: number, fast: number) {
       }
       for (const { x: fromX, y: fromY, vx, vy, pull, r } of run.darts) sum += near(Math.hypot(atX - fromX - vx * t, atY - fromY - vy * t - (pull * t * t) / 2) - r);
       if (!boss) continue;
-      if (boss.act === "lash" && boss.since + t > 0.9 && boss.since + t < 1.6 && boss.lanes.some((lane) => Math.abs(atY - lane) < LASH.wide + BODY + 5)) sum += 60;
+      if (boss.act === "lash" && boss.since + t > LASH.from - 0.1 && boss.since + t < LASH.to + 0.1 && boss.lanes.some((lane) => Math.abs(atY - lane) < LASH.wide + BODY + 5)) sum += 60;
       if (atX > boss.x - BOSS.w / 2 - 40) sum += 60;
     }
     const front = boss ?? run.foes.filter((foe) => foe.x < 620 && foe.x > x).sort((a, b) => a.x - b.x)[0];

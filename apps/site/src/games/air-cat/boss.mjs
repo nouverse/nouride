@@ -15,8 +15,8 @@ import { dart } from './foes.mjs';
 export const BOSS = { hp: 360, x: 505, y: 196, w: 128, h: 176 };
 /** The lanes its cables lash along. */
 export const LANES = [78, 160, 242, 324];
-/** A lash: shown for so long, there until then, and so far to either side of its lane. */
-export const LASH = { from: 1, to: 1.5, wide: 23 };
+/** A lash: shown for so long, there until then, and so far to either side of its lane. No height between two lanes is out of its reach, and with two of them marked there is still time to get past both with a held key. */
+export const LASH = { from: 1.15, to: 1.65, wide: 27 };
 /** How long it takes to come, and from how far. */
 const COMES = 3.4;
 const FAR = 640;
