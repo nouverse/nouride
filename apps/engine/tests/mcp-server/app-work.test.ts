@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import { APP_GATEWAY_ID, type ApprovalRequest, LOCAL_GATEWAY_ID } from "@nouride/shared";
+import { type ApprovalRequest, LOCAL_GATEWAY_ID } from "@nouride/shared";
 import { migrate } from "@/db/index.ts";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
 import { CronStore, type JobInput } from "@/modules/cron/cron.store.ts";
@@ -398,12 +398,12 @@ describe("automations", () => {
   test("a proposed one waits for its owner; another's, another agent's and one that never was read the same", async () => {
     const { b, cron } = await start();
     const { value } = b.connect({ scopes: ["schedules"] });
-    const proposed = cron.create(job({ owner: undefined, proposal: { by: "nova", gatewayId: APP_GATEWAY_ID, chatId: "x", for: MIRA, at: 1 }, enabled: false }));
+    const proposed = cron.create(job({ owner: undefined, proposal: { by: "nova", gatewayId: "telegram:main", chatId: "555", for: "555", at: 1 }, enabled: false }));
     const his = cron.create(job({ owner: "telegram:555", target: { gatewayId: "telegram:main", chatId: "555" } }));
     const kelanas = cron.create(job({ agentId: "kelana" }));
     const nothing = refusal("There is no such automation. schedules_list has the ones this app may see.");
     for (const schedule of [proposed.id, his.id, kelanas.id, "cron_x", "", undefined]) expect(await b.call(value, "schedule_read", { schedule })).toMatchObject(nothing);
-    b.bench.sessions.keepOpened({ agentId: "nova", gatewayId: "telegram:main", chatId: MIRA_CHAT }, `telegram:${MIRA_CHAT}`);
+    // Its card went to a chat she never wrote in: hers all the same, since it was asked for by her.
     const mine = cron.create(job({ proposal: { by: "nova", gatewayId: "telegram:main", chatId: MIRA_CHAT, for: MIRA_CHAT, at: 1 }, enabled: false }));
     expect((await b.call(value, "schedule_read", { schedule: mine.id })).data as unknown).toMatchObject({ state: "proposed", waits_for: "its owner to turn it on" });
   });

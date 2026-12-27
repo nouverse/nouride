@@ -330,6 +330,26 @@ describe("her own", () => {
     expect(h.store.get(id)?.proposal).toBeUndefined();
   });
 
+  test("a proposal asked for by her is hers wherever its card went, also in a chat she never wrote in; another person's there is not", async () => {
+    const h = await house();
+    // On a connection neither of them wrote to: nobody opened a chat there, and the card went by the number in People.
+    const asked = (name: string, senderId: string) => {
+      const at = { gatewayId: "telegram:kelana", chatId: senderId };
+      return h.store.create(job({ name, createdBy: "agent:nova", target: at, proposal: proposalFor("nova", { ...at, senderId }, 1) }));
+    };
+    const hers = asked("asked by her", "555");
+    const his = asked("asked by him", "814");
+    expect(await h.names("/automations", "automations")).toEqual(["asked by her", "hers", "hook", "proposed", "to her"]);
+    expect((await h.ask("GET", `/automations/${his.id}`)).status).toBe(404);
+    expect((await h.ask("POST", `/cron/${his.id}/enable`)).status).toBe(404);
+    as = "gading";
+    expect(await h.names("/automations", "automations")).toEqual(["asked by him", "his", "hook", "nobody's", "to her"]);
+    expect(await h.names("/automations?whose=person:rina", "automations")).toContain("asked by her");
+    as = "rina";
+    expect((await h.ask("POST", `/cron/${hers.id}/enable`)).status).toBe(200);
+    expect(h.store.get(hers.id)).toMatchObject({ enabled: true, owner: "web:u2" });
+  });
+
   test("a change proposed in her chat to another person's automation is not hers to turn on; one to her own is", async () => {
     const h = await house();
     const change = (replaces: string, name: string) => h.store.create(job({ name, createdBy: "agent:nova", target: HER_WEB, proposal: proposalFor("nova", { ...HER_WEB, senderId: "u2" }, 1, { replaces }) }));

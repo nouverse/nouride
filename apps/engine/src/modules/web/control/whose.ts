@@ -12,7 +12,8 @@
  * An automation and a mission are a person's too (`Job.owner`, `Mission.owner`): every account read and changed every
  * one. Each is **seen** by its owner's person and by whoever may open the chat it reports to, since it writes there,
  * and **changed** by its owner's person alone. One nobody owns (made from the command line, a proposal nobody turned
- * on, one from before whose maker cannot be read) is seen by whoever its chat is, and changed by an admin.
+ * on, one from before whose maker cannot be read) is seen by whoever its chat is, and changed by an admin. A proposal
+ * is seen by whom it was asked for as well, whether or not they ever wrote in the chat its card went to.
  *
  * An admin and the control token open every one. Everyone else is answered, for a chat that is not theirs, as for a
  * chat that is not there: a refusal would say it exists. One question, asked by every route that names a
@@ -154,13 +155,16 @@ export interface Thing {
    * not started. Whoever may open its chat answers it, and it becomes theirs.
    */
   proposed?: boolean;
+  /** Whom a proposal was asked for, as People writes an id: its card may wait in a chat they never wrote in. */
+  askedFor?: string | undefined;
   /** A proposed change: the id of the job it would rewrite. Answered by whoever may change that job. */
   replaces?: string;
 }
 
 export function thingOfJob(job: Pick<Job, "owner" | "proposal" | "target" | "delivery">): Thing {
-  const reportsTo = job.proposal ? { gatewayId: job.proposal.gatewayId, chatId: job.proposal.chatId } : deliveryTarget(job as Job);
-  return { owner: job.owner, reportsTo, ...(job.proposal ? { proposed: true } : {}), ...(job.proposal?.replaces ? { replaces: job.proposal.replaces } : {}) };
+  const asked = job.proposal;
+  if (!asked) return { owner: job.owner, reportsTo: deliveryTarget(job as Job) };
+  return { owner: job.owner, reportsTo: { gatewayId: asked.gatewayId, chatId: asked.chatId }, proposed: true, askedFor: ownerIdentity(asked.gatewayId, asked.for), ...(asked.replaces ? { replaces: asked.replaces } : {}) };
 }
 
 export function thingOfMission(mission: Pick<Mission, "owner" | "gatewayId" | "chatId" | "status" | "waitKind" | "startedAt">): Thing {
@@ -179,12 +183,12 @@ function thingBehind(deps: KindSources, kind: "job" | "mission", chatId: string)
 }
 
 /**
- * Whether an automation or a mission is the reader's: they own it, or it reports to a chat that is theirs (`isMine`),
- * since what writes to a person's chat is theirs to read. What Mine lists, for an admin as for anyone. Another
- * automation's or mission's own conversation is no person's chat.
+ * Whether an automation or a mission is the reader's: they own it, it was proposed to them, or it reports to a chat that
+ * is theirs (`isMine`), since what writes to a person's chat is theirs to read. What Mine lists, for an admin as for
+ * anyone. Another automation's or mission's own conversation is no person's chat.
  */
 function isMineThing(deps: KindSources, reader: Reader, thing: Thing, spoke: Spoke): boolean {
-  if (thing.owner && reader.ids.includes(thing.owner)) return true;
+  if ([thing.owner, thing.askedFor].some((who) => who && reader.ids.includes(who))) return true;
   const to = thing.reportsTo;
   if (!to) return false;
   const kind = kindOf(deps, to.gatewayId, to.chatId);
