@@ -59,7 +59,7 @@ perubahannya boleh dibagikan. Menawarkan Nouride, atau sesuatu yang fungsinya sa
 layanan komersial butuh lisensi dari Nouverse Technologies. Setiap versi jadi open source, Apache 2.0, dua tahun setelah
 dirilis. Bridge WhatsApp serta skill dan template agent bawaan
 memakai MIT, jadi agent dan skill yang kamu jalankan bebas kamu ubah. Kodenya ada di
-[github.com/nouverse/nouride](https://github.com/nouverse/nouride).
+[github.com/nouverse/nouride](https://github.com/nouverse/nouride). [Seluruh lisensinya →](/id/docs/reference/license/)
 
 ## Menyiapkan
 

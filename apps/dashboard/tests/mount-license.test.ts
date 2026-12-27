@@ -8,7 +8,9 @@
  */
 
 import { describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import type { LicenseEdition, LicenseShown, LicenseStatus } from "@nouride/wire";
+import { DOCS_URL } from "@/commons/lib/docs";
 import { CARRIED } from "@/modules/license/release-copy";
 import { answer, dom, enabled, press, recordPosts, renderPage, RESPONSES, type, useMountHarness, WIRE } from "./mount-harness.ts";
 import { READ_AT, STATES, type StateName } from "./license-states.ts";
@@ -164,7 +166,11 @@ describe("the two editions", () => {
       expect(benefits(host, "community")).toEqual(COMMUNITY.benefits);
       expect(benefits(host, "pro")).toEqual(["Everything in Community", ...PRO.benefits]);
       expect(said(card(host, "community"))).toContain("Free");
-      expect(said(card(host, "community"))).toContain("No license needed");
+      expect(said(card(host, "community"))).toContain("Under the FSL-1.1 license");
+      // The terms themselves, on a page of the manual that is there.
+      const terms = new URL([...card(host, "community").querySelectorAll("a")].find((link) => said(link).includes("FSL"))!.href);
+      expect(terms.href).toBe(`${DOCS_URL}/docs/reference/license/`);
+      expect(existsSync(new URL(`../../site/src/content/docs/en${terms.pathname.replace(/\/$/, "")}.mdx`, import.meta.url))).toBe(true);
       expect(said(card(host, "community"))).toContain(COMMUNITY.description!);
       expect(said(card(host, "pro"))).toContain("500 NOU · $50 or Rp500.000Pay once, for one machine");
       expect(said(card(host, "pro"))).toContain(PRO.description!);
@@ -194,7 +200,7 @@ describe("the two editions", () => {
   test("a Pro the Vault does not have on sale is there by name, and says so; a Community it does not list is whole all the same", async () => {
     await page("communityNotListed", (host) => {
       expect(benefits(host, "community")).toEqual(CARRIED.community.benefits);
-      expect(said(card(host, "community"))).toStartWith(`Community You have thisFreeNo license needed${CARRIED.community.description}`);
+      expect(said(card(host, "community"))).toStartWith(`Community You have thisFreeUnder the FSL-1.1 license${CARRIED.community.description}`);
     });
     await page("notOnSale", (host) => {
       expect(said(card(host, "pro"))).toBe("ProPro is not on sale just now.I have a license, connect it");
@@ -213,7 +219,7 @@ describe("without the Vault", () => {
       await page(state, (host) => {
         expect(benefits(host, "community")).toEqual(CARRIED.community.benefits);
         expect(benefits(host, "pro")).toEqual(["Everything in Community", ...CARRIED.pro.benefits]);
-        expect(said(card(host, "community"))).toContain(`FreeNo license needed${CARRIED.community.description}`);
+        expect(said(card(host, "community"))).toContain(`FreeUnder the FSL-1.1 license${CARRIED.community.description}`);
         expect(said(card(host, "pro"))).toContain(`See the price in the Vault Pay once, for one machine${CARRIED.pro.description}`);
         // Each its own, of the files the release brings.
         expect(drawnAt(host)).toEqual((["community", "pro"] as const).map((which) => [expect.stringMatching(new RegExp(`/${which}\\.webp$`)) as string, CARRIED[which].picture.alt]));

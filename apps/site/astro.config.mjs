@@ -144,6 +144,7 @@ const sidebar = [
       { label: 'Configuration', slug: 'docs/reference/config', translations: { id: 'Konfigurasi' } },
       { label: 'Environment variables', slug: 'docs/reference/environment', translations: { id: 'Environment Variable' } },
       { label: 'FAQ', slug: 'docs/reference/faq' },
+      { label: 'License', slug: 'docs/reference/license', translations: { id: 'Lisensi' } },
     ],
   },
 ];

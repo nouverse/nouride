@@ -56,7 +56,8 @@ The source is public under the Functional Source License 1.1 (`FSL-1.1-ALv2`), w
 Nouride for anything but a competing product, at home, at work and for your clients, change it and share your changes.
 Offering Nouride, or something that does what it does, to others as a commercial product or service needs a licence from
 Nouverse Technologies. Each version becomes open source, Apache 2.0, two years after it is released. The WhatsApp bridge
-and the built-in skills and agent templates are MIT, so you can change the agents and skills you run. The source is at [github.com/nouverse/nouride](https://github.com/nouverse/nouride).
+and the built-in skills and agent templates are MIT, so you can change the agents and skills you run. The source is at
+[github.com/nouverse/nouride](https://github.com/nouverse/nouride). [The whole license →](/en/docs/reference/license/)
 
 ## Setting up
 

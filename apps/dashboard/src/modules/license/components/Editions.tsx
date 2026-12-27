@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 import { Check, ExternalLink, Plus } from "lucide-react";
 import type { LicenseEdition, LicenseShown } from "@nouride/wire";
 import { control } from "@/commons/lib/api.client";
+import { DOCS_URL } from "@/commons/lib/docs";
 import { cn } from "@/commons/lib/utils";
 import { dollars, grouped, rupiah } from "../nou";
 import { CARRIED } from "../release-copy";
@@ -22,7 +23,7 @@ export function Editions({ status, actions }: { status: Choosing; actions: Licen
   const { community, pro } = status;
   return (
     <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-      <EditionCard which="community" edition={drawnAs("community", community)} here={now === "community"} price={<Price under="No license needed">Free</Price>} />
+      <EditionCard which="community" edition={drawnAs("community", community)} here={now === "community"} price={<Price under={<OwnLicense />}>Free</Price>} />
       <EditionCard
         which="pro"
         edition={drawnAs("pro", pro)}
@@ -117,12 +118,25 @@ function Picture({ src, alt, here }: { src: string; alt: string; here: boolean }
   );
 }
 
-function Price({ under, children }: { under: string; children: ReactNode }) {
+function Price({ under, children }: { under: ReactNode; children: ReactNode }) {
   return (
     <div className="mt-3.5">
       <p className="text-[26px] font-bold leading-tight tracking-[-0.015em] tabular-nums text-base-content">{children}</p>
       <p className="mt-0.5 text-[13px] leading-relaxed text-base-content/65">{under}</p>
     </div>
+  );
+}
+
+/** The terms Community is free under, in the manual: a link as high as a finger, on a line as high as its words. */
+function OwnLicense() {
+  return (
+    <>
+      Under the{" "}
+      <a href={`${DOCS_URL}/docs/reference/license/`} target="_blank" rel="noreferrer" className="-my-3 inline-block whitespace-nowrap py-3 text-secondary hover:underline">
+        FSL-1.1 license
+        <ExternalLink size={12} className="ml-1 inline align-[-1px]" aria-hidden="true" />
+      </a>
+    </>
   );
 }
 

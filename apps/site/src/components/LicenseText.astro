@@ -1,0 +1,22 @@
+---
+/** The repository's own LICENSE, word for word: read from the file as the site is built, so the page cannot say another. */
+import license from '../../../../LICENSE?raw';
+---
+
+<pre class="license-text not-content" tabindex="0" lang="en" dir="ltr">{license.trim()}</pre>
+
+<style>
+  .license-text {
+    margin-top: 1rem;
+    padding: 1.25rem;
+    border: 1px solid var(--sl-color-hairline);
+    border-radius: 1rem;
+    background: var(--sl-color-bg-nav);
+    color: var(--sl-color-text);
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-xs);
+    line-height: 1.7;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>
