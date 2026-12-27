@@ -179,7 +179,7 @@ const MOMENTS: Moment[] = [
       return mission;
     },
     mark: "needs_you",
-    card: "⏸ **The shop page**\nReached its turn limit \\(1 turns\\), and waits\n\nGoing on gives it 1 more turn.\n\nAnswer it on its page.",
+    card: "⏸ **The shop page**\nReached its turn limit \\(1 turn\\), and waits\n\nGoing on gives it 1 more turn.\n\nAnswer it on its page.",
     buttoned: "",
     buttons: ["Continue", "Accept as it is", "Stop"],
     typed: (mission) => `⏸ The shop page (${short(mission)}) reached its turn limit (1 turn), and waits.`,
