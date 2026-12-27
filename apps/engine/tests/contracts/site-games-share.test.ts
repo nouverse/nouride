@@ -427,15 +427,18 @@ describe("the sheet it is shared from", () => {
     expect([plain.send.hidden, plain.save.matches(".quiet"), plain.at.part("refused").hidden]).toEqual([true, false, true]);
     globals.giveBack();
     const shared: Given[] = [];
-    let error = new DOMException("closed", "AbortError");
+    let error: DOMException;
     const { at, draws, send, save } = await over(takes(shared, () => Promise.reject(error)));
     at.part("share").click();
     await draws();
     expect([send.hidden, save.matches(".quiet")]).toEqual([false, true]);
-    // Closed again without sending is no fault.
-    send.click();
-    await eventually(() => shared.length === 1);
-    expect([send.hidden, at.part("refused").hidden]).toEqual([false, true]);
+    // Closed again without sending is no fault, and neither is a press while the device's sheet is still open.
+    for (const [i, name] of ["AbortError", "InvalidStateError"].entries()) {
+      error = new DOMException("not now", name);
+      send.click();
+      await eventually(() => shared.length === i + 1);
+      expect([name, send.hidden, at.part("refused").hidden]).toEqual([name, false, true]);
+    }
     error = new DOMException("no", "NotAllowedError");
     send.click();
     await eventually(() => send.hidden);

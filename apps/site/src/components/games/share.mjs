@@ -106,8 +106,8 @@ export function createSheet(root, draw, words) {
     try {
       await navigator.share(given);
     } catch (error) {
-      // Closed again without sending is no fault.
-      if (error instanceof DOMException && error.name === 'AbortError') return;
+      // Closed again without sending is no fault, and neither is a press while the device's sheet is still open.
+      if (error instanceof DOMException && ['AbortError', 'InvalidStateError'].includes(error.name)) return;
       offer(false);
       part('refused').hidden = false;
       save.focus();
