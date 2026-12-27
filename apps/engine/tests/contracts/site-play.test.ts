@@ -19,6 +19,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
+import ts from "typescript";
 import { borrowedGlobals } from "../../../dashboard/tests/borrowed-globals.ts";
 
 const ROOT = join(import.meta.dir, "../../../..");
@@ -902,9 +903,43 @@ describe("the game on its page", () => {
     expect(read("src/components/play/PlayPage.astro")).toContain("preview={import.meta.env.OG_PLAY_IMAGE}");
   });
 
+  /** What the component itself runs, until somebody plays. */
+  const script = /<script>([\s\S]*?)<\/script>/.exec(read("src/components/play/Game.astro"))![1]!;
+
+  test("where it does not come, Play is Play still, and what to do is said under it and read out", async () => {
+    const both = (await import(join(SITE, "src/i18n/play.mjs"))) as Record<"en" | "id", Record<"play" | "loading" | "failed", string>>;
+    for (const [words, reload] of [[both.en, "reload the page"], [both.id, "muat ulang"]] as const) {
+      const { root } = await page();
+      root.dataset.words = JSON.stringify(words);
+      root.innerHTML = '<p data-dared></p><p data-top><b data-best></b></p><button data-play><span data-play-says></span></button><p class="how"></p><p class="how"></p><p data-live></p>';
+      const asked: Array<(come: boolean) => Promise<void>> = [];
+      let rides = 0;
+      const bring = () =>
+        new Promise((ok, no) => {
+          asked.push(async (come) => {
+            if (come) ok({ openGame: async () => ({ start: () => rides++ }) });
+            else no(new TypeError("error loading dynamically imported module"));
+            for (let i = 0; i < 9; i++) await null;
+          });
+        });
+      const plain = ts.transpile(script.replace(/^\s*import .*$/m, "").replace("import('../../play/game.mjs')", "bring()"), { target: ts.ScriptTarget.ESNext });
+      new Function("bestScore", "daredBy", "bring", plain)(() => 0, () => null, bring);
+      const says = () => [root.dataset.state, ...["[data-play-says]", ".how", ".how + .how", "[data-live]"].map((found) => root.querySelector(found)!.textContent)];
+      const play = () => root.querySelector("[data-play]")!.click();
+      play();
+      play();
+      expect([asked.length, ...says()]).toEqual([1, "loading", words.loading, "", "", ""]);
+      await asked[0]!(false);
+      expect(says()).toEqual(["idle", words.play, words.failed, words.failed, words.failed]);
+      expect(words.failed).toContain(reload);
+      play();
+      await asked[1]!(true);
+      expect([asked.length, rides]).toEqual([2, 1]);
+    }
+  });
+
   test("it is fetched when somebody presses Play, and not before", () => {
     const game = read("src/components/play/Game.astro");
-    const script = /<script>([\s\S]*?)<\/script>/.exec(game)![1]!;
     expect([...script.matchAll(/^\s*import .* from '([^']+)'/gm)].map((line) => line[1])).toEqual(["../../play/score.mjs"]);
     // The one way in is inside the button's own listener.
     const press = script.slice(script.indexOf("part('play').addEventListener('click'"));

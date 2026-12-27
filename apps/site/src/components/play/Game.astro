@@ -123,8 +123,10 @@ const files = { ride: ride.src, air: air.src, tumble: tumble.src, things: things
         const game = await (await import('../../play/game.mjs')).openGame(root);
         game.start();
       } catch {
+        // Play stays Play, and the line under it says what to do. Reloading is named because Firefox never fetches a script twice that failed once.
         root.dataset.state = 'idle';
-        says.textContent = words.failed;
+        says.textContent = words.play;
+        for (const line of root.querySelectorAll('.how, [data-live]')) line.textContent = words.failed;
       }
     });
   }
