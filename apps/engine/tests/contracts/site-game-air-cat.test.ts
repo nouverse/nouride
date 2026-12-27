@@ -884,6 +884,13 @@ describe("in the hand", () => {
     expect(cat().x).toBe(Math.round(from.x + 26 / scale));
   });
 
+  test("nobody looks for a key that throws: wherever it is said how to fly, the cat throws by itself", async () => {
+    const words = (await import(join(GAME, "words.mjs"))) as Record<"en" | "id", { how: { mouse: string; finger: string }; stage: string }>;
+    for (const [{ how, stage }, itself] of [[words.en, "the cat throws by itself"], [words.id, "lemparnya otomatis"]] as const) {
+      for (const said of [how.mouse, how.finger, stage]) expect(said.toLowerCase()).toContain(itself);
+    }
+  });
+
   test("whoever is out of it comes down to the ground whole and in sight, on a stage of any shape", async () => {
     /** As far as it is drawn, about its middle, with its parachute. */
     const drawn = { side: 52, up: 95, down: 36 };

@@ -32,8 +32,8 @@ export const GAMES = [
     id: 'air-cat',
     name: { en: 'Air Cat', id: 'Air Cat' },
     line: {
-      en: 'Fly past bugs, spam and pop-ups, and put an old mainframe right.',
-      id: 'Terbang lewati bug, spam, dan pop-up, lalu bereskan mainframe tua.',
+      en: 'Throw parcels at bugs, spam and pop-ups, and put an old mainframe right.',
+      id: 'Lempar paket ke bug, spam, dan pop-up, lalu bereskan mainframe tua.',
     },
     picture: 'card-{when}.webp',
     best: 'nouride-air-cat-best',
