@@ -1,0 +1,160 @@
+/**
+ * A page of the site with a game on it, for the tests of the games and of their stage: a DOM of its own, a clock that
+ * stands until it is wound, and the fingers and keys of whoever plays.
+ *
+ * What is on the stage is as much of its markup as the script looks for (`PARTS`). `site-games-stage.test.ts` holds that
+ * list to the components. The engine's tests know no DOM names, so what they touch of an element is `El`.
+ */
+
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import type { Borrowed } from "../../../../dashboard/tests/borrowed-globals.ts";
+
+export const ROOT = join(import.meta.dir, "../../../../..");
+export const SITE = join(ROOT, "apps/site");
+export const read = (file: string): string => readFileSync(join(SITE, file), "utf8");
+
+/** The parts of the stage by their `data-` names, and which of them are buttons. */
+export const PARTS = "stage said total result against record link dare best-score top live again resume pause sound".split(" ");
+export const BUTTONS = ["again", "resume", "pause", "sound", "dare"];
+
+/** As much of an element as is looked at or touched here. */
+export interface El {
+  dataset: Record<string, string | undefined>;
+  textContent: string | null;
+  innerHTML: string;
+  hidden: boolean;
+  click: () => void;
+  dispatchEvent: (event: object) => boolean;
+  addEventListener: (what: string, hear: (event: { detail: { on: boolean } }) => void) => void;
+  querySelector: (found: string) => El | null;
+  matches: (found: string) => boolean;
+}
+type Made = new (what: string, how?: object) => { defaultPrevented: boolean };
+interface Dom {
+  document: El & { body: El; activeElement: El | null; hasFocus: () => boolean };
+  HTMLCanvasElement: { prototype: { getContext: unknown } };
+  dispatchEvent: El["dispatchEvent"];
+  Event: Made;
+  KeyboardEvent: Made;
+  PointerEvent: Made;
+  MouseEvent: Made;
+  FocusEvent: Made;
+  [other: string]: unknown;
+}
+
+interface Entry {
+  id: string;
+  best: string;
+  name: { en: string };
+}
+interface Words {
+  lines: object;
+  why: object;
+  dare: string;
+  counts: Record<string, string>;
+}
+
+/** What the page tells the script, as `Stage.astro` puts it on the element. */
+async function told(id: string) {
+  const { gameById } = (await import(join(SITE, "src/games/catalog.mjs"))) as { gameById: (id: string) => Entry };
+  const { en } = (await import(join(SITE, "src/i18n/games.mjs"))) as { en: Record<string, string> };
+  const { en: own } = (await import(join(SITE, `src/games/${id}/words.mjs`))) as { en: Words };
+  const game = gameById(id);
+  // The build gives a game's pictures an address each, which is all the script is told of them.
+  const pictures = /\n {2}pictures: \{([^}]*)\}/.exec(read(`src/games/${id}/front.mjs`))![1]!.match(/\w+/g)!;
+  return { best: game.best, files: Object.fromEntries(pictures.map((name) => [name, `/${name}.webp`])), words: { ...en, name: game.name.en, lines: own.lines, why: own.why, dareText: own.dare }, counts: ["score", ...Object.keys(own.counts)] };
+}
+
+/** The page as far as a game needs one. What it borrows of `globalThis` the test gives back. */
+export async function openPage(globals: Borrowed, id: string) {
+  // The dashboard's tests have the one there is.
+  const found = createRequire(join(ROOT, "apps/dashboard/package.json")).resolve("happy-dom");
+  const dom = (await import(found)) as { Window: new (options: object) => Dom };
+  const window = new dom.Window({ url: "https://nouride.com/en/play/" });
+  const { document } = window;
+  const { best, files, words, counts } = await told(id);
+  const part = (name: string) => root.querySelector(`[data-${name}]`)!;
+  document.body.innerHTML = `<a href="#x">elsewhere</a><div data-game="${id}" data-state="idle" data-page="/en/play/" data-best="${best}">${PARTS.map((name) =>
+    name === "stage" ? '<div data-stage tabindex="-1"><canvas></canvas></div>' : BUTTONS.includes(name) ? `<button data-${name}></button>` : `<p data-${name}></p>`,
+  ).join("")}${counts.map((name) => `<b data-count="${name}"></b>`).join("")}</div>`;
+  const root = document.querySelector("[data-game]")!;
+  Object.assign(root.dataset, { words: JSON.stringify(words), files: JSON.stringify(files) });
+  const pen: object = new Proxy({}, { get: (_, key) => (key === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}), set: () => true });
+  window.HTMLCanvasElement.prototype.getContext = () => pen;
+
+  let now = 0;
+  let frames: Array<[number, (now: number) => void]> = [];
+  let made = 0;
+  const dice = { next: 0 };
+  const watched: Array<(entries: Array<{ intersectionRatio: number }>) => void> = [];
+  const heard: boolean[] = [];
+  document.addEventListener("nouride:play", ({ detail }) => heard.push(detail.on));
+  const here = { is: true };
+  document.hasFocus = () => here.is;
+  const laid: Array<() => void> = [];
+  const brought: Array<{ block: string; behavior: string }> = [];
+  /** Where the stage is, in a window 768 high; whether something of the page lies over its top, and what the page leaves free for that. */
+  const stands = (top: number, height: number, { width = 390, under = false, header = "auto" } = {}) => {
+    const stage = part("stage");
+    for (const [key, value] of Object.entries({ clientWidth: width, clientHeight: height })) Object.defineProperty(stage, key, { configurable: true, value });
+    Object.assign(stage, { getBoundingClientRect: () => ({ top, bottom: top + height, left: 0, width, height }), scrollIntoView: (how: (typeof brought)[number]) => void brought.push(how) });
+    Object.assign(document, { elementFromPoint: () => (under ? document.querySelector("a") : stage) });
+    globals.borrow({ getComputedStyle: () => ({ scrollPaddingTop: header }) });
+  };
+  stands(100, 360);
+  globals.borrow({
+    window, document, location: window.location, localStorage: window.localStorage, navigator: window.navigator,
+    Node: window.Node, Element: window.Element, HTMLButtonElement: window.HTMLButtonElement, CustomEvent: window.CustomEvent,
+    matchMedia: () => ({ matches: false }),
+    performance: { now: () => now },
+    Math: Object.assign(Object.create(Math) as Math, { random: () => dice.next }),
+    Image: class { src = ""; width = 520; height = 340; decode = async () => {}; },
+    IntersectionObserver: class { constructor(tell: (typeof watched)[number]) { watched.push(tell); } observe() {} },
+    ResizeObserver: class { constructor(tell: () => void) { laid.push(tell); } observe() {} },
+    requestAnimationFrame: (draw: (now: number) => void) => (frames.push([++made, draw]), made),
+    cancelAnimationFrame: (own: number) => void (frames = frames.filter(([one]) => one !== own)),
+  });
+  const { openStage } = (await import(join(SITE, "src/components/games/stage.mjs"))) as { openStage: (root: El, createGame: unknown) => Promise<{ start: () => void }> };
+  const { createGame } = (await import(join(SITE, `src/games/${id}/game.mjs`))) as { createGame: unknown };
+  const game = await openStage(root, createGame);
+
+  /** A finger or a button of the mouse: down, up, and the click that comes of it unless the page was moved with it. */
+  const press = (on: El, how = "mouse") => {
+    on.dispatchEvent(new window.PointerEvent("pointerdown", { button: 0, bubbles: true, cancelable: true, pointerType: how }));
+    return {
+      up(over = on) {
+        on.dispatchEvent(new window.PointerEvent("pointerup", { button: 0, bubbles: true, pointerType: how }));
+        over.dispatchEvent(new window.MouseEvent("click", { button: 0, bubbles: true, cancelable: true, detail: 1 }));
+      },
+      swiped: () => void on.dispatchEvent(new window.PointerEvent("pointercancel", { button: 0, bubbles: true, pointerType: how })),
+    };
+  };
+  return {
+    window, document, root, game, heard, part, dice, here, press, stands, brought,
+    /** The page was laid out again: a phone turned, or a window made wider. */
+    laidOut: () => laid.forEach((tell) => tell()),
+    state: () => root.dataset.state,
+    count: (name: string) => Number(root.querySelector(`[data-count="${name}"]`)!.textContent),
+    score: () => Number(root.querySelector('[data-count="score"]')!.textContent),
+    /** Lets some seconds go by, sixty frames in each. */
+    wait(seconds: number) {
+      for (let i = 0; i < seconds * 60; i++) {
+        now += 1000 / 60;
+        const due = frames;
+        frames = [];
+        for (const [, draw] of due) draw(now);
+      }
+    },
+    /** What the browser says of how much of the stage is in the window: more than one where it had no time to say each. */
+    seen: (...ratios: number[]) => watched.forEach((tell) => tell(ratios.map((intersectionRatio) => ({ intersectionRatio })))),
+    /** Presses a key on whatever has the focus, and says whether the page was kept from having it. */
+    key(code: string, on = part("stage"), { up = false, repeat = false } = {}) {
+      const event = new window.KeyboardEvent(up ? "keyup" : "keydown", { code, repeat, bubbles: true, cancelable: true });
+      on.dispatchEvent(event);
+      return event.defaultPrevented;
+    },
+    tap: () => press(part("stage")).up(),
+  };
+}

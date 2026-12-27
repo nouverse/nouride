@@ -1,0 +1,140 @@
+/*
+ * What the parts of a game's stage share: the chips and the buttons, and the sheets that lie over it. Each part's own
+ * look is in its component, and wins over what is said here: hence `:where`. The stage's states are on the root
+ * (`data-state`).
+ */
+
+.game p {
+  margin: 0;
+}
+:where(.game) .icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ── What is said over the stage ────────────────────────────────────────────────────────────────────────────────── */
+:where(.game) .chip {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nr-card) 88%, transparent);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  text-align: center;
+  text-wrap: balance;
+}
+:where(.game) .chip[hidden] {
+  display: none;
+}
+:where(.game) .chip b {
+  font-family: var(--nr-font-display);
+  font-weight: 500;
+  font-size: 1.25rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+:where(.game) .said {
+  font-family: var(--nr-font-display);
+  font-weight: 500;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+:where(.game) .only-read {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── The sheets: before a run, between, and after ───────────────────────────────────────────────────────────────── */
+:where(.game) .sheet {
+  position: absolute;
+  inset: 0;
+  display: none;
+  /* What has no room is scrolled to, from its top: a card on a folded phone, or anything in large type. */
+  overflow: auto;
+  align-content: safe center;
+  justify-items: center;
+  gap: 0.85rem;
+  padding: 1rem;
+  pointer-events: none;
+}
+:where(.game) .sheet > * {
+  pointer-events: auto;
+}
+
+/* ── The buttons ────────────────────────────────────────────────────────────────────────────────────────────────── */
+:where(.game) .go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0.6rem 1.5rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--nr-fill-peach);
+  color: var(--nr-on-fill);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--nr-fill-peach) 32%, transparent);
+  font-weight: 700;
+  font-size: 1rem;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), background-color 180ms ease;
+}
+:where(.game) .quiet {
+  background: var(--nr-card);
+  color: var(--nr-ink);
+  box-shadow: inset 0 0 0 1px var(--nr-line);
+}
+:where(.game) .knob {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--nr-card) 88%, transparent);
+  color: var(--nr-ink);
+  cursor: pointer;
+  pointer-events: auto;
+}
+:where(.game) .go:active,
+:where(.game) .knob:active {
+  transform: scale(0.96);
+}
+@media (hover: hover) and (pointer: fine) {
+  :where(.game) .go:hover {
+    background: color-mix(in oklab, var(--nr-fill-peach) 88%, #ffffff);
+  }
+  :where(.game) .quiet:hover {
+    background: var(--nr-sunk);
+  }
+}
+:where(.game) .go:focus-visible,
+:where(.game) .knob:focus-visible {
+  outline: 3px solid var(--nr-lavender);
+  outline-offset: 3px;
+}
+/* Where the system sets the colours its fill is gone, and a line is what makes it a button. */
+@media (forced-colors: active) {
+  :where(.game) .go {
+    border: 1px solid ButtonBorder;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  :where(.game) .chip {
+    font-size: 0.875rem;
+  }
+}

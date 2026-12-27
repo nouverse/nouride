@@ -1,0 +1,202 @@
+---
+/**
+ * A game's stage on a page: what stands on it before, between and after the runs. One stage for every game.
+ *
+ * What is on the page from the start is this markup: the game's first picture as the game itself draws it
+ * (`games/shared/poster.mjs`), the cat, and a button. The game, its pictures and what the stage does during a run
+ * (`stage.mjs`) are fetched when that button is pressed, so a reader who does not play has fetched none of it.
+ *
+ * `data-state` says how things stand and picks the sheet that is shown; the canvas is decoration to a screen reader,
+ * and everything around it is plain text and plain buttons.
+ */
+
+import './parts.css';
+import { gameById, playPath } from '../../games/catalog.mjs';
+import type { Front } from '../../games/shared/game.mjs';
+import { posterStyle } from '../../games/shared/poster.mjs';
+import { gamesCopy } from '../../i18n/games.mjs';
+import EndCard from './EndCard.astro';
+import Hud from './Hud.astro';
+import Start from './Start.astro';
+
+interface Props {
+  /** Which one, by its name in the catalog. */
+  game: string;
+  locale?: string;
+}
+
+const { game: id, locale } = Astro.props;
+const lang = locale === 'id' ? 'id' : 'en';
+const game = gameById(id);
+const name = game.name[lang];
+const fronts = import.meta.glob<{ front: Front }>('../../games/*/front.mjs', { eager: true });
+const front = fronts[`../../games/${id}/front.mjs`]!.front;
+const own = front.words[lang];
+const t = gamesCopy(locale);
+
+/** The words the script says, and no others. */
+const { score, best, play, failed, loading, record, beaten, stands, dare, dared, copied } = t;
+const words = { score, best, play, failed, loading, record, beaten, stands, dare, dared, copied, name, lines: own.lines, why: own.why, dareText: own.dare };
+const files = Object.fromEntries(Object.entries(front.pictures).map(([key, picture]) => [key, picture.src]));
+const { wide, tall, longest } = front.view;
+const { picture, at, over } = front.waits;
+---
+
+<style is:inline set:html={posterStyle}></style>
+
+<div
+  class="game not-content"
+  role="group"
+  aria-label={name}
+  style={`--view-w:${wide};--view-h:${tall};--view-most:${longest};--start:${over}`}
+  data-game={id}
+  data-state="idle"
+  data-page={playPath(lang)}
+  data-best={game.best}
+  data-words={JSON.stringify(words)}
+  data-files={JSON.stringify(files)}
+>
+  <div class="stage" data-stage tabindex="-1" role="application" aria-label={own.stage}>
+    <div class="poster">
+      <Fragment set:html={front.poster} />
+      <img class="waits" src={picture.src} alt="" width={picture.width} height={picture.height} style={at} loading="lazy" />
+    </div>
+    <canvas aria-hidden="true"></canvas>
+  </div>
+  <Hud t={t} counts={front.counts} names={own.counts} />
+  <Start t={t} how={own.how} />
+  <div class="sheet at-rest">
+    <p class="said">{t.paused}</p>
+    <button type="button" class="go" data-resume>{own.resume}</button>
+  </div>
+  <EndCard t={t} />
+  <p class="only-read" aria-live="polite" data-live></p>
+</div>
+
+<script>
+  import type { Game, Given } from '../../games/shared/game.mjs';
+  import { bestScore, daredBy } from '../../games/shared/score.mjs';
+
+  const games = import.meta.glob<{ createGame: (given: Given) => Game }>('../../games/*/game.mjs');
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-game]')) {
+    const part = (name: string) => root.querySelector<HTMLElement>(`[data-${name}]`)!;
+    const words = JSON.parse(root.dataset.words!) as Record<'play' | 'loading' | 'failed' | 'dared', string>;
+    const says = part('play-says');
+
+    const best = bestScore(root.dataset.best!);
+    part('best-score').textContent = String(best);
+    part('top').hidden = !best;
+    const dare = daredBy(location.hash);
+    if (dare) part('dared').textContent = words.dared.replace('{n}', String(dare));
+    part('dared').hidden = !dare;
+
+    part('play').addEventListener('click', async () => {
+      if (root.dataset.state !== 'idle') return;
+      root.dataset.state = 'loading';
+      says.textContent = words.loading;
+      try {
+        const [{ openStage }, { createGame }] = await Promise.all([import('./stage.mjs'), games[`../../games/${root.dataset.game}/game.mjs`]!()]);
+        (await openStage(root, createGame)).start();
+      } catch {
+        // Play stays Play, and the line under it says what to do. Reloading is named because Firefox never fetches a script twice that failed once.
+        root.dataset.state = 'idle';
+        says.textContent = words.play;
+        for (const line of root.querySelectorAll('.how, [data-live]')) line.textContent = words.failed;
+      }
+    });
+  }
+</script>
+
+<style>
+  .game {
+    container-type: size;
+    position: relative;
+    isolation: isolate;
+    overflow: clip;
+    --well: clamp(21rem, 40vw, 32rem);
+    /* As the page says, or as high as it looks well, and no higher than the window has room for under a header: on a phone held sideways too. */
+    --high: var(--tall, clamp(15rem, 100svh - 5.5rem, var(--well)));
+    width: 100%;
+    /* No wider for its height than the game's first picture is drawn. */
+    max-width: min(77.5rem, var(--high) * var(--view-most) / var(--view-h));
+    height: var(--high);
+    margin-inline: auto;
+    border-radius: var(--round, 1.75rem);
+    background: var(--play-low);
+    color: var(--nr-ink);
+    font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif;
+    line-height: 1.4;
+  }
+  .stage,
+  .game > :global(.sheet) {
+    /* One of the game's units, as its canvas has it (`games/shared/view.mjs`): what stands on the poster stands where the game draws it. */
+    --u: min(100cqw / var(--view-w), 100cqh / var(--view-h));
+  }
+  .stage {
+    position: absolute;
+    inset: 0;
+  }
+  .stage:focus-visible {
+    outline: 3px solid var(--nr-lavender);
+    outline-offset: -5px;
+    border-radius: var(--round, 1.75rem);
+  }
+  .poster,
+  .poster > :global(svg),
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .poster :global(.play-stars) {
+    display: none;
+  }
+  :global(:root[data-theme='dark']) .poster :global(.play-stars) {
+    display: inline;
+  }
+  .waits {
+    position: absolute;
+    height: auto;
+  }
+  canvas {
+    display: none;
+  }
+  .game:is([data-state='riding'], [data-state='paused'], [data-state='over']) .poster {
+    display: none;
+  }
+  .game:is([data-state='riding'], [data-state='paused'], [data-state='over']) canvas {
+    display: block;
+  }
+  /* A finger on the stage is the game's while it is played, and the page's again after. */
+  .game[data-state='riding'] {
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .at-rest {
+    background: color-mix(in srgb, var(--nr-page) 55%, transparent);
+  }
+  .game[data-state='paused'] .at-rest {
+    display: grid;
+  }
+
+  @media (max-width: 47.99rem) {
+    .game {
+      --well: 22.5rem;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    /* It waves from where it will set off. */
+    .waits {
+      transform-origin: 50% 95%;
+      animation: game-sway 3.2s ease-in-out infinite;
+    }
+  }
+  @keyframes game-sway {
+    0%, 100% { rotate: -2deg; }
+    50% { rotate: 2deg; }
+  }
+</style>

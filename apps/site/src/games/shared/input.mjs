@@ -1,0 +1,66 @@
+// @ts-check
+/**
+ * The keys and the fingers of a game. They are the game's only while it is played, and only while the focus is in it:
+ * anywhere else on the page a space still scrolls.
+ *
+ * @typedef {import('./game.mjs').Touch} Touch
+ * @typedef {import('./game.mjs').Spot} Spot
+ */
+
+/**
+ * @param {object} how
+ * @param {HTMLElement} how.root   The game on its page: its keys are heard here.
+ * @param {HTMLElement} how.stage  What is drawn on: its fingers are felt here.
+ * @param {() => boolean} how.playing
+ * @param {Readonly<Record<string, string>>} how.keys  What a key does, by its place on the keyboard.
+ * @param {(name: string, on: boolean) => void} how.act
+ * @param {(what: Touch, spot: Spot) => void} how.point
+ * @param {() => void} how.pause   Escape and P.
+ */
+export function listen({ root, stage, playing, keys, act, point, pause }) {
+  /** The game's keys that are still down. When a card comes meanwhile its button has the focus, and a key coming up there would press it. @type {Set<string>} */
+  const held = new Set();
+
+  root.addEventListener('keydown', (event) => {
+    if (!playing()) {
+      if (!event.repeat) held.delete(event.code);
+      else if (held.has(event.code)) event.preventDefault();
+      return;
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    // A button in the corner is still a button.
+    if (event.target instanceof HTMLButtonElement && (event.code === 'Space' || event.code === 'Enter')) return;
+    const name = keys[event.code];
+    if (name) {
+      held.add(event.code);
+      if (!event.repeat) act(name, true);
+    } else if (event.code === 'Escape' || event.code === 'KeyP') pause();
+    else return;
+    event.preventDefault();
+  });
+  root.addEventListener('keyup', (event) => {
+    const name = keys[event.code];
+    if (!name) return;
+    act(name, false);
+    if (held.has(event.code) && !playing()) event.preventDefault();
+    held.delete(event.code);
+  });
+
+  /** @param {PointerEvent} event @returns {Spot} */
+  const spotOf = (event) => {
+    const { left, top } = stage.getBoundingClientRect();
+    return { id: event.pointerId, x: event.clientX - left, y: event.clientY - top, mouse: event.pointerType === 'mouse' };
+  };
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || !playing()) return;
+    event.preventDefault();
+    point('down', spotOf(event));
+  });
+  // A finger that slides off the stage is still the one that came down on it.
+  window.addEventListener('pointermove', (event) => {
+    if (playing()) point('move', spotOf(event));
+  });
+  for (const end of /** @type {const} */ (['pointerup', 'pointercancel'])) window.addEventListener(end, (event) => point('up', spotOf(event)));
+  // A long press is a part of the game, not a menu.
+  stage.addEventListener('contextmenu', (event) => playing() && event.preventDefault());
+}

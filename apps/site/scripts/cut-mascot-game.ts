@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
- * Cut the pictures of the game, into `mascot/play`: the cat in the air, the cat after its tumble, and one sheet of what
- * is on the road.
+ * Cut the pictures of a game into the folder of the mascot that has its name: for `special-delivery` the cat in the air,
+ * the cat after its tumble, and one sheet of what is on the road.
  *
  *     bun run apps/site/scripts/cut-mascot-game.ts [output directory]
  *
@@ -17,7 +17,7 @@ const ROOT = new URL("../../..", import.meta.url).pathname.replace(/\/$/, "");
 const DRAWN = `${ROOT}/docs/design/mascot/drawn`;
 const OUT = process.argv[2] ?? `${ROOT}/packages/shared/assets/mascot`;
 
-/** What is on the game's road, reading order of its sheet, each with how tall it is drawn. The game reads the same order. */
+/** What is on the road of `special-delivery`, reading order of its sheet, each with how tall it is drawn. The game reads the same order. */
 const THINGS = [
   { name: "cable", tall: 176 },
   { name: "cone", tall: 140 },
@@ -34,9 +34,9 @@ const THING_COLS = 3;
 const CELL = { width: 248, height: 216 };
 
 const tumble = await cutOut(`${DRAWN}/tumble.jpeg`);
-await webp(picture(lift(tumble, drawnParts(tumble))).resize({ width: 520 }), `${OUT}/play/tumble.webp`);
+await webp(picture(lift(tumble, drawnParts(tumble))).resize({ width: 520 }), `${OUT}/special-delivery/tumble.webp`);
 const air = await cutOut(`${DRAWN}/air.jpeg`);
-await webp(picture(lift(air, drawnParts(air))).resize({ height: 340 }), `${OUT}/play/air.webp`);
+await webp(picture(lift(air, drawnParts(air))).resize({ height: 340 }), `${OUT}/special-delivery/air.webp`);
 
 const sheet = await cutOut(`${DRAWN}/things.jpeg`);
 const rows = Math.ceil(THINGS.length / THING_COLS);
@@ -51,4 +51,4 @@ const things = await Promise.all(
     return { input: data, left: (i % THING_COLS) * CELL.width + Math.round((CELL.width - info.width) / 2), top: Math.floor(i / THING_COLS) * CELL.height + CELL.height - info.height };
   }),
 );
-await webp(sharp({ create: { width: CELL.width * THING_COLS, height: CELL.height * rows, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(things), `${OUT}/play/things.webp`, 84);
+await webp(sharp({ create: { width: CELL.width * THING_COLS, height: CELL.height * rows, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(things), `${OUT}/special-delivery/things.webp`, 84);

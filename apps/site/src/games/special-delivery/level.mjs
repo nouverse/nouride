@@ -16,7 +16,7 @@
  */
 
 /**
- * Everything on the road, as large as it is drawn: half of its picture in `mascot/play/things.webp`, in that order.
+ * Everything on the road, as large as it is drawn: half of its picture in `mascot/special-delivery/things.webp`, in that order.
  *
  * @type {Readonly<Record<Kind, Stops | Helps>>}
  */

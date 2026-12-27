@@ -134,14 +134,18 @@ on the landing page and in the docs. It has a home, and it leaves it only when i
 - Its pictures are cut to one size by `cut-mascot-companion.ts`. A picture turned to face left has the helmet's and the
   shield's letter turned back (`mascot-letters.ts`), which a mirror in CSS cannot do.
 
-**The game** (`apps/site/src/play/`, on a page through `components/play/Game.astro`) is the same cat on the same
-scooter, bringing messages home: a section of the landing page, a page of its own (`/play/`), and the page of an
-address that leads nowhere (`Lost.astro`), which helps the reader on first.
+**The game** (`apps/site/src/games/special-delivery/`, on a page through `components/games/Stage.astro`) is the same cat
+on the same scooter, bringing messages home: a section of the landing page, a page of its own (`/play/`), and the page of
+an address that leads nowhere (`Lost.astro`), which helps the reader on first.
 
-- Its rules know no screen (`rules.mjs`, `course.mjs`): a run is the same on a phone and on a desk, and whatever the
+- A game has a folder of its own, and is an entry in `games/catalog.mjs`: its rules and level, its scene, sounds, first
+  picture and words. What more than one game uses is in `games/shared/`, which knows none of them by name. What the page
+  shows around a run, its buttons, cards and focus, is `components/games/`, the same for every game: a game says what
+  happened and never touches the page.
+- Its rules know no screen (`rules.mjs`, `level.mjs`): a run is the same on a phone and on a desk, and whatever the
   road brings can be got through with the one button. A new piece of road is one line in `PIECES`, and its test plays it.
 - The cat and what stands on the road are pictures, cut by `cut-mascot-game.ts`. Only the town behind them is drawn in
-  code (`town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
+  code (`shared/town.mjs`): flat hills, houses and wires in the site's colours, by day and by night, nothing with a face.
 - **What is there before anybody plays is the game's own first frame**, drawn at build time (`poster.mjs`). The game is
   fetched when Play is pressed: a reader who plays nothing pays for nothing.
 - It takes Space and the arrows only while it is ridden, stops when nobody looks, is silent until its sound is turned

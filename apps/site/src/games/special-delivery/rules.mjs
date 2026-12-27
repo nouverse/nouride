@@ -6,7 +6,7 @@
  * run is the same on a phone and on a desk, at sixty frames a second or twice that: same road, same jumps, same score.
  * The road is laid from a number (`seed`), so a run can be run again.
  *
- * @typedef {import('./course.mjs').Thing} Thing
+ * @typedef {import('./level.mjs').Thing} Thing
  * @typedef {'ready' | 'riding' | 'tumbled'} Mode
  * @typedef {{ what: 'jump' | 'land' | 'message' | 'delivery' | 'tumble', x: number, y: number, count: number }} Happening  What a step did, for the screen and the speaker.
  *
@@ -30,7 +30,7 @@
  * @property {Happening[]} happened  Since somebody last read and emptied it.
  */
 
-import { KINDS, layRoad } from './course.mjs';
+import { KINDS, layRoad } from './level.mjs';
 
 /** One step, in seconds. */
 export const STEP = 1 / 120;

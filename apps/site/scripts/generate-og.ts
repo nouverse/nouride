@@ -15,15 +15,16 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { KINDS } from "../src/play/course.mjs";
-import { poster, posterStyle } from "../src/play/poster.mjs";
+import { posterStyle } from "../src/games/shared/poster.mjs";
+import { KINDS } from "../src/games/special-delivery/level.mjs";
+import { poster } from "../src/games/special-delivery/poster.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, "../../..");
 const FONTS = join(ROOT, "apps/dashboard/src/styles/fonts");
 const MASCOT = join(ROOT, "packages/shared/assets/mascot/standing/01-waving.webp");
-const IN_THE_AIR = join(ROOT, "packages/shared/assets/mascot/play/air.webp");
-const THINGS = join(ROOT, "packages/shared/assets/mascot/play/things.webp");
+const IN_THE_AIR = join(ROOT, "packages/shared/assets/mascot/special-delivery/air.webp");
+const THINGS = join(ROOT, "packages/shared/assets/mascot/special-delivery/things.webp");
 
 /** The first Chrome, Chromium or Edge found, or one named by `CHROME`. */
 function browser(): string {

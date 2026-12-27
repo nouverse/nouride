@@ -1,0 +1,70 @@
+// @ts-check
+/**
+ * What a game is to the page that shows it, said once: nothing here runs.
+ *
+ * A game has two halves, and the page meets each at its own time. Its `front.mjs` is read while the site is built: what
+ * stands on the page before anybody plays, and what the stage has to know of the game to be drawn. Its `game.mjs` is
+ * fetched when Play is pressed, and is what is played.
+ *
+ * A game never touches the page. It is told what the player does (`act`, `point`), it says how things stand (`tally`,
+ * `state`, `ending`), and the stage (`components/games/stage.mjs`) writes that on the page.
+ *
+ * @typedef {'en' | 'id'} Locale
+ *
+ * @typedef {object} Words  A game's own words, in one language. What every game says is the page's (`i18n/games.mjs`).
+ * @property {{ title: string, description: string }} meta  Of its page.
+ * @property {{ mouse: string, finger: string }} how        Under Play: how it is played.
+ * @property {string} stage     What the stage is called to a screen reader, with its keys.
+ * @property {string} resume    The way on from a pause.
+ * @property {Record<string, string>} counts  Of the numbers beside the score, by the name `tally` gives them.
+ * @property {Record<string, string>} acts    Of the buttons on the stage, by the name `act` takes.
+ * @property {Record<string, string>} lines   What a run came to, by the name an ending gives: `{n}` are its numbers.
+ * @property {Record<string, string>} why     What ended a run, by the name an ending gives.
+ * @property {string} dare      What a shared score says to a friend, before the link: `{n}` is the score.
+ *
+ * @typedef {{ src: string, width: number, height: number }} Picture  As the build gives an imported picture.
+ *
+ * @typedef {object} Front
+ * @property {Record<Locale, Words>} words
+ * @property {string} poster                       Its first picture, as SVG in the page (`shared/poster.mjs`).
+ * @property {{ wide: number, tall: number, longest: number }} view  How much of its world the smallest stage shows, in its own units, and how much the widest.
+ * @property {{ picture: Picture, at: string, over: number }} waits  The cat on the poster: its place in CSS, where the game will draw it, in the stage's unit (`--u`); and on a narrow stage how much of its foot stays the cat's, so that nothing is said over its ears.
+ * @property {Record<string, Picture>} pictures    Fetched with the game.
+ * @property {ReadonlyArray<{ name: string, icon: string }>} counts  Beside the score.
+ * @property {ReadonlyArray<{ name: string, icon: string, count?: string, key?: string }>} acts  Buttons on the stage, for a thumb: each with a number of the tally on it, and the key that does the same.
+ *
+ * @typedef {'riding' | 'ending' | 'still'} State  Under way; over, with something still to be seen; over, and nothing moves any more.
+ *
+ * @typedef {object} Ending
+ * @property {string} why      What ended it: a name in the words' `why`.
+ * @property {string} line     What it came to: a name in the words' `lines`.
+ * @property {Record<string, number>} numbers  For that line.
+ * @property {boolean} won     Played to its end, and not cut short.
+ *
+ * @typedef {'down' | 'move' | 'up'} Touch
+ * @typedef {{ id: number, x: number, y: number, mouse: boolean }} Spot  A pointer on the stage, in pixels from its corner.
+ *
+ * @typedef {object} Given  What a game is given to live on.
+ * @property {HTMLCanvasElement} canvas
+ * @property {Record<string, HTMLImageElement>} pictures  Those of its front, by their names there.
+ * @property {boolean} calm    The reader asked for less motion.
+ * @property {import('./speaker.mjs').Speaker} speaker
+ *
+ * @typedef {object} Game
+ * @property {number} long     One of its steps, in seconds.
+ * @property {Readonly<Record<string, string>>} keys  What a key does (`act`), by its place on the keyboard.
+ * @property {(dark: boolean) => void} begin          A new run, on a light page or on a dark one.
+ * @property {() => void} step
+ * @property {(seconds: number, now: number, owed: number) => void} frame  Draws it, and is heard: seconds since the last frame, the time, and what is left of a step.
+ * @property {() => void} fit      The canvas has another size.
+ * @property {(now: number) => void} draw  As it stands: nothing goes on, and nothing is heard.
+ * @property {() => boolean} blur  Draws less sharply, where this device does not keep up. Says whether there was anything to give.
+ * @property {(name: string, on: boolean) => void} act
+ * @property {(what: Touch, spot: Spot) => void} point
+ * @property {() => void} letGo    Nothing is held any more: the game rests.
+ * @property {() => State} state
+ * @property {() => Record<string, number>} tally  `score`, and what its front counts beside it.
+ * @property {() => Ending} ending
+ */
+
+export {};

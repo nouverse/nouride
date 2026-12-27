@@ -1,12 +1,12 @@
 // @ts-check
 /**
- * The town the game is ridden through: the sky, hills far away, houses, and the wires the messages go by.
+ * The town the cat lives in, behind every game: the sky, hills far away, and houses.
  *
- * It is painted with a brush that knows a few shapes, and there are two of them. One paints on the game's canvas
- * (`scene.mjs`); the other writes the same shapes down as SVG while the site is built. So what stands on the page
- * before anybody plays is the game's own first picture, by day and by night, and nothing is fetched for it.
+ * It is painted with a brush that knows a few shapes, and there are two of them. One paints on a game's canvas
+ * (`backdrop.mjs`); the other writes the same shapes down as SVG while the site is built (`poster.mjs`). So what stands
+ * on the page before anybody plays is the game's own first picture, by day and by night, and nothing is fetched for it.
  *
- * Units are the rules' own: the road is the line at nought, and up is negative.
+ * Units are the games' own: the ground is the line at nought, and up is negative.
  *
  * @typedef {'high' | 'low' | 'light' | 'star' | 'hills' | 'wisp' | 'wallA' | 'wallB' | 'wallC' | 'wallD' | 'lit' | 'unlit' | 'pole' | 'ground' | 'edge' | 'mark'} Colour
  * @typedef {Readonly<Record<Colour, string>>} Paint
@@ -18,7 +18,7 @@
  * @property {(points: ReadonlyArray<readonly [number, number]>) => void} shape
  * @property {(x: number, y: number, length: number, sag: number) => void} wire
  *
- * @typedef {{ length: number, tall: number, pace: number, paint: (brush: Brush, paint: Paint, night: boolean) => void }} Strip  A length of scenery that comes again after itself: how high it reaches, and how much slower than the road it goes by.
+ * @typedef {{ length: number, tall: number, pace: number, paint: (brush: Brush, paint: Paint, night: boolean) => void }} Strip  A length of scenery that comes again after itself: how high it reaches, and how much slower than the ground it goes by.
  */
 
 /** What the sky turns, low over the town, while the day goes and while it comes. */
@@ -38,16 +38,8 @@ export const NIGHT = {
 /** @type {readonly Colour[]} */
 const WALLS = ['wallA', 'wallB', 'wallC', 'wallD'];
 
-/** How much road and sky the smallest screen shows, and the road's own depth under the line it is ridden on. */
-export const WIDE = 540;
-export const TALL = 350;
-export const DEEP = 62;
 /** The sky goes from its low colour to its high one over this much height. */
 export const SKY = 430;
-/** The sun by day and the moon by night, from the right edge and over the road. */
-export const LIGHT = { x: 128, y: -232, r: 27 };
-/** The dashes along the road: one every so many units, the first of them here. */
-export const MARKS = { first: 60, apart: 130 };
 
 /** Numbers that look thrown and are the same each time: the town stands as it stood. */
 function thrown() {
@@ -125,21 +117,6 @@ export const TOWN = {
         brush.dot(x + 22, -48, 24);
         x += 54;
       }
-    }
-  },
-};
-
-/** The line the messages travel by: poles, and wires that hang from one to the next. @type {Strip} */
-export const POLES = {
-  length: 840,
-  tall: 220,
-  pace: 0.7,
-  paint(brush, paint) {
-    brush.dip(paint.pole);
-    for (const x of [0, 420, 840]) {
-      brush.box(x - 4, -212, 8, 220);
-      brush.box(x - 27, -200, 54, 6);
-      for (const end of [-24, 24]) brush.wire(x + end, -201, 420, 46);
     }
   },
 };

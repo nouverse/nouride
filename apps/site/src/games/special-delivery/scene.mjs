@@ -1,32 +1,23 @@
 // @ts-check
 /**
- * The game on a canvas: the town going by, the road, what is on it, and the cat.
- *
- * The town (`town.mjs`) is drawn once by day and once by night, into pictures a little longer than a screen, and those
- * are slid past, the far ones slower. So a frame is a dozen pictures and a few lines, which a phone has time for.
+ * The game on a canvas: the town going by (`shared/backdrop.mjs`), the road, what is on it, and the cat.
  *
  * Units are the rules' own: the road is the line at nought, up is negative as a canvas has it.
  *
  * @typedef {import('./rules.mjs').Run} Run
- * @typedef {import('./town.mjs').Paint} Paint
- * @typedef {CanvasRenderingContext2D} Pen
- * @typedef {{ ride: HTMLImageElement, air: HTMLImageElement, tumble: HTMLImageElement, things: HTMLImageElement }} Pictures
+ * @typedef {Record<'ride' | 'air' | 'tumble' | 'things', HTMLImageElement>} Pictures
  * @typedef {{ x: number, y: number, vx: number, vy: number, left: number, life: number, text?: string }} Bit  A puff of dust or a number floating up.
  */
 
-import { KINDS } from './course.mjs';
+import { createBackdrop } from '../shared/backdrop.mjs';
+import { HILLS, TOWN, canvasBrush } from '../shared/town.mjs';
+import { createView } from '../shared/view.mjs';
+import { KINDS } from './level.mjs';
+import { CAT, DEEP, FRAME, LIGHT, MARKS, POLES, TALL, WIDE } from './road.mjs';
 import { JUMP, darkness } from './rules.mjs';
-import { DAY, DEEP, DUSK, HILLS, LIGHT, MARKS, NIGHT, POLES, SKY, TALL, TOWN, WIDE, canvasBrush } from './town.mjs';
 
-/** Where the cat rides, from the left edge. */
-const CAT = 96;
-/** Sharper than this costs a phone more than it shows; and the town, which is always on the move, needs no more than so many pixels to a unit. */
-const SHARPEST = 2;
-const TOWN_SHARPEST = 2;
-
-/** The riding strip: its frames, and one's size in the road's units with the wheels on the line. */
+/** The frames of the riding strip, side by side. */
 const FRAMES = 6;
-const FRAME = { w: 141, h: 117.6, foot: 113.7 };
 /** The sheet of things: how many across, a cell in pixels, and pixels to a unit. */
 const ACROSS = 3;
 const CELL = { w: 248, h: 216 };
@@ -38,86 +29,21 @@ const KIND_ORDER = Object.keys(KINDS);
  * @param {boolean} calm  No shaking: the reader asked for less motion.
  */
 export function createScene(canvas, pictures, calm) {
-  const pen = /** @type {Pen} */ (canvas.getContext('2d', { alpha: false }));
+  const { pen, view, fit, blur } = createView(canvas, { wide: WIDE, tall: TALL }, (k) => town.fit(k));
   const brush = canvasBrush(pen);
-  /** @type {Array<{ day: HTMLCanvasElement, night: HTMLCanvasElement, length: number, pace: number, tall: number }>} */
-  let strips = [];
-  let view = { w: 0, h: 0, k: 1 };
-  let sharp = Math.min(SHARPEST, window.devicePixelRatio || 1);
+  const town = createBackdrop(pen, [HILLS, TOWN, POLES]);
   /** @type {Bit[]} */
   let bits = [];
   let shake = 0;
   let squash = 0;
   const { dot } = brush;
 
-  /** A strip of the town drawn ahead, by day or by night. @param {import('./town.mjs').Strip} strip @param {boolean} night */
-  const sheetOf = ({ length, tall, paint }, night) => {
-    const k = Math.min(TOWN_SHARPEST, view.k);
-    const sheet = document.createElement('canvas');
-    sheet.width = Math.ceil(length * k);
-    sheet.height = Math.ceil((tall + 16) * k);
-    const own = /** @type {Pen} */ (sheet.getContext('2d'));
-    own.scale(k, k);
-    own.translate(0, tall);
-    // What stands across an end is drawn at both, or the strip would show where it comes again.
-    for (const shift of [0, -length, length]) {
-      own.save();
-      own.translate(shift, 0);
-      paint(canvasBrush(own), night ? NIGHT : DAY, night);
-      own.restore();
-    }
-    return sheet;
-  };
-
-  /** Fits the canvas to its box, and draws the town again for it. */
-  const fit = () => {
-    const { clientWidth, clientHeight } = canvas;
-    const scale = Math.min(clientWidth / WIDE, clientHeight / TALL);
-    canvas.width = Math.round(clientWidth * sharp);
-    canvas.height = Math.round(clientHeight * sharp);
-    view = { w: clientWidth / scale, h: clientHeight / scale, k: scale * sharp };
-    strips = [HILLS, TOWN, POLES].map((strip) => ({ ...strip, day: sheetOf(strip, false), night: sheetOf(strip, true) }));
-  };
-
-  /** By day, by night, or on the way from one to the other: the second laid over the first. @param {number} dark @param {(paint: Paint, night: boolean) => void} draw */
-  const both = (dark, draw) => {
-    if (dark < 1) draw(DAY, false);
-    if (dark <= 0) return;
-    pen.globalAlpha = dark;
-    draw(NIGHT, true);
-    pen.globalAlpha = 1;
-  };
-
-  /** @param {Paint} paint */
-  const skyOf = (paint) => {
-    const sky = pen.createLinearGradient(0, -SKY, 0, 0);
-    sky.addColorStop(0, paint.high);
-    sky.addColorStop(1, paint.low);
-    return sky;
-  };
-  const skies = { day: skyOf(DAY), night: skyOf(NIGHT), dusk: skyOf({ ...DAY, high: `${DUSK}00`, low: DUSK }) };
-
   /** @param {number} dark @param {number} distance */
   const drawBack = (dark, distance) => {
-    both(dark, (paint, night) => {
-      pen.fillStyle = night ? skies.night : skies.day;
-      pen.fillRect(0, DEEP - view.h, view.w, view.h - DEEP + 1);
-      pen.fillStyle = paint.light;
-      dot(view.w - LIGHT.x, LIGHT.y, LIGHT.r);
-    });
-    if (dark > 0 && dark < 1) {
-      pen.globalAlpha = 3.2 * dark * (1 - dark);
-      pen.fillStyle = skies.dusk;
-      pen.fillRect(0, DEEP - view.h, view.w, view.h - DEEP + 1);
-      pen.globalAlpha = 1;
-    }
-    for (const { day, night, length, pace, tall } of strips) {
-      const from = -((distance * pace) % length);
-      both(dark, (_, isNight) => {
-        for (let x = from; x < view.w; x += length) pen.drawImage(isNight ? night : day, x, -tall, length, tall + 16);
-      });
-    }
-    both(dark, (paint) => {
+    const stage = { left: 0, top: DEEP - view.h, w: view.w, h: view.h - DEEP + 1 };
+    town.sky(dark, stage, { ...LIGHT, x: view.w - LIGHT.x });
+    town.pass(dark, distance, stage);
+    town.both(dark, (paint) => {
       pen.fillStyle = paint.ground;
       pen.fillRect(0, 0, view.w, DEEP + 2);
       pen.fillStyle = paint.edge;
@@ -200,14 +126,7 @@ export function createScene(canvas, pictures, calm) {
 
   return {
     fit,
-
-    /** Draws less sharply: this device is not keeping up. Says whether there was anything left to give. */
-    blur() {
-      if (sharp <= 1) return false;
-      sharp = Math.max(1, sharp - 0.5);
-      fit();
-      return true;
-    },
+    blur,
 
     /** What just happened, as it is seen. @param {readonly import('./rules.mjs').Happening[]} happened */
     show(happened) {
