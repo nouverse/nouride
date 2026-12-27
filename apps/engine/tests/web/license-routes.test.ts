@@ -214,9 +214,9 @@ describe("what went wrong, for the person who pressed it", () => {
       busy: /just now\. Wait/,
       install: /cannot change to Pro by itself/,
       unproven: /updated a few minutes ago.*Try again in ten minutes/,
-      older: /older than the Nouride that runs here/,
-      update_first: /has to be updated before it can change to Pro\. Open Update first/,
-      none: /no Pro for this kind of machine/,
+      older: /^Pro for this version is not out yet\.$/,
+      update_first: /^Update Nouride first to get Pro\.$/,
+      none: /^Pro is not available for this machine yet\.$/,
     };
     for (const [why, expected] of Object.entries(words) as [NotNow, RegExp][]) {
       const { status, plain } = await said(new LicenseNotNow(why));

@@ -30,7 +30,7 @@ afterEach(() => {
 
 /** The Vault, with what differs in its answer, and the picture it hands on at every address. */
 const vault = (over: Partial<Offered> = {}, picture: Uint8Array | null = PNG) => ({
-  offer: async (): Promise<Offered> => ({ community: COMMUNITY, pro: PRO, build: "none", targets: [], libraryUrl: null, ...over }),
+  offer: async (): Promise<Offered> => ({ community: COMMUNITY, pro: PRO, build: "none", libraryUrl: null, ...over }),
   picture: async () => picture && { type: "image/png", bytes: picture },
 });
 const words = (dir: string) => JSON.parse(readFileSync(join(dir, "editions.json"), "utf8")) as Record<string, unknown> & { release: string };

@@ -71,7 +71,6 @@ function browserTabs(refuses = false) {
 const TWO = ["Community", "Pro"];
 /** Over the two, where they are not the Vault's word now. */
 const AWAY = "The Vault could not be reached";
-const UNREADABLE = "The Vault's answer could not be read";
 
 /** What a person finds: the cards by their titles, the edition marked as theirs, the one thing to do first if there is one, what is wrong if anything is, and whether a code can be typed. */
 const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; main?: string; note?: string; code?: true; again?: false }> = {
@@ -88,9 +87,9 @@ const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; ma
   unreachableNow: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
   notOnSaleAndUnreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
   containerAndUnreachable: { cards: [AWAY, ...TWO], here: "community", main: "Try again", again: false },
-  unreadable: { cards: [UNREADABLE, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
-  unreadableNow: { cards: [UNREADABLE, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
-  containerAndUnreadable: { cards: [UNREADABLE, ...TWO], here: "community", again: false },
+  unreadable: { cards: [AWAY, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
+  unreadableNow: { cards: [AWAY, ...TWO], here: "community", main: "I have a license, connect it", code: true, again: false },
+  containerAndUnreadable: { cards: [AWAY, ...TWO], here: "community", again: false },
   connecting: { cards: ["Say yes at Nouverse"], main: "Open Nouverse", again: false },
   turnedDown: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "Nothing was connected", code: true },
   ranOut: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "Nothing was connected", code: true },
@@ -103,7 +102,7 @@ const FOUND: Record<StateName, { cards: string[]; here?: "community" | "pro"; ma
   heldAndContainer: { cards: [...TWO, "Your license"], here: "community" },
   heldAndUnreachable: { cards: [AWAY, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
   didNotStartAndUnreachable: { cards: ["Nouride did not change to Pro", AWAY, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
-  didNotStartAndUnreadable: { cards: ["Nouride did not change to Pro", UNREADABLE, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
+  didNotStartAndUnreadable: { cards: ["Nouride did not change to Pro", AWAY, ...TWO, "Your license"], here: "community", main: "Try again", again: false },
   refundedOnCommunity: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license was refunded on", code: true },
   movedOnCommunity: { cards: TWO, here: "community", main: "Get Pro in the Vault", note: "This license is on another machine now", code: true },
   movedAndOlder: { cards: TWO, here: "community", note: "This license is on another machine now" },
@@ -253,7 +252,7 @@ describe("without the Vault", () => {
       });
     }
     // How a container is moved is in the docs, whether or not Nouverse is there.
-    await page("containerAndUnreachable", (host) => expect(link(host, "How it is moved")).toBeDefined());
+    await page("containerAndUnreachable", (host) => expect(link(host, "How to move it")).toBeDefined());
   });
 
   test("how often a license can move is the Vault's to say now: it is left out until it does", async () => {
@@ -271,49 +270,49 @@ describe("without the Vault", () => {
 });
 
 describe("Pro, where it cannot be had from here", () => {
-  test("no Pro is made for this machine: which there are, and nothing to buy", () =>
+  test("no Pro is made for this machine: said, and nothing to buy", () =>
     page("noBuild", (host) => {
-      expect(said(card(host, "pro"))).toEndWith("There is no Pro for this kind of machine yet. It is made for Linux (x64 and ARM64) and Macs with Apple silicon.");
+      expect(said(card(host, "pro"))).toEndWith("Pro is not available for this machine yet.");
       expect(pressable(host)).toEqual(["NOU"]);
     }));
 
   test("an older Pro than this, and one that needs an update first, each say what to wait for or do", async () => {
     await page("olderPro", (host) => {
-      expect(text(host)).toContain("You can change to Pro here once a newer one is out.");
+      expect(text(host)).toContain("Pro for this version is not out yet.");
       expect(pressable(host)).toEqual(["NOU"]);
     });
     await page("updateFirst", (host) => {
-      expect(text(host)).toContain("This Nouride has to be updated before it can change to Pro.");
+      expect(text(host)).toContain("Update Nouride first to get Pro.");
       expect(link(host, "Open Update")!.getAttribute("href")).toBe("/dashboard/update");
     });
   });
 
   test("in a container it is moved to the machine once, by whoever runs it: the way is in the docs, and never another image", () =>
     page("container", (host) => {
-      expect(text(host)).toContain("This Nouride runs in a container, and Pro does not");
+      expect(text(host)).toContain("Pro does not run in a container. You need to move Nouride out of it first.");
       // Nothing is taken here, so what is pressed is its page in the Vault and not a request for this machine.
       const buy = link(host, "Get Pro in the Vault")!;
       expect([buy.getAttribute("href"), buy.target, buy.rel]).toEqual([PRO.url, "_blank", "noreferrer"]);
-      expect(link(host, "How it is moved")!.href).toBe("https://nouride.com/docs/deployment/docker/#moving-to-pro");
+      expect(link(host, "How to move it")!.href).toBe("https://nouride.com/docs/deployment/docker/#moving-to-pro");
       expect(said(card(host, "pro"))).not.toMatch(/image|pull|compose/i);
     }));
 
   test("where Nouride cannot put it in place itself, the Library's command does, and the Library is a press away", () =>
     page("byHand", (host) => {
-      expect(text(host)).toContain("with the command your Nouverse Library shows beside the license's code");
+      expect(text(host)).toContain("Pro is installed with one command here. You will find it in your Library.");
       expect(link(host, "Open your Library")!.href).toBe(STATES.byHand.libraryUrl);
     }));
 
   test("inside Nouride Home Pro is not to be had yet, and is not sold as if it were", () =>
     page("homeApp", (host) => {
-      expect(text(host)).toContain("Pro is not part of Nouride Home yet.");
+      expect(text(host)).toContain("Pro is not available in Nouride Home yet.");
       expect(pressable(host)).toEqual(["NOU"]);
     }));
 
   test("a license that is here already is not sold again on a machine Pro is put on by hand", () =>
     page("heldAndContainer", (host) => {
       expect(link(host, "Get Pro in the Vault")).toBeUndefined();
-      expect(link(host, "How it is moved")).toBeDefined();
+      expect(link(host, "How to move it")).toBeDefined();
     }));
 });
 

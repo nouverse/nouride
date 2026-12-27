@@ -104,16 +104,12 @@ export const chooses = (status: LicenseStatus): status is Choosing => status.com
 export const onSale = ({ pro }: Pick<LicenseStatus, "pro">): LicenseEdition | null => (pro?.from === "vault" ? pro.edition : null);
 
 /**
- * Why the editions on the page are not the Vault's word now, and from when they are. Null where Pro is: Community is free
- * and needs nothing from there, so nobody waits on a word about it.
+ * That the editions on the page are not the Vault's word now. The same where it was not reached and where its answer
+ * could not be read: a reader does the same about either. Null where Pro is its word: Community is free and needs
+ * nothing from there, so nobody waits on a word about it.
  */
-export function vaultSaid(status: LicenseStatus): Trouble | null {
-  if (!chooses(status) || status.pro.from === "vault") return null;
-  const shown = `What each edition has is shown as ${status.pro.from === "kept" ? "the Vault last gave it" : "it was when this version of Nouride came out"}.`;
-  return status.unreachable
-    ? { title: "The Vault could not be reached", said: `Nouride itself works as usual. ${shown} Check this machine's internet connection, then try again.` }
-    : { title: "The Vault's answer could not be read", said: `Nouride itself works as usual. ${shown} Try again in a while.` };
-}
+export const vaultSaid = (status: LicenseStatus): Trouble | null =>
+  !chooses(status) || status.pro.from === "vault" ? null : { title: "The Vault could not be reached", said: "Prices and details here may be out of date." };
 
 /** Nouverse is out of reach with that: nothing can be bought or connected from here until it is back. */
 export const vaultAway = (status: LicenseStatus): boolean => status.unreachable && vaultSaid(status) !== null;
@@ -163,27 +159,15 @@ export function failedSaid(what: NonNullable<LicenseChange["failed"]>["what"]): 
   }
 }
 
-/** `["linux-x64", "linux-arm64-musl", "darwin-arm64"]` → "Linux (x64 and ARM64) and Macs with Apple silicon". */
-export function madeFor(targets: readonly string[]): string | null {
-  const has = (start: string) => targets.some((target) => target.startsWith(start));
-  const linux = [has("linux-x64") && "x64", has("linux-arm64") && "ARM64"].filter(Boolean).join(" and ");
-  const mac = has("darwin-arm64") ? (has("darwin-x64") ? "Macs" : "Macs with Apple silicon") : has("darwin-x64") ? "Intel Macs" : "";
-  // Alpine has a C library of its own: a Pro built for the usual one does not run there, on the same processor.
-  const alpine = targets.some((target) => target.endsWith("-musl"));
-  return [linux && `Linux (${linux}${alpine ? "" : ", not Alpine"})`, mac].filter(Boolean).join(" and ") || null;
-}
-
-/** Why this machine cannot become Pro now, where that is about the Pro there is. Null where it can. */
-export function buildSaid(build: LicenseBuild | null, targets: readonly string[]): string | null {
+/** Why this machine cannot become Pro now, where that is about the Pro there is: a sentence, and no more. Null where it can. */
+export function buildSaid(build: LicenseBuild | null): string | null {
   switch (build) {
     case "older":
-      return "This Nouride is newer than the newest Pro, and an older version could not open everything on it. You can change to Pro here once a newer one is out.";
+      return "Pro for this version is not out yet.";
     case "update_first":
-      return "This Nouride has to be updated before it can change to Pro.";
-    case "none": {
-      const machines = madeFor(targets);
-      return `There is no Pro for this kind of machine yet.${machines ? ` It is made for ${machines}.` : ""}`;
-    }
+      return "Update Nouride first to get Pro.";
+    case "none":
+      return "Pro is not available for this machine yet.";
     case "available":
     case null:
       return null;

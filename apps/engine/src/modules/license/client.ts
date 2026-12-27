@@ -50,7 +50,6 @@ export interface Offered {
   community: Edition | undefined;
   pro: Edition | null | undefined;
   build: LicenseBuild;
-  targets: string[];
   libraryUrl: string | null;
 }
 
@@ -263,7 +262,6 @@ export function createLicenseService(base: string, fetchImpl: typeof fetch = fet
         community: readEdition(said.community, secure) ?? undefined,
         pro: readEdition(said.pro, secure),
         build: BUILDS.find((known) => known === state) ?? "none",
-        targets: Array.isArray(said.targets) ? said.targets.filter((target) => typeof target === "string") : [],
         libraryUrl: webAddress(said.libraryUrl),
       };
     },

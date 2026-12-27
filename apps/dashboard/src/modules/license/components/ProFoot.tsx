@@ -19,11 +19,11 @@ export function ProFoot({ status, actions }: { status: LicenseStatus; actions: L
 }
 
 function footOf(status: LicenseStatus, actions: LicenseActions): ReactNode {
-  const { license, install, build, targets } = status;
+  const { license, install, build } = status;
   if (takesOne(status)) return vaultAway(status) ? null : <Take status={status} actions={actions} />;
   const room = hasRoom(license);
   if (status.edition === "pro" || (!room && license?.state !== "active")) return null;
-  const why = buildSaid(build, targets);
+  const why = buildSaid(build);
   if (why) {
     return (
       <Why said={why}>
@@ -88,33 +88,27 @@ function Change({ change }: { change: LicenseActions["change"] }) {
 /** How a license becomes Pro on this kind of machine, where that is not this page's to do. */
 function ByInstall({ status, install, buys }: { status: LicenseStatus; install: Exclude<LicenseStatus["install"], "self">; buys: boolean }) {
   const pro = buys ? onSale(status) : null;
-  if (install === "home_app") return <Why said="This Nouride runs inside Nouride Home, which brings its own. Pro is not part of Nouride Home yet." />;
+  if (install === "home_app") return <Why said="Pro is not available in Nouride Home yet." />;
   const container = install === "container";
   return (
-    <Why
-      said={
-        container
-          ? "This Nouride runs in a container, and Pro does not: it is put on the machine itself, and goes on with everything you have here. Whoever runs this server moves it once, with a code for the license from your Nouverse Library."
-          : "Nouride cannot put Pro in place by itself here. Whoever runs this server does it once, with the command your Nouverse Library shows beside the license's code, and everything on this Nouride stays."
-      }
-    >
+    <Why said={container ? "Pro does not run in a container. You need to move Nouride out of it first." : "Pro is installed with one command here. You will find it in your Library."}>
       {pro && (
         <a href={pro.url} target="_blank" rel="noreferrer" className={`${DOOR} btn-primary`}>
           Get Pro in the Vault <ExternalLink size={17} aria-hidden="true" />
         </a>
       )}
       <a href={container ? `${DOCS_URL}/docs/deployment/docker/#moving-to-pro` : status.libraryUrl} target="_blank" rel="noreferrer" className={`${DOOR} btn-outline`}>
-        {container ? "How it is moved" : "Open your Library"}
+        {container ? "How to move it" : "Open your Library"}
       </a>
     </Why>
   );
 }
 
-/** Why Pro is not to be had from here, in the place of the way to it. */
+/** Why Pro is not to be had from here, in the place of the way to it: a quiet line, since nothing is wrong. The manual has the rest. */
 function Why({ said, children }: { said: string; children?: ReactNode }) {
   return (
     <>
-      <p className="rounded-[14px] bg-base-content/[0.05] px-4 py-3 text-sm leading-relaxed text-base-content/80">{said}</p>
+      <p className="text-sm leading-relaxed text-base-content/65">{said}</p>
       {children}
     </>
   );

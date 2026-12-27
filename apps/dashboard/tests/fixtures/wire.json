@@ -3295,11 +3295,6 @@
         }
       }
     },
-    "targets": [
-      "darwin-arm64",
-      "linux-arm64",
-      "linux-x64"
-    ],
     "libraryUrl": "https://app.nouverse.tech/vault/library"
   }
 }

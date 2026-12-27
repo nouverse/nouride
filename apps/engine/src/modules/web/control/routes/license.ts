@@ -41,9 +41,9 @@ const NOT_NOW: Readonly<Record<NotNow, string>> = {
   busy: "This Nouride is taking a license just now. Wait until it is done.",
   install: "This Nouride cannot change to Pro by itself. The License page says how it is done here.",
   unproven: "Nouride was updated a few minutes ago, and is still making sure the new version runs. Try again in ten minutes.",
-  older: "The newest Pro is older than the Nouride that runs here, so it could not go on with what is on this one. Try again once a newer Pro is out.",
-  update_first: "This Nouride has to be updated before it can change to Pro. Open Update first, then come back here.",
-  none: "There is no Pro for this kind of machine, so a license would do nothing here.",
+  older: "Pro for this version is not out yet.",
+  update_first: "Update Nouride first to get Pro.",
+  none: "Pro is not available for this machine yet.",
 };
 
 const UNREACHABLE = "Nouverse could not be reached. Check this machine's internet connection, and try again.";

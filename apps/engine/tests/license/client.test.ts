@@ -25,7 +25,7 @@ describe("the two editions, and what Pro there is for this machine", () => {
   test("asked by what runs here, with nothing of the machine but that; both read as the Vault has them", async () => {
     const { asked, fetchImpl } = nouverse({ "/offer": ANSWERS.offer });
     const offer = await createLicenseService(BASE, fetchImpl).offer(ASKING);
-    expect(offer).toEqual({ community: COMMUNITY, pro: PRO, build: "none", targets: [], libraryUrl: "https://app.nouverse.tech/vault/library" });
+    expect(offer).toEqual({ community: COMMUNITY, pro: PRO, build: "none", libraryUrl: "https://app.nouverse.tech/vault/library" });
     expect(asked.map(({ method, url, body }) => ({ method, url, body }))).toEqual([{ method: "GET", url: `${BASE}/api/licenses/nouride/offer?version=0.8.72&target=linux-x64&track=latest`, body: null }]);
   });
 
@@ -41,7 +41,7 @@ describe("the two editions, and what Pro there is for this machine", () => {
 
   test("an address that is no web address is none to press", async () => {
     expect(await offered({ pro: { ...PRO, url: "javascript:alert(1)" }, libraryUrl: "file:///etc/passwd" })).toMatchObject({ community: { url: COMMUNITY.url }, pro: undefined, libraryUrl: null });
-    expect(await offered({ build: { state: "available", tag: "v0.8.99" }, targets: ["linux-x64", 7, "darwin-arm64"] })).toMatchObject({ build: "available", targets: ["linux-x64", "darwin-arm64"] });
+    expect(await offered({ build: { state: "available", tag: "v0.8.99" }, targets: ["linux-x64"] })).toMatchObject({ build: "available" });
     // A state from a later Nouverse: nothing is offered on a guess.
     expect((await offered({ build: { state: "soon" } })).build).toBe("none");
   });

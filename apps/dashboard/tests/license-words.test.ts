@@ -8,7 +8,7 @@ import type { LicenseHeld, LicenseShown, LicenseStatus } from "@nouride/wire";
 import { PRO_OFF_ACCOUNTS } from "@/commons/lib/pro-off";
 import { dollars, grouped, rupiah } from "@/modules/license/nou";
 import { lookAgainIn } from "@/modules/license/use-license";
-import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, madeFor, moveSaid, notOnSaleSaid, onSale, priceSaid, stillHere, takesOne, troubleSaid, vaultAway, vaultSaid, yesSaid } from "@/modules/license/words";
+import { buildSaid, chooses, connectSaid, CONTACT, editionNow, failedSaid, heldSaid, howOften, moveSaid, notOnSaleSaid, onSale, priceSaid, stillHere, takesOne, troubleSaid, vaultAway, vaultSaid, yesSaid } from "@/modules/license/words";
 import { READ_AT, STATES, type StateName } from "./license-states.ts";
 
 const states = Object.entries(STATES) as [StateName, LicenseStatus][];
@@ -26,7 +26,7 @@ const EVERY = [
     return [trouble?.title, trouble?.said, trouble?.write, vault?.title, vault?.said, status.license && heldSaid(status.license, status.edition)].filter((said) => typeof said === "string");
   }),
   ...[NOW, KEPT, CARRIED].flatMap((shown) => [notOnSaleSaid(shown), priceSaid(shown, false), priceSaid(shown, true)]),
-  ...(["older", "update_first", "none"] as const).map((build) => buildSaid(build, ["linux-x64"])!),
+  ...(["older", "update_first", "none"] as const).map((build) => buildSaid(build)!),
   ...FAILURES.map(failedSaid),
   ...Object.values(connectSaid),
   ...(["nouverse", "vault"] as const).flatMap((to) => [true, false].map((tab) => yesSaid({ to, tab }))),
@@ -133,14 +133,11 @@ describe("what can be done about it", () => {
     expect(vaultAway({ ...STATES.box, unreachable: true })).toBe(false);
   });
 
-  test("where Pro is not the Vault's word now, that is said, with from when the page is; an answer that could not be read is not one that never came", () => {
+  test("where Pro is not the Vault's word now, that is said in one line, whether it was not reached or not read", () => {
     expect(those((status) => vaultSaid(status) !== null)).toEqual([...AWAY, ...UNREADABLE].sort());
-    expect(vaultSaid(STATES.unreachableNow)).toEqual({
-      title: "The Vault could not be reached",
-      said: "Nouride itself works as usual. What each edition has is shown as the Vault last gave it. Check this machine's internet connection, then try again.",
-    });
-    expect(vaultSaid(STATES.unreachable)!.said).toBe("Nouride itself works as usual. What each edition has is shown as it was when this version of Nouride came out. Check this machine's internet connection, then try again.");
-    expect(vaultSaid(STATES.unreadableNow)).toEqual({ title: "The Vault's answer could not be read", said: "Nouride itself works as usual. What each edition has is shown as the Vault last gave it. Try again in a while." });
+    // One note, and the same: what a reader can do about it is the same.
+    const note = { title: "The Vault could not be reached", said: "Prices and details here may be out of date." };
+    for (const status of [STATES.unreachable, STATES.unreachableNow, STATES.unreadable, STATES.unreadableNow]) expect(vaultSaid(status)).toEqual(note);
     // Pro is the Vault's word, whatever became of Community: that one is free.
     expect(vaultSaid(STATES.communityNotListed)).toBeNull();
   });
@@ -192,27 +189,12 @@ describe("what it costs", () => {
   });
 });
 
-describe("the machines Pro is made for", () => {
-  test("are named as a person would, from what Nouverse says it publishes", () => {
-    expect(madeFor(["linux-x64", "linux-arm64", "linux-x64-musl", "linux-arm64-musl", "darwin-arm64"])).toBe("Linux (x64 and ARM64) and Macs with Apple silicon");
-    expect(madeFor(["linux-arm64-musl"])).toBe("Linux (ARM64)");
-    expect(madeFor(["linux-x64", "linux-x64-musl", "darwin-arm64", "darwin-x64"])).toBe("Linux (x64) and Macs");
-    expect(madeFor(["darwin-x64"])).toBe("Intel Macs");
-    expect(madeFor([])).toBeNull();
-  });
-
-  test("a Pro for Linux with none for Alpine says so, which an Alpine reads as being Linux too", () => {
-    expect(madeFor(["linux-x64", "linux-arm64", "darwin-arm64"])).toBe("Linux (x64 and ARM64, not Alpine) and Macs with Apple silicon");
-    expect(buildSaid("none", ["linux-x64"])).toBe("There is no Pro for this kind of machine yet. It is made for Linux (x64, not Alpine).");
-  });
-
-  test("none for this one says which there are, and with none at all names none", () => {
-    expect(buildSaid("none", ["linux-arm64", "linux-arm64-musl"])).toBe("There is no Pro for this kind of machine yet. It is made for Linux (ARM64).");
-    expect(buildSaid("none", [])).toBe("There is no Pro for this kind of machine yet.");
-    expect(buildSaid("available", ["linux-arm64"])).toBeNull();
-    expect(buildSaid(null, [])).toBeNull();
-    expect(buildSaid("older", [])).toContain("You can change to Pro here once a newer one is out.");
-    expect(buildSaid("update_first", [])).toBe("This Nouride has to be updated before it can change to Pro.");
+describe("why Pro is not to be had on this machine", () => {
+  test("is one short sentence each, and nothing where it is to be had", () => {
+    expect(buildSaid("older")).toBe("Pro for this version is not out yet.");
+    expect(buildSaid("update_first")).toBe("Update Nouride first to get Pro.");
+    expect(buildSaid("none")).toBe("Pro is not available for this machine yet.");
+    expect([buildSaid("available"), buildSaid(null)]).toEqual([null, null]);
   });
 });
 

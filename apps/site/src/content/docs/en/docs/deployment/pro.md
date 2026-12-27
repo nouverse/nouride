@@ -126,7 +126,9 @@ or was refunded.
 - **In Nouride Home**, on a Mac or an Android device. The app brings its own Nouride, and Pro is not part of it yet.
 - **On an install that cannot [update itself](/en/docs/deployment/updating/#installs-that-cannot-update-themselves).**
   Run the command from your Library once instead. Everything on the install stays.
-- **On a machine there is no Pro for.** The page names the machines it is made for.
+- **On a machine there is no Pro for.** It is made for Linux and macOS, on x64 and ARM64.
+- **On a Nouride newer than the newest Pro.** A new version comes out for Community first, and Pro follows. An older Pro
+  could not open everything a newer version wrote, so the button waits for the new one.
 - **Without the internet.** A license and the Pro it brings both come from `service.nouverse.tech`. The page still shows
   what each edition has, as the Vault last gave it, with the day its price was read. Where this Nouride never reached the
   Vault, it shows what came with its version and a link to the price. Press **Try again** once the machine is online

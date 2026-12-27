@@ -129,7 +129,9 @@ lisensinya pindah atau di-refund.
 - **Di Nouride Home**, di Mac atau perangkat Android. Aplikasinya membawa Nouride sendiri, dan Pro belum ada di dalamnya.
 - **Di install yang gak bisa [memperbarui dirinya](/id/docs/deployment/updating/#install-yang-gak-bisa-memperbarui-dirinya-sendiri).**
   Jalankan perintah dari Library-mu sekali saja. Semua isi install-nya tetap.
-- **Di mesin yang belum ada Pro-nya.** Halamannya menyebut mesin apa saja yang didukung.
+- **Di mesin yang belum ada Pro-nya.** Pro dibuat untuk Linux dan macOS, di x64 dan ARM64.
+- **Di Nouride yang lebih baru dari Pro terbaru.** Versi baru keluar untuk Community dulu, lalu Pro menyusul. Pro yang
+  lebih lama gak bisa membuka semua yang ditulis versi baru, jadi tombolnya menunggu Pro yang baru.
 - **Tanpa internet.** Lisensi dan Pro yang dibawanya sama-sama datang dari `service.nouverse.tech`. Halamannya tetap
   menampilkan isi tiap edisi seperti terakhir kali dibaca dari Vault, berikut tanggal harganya dibaca. Kalau Nouride ini
   belum pernah menghubungi Vault, yang tampil adalah isi yang ikut dengan versinya, dan link ke harganya. Tekan

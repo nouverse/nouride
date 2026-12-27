@@ -16,7 +16,7 @@ import { eventually } from "../wait.ts";
 import { COMMUNITY, dataDirectory, ID, JPEG, PRO, SECRET } from "./nouverse.ts";
 
 const SERVER: InstallFacts = { version: "0.8.72", edition: "basic", installDir: "/srv/nouride", installDirWritable: true, supervisor: "systemd", restartsOnExit: true, compiled: true, platform: "linux", arch: "x64", musl: false };
-const OFFER: Offered = { community: COMMUNITY, pro: PRO, build: "available", targets: ["linux-x64"], libraryUrl: "https://app.nouverse.tech/vault/library" };
+const OFFER: Offered = { community: COMMUNITY, pro: PRO, build: "available", libraryUrl: "https://app.nouverse.tech/vault/library" };
 /** Both as the page is given them; neither, where nothing was ever read here; and none to choose. */
 const EDITIONS = { community: { from: "vault", edition: { price: null } }, pro: { from: "vault", edition: { price: { credits: "500" } } } };
 const NO_EDITIONS = { community: { from: "release" }, pro: { from: "release" } };
@@ -499,7 +499,6 @@ describe("Community as the page shows it", () => {
       community: { from: "vault", edition: { ...COMMUNITY, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: COMMUNITY.picture.alt } } },
       pro: { from: "vault", edition: { ...PRO, picture: { v: expect.stringMatching(/^[0-9a-f]{16}$/) as string, alt: PRO.picture.alt } } },
       build: "available",
-      targets: ["linux-x64"],
       unreachable: false,
       libraryUrl: "https://app.nouverse.tech/vault/library",
     });

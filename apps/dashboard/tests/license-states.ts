@@ -34,11 +34,11 @@ const kept = (shown: LicenseShown | null): LicenseShown => ({ from: "kept", read
 const NEVER_READ = { community: { from: "release" }, pro: { from: "release" } } satisfies Partial<LicenseStatus>;
 const READ_BEFORE = { community: kept(COMMUNITY.community), pro: kept(COMMUNITY.pro) } satisfies Partial<LicenseStatus>;
 /** Nouverse could not be asked, so which build there is is not known either. */
-const NOT_ASKED = { build: null, targets: [], unreachable: true } satisfies Partial<LicenseStatus>;
+const NOT_ASKED = { build: null, unreachable: true } satisfies Partial<LicenseStatus>;
 const AWAY = { ...NEVER_READ, ...NOT_ASKED };
 const AWAY_NOW = { ...READ_BEFORE, ...NOT_ASKED };
 /** Came with its license, so there is no edition to choose. */
-const CAME_WITH_IT = { community: null, pro: null, targets: [] } satisfies Partial<LicenseStatus>;
+const CAME_WITH_IT = { community: null, pro: null } satisfies Partial<LicenseStatus>;
 /** On Community the updates are Community's own. */
 const waitingLicense = held({ automaticUpdates: null });
 const connect = {
@@ -55,7 +55,7 @@ export const STATES = {
   community: community(),
   notOnSale: community({ pro: NONE }),
   communityNotListed: community({ community: { from: "release" } }),
-  noBuild: community({ build: "none", targets: ["linux-x64", "linux-arm64-musl", "darwin-arm64"] }),
+  noBuild: community({ build: "none" }),
   olderPro: community({ build: "older" }),
   updateFirst: community({ build: "update_first" }),
   container: community({ install: "container" }),

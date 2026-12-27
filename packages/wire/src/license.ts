@@ -117,8 +117,6 @@ export interface LicenseStatus {
   pro: LicenseShown | null;
   /** With a license, what that one brings. Null on a Pro whose license holds, and where Nouverse could not be asked. */
   build: LicenseBuild | null;
-  /** The machines Pro is made for: `linux-x64`, `darwin-arm64`. */
-  targets: string[];
   /** Nouverse could not be asked just now. */
   unreachable: boolean;
   /** The Library at Nouverse, where a code for a license is made. */
