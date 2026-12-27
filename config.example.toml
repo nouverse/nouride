@@ -349,7 +349,7 @@ quiet_after_minutes = 5
 per_agent = 1           # running at once for one agent, 1 or more; an agent's pack may set its own [missions] per_agent
 # max_running = 3       # running at once on this box; unset: what this machine has room for, at most 4 (as [delegate])
 limit_hours = 12        # hours of work before it stops and asks to continue
-limit_turns = 250       # turns before it stops and asks to continue
+limit_turns = 2500      # turns before it stops and asks to continue
 limit_tokens = 250000000 # input and output tokens before it stops and asks to continue
 
 [alerts]

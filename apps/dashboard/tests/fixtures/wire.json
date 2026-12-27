@@ -1237,7 +1237,7 @@
     "perAgent": 1,
     "maxRunning": 1,
     "limitHours": 12,
-    "limitTurns": 250,
+    "limitTurns": 2500,
     "limitTokens": 250000000,
     "auto": true,
     "room": 2,
@@ -1246,7 +1246,7 @@
       "perAgent": 1,
       "maxRunning": 1,
       "limitHours": 12,
-      "limitTurns": 250,
+      "limitTurns": 2500,
       "limitTokens": 250000000
     },
     "bounds": {
@@ -1266,7 +1266,7 @@
       },
       "limitTurns": {
         "min": 1,
-        "max": 1000,
+        "max": 100000,
         "integer": true
       },
       "limitTokens": {

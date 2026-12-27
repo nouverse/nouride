@@ -479,7 +479,7 @@ in its `[jobs]`. [Scheduled work →](/en/docs/manual/schedule/)
 per_agent = 1                       # working at once for one agent, as many as you set; one being checked is not counted
 # max_running = 3                   # running at once on this box; unset: what the machine has room for, 1 to 4
 limit_hours = 12                    # hours of work; time waiting for you is not counted
-limit_turns = 250                   # each turn up to [llm.limits] max_tool_iterations steps
+limit_turns = 2500                  # each turn up to [llm.limits] max_tool_iterations steps
 limit_tokens = 250000000            # input and output, the reviewer's included
 ```
 

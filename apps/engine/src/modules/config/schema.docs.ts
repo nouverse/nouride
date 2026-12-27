@@ -270,7 +270,7 @@ export const ANNOTATIONS: Record<string, Annotation> = {
   },
   "missions.limit_turns": { live: true,
     description: "Turns a mission may take before it stops and asks to continue, the reviewer's and failed checks' included.",
-    example: "limit_turns = 250",
+    example: "limit_turns = 2500",
   },
   "missions.limit_tokens": { live: true,
     description:

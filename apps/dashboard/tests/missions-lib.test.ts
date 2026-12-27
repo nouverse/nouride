@@ -366,7 +366,7 @@ describe("the limits form", () => {
       perAgent: { min: 1, integer: true },
       maxRunning: { min: 1, max: 6, integer: true },
       limitHours: { min: 0.25, max: 168, integer: false },
-      limitTurns: { min: 1, max: 1000, integer: true },
+      limitTurns: { min: 1, max: 100_000, integer: true },
       limitTokens: { min: 100_000, integer: true },
     },
     editable: true,

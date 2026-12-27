@@ -289,15 +289,15 @@ describe("a draft's own limits", () => {
     expect(await refused({ limit_tokens: 250 })).toBe("No mission was drafted or started. `limit_tokens` must be a whole number from 100000 up, got 250. It is in tokens, written whole: 250 million is 250000000.");
     expect(await refused({ limit_hours: 169 })).toBe("No mission was drafted or started. `limit_hours` must be a number from 0.25 to 168, got 169. It is in hours of work: 12, or 0.5 for half an hour.");
     expect(await refused({ limit_hours: 0.1 })).toContain("`limit_hours` must be a number from 0.25 to 168, got 0.1.");
-    expect(await refused({ limit_turns: 1001 })).toBe("No mission was drafted or started. `limit_turns` must be a whole number from 1 to 1000, got 1001.");
-    expect(await refused({ limit_turns: 2.5 })).toContain("`limit_turns` must be a whole number from 1 to 1000, got 2.5.");
-    expect(await refused({ limit_turns: "many" })).toContain('`limit_turns` must be a whole number from 1 to 1000, got "many".');
+    expect(await refused({ limit_turns: 100_001 })).toBe("No mission was drafted or started. `limit_turns` must be a whole number from 1 to 100000, got 100001.");
+    expect(await refused({ limit_turns: 2.5 })).toContain("`limit_turns` must be a whole number from 1 to 100000, got 2.5.");
+    expect(await refused({ limit_turns: "many" })).toContain('`limit_turns` must be a whole number from 1 to 100000, got "many".');
     expect(h.store.open()).toHaveLength(0);
   });
 
   test("the bounds are the settings' own, at both ends", async () => {
     const { draft } = await setup();
-    expect((await draft({ limit_hours: 0.25, limit_turns: 1000 })).mission!.limits).toMatchObject({ hours: 0.25, turns: 1000 });
+    expect((await draft({ limit_hours: 0.25, limit_turns: 100_000 })).mission!.limits).toMatchObject({ hours: 0.25, turns: 100_000 });
     expect((await draft({ limit_hours: 168, limit_turns: 1, limit_tokens: 100_000 })).mission!.limits).toEqual({ hours: 168, turns: 1, tokens: 100_000 });
   });
 

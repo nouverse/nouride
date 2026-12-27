@@ -491,7 +491,7 @@ lipat lagi. Gak ada yang dihentikan karena diam (yang menghentikan job yang jala
 per_agent = 1                       # yang bekerja bersamaan untuk satu agent, sebanyak yang kamu isi; yang sedang dicek tidak dihitung
 # max_running = 3                   # yang jalan bersamaan di box ini; kosong: sesuai kemampuan mesin, 1 sampai 4
 limit_hours = 12                    # jam kerja; waktu menunggu kamu gak dihitung
-limit_turns = 250                   # tiap giliran sampai [llm.limits] max_tool_iterations langkah
+limit_turns = 2500                  # tiap giliran sampai [llm.limits] max_tool_iterations langkah
 limit_tokens = 250000000            # input dan output, termasuk milik pemeriksa
 ```
 

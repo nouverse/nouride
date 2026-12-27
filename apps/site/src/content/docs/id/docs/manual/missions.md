@@ -474,17 +474,17 @@ yang berakhir menarik apa yang ia parkir. Ia jalan di level approval kamu, atas 
 | `per_agent` | 1 | misi yang bekerja bersamaan untuk satu agent, sebanyak yang kamu isi; yang sedang dicek tidak dihitung, karena pemeriksanya bukan agent itu. Tiap agent bisa punya angkanya sendiri |
 | `max_running` | sesuai kemampuan mesin, 1 sampai 4 | misi yang jalan bersamaan di box |
 | `limit_hours` | 12 | jam kerja; waktu menunggu kamu gak dihitung |
-| `limit_turns` | 250 | giliran (tiap giliran sampai `max_tool_iterations` langkah), termasuk milik pemeriksa dan cek yang gagal |
+| `limit_turns` | 2.500 | giliran (tiap giliran sampai `max_tool_iterations` langkah), termasuk milik pemeriksa dan cek yang gagal |
 | `limit_tokens` | 250.000.000 | token input dan output, termasuk milik pemeriksa |
 
 Semuanya ada di `[missions]` di `config.toml`, dan di **Limits** pada halaman Missions di dashboard, tanpa restart. Misi mengambil batasnya saat dibuat: perubahan
 berlaku untuk misi yang dimulai atau dibuat draft-nya setelah itu. Misi yang menunggu kamu gak memakai slot; yang
 berikutnya menunggu di antrean dan bilang sedang menunggu apa. Sebelum 0.8.46 tiga batas itu 8 jam, 100 giliran dan
-100.000.000 token; nilai yang kamu isi sendiri tetap dipakai.
+100.000.000 token, dan sebelum 0.8.73 gilirannya 250, maksimal 1.000. Nilai yang kamu isi sendiri tetap dipakai.
 
 **Batas milik satu misi** (0.8.46) gak mengubah setelan di atas. Agent mengisinya di draft (`limit_hours`,
 `limit_turns`, `limit_tokens`), masing-masing dalam rentang yang boleh untuk setelannya (seperempat jam sampai 168
-jam, 1 sampai 1.000 giliran, 100.000 token atau lebih), dan draft menunjukkannya ke kamu sebelum kamu mulai. Untuk
+jam, 1 sampai 100.000 giliran, 100.000 token atau lebih), dan draft menunjukkannya ke kamu sebelum kamu mulai. Untuk
 misi yang kamu buat sendiri, kamu mengisinya di form New mission (0.8.47), baik disimpan ke backlog maupun langsung
 dijalankan, dan mengubahnya di form draft: **Hours**, **Turns** dan **Tokens**, dalam juta. Bagian kerja yang diserahkan sebuah misi
 ke agent lain, dan langkah misi di sebuah automation, mulai tanpa ada yang bilang ya, jadi tetap memakai setelan. Misi

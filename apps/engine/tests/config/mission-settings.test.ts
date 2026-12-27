@@ -5,10 +5,11 @@
  */
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_CONFIG } from "@/modules/config/defaults.ts";
+import { loadGlobalConfig } from "@/modules/config/global/index.ts";
 import { missionSettings, setMissionSettings, type AgentSlots, type MissionSetting } from "@/modules/config/settings/missions.ts";
 import type { SettingsDeps } from "@/modules/config/settings/types.ts";
 
@@ -54,9 +55,10 @@ describe("[missions] from the dashboard", () => {
       [{ maxRunning: 7 }, "[missions] max_running must be a whole number from 1 to 6, got 7", "maxRunning"],
       [{ maxRunning: 0 }, "[missions] max_running must be a whole number from 1 to 6, got 0", "maxRunning"],
       [{ limitHours: 0.1 }, "[missions] limit_hours must be a number from 0.25 to 168, got 0.1", "limitHours"],
-      [{ limitTurns: 2.5 }, "[missions] limit_turns must be a whole number from 1 to 1000, got 2.5", "limitTurns"],
+      [{ limitTurns: 2.5 }, "[missions] limit_turns must be a whole number from 1 to 100000, got 2.5", "limitTurns"],
+      [{ limitTurns: 100_001 }, "[missions] limit_turns must be a whole number from 1 to 100000, got 100001", "limitTurns"],
       [{ limitTokens: 99_999 }, "[missions] limit_tokens must be a whole number from 100000 up, got 99999", "limitTokens"],
-      [{ limitTurns: "50" }, '[missions] limit_turns must be a whole number from 1 to 1000, got "50"', "limitTurns"],
+      [{ limitTurns: "50" }, '[missions] limit_turns must be a whole number from 1 to 100000, got "50"', "limitTurns"],
       [{ limitHours: 4, perAgent: -1 }, "[missions] per_agent must be a whole number from 1 up, got -1", "perAgent"],
     ];
     for (const [patch, error, field] of cases) expect(await setMissionSettings(d, { patch, agents: following(6) })).toEqual({ ok: false, field, error });
@@ -64,6 +66,27 @@ describe("[missions] from the dashboard", () => {
     expect(await setMissionSettings(d, { patch: { perHour: 2 }, agents: following(6) })).not.toHaveProperty("field");
     expect(d.config.missions).toEqual(DEFAULT_CONFIG.missions);
     expect(readFileSync(d.configPath, "utf8")).not.toContain("[missions]");
+  });
+
+  test("a hundred thousand turns, the most there is, is taken", async () => {
+    const d = deps();
+    expect(await setMissionSettings(d, { patch: { limitTurns: 100_000 }, agents: following(6) })).toEqual({ ok: true, restartRequired: false });
+    expect(d.config.missions.limitTurns).toBe(100_000);
+    expect(missionSettings(d, following(6), 3).bounds.limitTurns).toEqual({ min: 1, max: 100_000, integer: true });
+  });
+
+  test("a file that names no turns takes the default; one with its own number keeps it, the default before among them", async () => {
+    const turnsIn = async (toml: string) => {
+      const home = mkdtempSync(join(tmpdir(), "mission-turns-"));
+      mkdirSync(join(home, ".nouride"));
+      writeFileSync(join(home, "config.toml"), toml);
+      const { config } = await loadGlobalConfig(home);
+      rmSync(home, { recursive: true, force: true });
+      return config.missions.limitTurns;
+    };
+    expect(await turnsIn("")).toBe(2500);
+    expect(await turnsIn("[missions]\nlimit_turns = 250\n")).toBe(250);
+    expect(await turnsIn("[missions]\nlimit_turns = 100000\n")).toBe(100_000);
   });
 
   test("a key [missions] does not have, or nothing at all, is refused rather than written", async () => {
@@ -75,7 +98,7 @@ describe("[missions] from the dashboard", () => {
 
   test("read back with the bounds the form keeps to: hours may be a fraction, the rest are whole", () => {
     const view = missionSettings({ config: structuredClone(DEFAULT_CONFIG) }, following(6), 3);
-    expect(view).toMatchObject({ perAgent: 1, maxRunning: 3, limitHours: 12, limitTurns: 250, limitTokens: 250_000_000 });
+    expect(view).toMatchObject({ perAgent: 1, maxRunning: 3, limitHours: 12, limitTurns: 2500, limitTokens: 250_000_000 });
     expect(view.bounds.limitHours).toEqual({ min: 0.25, max: 168, integer: false });
     expect(view.bounds.perAgent).toEqual({ min: 1, integer: true });
     expect(view.bounds.limitTokens).toEqual({ min: 100_000, integer: true });
@@ -90,7 +113,7 @@ describe("[missions] from the dashboard", () => {
     // A small machine runs one, whatever its agents; the most it may be set to is still theirs.
     expect(missionSettings({ config }, following(6), 1)).toMatchObject({ maxRunning: 1, auto: true, bounds: { maxRunning: { max: 6 } } });
     // Each default as the page offers it, the slots as many as the machine gives now.
-    expect(missionSettings({ config }, following(6), 3).defaults).toEqual({ perAgent: 1, maxRunning: 3, limitHours: 12, limitTurns: 250, limitTokens: 250_000_000 });
+    expect(missionSettings({ config }, following(6), 3).defaults).toEqual({ perAgent: 1, maxRunning: 3, limitHours: 12, limitTurns: 2500, limitTokens: 250_000_000 });
     // A set value is kept on any machine: above what it would give, and below.
     config.missions.maxRunning = 5;
     config.missions.perAgent = 2;

@@ -63,7 +63,7 @@ describe("a new mission's own limits, from the dashboard", () => {
     expect(over.body).toEqual({ error: "Its hours limit must be a number from 0.25 to 168, got 1000. It is in hours of work: 12, or 0.5 for half an hour.", plain: "The mission was not made. Check the limits you typed for it, and try again." });
     const words = await make({ limits: { turns: "many" } });
     expect(words.status).toBe(400);
-    expect(words.body.error).toContain('Its turns limit must be a whole number from 1 to 1000, got "many".');
+    expect(words.body.error).toContain('Its turns limit must be a whole number from 1 to 100000, got "many".');
     expect(h.store.recent(5)).toHaveLength(0);
   });
 });

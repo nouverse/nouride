@@ -453,16 +453,17 @@ withdraws what it parked. It runs at your approval level, as you.
 | `per_agent` | 1 | missions working at once for one agent, as many as you set. One being checked does not count, since its reviewer is not the agent. An agent may have a number of its own |
 | `max_running` | what the machine has room for, 1 to 4 | missions running at once on the box |
 | `limit_hours` | 12 | hours of work; time waiting for you is not counted |
-| `limit_turns` | 250 | turns (each up to `max_tool_iterations` steps), the reviewer's and failed checks' included |
+| `limit_turns` | 2,500 | turns (each up to `max_tool_iterations` steps), the reviewer's and failed checks' included |
 | `limit_tokens` | 250,000,000 | input and output tokens, the reviewer's included |
 
 They are `[missions]` in `config.toml`, also under **Limits** on the dashboard's Missions page, with no restart. A mission takes them when it is made: a change reaches the
 missions started or drafted after it. One waiting for you holds no slot; the next waits in the queue and says what for.
-The three limits were 8 hours, 100 turns and 100,000,000 tokens before 0.8.46; a value you set yourself is kept.
+The three limits were 8 hours, 100 turns and 100,000,000 tokens before 0.8.46, and the turns 250, at most 1,000,
+before 0.8.73. A value you set yourself is kept.
 
 **One mission's own limits** (0.8.46) leave these as they are. An agent names them on its draft (`limit_hours`,
 `limit_turns`, `limit_tokens`), each within what the setting itself may be (a quarter of an hour to 168 hours, 1 to
-1,000 turns, 100,000 tokens or more), and the draft shows them to you before you start it. You give them to a mission
+100,000 turns, 100,000 tokens or more), and the draft shows them to you before you start it. You give them to a mission
 you make yourself on the New mission form (0.8.47), whether you save it to the backlog or start it at once, and change
 them in a draft's form: **Hours**, **Turns** and **Tokens**, in millions. A piece of work a mission hands to another agent, and
 an automation's mission step, start with nobody there to say yes, so they keep the settings. A mission an automation
