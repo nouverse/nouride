@@ -79,8 +79,9 @@ neither ships there.
   in `.nouride/bin` and makes it every agent's to run; the `nouride` on `PATH` runs as the service account when root
   runs it. Node and npm come from the system: check `node --version`, as a distribution's own package can be older
   than 22.
-- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` as yourself, with Node from Homebrew. The daemon runs as
-  you, with Homebrew first on its `PATH`.
+- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` as yourself, with Node from Homebrew
+  (`brew install node`). The daemon runs as you, with Homebrew first on its `PATH`. **Install** on the dashboard finds
+  Node from Homebrew, proto, Volta, mise or asdf. Node from nvm or fnm is found by your own terminal only.
 - **Docker**: Node.js and npm are in the image (0.8.46; Node 24, from the image's Alpine packages). Install the
   adapter into the volume, where it outlives a recreate:
   `docker exec -u bun -e NPM_CONFIG_PREFIX=/app/.nouride nouride npm i -g @agentclientprotocol/claude-agent-acp`.

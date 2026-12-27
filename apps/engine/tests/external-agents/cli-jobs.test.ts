@@ -9,12 +9,12 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { Hono } from "hono";
 import { BUILT_IN_CLIS, type CliRow } from "@nouride/acp";
 import type { LoadedAgent } from "@nouride/shared";
 import { openDatabase, type SqliteDb } from "@nouride/runtime";
-import { CliJobs, type CliJobsHost, type InstallShared, type JobClock } from "@/modules/external-agents/cli-jobs.ts";
+import { CliJobs, noNpm, type CliJobsHost, type InstallShared, type JobClock } from "@/modules/external-agents/cli-jobs.ts";
 import type { ScannedCli } from "@/modules/external-agents/scan.ts";
 import type { UpdateChecked } from "@/modules/external-agents/cli-update.ts";
 import { scriptInstall, scriptUninstall } from "@/modules/external-agents/script-install.ts";
@@ -256,19 +256,24 @@ describe("an install, as a job", () => {
     expect(b.audited.filter((entry) => entry.details?.stage === "failed")).toHaveLength(2);
   });
 
-  test("npm itself not found on the server: said as Node.js missing, in plain words; a maker's script that ends so is not", async () => {
+  test("npm itself not found on the server: said so in plain words, with what to do; a maker's script that ends so is not", async () => {
     // A person with no API key pressed Install on a machine with no Node.js, and read only "did not finish".
     const b = box(NONE);
     b.exits = [127, 127, 1];
     const jobs = new CliJobs(b.host, b.clock);
     await jobs.install("claude-code", "admin:mira");
-    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "Claude Code's installer did not finish (exit 127)", plain: "This server seems to have no Node.js, which Claude Code is installed with. Install Node.js on it, then press Install again." });
+    expect(await ended(jobs, "claude-code")).toMatchObject({ phase: "failed", problem: "Claude Code's installer did not finish (exit 127)", plain: noNpm("Claude Code", process.platform) });
     // A script of its maker's that ended on a command of its own not found says nothing of Node.js.
     await jobs.install("antigravity", "admin:mira");
     expect((await ended(jobs, "antigravity")).plain).toBe("The install did not finish. Nothing was set up for the agents.");
     // Nor any other end of npm's.
     await jobs.install("claude-code", "admin:mira");
     expect((await ended(jobs, "claude-code")).plain).toBe("The install did not finish. Nothing was set up for the agents.");
+  });
+
+  test("what to do about it is the machine's own: Homebrew's Node on a Mac", () => {
+    expect(noNpm("Codex", "darwin")).toBe('Nouride could not find npm, which Codex is installed with. It comes with Node.js. Run "brew install node" in Terminal, then press Install again. Node.js from nvm is found by your own terminal only.');
+    expect(noNpm("Codex", "linux")).toContain("Install Node.js for the whole server, then press Install again.");
   });
 
   test("installed already: nothing run, nothing audited; a CLI it cannot install, or does not know, refused", async () => {
@@ -391,6 +396,54 @@ describe("the installer, run by the daemon for real", () => {
     const ran = await runShared(root, ["sh", "-c", `env > ${out}`], { from: { LANG: "C.UTF-8" } });
     expect(ran.exitCode).toBe(0);
     expect(readFileSync(out, "utf8")).not.toMatch(/proxy=/i);
+  });
+});
+
+describe("where a shared install looks for npm", () => {
+  let machine = "";
+  let nouride = "";
+  const program = (path: string, body: string) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  };
+  /** Runs `npm` as the Install button does, and answers with what it printed. */
+  const npm = async (from: Record<string, string>) => {
+    let said = "";
+    const ran = await runShared(nouride, ["npm", "--version"], { from, onOutput: (_stream, text) => void (said += text) });
+    return { exitCode: ran.exitCode, said: said.trim() };
+  };
+
+  beforeEach(() => {
+    machine = mkdtempSync(join(tmpdir(), "cli-jobs-npm-"));
+    nouride = join(machine, "someone", "nouride", ".nouride");
+    mkdirSync(join(nouride, "bin"), { recursive: true });
+  });
+  afterEach(() => rmSync(machine, { recursive: true, force: true }));
+
+  test("on a person's own machine, Homebrew's folder too, which the daemon has on its PATH", async () => {
+    program(join(machine, "homebrew", "bin", "npm"), "echo homebrew");
+    program(join(machine, "homebrew", "bin", "node"), "exit 1");
+    expect(await npm({ HOME: join(machine, "someone"), PATH: `${join(machine, "homebrew", "bin")}:/usr/bin:/bin` })).toEqual({ exitCode: 0, said: "homebrew" });
+  });
+
+  test.each([".proto/shims", ".volta/bin", ".local/share/mise/shims", ".asdf/shims"])("Node from a version manager in ~/%s: the npm beside the Node.js that runs", async (shims) => {
+    const home = join(machine, "someone");
+    const real = join(home, "versions", "24", "bin");
+    // A version manager's commands read its settings in the person's home, and fail under any other.
+    for (const name of ["node", "npm"]) program(join(home, shims, name), `[ "$HOME" = "${home}" ] || exit 9\nexec "${join(real, name)}" "$@"`);
+    program(join(real, "node"), `echo "${join(real, "node")}"`);
+    program(join(real, "npm"), "echo real");
+    expect(await npm({ HOME: home, PATH: `${join(home, shims)}:/usr/bin:/bin` })).toEqual({ exitCode: 0, said: "real" });
+    // Not on the PATH, as for a service on a Mac: looked in all the same, behind the system's own.
+    program(join(home, shims, "theirs-alone"), "exit 0");
+    expect((await runShared(nouride, ["theirs-alone"], { from: { HOME: home, PATH: "/usr/bin:/bin" } })).exitCode).toBe(0);
+  });
+
+  test("a service looks in the system's folders alone: nothing of the PATH it was started with", async () => {
+    program(join(machine, "elsewhere", "npm"), "echo elsewhere");
+    for (const home of [join(nouride, "home"), dirname(nouride)]) {
+      expect((await npm({ HOME: home, PATH: `${join(machine, "elsewhere")}:/usr/bin:/bin` })).said).not.toBe("elsewhere");
+    }
   });
 });
 

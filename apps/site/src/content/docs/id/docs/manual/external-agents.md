@@ -80,8 +80,10 @@ versinya ke registry npm, karena dua-duanya gak rilis di sana.
   program-nya di `.nouride/bin`, dan membuatnya bisa dijalankan semua agent; `nouride` di `PATH` jalan sebagai akun
   layanan kalau dijalankan root. Node dan npm diambil dari sistem: cek `node --version`, karena paket bawaan sebuah
   distro bisa lebih tua dari 22.
-- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` sebagai dirimu sendiri, dengan Node dari Homebrew. Daemon
-  jalan sebagai kamu, dengan Homebrew paling depan di `PATH`-nya.
+- **macOS**: `npm i -g @agentclientprotocol/claude-agent-acp` sebagai dirimu sendiri, dengan Node dari Homebrew
+  (`brew install node`). Daemon jalan sebagai kamu, dengan Homebrew paling depan di `PATH`-nya. **Install** di dashboard
+  menemukan Node dari Homebrew, proto, Volta, mise, atau asdf. Node dari nvm atau fnm cuma ketemu dari terminal-mu
+  sendiri.
 - **Docker**: Node.js dan npm sudah ada di image (0.8.46; Node 24, dari paket Alpine di image itu). Install
   adapter-nya ke volume, supaya tetap ada setelah container dibuat ulang:
   `docker exec -u bun -e NPM_CONFIG_PREFIX=/app/.nouride nouride npm i -g @agentclientprotocol/claude-agent-acp`.

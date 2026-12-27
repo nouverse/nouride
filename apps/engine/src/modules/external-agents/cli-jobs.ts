@@ -18,6 +18,7 @@
 import type { CliRow } from "@nouride/acp";
 import type { CliJobView } from "@nouride/wire";
 import type { ScannedCli } from "./scan.ts";
+import { runningPlatform } from "@nouride/runtime";
 import { NourideError, createLogger, type LoadedAgent } from "@nouride/shared";
 import type { CliUpdates } from "./cli-update.ts";
 import { scriptInstall, scriptUninstall } from "./script-install.ts";
@@ -33,6 +34,15 @@ const KEPT_LINES = 60;
 const SHOWN_MS = 10 * 60_000;
 /** What a shell answers for a command it did not find. */
 const NOT_FOUND = 127;
+
+/**
+ * npm not found where Nouride looks. Not "no Node.js": with nvm it is there, in a folder only the person's shell knows,
+ * and a person who had it was told to install it.
+ */
+export function noNpm(cli: string, platform: string): string {
+  const how = platform === "darwin" ? 'Run "brew install node" in Terminal' : "Install Node.js for the whole server";
+  return `Nouride could not find npm, which ${cli} is installed with. It comes with Node.js. ${how}, then press Install again. Node.js from nvm is found by your own terminal only.`;
+}
 
 /** A version as npm names one: never a path, a URL or a tag that would install something else. */
 const VERSION = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
@@ -231,7 +241,7 @@ export class CliJobs {
     // 127 is a command that was not found, and the command here is Nouride's own: npm, which Node.js brings. On a
     // machine with none, the first thing a person with no API key pressed was "did not finish", with no word of why.
     const noNode = !row.script && ran.exitCode === NOT_FOUND;
-    const plain = noNode ? `This server seems to have no Node.js, which ${row.name} is installed with. Install Node.js on it, then press Install again.` : "The install did not finish. Nothing was set up for the agents.";
+    const plain = noNode ? noNpm(row.name, runningPlatform().platform) : "The install did not finish. Nothing was set up for the agents.";
     if (!ran.shared) return this.fail(job, actor, { plain, problem: `${row.name}'s installer did not finish (exit ${ran.exitCode ?? "killed"})` });
     if (!ran.shared.ok) return this.fail(job, actor, { plain: `${row.name} is installed, but not every agent can use it yet. Whoever runs this server can see why under Details.`, problem: `${row.name} is installed, but not every agent can run it yet: ${ran.shared.problem}` });
     job.view.phase = "checking";

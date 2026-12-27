@@ -30,6 +30,15 @@ export function agentsOwnHome(dataDir: string): string | null {
   return home && resolve(home) === resolve(join(dirname(dataDir), "home")) ? home : null;
 }
 
+/**
+ * HOME where it is a person's own, else null: a Mac, or a plain `nouride start`. `nouride` is the install's `.nouride`;
+ * the folder it stands in is a service account's home, which `boot/agent-home.ts` replaces.
+ */
+export function personsHome(nouride: string, home: string | undefined = process.env.HOME): string | null {
+  if (!home || [dirname(nouride), join(nouride, "home")].some((own) => resolve(own) === resolve(home))) return null;
+  return home;
+}
+
 export interface HostFacts {
   platform: string;
   /** As release assets name it: `x86_64`, `aarch64`. */

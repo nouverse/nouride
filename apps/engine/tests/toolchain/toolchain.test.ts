@@ -104,12 +104,14 @@ describe("boot", () => {
     chmodSync(locked, 0o755);
   });
 
-  test("a person's own machine is left alone: no installer is repointed", () => {
+  test("a person's own machine is left alone: no installer is repointed, and their version managers' folders come last", () => {
     process.env.HOME = join(root, "someone");
     process.env.PATH = `${join(nouride, "bin")}:/usr/bin`;
     settleToolchain(config(), noPython);
     expect(process.env.NPM_CONFIG_PREFIX).toBeUndefined();
-    expect(process.env.PATH).toBe(`${join(nouride, "bin")}:/usr/bin`);
+    const theirs = [".proto/shims", ".proto/bin", ".volta/bin", ".local/share/mise/shims", ".asdf/shims"].map((dir) => join(root, "someone", dir));
+    expect(process.env.PATH).toBe([join(nouride, "bin"), "/usr/bin", ...theirs].join(":"));
+    expect(process.env.NOURIDE_PATH).toBe(process.env.PATH);
     expect(agentsOwnHome(join(nouride, "data"))).toBeNull();
   });
 });

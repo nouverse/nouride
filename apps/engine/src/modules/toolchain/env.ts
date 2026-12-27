@@ -85,6 +85,15 @@ export function pythonEnvDir(nouride: string): string {
 }
 
 /**
+ * Where a person's version manager puts the commands it answers for: proto, Volta, mise and asdf, each in one folder of
+ * their home. Only their shell's profile names it, which a service never reads, so a Mac with Node from one of them was
+ * told that it has no Node.js. nvm and fnm are not here: theirs is a folder for each version, named by the shell alone.
+ */
+function versionManagerBins(home: string): string[] {
+  return [".proto/shims", ".proto/bin", ".volta/bin", ".local/share/mise/shims", ".asdf/shims"].map((dir) => join(home, dir));
+}
+
+/**
  * One PATH for every command an agent runs.
  *
  * In this order, and the order is the decision:
@@ -95,13 +104,14 @@ export function pythonEnvDir(nouride: string): string {
  * 3. the PATH the daemon started with — the system's own directories;
  * 4. last, the two directories installers put programs in by default when nothing redirected them:
  *    `~/.local/bin` (pip `--user`, pipx and uv defaults, Claude Code's installer) and `~/.cargo/bin`
- *    (rustup). Last, so nothing there can shadow a system program.
+ *    (rustup). Last, so nothing there can shadow a system program. On a person's own machine (`person`,
+ *    their home) it is their version managers' instead (`versionManagerBins`).
  *
  * The shell that runs a command is resolved with all of these taken off (`withBinFirst` in the
  * runtime), so a `bash` dropped into any of them is never the one that starts a script.
  */
-export function composePath(input: { bin: string; python?: string; startup: string; home?: string }): string {
-  const tails = input.home ? [join(input.home, ".local", "bin"), join(input.home, ".cargo", "bin")] : [];
+export function composePath(input: { bin: string; python?: string; startup: string; home?: string; person?: string }): string {
+  const tails = [...(input.home ? [join(input.home, ".local", "bin"), join(input.home, ".cargo", "bin")] : []), ...(input.person ? versionManagerBins(input.person) : [])];
   const parts = [input.bin, ...(input.python ? [join(input.python, "bin")] : []), ...input.startup.split(":"), ...tails];
   return [...new Set(parts.filter((part) => part !== ""))].join(":");
 }
