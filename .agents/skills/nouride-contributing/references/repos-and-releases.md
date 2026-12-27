@@ -38,7 +38,7 @@ A second release's work beside the first is a second worktree, not a second clon
   this repository points at its commit.
 - What is found after a release is tagged goes on the next release's branch, never on the one just released.
 - Somebody outside proposes a change by a pull request to `main` (or to a release branch); `pr.yml` runs the lint and
-  the whole suite on it, and `cla.yml` asks that its author agreed to the CLA.
+  the whole suite on it (the tests that read the site, where it changes the site or the docs alone), and `cla.yml` asks that its author agreed to the CLA.
 
 ## How a release goes out
 
