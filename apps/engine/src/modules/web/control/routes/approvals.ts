@@ -5,8 +5,6 @@
 import type { ApprovalDecision, ApprovalRequest } from "@nouride/wire";
 import { atLeast, type Principal } from "@/modules/users/auth.ts";
 import { adminOnly, adminOnlyNotice } from "@/modules/tools/approval-answerers.ts";
-import { sessionIdFor } from "@nouride/shared";
-import { conversationNamed } from "../conversation.ts";
 import type { ControlApp, ControlDeps } from "../types.ts";
 import { mayOpen, readerOf, type Reader } from "../whose.ts";
 
@@ -18,12 +16,12 @@ const SETTLED_LISTED = 50;
  * conversation answers (`whose.ts`). An admin and the control token see every one. Another person's request is not
  * there for an operator: not in the list, not by its id, and not to answer.
  */
-function mayAnswerHere(deps: ControlDeps, reader: Reader, request: { agentId: string; gateway: string; chatId: string }): boolean {
+function mayAnswerHere(deps: ControlDeps, reader: Reader, { gateway: gatewayId, chatId }: { gateway: string; chatId: string }): boolean {
   if (reader.everyone) return true;
-  // The conversation it was asked in says who opened it; an automation's own and a mission's are read by the chat's
-  // id alone, so one with no row yet is still its owner's.
-  const asked = conversationNamed(deps, sessionIdFor({ agentId: request.agentId, gatewayId: request.gateway, chatId: request.chatId }));
-  return mayOpen(deps, reader, asked ?? { gatewayId: request.gateway, chatId: request.chatId });
+  // The chat says who opened it, whichever agent asks there: one that the chat's own agent asked for help has no word of
+  // that person's in its own conversation. An automation's chat and a mission's are read by their id alone, so one with
+  // no row yet is still its owner's.
+  return mayOpen(deps, reader, { gatewayId, chatId, openedBy: deps.sessions?.openerOfChat(gatewayId, chatId) });
 }
 
 export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): void {
@@ -36,7 +34,7 @@ export function registerApprovalRoutes(control: ControlApp, deps: ControlDeps): 
     deps.reach?.notePoll();
     const agent = c.req.query("agent");
     const reader = readerIn(c);
-    const theirs = <R extends { agentId: string; gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request));
+    const theirs = <R extends { gateway: string; chatId: string }>(requests: R[]): R[] => requests.filter((request) => mayAnswerHere(deps, reader, request));
     const pending = theirs(deps.approvals.pending(agent));
     // `all=1`: what was answered too, from the rows the gate keeps until its sweep — `nouride approvals --all`.
     if (c.req.query("all") !== "1") return c.json({ pending } satisfies { pending: ApprovalRequest[]; settled?: ApprovalRequest[] });
