@@ -25,7 +25,7 @@ const off = (field: Field) => !NEEDS[START.when].includes(field);
   <Chips name="does" legend={t.what} options={does} checked={START.does}>
     <label class="demo-words">
       <span data-asks>{t.does[START.does].asks}</span>
-      <textarea rows="2" maxlength="600" placeholder={t.does[START.does].example} data-said></textarea>
+      <textarea autocomplete="off" rows="2" maxlength="600" placeholder={t.does[START.does].example} data-said></textarea>
     </label>
     <p class="demo-hint" data-does-says set:html={rich(t.does[START.does].says)} />
   </Chips>
@@ -33,25 +33,25 @@ const off = (field: Field) => !NEEDS[START.when].includes(field);
     <div class="demo-fields">
       <label class="demo-field" data-field="weekday" hidden={off('weekday')}>
         <span>{t.fields.weekday}</span>
-        <select name="demo-weekday">{[1, 2, 3, 4, 5, 6, 0].map((day) => <option value={day} selected={day === START.weekday}>{t.days[day]}</option>)}</select>
+        <select autocomplete="off" name="demo-weekday">{[1, 2, 3, 4, 5, 6, 0].map((day) => <option value={day} selected={day === START.weekday}>{t.days[day]}</option>)}</select>
       </label>
       <label class="demo-field" data-field="day" hidden={off('day')}>
         <span>{t.fields.day}</span>
-        <input type="number" name="demo-day" min="1" max="31" inputmode="numeric" value={START.day} />
+        <input autocomplete="off" type="number" name="demo-day" min="1" max="31" inputmode="numeric" value={START.day} />
       </label>
       <div class="demo-field" data-field="count" hidden={off('count')}>
         <label for="demo-count">{t.fields.count}</label>
-        <input type="number" id="demo-count" name="demo-count" min="1" max={MOST.m} inputmode="numeric" value={START.count} />
-        <select name="demo-unit" aria-label={t.fields.unit}><option value="m">{t.units.m.many}</option><option value="h">{t.units.h.many}</option></select>
+        <input autocomplete="off" type="number" id="demo-count" name="demo-count" min="1" max={MOST.m} inputmode="numeric" value={START.count} />
+        <select autocomplete="off" name="demo-unit" aria-label={t.fields.unit}><option value="m">{t.units.m.many}</option><option value="h">{t.units.h.many}</option></select>
       </div>
       <label class="demo-field" data-field="date" hidden={off('date')}>
         <span>{t.fields.date}</span>
         {/* A year has four digits: with no last day set, a browser takes six. */}
-        <input type="date" name="demo-date" max="9999-12-31" />
+        <input autocomplete="off" type="date" name="demo-date" max="9999-12-31" />
       </label>
       <label class="demo-field" data-field="time" hidden={off('time')}>
         <span>{t.fields.time}</span>
-        <input type="time" name="demo-time" value={START.time} />
+        <input autocomplete="off" type="time" name="demo-time" value={START.time} />
       </label>
     </div>
   </Chips>

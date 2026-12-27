@@ -5,6 +5,9 @@
  * Its stylesheet is a file of its own, linked from here: a page without a demo does not fetch it, as it would if the
  * styles were in the components, which are in every page's graph. Kept out of the search, where its words would be the
  * page's. Without a script there is nothing to try, and it is not shown.
+ *
+ * Every control in it says `autocomplete="off"`: a browser puts back what was chosen when a page is loaded again, which
+ * would then be one thing chosen and another shown.
  */
 import sheet from '../../styles/demos.css?url';
 import type { DemoName } from '../../demos/places.mjs';

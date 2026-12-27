@@ -16,7 +16,7 @@ const { name, legend, quiet, options, checked } = Astro.props;
 <fieldset class="demo-set">
   <legend class={quiet ? 'sr-only' : 'demo-name'}>{legend}</legend>
   <div class="demo-chips">
-    {Object.entries(options).map(([value, label]) => <label class="demo-chip"><input type="radio" name={`demo-${name}`} value={value} checked={value === checked} /><span>{label}</span></label>)}
+    {Object.entries(options).map(([value, label]) => <label class="demo-chip"><input autocomplete="off" type="radio" name={`demo-${name}`} value={value} checked={value === checked} /><span>{label}</span></label>)}
   </div>
   <slot />
 </fieldset>

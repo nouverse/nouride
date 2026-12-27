@@ -26,12 +26,12 @@ const switches = Object.keys(t.switches) as (keyof typeof t.switches)[];
     {
       switches.map((name) => (
         <label class="demo-switch" data-switch={name}>
-          <input type="checkbox" value={name} />
+          <input autocomplete="off" type="checkbox" value={name} />
           <span><b>{t.switches[name].name}</b><small set:html={rich(t.switches[name].says)} /></span>
         </label>
       ))
     }
-    <label class="demo-field"><span>{t.port}</span><input type="number" min="1" max="65535" inputmode="numeric" value={DEFAULT_PORT} data-port /></label>
+    <label class="demo-field"><span>{t.port}</span><input autocomplete="off" type="number" min="1" max="65535" inputmode="numeric" value={DEFAULT_PORT} data-port /></label>
   </fieldset>
   <ol class="demo-steps" data-steps set:html={stepsMarkup(stepsFor('linux', PLAIN, own), { ...t, ...frame[locale] })} />
 </Frame>

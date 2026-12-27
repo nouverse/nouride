@@ -20,7 +20,7 @@ const told = MOMENTS.map((_, at) => at === 0 || chatAt(at, 0, t).length > chatAt
 <Frame demo="missions" locale={locale} title={t.title} words={t}>
   <div class="demo-night">
     <div class="demo-sky" aria-hidden="true">{told.map((bright, at) => <i style={`--dot: ${at / last}`} data-bright={bright ? '' : undefined} />)}</div>
-    <input type="range" min="0" max={last} step="1" value="0" aria-label={t.time} aria-valuetext={saidAt(0, t)} data-time />
+    <input autocomplete="off" type="range" min="0" max={last} step="1" value="0" aria-label={t.time} aria-valuetext={saidAt(0, t)} data-time />
     <span class="demo-knob" aria-hidden="true" data-knob>{MOMENTS[0]?.sign}</span>
   </div>
   <div class="demo-tells">

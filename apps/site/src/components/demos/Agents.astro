@@ -26,7 +26,7 @@ const characters = Object.fromEntries(Object.entries(CHARACTERS).map(([one, { la
       <figcaption aria-hidden="true">{t.cat}</figcaption>
     </figure>
     <label><span>{t.name}</span><input type="text" maxlength="28" placeholder={name} autocomplete="off" spellcheck="false" data-name /></label>
-    <label><span>{t.headline}</span><textarea rows="2" maxlength="150" placeholder={agent.headline} data-headline></textarea></label>
+    <label><span>{t.headline}</span><textarea autocomplete="off" rows="2" maxlength="150" placeholder={agent.headline} data-headline></textarea></label>
   </div>
   <Chips name="character" legend={t.character} options={characters} checked={character} />
   <Chips name="ask" legend={t.ask} options={t.asks} checked={ask} />

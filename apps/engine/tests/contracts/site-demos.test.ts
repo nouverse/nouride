@@ -151,6 +151,13 @@ describe("what every demo is", () => {
     expect(codeBlock("a: 1\nb:  <2>", { copy: "Copy" }, "x.yml")).toContain('<pre tabindex="0"><code data-code>a: 1\nb:  &lt;2&gt;</code>');
   });
 
+  test("no browser puts an old choice back when the page is loaded again: what is chosen is what is shown", () => {
+    const parts = ["src/components/demos", "src/demos"].flatMap((folder) => readdirSync(join(SITE, folder)).map((file) => read(`${folder}/${file}`)));
+    const controls = parts.flatMap((part) => [...part.matchAll(/<(?:input|select|textarea)\b[^>]*>/g)].map((control) => control[0]));
+    expect(controls.length).toBeGreaterThan(10);
+    expect(controls.filter((control) => !control.includes(' autocomplete="off"'))).toEqual([]);
+  });
+
   test("nothing in it moves for a reader who asked for less motion", () => {
     const css = read("src/styles/demos.css");
     const still = css.replace(/@media \(prefers-reduced-motion: no-preference\) \{[\s\S]*?\n\}/g, "");
